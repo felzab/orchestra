@@ -450,11 +450,13 @@ async function typeStatus(
   const usage = () =>
     Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed, resetsAt: '2026-02-04T14:00:00.000Z' }] })
   const $ = { ...engine.$, agent: { list }, session: { ...engine.$.session, usage }, ...more } as unknown as EngineInterface
-  if (said !== null) engine.state.set('saidEnd', said)
+  const log = `${data}/cart/log/0001.jsonl`
+  if (said !== null) engine.files.set(log, `${engine.files.get(log) ?? ''}${JSON.stringify({ at: today, kind: 'toldEnd', session: 'cart-1', conversation: me, as: [], ...said })}\n`)
   const before = [...engine.files]
+  const told = /^.*"kind":"toldEnd".*\n/gm
   const text = await printStatus({ ...engine, $ }, caller, isFull)
   // The end it names is kept in the log as one that was told, and nothing else is written.
-  expect([...engine.files].map(([path, held]) => [path, held.replace(/^.*"kind":"toldEnd".*\n/gm, '')])).toEqual(before)
+  expect([...engine.files].map(([path, held]) => [path, held.replace(told, '')])).toEqual(before.map(([path, held]) => [path, held.replace(told, '')]))
   return text
 }
 
@@ -600,7 +602,7 @@ test('status names the likely end in one sentence, as it was told last where it 
     const half = halfHour(minutes)
     return `${half.slice(0, 10) === at(0).slice(0, 10) ? 'today' : 'tomorrow'} around ${half.slice(11, 16)}`
   }
-  const said = (minutes: number) => ({ session: 'cart-1', end: halfHour(minutes), parts: 1, isLeast: false })
+  const said = (minutes: number) => ({ end: halfHour(minutes), parts: 1 })
   const done = (minutes: number): string => `This will probably be done ${clock(minutes)}.`
   const other = { [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }
   for (const [what, given, told, percent, wanted, isNews = false] of [

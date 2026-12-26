@@ -27,11 +27,11 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsItem, savingsReaders } from '../core/savings.ts'
+import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsItem } from '../core/savings.ts'
 import { timeAt } from '../core/time.ts'
 import type { BriefPart, Call, OrderFacts } from '../core/types.ts'
 import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
-import { type Filed, readOrders } from '../io/agents.ts'
+import type { Filed } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
 import { type Outlook, readAtOnce, readOutlook } from '../io/likely.ts'
@@ -116,12 +116,11 @@ export async function giveReading(
 
 /** What the reader reads: the open parts whole, the forecast, the runs nobody planned, and what was proposed before. */
 async function describe($: EngineInterface, { session, folder, scope }: OrderFacts): Promise<string> {
-  const [record, planned, agents, log, orders, ledger, rulings, week, limit] = await Promise.all([
+  const [record, planned, agents, log, ledger, rulings, week, limit] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
-    readOrders($, folder),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, rulingsFile(folder), asRuling),
     readStand($, scope),
@@ -141,9 +140,6 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     .map(({ id }) => id)
     .filter((id) => open.some(({ requirements }) => requirements.includes(id)))
 
-  const held = orders.items.map(({ name, text }) => ({ name, checklists: readFacts(text, name)?.checklists ?? [] }))
-  const earlier = sessionBefore(work, session)
-  const readers = [...(earlier === null ? [] : [earlier]), session].flatMap((one) => savingsReaders({ session: one, helpers, orders: held }))
   /** The person's own words, where a ruling closed it. */
   const answerOf = ({ how, evidence }: { readonly how: string; readonly evidence: string }): string | null => {
     if (how !== 'answered' && how !== 'ruled') return null
@@ -156,16 +152,16 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     if (stands?.item !== undefined) return texts.given(stands.item)
     return stands?.holder === 'coordinator' ? texts.unanswered : texts.asked
   }
-  const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
+  const before = proposalsIn(ledger.items).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
-  // As the person was told it, which the line in the log is not rounded to.
-  const told = saidIn(null, log.items, session.name)
+  // The least that was told is no forecast.
+  const told = saidIn(log.items, session.name).find(({ isLeast }) => !isLeast)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
-    ...(told === null ? [] : [texts.toldEnd(told.end)]),
+    ...(told === undefined ? [] : [texts.toldEnd(told.end, told.as.includes('paused'))]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(limit),
@@ -194,9 +190,9 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
 /** The end as `estimate` names it, which the count alone falls far short of. While a stop holds the work there is none. */
 function likelyEnd(outlook: Outlook | null): readonly string[] {
   if (outlook === null || outlook.isHeld) return []
-  const { likely, end, forecast, tooMuch } = outlook
+  const { likely, end, forecast, pause } = outlook
   if (likely === null || end === null) return []
-  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: tooMuch !== null })]
+  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: pause.isAhead })]
 }
 
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */

@@ -1,12 +1,11 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
 // Over 36 moments of nine recorded sessions the count alone was off by about 6 times and this by about 1.7.
-import type { SaidEnd } from '../../types/index.d.ts'
 import { askedOf, type AskedPoint } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isStage } from './readers.ts'
-import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session } from './records.ts'
+import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session, type WayTold } from './records.ts'
 import { timeAt } from './time.ts'
 
 /**
@@ -28,9 +27,9 @@ const longestGap = 20
 /** A count of fewer minutes than these says nothing of what comes: a first session is asked before anything is measured. */
 const leastCount = 5
 
-/** The first line of this kind of the session, or `null`. */
-export const firstOf = <K extends 'counted' | 'toldEnd'>(lines: readonly LogLine[], session: string, kind: K) =>
-  lines.find((line): line is LogLine & { readonly kind: K } & LogFields<K> => line.session === session && isOfKind(line, kind)) ?? null
+/** The lines of this kind of the session. */
+export const linesIn = <K extends 'counted' | 'toldEnd' | 'weekFull'>(lines: readonly LogLine[], session: string, kind: K) =>
+  lines.flatMap((line) => (line.session === session && isOfKind(line, kind) ? [line] : []))
 
 /**
  * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was written
@@ -44,9 +43,9 @@ export function factorsOf(
 ): Factors | null {
   let unmeasured: Factors | null = null
   for (const { name } of earlier.toReversed()) {
-    const counted = firstOf(lines, name, 'counted')
+    const counted = linesIn(lines, name, 'counted')[0]
     const own = helpers.filter(({ session }) => session === name)
-    if (counted === null || own.length < 2) continue
+    if (counted === undefined || own.length < 2) continue
     const since = Date.parse(counted.at)
     const minutes = minutesAtWork(own, lines.filter(({ session }) => session === name), since)
     const sent = sentSince(own, since)
@@ -173,7 +172,7 @@ export interface Reach {
 }
 
 export interface Likely {
-  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or the project's last work. */
+  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or an earlier work of the project. */
   readonly basis: 'count' | 'parts' | 'last' | 'work'
   /** From now on. */
   readonly minutes: Reach
@@ -221,18 +220,17 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
   // A line that tells the end before it again, as where a pause came in, makes no new one.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const toldIn = (some: readonly LogLine[]): readonly SaidEnd[] => some.flatMap((line) => saidIn(null, [line], session) ?? [])
-  const all = toldIn(lines)
-  const from = since < 0 ? all.length : toldIn(lines.slice(0, since)).length
+  const all = saidIn(lines, session)
+  const from = since < 0 ? all.length : saidIn(lines.slice(0, since), session).length
   const isRepeat = (one: SaidEnd, before: SaidEnd | undefined): boolean => before?.isLeast === false && before.end === one.end
   const ends = all.filter((one, index) => index >= from && !one.isLeast && !isRepeat(one, all[index - 1]))
   const told = ends[0] ?? null
   const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
-  const counted = firstOf(lines, session, 'counted')
+  const counted = linesIn(lines, session, 'counted')[0]
   const isFloored = told !== null && called.length > 0 && !isHeld && !isGivenUp && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
-    counted === null || called.length === 0 || parts.all < counted.parts
+    counted === undefined || called.length === 0 || parts.all < counted.parts
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {
@@ -256,20 +254,22 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
   likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
 
 /**
- * An end told in this session: the one kept by the conversation whose id is `here`, or else the first of these lines. The log
- * has the first one told in front, and the last where its lines come in reverse, which may say that it was taken back. What is
- * kept gives way to the line of another conversation, unless it is known to be newer. Behind a line of its own it is never
- * older.
+ * The ends told in this session, in their order and whichever conversation told them: the moment as it was named, and how
+ * many parts the plan held then, `null` where nobody kept it. `isLeast` is whether that was the least the work can take, or
+ * was taken back since.
  */
-export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string, here: string | null = null): SaidEnd | null {
-  const told = firstOf(lines, session, 'toldEnd')
-  if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
-  if (told === null) return null
-  const { as, at } = told
-  const end = Date.parse(told.end)
-  const how = { isLeast: as === 'gone', isAnyMoment: as === 'anyMoment', hasPause: as === 'paused' }
-  return { session, end: toldAt(end, (end - Date.parse(at)) / 60_000), parts: told.parts ?? null, at, ...how }
-}
+export const saidIn = (lines: readonly LogLine[], session: string) =>
+  linesIn(lines, session, 'toldEnd').flatMap(({ at, end, parts = null, as: how }) => {
+    const as: readonly WayTold[] = typeof how === 'string' ? [how] : (how ?? [])
+    const told = as === how ? end : toldAt(Date.parse(end), (Date.parse(end) - Date.parse(at)) / 60_000)
+    return as.includes('noneLeft') ? [] : [{ at, end: told, parts, as, isLeast: as.includes('least') || as.includes('gone') }]
+  })
+/** An end of a session as somebody was told it. */
+export type SaidEnd = ReturnType<typeof saidIn>[number]
+
+/** With how many agents planned in all the person last heard that no further one is, `null` where an end was told since. */
+export const leftIn = (lines: readonly LogLine[], session: string): number | null =>
+  linesIn(lines, session, 'toldEnd').findLast(({ as }) => as?.includes('gone') !== true)?.agents ?? null
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
@@ -292,7 +292,7 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
-  if (minutes < 1 && said.isAnyMoment === true) return 'same'
+  if (minutes < 1 && said.as.includes('anyMoment')) return 'same'
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)
@@ -309,7 +309,7 @@ export function asTold(likely: Likely, said: SaidEnd | null, move: Move, now: nu
   const { from, likely: reckoned, to } = likely.minutes
   if (said === null || said.isLeast || move !== 'same' || reckoned === null || to === null) return { likely, end: toldEndOf(likely, now) }
   // The moment kept is a rounded one, so it can lie ahead of one told as due any moment.
-  const isStillDue = said.isAnyMoment === true && reckoned < 1
+  const isStillDue = said.as.includes('anyMoment') && reckoned < 1
   const minutes = isStillDue ? reckoned : Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
   return { likely: { ...likely, minutes: { from: Math.min(from, minutes), likely: minutes, to: Math.max(to, minutes) } }, end: said.end }
 }
@@ -332,29 +332,34 @@ export interface WeekNeed {
 export const isTooMuch = ({ share, stop, need, within, hasExtra }: WeekNeed): boolean =>
   share < stop && share + need * within > stop && !(stop === 100 && hasExtra)
 
-/** What the stop and the extra usage were as the coordinator was last told that in this session, or `null`. */
-export const fullIn = (lines: readonly LogLine[], session: string): LogFields<'weekFull'> | null =>
-  lines.flatMap((line) => (line.session === session && isOfKind(line, 'weekFull') ? [line] : [])).at(-1) ?? null
+/**
+ * What the stop and the extra usage were as the coordinator was last told that in this session, or `null`: in the week that
+ * ends at `resetsAt`, or in any where it is left out.
+ */
+export const fullIn = (lines: readonly LogLine[], session: string, resetsAt?: string | null) =>
+  linesIn(lines, session, 'weekFull').findLast(({ at }) => resetsAt === undefined || isOfWeek(at, resetsAt)) ?? null
 
 type Stop = Pick<WeekNeed, 'share' | 'stop' | 'hasExtra'>
 export const isSameStop = (one: LogFields<'weekFull'>, { stop, hasExtra }: Stop): boolean => one.stop === stop && one.hasExtra === hasExtra
 
-const aWeek = 7 * 24 * 60 * 60_000
+/** Whether a moment lies in the week that ends at `resetsAt`, which is `null` right after a reset. */
+const isOfWeek = (at: string, resetsAt: string | null): boolean =>
+  resetsAt !== null && Date.parse(resetsAt) - 7 * 24 * 60 * 60_000 <= Date.parse(at)
 
 /**
  * Whether the pause at the weekly stop with which the end was last told has been since. It has once the week began anew, and
  * once the share is past the stop of that time where another one counts now, by which the person let the work go on. Where
  * nobody knows, one whose moment has passed lies behind it: where the week is not known, and where the work runs to the
- * limit and no stop before that is on record. `resetsAt` is `null` right after a reset.
+ * limit and no stop before that is on record.
  */
 export function hasPaused(
-  { hasPause = false, end, at = '' }: SaidEnd,
+  { as, end, at }: SaidEnd,
   week: (Stop & { readonly resetsAt: string | null }) | null,
   full: LogFields<'weekFull'> | null,
   now: number,
 ): boolean {
-  if (!hasPause) return false
-  if (week !== null && (week.resetsAt === null || Date.parse(week.resetsAt) - aWeek > Date.parse(at))) return true
+  if (!as.includes('paused')) return false
+  if (week !== null && !isOfWeek(at, week.resetsAt)) return true
   if (week === null || (full === null && week.stop === 100)) return Date.parse(end) < now
   return full !== null && week.share >= full.stop && !isSameStop(full, week)
 }
@@ -373,8 +378,8 @@ export interface PauseStand {
  * extra usage carries the work past one of 100: none comes there, which is no news of the work.
  */
 export function pauseOf(said: SaidEnd | null, need: WeekNeed | null, most: number | null): PauseStand {
-  // Beside a least no log keeps it, so another conversation could not say the same.
-  const wasTold = said?.hasPause === true && !said.isLeast
+  // Beside a least the person heard of the week alone, and of no end that a pause could change.
+  const wasTold = said?.as.includes('paused') === true && !said.isLeast
   if (need === null) return { isAhead: wasTold, move: null }
   if (isTooMuch(need)) return { isAhead: true, move: said !== null && !said.isLeast && !wasTold ? 'comes' : null }
   if (!wasTold || need.share >= need.stop || (need.stop === 100 && need.hasExtra)) return { isAhead: false, move: null }

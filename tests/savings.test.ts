@@ -458,6 +458,11 @@ test('beside the end first told the order names the likely one now, and what tha
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
     ['open', { log }, `${told}${likely}. At most`],
     ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
+    [
+      'with a pause that was told, and that is likely to stay away',
+      { log: [usage('start', 10, 0), usage('end', 60, 100), ...log.slice(0, -1), line('toldEnd', 1, { end: at(210), as: ['paused'] })], share: 70 },
+      `The end first told for this session, without the pause at the weekly stop: ${said(210)}. ${likely} and without the pause at the weekly stop. 70 % of the week`,
+    ],
     ['held by the week', { log, share: 81 }, `${told}81 % of the week`],
   ]
   for (const [name, more, says] of cases) {
@@ -468,7 +473,7 @@ test('beside the end first told the order names the likely one now, and what tha
     expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 149 minutes')])
   }
 
-  // In a first session the time is a rough one, by the project's last work or by the agents of this one.
+  // In a first session the time is a rough one, by an earlier work of the project or by the agents of this one.
   const [one] = work.sessions
   const past = (text: LogLine | Helper): string => JSON.stringify({ ...text, session: 'old-1' })
   const files = {
@@ -482,7 +487,7 @@ test('beside the end first told the order names the likely one now, and what tha
     helpers: [agent('S1-BUILD', 'build'), agent('S1-REVIEW-CODE', 'review-code')],
     log: ['S1-BUILD', 'S1-REVIEW-CODE'].map((name) => line('reported', 20, { agent: name, round: 1 })),
   }
-  for (const [who, state] of [["the project's last work", { files }], ['the agents so far', begun]] as const) {
+  for (const [who, state] of [['an earlier work of this project', { files }], ['the agents so far', begun]] as const) {
     const rough = shopOf(state)
     await rough.planShow()
     expect(rough.files.get(`${shop}/briefs/${reader}.md`)).toContain(`The likely end now, a rough guess by the times of ${who}: about `)
