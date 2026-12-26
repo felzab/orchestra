@@ -261,7 +261,10 @@ function addOne(
 ): { readonly id: string; readonly isNew: boolean } {
   draft.faults.push(...faultsIn(one, nameOf, facts))
   // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
-  const same = draft.requirements.find((each) => words.every((word) => (each[word] ?? null) === (one[word] ?? null)))
+  // One that was given up stays so, and the same wish given again is a new one.
+  const same = draft.requirements.find(
+    (each) => each.dropped === undefined && words.every((word) => (each[word] ?? null) === (one[word] ?? null)),
+  )
   const session = 'session' in one ? one.session : undefined
   if (session !== undefined) {
     const ahead = draft.sessions.filter(({ name, state }) => state === 'planned' && !hasBegun(facts.work, name))

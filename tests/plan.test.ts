@@ -229,6 +229,12 @@ test('a new requirement inside an item gets its id from the program, behind each
   const again = await callPlan(folder, { items: [{ id: 'S2', requirements: [tea] }] })
   expect(again.text).toContain(planTexts.matched([{ id: 'REQ-8', place: '"items[0].requirements[0]"' }]))
   expect(readPlan(folder).items?.map(({ requirements }) => requirements)).toEqual([['REQ-9'], ['REQ-8']])
+  // One that was given up is no part of the work, so the same wish is added anew.
+  const left = readPlan(folder)
+  const requirements = left.requirements?.map((one) => (one.id === 'REQ-8' ? { ...one, dropped: { ruling: 1 } } : one))
+  folder.files.set(planPath, JSON.stringify({ ...left, requirements }))
+  const anew = await callPlan(folder, { items: [{ title: 'Tea again', paths: ['src/tea.ts'], premises: [], requirements: [tea] }] })
+  expect(anew.text).toContain(planTexts.requirementsAdded(['REQ-10']))
 })
 
 // The stored part
