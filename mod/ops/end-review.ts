@@ -49,7 +49,7 @@ import {
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
-import { countLastReaders } from './end-final.ts'
+import { countLastReaders, sayEnough } from './end-final.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
@@ -69,6 +69,7 @@ async function askReview($: EngineInterface, { call, folder, session }: EndFacts
     const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
     // What is small waits until nothing of weight is left to be read or mended, so that a repair takes in all of it.
     if (whys.length === 0) whys.push(...(await whysOfSmall($, call, stand)))
+    if (whys.length > 0 && (await whysOfFindings($, call, stand)).length === 0) whys.push(...sayEnough(stand))
     // A repair makes a commit of its own, so the project's check is asked for once all else is done.
     if (whys.length === 0) whys.push(...(await whysOfGate($, call, stand)))
     return whys.length === 0 ? null : texts.stays(session.name, whys)

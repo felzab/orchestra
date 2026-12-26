@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, planFile, workFile } from '../core/paths.ts'
 import { asLogLine, asPlan, asWork } from '../core/records.ts'
+import { toProveAgain } from '../core/requirement-table.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
@@ -17,6 +18,7 @@ import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { landDirectSteps, landDirectTexts, mostLines } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { askToTryAgain } from './landing-reading.ts'
+import { readTable } from './plan-show.ts'
 import { isStanding, type Landed, landingsIn, ownOf, settleLanded, type TakenBack, undosIn } from './undo-parts.ts'
 
 const failed = (texts: readonly string[]): Outcome => ({ kind: 'failed', text: texts.join('\n\n') })
@@ -76,11 +78,21 @@ export async function landDirect($: EngineInterface, call: Call): Promise<Outcom
   if (unrecorded.length > 0) said.push(landDirectTexts.unrecorded(unrecorded, item))
   const again = await step(landSteps.record, () => askToTryAgain($, call, folder, item, own.id))
   if (again !== null) said.push(again)
+  const unproven = await step(landSteps.record, () => askToProveAgain($, folder, item))
+  if (unproven !== null) said.push(unproven)
 
   const touched = change.flatMap((one) => one.paths)
   const stepped = await step(landDirectSteps.runSteps, () => runStepsHere($, call, { work, session, paths: touched }))
   if (stepped.kind === 'stops') return failed([...said, stepped.text])
   return ran([...said, stepped.steps.length === 0 ? null : landTexts.steps(stepped.steps), ...stepped.said])
+}
+
+/** Which requirements of an item lost their proof with the landing that stands in the plan by now, or `null` where none did. */
+export async function askToProveAgain($: EngineInterface, folder: string, item: string): Promise<string | null> {
+  const [work, plan] = await Promise.all([readJson($, workFile(folder), asWork), readJson($, planFile(folder), asPlan)])
+  if (work.kind !== 'found' || plan.kind !== 'found') return null
+  const ids = toProveAgain(await readTable($, folder, work.value, plan.value), item)
+  return ids.length === 0 ? null : landDirectTexts.proveAgain(ids, item)
 }
 
 /** Finds the commit among those that may be recorded, or says what it is instead. Nothing is changed. */

@@ -52,8 +52,12 @@ export function hasToLand(requirement: Requirement, item: PlannedItem | undefine
   return branch !== null && item !== undefined && isBuilt(item, facts)
 }
 
+/** Whether what ran ended with 0, which stands in front of what it answered. */
+const isSuccess = ({ kind, result }: Evidence): boolean => kind !== 'reading' && kind !== 'look' && /^0(?::|$)/.test(result)
+
 /**
- * The newest evidence that proves it. Evidence counts for its own landing alone, and one of another kind than the plan names
+ * The newest evidence that proves it, and of what ran the newest that ended with 0, since a wrong use that was refused as it
+ * should be can stand behind it. Evidence counts for its own landing alone, and one of another kind than the plan names
  * proves nothing by itself. A look counts for as long as the person's word it names does.
  */
 function proofOf(requirement: Requirement, facts: TableFacts): Evidence | undefined {
@@ -64,13 +68,20 @@ function proofOf(requirement: Requirement, facts: TableFacts): Evidence | undefi
   const landing = landingOf(id, plan)
   if (landing === null && hasToLand(requirement, itemOf(id, plan), facts)) return undefined
   const looks = standingRulings(rulings).flatMap(({ numbers }) => numbers.map((number) => `ruling ${String(number)}`))
-  return evidence.findLast(
+  const counting = evidence.filter(
     (one) =>
       one.landing === landing &&
       (kind === undefined || one.kind === kind) &&
       (one.kind !== 'look' || looks.includes(one.what)),
   )
+  return counting.findLast(isSuccess) ?? counting.at(-1)
 }
+
+/** The requirements of an item that something showed to hold before its last landing and nothing has since. */
+export const toProveAgain = (rows: readonly TableRow[], item: string): readonly string[] =>
+  rows.flatMap(({ item: own, isDue, requirement: { id, kind, evidence = [] } }) =>
+    own === item && isDue && evidence.some((one) => kind === undefined || one.kind === kind) ? [id] : [],
+  )
 
 /** What the last amendment that changed its statement or its proof made of the statement, where one did. */
 export const newWords = (id: string, amendments: readonly Amendment[]): string | undefined =>

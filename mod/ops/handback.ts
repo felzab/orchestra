@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { nobody, sortEntries } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
+import { isPlanPoint } from '../core/plan-reading.ts'
 import { agentsFolder, amendmentsFile, handbackFile, ledgerFolder, reportFile, reportPage } from '../core/paths.ts'
 import {
   type Amendment,
@@ -14,6 +15,7 @@ import {
   type Helper,
   isOfKind,
   type LedgerEntry,
+  openEntries,
   type Plan,
   type PlannedItem,
   type Session,
@@ -388,8 +390,9 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 
 async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, unlanded, agents, unread, untried] = await Promise.all([
+  const [ledger, closed, unlanded, agents, unread, untried] = await Promise.all([
     readStanding($, facts),
+    findClosedByWord($, facts),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
@@ -419,6 +422,7 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
     ...(byPerson.length === 0
       ? []
       : [handbackTexts.letStand(byPerson.length, isFull || byPerson.length <= namedAtMost ? byPerson.map(nameOf) : [])]),
+    ...(closed[0] === undefined ? [] : [isFull ? handbackTexts.allClosedByWord(closed) : handbackTexts.closedByWord(closed.length, closed[0])]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(nameOf), next === null)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, isFull ? ownFaults.map(nameOf) : [])]),
   ]
@@ -455,11 +459,30 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
 }
 
+/** What matters less stands behind. What nobody weighed may matter, so it stands before what somebody called small. */
+const byWeight: readonly LedgerEntry['class'][] = ['important', undefined, 'minor', 'optional']
+
+/**
+ * The texts of the findings that this session closed on the person's word, what matters most first. One that they were asked
+ * about by itself is a question by then, and what was found of the plan or proposed to save was never in the result.
+ */
+async function findClosedByWord($: EngineInterface, { folder, session }: EndFacts): Promise<readonly string[]> {
+  const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
+  const isInWindow = isWithin(session)
+  return items
+    .flatMap((line, at) =>
+      line.event === 'close' && line.how === 'ruled' && isInWindow(line) ? openEntries(items.slice(0, at)).filter(({ id }) => id === line.id) : [],
+    )
+    .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
+    .toSorted((one, other) => byWeight.indexOf(one.class) - byWeight.indexOf(other.class))
+    .map(plainText)
+}
+
 /**
  * What the agents of the session could not check, by their accepted reports: a line for what the last one of an agent
  * names, and one for what only those before it do. A judgement takes in the rounds before it that nobody judged.
  */
-async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts, isFull: boolean): Promise<readonly string[]> {
+async function findUntried($: EngineInterface, { call, folder, session, lines }: EndFacts, isFull: boolean): Promise<readonly string[]> {
   // Of a report that was judged twice the later word counts.
   const judged = new Map(
     lines
@@ -483,6 +506,7 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
     const pages = [...before.map(({ round }) => round).reverse(), rounds[0]].map(pageOf)
     return {
       shut: read.flatMap((one) => (one.kind === 'unreadable' ? [nameFile(one.file)] : [])),
+      pages: count === 0 ? [pageOf(last?.round)] : pages,
       lines: [
         ...(last === undefined ? [] : [handbackTexts.untried(agent, last.count, pageOf(last.round))]),
         ...(count === 0 ? [] : [handbackTexts.untriedBefore(agent, count, pages)]),
@@ -493,7 +517,7 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
   const named = agents.filter((one) => one.lines.length > 0)
   return [
     ...agents.flatMap(({ shut }) => shut),
-    ...(isFull ? named.flatMap((one) => one.lines) : named.length === 0 ? [] : [handbackTexts.untriedBy(named.length)]),
+    ...(isFull ? named.flatMap((one) => one.lines) : named.length === 0 ? [] : [handbackTexts.untriedBy(named.length, call.caller === 'coordinator' ? named.flatMap((one) => one.pages) : null)]),
   ]
 }
 

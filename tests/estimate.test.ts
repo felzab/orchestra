@@ -635,6 +635,14 @@ test('the first order of a session names its end and what the week does not hold
   // Where the week holds the work there is nothing to ask, and with one part neither.
   const fits = await begin({ percent: 20 }, { took: 2 }).order('S1')
   expect([fits.includes(`${opening}As a rough guess, this is done today around 15:30`), fits.includes(estimateTexts.askFirst), fits.includes(waits)]).toEqual([true, false, false])
+  // Behind a start by a script nobody hears an end, so only the week is told, and that where parts can still be put in order.
+  for (const [percent, count, isTold] of [[20, 3, false], [79, 3, true], [79, 1, false]] as const) {
+    const script = begin({ percent, plan: { items: items.slice(0, count) } }, { took: 4 })
+    script.state.set('startOrigin', 'sdk')
+    const text = await script.order('S1')
+    expect([percent, count, text.includes('will probably not fit into your week'), text.includes(opening)]).toEqual([percent, count, isTold, false])
+    expect([percent, count, told(script)]).toEqual([percent, count, ['counted', ...(isTold ? ['weekFull'] : [])]])
+  }
   // Once parts have come into the plan there is, also behind a conversation that was closed, and that is asked once.
   for (const [goes, closes] of [['order', false], ['order', true], ['notice', false]] as const) {
     const single = begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 })
@@ -955,6 +963,34 @@ test("Claude's own look at the status names an end that moved for the person, on
   }
   // Beside the conversation at work nothing is kept, so its next notice still tells it.
   expect(await answer(shop({ ...planted, holder: 'other' }), 'coordinator')).not.toContain(estimateTexts.nameEnd('').slice(0, -1))
+})
+
+test('behind a start by a script nobody is told an end, but that the week does not hold the work', async () => {
+  const opening = estimateTexts.nameEnd('').slice(0, -1)
+  const over = { change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' })] } } as const
+  const moved = { ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5 })] }
+  for (const [name, given] of [['nobody is planned any more', over], ['a first end', planted], ['one that moved', moved]] as const) {
+    for (const origin of ['composer', 'sdk'] as const) {
+      const one = shop(given)
+      one.state.set('startOrigin', origin)
+      const before = linesOf(one, 'toldEnd').length
+      const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
+      expect([name, origin, status.includes(opening)]).toEqual([name, origin, origin === 'composer' && given !== over])
+      const other = shop(given)
+      other.state.set('startOrigin', origin)
+      const notice = await other.notice()
+      expect([name, origin, notice?.startsWith(opening) ?? null]).toEqual([name, origin, origin === 'composer' ? true : null])
+      // The log says of nobody that they were told, while the count of the session is kept.
+      expect([name, origin, linesOf(other, 'toldEnd').length > before, linesOf(other, 'counted').filter(({ session }) => session === 'shop-2').length]).toEqual([name, origin, origin === 'composer', 1])
+    }
+  }
+  const full = shop({ ...planted, lines: [...week, ...planted.lines], percent: 78 })
+  full.state.set('startOrigin', 'sdk')
+  const notice = await full.notice()
+  expect(notice).toStartWith('This will probably not fit into your week: 78 % is used')
+  expect(notice).toContain(estimateTexts.askFirst)
+  expect(linesOf(full, 'toldEnd')).toEqual([])
+  expect(await full.notice()).toBeNull()
 })
 
 test('a told time goes at once where a build nobody measured comes in, and with readers nobody measured where it holds them no more', async () => {

@@ -14,6 +14,7 @@ import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
+import { isByScript } from './open.ts'
 import { tellFault } from './sections.ts'
 
 export function estimate($: EngineInterface): Operation {
@@ -178,7 +179,7 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   }
   const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
   // The least it can take is not named here, so it is not kept as told either.
-  const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' || pause.move !== null : move === 'gone')
+  const isNews = isHere && call.caller === 'coordinator' && !(await isByScript($)) && (isNamed ? move !== 'same' || pause.move !== null : move === 'gone')
   if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null }, false)
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
   const waitsFor = likely !== null ? 'likely' : hasFigures ? null : 'first'
@@ -202,12 +203,16 @@ export async function endBeside($: EngineInterface, call: Call, operation: strin
 const toAsk = ({ tooMuch }: Outlook, isAtOrder = false): readonly string[] =>
   tooMuch?.canAsk !== true || tooMuch.wasTold ? [] : [estimateTexts.askFirst, ...(isAtOrder ? [estimateTexts.holdOrder] : [])]
 
+/** Whether nobody was told yet that the week does not hold the parts still to begin, which changes what goes out next. */
+const isFullNews = ({ tooMuch }: Outlook): boolean => tooMuch?.canAsk === true && !tooMuch.wasTold
+
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
  * yet or where it has moved, and once that the one told no longer holds, that the work does not fit into the week or will
  * probably fit after all, or that nobody is planned any more. Where the end told stands it says that one, for the line that closes the coordinator's reply, since the
  * conversation may have been compacted or cleared behind it, and while the week holds new agents that none does. `null` where
- * no end was told. What a call of `estimate` notes in the log is noted here too.
+ * no end was told, and where a script typed the start, so that nobody reads a reply before the last, unless the work does not
+ * fit into the week. What a call of `estimate` notes in the log is noted here too.
  */
 export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
   const own = await readOwn($, scope)
@@ -216,6 +221,7 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   const { likely, end, isHeld, isStopped, tooMuch, said, move, pause, forecast, now } = outlook
   const isTold = likely !== null && (move !== 'same' || pause.move === 'goes' || (tooMuch !== null && !tooMuch.wasTold))
   await noteTold($, scope, records, outlook)
+  if ((await isByScript($)) && !(isTold && isFullNews(outlook))) return null
   if (isHeld) return said !== null && !isStopped ? estimateTexts.nameNone : null
   if (forecast.isDone) {
     // Each repair that ends leaves nobody planned again, which is no news.
@@ -248,16 +254,18 @@ export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise
   const isNew = (end !== null && (!isWeekHeard || (!liesAhead && move !== 'same'))) || (tooMuch !== null && !tooMuch.wasTold)
   if (likely === null || isHeld || !isNew) return null
   await noteTold($, scope, records, outlook)
+  if ((await isByScript($)) && !isFullNews(outlook)) return null
   return nameNew($, scope, records, outlook, likely, true)
 }
 
-/** Hands the coordinator what is new of the end for the person, and keeps it as told. */
+/** Hands the coordinator what is new of the end for the person, and keeps it as told. Behind a start by a script nobody is told it. */
 async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely, isAtOrder = false): Promise<string> {
   const { forecast, move, isWeekHeard } = outlook
-  await keepSaid($, scope, records, outlook)
+  const isHeard = !(await isByScript($))
+  if (isHeard) await keepSaid($, scope, records, outlook)
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null
   const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' || !isWeekHeard ? unknownWeek(outlook, paid) : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.guessed(forecast.guessed), ...source].join(' ')
-  return [estimateTexts.nameEnd(told), ...toAsk(outlook, isAtOrder)].join(' ')
+  return [isHeard ? estimateTexts.nameEnd(told) : told, ...toAsk(outlook, isAtOrder)].join(' ')
 }

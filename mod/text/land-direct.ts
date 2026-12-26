@@ -58,6 +58,9 @@ export const landDirectTexts = {
   // What was recorded
   recorded: (commit: string, item: string, branch: string): string =>
     `The commit ${commit} on the Git branch "${branch}" is recorded as your own change for ${item}.`,
+  /** Of requirements that were shown to hold before this landing. For an agent's work too. */
+  proveAgain: (ids: readonly string[], item: string): string =>
+    `A proof counts for the landing it was made on alone. Once nothing more of ${item} is to be mended, prove ${ids.length === 1 ? 'this' : 'these'} again with \`prove\`, before you call \`end\`: ${ids.join(', ')}.`,
   callAgain: 'So this is not recorded in full, and no step of the project was run. Make the same call again.',
   hasGrown: (lines: number): string =>
     `Your change holds ${String(lines)} changed lines by now, more than ${String(mostLines)}. Ask again, before you change ` +

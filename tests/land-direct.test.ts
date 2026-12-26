@@ -153,6 +153,40 @@ test('of two commits the second is recorded, the first is named and then recorde
   expect([lines().length, landedOf('S1'), git('log', '-1', '--format=%s')]).toEqual([3, second, 'Till: Close'])
 })
 
+test('a landing names each requirement of its item that was shown to hold before it, whoever made the change', async () => {
+  const { git, made, files, commit, own, land: call } = shop()
+  const requirement = (id: string, evidence: readonly object[], more: object = {}) => ({ id, statement: 'It opens.', source: 'sentence 1', proof: 'A test', kind: 'test', evidence, ...more })
+  const shown = (landing: string, kind = 'test') => ({ at: at('03:00:00'), kind, what: 'pnpm test', result: '0', commit: landing, landing })
+  const proveAll = (landing: string): void => {
+    const old = JSON.parse(files.get(plan) ?? '') as { readonly items: readonly PlannedItem[] }
+    const requirements = [
+      ...[requirement('REQ-1', [shown(landing)]), requirement('REQ-2', []), requirement('REQ-3', [shown(landing), shown(landing)])],
+      // One of another item, one the person gave up, and one that nothing of the planned kind ever showed.
+      ...[requirement('REQ-4', [shown('b2')]), requirement('REQ-5', [shown(landing)], { dropped: { ruling: 1 } }), requirement('REQ-6', [shown(landing, 'reading')])],
+    ]
+    const items = old.items.map((one) => ({ ...one, requirements: one.id === 'S1' ? ['REQ-1', 'REQ-2', 'REQ-3', 'REQ-5', 'REQ-6'] : ['REQ-4'], ...(one.id === 'S2' ? { landed: 'c3' } : {}) }))
+    files.set(plan, JSON.stringify({ ...old, items, requirements }))
+  }
+  const again = 'Once nothing more of S1 is to be mended, prove these again with `prove`, before you call `end`: REQ-1, REQ-3.'
+  const first = commit({ 'src/till.ts': 'till\n' })
+  expect((await own(first)).text).not.toContain('`prove`')
+  proveAll(first)
+  // The same call once more moves no landing.
+  expect((await own(first)).text).not.toContain('`prove`')
+  const second = commit({ 'src/till.ts': 'mended\n' })
+  expect((await own(second)).text).toContain(again)
+
+  // An agent's repair does the same.
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
+  proveAll(second)
+  git('worktree', 'add', '-b', 'worktree-agent-a1', tree)
+  for (const [path, text] of Object.entries(agentFiles('a1', 'S1-BUILD', { state: 'reported' }))) files.set(path, text)
+  files.set(`${tree}/src/till.ts`, 'mended again\n')
+  for (const args of [['add', '-A'], ['commit', '-m', 'Till']]) expect([args, made.run(tree, args).exitCode]).toEqual([args, 0])
+  expect(await call({ agent: 'S1-BUILD' })).toEqual({ exitCode: 0, text: expect.stringContaining(again) })
+})
+
 test('what is no commit of a change made here is refused with what it is, and neither log nor plan changes', async () => {
   const { git, commit, merge, land: call, own, add, files, tip, $ } = shop()
   const began = tip()

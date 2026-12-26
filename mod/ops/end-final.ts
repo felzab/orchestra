@@ -4,14 +4,16 @@ import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
 import { hasClock, saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
-import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine, type Plan } from '../core/records.ts'
+import { partsOf } from '../core/readers.ts'
+import { hasNothingLeft, isOfSession } from '../core/ready.ts'
+import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine, type Plan, type PlannedItem } from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { builtIn, whyNoFinal } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
-import { FileShut, filesAt, handedOver, readStand } from '../io/readings.ts'
+import { FileShut, filesAt, handedOver, readStand, type Stand } from '../io/readings.ts'
 import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
@@ -38,11 +40,25 @@ async function askFinal($: EngineInterface, { call, folder, session, next }: End
     }
     const found = findStage('final', [], { readings: stand.readings, ordered })
     if ('read' in found) return null
-    return coveredTexts.stays(session.name, [found.gap.kind === 'waits' ? coveredTexts.gap(found.gap, { by: '' }) : texts.unread])
+    return coveredTexts.stays(session.name, [found.gap.kind === 'waits' ? coveredTexts.gap(found.gap, { by: '' }) : texts.unread, ...sayEnough(stand)])
   } catch (error) {
     if (error instanceof FileShut) return coveredTexts.stays(session.name, [nameFile(error.file)])
     throw error
   }
+}
+
+/**
+ * How a person who has said that it is enough is done, for a refusal that names readings and small things alone, or nothing
+ * where a part is still to be built, here or in a session to come.
+ */
+export function sayEnough({ work, session, plan }: Pick<Stand, 'work' | 'session' | 'plan'>): readonly string[] {
+  const begun = work.sessions.map(({ name }) => name)
+  const isAhead = plan.sessions.some(({ name, state }) => state === 'planned' && !begun.includes(name))
+  const isUnbuilt = (one: PlannedItem): boolean =>
+    one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, begun)
+  // Where the session has no branch nothing lands, and the look at the plan came before this one.
+  const isLeft = work.kind === 'build' && session.branch !== null && partsOf(plan, work.kind).some(isUnbuilt)
+  return isAhead || isLeft ? [] : [coveredTexts.enough]
 }
 
 const part = (heading: string, lines: readonly string[]): string => [`## ${heading}`, '', ...lines].join('\n')

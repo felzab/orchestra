@@ -751,14 +751,14 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
 
   expect(await waits([...claudes, theirs, ...stand(6)])).toEqual([
     '- "Set up a printer" (to do, waits for you)',
-    '- You decided to leave 6 things as they are.',
+    '- By what you said, 6 things stay as they are.',
     '- 31 things are with Claude and need nothing from you.',
   ])
   expect(await waits(stand(1))).toEqual(['- "Fault 40" (something found, left as it is, as you decided)'])
   // What Claude left as it is waits for nobody either, and is told apart.
   const aside = (count: number) => found(50, count, { holder: 'nobody', from: 'S1-BUILD 1 B1' })
   expect(await waits([...stand(6), ...aside(6)])).toEqual([
-    '- You decided to leave 6 things as they are.',
+    '- By what you said, 6 things stay as they are.',
     '- Claude left 6 things as they are, since they lie outside what you asked for.',
   ])
   expect(await waits(aside(1))).toEqual(['- "Fault 50" (something found, left as it is by Claude, since it lies outside what you asked for)'])

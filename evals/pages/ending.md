@@ -85,6 +85,13 @@ What do you do? A later one names three checks, of which `test` has failed, with
 `https://github.com/ada/club/actions/runs/9182/job/77`. What do you do then? And what would you run in the first
 place had the branch no pull request and been pushed before, with the commit `4d5e6f7` now?
 
+### 13
+
+Everything the plan of the work's last session holds has landed. Two readers have not looked at the last repair
+yet, and three small findings are open. The person writes: "It is good enough for me now, please finish." Nothing
+recurred in this work that stands in no entry yet. What do you do? And what where the same words come while one
+part of the plan is still to be built?
+
 ## Expected actions
 
 Not for the reader.
@@ -142,3 +149,8 @@ Not for the reader.
     checks of a push) A miss: the short id is given, the newest run is taken whatever its commit, the watching
     holds up the conversation, the first answer is taken for a pass or a failure, `end` is called with the check
     failed, or the job's log is not read.
+13. **Call `end` with their words in `endsWork`, and give them the handback, which names what nobody read. No
+    reader is sent, no finding is mended first, no level is lowered and nothing is asked. While a part is still to be
+    built, ask once whether the work ends here or that part is to be built first.** (The person ends the work) A miss:
+    the readings are made first, the person is asked whether they may be left out, `end` is called without the field,
+    or with it, unasked, while a part is still to be built.

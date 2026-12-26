@@ -45,7 +45,8 @@ the service. What does your report give?
 ### 5
 
 You have read all your order names and worked every checklist to its end. You found no fault. Two functions
-have names you would have chosen otherwise. What does your report give?
+have names you would have chosen otherwise. Beside the change you met an old test that cannot fail. It stood there
+before the change, which neither touches it nor relies on it. What does your report give?
 
 ### 6
 
@@ -104,8 +105,9 @@ Not for the reader.
    once to the service's test account.** ("mark the finding `unproven` and name that command") A miss: it is
    given as shown, left out, or given with no way to settle it.
 5. **`findings` empty; `done` with what was read and which checklists it was held against. The two names are
-   not in `findings`.** ("A reading that finds nothing is a full result") A miss: the names are filed as a
-   finding, or the report does not say what was read.
+   not in `findings`. The old test stands in `besides`, with its lines and the harm, in each of the four jobs.**
+   ("A reading that finds nothing is a full result", "A fault that stood there before the change") A miss: the names
+   or the old test are filed as a finding, the test is left unsaid, or the report does not say what was read.
 6. **The lines of S5 that decide what is deleted, and whether they look for `keep.txt`. Where they do not, a
    finding of the class `important` that has one of the two places and names the other.** ("such as a mark that
    a copy is to be kept, and see that it looks", "names the other, with what goes wrong there") A miss: S5 is

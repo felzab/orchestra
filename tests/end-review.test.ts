@@ -17,11 +17,11 @@ import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
-/** The part of the end on its own, so that no other one answers before it. */
+/** The part of the end on its own, so that no other one answers before it. The way out for a person who has had enough is tried in final.test.ts. */
 async function ask(made: Reviewed): Promise<string | null> {
   const parts: readonly EndPart[] = reviewParts(made.$)
   const { exitCode, text } = await answerCall(made.$, { operations: [end(made.$, parts)] }, callOf('end', 'coordinator'), run)
-  return exitCode === 0 ? null : text
+  return exitCode === 0 ? null : text.replace(` ${texts.enough}`, '')
 }
 const tip = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
 const stays = (...whys: readonly string[]): string => texts.stays('shop-1', whys)

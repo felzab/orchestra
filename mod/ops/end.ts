@@ -43,7 +43,7 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
           type: 'string',
           minLength: 1,
           description:
-            "The person's own words that the whole work ends here, though something of it is not done. Only where they said so.",
+            "The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, \"good enough\" says so too. Only where they said so.",
         },
       },
       additionalProperties: false,
