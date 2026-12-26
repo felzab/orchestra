@@ -207,8 +207,9 @@ export const reviewAnswers = {
     `${name} left changes in no Git commit, which no reader would see as they land. Have it commit them, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
   nothingOf: (id: string): string =>
-    `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
-    `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
+    `Nothing of ${id} waits for a reader: each change of it that \`land\` recorded has been read, at this stage or another, and ` +
+    `no agent has work on it that nobody read. Where \`end\` named this call, call \`end\` again. Where you changed it yourself, ` +
+    `record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
   noPlan:
     'This work has no plan, so it has no stage of the review: one agent checks all of it, or two at `thorough`. Call `end`, ' +
