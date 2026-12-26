@@ -29,8 +29,8 @@ const many = { 'whose repairs mend what several found': [9] }
 // Of a short repair that nobody has to read the handback says so.
 // Whoever reads the whole reads what a reading that was sent back held.
 const alone = { 'that builds one part': [4, 7001165] }
-// A new agent reads each repair of code in place of whoever found something in it.
-const long = { 'whose repairs new agents read': [13] }
+// A new agent reads each repair in place of whoever found something in it, one who read it and one who tried it out. Without the reports of these two the landing is refused.
+const long = { 'whose repairs new agents read': [67] }
 for (const [all, hasSmall, hasReading, hasMany, isAlone, isLong] of [
   [seeds, false, false, false, false, false],
   [small, true, false, false, false, false],

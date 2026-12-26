@@ -90,6 +90,12 @@ export const frozenTexts = {
   sendFresh: (reader: string): string =>
     `Do not wake ${reader} for this: its conversation is long and more than five minutes old, so a new agent reads the fix in ` +
     'its place for less. Prepare no other fix for it before that one has reported.',
+  /** In the order of such an agent that has a tree of its own, since the message names another one. */
+  tryThere: 'Try things out there alone: the tree that the coordinator names below is for others too, so read in it and change nothing.',
+  /** In that order where whoever found the faults had used the work. `page` is that of the job of whoever uses a result. */
+  useFor: (page: string): string =>
+    `Whoever found the faults had used the work, so use it here too, as \`${page}\` says: go through each flow that the fix touches, from its first step to its last. ` +
+    'Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
   /** Before the same call once more. */
   sendYet: (reader: string): string => `Nobody has gone out yet to read this fix in place of an earlier reader. Start ${reader} now:`,
   openAgain: (name: string): string =>
