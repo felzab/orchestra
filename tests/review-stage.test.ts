@@ -595,7 +595,7 @@ test('whoever read an item answers by a message for what it was given since, and
     const given = { kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }
     expect([name, await missing()]).toEqual([name, isChanged ? { kind: 'changed', item: 'S1' } : given])
 
-    const tip = made.git('/shop', 'rev-parse', isLanded ? 'shop-1' : `worktree-agent-${(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '') as Helper).agentId}`)
+    const tip = isLanded ? made.git('/shop', 'rev-parse', 'shop-1') : made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD')
     const call = { stage: 'slice', fix: isLanded ? tip : 'S1-BUILD' }
     const { exitCode, text } = await made.call('review', call)
     const message = fixReadingOf(text)
