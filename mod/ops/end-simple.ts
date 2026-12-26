@@ -15,7 +15,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { callOfCheck, findTold, harmOf, withoutHarm } from './check-order.ts'
+import { callOfCheck, findTold, harmOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { findUpdates } from './handback.ts'
@@ -80,16 +80,11 @@ interface Where {
   readonly session: Session
 }
 
-/**
- * What changed in the session's branch since this commit, or `null` where the result is in no commit. Where orchestra cut
- * no branch for the session, as in a folder without Git before, the work may stand on one that Claude made since.
- */
-async function changesSince($: EngineInterface, { call, session: { branch, isBranchOurs } }: Where, commit: string | null) {
+/** What changed in the session's work since this commit, or `null` where the result is in no commit. */
+async function changesSince($: EngineInterface, { call, session }: Where, commit: string | null) {
   const { workspace } = call.place
-  if (commit === null || branch === null) return null
-  // Its own branch is gone once it was merged and the end is asked for again.
-  const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
-  const tip = own ?? (await commitAt($, workspace, 'HEAD'))
+  if (commit === null) return null
+  const tip = await tipOfSession($, workspace, session)
   return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
 }
 
@@ -205,8 +200,12 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
           texts.checked(names.length, from, to, laterOf(looks, last.commit)),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
+  // The record the call was made with has no end yet at the first one.
+  const endedAt = session.end === null ? await $.clock.now() : Date.parse(session.end)
+  // One that another conversation took up lay idle in between.
+  const minutes = session.conversations.length > 1 ? null : (endedAt - Date.parse(session.start)) / 60_000
   const facts = [
-    ...[texts.ended(work.name), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
+    ...[texts.ended(work.name, minutes), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]

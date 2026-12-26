@@ -146,7 +146,7 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     for (const file of ['started/a-CHECK', 'shop/agents/CHECK']) expect(folder.files.get(`${data}/${file}.json`)).toContain('orchestra:runner')
     // The person's words and answers stand whole in it, and nothing says how to check.
     const parts = [
-      checkOrderTexts.opening(checkOrderTexts.commit(built, began)),
+      checkOrderTexts.opening(checkOrderTexts.commit(built, began), null),
       `---\n${(folder.files.get(`${shop}/request.md`) ?? '').trim()}\n---`,
       '---\nAsked: With tax?\nAnswer: Yes.\n---',
       `${checkOrderTexts.all}\n\n${checkOrderTexts.answer}\n`,
@@ -170,13 +170,31 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     expect([ended.exitCode, folder.work().end?.how]).toEqual([0, 'done'])
     expect(ended.text).toEndWith(
       [
-        texts.ended('shop'),
+        texts.ended('shop', 0),
         texts.checked(1, built, mended, { count: 1, isAgain: true }),
         texts.since(1, ['till.ts']),
         texts.notReached([`${shop}/reports/CHECK.1.md`, `${shop}/reports/CHECK.2.md`]),
       ].join(' '),
     )
   }
+})
+
+test('in a folder that had no Git the work counts where it stands, also on a branch that Claude made', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  // What `open` records where it set Git up itself.
+  const sessions = folder.work().sessions.map((session) => ({ ...session, branch: 'main', base: null, isBranchOurs: false }))
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), sessions }))
+  folder.git('switch', '-c', 'sheet')
+  const built = folder.change('till.ts', lines(3))
+  const { order } = await folder.send(text, '')
+  expect(order).toContain(checkOrderTexts.commit(built, folder.git('rev-parse', 'main')))
+  await folder.answer('CHECK', 'A sum of three cups is 2 cents short.')
+  const corrected = folder.change('till.ts', lines(56))
+  await folder.wake('CHECK', `The sums are right at ${corrected}.`)
+  await folder.answer('CHECK', 'It adds up.')
+  const ended = await folder.call('end')
+  expect([ended.exitCode, ended.text.includes(texts.nothingSince), ended.text.includes('which nobody has looked at')]).toEqual([0, true, false])
 })
 
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
@@ -410,7 +428,7 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
 test('a result in no commit is looked for where Claude says it stands, before the harm too', async () => {
   const cases = [
     ['', '`/shop`.', checkOrderTexts.all],
-    ['It stands in /else.', '`/shop`, or where the next lines say. Try things out in your copy, and let no trial change a file or an account of the person\'s or reach a real person', checkOrderTexts.all],
+    ['It stands in /else.', '`/shop`, or where the next lines say. Try things out in your copy. Temporary files go there too, none into `/tmp`, and you delete them before you answer. Let no trial change a file or an account of the person\'s or reach a real person', checkOrderTexts.all],
     ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum', false)],
     ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum', false)],
   ] as const
@@ -455,7 +473,7 @@ test('where a mistake does harm a second agent is asked for, and where only word
   const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })
   expect(opened.text).not.toContain('CHECK')
   words.change('a.txt', 'new\n')
-  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop'), texts.onlyWords].join(' ')) })
+  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop', 0), texts.onlyWords].join(' ')) })
 
   // A later wish is checked, unless the call says of it too that only words change.
   const more = folderOf()
@@ -647,12 +665,12 @@ test('the person who typed the end reads no commit, no path of a report and noth
   folder.change('sums.xlsx', 'PK\0\0\0')
   await folder.call('end')
   const { text } = await folder.typed('end')
-  expect(text).toEndWith([texts.ended('shop'), texts.checked(1, null, null, { count: 1, isAgain: true }), 'Since then `sums.xlsx` changed, which nobody has looked at.', texts.askWhatFound].join(' '))
+  expect(text).toEndWith([texts.ended('shop', 0), texts.checked(1, null, null, { count: 1, isAgain: true }), 'Since then `sums.xlsx` changed, which nobody has looked at.', texts.askWhatFound].join(' '))
 
   const unchecked = folderOf()
   await unchecked.call('open', { ...wish, unchecked: true })
   await unchecked.call('end')
-  expect((await unchecked.typed('end')).text).toEndWith([texts.ended('shop'), texts.onlyWords].join(' '))
+  expect((await unchecked.typed('end')).text).toEndWith([texts.ended('shop', 0), texts.onlyWords].join(' '))
 })
 
 test('what the person ends without a check is named so, and so are files in no commit', async () => {
@@ -660,7 +678,7 @@ test('what the person ends without a check is named so, and so are files in no c
   await folder.call('open', { ...wish, way: 'simple' })
   folder.files.set('/shop/loose.ts', 'new\n')
   const { exitCode, text } = await folder.call('end', { endsWork: 'Good enough.' })
-  expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
+  expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop', 0), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
 })
 
 test('a file in no commit counts as looked at by nobody only where no order and no message names it', async () => {
@@ -704,13 +722,13 @@ test('the first end on this computer alone says how new versions come, and only 
     // The settings come first.
     ['off in the settings', { inSettings: false, inList: true }, true],
   ]
-  const words = 'If you want new versions of orchestra to come by themselves'
+  const words = 'Orchestra can update itself from now on.'
   for (const [name, updates, isSaid] of cases) {
     const folder = folderOf('default', [], updates)
     await folder.call('open', { ...wish, unchecked: true })
     const { exitCode, text } = await folder.call('end')
     expect([name, exitCode, text.includes(words)]).toEqual([name, 0, isSaid])
-    if (isSaid) expect(text).toContain('Say too, in one sentence, how new versions come')
+    if (isSaid) expect(text).toContain('Say too, in one sentence and wholly in their language, how new versions come')
     // Once: neither the same end again nor that of the next work says it.
     expect([name, (await folder.typed('end')).text.includes(words)]).toEqual([name, false])
     await folder.call('open', { ...wish, work: 'cart', unchecked: true })

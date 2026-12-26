@@ -3,9 +3,9 @@
 import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
 import { readFacts } from '../core/order.ts'
-import { briefFile, messagesFile, planFile, requestFile, rulingsFile } from '../core/paths.ts'
+import { briefFile, messagesFile, planFile, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { isTest } from '../core/readers.ts'
-import { asPlan, asRuling } from '../core/records.ts'
+import { asPlan, asRuling, type Session } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
@@ -26,6 +26,17 @@ export async function callOfCheck($: EngineInterface, scope: Scope, { folder, se
   const [{ layers }, history] = await Promise.all([readSettings($, scope), historyOf($, scope.place.workspace)])
   const ordered = { name, job: 'check', item: session.name, path: briefFile(folder, name), hasTree: history.git === 'yes', layers } as const
   return JSON.stringify(agentCallOf(ordered), null, 2)
+}
+
+/**
+ * The commit at which the session's work stands. Where orchestra cut no branch for it, as in a folder without Git before,
+ * the work may stand on one that Claude made since, and a branch of its own is gone once it was merged. `null` where the
+ * session has no Git.
+ */
+export async function tipOfSession($: EngineInterface, workspace: string, { branch, isBranchOurs }: Pick<Session, 'branch' | 'isBranchOurs'>): Promise<string | null> {
+  if (branch === null) return null
+  const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
+  return own ?? (await commitAt($, workspace, 'HEAD'))
 }
 
 /** What the coordinator wrote behind the prompt it was given, or all it wrote where that is not in it. */
@@ -95,7 +106,7 @@ async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise
 export function writeCheckOrder(
   $: EngineInterface,
   scope: Scope,
-  { folder, session }: Live,
+  { folder, work, session }: Live,
   { name, notes }: { readonly name: string; readonly notes: string | null },
 ): Promise<string | null> {
   return step(simpleSteps.writeOrder, async () => {
@@ -103,7 +114,7 @@ export function writeCheckOrder(
     const [request, rulings, commit] = await Promise.all([
       readText($, requestFile(folder)),
       readLines($, rulingsFile(folder), asRuling),
-      session.branch === null ? null : commitAt($, workspace, `refs/heads/${session.branch}`),
+      tipOfSession($, workspace, session),
     ])
     // An order without their words would have somebody check what nobody asked for.
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
@@ -113,6 +124,8 @@ export function writeCheckOrder(
     const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
+    const hasCopy = isInCommit || (await historyOf($, workspace)).git === 'yes'
+    const scratch = hasCopy ? null : scratchFolder(sessionCacheFolder(scope.place.roots, work, session.name), name)
     const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
     const settings = settingsPath(scope, 'project')
     const ownFile = settings.slice(workspace.length + 1)
@@ -127,7 +140,7 @@ export function writeCheckOrder(
     ]
     const parts = [
       header.join('\n'),
-      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== '')),
+      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
