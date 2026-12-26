@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { askedFile, askedFolder, ledgerFolder, rulingsFile } from '../core/paths.ts'
 import { asAsked, asLedgerLine, asRuling, type LedgerEntry } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
+import { quotesQuestion } from '../core/standing-answers.ts'
 import { randomHex, timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
 import { answersTexts } from '../text/answers.ts'
@@ -100,8 +101,8 @@ export async function stillOpen(
 
 /**
  * Whether the person answered an item of the page in the chat since its round was put to them. Either a question of the
- * ledger that asks the same was closed by their ruling, or a ruling's question holds this item and no other one of the
- * round: of several, nothing says which of them the answer speaks of. A line that cannot be read answers nothing, since a
+ * ledger that asks the same was closed by their ruling, or a ruling's question holds it, and no other item of the round: of
+ * several, nothing says which of them the answer speaks of. A line that cannot be read answers nothing, since a
  * question that is named once too often costs a glance, and one that is not named costs a decision.
  */
 async function findAnswered(
@@ -123,25 +124,12 @@ async function findAnswered(
   const asked = standingRulings(rulings.items).flatMap(({ ruling }) =>
     ruling.question !== null && isSince(ruling.at) ? [ruling.question] : [],
   )
-  const holds = (text: string, item: JsonObject, isOfPage: boolean): boolean => {
-    const question = typeof item.question === 'string' ? item.question.trim() : ''
-    return question !== '' && startsOf(text, page, isOfPage).some((start) => isWholeAt(text, question, start))
-  }
-  return (item) =>
-    ruled.some((text) => holds(text, item, false)) ||
-    asked.some((text) => holds(text, item, true) && items.every((other) => other === item || !holds(text, other, true)))
+  const holds = (text: string, item: JsonObject, named: string | null): boolean =>
+    typeof item.question === 'string' && quotesQuestion(text, item.question, named)
+  const isHeld = (text: string, item: JsonObject, named: string | null): boolean =>
+    holds(text, item, named) && items.every((other) => other === item || !holds(text, other, named))
+  return (item) => ruled.some((text) => holds(text, item, null)) || asked.some((text) => isHeld(text, item, page))
 }
-
-/** Where a question can begin in a text: at its start, or as Claude quotes a page, behind the page's name or a number. */
-const startsOf = (text: string, page: string, isOfPage: boolean): readonly number[] => {
-  const [head = '', named] = (isOfPage ? /^Page (\w+)\b[^:\n]*: /.exec(text) : null) ?? []
-  if (named !== page) return [0]
-  return [head.length, ...[...text.matchAll(/\b\d+\. /g)].map(({ index, 0: number }) => index + number.length)]
-}
-
-/** Whether this question stands there with its last word, and is not the beginning of a longer one. */
-const isWholeAt = (text: string, question: string, start: number): boolean =>
-  text.startsWith(question, start) && (/[.?!]$/.test(question) ? /^(?:\s|$)/ : /^\s*(?:\n|$)/).test(text.slice(start + question.length))
 
 /**
  * Lets the round of a page that waits count as answered, for a person who answered it in the chat. `missing` where the work
