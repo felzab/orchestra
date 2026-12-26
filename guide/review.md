@@ -41,9 +41,9 @@ away. The result is the files that judged reports name.
 `judge` enters a finding in the ledger, and `settle` closes it or, before the repair begins, gives it the
 item whose next landing closes it.
 
-**It is fixed in this session,** a minor one too, unless K11 has you ask first. Whoever repairs it, you
-included, first confirms its proof in one command, or makes one for what is marked `unproven`. Where it does
-not hold, they change nothing and hand it back.
+**It is fixed in this session,** a minor one too, unless K11 has you ask first. Order the smallest repair it
+names. What does more is an extra, by K11. Whoever repairs it, you included, first confirms its proof in one
+command, or makes one where it is `unproven`. Where it does not hold, they change nothing and hand it back.
 
 - Before its item lands, the writer repairs it. Wait until all who read it or try it out have reported, then
   send the writer all findings in one message, each with its report's path and number. After that repair a
@@ -62,7 +62,7 @@ not hold, they change nothing and hand it back.
   naming it.
 - Your own change you repair yourself, commit and record with `land`.
 - Each other fix is read by whom `review` with `fix` names, or by its stage `slice` where no reader found the
-  fault. Where another agent had tried it out, the flow it touched is tried again by `exercise` with
+  fault. Where another agent tried it out, the flow it touched is tried again by `exercise` with
   `item` and `flow`.
 
 **A second agent goes to one case alone:** a finding of class `important` that you are about to close as no
@@ -72,5 +72,4 @@ by its id, its report's path and number, and leave out what you think. The repor
 reason too, and have the rest fixed. One of a lower class you close with evidence.
 
 **A suggestion, of class `optional`,** claims no fault. Have it done where it corrects or
-trims the work, ask the person where it would add something, or turn it down yourself by `settle` with
-your reason.
+trims the work, ask the person where it would add something, or turn it down by `settle` with your reason.
