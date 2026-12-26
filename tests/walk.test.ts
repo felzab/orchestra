@@ -27,7 +27,8 @@ const both = { 'that builds after its requirements were read': [5159] }
 // One reader answers for what others found in a repair too, and nothing is closed without an answer.
 const many = { 'whose repairs mend what several found': [9] }
 // Of a short repair that nobody has to read the handback says so.
-const alone = { 'that builds one part': [4] }
+// Whoever reads the whole reads what a reading that was sent back held.
+const alone = { 'that builds one part': [4, 7001165] }
 for (const [all, hasSmall, hasReading, hasMany, isAlone] of [[seeds, false, false, false, false], [small, true, false, false, false], [both, true, true, false, false], [many, true, false, true, false], [alone, true, false, false, true]] as const) {
   for (const [name, own] of Object.entries(all)) {
     // One test for each, so that each has its own time. Some take a second alone, and more on a busy computer.
