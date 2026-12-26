@@ -49,8 +49,9 @@ interface Row {
 
 /**
  * What a reading of what was built brings behind it while no order stands for that yet, one after the other: the repair,
- * the second look of whoever found the fault, and at `thorough` that somebody tries the repaired part out again. So says
- * "How a finding is taken up" in `guide/review.md`, and each recorded reading of a whole work brought it.
+ * the second look of whoever found the fault, and at `thorough`, behind the reading of the whole, that somebody tries the
+ * repaired part out again. So says "How a finding is taken up" in `guide/review.md`, and each recorded reading of a whole work
+ * brought it. Of one part whoever tried it out uses it once more as they look at the repair, so that look is the second try.
  */
 type Follow = 'repair' | 'look' | 'retry'
 
@@ -338,6 +339,8 @@ export interface Forecast {
   readonly isDone: boolean
   /** Whether nobody is at work or planned but behind a repair that is certain to come. */
   readonly isRepairLeft: boolean
+  /** Whether a reading to come, or one that found something, can bring a repair. A review and the level `quick` plan none. */
+  readonly canBringRepairs: boolean
   /** Until the last of these agents, of those at work and of what follows them is done, or `null` where nothing was measured. */
   readonly minutes: number | null
   /** The job of each of these agents that goes by the time of similar ones, so that one can stand here twice. */
@@ -434,12 +437,15 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   const end = Math.max(called, repaired) + minutesBehind(places.follow, [...places.whole, ...places.final.flat()])
   // Behind a repair, or once a finding is open, what follows is certain. Behind a reading alone it is only likely.
   const isSure = ({ follow }: Pick<Row, 'follow'>): boolean => follow.length > 0 && (follow[0] !== 'repair' || stand.hasFindings === true)
+  // A finding on one part says nothing of what whoever has still to read the whole will find.
+  const isWholeSure = isSure(places) && (places.follow[0] !== 'repair' || !isReading([...places.whole, ...places.final.flat()]))
   const isIdle = beside.length === 0 && all.every(({ agent }) => agent !== null && !isUnderWay(agent))
   const isRepairLeft = isIdle && [places, ...places.rows].some(isSure)
   return {
-    toCome: [...all.filter(isMissing).map(({ job }) => job), ...(isSure(places) && places.follow.includes('retry') ? (['exercise'] as const) : [])],
+    toCome: [...all.filter(isMissing).map(({ job }) => job), ...(isWholeSure && places.follow.includes('retry') ? (['exercise'] as const) : [])],
     isDone: isIdle && !isRepairLeft,
     isRepairLeft,
+    canBringRepairs: [places, ...places.rows].some(({ follow }) => follow.length > 0),
     minutes: minutes.size > 0 ? end : null,
     ...{ guessed, unmeasured },
   }

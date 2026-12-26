@@ -7,7 +7,6 @@ import {
   type Gap,
   type Group,
   groupFindings,
-  isLetStand,
   isReadBy,
   isReadByNone,
   lastRepair,
@@ -15,6 +14,8 @@ import {
   type Reading,
   repairOf,
   replacedBy,
+  sortEntries,
+  toMend,
 } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
@@ -49,7 +50,6 @@ import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
 import { countLastReaders } from './end-final.ts'
-import { sortEntries } from './end-waiting.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
@@ -111,9 +111,7 @@ async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Pr
 async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
   // In a review the findings are the result, and all that is written repairs one of them.
   const isReview = stand.work.kind === 'review'
-  // What was found of the requirements before anybody built is no fault of anything built, and nobody can mend it.
-  const isOpen = (entry: LedgerEntry): boolean => entry.class === 'important' && !isLetStand(entry) && !isPlanPoint(entry)
-  const open = isReview ? [] : stand.entries.filter(isOpen).map(({ id }) => id)
+  const open = toMend(stand).filter((entry) => entry.class === 'important').map(({ id }) => id)
   const isFixer = ({ job, type }: Helper): boolean => job === 'fix' || (isReview && type === 'orchestra:writer')
   const fixers = stand.helpers.filter(isFixer).map(({ name }) => name)
   const unlanded = fixers.length === 0 ? [] : await unlandedWork($, scope, stand.work.name)
@@ -139,9 +137,7 @@ interface Small {
 }
 
 /**
- * The findings of agents that are not important and still open. A proposal to save is over with its plan, and what was found of
- * the requirements before anybody built is no fault of anything built. What the coordinator opened itself for later work, as a
- * lesson, and a fault of orchestra's own are meant to outlive this one.
+ * The findings that are not important and still open, by `toMend`.
  *
  * All of them are mended together, and what the reading of that repair brings in the next one. Where some still wait for an
  * earlier one, that is the one which is due, since what is new with them was read by nobody yet. The last is read by nobody, so
@@ -151,8 +147,7 @@ interface Small {
 function smallOf(stand: Stand): Small {
   const { work, entries } = stand
   const waiting = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => !isSavingsProposal(entry))
-  const all = waiting.filter((entry) => entry.class !== 'important')
-  const open = all.filter(({ kind, from, item }) => kind === 'finding' && (from !== undefined || item !== undefined)).filter((entry) => !isPlanPoint(entry) && !isPassedOver(stand, entry))
+  const open = toMend(stand).filter((entry) => entry.class !== 'important')
   const repairs = repairsFor(stand, open)
   const isBeside = (entry: LedgerEntry): boolean => entry.stage === undefined && entry.from !== undefined
   const numberOf = (entry: LedgerEntry): number => repairs.get(entry)?.repair ?? 1
@@ -208,19 +203,6 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
 async function noteRepair($: EngineInterface, scope: Scope, { work }: Stand, { unnoted, repair }: Small): Promise<void> {
   const change = unnoted.map((id) => ({ id, fields: { repair } }))
   if (change.length > 0 && (await enter($, scope, { change }, work.name))?.kind !== 'entered') throw new Error('the repair could not be noted')
-}
-
-/**
- * Whether a review found it that went on to repairs since, and nobody ever gave it to an item, as is done with what the person
- * chooses. Whatever was found before anything was built is the review's.
- */
-function isPassedOver({ plan, session, helpers, log, ledger }: Stand, { id, at }: LedgerEntry): boolean {
-  if (plan.items?.some(({ stage }) => stage === 'slice') !== true) return false
-  const built = [
-    ...helpers.flatMap((one) => (one.type === 'orchestra:writer' && one.session === session.name ? [Date.parse(one.dispatchedAt ?? '')] : [])),
-    ...log.flatMap((line) => (isOfKind(line, 'landed') && line.session === session.name ? [Date.parse(line.at)] : [])),
-  ]
-  return !built.some((time) => time <= Date.parse(at)) && !ledger.some((line) => line.id === id && line.event !== 'close' && typeof line.item === 'string')
 }
 
 /** When the round began in which an agent met a finding, 0 where nothing is known of it. */

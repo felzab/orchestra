@@ -1,6 +1,6 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
+import { toMend } from '../core/covered.ts'
 import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
@@ -63,6 +63,8 @@ export interface Records {
   readonly ledger: readonly LedgerEntry[]
   /** The open questions to the person that a part waits for. Left out, none is named. */
   readonly asked?: readonly AskedPoint[]
+  /** Whether a finding is open that `end` would have mended first. Left out, none is. */
+  readonly hasFindings?: boolean
 }
 
 /** The records of the work that stands in the folder, whichever conversation holds it. */
@@ -92,15 +94,20 @@ export async function readRecords(
   if (files.length > 0) return { kind: 'unreadable', files }
   if (work.kind !== 'found') return { kind: 'noWork', ended: null }
   if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
+  const helpers = agents.items.map(({ value }) => value)
+  const entries = openEntries(ledger.items)
+  const session = findOpenSession(work.value)
+  const known = { work: work.value, helpers, log: log.items, ledger: ledger.items, entries }
   return {
     kind: 'read',
     records: {
       work: work.value,
       plan: plan.kind === 'found' ? plan.value : null,
-      helpers: agents.items.map(({ value }) => value),
+      helpers,
       lines: log.items,
-      ledger: openEntries(ledger.items),
+      ledger: entries,
       asked: askedPoints(ledger.items),
+      hasFindings: session !== null && toMend({ ...known, session, plan: plan.kind === 'found' ? plan.value : {} }).length > 0,
     },
   }
 }
@@ -173,12 +180,11 @@ export async function readAtOnce($: EngineInterface): Promise<number> {
 export async function readOutlook(
   $: EngineInterface,
   scope: Scope,
-  { work, plan, helpers, lines, ledger, asked = [] }: Records,
+  { work, plan, helpers, lines, ledger, asked = [], hasFindings = false }: Records,
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
-  const hasFindings = ledger.some((one) => one.kind === 'finding' && !isLetStand(one))
   const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
   const parts = partsIn(known, asked)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)

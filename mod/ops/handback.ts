@@ -1,7 +1,7 @@
 // The parts of the handback, the reply that closes a session: five that stand together, what follows them where it has
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
-import { nobody } from '../core/covered.ts'
+import { nobody, sortEntries } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, handbackFile, ledgerFolder, reportFile, reportPage } from '../core/paths.ts'
@@ -36,7 +36,7 @@ import { plainText } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
 import { countLastReaders, describeFigures, describeWishes, findMade } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
-import { findUnread, outlives, sortEntries } from './end-waiting.ts'
+import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
 import { isByScript } from './open.ts'
 import { readTable } from './plan-show.ts'

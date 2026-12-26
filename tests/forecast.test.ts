@@ -287,6 +287,8 @@ test('a repair, the second look at it and at thorough the second try are counted
     ['a repair that failed', whole([reader, user, { ...fix, state: 'failed', report: null }]), { minutes: 10 + 15 + 30, isRepairLeft: true }],
     ['looked at again', whole([looked, user, fix]), { minutes: 30, toCome: ['exercise'] }],
     ['ordered to be tried again', whole([looked, user, fix], [stageOf('exercise', 'S1')]), { minutes: 0, isDone: true }],
+    // What is open on one part says nothing of what the whole will bring.
+    ['tried out now', whole([reader, { ...user, ...running, ...now0 }]), { toCome: [], isRepairLeft: false }],
     ['nothing found', whole([reader, user], [], { hasFindings: false }), { minutes: 0, toCome: [], isDone: true }],
   ]
   for (const [name, found, wanted] of wholes) expect([name, found]).toMatchObject([name, wanted])

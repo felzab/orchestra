@@ -195,11 +195,12 @@ export const estimateTexts = {
   },
   /**
    * Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes
-   * before it is done. Where parts are done, nobody has read one. `isGone` is as `notMeasured` takes it.
+   * before it is done. Where parts are done, nobody has read one. `canBringRepairs` is whether one is to be expected, and
+   * `isGone` is as `notMeasured` takes it.
    */
-  firstFigure: (parts: Parts, isGone = false): string =>
+  firstFigure: (parts: Parts, canBringRepairs: boolean, isGone = false): string =>
     `${isGone ? 'I cannot give a new one yet.' : 'There is no measured figure yet of when this is done.'} ` +
-    `The plan calls for ${agents(parts.planned)} on ${parts.all === 1 ? '1 part' : `${String(parts.all)} parts`} so far, and repairs usually add more.` +
+    `The plan calls for ${agents(parts.planned)} on ${parts.all === 1 ? '1 part' : `${String(parts.all)} parts`} so far${canBringRepairs ? ', and repairs usually add more' : ''}.` +
     (parts.all === 1 ? '' : ` ${firstTime(parts)}`),
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
