@@ -162,7 +162,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { rulings: [3] },
     ],
     [
-      'a mark nobody said, as in a plan of an earlier release, at the level thorough',
+      'a mark nobody said, at the level thorough',
       { items: unsaid, session: { way: 'thorough' } },
       { unsaid: [['tier', ['S1']], ['face', ['S1', 'S4']], ['flows', ['S1']]] },
     ],

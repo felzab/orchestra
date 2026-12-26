@@ -222,7 +222,7 @@ test('the last line names a newer release once on this computer, and else says t
   ]
   const cases: readonly (readonly [Has, readonly string[]])[] = [
     [{ surfaces: ['terminal'], tags: null }, [inTerminal, inTerminal]],
-    [{ surfaces: ['desktop'], tags: ['0.5.3', '1.0.1'] }, [inApp, inApp]],
+    [{ surfaces: ['desktop'], tags: ['1.0.0', '1.0.1'] }, [inApp, inApp]],
     [
       { surfaces: ['desktop'], tags: ['1.0.0', '1.0.2', '1.0.1'] },
       [

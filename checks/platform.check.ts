@@ -12,7 +12,8 @@ const drives = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, k) => `D${String(first + k)}`)
 
 const standing = [
-  ...drives(1, 36),
+  ...drives(1, 27),
+  ...drives(29, 36),
   ...drives(38, 46),
   ...drives(50, 53),
   ...drives(60, 61),

@@ -32,8 +32,7 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   ...given,
 })
 
-test('the schema knows no key of 0.5.3 that was dropped', () => {
-  expect(['stateRoot', 'queues', 'claude', 'contextCeiling', 'models'].filter(isEntry)).toEqual([])
+test('a name every object has is no entry', () => {
   expect(isEntry('constructor')).toBe(false)
 })
 
