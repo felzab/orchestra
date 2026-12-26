@@ -7,7 +7,6 @@ import {
   findingsOn,
   findLeftOpen,
   type Gap,
-  isForFinding,
   isLastRepair,
   isNamedIn,
   isOfReader,
@@ -17,7 +16,7 @@ import {
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
-import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
+import { comesFromLedger, isForFinding, isOneOfOnePart, isStage } from '../core/readers.ts'
 import { acceptedOf, isElsewhere } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'

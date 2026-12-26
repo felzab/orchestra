@@ -19,9 +19,6 @@ import {
   type Stage,
 } from './records.ts'
 
-// Until `landing-reading.ts` takes it from its own file.
-export { isForFinding }
-
 /** An accepted report on something that was read. */
 export interface Reading {
   readonly stage: SessionStage
@@ -289,7 +286,7 @@ export interface Landing {
   readonly way: Session['way']
   /** The name of the open session. */
   readonly session: string
-  /** What was read of the work as it is now, since its last round began: all of the item by itself, a repair in it, or `null`. */
+  /** What was read of the work as it is now since the finding was to be mended: all of the item by itself, a repair in it, or `null`. */
   readonly read: 'item' | 'repair' | null
 }
 
