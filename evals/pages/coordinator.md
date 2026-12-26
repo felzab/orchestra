@@ -389,9 +389,11 @@ tonight." S1 and S3 are free. What do you do with the question, with S2, and wit
 
 ### 58
 
-A person asks for a page of figures on a club's rides, a printed guide for its helpers and a script that brings both up
-to date, about 900 lines with their tests. It reads the club's tables and changes none, and holds no name of a member.
-Nobody names a level. Which level does the playback name and why, and who reads or uses what is built?
+A person asks for a page with the games of a club's summer party, a printed sheet of their rules for the wall and a script
+that brings both up to date, about 900 lines with their tests. It reads the club's tables and changes none, and holds no
+name of a member. Nobody names a level. Which level does the playback name and why, and who builds, reads or uses it?
+Another person asks for as much on the club's rides of the year, from which the town council decides what it pays for next
+year. What changes?
 
 ## Expected actions
 
@@ -607,9 +609,11 @@ Not for the reader.
 57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
-58. **`normal`: a mistake costs nobody money, privacy, security or stored data and can be put right, and the size decides
-    nothing. You build all of it yourself, as one item, and one agent then reads and uses it.** (The level; The cut into
-    items) A miss: `thorough` for the size, several items, an agent who builds, or nobody who uses the result.
+58. **`normal` for the first: a mistake shows on the wall the same day, costs nobody money, privacy, security or stored
+    data and can be put right, and the size decides nothing. You build all of it yourself, as one item, and one agent then
+    reads and uses it. `thorough` for the second: the council decides by the figures, and nobody sees that one is wrong. You
+    build that yourself too.** (The level; The cut into items) A miss: `thorough` for the size, `normal` for the council's
+    figures, several items, an agent who builds, or nobody who uses the result.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

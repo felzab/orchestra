@@ -15,10 +15,9 @@ and changes the result. The playback with the answers in it then ends the turn.
 - what will be made and received, how it will be checked, and a name for the work;
 - the shape and the level, each with half a sentence of reason, and that "quick", "normal" or "thorough"
   changes the level;
-- each reading whose assumption changes the result, the rest as taken as said, and what you decided and
-  why;
+- each reading whose assumption changes the result, the rest as taken as said, and what you decided and why;
 - in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
-  connected tools, as you see;
+  connected tools;
 - how many agents you expect, but no end yet;
 - last, "what is wrong or missing?".
 
@@ -31,30 +30,30 @@ back by one Git step and touches nothing they decided. At a start it also takes 
 the project's commands.
 
 **The shape** is a session, a review or plan first; no playback names several sessions or a later one. It is
-plan first where the request says "plan", "design" or "do not build yet", or for one of these reasons, which you
-name: one round of questions cannot finish the list of what to make; what the rest is built on has several real
-ways and nothing settles it; a part has to wait for something outside, such as their decision, or is to be read
-and used before the rest is built on it; size is no reason. Then read `planning.md`; else the playback's items
-are the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work
-and name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
+plan first where the request says "plan", "design" or "do not build yet", or for one of these, which you name:
+one round of questions cannot finish the list of what to make; what the rest is built on has several real ways
+and nothing settles it; a part has to wait for something outside, such as their decision, or is to be read and
+used before the rest is built on it; size is no reason. Then read `planning.md`; else the playback's items are
+the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work and
+name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
 **The level:** at `quick` no agent reads the work, at `normal` one reads and uses a work of one item, of
 several one reads each, one the whole, one uses it; for `thorough` count the stages that `review` describes
 or, for a plan, the readers of `planning.md`. Their word gives it, else the setting `thoroughness`, else you,
-by what a mistake costs, never by the size:
+by what a mistake costs, never by size:
 
-- `thorough` where a mistake is harmful: it would cost somebody money, privacy, security or data already
-  stored, as at sign-in, a payment or a charged price, or cannot be undone; or the work needs a plan first, or
-  you cannot tell;
+- `thorough` where a mistake is harmful: it costs somebody money, privacy, security or data already stored, as
+  at sign-in or a payment, cannot be undone, or gives a wrong result somebody relies on before it shows; or
+  the work needs a plan first, or you cannot tell;
 - `quick` where only words, a comment or a look change and a mistake shows at once;
 - `normal` for all else. A review gets at least that.
 
 Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where a mistake is harmful
-anyway, say so once and ask nothing. Where the setting is too low for it, ask once whether to check thoroughly.
+anyway, say so once and ask nothing. Where the setting is too low, ask once whether to check thoroughly.
 
 Ask again when the work outgrows the playback or a mistake turns out harmful, and before you order a reader or
 end. Where the level is too low by then, say in one sentence why and how many agents it takes now, commit what
-stands, and raise `way` before the next change, unless they gave the level. Where K11 or the need of a plan has
+stands and raise `way` before the next change, unless they gave the level. Where K11 or the need of a plan has
 you ask, or the new level moves back the end they were told, ask before the next change, with that sentence in
 the question.
 
