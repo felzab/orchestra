@@ -196,6 +196,20 @@ test('begin says how a folder without a commit gets Git, and offers none where n
   }
 })
 
+test('begin says where a work without a plan, which has no playback, puts what the playback is to hold', async () => {
+  const said = (await linesIn(outsideGit({ files: { '/shop/a.txt': '' } }).$)).join('\n')
+  const inOrder = [
+    'A work without a plan has no playback: what the playback is to hold then stands whole in the question "Shall I build ' +
+      'this?", above its five lines, and where nothing is asked, in the closing message.',
+    'The playback holds this word for word',
+    '> This folder has no version history yet. With your yes I set one up',
+    'A wish that needs no other question still needs this yes.',
+    'After a no the reply is this:\n> Then I stop here',
+  ].map((words) => said.indexOf(words))
+  expect(inOrder).not.toContain(-1)
+  expect(inOrder).toEqual([...inOrder].sort((one, other) => one - other))
+})
+
 /** Eight folders, one in the other, each with a file of this size, and each listed in this many milliseconds. */
 function deep(size: number, wait: number) {
   const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']

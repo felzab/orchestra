@@ -139,7 +139,9 @@ export const folderTexts = {
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
     'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
-    'in a synced folder, ask the question on that folder.',
+    'in a synced folder, ask the question on that folder. A work without a plan has no playback: what the playback is to ' +
+    'hold then stands whole in the question "Shall I build this?", above its five lines, and where nothing is asked, in ' +
+    'the closing message.',
   git: (git: FolderLook['git']): string =>
     ({
       yes: '- This folder has Git.',
@@ -158,10 +160,11 @@ export const folderTexts = {
         'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
         'back each part with "undo".',
       '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
-        'place of "With your yes I set one up", and at the end of the turn that it is done. For a planned session look in ' +
+        'place of "With your yes I set one up", and at the end of the turn that it is done. A wish that needs no other ' +
+        'question still needs this yes. For a planned session look in ' +
         "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
         'not, the typed start is no yes to Git: ask for it before you call `open`.',
-      '  After a no to that playback the reply is this:',
+      '  After a no the reply is this:',
       '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
         "without getting in each other's way and each part can be undone. Claude itself works here as before: just " +
         'write what you want, without `/orchestra:start`.',
