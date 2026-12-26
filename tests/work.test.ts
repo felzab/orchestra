@@ -239,7 +239,8 @@ test('a second call adds the words that are new to the request, and says so', as
   )
   const grown = `${files[path] ?? ''}\n## 2026-01-02\n\n3. It sells coffee too.\n4. Use ${secretStrings.removed} for it.\n5. Make a shop.\n`
   expect(folder.files.get(path)).toBe(grown)
-  expect(changedSince(folder, files)).toEqual([path])
+  // `end` counts from the log's line who looked at them.
+  expect(changedSince(folder, files)).toEqual([logPath, path])
   // They stand there now, so a third call adds nothing.
   expect((await call(folder, 'open', { ...newShop, request })).text).toBe(
     [workTexts.openAlready('shop-1', 'shop'), workTexts.wordsThere].join('\n\n'),
