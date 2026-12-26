@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { dearestRate, forecastOf, pointsForEach, type Stand, toCome } from '../mod/core/forecast.ts'
+import { planReaders } from '../mod/core/readers.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, SessionStage, Stage, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -220,6 +221,32 @@ test('at thorough each flow through several items counts a reader and a runner, 
   const high = [item('S1', { tier: 'high' }), item('S2')]
   const own = ['S1 build', 'S1 review-code', 'S1 review-code', 'S1 exercise']
   expect(jobsOf(high)?.slice(0, own.length)).toEqual(own)
+})
+
+test('a plan of eleven parts is counted in pieces and one of ten as before, and once its orders stand they are counted', () => {
+  const planOf = (count: number) => Array.from({ length: count }, (_, index) => item(`S${String(index + 1)}`, { landed: 'a1b2c3d' }))
+  const wholeOf = (items: readonly PlannedItem[], stages: readonly SessionStage[] = []) =>
+    toCome({
+      ...{ kind: 'build', plan: { format: 1, sessions: [], items: [...items, item('S90', { stage: 'whole', paths: [] })] }, helpers: [] },
+      session: { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages },
+    })?.flatMap((one) => (/^review-(?:intent|proof|words|code)$/.test(one.job) && (one.item === null || one.item === 'S90') ? [one.job] : []))
+  expect(wholeOf(planOf(10))).toEqual(['review-intent', 'review-code', 'review-words', 'review-proof'])
+  const proofs = (count: number) => [...Array<string>(count).fill('review-proof'), 'review-intent']
+  // Two pieces, and beside them those who read where they meet, the records and a path.
+  expect(wholeOf(planOf(11))).toEqual(proofs(5))
+
+  // Built, its files hold more than was counted, and the orders `review` writes for them count.
+  const built = planOf(11)
+  const pathsOf = new Map(built.map(({ id, paths }) => [id, paths]))
+  const changed = built.flatMap(({ paths }) => paths)
+  const read = { items: built, item: null, changed, pathsOf, linesOf: new Map(changed.map((path) => [path, 1500])), changedLines: 16_500 }
+  const orders = planReaders({
+    ...{ ...read, stage: 'whole', way: 'thorough', kind: 'build', outside: [], left: [] },
+    ...{ isHighByPath: false, isInCommit: true, hasRemote: true, isOnePart: false },
+  })
+  const names = orders.map(({ job }, index) => `S90-${job.toUpperCase()}${index === 0 ? '' : `-${String(index + 1)}`}`)
+  expect(orders.map(({ job }) => job)).toEqual(proofs(6))
+  expect(wholeOf(built, [{ ...stageOf('whole', 'S90'), readers: names }])).toEqual(proofs(6))
 })
 
 test('a later round counts half of what a first one takes', () => {
