@@ -200,7 +200,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
 
 - **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for each
   class of fault, and says which of them the review found and which reader found each. Run it after a change to
-  `checklists/`, to the page of a reading job in `jobs/`, or to who reads what: it shows that no class of fault has lost its
+  `checklists/`, to `jobs/review-code.md` or to who reads what: it shows that no class of fault has lost its
   reader. It cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all
   thirteen. What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a
   reader works by.
