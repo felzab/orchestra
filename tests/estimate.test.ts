@@ -81,13 +81,13 @@ const stopAt = (stop: number, goesOn = false): string =>
 /** A folder in whose second session a conversation works. Only at `thorough` is the whole work read once more behind it. */
 function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = [], percent, waitsFor, stop = 80, goesOn = false, holder = me, resetsAt = monday, atOnce }: Given) {
   const [first] = recorded.sessions
-  const second = { number: 2, name: 'shop-2', branch: 'shop-2', way: 'normal', end: null, ...change }
+  const second = { number: 2, name: 'shop-2', branch: 'shop-2', way: 'simple', end: null, ...change }
   const engine = makeCaller({
     now,
     ...(atOnce === undefined ? {} : { env: { HOME: '/home/ada', CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(atOnce) } }),
     files: {
       [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
-      [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, kind, sessions: [{ ...first, way: 'normal', end: at(-600) }, { ...first, ...second }] }),
+      [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, kind, sessions: [{ ...first, way: 'simple', end: at(-600) }, { ...first, ...second }] }),
       [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
       ...Object.fromEntries(helpers.map((one) => [`${data}/shop/agents/${one.name}.json`, JSON.stringify(one)])),
       ...(lines.length === 0 ? {} : { [`${data}/shop/log/0001.jsonl`]: lines.map((one) => `${JSON.stringify(one)}\n`).join('') }),
@@ -1229,7 +1229,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
   const resetIn = oneOf(2 * 60, 5 * 60, 20 * 60, 64 * 60)
   const given: Given = {
     ...{ plan: { items }, helpers, lines, percent, resetsAt: at(resetIn), goesOn: is(0.5) },
-    change: { way: isRead ? 'normal' : 'quick', stoppedAt: isStopped ? at(-5) : null },
+    change: { way: isRead ? 'simple' : 'quick', stoppedAt: isStopped ? at(-5) : null },
   }
   return { given, said, told, counted, known, toCome, working, hasFailed, hasFactor, isHeld: isStopped || percent > 80, resetIn, all: parts.length }
 }
@@ -1375,7 +1375,7 @@ async function walk(seed: number, steps: number, hasWeek = false): Promise<reado
   let holder = me as Conversation
   /** Whether the end told last was taken back, whoever told it. */
   let isGone = false as boolean
-  let way: 'quick' | 'normal' = oneOf('quick', 'normal')
+  let way: 'quick' | 'simple' = oneOf('quick', 'simple')
   let isStopped = false as boolean
   const parts: Part[] = []
   const add = (state: Part['state'], isLanded = false): void => {
@@ -1445,14 +1445,14 @@ async function walk(seed: number, steps: number, hasWeek = false): Promise<reado
     const some = atWork.at(upTo(Math.max(0, atWork.length - 1)))
     if (event === 'report' && some !== undefined && minute > some.since && minute - some.since < 300) reports(some)
     if (event === 'go out') {
-      const ready = parts.filter(({ state }) => state === 'open' || (way === 'normal' && state === 'built'))
+      const ready = parts.filter(({ state }) => state === 'open' || (way === 'simple' && state === 'built'))
       for (const part of ready.slice(0, oneOf(1, 1, ready.length))) goesOut(part, part.state === 'open' ? 'build' : 'review-code')
-      if (ready.length === 0 && way === 'normal' && whole.state === 'built' && standing().length > 1 && atWork.length === 0) goesOut(whole, 'review-code')
+      if (ready.length === 0 && way === 'simple' && whole.state === 'built' && standing().length > 1 && atWork.length === 0) goesOut(whole, 'review-code')
     }
     if (event === 'add' && parts.length < 7) add('open')
     if (event === 'by hand' && parts.length < 7) add('built', true)
     if (event === 'drop') for (const part of parts.slice(1).filter(({ state }) => state === 'open' || state === 'built').slice(0, 1)) part.state = 'dropped'
-    if (event === 'raise') way = 'normal'
+    if (event === 'raise') way = 'simple'
     if (event === 'stop' || isStopped) isStopped = !isStopped
     if (event === 'hand over') {
       // Somebody has to type for it, so it takes its time.
@@ -1469,12 +1469,12 @@ async function walk(seed: number, steps: number, hasWeek = false): Promise<reado
     const read = known.get('review-code') ?? mean
     const behind = (known.has('build') ? build : mean) / 2 + read / 2
     const left = ({ state, since }: Part): number => {
-      const reading = way === 'normal' ? read + behind : 0
+      const reading = way === 'simple' ? read + behind : 0
       const rest = (whole: number): number => Math.max(0, whole - (minute - since))
       return { open: build + reading, building: rest(build) + reading, built: reading, reading: rest(read) + behind, read: 0, dropped: 0 }[state]
     }
     const own = standing()
-    const isReadWhole = whole.state === 'reading' || (way === 'normal' && own.length > 1)
+    const isReadWhole = whole.state === 'reading' || (way === 'simple' && own.length > 1)
     const isLeft = own.some(({ state }) => state !== 'read' && !(state === 'built' && way === 'quick')) || (isReadWhole && whole.state !== 'read')
     const isUnbuilt = own.some(({ state }) => (state === 'open' || state === 'building') && !known.has('build'))
     return { minutes: Math.max(0, ...own.map(left)) + (isReadWhole ? left(whole) : 0), isLeft, isUnbuilt }
@@ -1576,7 +1576,7 @@ async function walk(seed: number, steps: number, hasWeek = false): Promise<reado
       if (move === '' && clock !== null && heard.clock !== null && clock !== heard.clock) say('another end without a word', reference)
       if (from !== null && heard.clock !== null && from !== heard.clock) say('against another end than the person heard', reference)
       if (move.startsWith('Later') && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + 2 * minutes < heard.clock + 12) say('later for no reason', reference)
-      if (move.startsWith('Earlier') && !isLater && way === 'normal' && !known.has('review-code')) say('earlier before anybody has read', reference)
+      if (move.startsWith('Earlier') && !isLater && way === 'simple' && !known.has('review-code')) say('earlier before anybody has read', reference)
     }
     if ((heard === null || isGone) && move !== '') say('a move from an end that nobody told', reference)
     if (clock !== null && clock < minute + minutes - (minutes < 57.5 ? 3 : 15)) say('an end before what is counted', reference)

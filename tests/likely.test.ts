@@ -181,7 +181,7 @@ test('the parts are counted over the whole plan of the session, and one is done 
     ...given,
   })
   const items = [item('S1', { landed: '0a1b2c3' }), item('S2'), item('S3', { dropped: 'No.' }), item('S4', { paths: [] }), item('S5', { stage: 'whole', paths: [] })]
-  const of = (helpers: readonly Helper[], way: 'quick' | 'normal' = 'normal', final: { hasProofs: boolean } | null = null) =>
+  const of = (helpers: readonly Helper[], way: 'quick' | 'simple' = 'simple', final: { hasProofs: boolean } | null = null) =>
     partsIn({
       ...{ kind: 'build', plan: { format: 1, sessions: [], items }, helpers, final },
       session: { name: 'now', way, branch: 'now', stages: [] },

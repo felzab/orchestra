@@ -268,7 +268,7 @@ test('drafts are proven and done by the word of the person who approved them, an
   const writer: Helper = { name: 'S2-BUILD', session: 'shop-1', state: 'reported', report: 'a.md', type: 'orchestra:writer', job: 'build', item: 'S2' }
   /** Of S1 and S2, which nobody has landed, and S3, on which somebody is still to work. */
   const open = (): number | undefined =>
-    partsIn({ kind: 'build', plan: read(), session: { name: 'shop-1', way: 'normal', branch: 'shop-1', stages: [] }, helpers: [writer] })?.open
+    partsIn({ kind: 'build', plan: read(), session: { name: 'shop-1', way: 'simple', branch: 'shop-1', stages: [] }, helpers: [writer] })?.open
   const approved = { requirements: ['REQ-3'], kind: 'look', what: 'ruling 1', result: 'The bright one' }
   // An order that holds a file of the project besides gives its writer a tree.
   put(drafts, 'src/tax.ts')

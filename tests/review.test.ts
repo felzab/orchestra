@@ -210,7 +210,7 @@ test('the reader of an item gets its lines, its questions and the words of its w
   ] as const) {
     const changes = name === 'both' ? { [path]: 'one\n', 'src/1.ts': 'one\n' } : { [path]: 'one\n' }
     const shop = project({
-      ...{ way: 'normal', remote: 'https://git.example/shop', items: [{ paths: Object.keys(changes) }, {}] },
+      ...{ way: 'simple', remote: 'https://git.example/shop', items: [{ paths: Object.keys(changes) }, {}] },
       files: rules ? { '/shop/REVIEW.md': '- No price is a float.\n' } : {},
     })
     const tip = shop.builds('S1', changes, built)
@@ -305,15 +305,15 @@ test("the coordinator's own change goes to a reader once it was used as it is me
   const letter = { 'docs/1.docx': 'one\n', 'docs/1.md': 'one\n' }
   const missing = (count: number) => (landed: string) => texts.unused('S1', landed, count)
   for (const [name, way, changes, agent, uses, says] of [
-    ['never used', 'normal', code, null, [], missing(0)],
+    ['never used', 'simple', code, null, [], missing(0)],
     // Each stands on both requirements of the item.
-    ['used once', 'normal', code, null, ['shop buy tea'], missing(1)],
-    ['used twice', 'normal', code, null, both, null],
+    ['used once', 'simple', code, null, ['shop buy tea'], missing(1)],
+    ['used twice', 'simple', code, null, both, null],
     ['quick', 'quick', code, null, [], () => texts.atQuick],
-    ['texts alone', 'normal', { 'docs/1.md': 'one\n' }, null, [], null],
-    ['a letter nobody looked at', 'normal', letter, null, [], (landed: string) => texts.unused('S1', landed, 0, true)],
-    ['a letter looked at once', 'normal', letter, null, ['its two pages, in a PDF'], null],
-    ["an agent's", 'normal', code, 'S1-BUILD', [], null],
+    ['texts alone', 'simple', { 'docs/1.md': 'one\n' }, null, [], null],
+    ['a letter nobody looked at', 'simple', letter, null, [], (landed: string) => texts.unused('S1', landed, 0, true)],
+    ['a letter looked at once', 'simple', letter, null, ['its two pages, in a PDF'], null],
+    ["an agent's", 'simple', code, 'S1-BUILD', [], null],
   ] as const) {
     const shop = project({ way, items: [{ requirements: ['REQ-1', 'REQ-2'] }, { requirements: ['REQ-3'] }] })
     const landed = shop.land('S1', changes, agent)
@@ -501,7 +501,7 @@ test('who reads the intent holds what was asked, planned and decided, each as da
       { ...ruling, number: 2, answer: 'Of another session', reach: 'session', session: 'shop-0' },
     ),
   }
-  const shop = project({ way: 'normal', files })
+  const shop = project({ way: 'simple', files })
   shop.builds('S1', { 'src/1.ts': 'one\n' }, built)
   await shop.review({ stage: 'slice', item: 'S1' })
   const text = shop.textOf('S1-REVIEW-PROOF')
@@ -715,7 +715,7 @@ test('a change that its author rewrote is read anew, and the end lets go of the 
 })
 
 test('an item whose reader was sent back is read anew once its stage is closed', async () => {
-  const shop = project({ way: 'normal' })
+  const shop = project({ way: 'simple' })
   landAll(shop, 1)
   await shop.review({ stage: 'slice', item: 'S1' })
   const [[first] = ['']] = shop.orders()
@@ -785,7 +785,7 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
     ],
     [
       'the level was raised once the reader of a lower one had reported',
-      { way: 'normal', items: two },
+      { way: 'simple', items: two },
       async (shop) => {
         await ordered(shop)
         shop.send('S3-REVIEW-CODE')
@@ -808,7 +808,7 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
     ],
     [
       'an item landed that nobody has read',
-      { way: 'normal', items: two },
+      { way: 'simple', items: two },
       (shop) => {
         landAll(shop, 1, 2)
         shop.isRead('S1')
@@ -819,7 +819,7 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
     ],
     [
       'a study stands beside what was built',
-      { way: 'normal', items: [{}, {}, { paths: [] }] },
+      { way: 'simple', items: [{}, {}, { paths: [] }] },
       (shop) => {
         landAll(shop, 1, 2)
         shop.agent('w3', 'S3-RESEARCH', { job: 'research', item: 'S3', tree: null, branch: null })
@@ -899,7 +899,7 @@ test('orders nobody went out with are taken back with their held starts, and the
   expect(shop.briefs()).toContain(heir)
 
   // Where nobody is to read any more, the stage closes with nobody sent out for it.
-  const other = project({ way: 'normal', items: [{}, {}] })
+  const other = project({ way: 'simple', items: [{}, {}] })
   landAll(other, 1, 2)
   await other.review({ stage: 'whole' })
   other.level('quick')
@@ -920,7 +920,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
   const two = [{}, {}]
   for (const [name, given, arrange, says, exitCode = 0] of [
     ['quick', { way: 'quick' }, () => slice, texts.atQuick],
-    ['one item, normal', { way: 'normal' }, (shop) => (landAll(shop, 1), shop.isRead('S1'), { stage: 'whole' }), texts.oneRead],
+    ['one item, normal', { way: 'simple' }, (shop) => (landAll(shop, 1), shop.isRead('S1'), { stage: 'whole' }), texts.oneRead],
     [
       'one item beside the settings of the project',
       {},
@@ -931,7 +931,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
     ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
     [
       'new work on an item that landed once, with the words of who wrote the new',
-      { way: 'normal', items: two },
+      { way: 'simple', items: two },
       (shop) => {
         shop.land('S1', { 'src/1.ts': 'one\n' }, 'S1-A')
         shop.agent('w9', 'S1-A', { tree: null, branch: null }, { ...built, riskiestLine: 'src/1.ts:9' })
@@ -952,7 +952,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
     ],
     [
       'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
-      { way: 'normal', items: two },
+      { way: 'simple', items: two },
       (shop) => {
         landAll(shop, 1)
         shop.agent('w9', 'S9-BUILD', { tree: null, branch: null }, built)
@@ -961,15 +961,15 @@ test('at each level a stage has the readers it calls for, and says why where it 
       },
       readerTexts.riskiest('"src/1.ts:1"'),
     ],
-    ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
+    ['two items, simple', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
     [
       'the use of one item, which holds no checklist',
       { items: [{ tier: 'high' }, {}] },
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
       ['exercise'],
     ],
-    ['their use, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), ['exercise']],
-    ['the use of one of them, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise', item: 'S1' }), texts.noExercise],
+    ['their use, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), ['exercise']],
+    ['the use of one of them, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise', item: 'S1' }), texts.noExercise],
     [
       'the high tier by its path',
       { items: two, files: stored },
@@ -989,8 +989,8 @@ test('at each level a stage has the readers it calls for, and says why where it 
       ['review-code', 'review-code'],
     ],
     [
-      'code and a text beside two items, normal',
-      { way: 'normal', items: two },
+      'code and a text beside two items, simple',
+      { way: 'simple', items: two },
       (shop) => (landAll(shop, 1, 2), shop.commit('/shop', { 'src/beside.ts': '', 'docs/beside.md': '' }), { stage: 'whole' }),
       readerTexts.forFiles(['logic', 'words']),
     ],
@@ -1009,7 +1009,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
     ],
     [
       'a branch merged by hand, whose file an item holds already',
-      { way: 'normal' },
+      { way: 'simple' },
       (shop) => {
         landAll(shop, 1)
         shop.isRead('S1')
@@ -1036,7 +1036,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
       1,
     ],
     ['a part of 1,001 lines', { kind: 'review', items: [] }, (shop) => reviews(shop, 1001, ['src/1.ts']), ['review-code', 'review-code']],
-    ['a small range', { kind: 'review', way: 'normal', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
+    ['a small range', { kind: 'review', way: 'simple', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
   ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[], number?])[]) {
     const shop = project(given)
     const answer = await shop.review(await arrange(shop))
@@ -1049,7 +1049,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
 test('a result in no commit is read from copies, by who fits its files, and the order names what nobody finds', async () => {
   const tree = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1/tree'
   for (const [name, way, file, jobs] of [
-    ['one reader', 'normal', 'docs/tea.md', ['review-proof']],
+    ['one reader', 'simple', 'docs/tea.md', ['review-proof']],
     ['texts', 'thorough', 'docs/tea.md', ['review-intent', 'review-words', 'review-proof']],
     ['code', 'thorough', 'src/tea.ts', ['review-intent', 'review-code', 'review-words', 'review-proof']],
   ] as const) {
@@ -1113,7 +1113,7 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     ['docs/1.docx', false, true],
   ] as const) {
     const brand = '/shop/.claude/orchestra/checklists/brand.md'
-    const shop = project({ way: 'normal', items: [{ paths: [path], face }, {}], files: { [brand]: headerOf('face', 'exercise') } })
+    const shop = project({ way: 'simple', items: [{ paths: [path], face }, {}], files: { [brand]: headerOf('face', 'exercise') } })
     const read = shop.builds('S1', { [path]: 'one\n' }, built)
     await shop.review({ stage: 'slice', item: 'S1' })
     const [reader = ''] = shop.stages()[0]?.readers ?? []

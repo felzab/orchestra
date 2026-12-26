@@ -62,7 +62,7 @@ export const savingsTexts = {
   waits:
     'The reader of the plan for savings has not gone out yet. Make the call below beside the agents that go out now, which do ' +
     'not wait for the report.',
-  /** For the coordinator at `normal`, before the first writer goes out. `checklist` is the path of `estimate`. */
+  /** For the coordinator at `simple`, before the first writer goes out. `checklist` is the path of `estimate`. */
   lookYourself: (checklist: string): string =>
     `Before the first agent builds, go through ${checklist} once yourself with the plan, since at this level no agent goes out ` +
     'for it, and handle each change it brings by its class.',

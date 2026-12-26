@@ -1,5 +1,5 @@
 // What the coordinator or the person reads where `plan` is called.
-import { type Amendment, proofKinds, type ProofKind, type Session } from '../core/records.ts'
+import { type Amendment, proofKinds, type ProofKind } from '../core/records.ts'
 
 /** A text of the caller's, on one line in quotes, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
@@ -77,10 +77,7 @@ export const planTexts = {
     `${field} names ${quoted(name)}, which is no session of the plan: ` +
     `${planned.length === 0 ? 'none is planned' : `planned are ${listed(planned)}`}, and a new one is given without a name`,
   hasBegun: (field: string, name: string): string =>
-    `${field} names ${quoted(name)}, which has begun: of such a session only "requirements" and "way" change`,
-  wayOfLater: (field: string): string =>
-    `${field} is given for a session that is not open: \`open\` takes the level once that session begins`,
-  wayAndReason: (field: string): string => `${field} and "wayReason" are given together, or neither is`,
+    `${field} names ${quoted(name)}, which has begun: of such a session only "requirements" change`,
   lacksBuilds: (field: string): string => `${field} is missing: one sentence says what the session builds`,
   lacksGain: (field: string): string =>
     `${field} is missing: a cut into sessions says in one sentence each what its boundary buys and what it costs`,
@@ -162,7 +159,9 @@ export const planTexts = {
     'Taken as background, so nothing is built for it: ' +
     `${listed(marks.map((mark) => (typeof mark === 'number' ? `sentence ${String(mark)} of your request` : mark)))}.`,
   sessionsAdded: (names: readonly string[]): string => `Sessions added to the plan: ${listed(names)}.`,
-  waySet: (way: Session['way']): string => `From now on the work of this session is checked at the level "${way}".`,
+  waySet: 'From now on this work goes by its plan, and each part is checked at the level "thorough".',
+  /** The reason in the session's record. */
+  byPlan: 'It goes by a plan.',
   idsWritten: (path: string): string => `Each new line of ${path} bears its id now.`,
   noNewLine: (path: string): string =>
     `No line of ${path} was added: a new one opens with "- ", has no id and holds a source and a proof.`,
@@ -174,8 +173,8 @@ export const planTexts = {
     'The plan was written, but what was added to it after the first writer went out to build is not recorded. Name each ' +
     'new requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
   wayNotWritten:
-    'The plan was written, but the level this session is checked at was not changed. Call plan again with the name of the ' +
-    'open session, "way" and "wayReason", and nothing else.',
+    'The plan was written, but the level this session is checked at was not changed. Call `open` with this ' +
+    "work's name and the person's last words in `request`, which sets it.",
   /** Behind the sentence on a fault, once the plan stands. */
   ordersNotRead:
     'The plan was written, and whose order is older than it now could not be found out. Look yourself which agents are at ' +
@@ -207,10 +206,10 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. At the level thorough `plan-show` names each item that still needs it.',
-  face: 'Whether a person sees what the item changes, true or false, a page as well as a letter, a workbook, slides or a PDF: where they do, its look is judged. At the levels normal and thorough `plan-show` names each item that still needs it.',
+  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. `plan-show` names each item that still needs it.',
+  face: 'Whether a person sees what the item changes, true or false, a page as well as a letter, a workbook, slides or a PDF: where they do, its look is judged. `plan-show` names each item that still needs it.',
   flows:
-    'At the level thorough, the names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
+    'The names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
   stage: 'Given as "final" for a new item on which the earlier proofs run once more at the end of a work, with no path and no requirement.',
 }
 

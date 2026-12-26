@@ -189,6 +189,8 @@ export const endTexts = {
    * The text of an agent that ended with no report filed, filed as it stands: twice without the call, or once after a
    * call of it broke. One wording is true of both.
    */
+  /** The answer of whoever checked a work without a plan, whole. */
+  answered: (name: string, text: string, page: string): string => `${name} answers, and \`${page}\` keeps it:\n\n${text.trim()}`,
   unstructured: (name: string, page: string) =>
     [
       `${name} has ended with no report filed, so its last text is filed as it stands, as an unstructured report. Status: unstructured.`,

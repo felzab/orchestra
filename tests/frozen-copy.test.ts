@@ -163,9 +163,9 @@ test('a result in no commit is copied file by file, and what is not there keeps 
 test('a span is measured by its paths and lines, and a commit made anew with the same files is known by its tree', async () => {
   const { $, base, end, git, made } = project()
   const first = made.commitOf(`${end}~1`) ?? ''
-  expect(await spanOf($, '/shop', { base, commit: first })).toEqual({ paths: ['till.txt'], changedLines: 2 })
+  expect(await spanOf($, '/shop', { base, commit: first })).toEqual({ paths: ['till.txt'], changedLines: 2, hasUncounted: false })
   const part = { base, commit: end, paths: ['till.txt'] }
-  expect(await spanOf($, '/shop', part)).toEqual({ paths: ['till.txt'], changedLines: 2 })
+  expect(await spanOf($, '/shop', part)).toEqual({ paths: ['till.txt'], changedLines: 2, hasUncounted: false })
   git('commit', '--allow-empty', '-m', 'anew')
   const [old, anew, before] = await Promise.all([end, made.commitOf('HEAD') ?? '', base].map((one) => treeAt($, '/shop', one)))
   expect([anew === old, before === old]).toEqual([true, false])

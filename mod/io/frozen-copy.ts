@@ -23,18 +23,21 @@ interface Span {
   readonly paths?: readonly string[]
 }
 
-/** The paths a span changes, and how many lines, with those of a new file. A file that was only moved counts none. */
+/**
+ * The paths a span changes, and how many lines, with those of a new file. A file that was only moved counts none, and
+ * `hasUncounted` is whether one changed in which Git counts no lines, such as a workbook.
+ */
 export async function spanOf(
   $: EngineInterface,
   folder: string,
   { base, commit, paths = [] }: Span,
-): Promise<{ readonly paths: readonly string[]; readonly changedLines: number }> {
+): Promise<{ readonly paths: readonly string[]; readonly changedLines: number; readonly hasUncounted: boolean }> {
   const counting = ['--literal-pathspecs', 'diff', '--numstat', base, commit, ...behindDashes(paths)]
   const [changed, counts] = await Promise.all([
     changedPaths($, folder, base, commit, paths),
     ask($, folder, counting, 'throws'),
   ])
-  return { paths: changed, changedLines: countLines(counts, []) }
+  return { paths: changed, changedLines: countLines(counts, []), hasUncounted: /^-\t-\t/m.test(counts) }
 }
 
 /** What is said of a stage: its kind with its number, as its folder is named. */

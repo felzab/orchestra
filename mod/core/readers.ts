@@ -152,10 +152,10 @@ export const isUsedAlone = (asked: ReadersAsked): boolean =>
 
 /** Whether one agent uses all that a work of several parts built, once and before its end. At `thorough` more do. */
 export const isTriedOnce = ({ way, kind, item, isOnePart }: Pick<ReadersAsked, 'way' | 'kind' | 'item' | 'isOnePart'>): boolean =>
-  way === 'normal' && kind === 'build' && item === null && !isOnePart
+  way === 'simple' && kind === 'build' && item === null && !isOnePart
 
 /** Whether one agent alone looks at all that a work built, so that it reads the result and uses it. */
-const isOneHand = ({ way, kind, isOnePart }: ReadersAsked): boolean => way === 'normal' && kind === 'build' && isOnePart
+const isOneHand = ({ way, kind, isOnePart }: ReadersAsked): boolean => way === 'simple' && kind === 'build' && isOnePart
 
 const isHighTier = ({ way, kind, item, isHighByPath }: ReadersAsked): boolean =>
   way === 'thorough' && kind !== 'review' && (item?.tier === 'high' || isHighByPath)
@@ -195,9 +195,9 @@ export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm
  * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
  * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
  *
- * A reader has no shell and takes no picture. So where the files need one to be opened, or at `normal` a person sees what
+ * A reader has no shell and takes no picture. So where the files need one to be opened, or at `simple` a person sees what
  * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its look.
- * At `normal` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
+ * At `simple` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
   const { way, changedLines, hasRemote, isOnePart } = asked
@@ -330,7 +330,7 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
 const listsOf = ({ checklists, perspectives }: ReaderPlan): readonly string[] =>
   checklists ?? [...(perspectives.includes('words') ? ['words'] : []), ...(perspectives.includes('proof') ? ['operations', 'tests'] : [])]
 
-/** One more reader of the same job for what an earlier one did not read. At `normal` that goes to nobody. */
+/** One more reader of the same job for what an earlier one did not read. At `simple` that goes to nobody. */
 function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const { way, items, changed, left } = asked
   if (way !== 'thorough') return []

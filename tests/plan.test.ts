@@ -514,8 +514,6 @@ test('a call with one thing wrong is refused by name and changes no file', async
     [{ sessions: [{ name: 'shop-3', state: 'dropped' }] }, 'shop-3', 'REQ-3'],
     // The person asked for it in this session, so it is no edit of the plan to put it off.
     [{ sessions: [{ name: 'shop-3', requirements: ['REQ-1'] }] }, 'REQ-1', '`settle`'],
-    [{ sessions: [{ name: 'shop-2', way: 'quick' }] }, '"wayReason"'],
-    [{ sessions: [{ name: 'shop-3', way: 'quick', wayReason: 'x' }] }, '`open` takes the level'],
     // A new one goes into no session but one still to come, and one that stands is moved by no such field.
     ...['shop-1', 'shop-2', 'shop-5', 'shop-9'].map(
       (session) =>
@@ -574,7 +572,7 @@ test('the answer names what a change of an item leaves without one, and who work
 test('a requirement given to an item that was read is named as still to be read, where somebody reads it', async () => {
   const added = { statement: 'A sum below nothing is refused.', source: 'derived: nobody owes less than nothing', proof: 'node --test ends with 0', kind: 'test' }
   const others = [itemOf('S2', 'The drawer')]
-  const toldAt = async (way: 'quick' | 'normal', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others): Promise<string> => {
+  const toldAt = async (way: 'quick' | 'simple', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others): Promise<string> => {
     const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', more), ...beside] } })
     const tip = await made.build('S1-BUILD')
     if (isRead) await made.read(['R1'], tip)
@@ -583,12 +581,12 @@ test('a requirement given to an item that was read is named as still to be read,
     return text
   }
   const said = planTexts.toBeRead('S1', ['REQ-1'])
-  expect(await toldAt('normal', true)).toContain(said)
-  expect(await toldAt('normal', false)).not.toContain(said)
+  expect(await toldAt('simple', true)).toContain(said)
+  expect(await toldAt('simple', false)).not.toContain(said)
   expect(await toldAt('quick', true)).not.toContain(said)
   // Whoever reads the whole has the requirements of each part, and a work of one part has no such reader.
-  expect(await toldAt('normal', true, { landed: '0a1b2c3' })).not.toContain(said)
-  expect(await toldAt('normal', true, { landed: '0a1b2c3' }, [])).toContain(said)
+  expect(await toldAt('simple', true, { landed: '0a1b2c3' })).not.toContain(said)
+  expect(await toldAt('simple', true, { landed: '0a1b2c3' }, [])).toContain(said)
 })
 
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
@@ -671,16 +669,21 @@ test('a session is added under the next number with what it owns, and struck onc
   expect((await callPlan(early, { sessions: [{ builds: 'The shelf.' }] })).text).toContain('"sessions[0].buys"')
 })
 
-test('the level of the open session stands in its record with the reason', async () => {
-  const folder = folderOf()
-  const input = { sessions: [{ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' }] }
-  expect(await callPlan(folder, input)).toEqual({ text: planTexts.waySet('quick'), exitCode: 0 })
+/** A work of one conversation that went without a plan until now. */
+const unplanned = { [workPath]: worked(me, { way: 'simple', conversations: [{ id: me, title: null, since: recorded.createdAt }] }).files?.[workPath] ?? '' }
+
+test('the first call in a work that went without a plan has each part of it checked from then on', async () => {
+  const folder = folderOf(unplanned)
+  for (const isFirst of [true, false]) {
+    const { text, exitCode } = await callPlan(folder, { requirements: [tea] })
+    expect([exitCode, text.includes(planTexts.waySet)]).toEqual([0, isFirst])
+  }
   const [session] = (JSON.parse(folder.files.get(workPath) ?? '') as Work).sessions
-  expect(session).toMatchObject({ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' })
+  expect(session).toMatchObject({ name: 'shop-1', way: 'thorough', wayReason: planTexts.byPlan })
   // A damaged record is written anew from the log.
   const log = folder.files.get(`${shop}/log/0001.jsonl`) ?? ''
   expect(log.split('\n').filter((line) => line.includes('"configured"'))).toHaveLength(1)
-  expect(log).toContain('"way":"quick","wayReason":"Words alone."')
+  expect(log).toContain(`"way":"thorough","wayReason":"${planTexts.byPlan}"`)
 })
 
 test('a requirement by a ruling younger than the first item sent out is recorded as added, and no other one is', async () => {
@@ -797,12 +800,9 @@ test('a requirement by a ruling younger than the first item sent out is recorded
 })
 
 test('where a step behind the plan breaks, the answer says what stands, and the same call adds no requirement twice', async () => {
-  const input = {
-    ...{ requirements: [tea, coffee], from: listPath },
-    sessions: [{ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' }],
-  }
+  const input = { requirements: [tea, coffee], from: listPath }
   for (const broken of [listPath, workPath]) {
-    const engine = folderOf({ [listPath]: '- It is small. · source: sentence 3 · proof: test: it is\n' })
+    const engine = folderOf({ ...unplanned, [listPath]: '- It is small. · source: sentence 3 · proof: test: it is\n' })
     const write = (path: string, text: string): Promise<unknown> =>
       path.startsWith(broken) ? Promise.reject(new Error('the disk is full')) : engine.$.fs.write(path, text)
     const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
@@ -820,9 +820,6 @@ test('where a step behind the plan breaks, the answer says what stands, and the 
     // The same words with another kind of proof are another requirement.
     expect((await callPlan(engine, { requirements: [{ ...tea, kind: 'command' }] })).text).toContain('REQ-4')
   }
-  // What `wayNotWritten` says to call.
-  const [named] = input.sessions
-  expect((await callPlan(folderOf(), { sessions: [named as JsonObject] })).exitCode).toBe(0)
 })
 
 // The requirements of a file

@@ -29,7 +29,7 @@ export async function whyNoFinal(
   const { layers } = await readSettings($, scope, work.name)
   // A work that is named has no session there, and what the person said for this one alone counts too.
   const { value } = settingOf('thoroughness', { ...layers, session: session.name })
-  return value === 'quick' || value === 'normal' ? texts.lowered : null
+  return value === 'simple' ? texts.lowered : null
 }
 
 /** What a count of the agents to come has to know of this reading: `null` where the session ends without one. */

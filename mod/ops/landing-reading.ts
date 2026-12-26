@@ -690,13 +690,13 @@ function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly str
 }
 
 /**
- * Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short: at `normal`, in a
+ * Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short: at `simple`, in a
  * work of one part that is small itself. What mended a finding is none of the work's own change.
  */
 export async function mayBeUnread($: EngineInterface, { place: { workspace } }: Scope, stand: Stand): Promise<boolean> {
   const { session, work, plan, ledger } = stand
   const isOnePart = partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind))
-  if (session.way !== 'normal' || work.kind !== 'build' || session.branch === null || !isOnePart) return false
+  if (session.way !== 'simple' || work.kind !== 'build' || session.branch === null || !isOnePart) return false
   const built = landedHere(stand).filter(({ commit }) => closedBy(ledger, [commit]).length === 0)
   const lines = await countAll($, workspace, built.map(({ commit }) => commit))
   return lines !== null && lines <= mostLinesUnread

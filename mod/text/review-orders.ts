@@ -169,7 +169,7 @@ export const reviewAnswers = {
     'private words.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
   noExercise:
-    'At the level "normal" somebody tries out what was built only where it has several parts, all of them together and ' +
+    'At the level "simple" somebody tries out what was built only where it has several parts, all of them together and ' +
     'without "item". So no order was written.',
   oneRead:
     'The work has one item, whose readers saw all of it, and no commit outside it changed a file. So no order was written, ' +
@@ -269,7 +269,7 @@ export const reviewAnswers = {
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
   leftToNobody: (stage: string): string =>
-    `The reader of the stage ${stage} has reported. At the level "normal" nobody else is sent out for what it left, so no ` +
+    `The reader of the stage ${stage} has reported. At the level "simple" nobody else is sent out for what it left, so no ` +
     'order was written. Close the stage with "end". Where that report was sent back, make this call again behind that, which ' +
     'has the whole read anew.',
 

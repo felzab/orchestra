@@ -122,7 +122,7 @@ export interface Session {
   readonly start: string
   readonly end: string | null
   /** The level its work is checked at. */
-  readonly way: 'quick' | 'normal' | 'thorough'
+  readonly way: 'quick' | 'simple' | 'thorough'
   readonly wayReason: string | null
   /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
   readonly stoppedAt: string | null
@@ -991,7 +991,7 @@ const work = object<Work>(
           conversations: listOf(object<Conversation>({ id: text, title: textOrNull, since: time })),
           start: time,
           end: timeOrNull,
-          way: { enum: ['quick', 'normal', 'thorough'] },
+          way: { enum: ['quick', 'simple', 'thorough'] },
           wayReason: textOrNull,
           stoppedAt: timeOrNull,
           isSwitching: { type: 'boolean' },

@@ -76,7 +76,7 @@ function factsOf({ parts = 4, agents, way = 'thorough', helpers = [], checklist 
   }
 }
 
-test('a reading is due before the first writer in a plan of four parts, at each growth by half and as typed, never beside another, and at normal as a look of its own', () => {
+test('a reading is due before the first writer in a plan of four parts, at each growth by half and as typed, never beside another, and at simple as a look of its own', () => {
   const savings = (why: string, agents: number, minutes = 0) => line('savings', minutes, { why, agents })
   const read = agent(reader, 'read-plan', { dispatchedAt: at(1) })
   const report = (minutes: number) => line('reported', minutes, { agent: reader, round: 1 })
@@ -120,19 +120,19 @@ test('a reading is due before the first writer in a plan of four parts, at each 
     const look = { key: `${String(why)} ${String(agents)}`, why, agents, isNoted, sentence }
     expect([name, found]).toEqual([name, expected === null ? null : look])
   }
-  // At normal the coordinator looks itself, and what was noted keeps the key, so that a plan that grows names it no second time.
+  // At simple the coordinator looks itself, and what was noted keeps the key, so that a plan that grows names it no second time.
   const itself = { key: 'plan 4', why: 'plan', agents: 4, sentence: savingsTexts.lookYourself(checklistPath) }
-  const normal: readonly (readonly [string, Case, object | null])[] = [
+  const simple: readonly (readonly [string, Case, object | null])[] = [
     ['four parts', {}, { ...itself, isNoted: false }],
     ['grown since', { parts: 9, log: [savings('plan', 4)] }, { ...itself, isNoted: true }],
     ['three parts', { parts: 3 }, null],
     ['a writer is out', { helpers: [writer] }, null],
   ]
-  for (const [name, given, look] of normal) expect([name, savingsDue(factsOf({ ...given, way: 'normal' }))]).toEqual([name, look])
-  // Who gives the call of an agent names no checklist, so at normal nobody goes out.
-  expect(savingsDue({ ...factsOf({ way: 'normal' }), checklist: undefined })?.sentence).toBeNull()
+  for (const [name, given, look] of simple) expect([name, savingsDue(factsOf({ ...given, way: 'simple' }))]).toEqual([name, look])
+  // Who gives the call of an agent names no checklist, so at simple nobody goes out.
+  expect(savingsDue({ ...factsOf({ way: 'simple' }), checklist: undefined })?.sentence).toBeNull()
 
-  const typed = [{ agents: 9 }, { agents: 9, way: 'normal' as const }, { agents: 9, helpers: running }]
+  const typed = [{ agents: 9 }, { agents: 9, way: 'simple' as const }, { agents: 9, helpers: running }]
   expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([
     { who: 'reader', noted: { why: 'typed', agents: 9 } },
     { who: 'coordinator', noted: { why: 'typed', agents: 9 } },
@@ -531,7 +531,7 @@ test('the typed estimate makes a reading due in the conversation that holds the 
     ['where nobody reads', { plan: planOf(3) }, savingsTexts.dueTyped, true, begins],
     ['where the week holds the reader', { plan: planOf(3), share: 95 }, null, true, later],
     ['in another conversation', { plan: planOf(3), holder: 'other' }, null, false, null],
-    ['at normal', { plan: planOf(3), way: 'normal' }, savingsTexts.lookTyped(checklistPath), true, begins],
+    ['at simple', { plan: planOf(3), way: 'simple' }, savingsTexts.lookTyped(checklistPath), true, begins],
     ['with nothing left to build', { plan: { format: 1, sessions: [] } }, null, false, null],
     ['while one reads', { plan: planOf(3), helpers: [read], files: { [`${shop}/briefs/${reader}.md`]: order } }, savingsTexts.running, false, running],
   ]
@@ -548,8 +548,8 @@ test('the typed estimate makes a reading due in the conversation that holds the 
   expect([Object.values(lookTexts).filter((one) => text?.includes(one)), asked.submitted, asked.linesOf('savings')]).toEqual([[], [], []])
 })
 
-test('at normal the end of a turn names the checklist once, for Claude itself, and plan-show sends nobody out for it', async () => {
-  const { endTurn, submitted, planShow, files } = shopOf({ way: 'normal' })
+test('at simple the end of a turn names the checklist once, for Claude itself, and plan-show sends nobody out for it', async () => {
+  const { endTurn, submitted, planShow, files } = shopOf({ way: 'simple' })
   const says = savingsTexts.lookYourself(checklistPath)
   await endTurn()
   await endTurn()
@@ -561,7 +561,7 @@ test('at normal the end of a turn names the checklist once, for Claude itself, a
   expect(quick.submitted.join()).not.toContain(checklistPath)
 })
 
-test('whoever typed the estimate hears what came of it where plan-show sends the reader out, and at normal Claude looks once', async () => {
+test('whoever typed the estimate hears what came of it where plan-show sends the reader out, and at simple Claude looks once', async () => {
   // While the week holds every agent, nothing at a turn's end says it. The call is what is left to say it with.
   const typed = shopOf({ share: 95 })
   expect((await typed.type('estimate')).text).toContain(lookTexts.later)
@@ -572,7 +572,7 @@ test('whoever typed the estimate hears what came of it where plan-show sends the
   const unasked = await shopOf().planShow()
   expect([unasked.text.includes(savingsTexts.goesOut), unasked.text.includes(savingsTexts.typedForIt)]).toEqual([true, false])
 
-  const { type, endTurn, submitted } = shopOf({ way: 'normal' })
+  const { type, endTurn, submitted } = shopOf({ way: 'simple' })
   await type('estimate')
   await endTurn()
   expect([savingsTexts.lookTyped(checklistPath), savingsTexts.lookYourself(checklistPath)].map((one) => submitted.filter((text) => text.includes(one)).length)).toEqual([1, 0])

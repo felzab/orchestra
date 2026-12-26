@@ -85,7 +85,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
   const withLogic = ['logic', 'contract', 'data', 'security']
   const texts = [words, item(2, { paths: ['docs/b.md'] })]
   const ofTexts = { items: ids(1, 2), flows: [], holds: requirements(1, 2) }
-  const normal = { way: 'normal' } as const
+  const normal = { way: 'simple' } as const
   const whole = { stage: 'whole' } as const
   const used = { stage: 'exercise' } as const
   const noCommit = { isInCommit: false, changed: [], isOnePart: true } as const
@@ -354,7 +354,7 @@ test('an item is used by itself at the high tier and as the only part, and not f
     [{ item: item(1), isHighByPath: true }, true],
     [{ item: item(1), isOnePart: true }, true],
     [{ item: item(1), changedLines: 1001 }, false],
-    [{ item: item(1, { tier: 'high' }), way: 'normal', isOnePart: true }, false],
+    [{ item: item(1, { tier: 'high' }), way: 'simple', isOnePart: true }, false],
   ]
   for (const [given, isUsed] of cases) expect([given, isUsedAlone(askedOf(given))]).toEqual([given, isUsed])
 })

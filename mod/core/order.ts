@@ -1,6 +1,7 @@
 // An agent's order, rendered from the plan. The coordinator types none of it but the notes, and the notes grant nothing:
 // what the agent may write comes from its list of admitted places alone, so no sentence of the order can contradict it.
 import { briefTexts } from '../text/brief.ts'
+import { checkOrderTexts } from '../text/simple.ts'
 import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
@@ -40,6 +41,8 @@ export interface Order {
   readonly notes: string | null
   /** The ids of the findings a writer mends, which its header names. Left out, there are none. */
   readonly findings?: readonly string[]
+  /** The commit whoever checks a work without a plan begins at. */
+  readonly commit?: string
   /** What a stage of the review adds. Missing in the order of an agent that is no reader of one. */
   readonly reading?: ReadingLines
 }
@@ -67,7 +70,8 @@ export async function renderOrder(
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
-  if (typeof reading?.commit === 'string') header.push(briefTexts.reads(reading.commit))
+  const read = reading?.commit ?? order.commit
+  if (read !== undefined) header.push(briefTexts.reads(read))
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
@@ -79,8 +83,8 @@ export async function renderOrder(
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
   const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
-  const always = [briefTexts.report]
-  if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
+  const always = job === 'check' ? [checkOrderTexts.answer] : [briefTexts.report]
+  if (typeOf(job) !== 'reviewer' && job !== 'check') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
     order.earlier === null

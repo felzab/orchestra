@@ -42,7 +42,7 @@ const planOf = (items: readonly PlannedItem[]): string =>
 const session: Session = {
   ...recorded.sessions[0],
   // At `thorough` nobody gets an order to build before the requirements are read.
-  way: 'normal',
+  way: 'simple',
   branch: 'shop-1',
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 } as Session

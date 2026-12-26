@@ -293,7 +293,7 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
   }
 }
 
-async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Stand): Promise<readonly string[]> {
+export async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Pick<Stand, 'folder' | 'work' | 'session'>): Promise<readonly string[]> {
   if (work.kind !== 'build' || session.branch === null) return []
   const commit = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
   const stand = commit === null ? null : await gateStand($, scope, { folder, kind: work.kind, commit })

@@ -51,9 +51,9 @@ not hold, they change nothing and hand it back.
   mend that one first.
 - Once it has landed, one order with the job `fix` for each cause of what matters, on the item it corrects,
   whose requirements are proven again. What is small goes out together once the whole is read, in the groups
-  that `end` names, and then what its reading brings. Nobody reads the second such repair, nor, at `normal`
-  with one part of at most 200 lines, your own below 50: see each new test of it fail once. Only what belongs
-  to no item gets one of its own, with a requirement such as `derived: L-7` and its proof.
+  that `end` names, and then what its reading brings. Nobody reads the second such repair: see
+  each new test of it fail once. Only what belongs to no item gets one of its own, with a requirement such as
+  `derived: L-7` and its proof.
 - What touches data, money, security or privacy, or gives a wrong result nobody would notice, is not small.
   Give it the class `important` with `settle`, unless an accepted check gave it a lower one.
 - What an agent met beside its task another one repairs. Only where it lies outside the request and harms
@@ -62,8 +62,8 @@ not hold, they change nothing and hand it back.
   naming it.
 - Your own change you repair yourself, commit and record with `land`.
 - Each other fix is read by whom `review` with `fix` names, or by its stage `slice` where no reader found the
-  fault. At `thorough`, where another agent had tried it out, the flow it touched is tried again by `exercise`
-  with `item` and `flow`.
+  fault. Where another agent had tried it out, the flow it touched is tried again by `exercise` with
+  `item` and `flow`.
 
 **A second agent goes to one case alone:** a finding of class `important` that you are about to close as no
 defect. Order one with the job `check-finding` for all such, on the item of one of them. The notes name each

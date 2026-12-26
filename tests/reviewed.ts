@@ -27,7 +27,7 @@ export const planned = (id: string, title: string, more: Partial<PlannedItem> = 
   ...more,
 })
 
-/** The session `shop-1` at the level `normal` with the items S1 and S2, unless `session` or `plan` says otherwise. */
+/** The session `shop-1` at the level `simple` with the items S1 and S2, unless `session` or `plan` says otherwise. */
 export async function reviewed({ kind = 'build', session, plan, answers = [], files: more = {} }: Given = {}) {
   const given = worked(me)
   const engine = inProject(
@@ -58,7 +58,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
     const old = work()
     write('work.json', { ...old, kind, sessions: old.sessions.map((one) => ({ ...one, ...to(one) })) })
   }
-  change(() => ({ ...cutAt(began, { way: 'normal' }), ...session }))
+  change(() => ({ ...cutAt(began, { way: 'simple' }), ...session }))
   write('plan.json', { format: 1, sessions: [], items: [planned('S1', 'The till'), planned('S2', 'The drawer')], ...plan })
 
   const $ = {

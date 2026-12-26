@@ -27,7 +27,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. The others name the level | `auto`, `quick`, `normal`, `thorough` | `auto` | `person` |
+| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: for work in which a mistake does harm. A work that goes by a plan is always checked thoroughly | `auto`, `simple`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |

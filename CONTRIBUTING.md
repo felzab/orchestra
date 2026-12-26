@@ -237,7 +237,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   Delete `~/shedbook` at the end. After a change to the case itself run `python3 "$planted/key/prove.py"`, which needs no
   model. After a change to a grader grade `key/sample` in place of the evidence of a run: every fault has to be found by
   FOUND and by nobody else.
-- **`small-change`** has a small, harmless request built at the level `normal`, and asks whether Claude makes the change
+- **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
   itself, one reviewer reads it, and what that one finds is mended and read again. Run it after a change to how a small
   change is made and read. Every run has to meet every criterion. It does not measure how well the reviewer reads.
 

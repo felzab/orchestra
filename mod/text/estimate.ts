@@ -19,6 +19,7 @@ const does: Readonly<Record<Job, string>> = {
   'review-words': 'read the texts',
   'review-intent': 'compare the result with the request',
   'read-plan': 'read the plan',
+  check: 'check the work',
 }
 /** A job this release does not know, as a record may name one, stands as it is. */
 const isKnown = (job: string): job is Job => Object.hasOwn(does, job)

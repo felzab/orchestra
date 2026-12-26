@@ -176,7 +176,7 @@ test('a stage closes once each reader was judged and what one left was given to 
       texts.notReported(['R4']),
     ],
     ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }], '')],
-    ['the same at "normal"', { way: 'normal' }, leaves, null],
+    ['the same at "simple"', { way: 'simple' }, leaves, null],
     [
       'whoever was to read it anew broke off, and their stage was closed',
       { stages: [{}, { number: 2, readers: ['R3'], tree: null, endedAt: recorded.createdAt }] },

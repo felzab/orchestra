@@ -800,11 +800,11 @@ test('the closing message says how many read a work of one session, and that nob
     ...Object.fromEntries(names.map((name) => [`${shop}/briefs/${name}.md`, `Agent: ${name}\nJob: review-code\nItem: ${name.slice(0, 2)} · A part\n`])),
   }
   const cases: readonly (readonly [Session['way'], number, readonly string[], string | null])[] = [
-    ['normal', 1, names, handbackTexts.readBy(1)],
+    ['simple', 1, names, handbackTexts.readBy(1)],
     ['thorough', 3, names, handbackTexts.readBy(4)],
     // A report that was not accepted counts for nobody.
     ['thorough', 3, names.slice(1), handbackTexts.readBy(3)],
-    ['normal', 0, [], null],
+    ['simple', 0, [], null],
     ['quick', 0, [], handbackTexts.noReader],
     // The level was lowered once the first part was read, and nothing else says that nobody read the others.
     ['quick', 1, names, handbackTexts.readBy(1, true)],
@@ -965,7 +965,7 @@ test('the turns that end while a work is open take the playback from nobody, who
     const typed = { command: 'orchestra:start', args: '', origin: { kind }, presentation: { isFullscreen: false, columns: 80 } } as const
     await answerCommand($, typed, run)
     for (let turn = 0; turn < before; turn++) await noteTurnEnd($, waits, run)
-    const opened = await answerCall($, makeRegistry($), callOf('open', 'coordinator', { work: 'shop', kind: 'research', request: ['Which tea sells?'], way: 'normal' }), run)
+    const opened = await answerCall($, makeRegistry($), callOf('open', 'coordinator', { work: 'shop', kind: 'review', request: ['Is the tea right?'] }), run)
     expect([name, opened]).toEqual([name, { exitCode: 0, text: expect.stringContaining(says) }])
     for (const turnId of ['two', 'three']) await noteTurnEnd($, { ...waits, turnId }, run)
     const { text } = await answerCall($, { operations: [end($, handbackParts($))] }, callOf('end', 'coordinator'), run)

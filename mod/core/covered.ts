@@ -208,7 +208,7 @@ export const lastRepair = 2
 
 /**
  * From this many changed lines on somebody reads what the coordinator repaired itself, however small what it mends. Below it,
- * at `normal` in a work of one part, the project's own checks are enough for what is small.
+ * at `simple` in a work of one part, the project's own checks are enough for what is small.
  */
 export const linesToRead = 50
 

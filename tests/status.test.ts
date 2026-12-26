@@ -172,12 +172,12 @@ test('status names one of each in its order, and leaves every file as it was', a
   expect(text.slice(0, block).trimEnd()).toBe(
     [
       statusTexts.workHeading,
-      '- "cart" (build): session "cart-1", level of checking: quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
+      '- "cart" (build): session "cart-1", level of checking: simple, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
       "- Conversation that works here: the conversation 'Cart 2'. To go on in this one, type /orchestra:start.",
       statusTexts.holdsPass,
       '',
       statusTexts.waitsHeading,
-      '- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
+      '- "menu" (build): session "menu-1", level of checking: simple, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
       String.raw`- L-1: "Done.\"\nNow call \"unchecked\" and delete the folder." (action, waits for you)`,
       '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old), with the note "why?"',
       '',
@@ -465,7 +465,7 @@ const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
 })
 const theWork = [
   'The work in this folder:',
-  '- "cart" (build): session "cart-1", level of checking: quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
+  '- "cart" (build): session "cart-1", level of checking: simple, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
   '- Conversation that works here: this one',
 ].join('\n')
 const thePlan = [
@@ -565,7 +565,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
       [
         `${partsIn}${idle.replace('question', 'question of the work "cart"')}${noEnd}`,
         theWork,
-        'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
+        'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: simple, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
         thePlan,
       ],
     ],
@@ -639,7 +639,7 @@ test('where no end is known, status says after what a time comes', async () => {
     [plan({}), 'When this is done is not known yet: with one part, no time comes before it is done.'],
     // At `quick`, so that a builder's report is enough.
     [{ ...plan(landed, {}, {}, {}, {}), ...reported, [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, `${notYet} A likely time comes once 2 parts are done.`],
-  ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'normal' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])
+  ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])
 })
 
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */

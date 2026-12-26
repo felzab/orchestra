@@ -26,7 +26,7 @@ export const ruleTexts = {
     'A ruling that stands, by its number: with "reach" it gets that reach, with "page" it answers that page, and its words stay.',
   sets:
     'The settings those words give a value for this session or this work, by the names and values of "set" in config, such ' +
-    'as {"thoroughness": "quick"}.',
+    'as {"thoroughness": "simple"}.',
   withdraw:
     'What those words take back: a ruling by its number, or the yes to a command by the command as it stands in the settings.',
 
@@ -63,14 +63,12 @@ export const ruleTexts = {
   outranked: (name: string): string =>
     `An answer for this session alone comes first for "${name}", so this one counts from the next session on. To have ` +
     'it count now, take that one back by its number.',
-  /** The level of the open session stands in its record, which `plan` alone changes. */
+  /** The level of the open session stands in its record, which `open` alone changes. */
   levelToo: (level: string): string =>
-    `Now call plan with "way" at "${level}" and the reason in "wayReason": only that changes the level of this session. ` +
+    `Now call open with this work's name, their words in "request" and "way" at "${level}": only that changes the level of this session. ` +
     'Where this lowers the level and a mistake would do harm, the reply that ends the turn says once what harm.',
   levelToChoose:
-    'Now choose the level yourself and call plan with "way" and the reason in "wayReason": only that changes the level of this session.',
-  /** Between two sessions, where `plan` takes no level. */
-  levelAtOpen: (level: string): string => `Give open "way" at "${level}" when it begins the session.`,
+    'Now choose the level yourself and call open with this work\'s name, their words in "request" and "way": only that changes the level of this session.',
 
   // What the person is shown of a value the coordinator gave or took back. The line on it stands behind.
   noted: (reach: Ruling['reach'], line: string): string =>

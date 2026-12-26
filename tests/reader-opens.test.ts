@@ -52,7 +52,7 @@ type Given = Partial<ReadersAsked> & { readonly item: PlannedItem }
 async function whoReads({ item: one, ...given }: Given): Promise<readonly string[]> {
   const { stage = 'slice', changed: read = one.paths } = given
   const orders = planReaders({
-    ...{ stage, way: 'normal', kind: 'build', items: [one], item: stage === 'slice' ? one : null, changed: read },
+    ...{ stage, way: 'simple', kind: 'build', items: [one], item: stage === 'slice' ? one : null, changed: read },
     ...{ outside: [], changedLines: 10, isHighByPath: false, isInCommit: true, hasRemote: false, isOnePart: false, left: [] },
     ...given,
   })
@@ -171,13 +171,13 @@ test('each kind of file goes to somebody who can open it, and what a person sees
       ['review-proof: contract data operations security words | traps code writing'],
     ],
     [
-      'the whole, normal, a workbook among code',
+      'the whole, simple, a workbook among code',
       { item: item(['a.ts', 'a.xlsx']), stage: 'whole' },
       ['review-proof: contract data security | traps code'],
     ],
-    ['the whole, normal, a Word file', { item: item(['a.docx']), stage: 'whole' }, ['review-proof: words | traps writing']],
+    ['the whole, simple, a Word file', { item: item(['a.docx']), stage: 'whole' }, ['review-proof: words | traps writing']],
     [
-      'the whole, normal, a Word file outside the code',
+      'the whole, simple, a Word file outside the code',
       { item: item(['a.ts', 'a.docx']), stage: 'whole', outside: ['a.docx'] },
       ['review-proof: contract data security words | traps code writing'],
     ],
@@ -211,8 +211,8 @@ test('the reader who opened what the plan foretold as code is counted as the one
       ...{ kind: 'build', plan: { format: 1, sessions: [], items: [item(['docs'], { requirements: [], ...given })] } },
       ...{ session: { name: 'shop-1', way, branch: 'shop-1', stages: [] }, helpers: jobs.map(agent) },
     })?.map(({ job }) => job)
-  expect(jobsOf('normal', {}, 'build', 'review-proof')).toEqual([])
+  expect(jobsOf('simple', {}, 'build', 'review-proof')).toEqual([])
   expect(jobsOf('thorough', {}, 'build', 'review-proof')).toEqual(['review-code', 'exercise'])
-  // Read at `normal`, landed, and the level raised since.
+  // Read at `simple`, landed, and the level raised since.
   expect(jobsOf('thorough', { landed: '0a1b2c3' }, 'build', 'review-proof')).toEqual([])
 })

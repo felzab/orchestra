@@ -81,7 +81,7 @@ interface Step {
 interface Walk {
   readonly seed: number
   readonly work: keyof typeof kinds
-  readonly way: 'quick' | 'normal' | 'thorough'
+  readonly way: 'quick' | 'simple' | 'thorough'
   readonly items: number
   /** Whether now and then a reader's report is sent back, and a finding is mended without being given to an item. */
   readonly isRough: boolean
@@ -93,7 +93,7 @@ interface Walk {
   readonly hasReading: boolean
   /** Whether it builds at `thorough` and most readers find something small, so that one repair mends what several found. */
   readonly hasMany: boolean
-  /** Whether it builds one part at `normal` and most readers find something small, so that short repairs go unread. */
+  /** Whether it builds one part at `simple` and most readers find something small, so that short repairs go unread. */
   readonly isAlone: boolean
   readonly steps: readonly Step[]
 }
@@ -105,8 +105,8 @@ function drawWalk(seed: number, hasSmall: boolean, hasReading: boolean, hasMany:
   const isBuild = hasReading || hasMany
   const work = isBuild || isAlone ? 'build' : drawn
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  const walk = { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isAlone, steps }
-  if (isAlone) return { ...walk, way: 'normal', items: 1 }
+  const walk = { seed, work, way: one(['quick', 'simple', 'simple', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isAlone, steps }
+  if (isAlone) return { ...walk, way: 'simple', items: 1 }
   return isBuild ? { ...walk, way: 'thorough', items: Math.max(2, walk.items) } : walk
 }
 
@@ -587,7 +587,7 @@ async function play(walk: Walk, told: string[]) {
   /** Whether nobody has to read a short repair of the coordinator's own that closed nothing but what is small. */
   const isOwnUnread = (commit: string | null): boolean => {
     const parts = itemsOf().filter(({ requirements }) => !requirements.every((id) => plan().requirements?.find((one) => one.id === id)?.source.startsWith('derived') === true))
-    if (commit === null || walk.work !== 'build' || session().way !== 'normal' || parts.length !== 1) return false
+    if (commit === null || walk.work !== 'build' || session().way !== 'simple' || parts.length !== 1) return false
     const closed = ledgerIds().filter((id, at, all) => all.indexOf(id) === at && closedWith(id) === commit)
     return closed.length > 0 && closed.every((id) => openedAs(id)?.class === 'minor')
   }
@@ -725,7 +725,7 @@ async function play(walk: Walk, told: string[]) {
       if ((await refusal()) !== null) return
     }
     // Its draws are its own, so each seed plays the same without.
-    if (planned?.landed !== undefined && walk.way === 'normal' && drawUnmended() < 0.5) {
+    if (planned?.landed !== undefined && walk.way === 'simple' && drawUnmended() < 0.5) {
       const by = await change(item, `the coordinator mends ${ids.join(' ')}`, true)
       mends.set(by, ids)
       if (ids.every(isMendedLast)) for (const one of edits) if (one.commit === by) lastEdits.add(one)
@@ -1237,7 +1237,7 @@ const steps: Steps = {
     own.say('and that is merged by hand')
   },
   level: (own) => {
-    setWay(own, own.pick(['quick', 'normal', 'normal', 'thorough'] as const) ?? 'normal')
+    setWay(own, own.pick(['quick', 'simple', 'simple', 'thorough'] as const) ?? 'simple')
     return Promise.resolve()
   },
   letStand: async (own) => {
@@ -1409,7 +1409,7 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
     own.draw(walk.seed)
     own.say('* the end')
     for (const id of [...own.asked.keys()]) await own.answerPerson(id)
-    if (own.session().way === 'quick') setWay(own, 'normal')
+    if (own.session().way === 'quick') setWay(own, 'simple')
     // Whoever reviews has a change that was rewritten read anew, as the field `range` of `review` says.
     for (const { range, tip } of [...own.ranges]) {
       if (!own.stages().some(({ commit }) => commit === tip)) await own.sendAll(await own.review({ stage: 'slice', span: { range } }), false)
@@ -1444,7 +1444,7 @@ const describe = ({ walk, fault, told }: Failed): string =>
  * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. With
  * `hasSmall` their readers find small things too, which are mended together before the end, and with `hasReading` each builds
  * at `thorough`, where somebody reads the requirements first. With `hasMany` it does so too, and most readers find something small.
- * With `isAlone` each builds one part at `normal`, whose short repairs of what is small nobody reads.
+ * With `isAlone` each builds one part at `simple`, whose short repairs of what is small nobody reads.
  * It runs outside the tests too, where a thousand take twenty seconds:
  * `node -e "import('./tests/walk.ts').then((walk) => walk.firstFailure(Array.from({ length: 1000 }, (_, at) => at + 1))).then(console.log)"`
  */

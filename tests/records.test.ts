@@ -639,7 +639,7 @@ test('a word outside its list and a number outside its range are refused, and so
     [
       [asIssue, issue, 'count', [1], [0]],
       [asWork, work, 'sessions.0.number', [1], [0, 1.5]],
-      [asWork, work, 'sessions.0.way', ['quick', 'normal', 'thorough'], ['small', 'full']],
+      [asWork, work, 'sessions.0.way', ['quick', 'simple', 'thorough'], ['small', 'full']],
       [asWork, work, 'away.told.0', ['waits', 'week', 'ended'], ['other']],
       [asWrittenThing, written, 'kind', writtenKinds, ['page']],
       [asHelper, helper, 'effort', ['high', 32_000], [true]],

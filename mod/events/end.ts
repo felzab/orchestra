@@ -25,6 +25,7 @@ import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { commitOfRound } from '../ops/check-order.ts'
 import { estimateAtEnd } from '../ops/estimate.ts'
 import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
@@ -98,6 +99,14 @@ export async function answerReport(
       return close({ state: 'failed', report: page }, { text: accountOf(name, stored.value, page) })
     }
     return close({ state: 'failed', report: null }, { text: endTexts.failed(name), isContinued: true })
+  }
+  // Whoever checks a work without a plan answers with its last message, which reaches the coordinator as it stands. One that
+  // waits for a command of its own ends again, and that end's text takes the place of this one's.
+  if (record.value.job === 'check' && e.status === 'completed') {
+    const commit = await commitOfRound($, scope, folder, name, round)
+    const filed = await fileUnstructured($, ending, e.text, commit === null ? {} : { commit })
+    if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
+    return close({ state: 'reported', report: page }, { text: endTexts.answered(name, filed.unstructured, page) })
   }
   const isFaulted = await hasReportFault($, e.agentId)
   if (stored.kind === 'found') {
@@ -273,12 +282,14 @@ async function fileUnstructured(
   $: EngineInterface,
   { scope, folder, name, round }: Ending,
   text: string,
+  read: Pick<UnstructuredReport, 'commit'> = {},
 ): Promise<UnstructuredReport | null> {
   const masked = await maskWords($, scope, text)
   const report: UnstructuredReport = {
     name,
     round,
     at: timeAt(await $.clock.now()),
+    ...read,
     unstructured: masked.text,
   }
   const filed = await writeJson($, scope, reportFile(folder, name, round), report)

@@ -52,7 +52,7 @@ const linesOf = (lines: readonly object[]): string => lines.map((one) => `${JSON
  * The work `shop`. Its first session built S1 and S2, and the second S3, which changes the file of S1 too, unless `ways`
  * names fewer.
  */
-function project({ ways = ['thorough', 'normal'], level, isPlanned = false, hasGit = true, plan = {}, files: more = {} }: Given = {}) {
+function project({ ways = ['thorough', 'simple'], level, isPlanned = false, hasGit = true, plan = {}, files: more = {} }: Given = {}) {
   const lists = ['conformance', 'essential', 'practice'].map((name) => [
     `/plugin/checklists/${name}.md`,
     '---\napplies: always\nperspective: [intent]\n---\n\n1. Is it so?\n',
@@ -236,14 +236,14 @@ test('the last reading is due by the level of any session, but where the person 
   const unproven = { requirements: [wants('REQ-1', 'shop-1', { kind: 'driven' })] }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['orchestra chose the last level', {}, null],
-    ['the person set the last level', { ways: ['thorough', 'quick'], level: 'quick' }, texts.lowered],
+    ['the person set the last level', { ways: ['thorough', 'quick'], level: 'simple' }, texts.lowered],
     [
       'the person set it for this session alone',
-      { ways: ['thorough', 'quick'], files: { [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { reach: 'session', sets: { thoroughness: 'quick' } })]) } },
+      { ways: ['thorough', 'quick'], files: { [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { reach: 'session', sets: { thoroughness: 'simple' } })]) } },
       texts.lowered,
     ],
     ['orchestra chose quick', { ways: ['thorough', 'quick'] }, null],
-    ['all at normal', { ways: ['normal', 'normal'] }, texts.noneThorough],
+    ['all at simple', { ways: ['simple', 'simple'] }, texts.noneThorough],
     ['one session', { ways: ['thorough'] }, texts.oneSession],
     ['one session behind its plan', { ways: ['thorough'], isPlanned: true }, texts.oneSession],
     ['another is to come', { plan: { sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] } }, texts.notLast],
@@ -297,7 +297,7 @@ test('the end of a work of several sessions names each thing asked for with what
     [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1', at: later }]),
     [`${folder}/request.md`]: '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n',
   }
-  for (const ways of [['thorough', 'normal'], ['normal', 'normal']] as const) {
+  for (const ways of [['thorough', 'simple'], ['simple', 'simple']] as const) {
     const shop = project({ ways, plan, files })
     expect(await describeWishes(shop.$, await shop.facts())).toBe(
       [
@@ -316,7 +316,7 @@ test('the end of a work of several sessions names each thing asked for with what
   // Only Claude is told to say where each thing is.
   const typed = await going.facts()
   expect(await describeWishes(going.$, { ...typed, call: { ...typed.call, caller: 'person' } })).not.toContain(texts.sayWhere)
-  const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
+  const alone = project({ ways: ['simple'], isPlanned: true, plan, files })
   expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
 })
 
@@ -443,7 +443,7 @@ test('a file that kept an older date counts as made once a reading of the whole 
     [['docs/tea'], 'sent-back', texts.unbuilt],
   ] as const) {
     const plan = { requirements: [wants('REQ-1', 'shop-2')], items: [item('S1', ['REQ-1'], [...paths])] }
-    const shop = project({ ways: ['normal', 'normal'], hasGit: false, plan, files: { [`${folder}/request.md`]: '1. Show the tea.\n' } })
+    const shop = project({ ways: ['simple', 'simple'], hasGit: false, plan, files: { [`${folder}/request.md`]: '1. Show the tea.\n' } })
     // Nothing in its date says whether it was copied in or stood there before.
     shop.files.set('/shop/docs/tea/tea.png', 'Tea.\n')
     const said = async (): Promise<string | undefined> => (await describeWishes(shop.$, await shop.facts()))?.split('\n')[2]
@@ -529,7 +529,7 @@ test('the figures of a session are its share of the week and the first time name
     const facts = await shop.facts()
     const path = `${folder}/work.json`
     const end = '2026-03-10T17:25:00+00:00'
-    shop.files.set(path, (shop.files.get(path) ?? '').replace('"end":null,"way":"normal"', `"end":"${end}","way":"normal"`))
+    shop.files.set(path, (shop.files.get(path) ?? '').replace('"end":null,"way":"simple"', `"end":"${end}","way":"simple"`))
     const text = await describeFigures($, facts)
     expect([name, text]).toEqual([name, `## Figures\n\n${share} The first time named for its end was Tuesday at ${clock('2026-03-10T17:00:00+00:00')}; it ended on Tuesday at ${clock(end)}.`])
   }
@@ -557,7 +557,7 @@ test('the figures of a session are its share of the week and the first time name
 })
 
 test('an end whose share of the week was not read stays without one, however often it is called again', async () => {
-  const shop = project({ ways: ['normal'] })
+  const shop = project({ ways: ['simple'] })
   const resetsAt = '2026-03-15T12:00:00+00:00'
   shop.note('usage', 'shop-1', { when: 'start', percent: 40, resetsAt, agents: 0, stop: 80 })
   const week = { percent: null as number | null }

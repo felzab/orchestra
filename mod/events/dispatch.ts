@@ -39,10 +39,11 @@ import {
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
 import { getsOwnTree } from '../ops/brief.ts'
+import { isCheckOf, linesBehind, writeCheckOrder } from '../ops/check-order.ts'
 import { markReportFault } from '../ops/report.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { endTexts } from '../text/report.ts'
-import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
+import { dispatchRefusals, dispatchSteps, dispatchTexts, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
 import { startInTurn } from './isolate.ts'
@@ -183,6 +184,15 @@ export async function answerAgentCall<E extends ToolCallInput>(
     return goOnUnordered($, e, run, { scope, steps, unsaved })
   }
   if (name === null) return refuseUnordered(dispatchRefusals.noName)
+  const isCheck = type === `orchestra:${typeOf('check')}` && (await isCheckOf($, live, name))
+  const given = typeof fields.prompt === 'string' ? fields.prompt : ''
+  const orderLine = dispatchTexts.orderLine(briefFile(live.folder, name))
+  let grown = null as string | null
+  if (isCheck) {
+    const { root } = await treeFor($, scope, live.folder, { job: 'check', paths: [] })
+    const { inForce } = await readSettings($, scope)
+    grown = await writeCheckOrder($, scope, live, { name, notes: linesBehind(given, orderLine), treeSetup: inForce['tree.setup'], hasTree: root !== null })
+  }
   const order = await readOrder($, live.folder, name)
   if (order === null) return refuseUnordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))
   const ordered = `orchestra:${typeOf(order.job)}`
@@ -205,8 +215,10 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   if (mode === 'auto' || mode === 'plan') {
     const { job, item } = order
-    const given = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
-    const differences = differencesOf(fields, { ...given })
+    const ordered = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
+    // The coordinator's own lines stand behind the prompt of whoever checks a work without a plan.
+    const prompt = isCheck && given.startsWith(orderLine) ? orderLine : fields.prompt
+    const differences = differencesOf({ ...fields, prompt }, { ...ordered })
     if (differences.length > 0) return deny(standing(dispatchRefusals.changed(name, differences)))
   } else {
     onward = {
@@ -242,7 +254,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     sendings.delete(id)
   }
   const taken = await takeSpawned(id)
-  if (taken !== null) return withContext(result, taken)
+  if (taken !== null) return withContext(result, [...taken, ...(grown === null ? [] : [grown])])
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
@@ -317,7 +329,7 @@ async function treeFor(
   $: EngineInterface,
   scope: Scope,
   folder: string,
-  order: OrderRead,
+  order: Pick<OrderRead, 'job' | 'paths'>,
 ): Promise<{ readonly root: string | null; readonly refusal: string | null }> {
   if (!(await getsOwnTree($, folder, order))) return { root: null, refusal: null }
   const { workspace } = scope.place

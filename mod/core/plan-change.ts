@@ -13,7 +13,6 @@ import type {
   PlannedSession,
   Precondition,
   ProofKind,
-  Session,
   Work,
 } from './records.ts'
 import type { RequirementLine } from './requirement-lines.ts'
@@ -50,8 +49,6 @@ interface GivenSession extends Partial<Omit<PlannedSession, 'number' | 'state'>>
   readonly state?: 'dropped'
   /** The ids of requirements that are its own from now on. */
   readonly requirements?: readonly string[]
-  readonly way?: Session['way']
-  readonly wayReason?: string
 }
 
 /** The fields of a call, each text without its secrets. */
@@ -98,8 +95,6 @@ export interface PlanChange {
   readonly lineIds: readonly string[]
   /** Each requirement the call gives in words, new or found standing by them. */
   readonly given: readonly PlannedRequirement[]
-  /** The level the open session is checked at from now on, or `null` where the call changes none. */
-  readonly way: Pick<Session, 'way' | 'wayReason'> | null
   /** The standing items the call changed, and the requirements each held, by which the orders that are old are found. */
   readonly outdated: { readonly requirements: readonly string[]; readonly items: readonly string[] }
 }
@@ -109,7 +104,6 @@ interface Draft {
   sessions: readonly PlannedSession[]
   requirements: readonly PlannedRequirement[]
   items: readonly PlannedItem[]
-  way: PlanChange['way']
   /** The ids of those the call gives in words. */
   readonly given: string[]
   readonly faults: string[]
@@ -129,7 +123,6 @@ export function changePlan(
     sessions: old?.sessions ?? [],
     requirements: old?.requirements ?? [],
     items: old?.items ?? [],
-    way: null,
     given: [],
     faults: [],
     said: [],
@@ -151,7 +144,7 @@ export function changePlan(
   if (draft.faults.length > 0) return { refusal: planTexts.refused(draft.faults) }
 
   const context = [...new Set([...(old?.context ?? []), ...marks])]
-  const { sessions, requirements, items, way } = draft
+  const { sessions, requirements, items } = draft
   const changed = (old?.items ?? []).filter(
     (item) => ordered(item) !== ordered(items.find(({ id }) => id === item.id)),
   )
@@ -160,7 +153,6 @@ export function changePlan(
     said: marks.length === 0 ? draft.said : [...draft.said, planTexts.marked(marks)],
     lineIds,
     given: requirements.filter(({ id }) => draft.given.includes(id)),
-    way,
     outdated: { requirements: changed.flatMap((item) => item.requirements), items: changed.map(({ id }) => id) },
   }
 }
@@ -493,7 +485,7 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
   const cuts: { name: string; given: GivenSession; nameOf: (part: string) => string }[] = []
   for (const [index, given] of sessions.entries()) {
     const nameOf = (part: string): string => `"sessions[${String(index)}].${part}"`
-    const { name: named, requirements = [], way, wayReason, state, ...fields } = given
+    const { name: named, requirements = [], state, ...fields } = given
     const isTheOpen = named !== undefined && named === open?.name
     const standing = draft.sessions.find(({ name }) => name === named)
     if (named !== undefined && !isTheOpen) {
@@ -510,9 +502,6 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
     if (isTheOpen && (state !== undefined || Object.keys(fields).length > 0)) {
       draft.faults.push(planTexts.hasBegun(nameOf('name'), named))
     }
-    if (way !== undefined && !isTheOpen) draft.faults.push(planTexts.wayOfLater(nameOf('way')))
-    if ((way === undefined) !== (wayReason === undefined)) draft.faults.push(planTexts.wayAndReason(nameOf('way')))
-    if (way !== undefined && wayReason !== undefined) draft.way = { way, wayReason }
     draft.faults.push(...faultsInPreconditions(fields.preconditions ?? [], nameOf, draft))
 
     const name = named ?? addSession(draft, work, { ...fields, state: state ?? 'planned' }, nameOf)

@@ -2,14 +2,15 @@
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
-import { asHelper, type LedgerEntry } from '../core/records.ts'
+import { ledgerFolder, planFile, rulingsFile, workFolder } from '../core/paths.ts'
+import { asHelper, asPlan, type LedgerEntry } from '../core/records.ts'
+import { isSimple } from '../core/simple.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { changeJson } from '../io/store.ts'
+import { changeJson, readJson } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
@@ -129,8 +130,11 @@ async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
  */
 async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<void> {
   const { folder, kind } = live
+  const plan = await readJson($, planFile(folder), asPlan)
   const names = ['coordinator', 'goals', 'method', 'traps', ...(kind === 'plan' ? ['planning'] : [])]
-  const pages = names.map((page) => `${$.plugin.root}/guide/${page}.md`)
+  // Without a plan the start's own page is all there is to go by.
+  const isBySelf = plan.kind === 'missing' && isSimple(live, null)
+  const pages = isBySelf ? [`${$.plugin.root}/skills/start/SKILL.md`] : names.map((page) => `${$.plugin.root}/guide/${page}.md`)
   const { text } = ran([
     seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder)),
     await tellWaiting($, scope, live),

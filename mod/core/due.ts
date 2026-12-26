@@ -11,6 +11,7 @@ import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
+import { isChecker } from './simple.ts'
 import {
   type Helper,
   isOfKind,
@@ -279,7 +280,8 @@ export function findUnjudged(facts: Pick<DueFacts, 'session' | 'helpers' | 'runn
   if (log === null) return []
   return helpers.flatMap((helper) => {
     const { name, item = null } = helper
-    if (helper.session !== session.name || running.includes(name)) return []
+    // What whoever checked a work without a plan answers is weighed by who built it, and `end` says what is left of it.
+    if (isChecker(helper) || helper.session !== session.name || running.includes(name)) return []
     const judged = log.map((line) => (isOfKind(line, 'judged') && line.agent === name ? line.round : 0))
     const last = Math.max(0, ...judged)
     let round = roundOf(helper)

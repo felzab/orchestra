@@ -79,8 +79,9 @@ test('the line names each thing that is due in one order, and what is held back 
       ...[item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'Nobody\nneeds it.' }), item('S3')],
       ...[item('S4', { after: ['S1'] }), item('S5'), item('S6'), item('S7')],
     ),
-    helpers: [helper('S7-BUILD', { rounds: 2 }), older, lands, helper('S6-BUILD')],
-    filed: ['S7-BUILD.2.json', 'S7-OLDER.1.json', 'S5-BUILD.1.json', 'S6-BUILD.1.json'],
+    // Nobody judges who checked a work without a plan.
+    helpers: [helper('S7-BUILD', { rounds: 2 }), older, lands, helper('S6-BUILD'), helper('CHECK', { job: 'check' })],
+    filed: ['CHECK.1.json', 'S7-BUILD.2.json', 'S7-OLDER.1.json', 'S5-BUILD.1.json', 'S6-BUILD.1.json'],
     unlanded: [lands],
     log: [judged('S7-BUILD', 'sent-back'), judged('S5-BUILD', 'accepted'), judged('S6-BUILD', 'sent-back')],
     entries: [
@@ -248,7 +249,7 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
   const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
   const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
-  const normal = { session: { ...session, way: 'normal' as const } }
+  const normal = { session: { ...session, way: 'simple' as const } }
   expect(nameIn({ ...normal, plan: two }).line).toBe(said([dueTexts.ready(['S1', 'S3'])]))
 
   const free = order('S2-BUILD', null, { paths: shared.paths })
@@ -455,7 +456,7 @@ test('each thing is named once, and again once its own state has changed', () =>
   ]
   let told: readonly string[] = ['what the text on the week noted']
   for (const [what, facts, sentences] of ends) {
-    const named = nameIn({ session: { ...session, way: 'normal' }, ...facts }, told)
+    const named = nameIn({ session: { ...session, way: 'simple' }, ...facts }, told)
     expect([what, named.line]).toEqual([what, said(sentences)])
     told = named.told
   }
@@ -574,7 +575,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     entry('L-6', 'dispatch', { trigger: 'go-on', text: unordered }),
   ]
   const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
-  const { files = {} } = worked(me, { way: 'normal' })
+  const { files = {} } = worked(me, { way: 'simple' })
   const folder = inProject(
     makeCaller({
       files: {

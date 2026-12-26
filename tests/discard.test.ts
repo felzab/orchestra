@@ -32,7 +32,7 @@ interface Line {
 
 /** A folder with git whose agent S1-BUILD has reported, with a tree of its own in which nothing was done yet. */
 function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper> = {}) {
-  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'normal', ...session })))
+  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'simple', ...session })))
   const { files } = made
   const git = makeGit(files)
   const does = (folder: string, ...args: readonly string[]): string => {
@@ -690,7 +690,7 @@ test('an order that took up the work of another agent gives its questions back, 
 
 test("an order that takes a reader's work up is taken back, and the stage it read for closes without it", async () => {
   const stage = { stage: 'whole', number: 1, item: 'S1', commit: null, base: null, tree: null, readers: [name] } as const
-  const made = ordered(true, { way: 'normal', stages: [stage] })
+  const made = ordered(true, { way: 'simple', stages: [stage] })
   const next = `${name}-2`
   const header = `Agent: ${next}\nJob: review-code\nItem: S1 \u00B7 The till\nSucceeds: ${name}\nStage: whole-1\n`
   made.files.set(briefFile(shopFolder, next), header)

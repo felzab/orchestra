@@ -27,7 +27,7 @@ async function ask(made: Reviewed): Promise<string | null> {
 const tip = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
 const stays = (...whys: readonly string[]): string => texts.stays('shop-1', whys)
 const whole = { stage: 'whole', item: 'S9', job: 'review-words' } as const
-/** One read the whole and another one used it, as `normal` asks where a work has several parts. */
+/** One read the whole and another one used it, as `simple` asks where a work has several parts. */
 async function readAll(made: Reviewed, reader: string): Promise<void> {
   await made.read([reader], tip(made), whole)
   await made.read([`${reader}-USER`], tip(made), { stage: 'exercise', item: 'S9', job: 'exercise' })
@@ -268,7 +268,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
       async (made) => {
         await made.build('S1-BUILD')
         expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
-        made.raise(() => ({ way: 'normal' }))
+        made.raise(() => ({ way: 'simple' }))
         await readAll(made, 'W1')
         await made.find('L-1', 'W1', { stage: 'whole' })
         await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
@@ -323,7 +323,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
     if (isLetThrough) mended.state.set('passOnce', 'The person agreed.')
     else mended.raise(() => ({ way: 'quick' }))
     expect(await mended.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
-    mended.raise(() => ({ way: 'normal' }))
+    mended.raise(() => ({ way: 'simple' }))
     expect(await ask(mended)).toBe(isLetThrough ? null : stays(gapOf('changed', tip(mended))))
     expect(await describeUnread(mended.$, factsOf(mended))).toBe([`## ${texts.heading}`, '', `- ${texts.notReadLast('The till')}`].join('\n'))
     await mended.readAgain('W1', tip(mended), ['L-9'])
@@ -333,7 +333,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
   const made = await reviewed({ session: { way: 'quick' }, plan: onePart })
   await made.build('S1-BUILD')
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
-  made.raise(() => ({ way: 'normal' }))
+  made.raise(() => ({ way: 'simple' }))
   expect(await ask(made)).toBe(stays(gapOf('unread')))
   made.raise(() => ({ way: 'quick' }))
   expect(await ask(made)).toBeNull()
@@ -666,7 +666,7 @@ function wish(made: Reviewed, source = 'sentence 1'): void {
   made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
 }
 
-test("nobody reads what the coordinator repaired in a few lines of small faults, at `normal` in a work of one part", async () => {
+test("nobody reads what the coordinator repaired in a few lines of small faults, at `simple` in a work of one part", async () => {
   const onePart = { files: settings('pnpm test'), plan: { items: [planned('S1', 'The till')] } }
   const cases: readonly (readonly [string, object, { lines?: number; weight?: 'minor' | 'important'; isAsked?: boolean; hasEarlier?: boolean; built?: string; mended?: string }, boolean])[] = [
     // One line goes and the others come.
@@ -1034,7 +1034,7 @@ test('the handback names what nobody read, in words without an id', async () => 
   )
 
   // The person ended a work of two sessions before its last reading, which its level asks for.
-  for (const way of ['normal', 'thorough'] as const) {
+  for (const way of ['simple', 'thorough'] as const) {
     const early = await reviewed({ session: { way } })
     await early.read(['R1'], await early.build('S1-BUILD'))
     const work = JSON.parse(early.files.get(`${shop}/work.json`) ?? '') as { readonly sessions: readonly object[] }

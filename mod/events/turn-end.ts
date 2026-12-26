@@ -68,7 +68,7 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
   if (asked.who !== 'reader') {
     const isRunning = asked.who === 'running'
     const text = isRunning ? savingsTexts.running : savingsTexts.lookTyped(lookPath($))
-    // Noted once it is in, so that no end of a turn at `normal` asks for the same look again.
+    // Noted once it is in, so that no end of a turn at `simple` asks for the same look again.
     const whenIn = async (): Promise<void> => {
       if (asked.who === 'coordinator') await logLine($, outliving(scope), 'savings', { ...asked.noted }, live.work)
     }

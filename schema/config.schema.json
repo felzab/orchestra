@@ -47,8 +47,7 @@
       "type": "string",
       "enum": [
         "auto",
-        "quick",
-        "normal",
+        "simple",
         "thorough"
       ],
       "default": "auto",

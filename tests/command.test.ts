@@ -123,7 +123,7 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
   expect(await said('full')).not.toContain('short version')
   expect(await said('full stop')).toContain('did not run')
   const { files } = worked(me, { end: recorded.createdAt })
-  const ended = makeCaller({ files: { ...files, [`${data}/shop/request.md`]: '' } })
+  const ended = makeCaller({ files: { ...files, [`${data}/shop/request.md`]: '', [`${data}/shop/plan.json`]: '{"format":1,"sessions":[]}' } })
   Object.assign(ended.$, { agent: { list: () => Promise.resolve([]) } })
   const again = await answerCommand(ended.$, { ...typed, command: 'orchestra:do', presentation, args: 'end' }, run)
   expect(again?.text).toStartWith('\n\n## ')

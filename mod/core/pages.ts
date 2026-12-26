@@ -56,7 +56,7 @@ export function guidePages(root: string, { job, paths, isPlanSession, stage, che
   const pages: [string, boolean][] = [
     ['goals', job === 'review-intent' || job === 'read-plan' || (builds && isPlanSession)],
     ['method', true],
-    ['traps', typeOf(job) !== 'reviewer'],
+    ['traps', typeOf(job) !== 'reviewer' && job !== 'check'],
     ['code', isCode || held.code || job === 'review-code'],
     ['writing', isWords || readsBoth || held.writing || readsWords],
   ]

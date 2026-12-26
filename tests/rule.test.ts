@@ -224,21 +224,19 @@ test('a page that the person answered in the chat waits no more once the ruling 
 })
 
 test('the level the person names is a ruling, and the answer says how the session gets it', async () => {
-  const quick = { words: 'Quick.', reach: 'work', sets: { thoroughness: 'quick' } }
+  const simple = { words: 'Quick.', reach: 'work', sets: { thoroughness: 'simple' } }
   const back = { words: 'No, check it as usual.', withdraw: 1 }
   const cases = [
-    { stored: 'thorough', isOpen: true, first: ruleTexts.levelToo('quick'), then: ruleTexts.levelToo('thorough') },
-    { stored: 'auto', isOpen: true, first: ruleTexts.levelToo('quick'), then: ruleTexts.levelToChoose },
-    { stored: 'normal', isOpen: false, first: ruleTexts.levelAtOpen('quick'), then: ruleTexts.levelAtOpen('normal') },
+    { stored: 'thorough', first: ruleTexts.levelToo('simple'), then: ruleTexts.levelToo('thorough') },
+    { stored: 'auto', first: ruleTexts.levelToo('simple'), then: ruleTexts.levelToChoose },
   ]
-  for (const { stored, isOpen, first, then } of cases) {
+  for (const { stored, first, then } of cases) {
     const desk = deskOf([], { [mine]: JSON.stringify({ thoroughness: stored }) })
-    if (!isOpen) desk.goOn(false)
-    const answer = await desk.rule(quick)
+    const answer = await desk.rule(simple)
     expect(answer).toMatchObject({ exitCode: 0 })
     expect(answer.text).toEndWith(first)
-    expect(desk.stored()).toMatchObject([{ answer: 'Quick.', reach: 'work', sets: quick.sets }])
-    expect(await desk.lineFor('thoroughness')).toBe('thoroughness: quick (work)')
+    expect(desk.stored()).toMatchObject([{ answer: 'Quick.', reach: 'work', sets: simple.sets }])
+    expect(await desk.lineFor('thoroughness')).toBe('thoroughness: simple (work)')
     expect((await desk.rule(back)).text).toEndWith(then)
   }
 })

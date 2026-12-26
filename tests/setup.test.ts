@@ -144,17 +144,12 @@ test('the set-up holds six questions in these words, and the call says what each
         {
           label: 'Thorough',
           description:
-            'An agent reads each part, and two read a risky or long one. Several agents then read the whole and try out what was made. It takes the longest and uses the most of your week.',
+            'Large work goes by a plan, and several agents read each part and the whole. It takes the longest and uses the most of your week.',
         },
         {
-          label: 'Normal',
+          label: 'Simple',
           description:
-            'One agent reads each part, and one the whole where there are several. It takes longer than quick and uses more of your week.',
-        },
-        {
-          label: 'Quick',
-          description:
-            "Only the project's own tests run, and no other agent reads the work. It is the fastest and uses the least of your week, but you may find a mistake yourself.",
+            'One agent that built none of it checks all of it once, and once more what was mended. It is faster and uses less of your week.',
         },
       ],
     },
@@ -214,7 +209,7 @@ test('the set-up holds six questions in these words, and the call says what each
   for (const line of [
     '- Week: "usageStopPercent" is 95, 90, 80, or the whole number from 1 to 100 that they typed',
     '- Reset: "continueAfterReset" is false, true',
-    '- Checking: "thoroughness" is "auto", "thorough", "normal", "quick"',
+    '- Checking: "thoroughness" is "auto", "thorough", "simple"',
     '- Model: "agentModel" is "opus", "sonnet", "haiku", "fable"',
     '- Faults: "faultReports" is "show-first", "never"',
     '- Pages: "publishPages" is "always", "ask", "never"',
@@ -235,7 +230,7 @@ test('the value in force is marked, and a question that does not apply is left o
   const chosen = {
     usageStopPercent: 90,
     continueAfterReset: true,
-    thoroughness: 'quick',
+    thoroughness: 'simple',
     agentModel: 'sonnet',
     faultReports: 'never',
     publishPages: 'ask',
@@ -249,7 +244,7 @@ test('the value in force is marked, and a question that does not apply is left o
       [
         ['Week', '90 %, fits Max (now)'],
         ['Reset', 'Go on by itself (now)'],
-        ['Checking', 'Quick (now)'],
+        ['Checking', 'Simple (now)'],
         ['Model', 'Sonnet (now)'],
         ['Faults', 'Never (now)'],
         ['Pages', 'Ask me each time (now)'],
@@ -272,7 +267,7 @@ test('the value in force is marked, and a question that does not apply is left o
 })
 
 test('the first dialog is saved before the second is given out, and the reply comes once, for both', async () => {
-  const first = { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'normal', agentModel: 'sonnet' }
+  const first = { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'simple', agentModel: 'sonnet' }
   const second = { faultReports: 'never', publishPages: 'ask' }
   const desk = sit()
   expect(dialogIn(await ask(desk))).toHaveLength(4)
@@ -286,7 +281,7 @@ test('the first dialog is saved before the second is given out, and the reply co
   expect(desk.state.get('setUpOpen')).toBe(true)
   // Closed, the second leaves this to say, which holds the answers of the first, and no call is due.
   const holds =
-    "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, work is checked normally, agents run on Sonnet, reports of faults go out only if you send them and pages stay files."
+    "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, one other agent checks each piece of work, agents run on Sonnet, reports of faults go out only if you send them and pages stay files."
   const parts = between.text.split('\n\n')
   expect([parts[0], parts[parts.indexOf(texts.ifClosed) + 1]]).toEqual([texts.isSecond, holds])
   expect([parts.includes(texts.say), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
@@ -404,8 +399,8 @@ test('the reply names what was asked with the value in force, and nothing else',
     ],
     [
       { pages: false },
-      { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'normal', agentModel: 'haiku' },
-      `N${stop.replace('80', '90')}, work held back by the weekly stop goes on by itself after the reset, work is checked normally, agents run on Haiku and ${faults}.`,
+      { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'simple', agentModel: 'haiku' },
+      `N${stop.replace('80', '90')}, work held back by the weekly stop goes on by itself after the reset, one other agent checks each piece of work, agents run on Haiku and ${faults}.`,
     ],
     [
       { week: 'none' },

@@ -40,6 +40,7 @@ const record = `${folder}/agents/${name}.json`
 const started = `${data}/started/a7.json`
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const setUp = `${cache}/scratch/agent-a7/set-up.json`
+const unplanned = JSON.stringify({ format: 1, sessions: [] })
 const ended = endTexts.workEnded('shop')
 
 /** `end` with what it asks about the agents that run, and of its handback what is left. The rest has tests of its own. */
@@ -70,6 +71,8 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
   }
   does('/shop', 'init', '-b', 'main')
   files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
+  // Agents of its own build a work that goes by a plan.
+  files.set(plan, unplanned)
   does('/shop', 'add', '-A')
   does('/shop', 'commit', '-m', 'first')
   does('/shop', 'switch', '-c', 'shop-1')
@@ -550,12 +553,12 @@ test('the end is recorded in the work and in its plan, then branch and working f
 })
 
 test('a session that nobody planned leaves the plan as it is, and without Git it ends too', async () => {
-  for (const text of [undefined, planFileOf(planned('planned', 'shop-2'))]) {
+  for (const text of [unplanned, planFileOf(planned('planned', 'shop-2'))]) {
     const { $, files } = makeCaller(session())
-    if (text !== undefined) files.set(plan, text)
+    files.set(plan, text)
     const engine = { ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
     const answer = await answerCall(engine, alone(engine), callOf('end', 'coordinator', {}), run)
-    expect([answer, files.get(plan)]).toEqual([{ text: answerOf([], text === undefined ? undefined : second), exitCode: 0 }, text])
+    expect([answer, files.get(plan)]).toEqual([{ text: answerOf([], text === unplanned ? undefined : second), exitCode: 0 }, text])
   }
 })
 

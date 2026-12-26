@@ -33,7 +33,7 @@ interface Given {
   readonly isStopped?: boolean
   readonly log?: string
   readonly items?: readonly string[]
-  readonly way?: 'quick' | 'normal'
+  readonly way?: 'quick' | 'simple'
   /** For how many minutes S2 has been built, `null` where its agent has reported. */
   readonly late?: number | null
 }
@@ -45,7 +45,7 @@ interface Given {
 function shop({ said, percent, isStopped = false, log = '', items, way = 'quick', late = 40 }: Given) {
   const [session] = recorded.sessions
   const sessions = [
-    { ...session, name: 'shop-0', way: 'normal', end: at(-600) },
+    { ...session, name: 'shop-0', way: 'simple', end: at(-600) },
     { ...session, number: 2, way, stoppedAt: isStopped ? at(-1) : null },
   ]
   const index = { agentId, workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me, dispatchedAt: at(-50) }
@@ -139,7 +139,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
 test('the last end says that nobody is planned any more, and one that counts agents nobody measured names them', async () => {
   // S2 is at work for longer than its job takes, and nobody has read yet: a reader takes the 100 minutes of a build, and a
   // repair and the second look 50 each. So 200 are left, and twice that is likely.
-  const reader = { items: ['S2'], way: 'normal', late: 130 } as const
+  const reader = { items: ['S2'], way: 'simple', late: 130 } as const
   const text = await shop({ ...reader }).end()
   expect(text).toContain(`${opening}As a rough guess, this is done today around 18:30`)
   expect(text).toContain('the week used up. Not measured yet and counted like similar agents, so only roughly: 1 agent that checks the proofs. The share of the week is measured')

@@ -37,7 +37,7 @@ export interface PlanGaps {
   readonly early: readonly (readonly [string, string])[]
   /**
    * Each mark the readers are chosen by, with this session's items on which it was never said: at the level thorough every
-   * mark, and at normal `face` alone.
+   * mark, and at simple `face` alone.
    */
   readonly unsaid: readonly (readonly [mark: (typeof marks)[number], ids: readonly string[]])[]
 }
@@ -93,8 +93,8 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
   const isThorough = open?.way === 'thorough'
-  // At normal the one reader looks only at what a person sees. The parts of a review are given out with their mark.
-  const isChosenBy = isThorough || (open?.way === 'normal' && work.kind !== 'review')
+  // At simple the one reader looks only at what a person sees. The parts of a review are given out with their mark.
+  const isChosenBy = isThorough || (open?.way === 'simple' && work.kind !== 'review')
   // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
   const read = items.filter(
     ({ paths, requirements: held }) =>

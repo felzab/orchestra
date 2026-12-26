@@ -70,7 +70,7 @@ test('at thorough the requirements of two parts are read before the first writer
   const quickly: DueFacts['work'] = { name: 'shop', kind: 'build', sessions: [{ ...planning, way: 'quick', end: at }, session] }
   const cases: readonly (readonly [string, Partial<DueFacts>, string])[] = [
     ['thorough, with two parts', {}, said(texts.due)],
-    ['normal', { session: { ...session, way: 'normal' } }, ready('S1', 'S2')],
+    ['simple', { session: { ...session, way: 'simple' } }, ready('S1', 'S2')],
     ['quick', { session: { ...session, way: 'quick' } }, ready('S1', 'S2')],
     ['one part', { plan: planOf('S1') }, ready('S1')],
     ['a second one that was given up', { plan: { format: 1, sessions: [], items: [item('S1'), item('S2', { dropped: 'No.' })] } }, ready('S1')],

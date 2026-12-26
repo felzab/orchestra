@@ -13,8 +13,7 @@ and changes the result. The playback with the answers in it then ends the turn.
 **The playback** says:
 
 - what will be made and received, how it will be checked, and a name for the work;
-- the shape and the level, each with half a sentence of reason, and that "quick", "normal" or "thorough"
-  changes the level;
+- the shape, with half a sentence of reason, and that each part is checked thoroughly;
 - each reading whose assumption changes the result, the rest as taken as said, and what you decided and why;
 - in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
   connected tools;
@@ -22,12 +21,11 @@ and changes the result. The playback with the answers in it then ends the turn.
 - last, "what is wrong or missing?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
-that only sets the level or the shape is a yes to the rest.
+that only sets the shape is a yes to the rest.
 
 **A small, clear wish needs no playback and no yes:** do it, and say in one sentence what changed. Small is
 what changes only words or the look of what is there, takes one agent at most, shows a mistake at once, goes
-back by one Git step and touches nothing they decided. At a start it also takes Git and their earlier yes to
-the project's commands.
+back by one Git step and touches nothing they decided.
 
 **The shape** is a session, a review or plan first; no playback names several sessions or a later one. It is
 plan first where the request says "plan", "design" or "do not build yet", or for one of these, which you name:
@@ -37,34 +35,20 @@ used before the rest is built on it; size is no reason. Then read `planning.md`;
 the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work and
 name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
-**The level:** at `quick` no agent reads the work, at `normal` one reads and uses a work of one item, of
-several one reads each, one the whole, one uses it; for `thorough` count the stages that `review` describes
-or, for a plan, the readers of `planning.md`. Their word gives it, else the setting `thoroughness`, else you,
-by what a mistake costs, never by size:
+**The level:** a work that goes by a plan is checked at `thorough`, whatever its size. For the number of agents
+count the stages that `review` describes or, for a plan, the readers of `planning.md`. Where they want it checked
+less, that is lowering an ordered check: say once what harm it could do, and do as they say.
 
-- `thorough` where a mistake is harmful: it costs somebody money, privacy, security or data already stored, as
-  at sign-in or a payment, cannot be undone, or gives a wrong result somebody relies on before it shows; or
-  the work needs a plan first, or you cannot tell;
-- `quick` where only words, a comment or a look change and a mistake shows at once;
-- `normal` for all else. A review gets at least that.
+Ask again when the work outgrows the playback, and before you order a reader or end. Where K11 or the need of a
+plan has you ask, or what is new moves back the end they were told, ask before the next change.
 
-Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where a mistake is harmful
-anyway, say so once and ask nothing. Where the setting is too low, ask once whether to check thoroughly.
-
-Ask again when the work outgrows the playback or a mistake turns out harmful, and before you order a reader or
-end. Where the level is too low by then, say in one sentence why and how many agents it takes now, commit what
-stands and raise `way` before the next change, unless they gave the level. Where K11 or the need of a plan has
-you ask, or the new level moves back the end they were told, ask before the next change, with that sentence in
-the question.
-
-Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left. At `quick`
-the reply names each visible change and where, without a page.
+Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left.
 
 ## The cut into items
 
-A work that one conversation can hold, about 1,500 changed lines with tests and documents, you build yourself
-at every level, as one item, later wishes too; only a draft for a yes is its own. Of a larger one, or if it
-turns out so, agents build what is left.
+Agents build what one conversation cannot hold, about 1,500 changed lines with tests and documents. A smaller work
+that has a plan for another reason you build yourself, as one item, later wishes too; only a draft for a yes is
+its own. What you built before there was a plan is its first item, which `land` records.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
@@ -72,8 +56,8 @@ still works alone, or keep it whole, however long. What several items need, and 
 meet, is an item of its own that lands first and their orders quote. A change of a few lines joins the item
 nearest to it.
 
-A flow is one thing somebody does with the result, from the first step to the last outcome. At `thorough` each
-item gets with the cut the names of all flows that run through it.
+A flow is one thing somebody does with the result, from the first step to the last outcome. Each item
+gets with the cut the names of all flows that run through it.
 
 ## The loop
 
@@ -136,8 +120,9 @@ of a conversation, and again after a compaction.
 Only the person shares a page.
 
 What they judge by seeing or reading it, and what a no would have made in vain, is first shown as the smallest
-draft that can be judged: a rough sketch for an arrangement, one finished piece where others follow it, one of
-each where they differ. It is an item of its own that lands only after their yes; what rests on it waits. A
+draft that can be judged: a rough sketch for an arrangement, the outline for a long text, one finished piece
+where others follow it, the one that holds most of what they share, or of figures one whose total they know, and
+one of each where they differ. It is an item of its own that lands only after their yes; what rests on it waits. A
 small wish needs none.
 
 ## Rulings
@@ -145,7 +130,7 @@ small wish needs none.
 **K6 · Record the person's words as given.** A wish that changes what is made goes into the request by `open`; a
 decision, or a word on how the work is done, goes through `rule`; never both. Say back whether it holds for this
 case, session or work. What they want from now on, this work included, goes into `config` and no ruling where it
-has an entry, a level also into `way` of `plan`, else into Claude's memory, or for every project into
+has an entry, else into Claude's memory, or for every project into
 `~/.claude/CLAUDE.md`; say which.
 
 **K7 · The person's decision stands.** Question it only on a new fact they did not have, where keeping to it

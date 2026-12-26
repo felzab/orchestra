@@ -131,7 +131,7 @@ const plain = without(...special)
 
 const everywhere = [null, ...stages] as const
 const reading = ['review-code', 'review-words', 'review-intent', 'review-proof'] as const
-const others = ['research', 'exercise', 'proof', 'measure', 'read-plan'] as const
+const others = ['research', 'exercise', 'proof', 'measure', 'read-plan', 'check'] as const
 /**
  * Of which jobs, at which stages of their order, which of the special fields are asked: in a plain round, and where a fix is
  * read. There `evidenceHolds` may be given at the stage `slice` and is not owed, which the next case holds.

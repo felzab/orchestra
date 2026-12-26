@@ -12,6 +12,7 @@ import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
 import { logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
+import { freeCheckName, isSimple, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
@@ -24,8 +25,10 @@ import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, ste
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { simpleTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
+import { callOfCheck } from './check-order.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
 import { tookWork } from './taken.ts'
@@ -55,9 +58,13 @@ export function open($: EngineInterface): Operation {
             'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
         way: {
-          enum: ['quick', 'normal', 'thorough'],
+          enum: levels,
           description:
-            'The level the work of the session is checked at. Without it, the one the person set, or else thorough.',
+            'The level the work is checked at. Without it, the one the person set, or else thorough. With a later instruction, the level from then on. A work that goes by a plan is checked thoroughly.',
+        },
+        unchecked: {
+          type: 'boolean',
+          description: 'True where only words or a look change, so that at the level simple nobody checks it.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
@@ -111,13 +118,15 @@ interface NewWork extends Way {
   /** `null` where the call names none, as with a later instruction. */
   readonly kind: Work['kind'] | null
   readonly request: readonly string[]
+  readonly isLevelGiven: boolean
 }
 
 async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
   // The dispatch has looked at the fields, so each has its type here, and they make one of the two.
   const given = call.input as unknown as {
     readonly work: string
-    readonly way?: Session['way']
+    readonly way?: Level
+    readonly unchecked?: boolean
     readonly wayReason?: string
   } & (
     | { readonly session: string; readonly request?: readonly string[] }
@@ -126,16 +135,18 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
-  const how: Way = { way: given.way ?? (await readWay($, call, given.work)), wayReason: given.wayReason ?? null }
+  const kind = 'kind' in given ? given.kind : undefined
+  const isFull = 'session' in given || kind === 'plan' || kind === 'review'
+  const level = isFull ? 'thorough' : (given.way ?? (await readLevel($, call, given.work)))
+  const how: Way = { way: level === 'simple' && given.unchecked === true ? 'quick' : level, wayReason: given.wayReason ?? null }
   return 'session' in given
     ? openPlanned($, call, given.work, { session: given.session, request: given.request ?? null, how })
-    : openNew($, call, { name: given.work, kind: given.kind ?? null, request: given.request, ...how })
+    : openNew($, call, { name: given.work, kind: given.kind ?? null, request: given.request, isLevelGiven: given.way !== undefined, ...how })
 }
 
 /** The level the person set, for this work before all of theirs. `auto` leaves the choice to the call, which made none. */
-async function readWay($: EngineInterface, call: Call, work: string): Promise<Session['way']> {
-  const { value } = (await readSettings($, call, work)).inForce.thoroughness
-  return value === 'quick' || value === 'normal' ? value : 'thorough'
+async function readLevel($: EngineInterface, call: Call, work: string): Promise<Level> {
+  return (await readSettings($, call, work)).inForce.thoroughness.value === 'simple' ? 'simple' : 'thorough'
 }
 
 // A new work
@@ -159,7 +170,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  if (isAgain) return goOn($, call, { work: name, kind }, await mask(), settled.note)
+  if (isAgain) return goOn($, call, { work: name, kind }, given, await mask(), settled.note)
   const bar = await step(workSteps.findNames, () => findBar($, call, given, known))
   if (bar !== null) return bar
   const judged = await judge($, call, { work: name, kind })
@@ -216,9 +227,16 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? playback : null,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, made, playback) : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
+}
+
+/** What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. */
+async function sayNext($: EngineInterface, call: Call, folder: string, work: Work, playback: string): Promise<string | null> {
+  const [session] = work.sessions
+  if (!isSimple(work, null) || session === undefined) return playback
+  return session.way === 'quick' ? null : simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName([])))
 }
 
 /**
@@ -275,6 +293,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   wanted: Wanted,
+  { way: given, wayReason, isLevelGiven }: NewWork,
   request: Request,
   note: string | null,
 ): Promise<Outcome> {
@@ -290,11 +309,19 @@ async function goOn(
   if (session === null) return refuse(workTexts.noWork(name))
   // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
   // person has answered for this folder by now though the set-up may stop.
+  const reason = await step(workSteps.maskReason, () => maskReason($, call, wayReason))
+  const isTurned = wanted.kind === 'build' && work.kind === 'found' && work.value.kind !== 'build'
+  const way = await levelFrom($, folder, wanted, session, isLevelGiven || given === 'quick' ? given : null)
   const unturned =
-    wanted.kind === 'build'
+    isTurned || way !== session.way
       ? await save(workSteps.writeWork, () =>
           changeJson($, call, workFile(folder), asWork, (old) =>
-            old === null || old.kind === 'build' ? null : { kind: 'build' as const },
+            old === null
+              ? null
+              : {
+                  ...(isTurned ? { kind: 'build' as const } : {}),
+                  sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, way, wayReason: reason.text } : one)),
+                },
           ),
         )
       : null
@@ -314,14 +341,31 @@ async function goOn(
   const followed = unsaved === null ? await followOpened($, call) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
+    levelOf(way) === levelOf(session.way) ? null : workTexts.levelNow(levelOf(way)),
     ...followed,
     ...sayings(workspace),
     unadded !== null ? null : sayAdded(path, added),
-    request.isMasked && (added !== null || unadded !== null) ? secretStrings.notKept : null,
-    request.fault,
+    (request.isMasked && (added !== null || unadded !== null)) || reason.isMasked ? secretStrings.notKept : null,
+    request.fault ?? reason.fault,
     unsaved?.text ?? null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
+}
+
+/**
+ * The level of an open session behind this call: the one it gives, but in a work that goes by a plan, which has one level. A later
+ * wish of a work that nobody was to check is checked, unless the call says of it too that only words or a look change.
+ */
+async function levelFrom(
+  $: EngineInterface,
+  folder: string,
+  { kind }: Wanted,
+  { way }: Session,
+  given: Session['way'] | null,
+): Promise<Session['way']> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind !== 'missing' || (kind !== null && !isSimple({ kind }, null))) return 'thorough'
+  return given ?? (way === 'quick' ? 'simple' : way)
 }
 
 /** The text of `request.md` with what was added, and the first and the last new number. */

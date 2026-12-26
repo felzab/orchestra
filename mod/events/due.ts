@@ -42,7 +42,7 @@ export interface DueLine {
  */
 export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<DueLine> {
   const [read, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
-  const facts = live.session.way === 'normal' ? { ...read, checklist: lookPath($) } : read
+  const facts = live.session.way === 'simple' ? { ...read, checklist: lookPath($) } : read
   const { value: told = [] } = await $.state.get(toldDue)
   const [landings, together] = await Promise.all([readLandings($, scope, live, facts), readTogether($, scope, live, facts)])
   const named = nameDue({ ...facts, ...landings, together, isWeekHeld: isHeld }, told)

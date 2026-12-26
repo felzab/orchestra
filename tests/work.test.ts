@@ -152,7 +152,7 @@ const newShop = { work: 'shop', kind: 'research', request: ['Make a shop.', 'It 
 
 test('a new work is written whole, with the request in the words of the person', async () => {
   const folder = folderOf()
-  const answer = await call(folder, 'open', { ...newShop, way: 'quick', wayReason: 'It is one page.' })
+  const answer = await call(folder, 'open', { ...newShop, way: 'simple', unchecked: true, wayReason: 'It is one page.' })
   expect(answer).toEqual({ text: workTexts.opened('shop-1', 'shop', shop), exitCode: 0 })
   const at = timeAt(now)
   expect(readWork(folder)).toEqual(
@@ -397,7 +397,7 @@ test('a file another program holds ends the call with 1 and its name', async () 
 test('Claude is asked for the playback once a new work stands open, and not again for a further sentence', async () => {
   const { $ } = folderOf()
   const open = async (input: JsonObject) => (await answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)).text
-  const first = await open({ ...newShop })
+  const first = await open({ ...newShop, kind: 'review' })
   const more = await open({ work: 'shop', request: ['And tea.'] })
   expect([first.endsWith(workTexts.sayPlayback), more.includes(workTexts.sayPlayback)]).toEqual([true, false])
 })
@@ -502,7 +502,7 @@ test('where the data folder does not open a new work is refused with its name', 
 
 test('a planned session gets its record, and the plan says that it runs', async () => {
   const folder = inProject(folderOf({ ...betweenSessions() }))
-  const answer = await call(folder, 'open', { work: 'shop', session: 'shop-2', way: 'quick' })
+  const answer = await call(folder, 'open', { work: 'shop', session: 'shop-2', way: 'simple' })
   expect(answer.exitCode).toBe(0)
   expect(answer.text).toContain(workTexts.opened('shop-2', 'shop', shop))
   const { sessions } = readWork(folder)
@@ -512,7 +512,7 @@ test('a planned session gets its record, and the plan says that it runs', async 
     {
       name: 'shop-2',
       number: 2,
-      way: 'quick',
+      way: 'thorough',
       start: timeAt(now),
       end: null,
       conversations: [{ id: 'me', title: null, since: timeAt(now) }],

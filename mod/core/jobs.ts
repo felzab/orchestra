@@ -19,11 +19,13 @@ const table = {
   'review-words': 'reviewer',
   'review-intent': 'reviewer',
   'read-plan': 'reviewer',
+  // All of a work without a plan, once it is done.
+  check: 'runner',
 } as const satisfies Readonly<Record<string, AgentType>>
 
 export type Job = keyof typeof table
 
-/** The twelve jobs, in the table's order. */
+/** The thirteen jobs, in the table's order. */
 export const jobs = Object.keys(table) as readonly Job[]
 
 /** A job's name as given, which is the job with its type, or no job. */

@@ -354,7 +354,7 @@ test('what still goes out above the stop counts those who read the whole work la
       ...{ week: 95, helpers, log: measured(0.1), entries: held === null ? [] : [waits('L-1', held, 'reset')] },
       files: {
         ...orders,
-        ...(what === isLess ? { [`${shop}/rulings.jsonl`]: linesOf([{ ...ruling, reach: 'session', sets: { thoroughness: 'quick' } }]) } : {}),
+        ...(what === isLess ? { [`${shop}/rulings.jsonl`]: linesOf([{ ...ruling, reach: 'session', sets: { thoroughness: 'simple' } }]) } : {}),
         [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: own }),
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: isOrdered ? [part, last] : [part], requirements: [requirement] }),
       },

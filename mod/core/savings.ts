@@ -43,7 +43,7 @@ const growth = 1.5
 /**
  * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader has reported, so one
  * that died has read nothing, and but for a typed one while enough parts are open. A growth is counted from the last one,
- * or from the agents that were planned as the first writer went out. At `normal` the coordinator looks itself, once before
+ * or from the agents that were planned as the first writer went out. At `simple` the coordinator looks itself, once before
  * the first writer goes out, and not where the person had it look before by typing the command.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
@@ -55,7 +55,7 @@ export function savingsDue(facts: SavingsFacts): SavingsLook | null {
     ...{ key: `${why} ${String(count)}`, why, agents: count, isNoted },
     sentence: why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due,
   })
-  if (session.way === 'normal') {
+  if (session.way === 'simple') {
     if (open < fewestParts || hasWriter(facts) || last?.why === 'typed') return null
     const sentence = checklist === undefined ? null : savingsTexts.lookYourself(checklist)
     return { ...look('plan', last?.agents, last !== null), sentence }
