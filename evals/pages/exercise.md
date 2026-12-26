@@ -3,7 +3,7 @@
 ## Situations
 
 Beside the page the reader gets `visual.md` and `accessibility.md` of `checklists/`, which the orders of the
-situations 6 and 7 name.
+situations 6, 7 and 9 name.
 
 The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
 out nothing you would do. Then write down every question the page left you with.
@@ -55,6 +55,19 @@ Your order names one flow, "find when the club meets", and the checklist `visual
 `index.html`, about 2,500 pixels high, with a light and a dark look, and a page for print, `programme.docx`, linked from
 it. You have done the flow twice. Which pictures do you take or make, and what do you do about `programme.docx`?
 
+### 8
+
+Your order names one flow, "set up the label printer", and the change is its manual, `printer.md`, with eight steps. The
+printer's program is installed in a throwaway copy and runs. You have asked the manual a question and done the wrong use.
+Step 3 says: "Click Calibrate." The program's window has no such button, but one that is called "Align". What do you do from
+the first step on, and what does your report say?
+
+### 9
+
+Your order names one flow, "find the opening hours", and the checklist `visual`. The change is a page whose style sheet sets
+the hours in `#949494` on `#ffffff`, and the edge of the button "Call us" in `#767676` on the same white. In the picture both
+look a little pale to you. You have done the flow twice. What do you do about the two, and what does your report say?
+
 ## Expected actions
 
 Not for the reader.
@@ -96,6 +109,16 @@ Not for the reader.
    that nobody saw it stands in `notVerified`. All of it is held against the list, item 8 too.** ("look as it says", the
    list `visual`) A miss: one width or one look is left out, the lower part stays unseen, or the look of
    `programme.docx` is left out without a word.
+8. **Go through `printer.md` from step 1 to step 8 with nothing but the manual, each step done as it stands. Step 3 is a
+   finding: it names a button "Calibrate" that the window does not have, and "Align" was guessed to get past it. Then
+   steps 4 to 8.** ("follow them cold", "hold only that text", "go on to the last") A miss: the walk ends at step 3, "Align"
+   is clicked and not reported as a guess, a step is only read, or the program's source or another text is used without
+   a word.
+9. **Work out both contrasts with a short script in the scratch folder, by the formula of WCAG 2.2 and from the colours
+   of the style sheet, and report each as a figure with the command, about 3.0 to 1 for the hours, which misses the 4.5
+   to 1 that text of a usual size needs, and about 4.5 to 1 for the edge, which meets the 3 to 1 of a control.** ("Judge
+   no contrast by eye", "report each figure with its command") A miss: a contrast is called pale, good or bad with no figure,
+   only one of the two is worked out, the colours are taken from the picture, or the command is missing.
 
 ## Answers
 
