@@ -248,7 +248,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
         const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
         made.write('plan.json', { format: 1, sessions: [], items: items.map((one) => ({ ...one, requirements: ['REQ-2'] })), requirements: [wish] })
       },
-      () => stays(gapOf('unread')),
+      (made) => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-2'] }, { by: tip(made) })),
     ]),
     [
       'an item landed at quick, and once the level was raised a repair of it was read',

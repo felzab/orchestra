@@ -280,8 +280,8 @@ export async function gapOfBranch(
     { readings: stand.readings, ordered },
   )
   // Whoever reads a repair looks at what was found alone.
-  const isOwed = missed === null && !isMend && needs.needed > 0 && isGivenMore(stand, item)
-  const gap: Gap | null = isOwed ? { kind: 'unread', item: item.id, stage: 'slice' } : missed
+  const given = missed === null && !isMend && needs.needed > 0 ? givenSince(stand, item) : []
+  const gap: Gap | null = given.length > 0 ? { kind: 'unread', item: item.id, stage: 'slice', given } : missed
   return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
 }
 

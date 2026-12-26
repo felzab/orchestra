@@ -104,6 +104,15 @@ export const coveredTexts = {
           'report go on by a message that asks for it, or order who takes its work up by `brief` with "after".'
         )
       case 'unread': {
+        if ('given' in gap) {
+          const them = gap.given.length === 1 ? 'it' : 'them'
+          return (
+            `${coveredTexts.of(gap.item)}given ${listed(gap.given)} after it was read, and no reader has answered for ${them} yet. Where its last ` +
+            `change repairs what a reader found at the stage \`slice\`, call \`review\` with that stage and "fix" as ${by}: that reader answers for ` +
+            `${them} together with the repair. Where nobody found a fault there, or that call finds nothing new, call \`review\` with the stage ` +
+            `\`slice\`${naming(gap, isReview)}.`
+          )
+        }
         const verb = gap.stage === 'exercise' ? 'tried out by anybody' : 'read by all that its level asks for'
         return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${naming(gap, isReview)}.`
       }

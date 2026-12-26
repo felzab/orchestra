@@ -30,7 +30,7 @@ test('a requirement that is moved to an item counts as read there once a reader 
   await read('X1', 'S1', true, 'exercise')
   made.write('plan.json', { format: 1, sessions: [], requirements, items: items('S1') })
   const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
-  expect([exitCode, text]).toEqual([1, expect.stringContaining(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice' }, { by: 'S1-BUILD' }))])
+  expect([exitCode, text]).toEqual([1, expect.stringContaining(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: 'S1-BUILD' }))])
   await read('R3', 'S1', true)
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })

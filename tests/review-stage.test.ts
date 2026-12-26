@@ -12,6 +12,7 @@ import { stageParts } from '../mod/ops/end-stages.ts'
 import { review } from '../mod/ops/review.ts'
 import { readerParts } from '../mod/ops/review-parts.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
@@ -648,6 +649,9 @@ test('a requirement that comes with a repair is read with that repair, and by a 
     await made.find('L-1', 'R1')
     await made.find('L-2', 'R2')
     await giveMore(made)
+    // By the time of its commit a landing closes what was given before.
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
     const older = await made.change('src/S1.ts', 'S1', 'mended\n')
     const repair = await made.change('src/S1.ts', 'S1', 'mended and refused\n')
     return { made, older, repair }
@@ -665,9 +669,13 @@ test('a requirement that comes with a repair is read with that repair, and by a 
     const pages = [...text.matchAll(/`([^`]+\.md)`/g)].map(([, path = '']) => made.files.get(path))
     for (const page of pages) expect(page).toContain(`\n- ${briefTexts.requirement('REQ-1', wish.statement, wish.source, `test: ${wish.proof}`)}\n`)
     await made.readAgain('R1', repair, ['L-1'])
+    // Nobody further is asked for while a finder is still to read the repair, since that one can answer for both.
+    const waits = coveredTexts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: repair })
+    expect([name, await owedAtEnd(made)]).toEqual([name, coveredTexts.stays('shop-1', [waits])])
     await made.readAgain('R2', repair, ['L-2'])
     for (const one of answers) answer(made, one)
-    expect([name, await owedAtEnd(made)]).toEqual([name, isOwed ? expect.stringContaining('with the stage `slice` and the item S1') : null])
+    const given = coveredTexts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: repair })
+    expect([name, await owedAtEnd(made)]).toEqual([name, isOwed ? coveredTexts.stays('shop-1', [given]) : null])
   }
 })
 
