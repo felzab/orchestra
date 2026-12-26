@@ -344,6 +344,17 @@ test('what mktemp made is known by the first lines of its command alone', async 
   for (const [command, printed] of unknown) expect([command, await judge(`rm -rf ${mine}`, having(command, printed))]).toEqual([command, mine])
 })
 
+test('a variable that Bash may split at its blanks is judged by each piece, in the made folder and in the own tree', async () => {
+  for (const own of [mine, tree]) {
+    await compare([
+      [`F="${own}/a /other/b"; rm -rf $F`, '/other/b', made],
+      [`F="${own}/a\n/other/b"; rm -rf $F`, '/other/b', made],
+      [`A=/other/b; F="${own}/a $A"; rm -rf $F`, '/other/b', made],
+      ...passing([`F="${own}/a ${own}/b"; rm -rf $F`, `D=${own}; rm -rf "$D/my list"`], made),
+    ])
+  }
+})
+
 test('on Windows a folder of mktemp is known by either way to write its drive', async () => {
   const spelled = 'C:/Users/ada/AppData/Local/Temp/tmp.h6J6f90Xow'
   const setting = { ...having('mktemp -d', '/c/Users/ada/AppData/Local/Temp/tmp.h6J6f90Xow'), isWindows: true }

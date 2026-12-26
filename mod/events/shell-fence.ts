@@ -185,23 +185,30 @@ function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variab
 /** The most steps in which the values of a word are worked out, so that `a=$b; b=$a` ends. */
 const mostSteps = 1000
 
-/** The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. */
+/**
+ * The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. A value
+ * that holds a blank gives each piece beside the whole, since without quotes, which nobody knows here, Bash splits it.
+ */
 function valuesOf(word: string, variables: ShellCommand['variables']): readonly string[] {
   const values: string[] = []
-  const open = [word]
+  const open = [{ text: word, isSplit: false }]
   for (let step = 0; step < mostSteps; step += 1) {
-    const text = open.pop()
-    if (text === undefined) break
+    const next = open.pop()
+    if (next === undefined) break
+    const { text, isSplit } = next
     const [written, plain, braced] = /\$(?:(\w+)|\{(\w+)\})/.exec(text) ?? []
     if (written === undefined) {
-      if (!/\$[^\w\s/.]|`|[<>]\(/.test(text)) values.push(text)
+      if (/\$[^\w\s/.]|`|[<>]\(/.test(text)) continue
+      // A name that holds a line break is nobody's, and Claude Code finds no file by one.
+      if (!isSplit || !text.includes('\n')) values.push(text)
+      if (isSplit) values.push(...text.split(/\s+/).filter((piece) => piece !== ''))
       continue
     }
     const name = plain ?? braced ?? ''
     // One made from the variable itself, as by `F="$F.bak"`, never ends, and lies in the same folder as the others.
     const isOwn = new RegExp(`\\$\\{?${name}\\b`)
     const known = (variables[name] ?? []).filter((value) => !isOwn.test(value))
-    open.push(...known.map((value) => text.replace(written, () => value)))
+    open.push(...known.map((value) => ({ text: text.replace(written, () => value), isSplit: isSplit || /\s/.test(value) })))
   }
   return values
 }
