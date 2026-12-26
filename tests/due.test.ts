@@ -8,6 +8,7 @@ import type {
   Helper,
   LedgerEntry,
   LogLine,
+  Plan,
   PlannedItem,
   PlannedRequirement,
 } from '../mod/core/records.ts'
@@ -260,6 +261,27 @@ test('what waits for a study is named once its report is accepted, and no sooner
   expect(nameIn(facts({ paths: [] }, 'accepted')).line).toBe(said(named))
   expect(nameIn(facts({}, 'accepted')).line).toBe(null)
   expect(nameIn(facts({ paths: [] }, 'sent-back')).line).toBe(said([dueTexts.sentBack('S1', study.name)]))
+})
+
+test('what stands behind an item that is over though nothing of it lands can begin', () => {
+  const [first, second] = [item('S1', { requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
+  const shown = { at, what: 'ls', result: '0', commit: null, landing: null } as const
+  const withOne = (given: Partial<PlannedRequirement>, part: Partial<PlannedItem> = {}, sessions: Plan['sessions'] = []): Partial<DueFacts> => ({
+    plan: { format: 1, sessions, items: [{ ...first, ...part }, second], requirements: [{ id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'ls', kind: 'command', ...given }] },
+  })
+  const evidence = [{ ...shown, kind: 'command' as const }]
+  const next = { name: 'shop-2', number: 2, state: 'planned', specification: null, preconditions: [] } as const
+  // The level asks for no reading of the requirements, which would come first.
+  const [normal, bare] = [{ ...session, way: 'simple' as const, branch: 'shop-1' }, { ...session, way: 'simple' as const, branch: null }]
+  const cases: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
+    ['shown to hold in a session without a branch', { ...withOne({ evidence }), session: bare }, 'S2'],
+    ['shown to hold where it changes no file', { ...withOne({ evidence }, { paths: [] }), session: normal }, 'S2'],
+    ['all of it given up', { ...withOne({ dropped: { ruling: 1 } }), session: normal }, 'S2'],
+    ['all of it passed on to the person', { ...withOne({ carried: { holder: 'person', ruling: 1 } }), session: normal }, 'S2'],
+    ['all of it passed on to a later session, which builds it first', { ...withOne({ carried: { holder: 'shop-2', ruling: 1 } }, {}, [next]), session: normal }, null],
+    ['shown to hold before it lands', { ...withOne({ evidence }), session: normal, helpers: [helper('S1-BUILD')], unlanded: [helper('S1-BUILD')] }, null],
+  ]
+  for (const [name, facts, ready] of cases) expect([name, nameIn(facts).line]).toEqual([name, ready === null ? null : said([dueTexts.ready([ready])])])
 })
 
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {

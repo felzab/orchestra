@@ -8,7 +8,7 @@ import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
-import { acceptedOf, idleItems, isElsewhere, isLearned, isUnwanted, readyItems } from './ready.ts'
+import { acceptedOf, idleItems, isDoneUnlanded, isElsewhere, isLearned, isShownUnlanded, isUnwanted, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import { isChecker } from './simple.ts'
@@ -472,6 +472,14 @@ function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports:
   return readers.some((name) => running.includes(name) || starts.includes(name) || reports.some((one) => one.name === name))
 }
 
+/** The sessions that have begun, this one among them. */
+const begunIn = ({ work, session }: Pick<DueFacts, 'work' | 'session'>): readonly string[] => [session, ...(work?.sessions ?? [])].map(({ name }) => name)
+
+/** What repairs a review's findings stands behind the parts that were read. Nothing lands for what stood before them. */
+function isToLand(item: PlannedItem, { items = [] }: Plan, { branch }: Session): boolean {
+  return branch !== null && item.paths.length > 0 && items.indexOf(item) > items.findLastIndex(({ stage }) => stage === 'slice')
+}
+
 /**
  * The items an agent can be sent out for, but those in `others`, whose report is still to be judged or was sent back. None
  * while new agents are held: by the person's stop, by the week, or where a dispatch waits for a free place. One whose every
@@ -496,35 +504,28 @@ function findReady(
   const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message')
   const held = orders.filter(({ name }) => starts.some(({ agent }) => agent === name)).map(({ item }) => item)
   const idle = idleItems(plan, { work, helpers, log })
-  const begun = [session, ...work.sessions].map(({ name }) => name)
+  const begun = begunIn({ work, session })
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   /**
    * Evidence without a landing shows that it holds where nothing has to land, as `proofOf` in
-   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. What a review showed stands so still on an
-   * item that repairs what was found, and says nothing of the repair. That the person took back what they said of a look is
-   * not known here.
+   * `mod/core/requirement-table.ts` has it. What a review showed stands so still on an item that repairs what was found, and
+   * says nothing of the repair. That the person took back what they said of a look is not known here.
    */
-  const isOwed = (id: string, isToLand: boolean): boolean => {
+  const isOwed = (id: string, isLanding: boolean): boolean => {
     const one = known.get(id)
     if (one === undefined) return true
-    const isShown =
-      !isToLand &&
-      one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
-    return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
+    return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && (isLanding || !isShownUnlanded(one))
   }
-  const lastRead = (plan.items ?? []).findLastIndex(({ stage }) => stage === 'slice')
-  /** What repairs a review's findings stands behind the parts that were read. Nothing lands for what stood before them. */
-  const isToLand = (item: PlannedItem): boolean =>
-    session.branch !== null && item.paths.length > 0 && (plan.items ?? []).indexOf(item) > lastRead
   // What a review read, of which nothing lands, is no ready item.
   const isOwn = (item: PlannedItem): boolean =>
-    item.requirements.length === 0 || item.requirements.some((id) => isOwed(id, isToLand(item)))
+    item.requirements.length === 0 || item.requirements.some((id) => isOwed(id, isToLand(item, plan, session)))
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
   const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
     paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
-  const left = readyItems(plan, unlanded, claimed, { helpers, log })
+  const isDone = (item: PlannedItem): boolean => isDoneUnlanded(item, plan, { begun, isToLand: isToLand(item, plan, session) })
+  const left = readyItems(plan, unlanded, claimed, { helpers, log }, isDone)
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
   const isAsked = (item: PlannedItem): boolean => askedOf(item, asked).length > 0
   const free = left
