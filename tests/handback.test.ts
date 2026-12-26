@@ -619,6 +619,8 @@ test('of a long list the person gets what is theirs to do, the first important f
     `- A member of the club who comes too late finds fault 7 at the desk ${place}. Claude has this.`,
     ...(partsOf(going).get(headings.left)?.split('\n') ?? []),
   ])
+  // Nor does it make five others many.
+  expect(await ended([...claudes.slice(0, 5), unweighed], { plan: { ...state.plan, sessions: [next] }, log: [] })).not.toContain('findings of agents')
   // Once the work has ended nobody has them, also not the session that was to come.
   const important = claudes.map((one, at) => ({ ...one, class: 'important', holder: at === 0 ? next.name : 'coordinator' }))
   const over = partsOf(await engineOf(important, { plan: { ...state.plan, sessions: [next] }, log: [] }).stop())
