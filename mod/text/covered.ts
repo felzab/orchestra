@@ -308,8 +308,8 @@ export const coveredTexts = {
     ]
     return said.join(' ')
   },
-  /** In place of the entries that do not fit into the dialog. */
-  above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
+  /** Beside the way to the next part, where the entries fill more than one dialog. The question then waits. */
+  later: 'Decide later',
   /** Below what is open, since the dialog of the program has no place for what an answer does. */
   means:
     `${another}: Claude has what stands above mended and looked at once more. If something that matters is open after that too, you ` +
@@ -336,6 +336,9 @@ export const coveredTexts = {
       ...below,
     ].join('\n')
   },
+  /** In front of `unanswered`, where the person typed something of their own before the last part of a long question. */
+  early: (words: string): string =>
+    `Before they had seen the whole question, the person wrote ${JSON.stringify(words)}. That decides nothing and is no ruling: answer it.`,
   accepted: (item: string, ruling: number): string =>
     `The person lets stay what the question named on ${item} (ruling ${String(ruling)}), and nothing else. No further fix of that ` +
     'starts: close with `settle`, as `moot`, what waits in the ledger for it. What else is open on ' +

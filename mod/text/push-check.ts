@@ -15,35 +15,48 @@ function keyOf(kind: string, word = 'key'): string {
   return kind === 'sign-in token' ? `a ${kind}, which works like a password` : `a ${word} of ${kind}'s`
 }
 
-const lineOf = (line: number): string => `line ${String(line)}`
+/** `line 3`, or `lines 3, 9 and 14`. */
+function linesOf(lines: readonly number[]): string {
+  const [first, ...others] = [...new Set(lines)].sort((one, other) => one - other).map(String)
+  const last = others.pop()
+  return last === undefined ? `line ${first ?? ''}` : `lines ${[first, ...others].join(', ')} and ${last}`
+}
 
-function placeOf(place: Place): string {
+/** The place, or those of the same text that differ in the line alone. */
+function placeOf(place: Place, lines = 'line' in place ? [place.line] : []): string {
   switch (place.at) {
     case 'line':
-      return `${place.file}, ${lineOf(place.line)}, in the commit ${place.commit}`
+      return `${place.file}, ${linesOf(lines)}, in the commit ${place.commit}`
     case 'message':
-      return `the message of the commit ${place.commit}, ${lineOf(place.line)}`
+      return `the message of the commit ${place.commit}, ${linesOf(lines)}`
     case 'fileName':
       return `the name of a file in the commit ${place.commit}`
     case 'typed':
-      return place.what === 'text' ? `the text, ${lineOf(place.line)}` : `the ${place.what}`
+      return place.what === 'text' ? `the text, ${linesOf(lines)}` : `the ${place.what}`
     case 'file':
-      return `${place.file}, ${lineOf(place.line)}`
+      return `${place.file}, ${linesOf(lines)}`
     case 'branch':
       return 'the name of a branch or a tag'
     case 'tag':
-      return `the message of the tag ${place.tag}, ${lineOf(place.line)}`
+      return `the message of the tag ${place.tag}, ${linesOf(lines)}`
   }
 }
 
 /** The most places Claude reads of. */
 const most = 20
 
-const named = (hits: readonly Hit[], count = hits.length): string =>
-  [
-    ...hits.slice(0, count).map(({ kind, place }) => `${placeOf(place)}: ${kind}`),
-    ...(count < hits.length ? [`and ${String(hits.length - count)} more`] : []),
-  ].join('\n')
+/** A line for each text and each kind of key in it, with every line it stands on there. */
+function rowsOf(hits: readonly Hit[]): readonly string[] {
+  const rows = new Map<string, { readonly hit: Hit; readonly lines: number[] }>()
+  for (const hit of hits) {
+    const line = 'line' in hit.place ? hit.place.line : null
+    const key = JSON.stringify([hit.kind, { ...hit.place, line: null }])
+    const row = rows.get(key) ?? { hit, lines: [] }
+    if (line !== null) row.lines.push(line)
+    rows.set(key, row)
+  }
+  return [...rows.values()].map(({ hit: { kind, place }, lines }) => `${placeOf(place, lines)}: ${kind}`)
+}
 
 /** Where the keys stand, as a sentence. */
 function holds(hits: readonly Hit[]): string {
@@ -51,21 +64,26 @@ function holds(hits: readonly Hit[]): string {
   if (first !== undefined && hits.length === 1) {
     return `${placeOf(first.place)} holds what looks like ${keyOf(first.kind)}.`
   }
-  return `what looks like a key stands in ${String(hits.length)} places:\n${named(hits, most)}\n`
+  const rows = [...rowsOf(hits.slice(0, most)), ...(hits.length > most ? [`and ${String(hits.length - most)} more`] : [])]
+  return `what looks like a key stands in ${String(hits.length)} places:\n${rows.join('\n')}\n`
 }
 
-function questionWith(hits: readonly Hit[], list: string, isCut: boolean): string {
+/** What the person is asked: every place among the entries between `above` and `below`. */
+function questionOn(hits: readonly Hit[]) {
   const [first] = hits
   const isOne = first !== undefined && hits.length === 1
   const found = isOne ? keyOf(first.kind, 'secret key') : `${String(hits.length)} secret keys`
   const one = isOne ? 'it' : 'them'
-  return [
-    `Claude is about to publish your work with Git (git push). It holds what looks like ${found}${isCut ? '. Each stands in the conversation above' : ''}:`,
-    list,
-    `Anyone who sees the project could use ${one}, and deleting ${one} later does not help. Publish ${one} only if ${isOne ? 'it is' : 'they are'} made up, meant to be public, or already replaced.`,
-    'If you do not publish, nothing goes out and your work stays on this computer.',
-    `Should this push go out with the ${isOne ? 'key' : 'keys'} in it?`,
-  ].join('\n\n')
+  return {
+    above: `Claude is about to publish your work with Git (git push). It holds what looks like ${found}:\n\n`,
+    entries: isOne ? [placeOf(first.place)] : rowsOf(hits),
+    below: [
+      '',
+      `Anyone who sees the project could use ${one}, and deleting ${one} later does not help. Publish ${one} only if ${isOne ? 'it is' : 'they are'} made up, meant to be public, or already replaced.`,
+      'If you do not publish, nothing goes out and your work stays on this computer.',
+      `Should this push go out with the ${isOne ? 'key' : 'keys'} in it?`,
+    ].join('\n\n'),
+  }
 }
 
 const nothing = 'Nothing was published'
@@ -84,12 +102,7 @@ export const pushTexts = {
   header: 'Key found',
   no: 'Do not publish',
   yes: 'Publish it with the key',
-  list: (hits: readonly Hit[]): string => named(hits),
-  question: (hits: readonly Hit[]): string => {
-    const [first] = hits
-    return questionWith(hits, first !== undefined && hits.length === 1 ? placeOf(first.place) : named(hits), false)
-  },
-  shortQuestion: (hits: readonly Hit[], shown: number): string => questionWith(hits, named(hits, shown), true),
+  question: questionOn,
 
   // Why a call does not publish
   /** `words` are what the person typed in place of an answer, or `null`. */

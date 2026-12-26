@@ -13,6 +13,7 @@ import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
+import { partTexts } from '../mod/text/long-question.ts'
 import { faultsIn, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -1086,6 +1087,33 @@ test('the last round of fixes ends where the settings say, and the person is ask
   expect([listIn((await holds(many))?.sentence), many.asked]).toEqual([lines, []])
   await holds(many)
   expect(many.asked.map(listIn)).toEqual([lines])
+
+  // What does not fit into one dialog comes in several, and neither answer is offered before the last.
+  const { next } = partTexts
+  const harms = Array.from({ length: 12 }, (_one, at) => `${String(at)} ${'It adds a fee nobody owes. '.repeat(14).trim()}`)
+  const long = async (answers: readonly string[]) => {
+    const made = await mended(2, answers)
+    made.give('L-1', { class: 'minor' })
+    for (const [at, harm] of harms.entries()) await made.find(`L-${String(at + 2)}`, 'R1', { harm })
+    await holds(made)
+    return { made, sentence: (await holds(made))?.sentence }
+  }
+  const all = await long([next, next, next, texts.accept])
+  expect(all.sentence).toBe(texts.accepted('S1', 1))
+  expect(all.made.asked.flatMap(listIn)).toEqual([...harms.map((harm, at) => `- ${harm} (L-${String(at + 2)})`), texts.rest(1)])
+  const waits = await long([next, texts.later])
+  expect([waits.made.asked.length, waits.sentence]).toEqual([2, expect.stringContaining('the person has not said yet')])
+  const rulingsOf = (made: Reviewed) => made.files.get(`${shop}/rulings.jsonl`)
+  expect(rulingsOf(waits.made)).toBeUndefined()
+  // An answer typed before the last part shows the next one, also with a remark behind it, and other words decide nothing.
+  for (const typed of ['Accept what is left (all of it)', 'Another round (only the fee)', 'Another round', 'Show the next part.']) {
+    const { made, sentence } = await long([typed, 'Decide later '])
+    expect([typed, made.asked.length, sentence]).toEqual([typed, 2, expect.stringMatching(/^S1 has had its last round of fixes, and the person has not said yet/)])
+    expect([typed, rulingsOf(made)]).toEqual([typed, undefined])
+  }
+  const words = await long([next, 'What is this?'])
+  expect([words.made.asked.length, words.sentence, rulingsOf(words.made)]).toEqual([2, expect.stringMatching(/^Before they had seen the whole question, the person wrote "What is this\?"\..* the person has not said yet/), undefined])
+  expect(await words.made.entries()).toContainEqual(expect.objectContaining({ kind: 'question', holder: 'person' }))
 
   // A small one holds it only where a part nobody has begun changes the file it lies in.
   for (const [path, isAsked] of [['src/S1.ts', false], ['src/S2.ts', true]] as const) {

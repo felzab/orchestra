@@ -7,7 +7,6 @@
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { describeFault, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
-import { issueText, linesOf, sectionsOf } from '../core/issue-text.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -36,10 +35,10 @@ export interface Told {
   /** Whether this conversation hears of this fault for the first time. It is false where nothing was a fault. */
   readonly isFirst: boolean
   /**
-   * The whole report, line by line, where the person lets orchestra show it: once for each fault, and one in a
-   * conversation. It begins with what broke, and so stands in the sentence's place.
+   * The line that says what broke and how the person gets the finished report, where they let orchestra offer it: until they
+   * have read it, and once in a conversation. It stands in the sentence's place.
    */
-  readonly report?: readonly string[] | null
+  readonly offer?: string | null
 }
 
 /** The scope a handler last had, for a fault that comes up before or after one has it. */
@@ -53,7 +52,7 @@ let isUnsavedTold = false
  */
 let underWay = 0
 const toldMeanwhile = new Set<string>()
-let isReportTaken = false
+let isOfferTaken = false
 /** The system's name and release, once they were read. They stay as they are while Claude Code runs. */
 let systemRead: string | null = null
 
@@ -85,15 +84,16 @@ export async function recordFault(
     if (saved === null) return unsaved(place)
     const text = faultTexts.recorded(place.operation, signature, place.isAnswered)
     const isFirst = await isNews($, signature)
-    const mayShow = isFirst && !saved.isShown
-    return { text, isFirst, report: mayShow ? await orNull(() => describeReport($, own, place, report)) : null }
+    // An answer names the way to the report itself.
+    const mayOffer = isFirst && !saved.isShown && place.isAnswered !== true
+    return { text, isFirst, offer: mayOffer ? await orNull(() => offerReport($, own, place, signature)) : null }
   } catch {
     return unsaved(place)
   } finally {
     underWay -= 1
     if (underWay === 0) {
       toldMeanwhile.clear()
-      isReportTaken = false
+      isOfferTaken = false
     }
   }
 }
@@ -152,36 +152,30 @@ const keyOfThrow = (place: FaultPlace, message: string): string =>
 
 /**
  * A dim line of the conversation, which stays there, where a toast goes after some seconds and a notification reaches a
- * terminal alone. What need not be said again, or is said by the answer, goes to the debug log. No answer holds the report.
- * Each line is a call of its own, since a terminal draws a line break within one as an unknown sign.
+ * terminal alone. What need not be said again, or is said by the answer, goes to the debug log. It is one line, since each
+ * stands by itself in the desktop app and a terminal draws a line break within one as an unknown sign.
  */
-export function showFault($: EngineInterface, { isAnswered = false }: FaultPlace, { text, isFirst, report }: Told): void {
-  if (report) for (const line of report) $.ui.log(line, { to: 'transcript' })
-  else $.ui.log(text, { to: isFirst && !isAnswered ? 'transcript' : 'debug' })
+export function showFault($: EngineInterface, { isAnswered = false }: FaultPlace, { text, isFirst, offer }: Told): void {
+  $.ui.log(offer ?? text, { to: isFirst && !isAnswered ? 'transcript' : 'debug' })
 }
 
 /**
- * The report with the link the person sends it by, or `null` where they want to be told of a fault alone, or where this
- * conversation had a report already: a release that breaks one call can bring a fault from each event. One taken up again
- * counts as a new one, since Claude Code keeps none of its state.
+ * The line that offers the report, or `null` where they want to be told of a fault alone, or where this conversation had one
+ * already: a release that breaks one call can bring a fault from each event. One taken up again counts as a new one, since
+ * Claude Code keeps none of its state.
  */
-async function describeReport(
+async function offerReport(
   $: EngineInterface,
   scope: Scope,
-  { operation, isAnswered }: FaultPlace,
-  report: FaultReport,
-): Promise<readonly string[] | null> {
+  { operation }: FaultPlace,
+  signature: string,
+): Promise<string | null> {
   if ((await readFaultReports($, scope)) === 'never') return null
-  const { value: isShown = false } = await $.state.get({ plugin: 'orchestra', key: 'reportShown' })
-  if (isShown || isReportTaken) return null
-  isReportTaken = true
+  const { value: isOffered = false } = await $.state.get({ plugin: 'orchestra', key: 'reportShown' })
+  if (isOffered || isOfferTaken) return null
+  isOfferTaken = true
   await $.state.set({ plugin: 'orchestra', key: 'reportShown' }, true)
-  const text = issueText('fault', sectionsOf(report))
-  const canReport = `${issueTexts.canReport} ${issueTexts.opens('report', text.isFilled)}`
-  // This conversation shows no other, so nothing about its last line may keep it back.
-  const last = await lastLineOf($, scope, report)
-  await keepShown($, scope, report.signature)
-  return linesOf(text, [faultTexts.broke(operation, isAnswered), canReport], last)
+  return `${faultTexts.broke(operation)} ${issueTexts.offer(signature)}`
 }
 
 /**

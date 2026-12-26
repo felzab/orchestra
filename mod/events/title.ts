@@ -1,14 +1,15 @@
 // The title of the conversation.
 //
 // Claude Code protects no title, so a name the person gave stays by the comparison made here alone: a title is replaced
-// only where it is the one orchestra last set in this conversation, or before the clear this one began with.
+// only where it is the one orchestra last set in this conversation, or before the clear this one began with, or the one
+// the desktop app made by itself.
 import type { EngineInterface, SessionEndReason } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { heldFile, workFile, workFolder } from '../core/paths.ts'
 import { asHeld, asWork } from '../core/records.ts'
 import { titleFor, titleIn, withTitle } from '../core/title.ts'
 import type { Scope, Written } from '../core/types.ts'
-import { changeJson, readJson } from '../io/store.ts'
+import { changeJson, reach, readJson } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { findAllWorks } from '../io/works.ts'
 import type { Run } from '../ops/do.ts'
@@ -35,9 +36,13 @@ let lastSet: LastSet | null = null
  */
 let clearedUnread: string | null = null
 
+/** The title that was last found to be the person's, so that no later prompt looks for it again. */
+let foundTyped: string | null = null
+
 /** Run at `session.end`. A clear alone keeps the title for the conversation that follows. It calls nothing. */
 export function noteTitleEnd(conversation: string, reason: SessionEndReason): void {
   const isClear = reason === 'clear'
+  foundTyped = null
   clearedUnread = isClear && lastSet === null ? (clearedUnread ?? conversation) : null
   lastSet = isClear && lastSet !== null ? { title: lastSet.title, work: null } : null
 }
@@ -49,7 +54,7 @@ export function noteTitleEnd(conversation: string, reason: SessionEndReason): vo
  */
 export async function titleOf(
   $: EngineInterface,
-  e: { readonly session_title?: string; readonly agent_id?: string },
+  e: { readonly session_title?: string; readonly agent_id?: string; readonly transcript_path?: string },
   run: Run,
 ): Promise<string | null> {
   if (e.agent_id !== undefined) return null
@@ -62,7 +67,7 @@ export async function titleOf(
   run.know(scope)
   // Each part is asked by itself: a title that is recorded has to be set, also where the folder's file cannot be written.
   const ask = { event: 'classic.UserPromptSubmit', signal: run.signal }
-  const title = await askPart($, ask, 'choose the title', () => chooseTitle($, scope, work, shown))
+  const title = await askPart($, ask, 'choose the title', () => chooseTitle($, scope, work, shown, e.transcript_path ?? ''))
   const inForce = title ?? shown
   if (inForce !== null) await askPart($, ask, 'note the title', () => noteInForce($, scope, inForce))
   return title
@@ -74,6 +79,7 @@ async function chooseTitle(
   scope: Scope,
   name: string,
   shown: string | null,
+  transcript: string,
 ): Promise<string | null> {
   const { conversation, roots } = scope.place
   const read = await readJson($, workFile(workFolder(roots, name)), asWork)
@@ -82,7 +88,8 @@ async function chooseTitle(
   const own = titleIn(read.value, conversation)
   const last = lastSet ?? (own === null ? await findLastSet($, scope) : { title: own, work: name })
   lastSet = last
-  if (shown !== null && shown !== last.title) {
+  if (shown !== null && shown !== last.title && (shown === foundTyped || !(await isMadeByApp($, transcript, shown)))) {
+    foundTyped = shown
     // The old title no longer counts as orchestra's, also where the person types it back after a restart.
     const isForgotten = last.work === null || (await record($, scope, last.work, null))
     lastSet = { title: null, work: isForgotten ? null : last.work }
@@ -98,6 +105,47 @@ async function chooseTitle(
   }
   lastSet = { title, work: name }
   return title === shown ? null : title
+}
+
+/** How long after the first prompt the desktop app may set its own title, in milliseconds. It took at most 0.7 seconds. */
+const appSetsWithin = 2000
+/** The most Claude Code reads of a file in one call. */
+const longestRead = 4 * 1024 * 1024
+
+/**
+ * Whether the desktop app made this title by itself, from the first prompt. Claude Code keeps who set a title and when in a
+ * file beside the conversation, and names the app there for one the person typed in it as well. But the app's own comes
+ * first, right behind the first prompt, so it alone is the first title of the transcript, also where the person typed theirs
+ * a second later (docs/platform.md, D75). After a clear the transcript begins with the title it took over, ahead of any
+ * prompt. No page describes either file, so whatever cannot be read as this counts as the person's.
+ */
+async function isMadeByApp($: EngineInterface, transcript: string, shown: string): Promise<boolean> {
+  if (!transcript.endsWith('.jsonl')) return false
+  const path = transcript.replace(/\.jsonl$/, '/custom-title.json')
+  const set = await reach($, path, $.fs.read(path))
+  const { customTitle, by, at } = (set.kind === 'found' ? parse(set.value) : null) ?? {}
+  if (customTitle !== shown || by !== 'host') return false
+  const head = await reach($, transcript, $.fs.read(transcript, { length: longestRead }))
+  if (head.kind !== 'found') return false
+  let prompted: number | null = null
+  for (const line of head.value.split('\n')) {
+    const row = parse(line)
+    if (row?.['type'] === 'custom-title') {
+      const since = prompted === null ? NaN : Date.parse(String(at)) - prompted
+      return row['customTitle'] === shown && since >= 0 && since <= appSetsWithin
+    }
+    if (row?.['type'] === 'user') prompted ??= Date.parse(String(row['timestamp']))
+  }
+  return false
+}
+
+/** The object this text holds, or `null`, as for the last line of what was read, which may be cut. */
+function parse(text: string): Readonly<Record<string, unknown>> | null {
+  try {
+    return JSON.parse(text) as Readonly<Record<string, unknown>> | null
+  } catch {
+    return null
+  }
 }
 
 /**
