@@ -703,13 +703,22 @@ test('what is small behind the first repair of a part waits for the end, and the
   expect(own.at(-1)).toBe(coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3', 'L-4'], agent: null }))
 })
 
-test('behind the first repair another round is named where something that matters is open, also by a part that builds on it', async () => {
+test('behind the first repair another round is named for what matters alone, also by a part that builds on it, and what is small waits', async () => {
   const reread = judgeTexts.reread({ close: [{ id: 'L-1' }], left: [], again: [], gone: [], settled: [] })
   const heavy = await mendedOnce()
-  expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: [finding('Rounds twice', 'important'), finding('Slow')] })).toEqual([
-    ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...saidOf('L-3', 'Slow', 'minor')],
+  const mixed = [finding('Rounds twice', 'important'), finding('Slow'), finding('A longer name', 'optional')]
+  const small = [judgeTexts.later, ...saidOf('L-3', 'Slow', 'minor', false), ...saidOf('L-4', 'A longer name', 'optional', false)]
+  expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: mixed })).toEqual([
+    ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...small],
     ...[...reread, inReport('R1', 2)],
   ])
+  // The same where the part has landed, and its finder reads a change of the coordinator's own.
+  const landed = await mendedOnce()
+  await judgeReading(landed.made, landed.fix, { reread: closed })
+  expect((await landed.made.call('land', { agent: name })).exitCode).toBe(0)
+  landed.made.made.clock.now = Date.parse(landed.made.now())
+  const own = await landed.made.change('src/S1.ts', 'S1', 'once more\n')
+  expect(await judgeReading(landed.made, own, { reread: closed, findings: mixed }, 3)).toEqual(expect.arrayContaining([judgeTexts.fix, ...small]))
   const below = await mendedOnce({ items: [planned('S1', 'The till'), planned('S2', 'The drawer', { paths: ['src/cart.ts'] })] })
   expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread, inReport('R1', 2)])
 

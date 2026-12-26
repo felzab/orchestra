@@ -342,35 +342,37 @@ async function lookAtLanding($: EngineInterface, scope: Scope, stand: Stand, wor
   return { gap, holding, builtOn: builtOn(held), lesser, isMended: isWaiting, isSeen: item.face === true, reason }
 }
 
-/**
- * What is small and waits for the repair before the end on the work of this item that is accepted, or `null`. `gap` is what is
- * missing of its reading, where nothing else keeps it from landing.
- */
-export async function smallOnWork($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<(SmallLeft & { readonly gap: Gap | null }) | null> {
+/** What is small and waits for the repair before the end. `isHeld` is whether something else on the part is open that does not wait. */
+type Waiting = SmallLeft & { readonly isHeld: boolean }
+
+/** The same on the work of this item that is accepted, or `null`. `gap` is what is missing of its reading, where nothing else keeps it from landing. */
+export async function smallOnWork($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<(Waiting & { readonly gap: Gap | null }) | null> {
   const item = stand.plan.items?.find((one) => one.id === id)
   const agent = acceptedOf(id, stand)?.agent
   if (item === undefined || typeof agent?.branch !== 'string') return null
   const work = { item, agent, branch: agent.branch }
   const { gap, holding, lesser, isMended: isOver, reason } = await lookAtLanding($, scope, stand, work)
-  if (!isOver || holding.length > 0 || lesser.length === 0) return null
-  const isAlone = gap !== null && (await otherReason($, scope, stand, work)) === null
-  return { item: id, ids: lesser.map((entry) => entry.id), agent: gap === null && reason === null ? agent.name : null, gap: isAlone ? gap : null }
+  if (!isOver || lesser.length === 0) return null
+  const isHeld = holding.length > 0
+  const isAlone = gap !== null && !isHeld && (await otherReason($, scope, stand, work)) === null
+  return { item: id, ids: lesser.map((entry) => entry.id), agent: gap === null && !isHeld && reason === null ? agent.name : null, gap: isAlone ? gap : null, isHeld }
 }
 
 /** The same on each part that this accepted report has read, also where the part has landed and no work on it waits. */
-export async function smallAfter($: EngineInterface, scope: Scope, folder: string, name: string, round: number): Promise<readonly SmallLeft[]> {
+export async function smallAfter($: EngineInterface, scope: Scope, folder: string, name: string, round: number): Promise<readonly Waiting[]> {
   const stand = await letStand($, scope, await readStand($, folder))
   const reading = stand.readings.find((one) => one.name === name && one.round === round)
-  const left: SmallLeft[] = []
+  const left: Waiting[] = []
   for (const id of reading?.items ?? []) {
     const own = await smallOnWork($, scope, stand, id)
     if (own !== null) left.push(own)
     const isLanded = stand.plan.items?.find((one) => one.id === id)?.landed !== undefined
     if (acceptedOf(id, stand) !== null || !isLanded || reading?.isReread !== true || stand.work.kind === 'review') continue
     const open = findingsOn(id, stand)
-    const isSmall = open.every((entry) => entry.class !== undefined) && (await findHolding($, stand, open)).length === 0
-    const ids = open.filter(({ holder }) => holder === 'coordinator').map((entry) => entry.id)
-    if (isSmall && ids.length > 0) left.push({ item: id, ids, agent: null })
+    if (open.some((entry) => entry.class === undefined)) continue
+    const holding = (await findHolding($, stand, open)).map(({ entry }) => entry)
+    const ids = open.filter((entry) => entry.holder === 'coordinator' && !holding.includes(entry)).map((entry) => entry.id)
+    if (ids.length > 0) left.push({ item: id, ids, agent: null, isHeld: holding.length > 0 })
   }
   return left
 }

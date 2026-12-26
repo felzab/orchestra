@@ -281,7 +281,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
-    ...small.map((one) => coveredTexts.smallWait(one)),
+    ...small.flatMap((one) => (one.isHeld ? [] : [coveredTexts.smallWait(one)])),
     ...(await stepBeside($, call, 'judge', judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }, { agent: isQuiet ? name : null, unweighed }))),
   ]
   if (given === null) {
