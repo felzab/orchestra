@@ -186,7 +186,8 @@ test('a change of the items is answered with the number of agents still to come,
   expect((await made.call('plan', { items: items.slice(98) })).text).toContain('101 more agents in this session, besides repairs.')
   expect(planTexts.callsFor(101)).toEndWith('read "The cut" in `guide/planning.md` before the first agent goes out.')
   // Neither where the items stay as they are, nor to the person who typed it.
-  expect((await made.call('plan', { context: [1] })).text).not.toContain('more agent')
+  const alone = await made.call('plan', { requirements: [{ statement: 'Tea is hot.', source: 'derived: the till', proof: 'a cup is warm', kind: 'test' }] })
+  expect([alone.exitCode, alone.text.includes('more agent')]).toEqual([0, false])
   expect((await answerTyped(made.$, makeRegistry(made.$), 'plan items=\'[{"id": "S2", "title": "Drawer"}]\'', 'composer', run)).text).toBe(planTexts.changed(['S2']))
 })
 
