@@ -3,19 +3,22 @@ import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, LedgerLine, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
+import { countRounds } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { EndFacts, EndPart, JsonObject } from '../mod/core/types.ts'
+import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
+import { findUnreadItems, lookAhead } from '../mod/ops/landing-reading.ts'
 import { review } from '../mod/ops/review.ts'
 import { readerParts } from '../mod/ops/review-parts.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
-import { readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
+import { questionTexts, readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { planned, reviewed, type Reviewed } from './reviewed.ts'
 
@@ -118,7 +121,7 @@ test('a part of a review that is read anew keeps its requirements, and takes tho
   shop.write('work.json', { ...(JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work), kind: 'review' })
   for (const path of ['1.txt', '2.txt']) shop.commit('/shop', path, 'one\n')
   const read = async (...paths: readonly string[]): Promise<readonly PlannedItem[]> => {
-    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths } })
+    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths }, harm: 'a wrong sum' })
     if (exitCode !== 0) throw new Error(text)
     return (JSON.parse(shop.files.get(`${shopFolder}/plan.json`) ?? '') as Plan).items ?? []
   }
@@ -513,7 +516,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
 
   shop.running.push({ id: 'r2', status: 'running', type: 'orchestra:reviewer' })
-  expect(await shop.review({ ...reading, fix: last })).toEqual({ text: texts.stillRead('whole-1', ['R2']), exitCode: 1 })
+  expect(await shop.review({ ...reading, fix: last })).toEqual({ text: texts.stillRead('whole-1', ['R2'], []), exitCode: 1 })
   expect(shop.hasTree()).toBe(false)
   shop.running.length = 0
 
@@ -572,6 +575,63 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   expect([both.map(({ exitCode }) => exitCode), headOf()]).toEqual([[0, 1], fifth])
 })
 
+test('whoever read an item answers by a message for what it was given since, and its landing takes that answer', async () => {
+  const shop = `${data}/shop`
+  const later = { statement: 'A boat comes back on the Thursday.', source: 'derived: nobody keeps one longer', proof: 'node --test ends with 0', kind: 'test' }
+  for (const [name, isChanged, isLanded] of [['as it was read', false, false], ['changed since', true, false], ['landed', false, true]] as const) {
+    const made = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
+    await made.read(['R1', 'R2'], await made.build('S1-BUILD'))
+    // Of the two R2 answers for the requirements.
+    const order = `${shop}/briefs/R2.md`
+    made.files.set(order, `${made.files.get(order) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-9', 'It is a till.', 'sentence 1', 'x')}\n\n`)
+    const land = () => made.call('land', { agent: 'S1-BUILD' })
+    if (isLanded) expect((await land()).exitCode).toBe(0)
+    expect((await made.call('plan', { items: [{ id: 'S1', requirements: [later] }] })).exitCode).toBe(0)
+    if (isChanged) made.further('S1-BUILD', 'by Thursday')
+    const missing = async () => {
+      if (isLanded) return (await findUnreadItems(made.$, made.scope, await readStand(made.$, shop)))[0]?.gap ?? null
+      return (await lookAhead(made.$, made.scope, shop, [{ item: 'S1', name: 'S1-BUILD' }], false)).landings?.get('S1')?.gap ?? null
+    }
+    const given = { kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }
+    expect([name, await missing()]).toEqual([name, isChanged ? { kind: 'changed', item: 'S1' } : given])
+
+    const tip = isLanded ? made.git('/shop', 'rev-parse', 'shop-1') : made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD')
+    const call = { stage: 'slice', fix: isLanded ? tip : 'S1-BUILD' }
+    const { exitCode, text } = await made.call('review', call)
+    const message = fixReadingOf(text)
+    expect([name, exitCode, text.match(/^Send \S+/gm)]).toEqual([name, 0, ['Send R2']])
+    expect(message).toMatchObject({ commit: tip, entries: [], requirements: ['REQ-1'] })
+    const page = made.files.get(/`([^`]+fix-\d+\.md)`/.exec(text)?.[1] ?? '') ?? ''
+    expect(page.startsWith(`${fixMessageTexts.asksGiven(!isChanged)}\n\n`)).toBe(true)
+    expect(page).toContain(later.statement)
+    // The lists for new code hold for what is new.
+    expect(page.includes(questionTexts.shown)).toBe(isChanged)
+    expect(made.files.get(message?.diff ?? '')).toContain(isChanged ? '+by Thursday' : '+S1-BUILD')
+
+    await made.readAgain('R2', tip, [])
+    const path = 'reports/R2.2.json'
+    const report = JSON.parse(made.files.get(`${shop}/${path}`) ?? '') as object
+    made.write(path, { ...report, requirements: [{ id: 'REQ-1', verdict: 'met', evidence: 'Line 1.' }] })
+    expect([name, await missing()]).toEqual([name, null])
+    // It was no round of repairs, and nobody is asked twice.
+    const stand = await readStand(made.$, shop)
+    expect([countRounds('S1', stand, 'part'), (await made.call('review', call)).text]).toEqual([0, texts.noFindings('slice')])
+    if (!isLanded) expect((await land()).exitCode).toBe(0)
+  }
+
+  // Where that reader is gone, a new one reads all of the item, also behind a message that reached nobody.
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.call('plan', { items: [{ id: 'S1', requirements: [later] }] })
+  await made.call('review', { stage: 'slice', fix: 'S1-BUILD' })
+  const reader = JSON.parse(made.files.get(`${shop}/agents/R1.json`) ?? '') as Helper
+  made.write('agents/R1.json', { ...reader, report: 'reports/R1.1.json' })
+  made.state.set('passOnce', 'Its checks passed.')
+  const { exitCode, text } = await made.call('review', { stage: 'slice', item: 'S1' })
+  const [, name = ''] = /"name": "([^"]+)"/.exec(text) ?? []
+  expect([exitCode, made.files.get(`${shop}/briefs/${name}.md`)?.includes(later.statement)]).toEqual([0, true])
+})
+
 test('a file that cannot be read stops the call, and no tree goes or moves on', async () => {
   const [started, log, order] = [`${data}/started/r2.json`, `${shopFolder}/log/0001.jsonl`, `${shopFolder}/briefs/R4.md`]
   for (const [isEnd, path] of [
@@ -608,7 +668,7 @@ test('a fix that nobody can read now is named with the reason, and nothing is pr
         fixed(shop)
         shop.running.push({ id: 'r1', status: 'running', type: 'orchestra:reviewer' })
       },
-      texts.finderReads(['R1']),
+      texts.finderReads(['R1'], []),
     ],
     [
       'the writer still works',

@@ -183,13 +183,13 @@ export const planTexts = {
   oldOrders: (agents: readonly string[]): string =>
     `The orders of these agents are older than the plan now: ${listed(agents)}. Tell each by SendMessage what changed for ` +
     'it, or stop it. Its report answers the ids of its order.',
-  /** `ids` came to the item after it was read. */
-  toBeRead: (item: string, ids: readonly string[]): string => {
+  /** `ids` came to the item after it was read. `by` is who made its last change, or the commit of that. */
+  toBeRead: (item: string, ids: readonly string[], by: string): string => {
     const them = ids.length === 1 ? 'that' : 'those'
     return (
-      `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}. Where its last change repairs what a ` +
-      `reader found at the stage \`slice\` or \`whole\`, that reader answers for ${them} together with the repair: call \`review\` with "fix". ` +
-      `Otherwise a further reader does: call \`review\` with the stage \`slice\` and the item ${item}.`
+      `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}, by whoever read it. Once the work meets ${them}, call ` +
+      `\`review\` with the stage \`slice\` and "fix" as ${by}, which gives the message for that reader. Only where the message reaches nobody, ` +
+      `call \`review\` with the stage \`slice\` and the item ${item}, which orders a new reader of all of it.`
     )
   },
   nothing: 'Nothing in the plan changed.',
@@ -206,7 +206,7 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. `plan-show` names each item that still needs it.',
+  tier: 'Given as "high" where a mistake in it could do real harm that nobody would see in time or that could not be undone, and as false where not. `plan-show` names each item that still needs it.',
   face: 'Whether a person sees what the item changes, true or false, a page as well as a letter, a workbook, slides or a PDF: where they do, its look is judged. `plan-show` names each item that still needs it.',
   flows:
     'The names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',

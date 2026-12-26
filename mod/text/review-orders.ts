@@ -32,13 +32,14 @@ export const questionTexts = {
 } as const
 
 const cutInto = 'The work was cut into'
+const yours = 'Yours is piece '
 
 const report = 'Report each fault with the exact steps that show it, what happens and what should happen.'
 
 /** What each reader of a large work is asked, alone and in place of a checklist. The first two are the words that were measured. */
 export const pieceTexts = {
   piece: ({ number, count }: { readonly number: number; readonly count: number }): string =>
-    `${cutInto} ${String(count)} pieces for checking, by what belongs together. Yours is piece ${String(number)}: the files ` +
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together. ${yours}${String(number)}: the files ` +
     `listed under "${briefTexts.readPaths}". Read whatever else you need to judge them. Others check the other pieces, and one the ` +
     `places where they meet. Please check all of yours, whatever the kind of fault. ${report}`,
   joints: (count: number, areRead: boolean): string =>
@@ -62,6 +63,9 @@ export const pieceTexts = {
 /** Whether this order asks what a reader of a large work is asked, whatever the size of the work is by now. */
 export const isOfLarge = (order: string): boolean =>
   [cutInto, pieceTexts.record, pieceTexts.path, pieceTexts.request].some((one) => order.includes(`## ${readerTexts.questions}\n\n${one}`))
+
+/** Whether it is that of whoever reads one piece of it, and none that follows something through all of them. */
+export const isOfPiece = (order: string): boolean => isOfLarge(order) && order.includes(yours)
 
 /** Where the pieces of a large work meet, for the one who reads just that. */
 export const meetingTexts = {
@@ -164,7 +168,7 @@ export const readerTexts = {
   messages: (file: string, list: string): string =>
     `Read each commit message in \`${file}\`, and hold them against the items of \`${list}\` under "What is published": a ` +
     "private person, machine or project, somebody's words quoted without their leave, a private record, and a password.",
-  disclosure: "Look in the lines you read for a password, a private name and somebody's private words too.",
+  disclosure: "Look in the lines you read for all that is secret or private to somebody too.",
 
   /** Notes of an order, which stand indented. */
   left: (all: readonly { readonly what: string; readonly left: string }[]): string =>
@@ -216,8 +220,8 @@ export const reviewAnswers = {
   // Nobody is ordered, and that is right
   atQuick:
     'At the level "quick" nobody is sent out to read, so no order was written. Read the change yourself. Where the project ' +
-    'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
-    'private words.',
+    'has a remote, look through it and its commit messages before a push, for all that is ' +
+    'secret or private to somebody.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
   noExercise:
     'At the level "simple" somebody tries out what was built only where it has several parts, all of them together and ' +
@@ -233,7 +237,7 @@ export const reviewAnswers = {
       : `The work has the one item ${id}, and no report of a reader of it is accepted yet. No order was written. Where nobody ` +
         `reads it now, call the stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
-    `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
+    `The work has the one item ${id}, and both its readers at the stage \`slice\` use it too, so nobody else tries it out. No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
   nobody: 'No checklist holds for what was changed, so nobody would have anything to look for. No order was written.',
 
@@ -251,6 +255,9 @@ export const reviewAnswers = {
   notTriedOut: (id: string): string =>
     `Nobody has tried out all of ${id} yet, so one flow of it would leave the others to nobody. Make this call without "flow".`,
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
+  harmMissing:
+    'This work has one part, so one agent checks all of it, and a second one tries to make one harm happen. Name in "harm" the ' +
+    'one that would hurt somebody most, such as "a wrong sum that nobody notices", and make the same call again. No order was written.',
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
@@ -385,8 +392,10 @@ export const reviewAnswers = {
     ].join('\n- '),
 }
 
-/** What each reader of a large work reads, for the coordinator. */
+/** What each reader of a large work reads, and of a work of one part, for the coordinator. */
 export const partTexts = {
+  all: 'all of it',
+  harm: (harm: string): string => `for one harm alone: ${harm}`,
   piece: ({ number, count }: { readonly number: number; readonly count: number }): string => `piece ${String(number)} of ${String(count)}`,
   joints: 'where the pieces meet',
   record: 'each record, from where it is written to where it is read',

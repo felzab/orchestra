@@ -21,11 +21,11 @@ export const reviewTexts = {
       'one reader for each piece, one for the places where they meet, and three who follow the records, one path and the words of the person through all of it.',
     'exercise: an agent uses what was built as a newcomer would. Without `item` call it beside `whole`: it ' +
       'gives one agent for each flow that runs through two or more items and one for the rest. With `item` it gives one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
-      'for the item that was repaired.',
+      'for the repaired item where another agent had tried it out.',
     'final: the end of a work of several sessions. With no other field. Call it when the last session has nothing left to build and the earlier proofs have ' +
       'run once more. It gives two readers: one holds the request and every ruling, and one looks for what nobody asked for.',
-    'A work of one item has three agents in all: `slice` gives two, `exercise` with that `item` gives one, ' +
-      'and `whole` gives none.',
+    'At `thorough` a work of one item has two agents in all, both from `slice`: one checks all of it, and one tries to make ' +
+      'the harm happen that you name in `harm`. `whole` and `exercise` give none.',
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
       'into, then `whole` and `exercise`, each with the same `range`. `whole` and `exercise` go out once the reports of the parts are ' +
       'judged, and not beside them. The orders of the parts name no requirement: give each part its own with `plan` before you call ' +
@@ -54,16 +54,21 @@ export const reviewTexts = {
     'and a mistake in it does no lasting harm.',
   face: 'For `slice` alone: true where a person sees what this part changes, as in `plan`, so that its look is judged.',
   flows: 'For `slice` alone: the flows that run through this part, each named as in `plan` and alike in every part.',
+  harm:
+    'For `slice` of the one item, or the one part of a range, at `thorough`, which needs it: the one harm that would hurt somebody most, on one ' +
+    'line, such as "a wrong sum that nobody notices". The second agent tries to make it happen.',
   flow:
     'For `exercise` with `item` alone, after a repair: the one flow of the item that the repair touched, by its name in the ' +
     'plan. Without it each flow of the item is tried out again.',
   fix:
     'Has a repair read by those who found the faults: the name of the agent that made it, before it lands, or the Git commit ' +
     'of a repair of your own, once `land` has recorded it. It goes beside a `stage` whose readers found one. It gives the ' +
-    'message to send with `SendMessage`, and starts nobody. Of those who found only small things one who ran the program reads ' +
+    'message to send with `SendMessage`, or for a repair of code whose reader would cost more to wake than a new agent, the ' +
+    'call of `Agent` for that one, and starts nobody. Of those who found only small things one who ran the program reads ' +
     'and one who only read, and each answers for the others of its kind too. Whoever found something ' +
     'important always reads. Where one of them read at another stage, the answer names that call. The reader then says of ' +
-    'each finding whether it is closed.',
+    'each finding whether it is closed. At `slice` it also gives the message for whoever read the item, where that was given a ' +
+    'requirement since.',
   end:
     'Closes each open stage of this kind, or the one of `item`, and removes the copy of the project its readers read. ' +
     'Call it once every report of the stage is judged: before that the stage stays open, and the answer names who is ' +
@@ -74,6 +79,7 @@ export const reviewTexts = {
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
   flowAlone: '"flow" stands only at the stage "exercise" beside "item", without "fix" and "end"',
+  harmAlone: '"harm" stands only at the stage "slice" beside "item" or "span", without "fix" and "end"',
   foreign: (field: string, stage: string): string => `"${field}" is no field of the stage "${stage}"`,
   notBeside: (field: string, beside: string): string => `"${field}" and "${beside}" exclude each other`,
 

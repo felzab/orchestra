@@ -126,7 +126,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
   // A plan session that the person has build keeps its name.
   expect(jobsOf(one, [], 'simple', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-proof'])
-  expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
+  expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-proof', 'S1 review-proof'])
+  // Whoever read it before the update stands for one of the two.
+  expect(jobsOf(one, [built, agent('S1', 'review-code')], 'thorough')).toEqual(['S1 review-proof'])
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
   expect(jobsOf(landed)).toEqual(['S1 review-proof'])
@@ -328,14 +330,14 @@ test('a job nobody measured goes by similar ones, a build by none, and each is n
     const found = forecastOf({ ...stand, helpers: [agent('S1', 'build'), agent('S1', 'review-proof', { ...running, dispatchedAt: at(0) })] }, new Map(measured), now)
     return found === null ? null : { minutes: found.minutes, guessed: found.guessed, unmeasured: found.unmeasured }
   }
-  // The proofs are checked now and the result is used beside it, for as long as the one of the two that was measured. A
+  // One of its two readers is at work and the other to come, each for as long as a job of their type that was measured. A
   // repair and the second look follow.
-  expect(of(['build', 20], ['exercise', 30], ['review-code', 8])).toEqual({ minutes: 30 + 10 + 15, guessed: ['review-proof'], unmeasured: [] })
+  expect(of(['build', 20], ['exercise', 30], ['review-code', 8])).toEqual({ minutes: 30 + 10 + 15, guessed: ['review-proof', 'review-proof'], unmeasured: [] })
   // With no such agent measured either, the mean of all is the best there is.
-  expect(of(['build', 20], ['review-code', 10])).toEqual({ minutes: 15 + 10 + 7.5, guessed: ['review-proof', 'exercise'], unmeasured: [] })
-  expect(of()).toEqual({ minutes: null, guessed: [], unmeasured: ['review-code', 'review-proof', 'exercise'] })
+  expect(of(['build', 20], ['review-code', 10])).toEqual({ minutes: 15 + 10 + 7.5, guessed: ['review-proof', 'review-proof'], unmeasured: [] })
+  expect(of()).toEqual({ minutes: null, guessed: [], unmeasured: ['review-proof', 'review-proof'] })
   const unbuilt = forecastOf({ ...stand, helpers: [] }, new Map([['review-code', 10]]), now)
-  expect(unbuilt).toMatchObject({ unmeasured: ['build'], guessed: ['review-proof', 'exercise'] })
+  expect(unbuilt).toMatchObject({ unmeasured: ['build'], guessed: ['review-proof', 'review-proof'] })
 })
 
 test('the last session of a work read at thorough counts the run of the earlier proofs and the two last readers', async () => {

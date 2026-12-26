@@ -9,6 +9,8 @@ import {
   type Gap,
   isLastRepair,
   isNamedIn,
+  isOfFindings,
+  isReadBy,
   isOfReader,
   isReadByNone,
   linesToRead,
@@ -47,7 +49,7 @@ import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
-import { readerTexts } from '../text/review-orders.ts'
+import { isOfLarge, isOfPiece, readerTexts } from '../text/review-orders.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
@@ -102,7 +104,7 @@ function builtOn(holding: readonly Holding[]): BuiltOn | null {
 function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log, readings }: Stand): boolean {
   const begun = begunAt(log, agent, agent.rounds ?? 1)
   const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
-  const isRepairRead = readings.some(({ isReread, items }) => isReread && items.includes(id))
+  const isRepairRead = readings.some((one) => isOfFindings(one) && one.items.includes(id))
   return landed !== undefined || isRepairRead || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
 }
 
@@ -621,17 +623,30 @@ async function missedOfOwn(
   return ids.length === 0 ? null : missed({ kind: 'changed', item: item.id, ids }, tip)
 }
 
-/** Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf` says no. */
+/** Whether a stage was read in pieces, and one of its own readers has not reported: what that one has nobody else read. */
+function isPieceLeft({ ordered, orders, readings }: Stand, stage: SessionStage): boolean {
+  if (!orders.some(({ name, text }) => stage.readers.includes(name) && isOfLarge(text))) return false
+  const isOwn = ({ reader }: { readonly reader: string }): boolean => stage.further?.some(({ name }) => name === reader) !== true
+  return ordered.some((one) => {
+    const readers = one.readers.filter(isOwn)
+    return one.stage === stage && !isReadBy(readers.length, { stage, readers }, readings)
+  })
+}
+
+/**
+ * Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf`
+ * says no. Of a stage in pieces the first report says nothing of what the others have.
+ */
 async function isReadInAll(
   $: EngineInterface,
   { place: { workspace } }: Scope,
-  { readings }: Stand,
+  stand: Stand,
   commit: string,
   isOf: (one: Stand['readings'][number]) => boolean = () => true,
 ): Promise<boolean> {
-  for (const one of readings) {
+  for (const one of stand.readings) {
     const { stage, isReread, commit: read } = one
-    if (isReread || read === null || !['whole', 'final'].includes(stage.stage) || !isOf(one)) continue
+    if (isReread || read === null || !['whole', 'final'].includes(stage.stage) || isPieceLeft(stand, stage) || !isOf(one)) continue
     if ((await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))) return true
   }
   return false
@@ -731,10 +746,14 @@ function givenBeside({ orders }: Stand, reader: string): readonly string[] {
   return [...(line?.matchAll(/`([^`]*)`/g) ?? [])].map(([, path = '']) => path)
 }
 
+/** The files that the readers of the pieces of a stage went through line by line, taken together. */
+const givenInPieces = ({ orders }: Stand, { readers }: SessionStage): readonly string[] =>
+  orders.flatMap(({ name, text }) => (readers.includes(name) && isOfPiece(text) ? (readFacts(text, name)?.reads ?? []) : []))
+
 /**
  * Whether a repair landed in this session that nobody had to read and nobody has read since either, by itself or with all of the work, and
  * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
- * order says, but for the files that it gives them because a commit outside every item changed those too.
+ * order says, but for the files that it gives them because a commit outside every item changed those too, and for those of a piece.
  */
 export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
   let found: 'tested' | null = null
@@ -749,7 +768,7 @@ export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand)
     const isRead =
       stand.readings.some(({ commit }) => commit !== null && ends.includes(commit)) ||
       (item !== undefined && (await readersOf($, scope, stand, item, one.commit, one.agent === null)).size > 0) ||
-      (await isReadInAll($, scope, stand, one.commit, ({ stage, reader }) => stage.stage === 'final' || !isReadAlone || one.paths.every((path) => givenBeside(stand, reader).includes(path))))
+      (await isReadInAll($, scope, stand, one.commit, ({ stage, reader }) => stage.stage === 'final' || !isReadAlone || one.paths.every((path) => [...givenBeside(stand, reader), ...givenInPieces(stand, stage)].includes(path))))
     if (!isRead && !isTested(stand, one)) return 'untested'
     if (!isRead) found = 'tested'
   }
@@ -759,7 +778,7 @@ export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand)
 /**
  * What an agent wrote was asked for before it landed, so a reading of it as it was then counts, and one of the session's
  * branch since. It has none where it landed at `quick` or was let through. One reader is enough, and whoever uses all of the
- * session uses it too, but in a work of one part.
+ * session uses it too.
  */
 async function missedOfWritten(
   $: EngineInterface,
@@ -779,9 +798,8 @@ async function missedOfWritten(
   for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')
   const before = landingsIn(stand.log)
   const isLater = before.findIndex((one) => one.item === item.id) < before.findIndex((one) => one.commit === commit)
-  const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
-  const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
-  const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
+  const { needed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
+  const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: false }
   const gap = findGap(asked, stand)
   if (gap === null) return null
   return { gap: await withSpan($, scope, stand, { gap, item, commit }), by: commit, isLetThrough: isLetThrough(stand, item, commit) }

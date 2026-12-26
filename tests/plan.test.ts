@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { readyItems } from '../mod/core/ready.ts'
+import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Plan, PlannedItem, PlannedSession, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
@@ -578,16 +579,21 @@ test('the answer names what a change of an item leaves without one, and who work
 test('a requirement given to an item that was read is named as still to be read, where somebody reads it', async () => {
   const added = { statement: 'A sum below nothing is refused.', source: 'derived: nobody owes less than nothing', proof: 'node --test ends with 0', kind: 'test' }
   const others = [itemOf('S2', 'The drawer')]
-  const toldAt = async (way: 'quick' | 'simple', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others): Promise<string> => {
+  const noted = async (way: 'quick' | 'simple', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others) => {
     const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', more), ...beside] } })
     const tip = await made.build('S1-BUILD')
     if (isRead) await made.read(['R1'], tip)
     const { exitCode, text } = await made.call('plan', { items: [{ id: 'S1', requirements: [added] }] })
     expect(exitCode).toBe(0)
-    return text
+    return { made, text }
   }
-  const said = planTexts.toBeRead('S1', ['REQ-1'])
-  expect(await toldAt('simple', true)).toContain(said)
+  const toldAt = async (...given: Parameters<typeof noted>): Promise<string> => (await noted(...given)).text
+  const said = 'still has to be read'
+  const { made, text } = await noted('simple', true)
+  expect(text).toContain(planTexts.toBeRead('S1', ['REQ-1'], 'S1-BUILD'))
+  // The call it names has the message for whoever read the item.
+  const message = await made.call('review', { stage: 'slice', fix: 'S1-BUILD' })
+  expect([message.exitCode, message.text.split('\n')[0], fixReadingOf(message.text)?.requirements]).toEqual([0, expect.stringMatching(/^Send R1 this message/), ['REQ-1']])
   expect(await toldAt('simple', false)).not.toContain(said)
   expect(await toldAt('quick', true)).not.toContain(said)
   // Whoever reads the whole has the requirements of each part, and a work of one part has no such reader.

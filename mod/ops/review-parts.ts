@@ -16,7 +16,7 @@ import {
   isOfKind,
   type Plan,
 } from '../core/records.ts'
-import { isOffice, needsShell } from '../core/readers.ts'
+import { isOffice, isTest, needsShell } from '../core/readers.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
 import { standingRulings } from '../core/sources.ts'
@@ -26,6 +26,7 @@ import { reach, readEntries, readJson, readLines, readText } from '../io/store.t
 import { finalTexts } from '../text/final.ts'
 import { meetingTexts, pieceTexts, questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
+import { checkOrderTexts } from '../text/simple.ts'
 import { lastReport } from './review-span.ts'
 
 /** What a part throws where a file it needs cannot be read, which ends the call that names the file and is no fault. */
@@ -124,7 +125,7 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
       ...(job === 'exercise' ? (commit === null || paths.every(isReaderText) ? [] : [texts.unopened]) : commit === null ? [] : [texts.change(`${own}/change.diff`)]),
       // Of a part of a review nobody else says what it is for.
       ...(stage === 'slice' && item.stage !== undefined ? [texts.authors(`${own}/messages.txt`)] : []),
-      ...(stage === 'slice' && held.length > 0 ? [texts.pages(held)] : []),
+      ...(stage === 'slice' && held.length > 0 && checklists?.length !== 0 ? [texts.pages(held)] : []),
       ...(rules === null ? [] : [texts.projectRules(rules)]),
       ...(flows.length === 0 ? [] : [texts.flows(flows.map(onOneLine))]),
       ...(items.length === 0 ? [] : [texts.items(lines)]),
@@ -221,12 +222,14 @@ function describeMeeting({ reading: { reader } }: Facts): string {
   ])
 }
 
-function describeQuestions(root: string, { reading: { reader } }: Facts): string {
-  const { questions, asks, piece, cut } = reader
+function describeQuestions(root: string, { reading: { reader, paths } }: Facts): string {
+  const { questions, asks, piece, cut, harm } = reader
   const [only] = questions
   if (piece !== undefined) return block(texts.questions, [pieceTexts.piece(piece)])
   if (cut !== undefined) return block(texts.questions, [pieceTexts.joints(cut.pieces.length, cut.areRead)])
   if (only === 'record' || only === 'path' || only === 'request') return block(texts.questions, [pieceTexts[only]])
+  if (only === 'all') return block(texts.questions, [checkOrderTexts.all])
+  if (harm !== undefined) return block(texts.questions, [checkOrderTexts.oneHarm(harm, paths.some(isTest))])
   const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
   const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [

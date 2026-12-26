@@ -36,10 +36,18 @@ export const checkOrderTexts = {
   all: 'Please check all of it.',
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
-  oneHarm: (harm: string): string =>
-    `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
-  /** The same harm as an order holds it. */
-  harmIn: /^Please try only one thing, .* somebody else: make this happen: (.+)\.$/m,
+  /** The words on the tests found a test that holds nothing in each of six readings, and every harm was tried in them all the same. */
+  oneHarm: (harm: string, hasTests: boolean): string =>
+    hasTests
+      ? [
+          'Please do only two things, and leave all else to somebody else.',
+          `First, in as many ways as people, files and days allow: make this happen: ${harm}.`,
+          'Then look at the tests. For each thing the person asked for: which test would fail if it broke? Break it in your copy, run that test, and put it back. ' +
+            'A test that claims what it does not hold is a fault: it stays green, or checks something else than it says. Name a missing test only where otherwise nobody would see the harm.',
+        ].join('\n\n')
+      : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  /** The same harm as an order of either form holds it. */
+  harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
   answer:
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',

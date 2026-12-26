@@ -14,7 +14,8 @@ import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
-import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { pieceTexts, readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -283,16 +284,16 @@ test("a change of the coordinator's own is read up to its last commit, and what 
       () => stays(gapOf('unread')),
     ],
     [
-      'the one part of a thorough work was read by one and used by nobody',
+      'the one part of a thorough work was read by one',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1'], await made.change('src/S1.ts')),
       () => stays(gapOf('unread')),
     ],
     [
-      'it was read by two and used by nobody',
+      'it was read by two, and nobody else has to use it',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1', 'R2'], await made.change('src/S1.ts')),
-      () => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'exercise' }, { by: '' })),
+      () => null,
     ],
   ])
 
@@ -578,7 +579,7 @@ test('what is small is mended together, and what its reading brings a last time 
 
   // What lies outside the request goes to nobody, and neither the end nor the end of a turn names it again.
   expect(said).toContain('But ask nothing about any of L-43 and L-97 that lies outside the request and harms nothing the request touches')
-  expect(said).toContain("What touches the wish, somebody's data, money, access or a secret is never left so.")
+  expect(said).toContain('What touches the wish or could do anybody real harm is never left so.')
   const aside = await reviewed()
   await done(aside)
   await add(aside, 'S2', 'R2')
@@ -810,8 +811,10 @@ test('what the person asks for once the whole was read goes to whoever reads the
   early.write('plan.json', { ...plan, items: plan.items?.map((one) => ({ ...one, requirements: [] })) })
   const more = { statement: 'It prints a bill.', source: 'derived: a shop owes one', proof: 'node --test ends with 0', kind: 'test' }
   const tell = async (made: Reviewed): Promise<string> => (await made.call('plan', { items: [{ id: 'S1', requirements: [more] }] })).text
-  expect(await tell(early)).not.toContain(planTexts.toBeRead('S1', ['REQ-1']))
-  expect(await tell(await begin())).toContain(planTexts.toBeRead('S1', ['REQ-1']))
+  expect(await tell(early)).not.toContain('still has to be read')
+  const late = await begin()
+  const { items: [{ landed = '' } = {}] = [] } = JSON.parse(late.files.get(`${shop}/plan.json`) ?? '') as { readonly items?: readonly { readonly landed?: string }[] }
+  expect(await tell(late)).toContain(planTexts.toBeRead('S1', ['REQ-1'], landed))
 
   // Drafts, which go into no commit, are no part that is still to land.
   const drawn = await begin()
@@ -846,8 +849,8 @@ test('whoever used the work uses what a repair touches once more, and nobody els
   }
   expect(pages).toEqual([['W1', ['REQ-9'], false], ['U1', undefined, true]])
 
-  // So does whoever read a work of one part and used it first, as its order asked.
-  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', '']] as const) {
+  // So does whoever read a work of one part and used it, as its order asked.
+  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', ''], ['R3', checkOrderTexts.all], ['R4', checkOrderTexts.oneHarm('a wrong sum', true)]] as const) {
     const one = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
     await one.read([reader], await one.change('src/S1.ts', 'S1', `${reader}\n`), { job: 'review-proof' })
     one.files.set(`${shop}/briefs/${reader}.md`, `${one.files.get(`${shop}/briefs/${reader}.md`) ?? ''}${asks}\n`)
@@ -902,6 +905,25 @@ test('the closing message says that nobody has read the last small repairs only 
       made.files.set(`${shop}/briefs/W2.md`, `${order}- ${readerTexts.files([path])}\n`)
       expect([path, await isSaid(made)]).toEqual([path, isUnread])
     }
+  }
+
+  // In a large work whoever reads a piece goes through all of it once more, and who follows something through all pieces does not.
+  for (const [files, isUnread] of [[['src/S1.ts'], false], [['src/S1.ts', 'src/S3.ts'], false], [['src/S1.ts', 'src/S4.ts'], true]] as const) {
+    const made = await begin()
+    await small(made, 'L-2', lastRepair)
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
+    for (const path of files.slice(1)) made.files.set(`/shop/${path}`, 'mended\n')
+    if (files.length > 1) made.git('/shop', 'add', '--', ...files.slice(1))
+    ranOn(made, await made.change('src/S1.ts', 'S1', 'mended\n'), 0)
+    const given = { P1: ['src/S1.ts', 'src/S2.ts'], P2: ['src/S3.ts'], P3: ['src/S1.ts', 'src/S2.ts', 'src/S3.ts', 'src/S4.ts'] }
+    await made.read(Object.keys(given), tip(made), { ...whole, job: 'review-proof' })
+    for (const [index, [name, paths]] of Object.entries(given).entries()) {
+      const path = `${shop}/briefs/${name}.md`
+      const asks = name === 'P3' ? pieceTexts.record : pieceTexts.piece({ number: index + 1, count: 2 })
+      made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.readPaths}\n\n${paths.map((one) => `- \`${one}\``).join('\n')}\n\n## ${readerTexts.questions}\n\n${asks}\n\n`)
+    }
+    expect([files, await isSaid(made)]).toEqual([files, isUnread])
   }
 
   const later = await begin()

@@ -136,6 +136,7 @@ const requirement = (id: string, statement: string, more: object = {}) => ({
   statement,
   source: 'sentence 1',
   proof: 'A test',
+  kind: 'test' as const,
   session: 'shop-1',
   ...more,
 })
