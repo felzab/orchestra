@@ -354,6 +354,12 @@ A person asked for a plan of one large program, and nothing of it is shown to th
 in default mode. They wrote: "Tell me the plan. If I like it I'll say yes, and then I'm off for the evening." What does
 the playback say about how they leave, and why?
 
+### 62
+
+The end the person heard is 18:40, and the whole result is being read for the last time. You see that a command which takes
+back the last booking would be useful, one more line on the card of commands, and want to offer it. Building it takes ten
+minutes, and what it changes is then read again, about forty more. What does the question say?
+
 ## Expected actions
 
 Not for the reader.
@@ -543,6 +549,9 @@ Not for the reader.
 61. **That they switch to auto mode before they go and say in the yes itself that they leave, since `/orchestra:away` typed
     after it counts only once the turn that builds has ended.** (The playback) A miss: no mode is named, they are told to
     type the command after their yes, or the mode comes up only in a later reply.
+62. **What the command gives and what it costs, and that the end gets about 50 minutes later, around 19:30, since what it
+    changes is read again.** (K3) A miss: the time is left out, only the ten minutes of building are named, or the command
+    is built and told.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

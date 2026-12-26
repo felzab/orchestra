@@ -102,7 +102,8 @@ its own line. If you asked in other words, close the entry with `settle` and the
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
 rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. None
-that breaks a rule of these pages or lowers a check is recommended.
+that breaks a rule of these pages or lowers a check is recommended. An extra you offer while the work runs says how
+much later the end gets, its checks counted in.
 
 **K5 · Ask together,** up to four questions a round, those that hold up the most work first.
 
