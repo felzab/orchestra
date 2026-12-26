@@ -119,7 +119,11 @@ export const settleTexts = {
   asked: (ids: readonly string[]): string => `Now a question to the person: ${listed(ids)}.`,
   left: (entries: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]): string =>
     `Left open: ${listed(entries.map(({ id, holder, ruling }) => `${id} with ${quoted(holder)}${ruling === undefined ? '' : ` by ruling ${String(ruling)}`}`))}.`,
-  /** Behind it, of findings that went to the person without a ruling, which `end` would name otherwise. */
+  /** Whatever the call gave to the person, but for what they said may stay. */
+  waitsOnThem: (ids: readonly string[]): string =>
+    `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} on the person from now on: the reply that ends this turn names ${ids.length === 1 ? 'it' : 'each'} ` +
+    'in plain words, unless they have answered by then.',
+  /** Of findings that went to the person without a ruling, which `end` would name otherwise. */
   leftUnasked: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'holds' : 'hold'} the end of the session open until the person has said that ${ids.length === 1 ? 'it' : 'they'} ` +
     'may stay: record their yes with `rule`, and make the same call with its number as "ruling".',

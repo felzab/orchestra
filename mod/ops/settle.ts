@@ -649,6 +649,11 @@ async function write(
   const unasked = leave.filter(needsWord).map(({ id }) => id)
   const entered = await step(settleSteps.writeLedger, () => enter($, call, lines))
   if (entered?.kind !== 'entered') return endUnwritten(entered) ?? failed(statusTexts.noWork)
+  // What they said may stay waits for nobody.
+  const theirs = [
+    ...lines.change.flatMap(({ id, fields }) => ('holder' in fields && fields.holder === 'person' && !('ruling' in fields && fields.ruling !== null) ? [id] : [])),
+    ...lines.open.flatMap(({ holder }, index) => (holder === 'person' ? [entered.ids[index] ?? ''] : [])),
+  ]
   const said = [
     lines.open.length > 0
       ? settleTexts.opened(lines.open.map(({ kind }, index) => ({ id: entered.ids[index] ?? '', kind })))
@@ -657,6 +662,7 @@ async function write(
     weigh.length > 0 ? settleTexts.weighed(weigh) : null,
     ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
     leave.length > 0 ? settleTexts.left(leave) : null,
+    theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
   ]
