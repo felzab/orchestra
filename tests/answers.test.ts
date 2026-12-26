@@ -216,6 +216,27 @@ test('a later block adds only what it changes, and never outweighs what the pers
   }
 })
 
+test('an answer given in the chat behind the page stands when the page is sent again, and a new mark takes its place', async () => {
+  const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose, choose)], ['L-1'])
+  await desk.send(1, '1 B', '2 B', '3 note: why?')
+  const words = 'No, leave it as it was.'
+  await desk.call('rule', { question: 'Question 2?', words, reach: 'question' })
+  // The page goes on naming what nobody marked as recommended.
+  await desk.call('rule', { question: 'Question 3?', words, reach: 'question' })
+  const { text } = await desk.send(1, '1 B', '2 B', '3 as recommended')
+  expect(desk.stored().map(({ item, answer }) => [item, answer])).toEqual([[1, 'Square'], [2, 'Square'], [undefined, words], [undefined, words]])
+  const item = (number: number, ruling: number | null) => ({ number, question: `Question ${String(number)}?`, ruling })
+  expect(linesOf(text)).toEqual([
+    answersTexts.item(item(1, 1), answersTexts.answered('Square', true), null, false),
+    answersTexts.item(item(2, 3), answersTexts.outdated('Square', words), null, false),
+    answersTexts.item(item(3, 4), answersTexts.settled, null, false),
+  ])
+  // Its note had left it open.
+  expect(await desk.open()).toEqual([])
+  await desk.send(1, '1 B', '2 A', '3 as recommended')
+  expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Round', true, null, 3]])
+})
+
 test('a block of an older round is taken but for what a later round asks anew, and names what may rest on the old answer', async () => {
   const first = asks({ ...choose, entry: 'L-1' }, choose, choose, { ...choose, entry: 'L-2' })
   // Item 3 has no entry in either round, so its words tell that it is the same.

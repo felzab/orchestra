@@ -100,8 +100,8 @@ interface Standing {
   /** The last round built after this one, or `null`. */
   readonly last: number | null
   /**
-   * Set where the question was closed since, in the dialog or by the person's words in the chat, with the ruling that did it,
-   * where the entry names one that still counts.
+   * Set where the question was closed or answered since, in the dialog or by the person's words in the chat, with the ruling
+   * that did it, where one is named that still counts.
    */
   readonly settled: { readonly by: Ruling | null } | null
   /** What counts of an earlier block of the same round, or `null`. */
@@ -129,12 +129,17 @@ export function standingOf(
     end !== undefined &&
     (earlier === null || (end.by === null ? Date.parse(end.at) > Date.parse(earlier.at) : end.by > earlier.number))
   const by = counts.find(({ numbers }) => numbers.some((one) => one === end?.by))?.ruling ?? null
+  // An answer in the chat to a question that stands in no entry closes none.
+  const said = counts.findLast(
+    ({ ruling: one }) => one.source !== 'page' && one.question !== null && isSameQuestion(one.question, words) && Date.parse(one.at) >= Date.parse(own.at),
+  )?.ruling
+  const isSaid = said !== undefined && said.number > Math.max(earlier?.number ?? 0, by?.number ?? 0)
   const standing = {
     page,
     round,
     anew: later.findLast((one) => isAnew(item, itemsOf(own), itemsOf(one)))?.round ?? null,
     last: later.at(-1)?.round ?? null,
-    settled: isLater ? { by } : null,
+    settled: isSaid ? { by: said } : isLater ? { by } : null,
     earlier,
     chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
   }
@@ -180,6 +185,10 @@ export function decide(
   if (answer !== null) {
     // As the person sent it before, also where a note was added since.
     if (earlier !== null && chain.some((one) => one.marked === true && one.answer === answer && one.note === note)) {
+      if (settled !== null) {
+        const { by } = settled
+        return { ...none, said: by === null ? answersTexts.settled : answersTexts.outdated(answer, by.answer), by: by?.number ?? null }
+      }
       return { ...none, said: answersTexts.answered(answer, true), note: earlier.note, by: earlier.number }
     }
     const former = settled === null ? earlier : settled.by
@@ -187,7 +196,7 @@ export function decide(
     const said = answersTexts.answered(answer, true) + (last !== null && isChanged ? answersTexts.builtAfter(last) : '')
     return { ...none, said, add: { ...own, answer, marked: true, replaces: former?.number ?? null } }
   }
-  if (settled !== null) return { ...none, said: answersTexts.settled }
+  if (settled !== null) return { ...none, said: answersTexts.settled, by: settled.by?.number ?? null }
   const isMarked = earlier?.marked === true
   if (given === null) {
     if (earlier === null) return { ...none, said: answersTexts.missing, isOpen: true }
