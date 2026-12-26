@@ -14,7 +14,7 @@ import { findLiveSession } from '../io/holder.ts'
 import { asDialogRuling } from '../io/kept-answers.ts'
 import { closeByRuling, holdForPerson, leaveUnanswered } from '../io/questions.ts'
 import { changeEntry, enter, givenItems } from '../io/ledger.ts'
-import { askWhole } from '../io/long-question.ts'
+import { askInParts } from '../io/long-question.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { inTurn, readJson, readLines } from '../io/store.ts'
@@ -349,9 +349,8 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   if (waiting?.askedAt !== undefined || waiting?.note !== undefined) return texts.unanswered(id, waiting.id, said)
   if (waiting !== null && !calls.includes(call)) return texts.toWord(id, waiting.id, said)
   const behind = [...(others === null ? [] : [others]), texts.means]
-  const whole = [head, texts.still, ...lines, ...behind].join('\n')
-  const short = (shown: number): string =>
-    [head, texts.still, ...lines.slice(0, shown), texts.above(lines.length - shown), ...behind].join('\n')
+  const [above, below] = [`${head}\n${texts.still}\n`, `\n${behind.join('\n')}`]
+  const whole = `${above}${lines.join('\n')}${below}`
   const options = [texts.another, texts.accept]
   // Claude says each finding in plain words. Where it makes the call again and has not asked, the text of the program stands.
   if (waiting === null) {
@@ -361,9 +360,9 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
       return texts.toWord(id, held.id, said)
     }
   }
-  const asked = await askWhole($, { whole, list: lines.join('\n'), count: lines.length, short }, options)
+  const asked = await askInParts($, { above, entries: lines, below, options, no: texts.later })
   const question = { question: whole, options, recommended: null, note: null }
-  const words = asked.kind === 'answered' ? asked.words.trim() : ''
+  const words = asked.kind === 'answered' && asked.words !== texts.later ? asked.words.trim() : ''
   if (words === '') {
     // One that never opened, as while the person is away, is put to them later.
     const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, { ...question, note: lines.join('\n') }) : await leaveUnanswered($, scope, question)

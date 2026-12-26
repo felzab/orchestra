@@ -12,6 +12,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
+import { partTexts } from '../mod/text/long-question.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
 import { broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 import type { Given } from './engine.ts'
@@ -445,16 +446,42 @@ test('the person is asked about no push that an agent makes, since that is refus
   expect([deny?.includes('"git push" publishes work, which an agent never does'), asked]).toEqual([true, []])
 })
 
-test('several keys are asked about in one question, each with its service, and a long list stands above it', async () => {
+test('several keys are asked about in one question, with one line for each text and service that names every line', async () => {
   const aws = `AKIA${'ZQ7RW2LX'.repeat(2)}`
-  const many = Array.from({ length: 60 }, (_one, at) => adds(`shop/payments-${String(at)}.js`, 1, key)).join('')
-  const engine = shop({ log: shown('4c21e90', `pays\n\n${aws}`, many), answers: [pushTexts.no] })
-  const { deny } = await engine.call('git push')
-  const [question = ''] = engine.asked
-  expect(question.length <= 2000).toBe(true)
-  expect(question).toContain('61 secret keys. Each stands in the conversation above:\n\nthe message of the commit 4c21e90, line 3: AWS')
-  expect(engine.logged.some(({ text }) => text.includes('payments-59.js, line 1, in the commit 4c21e90: Stripe'))).toBe(true)
-  expect(deny).toContain('and 41 more')
+  const lines = Array.from({ length: 200 }, (_one, at) => adds('shop/payments.js', at + 1, at === 1 ? `'${aws}'` : key)).join('')
+  const engine = shop({ log: shown('4c21e90', `pays\n\n${aws}`, lines), answers: [pushTexts.yes] })
+  expect((await engine.call('git push')).deny).toBeNull()
+  const but2 = [1, ...Array.from({ length: 197 }, (_one, at) => at + 3)].join(', ')
+  expect([engine.choices, engine.logged]).toEqual([[[pushTexts.no, pushTexts.yes]], []])
+  expect(engine.asked[0]?.split('\n\n').slice(0, 2)).toEqual([
+    'Claude is about to publish your work with Git (git push). It holds what looks like 201 secret keys:',
+    [
+      'the message of the commit 4c21e90, line 3: AWS',
+      `shop/payments.js, lines ${but2} and 200, in the commit 4c21e90: Stripe`,
+      'shop/payments.js, line 2, in the commit 4c21e90: AWS',
+    ].join('\n'),
+  ])
+})
+
+test('keys in too many files for one question come in three, and the push goes out on the yes of the last alone', async () => {
+  const names = Array.from({ length: 60 }, (_one, at) => `shop/payments-${String(at)}.js`)
+  const log = shown('4c21e90', 'pays', names.map((name) => adds(name, 1, key)).join(''))
+  const { next } = partTexts
+  const { no, yes } = pushTexts
+  const engine = shop({ log, answers: [next, next, yes] })
+  expect((await engine.call('git push')).deny).toBeNull()
+  expect(engine.choices).toEqual([[next, no], [next, no], [no, yes]])
+  expect(engine.asked.filter((question) => question.length > 2000)).toEqual([])
+  const named = engine.asked.flatMap((question) => question.split('\n').filter((line) => line.startsWith('shop/')))
+  expect(named).toEqual(names.map((name) => `${name}, line 1, in the commit 4c21e90: Stripe`))
+  expect(engine.logged).toEqual([])
+
+  // Nobody has seen the whole list, whatever the answer says.
+  for (const answers of [[no], [next, no], [next, 'Ask Bea first.'], [yes, yes, no]]) {
+    const { deny } = await shop({ log, answers }).call('git push')
+    expect([answers, deny]).toEqual([answers, expect.stringContaining('the person did not let this push go out')])
+    expect(deny).toContain('and 40 more')
+  }
 })
 
 test('where git gives no whole text the push is refused with what is ready, and nothing of it is a fault', async () => {

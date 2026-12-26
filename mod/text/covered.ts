@@ -308,8 +308,8 @@ export const coveredTexts = {
     ]
     return said.join(' ')
   },
-  /** In place of the entries that do not fit into the dialog. */
-  above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
+  /** Beside the way to the next part, where the entries fill more than one dialog. The question then waits. */
+  later: 'Decide later',
   /** Below what is open, since the dialog of the program has no place for what an answer does. */
   means:
     `${another}: Claude has what stands above mended and looked at once more. If something that matters is open after that too, you ` +
