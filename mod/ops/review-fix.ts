@@ -33,7 +33,8 @@ import { fixMessageTexts } from '../text/review-message.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { broughtBetween, mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
-import { turnOf, writeSoFar } from './review-orders.ts'
+import { isDearToWake, orderFresh, unsentAt } from './review-fresh.ts'
+import { callsFor, turnOf, writeSoFar } from './review-orders.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
 
 /** The fix as it was named. */
@@ -113,13 +114,17 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     ...(elsewhere.length === 0 ? [] : [fixMessageTexts.elsewhere(named, elsewhere)]),
   ]
   if (finders.length === 0) return failed(elsewhere.length === 0 ? texts.noFindings(kind) : others.join(' '))
-  for (const { stage, out } of finders) {
+  /** Whoever was ordered for this very fix in place of an earlier reader and has not gone out: the call stands for that one. */
+  const unsentOf = ({ chain }: Finder): string | null => unsentAt(stand, chain.at(-1) ?? '', fix.commit)?.name ?? null
+  const isToRead = (name: string): boolean => unsentAt(stand, name, fix.commit) === null
+  for (const { stage, out: all } of finders) {
+    const out = all.filter(isToRead)
     if (stage.commit === null) return failed(texts.noCommit)
     // Under one who still reads there the files would change.
     if (fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out))
   }
   // A message counts from the last report on, so one of two fixes sent within a round would never be read.
-  const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name)))
+  const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name) && isToRead(name)))
   if (busy.length > 0) return failed(texts.finderReads(busy))
   if (fix.by === null && !isPassed) {
     const asked = [...new Set(finders.filter(({ span }) => span !== null).map((one) => one.stage))]
@@ -146,6 +151,11 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
   for (const finder of finders) {
     const { stage, chain, entries, span } = finder
     const name = chain.at(-1) ?? ''
+    const unsent = unsentOf(finder)
+    if (unsent !== null) {
+      said.push(texts.sendYet(unsent), ...(await step(stageSteps.look, () => callsFor($, call, { live }, [unsent]))))
+      continue
+    }
     if (span === null) {
       said.push(`${name}: ${fix.by === null ? texts.readBefore(named) : texts.nothingNew(fix.by.name)}`)
       continue
@@ -182,13 +192,26 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const lines = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
     const hasUsed = (one: string): boolean => stand.orders.some(({ name: of, text }) => of === one && text.includes(readerTexts.useFirst))
     const isUse = orders.some(({ job }) => job === 'exercise') || chain.some(hasUsed)
+    const own = orders.at(-1)
+    const item = stand.plan.items?.find(({ id }) => id === own?.item)
+    const heir = own === undefined || item === undefined || !(await step(stageSteps.look, () => isDearToWake($, stand, name))) ? null : { job: own.job, item }
+    const useFresh = fixMessageTexts.useFor(`${$.plugin.root}/jobs/exercise.md`, mended?.flows ?? [])
+    const use = !isUse ? null : heir === null ? fixMessageTexts.useAgain : useFresh
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { chain, given: lines, held, unseen, soFar, isUse }))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { chain: heir === null ? chain : [], given: lines, held, unseen, soFar, use }))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     // `Read` shows it a PDF.
     const shut = orders.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
     if (shut.length > 0) said.push(fixMessageTexts.noShell(name, shut))
-    said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries, requirements })}`))
+    const message = `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries, requirements })}`
+    if (heir === null) {
+      said.push(texts.send(name, message))
+      continue
+    }
+    const asked = { ...heir, stage, name, holds: mended?.requirements ?? [], commit: fix.commit, paths, message }
+    const fresh = await step(stageSteps.write, () => orderFresh($, call, { live, stand }, asked))
+    if (fresh.kind !== 'ran') return fresh.kind === 'failed' ? failed(ran([...said, fresh.text]).text) : fresh
+    said.push(texts.sendFresh(name), fresh.text)
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
 }

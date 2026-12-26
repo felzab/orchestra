@@ -259,7 +259,7 @@ async function howFar(
 }
 
 /** The calls that start those of a stage whom nobody has sent out, as the answer that wrote their orders gave them. */
-async function callsFor($: EngineInterface, call: Call, { live }: Stand, names: readonly string[]): Promise<readonly string[]> {
+export async function callsFor($: EngineInterface, call: Call, { live }: Pick<Stand, 'live'>, names: readonly string[]): Promise<readonly string[]> {
   const [{ items }, { git }, { layers }] = await Promise.all([
     readOrders($, live.folder),
     historyOf($, call.place.workspace),

@@ -526,6 +526,8 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
   readonly isFace?: boolean
   /** The commit at which the change a stage reads begins. Left out or `null`, the order names where the branch stands. */
   readonly begins?: string | null
+  /** What has to stand before the agent of this name goes out, or why it could not be written. */
+  readonly beforeCall?: (name: string) => Promise<Outcome | null>
 }
 
 /**
@@ -535,7 +537,7 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
 export async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins }: ToWrite,
+  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins, beforeCall }: ToWrite,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession, history, reading } = facts
@@ -615,7 +617,8 @@ export async function writeBrief(
   const orders = earlier === null ? [] : (await facts.orders()).items
   const holdsNotes = (one: string): boolean =>
     orders.some((order) => order.name === one && order.text.includes(`\n## ${briefTexts.notes}\n`))
-  const noted = earlier === null ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
+  // Whoever reads a fix in place of another has all that is asked in its own order.
+  const noted = earlier === null || earlier.isOfFix === true ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
   const untold = [
     noted.length === 0 ? null : briefCallTexts.notesHold(noted),
     isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
@@ -638,6 +641,8 @@ export async function writeBrief(
     }
     const unwritten = endUnwritten(made)
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
+    const missing = (await beforeCall?.(found.name)) ?? null
+    if (missing !== null) return missing
     // Only once the order that carries them stands.
     const unclosed = await closeHandedOn($, call, held, handedOn, path)
     return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...untold, ...told, unclosed])
