@@ -120,6 +120,8 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const [first = requirement(100)] = ownLines
   const driven = await render('build', { requirements: [{ ...first, kind: 'driven' }] })
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
+  // Claude writes it into the proof as well, and it stands once all the same.
+  expect(await render('build', { requirements: [{ ...first, kind: 'driven', proof: `driven: ${first.proof}` }] })).toBe(driven)
 })
 
 test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
