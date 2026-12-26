@@ -20,7 +20,7 @@ const pause = 5 * minute
  * How long an agent may give no sign. Of 9,843 agents no sound one was silent for longer than 16 minutes at work, and none
  * for longer than 81 while it waited for a command of its own.
  */
-const longest = { atWork: 20 * minute, waiting: 90 * minute }
+export const longest = { atWork: 20 * minute, waiting: 90 * minute }
 
 let timer: { readonly cancel: () => void } | null = null
 let lookedAt = 0

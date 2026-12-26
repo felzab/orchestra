@@ -48,11 +48,11 @@ export async function leaveForProject($: EngineInterface, { call, work, next, pl
   // What the person let stand and what is wrong with orchestra stand in the list too, and are nothing to be done here.
   const standing = told.filter(({ name, why }) => why === null && waiting.includes(name))
   const missing = told.filter(({ why }) => why !== null)
-  // A work without a plan has no handback behind this, which would hold them.
+  // The handback of a work with a plan holds them itself.
   const lines = isSimple(work, plan) ? outliving.filter(({ id }) => standing.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry)) : []
   const { text } = ran([
     ...unreadable.map(nameFile),
-    standing.length === 0 ? null : endWaitingTexts.left(standing.length, lines),
+    lines.length === 0 ? null : endWaitingTexts.left(lines),
     missing.length === 0 ? null : endWaitingTexts.notLeft(missing.map(({ name }) => name)),
     ...missing.map(({ why }) => why),
   ])

@@ -6,7 +6,8 @@ import type { LedgerEntry, PlannedItem, PlannedRequirement, Policy, WaitingEntry
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Unreadable } from '../core/types.ts'
 import { doing } from './estimate.ts'
-import { became } from './handback.ts'
+import { namedAtMost } from './end-waiting.ts'
+import { became, inBrief, sentence, withoutStop } from './handback.ts'
 import { inConversation, moment } from './holder.ts'
 import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
@@ -47,11 +48,12 @@ interface Waits {
   readonly work: string | null
 }
 
-const ago = (minutes: number): string => {
-  if (minutes === 0) return 'less than a minute ago'
-  if (minutes === 1) return '1 minute ago'
-  return minutes < 120 ? `${String(minutes)} minutes ago` : `${String(Math.floor(minutes / 60))} hours ago`
+const lasting = (minutes: number): string => {
+  if (minutes === 0) return 'less than a minute'
+  if (minutes === 1) return '1 minute'
+  return minutes < 120 ? `${String(minutes)} minutes` : `${String(Math.floor(minutes / 60))} hours`
 }
+const ago = (minutes: number): string => `${lasting(minutes)} ago`
 
 /** The job of an agent behind its name, or nothing where its record names none. */
 const inBrackets = (job: string | null): string => (job === null ? '' : ` (${job})`)
@@ -114,7 +116,79 @@ const leftWords = (entry: WaitingEntry, isPlain = false): string => {
   return `${quoted(text)} (${kind}, ${has}, left by the work ${work})${note === undefined ? '' : `, with the note ${quoted(note)}`}`
 }
 
+/** Titles of the plan in a sentence, and of many the first few and the number of the rest. */
+const titlesOf = (titles: readonly string[]): string => {
+  const named = titles.slice(0, namedAtMost).map((title) => `"${withoutStop(title)}"`)
+  const rest = titles.length - named.length
+  return listed([...named, ...(rest === 0 ? [] : [`${String(rest)} more`])])
+}
+const verb = (titles: readonly string[]): string => (titles.length === 1 ? 'is' : 'are')
+
+/** What the person who typed `status` alone reads: what is true, what waits for them, what comes next. No id, no path and no word of orchestra's own. */
+const shortTexts = {
+  finished: (titles: readonly string[]): string => `${titlesOf(titles)} ${verb(titles)} finished.`,
+  unfinished: (titles: readonly string[]): string => `${titlesOf(titles)} ${verb(titles)} not finished yet.`,
+  /** Of a work whose plan names no part. */
+  isOpen: (work: string): string => `The work "${work}" is not finished yet.`,
+  /** The other works of the folder. */
+  others: (works: readonly string[]): string =>
+    `${works.length === 1 ? 'The work' : 'The works'} ${titlesOf(works)} in this folder ${verb(works)} not finished.`,
+  notKnown: "Which work stands in this folder is not known, since one of orchestra's files cannot be read.",
+
+  needs: '**What I need from you**',
+  nothing: 'Nothing.',
+  /** Each on its number, the lines behind the first beneath it. */
+  need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
+  /** `work` is the ended work that left it, and `null` for the one at hand. */
+  of: (text: string, work: string | null): string => `${sentence(text)}${work === null ? '' : ` (from the work "${work}")`}`,
+  /** Something a check found, which they decide on. */
+  toDecide: (text: string, work: string | null): string => `Say whether this is to be repaired: ${shortTexts.of(inBrief(text), work)}`,
+  manyToDecide: (count: number, important: number): string =>
+    `Say which of ${String(count)} things that checks found are to be repaired` +
+    `${important === 0 ? '' : `; ${important === count ? 'all' : String(important)} of them ${important === 1 ? 'is' : 'are'} important`}. Claude names them if you ask.`,
+  anotherRound: 'Say whether another round of repairs begins.',
+  /** Of agents that broke off, and of what others left. `titles` are those of its parts, and none where the plan does not name them. */
+  brokenOff: (titles: readonly string[]): string =>
+    `Tell Claude whether to go on with work that agents left unfinished${titles.length === 0 ? '' : ` on ${titlesOf(titles)}`}, or to throw it away.`,
+  isStopped: 'Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.',
+  /** Between two sessions. `builds` is what the next one builds, where the plan says it. */
+  begins: (builds: string | null): string => `Type \`/orchestra:start\` to go on.${builds === null ? '' : ` What comes next: ${sentence(builds)}`}`,
+  weekAnew: 'Write Claude a message to go on: the week has begun anew.',
+  weekHolds: (share: number, stop: number, resetsAt: string | null): string =>
+    `Your weekly stop of ${String(stop)} % holds the work back, with ${String(share)} % of the week used: write Claude a message once the week ` +
+    `begins anew${resetsAt === null ? '' : ` on ${momentOf(resetsAt, ' at ')}`}${share < 100 ? ', or "run to the limit" to go on now' : ''}.`,
+  notAll: 'There may be more: something could not be read.',
+  notAnyKnown: 'Whether anything waits for you is not known, since something could not be read.',
+
+  next: '**What happens next**',
+  /** The agents on one part of the plan, by their number, or what the one of them does. `title` is `null` where no part is named. */
+  works: (title: string | null, jobs: readonly (string | null)[]): string => {
+    const [job = null] = jobs
+    const on = title === null ? (jobs.length === 1 ? 'is at work' : 'are at work') : `${jobs.length === 1 ? 'works' : 'work'} on "${withoutStop(title)}"`
+    if (jobs.length > 1) return `${String(jobs.length)} agents ${on}.`
+    return `An agent ${on}${job === null ? '' : `: it ${doing(job, 1)}`}.`
+  },
+  /** Of the agents that give none, on the parts of these titles, the one that was heard from last. */
+  noSign: (titles: readonly string[], minutes: number): string =>
+    `No sign has come for ${lasting(minutes)} from ${titles.length === 0 ? 'an agent' : `the work on ${titlesOf(titles)}`}: ask Claude to look at it.`,
+  notKnownWhoWorks: 'Whether another agent is at work is not known.',
+  nobodyWorks: 'Nobody is working at the moment.',
+  onceDone: 'Once you have seen to that, the work goes on.',
+  writeOn: 'The work goes on with your next message.',
+  weekByItself: (share: number, stop: number, resetsAt: string): string =>
+    `Your weekly stop of ${String(stop)} % holds the work back, with ${String(share)} % of the week used: it goes on by itself on ` +
+    `${momentOf(resetsAt, ' at ')}, if this computer is on and this conversation open${share < 100 ? ', or now if you tell Claude "run to the limit"' : ''}.`,
+  /** Whether the sentence on the end says no more than that nobody knows it. One behind a time told before does, since that time holds no more. */
+  isUnknown: (said: string): boolean => said.startsWith('When this is done is not known yet'),
+
+  ownFault: 'Orchestra itself had a fault: `/orchestra:issue` writes a report of it, which you send.',
+  unsound: "Something is wrong with orchestra's files or settings, or with the version of Claude Code: the details say what.",
+}
+
 export const statusTexts = {
+  /** What a typed `status` says without `full`. */
+  short: shortTexts,
+
   // What the person who typed the command reads first
   /**
    * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
@@ -192,7 +266,7 @@ export const statusTexts = {
   readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
   /** Behind the short version, which the person gets. */
-  isShort: 'This is the short version. For everything in detail, type `/orchestra:status full`.',
+  isShort: 'All details: `/orchestra:status full`',
   /** Behind that at a start, whose lines Claude reads and passes on. */
   forPerson:
     'Claude: these lines are for the person, and "you" in them is the person. Call `status` for each entry with its name, by which `settle` closes it.',
@@ -240,19 +314,6 @@ export const statusTexts = {
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
   plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(entry, true)}`,
-  /** In place of a line for each, where there are many. The closing message names each. */
-  leftOutside: (count: number): string => `- Claude left ${String(count)} things as they are, since they lie outside what you asked for.`,
-  /**
-   * What is Claude's alone, for the person who typed the command: `here` in the work at hand, and `left` by works that have
-   * ended, on which nobody goes on.
-   */
-  ofClaude: (here: number, left: number): readonly string[] => {
-    const things = (count: number): string => (count === 1 ? '1 thing is' : `${String(count)} things are`)
-    return [
-      ...(here === 0 ? [] : [`- ${things(here)} with Claude and ${here === 1 ? 'needs' : 'need'} nothing from you.`]),
-      ...(left === 0 ? [] : [`- ${things(left)} left from work that has ended. Claude sees to ${left === 1 ? 'it' : 'them'} once you say so.`]),
-    ]
-  },
   /** The heading of the same in the view of a start, which Claude reads. */
   letStand:
     'Left as they are, by the decision of the person or, with the holder nobody, by Claude since they lie outside the request, so nobody has to do anything about them:',
@@ -409,16 +470,19 @@ export const statusTexts = {
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
   toolRefused: (operation: string, reason: string): string =>
     `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
+  faultsAre: "- Faults of orchestra's own: ",
   faults: ({ count, signature, at, event, operation }: FaultCount): string =>
-    `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
+    `${statusTexts.faultsAre}${String(count)}, the last one ${moment(at)} ` +
     (operation === null ? `(${event})` : `in "${operation}" (${event})`) +
     `. To report it, type /orchestra:issue (fault ${signature}).`,
   /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
   fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
     `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,
-  mode: (mode: string): string => `- Permission mode: ${mode}`,
+  modeIs: '- Permission mode: ',
+  mode: (mode: string): string => `${statusTexts.modeIs}${mode}`,
   sandbox: '- The sandbox for shell commands is set to on in your settings.',
-  window: (value: string): string => `- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to "${value}".`,
+  windowIs: '- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to ',
+  window: (value: string): string => `${statusTexts.windowIs}"${value}".`,
   notFound: (part: string, reason: string): string => `- Not known: ${part} (${reason})`,
   partVersions: 'the versions',
   partFaults: 'the faults',

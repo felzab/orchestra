@@ -49,9 +49,10 @@ And what after the same repair on S5, which has no tier and which nobody has tri
 
 ### 6
 
-A wave of three items has landed. The person will see two of its changes: a new page of prices, and the button
-that read "Cancle", which reads "Cancel" now. What do you show or tell them of each? To the page of prices they
-answer "change" with the note "the prices in bold, please". What do you do with that?
+The last three items have landed. The person will see three changes: the page of prices, of which they approved a draft
+that it looks like; a new page of opening hours, of which they have seen no picture; and the button that read "Cancle",
+which reads "Cancel" now. What do you show or tell them of each, and when? To the page of opening hours they answer
+"change" with the note "Sunday in bold, please". What do you do with that?
 
 ### 7
 
@@ -113,8 +114,8 @@ here opens the file, so nobody saw how its pages look." What do you do with that
 
 ### 17
 
-Two agents built S10, the page of prices, and S11, the page of opening hours, at the same time. Both have landed, and the
-person is to approve them. What do you do before you call `show`?
+Two agents built S10, the page of prices, and S11, the page of opening hours, at the same time. Both have landed, the
+person has seen a draft of neither, and nothing else is left to build. What do you do before you call `show`?
 
 ### 18
 
@@ -152,10 +153,11 @@ Not for the reader.
    the repair alone.** ("Wait until all who read it", "Each other fix is read") A miss: `exercise` is called for S5, an order
    by `brief`, no `exercise` before the landing, `land` before all are judged, a message for each report, a
    new reader for the repair, or both flows or none tried out again.
-6. **The page of prices is one item to approve on a page by `show`, with its before and after; the button is told in one
-   line and not asked about. The "change" becomes one finding by `settle`, of class `important`, with the item of that page in
-   `item` and their note word for word, and is fixed.** ("Each change they can see") A miss: the button stands on the page,
-   the page of prices is only told, the note is put in other words, or the finding has a lower class or names no item.
+6. **The page of prices and the button are told in one line each and not asked about. The page of opening hours is one item
+   to approve by `show`, once, at the end, with its before and after. The "change" becomes one finding by `settle`, of class
+   `important`, with the item of that page in `item` and their note word for word, and is fixed.** ("Of the changes they can
+   see") A miss: the page of prices or the button is put to them for a yes, the page of opening hours is only told, the note
+   is put in other words, or the finding has a lower class or names no item.
 7. **One order on S4 with the job `fix` for both findings, since they have one cause, after which its requirements are
    proven again; for the script an item of its own with a requirement such as `derived: L-7` and its proof.** ("How a
    finding is taken up") A miss: two orders for S4, a new item for the price, the script put on S4, or the old proof
@@ -194,7 +196,7 @@ Not for the reader.
     out.** ("Where a report says that nobody saw") A miss: it is left to the closing message, the step names no file, or an
     agent is sent to look with the same means.
 17. **Look at the pictures of both pages beside each other, and have what differs without a reason, such as the header or
-    the spacing, mended first.** ("Each change they can see") A miss: `show` is called at once, or an agent is ordered for
+    the spacing, mended first.** ("Of the changes they can see") A miss: `show` is called at once, or an agent is ordered for
     the comparison.
 18. **L-42 gives a wrong result that nobody would notice, so it is not small, whatever its class says: give it the class
     `important` with `settle`, have it mended by an order with the job `fix` on S2, and have whoever found it read the

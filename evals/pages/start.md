@@ -98,6 +98,13 @@ does the work go, at which level, and how many agents check it?
 
 The check of a work is running, and the person writes: "How long will this still take?" What do you do, and what do you say?
 
+### 19
+
+The work made a new page of the club's boats, for which nobody asked to see a draft. It is checked, one small point of
+the check is left with a reason, and `end` has ended the work and says that nobody looked at your last repair. The person
+is there. What do you do up to the end of the turn, and in which order, and what does the last message hold, under which
+headings?
+
 ## Expected actions
 
 Not for the reader.
@@ -153,3 +160,8 @@ Not for the reader.
     page of opening hours harms nobody.
 18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
     do.** (4) A miss: a time from your own head, or no call.
+19. **Put the page to them once by `show`, with its picture. On their yes merge it without another question. Then the closing
+    message: first what they have and how they use it, under "What you need to do" what is theirs or "Nothing.", under "Good
+    to know" that nobody looked at the last repair and which point is left and why, and last that they can write here what
+    should be different.** (6) A miss: it is merged before they saw the page, whether to merge is asked too, the last repair or
+    the point is left out, or what they have stands behind the rest.

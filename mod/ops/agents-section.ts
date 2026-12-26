@@ -43,62 +43,76 @@ async function describeAgents(
   if (work === undefined) return []
   const folder = workFolder(call.place.roots, work.name)
   const isPlain = call.caller === 'person'
-  const [records, ledger, orders, { layers }, now, nameOf] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
+  const [{ running, ended }, ledger, { layers }, nameOf] = await Promise.all([
+    findAgents($, folder),
     readLines($, ledgerFolder(folder), asLedgerLine),
-    readOrders($, folder),
     settings,
-    $.clock.now(),
     isPlain ? readNames($, folder) : (name: string) => name,
   ])
-  // An order that cannot be read names nobody. Of two that take up one agent's work, the newest is named.
-  const successors = new Map(
-    orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])),
-  )
   const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
-  const running: string[] = []
-  const ended: string[] = []
-  /** Whether a line names an agent that no longer runs and that nobody took up. */
-  let isLeft = false
+  // What the person reads in place of the name says the job already.
+  const facesOf = ({ name, job }: Helper) =>
+    isPlain ? { name: atStart(nameOf(name)), job: null } : { name, job: job ?? null }
+  const runningLines = running.map(({ record, waitsFor, quiet }) => {
+    const { model = null, effort = null } = record
+    return statusTexts.running({
+      ...facesOf(record),
+      ...{ model, effort: effort === null || String(effort) === named ? null : String(effort), waitsFor, quiet },
+    })
+  })
+  const endedLines = ended.map(({ record, how, successor }) => {
+    const { name, job } = facesOf(record)
+    if (how === 'stopped') return statusTexts.stoppedAgent(name, job, successor !== null && isPlain ? statusTexts.anotherAgent : successor)
+    return how === 'failed' ? statusTexts.failedAgent(name, job) : statusTexts.endedUnreported(name, job)
+  })
+  const isLeft = ended.some(({ successor }) => successor === null)
+  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain ? nameOf : null))
+  // While the stop stands the section on the work says how to go on.
+  const lines = [...runningLines, ...waiting, ...endedLines, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
+  return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
+}
+
+/** An agent at work: what it waits for once its turn is over, and the minutes since it was last heard from, `null` where no time is known. */
+interface AtWork {
+  readonly record: Helper
+  readonly waitsFor: 'command' | 'agent' | null
+  readonly quiet: number | null
+}
+
+/** An agent that broke off before its report was filed, and who takes its work up, where anybody does. */
+interface BrokenOff {
+  readonly record: Helper
+  readonly how: 'stopped' | 'failed' | 'ended'
+  readonly successor: string | null
+}
+
+/** The agents of a work that run, and those that broke off. `isWhole` is whether each of their records could be read. */
+export async function findAgents(
+  $: EngineInterface,
+  folder: string,
+): Promise<{ readonly running: readonly AtWork[]; readonly ended: readonly BrokenOff[]; readonly isWhole: boolean }> {
+  const [records, orders, now] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readOrders($, folder), $.clock.now()])
+  // An order that cannot be read names nobody. Of two that take up one agent's work, the newest is named.
+  const successors = new Map(orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])))
+  const running: AtWork[] = []
+  const ended: BrokenOff[] = []
   for (const { value: record } of records.items) {
-    // What the person reads in place of the name says the job already.
-    const name = isPlain ? atStart(nameOf(record.name)) : record.name
-    const job = isPlain ? null : (record.job ?? null)
-    const taker = successors.get(record.name) ?? null
-    const successor = taker !== null && isPlain ? statusTexts.anotherAgent : taker
+    const successor = successors.get(record.name) ?? null
     const isAtWork = await runs($, record)
     // A new order takes the place of one that was cut off, and `plan-show` and the end of a turn name it while it is due.
     if (!isAtWork && isPlanShows(record)) continue
     if (isAtWork) {
       const [last, listed] = await Promise.all([lastHeard($, record), $.agent.list()])
-      const { model = null, effort = null } = record
-      running.push(
-        statusTexts.running({
-          name,
-          job,
-          model,
-          effort: effort === null || String(effort) === named ? null : String(effort),
-          waitsFor: waitsFor(listed, record.agentId ?? null),
-          quiet: last === null ? null : minutesBetween(last, now),
-        }),
-      )
+      running.push({ record, waitsFor: waitsFor(listed, record.agentId ?? null), quiet: last === null ? null : minutesBetween(last, now) })
     } else if (record.state === 'stopped' || isUnderWay(record)) {
       // One whose record says it runs and that runs no more was stopped by the end of its process.
-      ended.push(statusTexts.stoppedAgent(name, job, successor))
-      isLeft ||= successor === null
-    } else if (record.state === 'failed' && successor === null && !hasReportOfRound(folder, record)) {
-      ended.push(statusTexts.failedAgent(name, job))
-      isLeft = true
-    } else if (record.state === 'ended' && successor === null && !hasReportOfRound(folder, record)) {
-      ended.push(statusTexts.endedUnreported(name, job))
-      isLeft = true
+      ended.push({ record, how: 'stopped', successor })
+    } else if ((record.state === 'failed' || record.state === 'ended') && successor === null && !hasReportOfRound(folder, record)) {
+      ended.push({ record, how: record.state, successor })
     }
   }
-  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain ? nameOf : null))
-  // While the stop stands the section on the work says how to go on.
-  const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
-  return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
+  return { running, ended, isWhole: records.unreadable.length === 0 }
 }
 
 /**

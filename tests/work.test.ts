@@ -656,7 +656,7 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
     const bare = await call(folder, 'begin', {})
     expect(bare.exitCode).toBe(1)
     expect(bare.text).toStartWith(statusTexts.workNotKnown(shop))
-    expect((await call(folder, 'status', {})).text).toContain(statusTexts.workNotKnown(shop))
+    expect((await call(folder, 'status', { full: true })).text).toContain(statusTexts.workNotKnown(shop))
   }
 })
 
@@ -1060,8 +1060,8 @@ test('status and doctor run and name a data folder that cannot be listed', async
       list: (path) =>
         path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: ${code}`)) : plain.$.fs.list(path),
     })
-    for (const operation of ['status', 'doctor']) {
-      const { text } = await call(folder, operation, {})
+    for (const [operation, input] of [['status', { full: true }], ['doctor', {}]] as const) {
+      const { text } = await call(folder, operation, input)
       expect(text).toContain(statusTexts.health)
       expect(text).toContain(`- ${data} cannot be read: `)
       expect(text).toContain(`(${code})`)

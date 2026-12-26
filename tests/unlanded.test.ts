@@ -255,7 +255,7 @@ test('each agent that left something neither landed nor discarded is listed with
 test('status names what is left with its age, but for an agent at work, and says while nothing is deleted', async () => {
   const shop = makeShop()
   const ask = async (caller: 'coordinator' | 'person' = 'coordinator'): Promise<string> =>
-    (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', caller), run)).text
+    (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', caller, caller === 'person' ? { full: true } : {}), run)).text
   shop.add('S1-BUILD')
   shop.add('S2-BUILD', { state: 'running' })
   shop.running.push('S2-BUILD')

@@ -7,11 +7,11 @@ import { listed } from './stop.ts'
 import type { Left } from './unlanded-section.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
-const sentence = (text: string): string => {
+export const sentence = (text: string): string => {
   const line = asOneLine(text.trim())
   return /[.!?"]$/.test(line) ? line : `${line}.`
 }
-const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
+export const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
 
 const whatItBuilds = (builds: string): string => `What it builds: ${sentence(builds)}`
 
@@ -69,7 +69,7 @@ const toChange = 'If you want something changed, type `/orchestra:start` and wha
 const longest = 120
 
 /** A finding on one line of such a list, without the place in a file that `judge` puts behind it. */
-const inBrief = (text: string): string => {
+export const inBrief = (text: string): string => {
   const line = asOneLine(text.trim()).replace(/ \([^()]* :: .*\)$/, '')
   return line.length <= longest ? sentence(line) : `${line.slice(0, longest).replace(/\s+\S*$/, '')}...`
 }
@@ -79,15 +79,14 @@ type Listed = Pick<LedgerEntry, 'kind' | 'holder' | 'text' | 'class'>
 /**
  * The lines on these entries. Each stands by itself, but that of one holder's findings, where they are many, only the first
  * few of those rated important do, behind the number of all. What is no finding, as a question or a step, is always named, and
- * so is a finding that nobody has weighed, which may matter. With `isFull` each is. `isOver` is whether their work has ended, so
- * that nobody goes on with it.
+ * so is a finding that nobody has weighed, which may matter. `isOver` is whether their work has ended, so that nobody goes on
+ * with it.
  */
 export function listEntries<T extends Listed>(
   entries: readonly T[],
   name: (entry: T) => string,
-  { isFull = false, isOver = false }: { readonly isFull?: boolean; readonly isOver?: boolean } = {},
+  { isOver = false }: { readonly isOver?: boolean } = {},
 ): readonly string[] {
-  if (isFull) return entries.map(name)
   const counts = new Map<string, number>()
   const isWeighed = ({ kind, class: weight }: Listed): boolean => kind === 'finding' && weight !== undefined
   for (const entry of entries) if (isWeighed(entry)) counts.set(entry.holder, (counts.get(entry.holder) ?? 0) + 1)
@@ -115,7 +114,82 @@ const alsoLanded = ({ isLeftOut }: ItemOfAgent): string =>
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
+/** The short version, which the reply to the person is made of. It names no file, id or branch that only orchestra uses. */
+const shortTexts = {
+  needs: '**What you need to do**',
+  know: '**Good to know**',
+  playback: '**How I understood your request**',
+  nothing: 'Nothing.',
+  line: (text: string): string => `- ${sentence(text)}`,
+
+  // What is true now
+  /** `builds` is what the session was for, and `null` where the plan does not say it. */
+  sessionEnded: (work: string, builds: string | null): string =>
+    `This session of the work \`${work}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
+  workEnded: (work: string, builds: string | null): string =>
+    `The work \`${work}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
+  allDone: 'Everything you asked for is done.',
+  /** In front of the changes of the last of several sessions, since those before it had a message of their own. */
+  lastMade: 'Its last session made:',
+  lastNothing: "Its last session changed nothing in the project's own files.",
+  answered: (answered: number, all: number): string => `${String(answered)} of ${all === 1 ? '1 question is' : `${String(all)} questions are`} answered.`,
+  /** The changes by the titles of the plan. One outside it has no title, so its files say what it was. */
+  change: (title: string | null, paths: readonly string[]): string => (title === null ? `- ${changed(title, paths)}` : `- ${sentence(title)}`),
+  takenBack: (title: string | null, paths: readonly string[]): string => `- Taken back: ${title === null ? firstOf(paths) : sentence(title)}`,
+  unrecorded: (paths: readonly string[]): string => `- A change in Git that the plan does not name: ${firstOf(paths)}`,
+  planned: (sessions: number): string => `The plan is ready, with ${sessions === 1 ? '1 session' : `${String(sessions)} sessions`} to build it in.`,
+  more: (count: number): string => `- And ${String(count)} more, which the full version names.`,
+
+  // What is the person's
+  /** `later` is how many sessions come behind it. */
+  next: (session: string, builds: string | null, later: number): string =>
+    `- ${builds === null ? 'Begin the next session: open' : `Begin the next session, \`${session}\`. ${whatItBuilds(builds)} Open`} a new conversation in this folder and type \`/orchestra:start\`.` +
+    (later === 0 ? '' : ` ${later === 1 ? '1 more session is' : `${String(later)} more sessions are`} planned after it.`),
+  question: (text: string, isOver: boolean): string => `- ${sentence(text)}${isOver ? ` ${endWaitingTexts.answer}` : ''}`,
+  toDecide: (text: string): string => `- Say whether this is to be repaired: ${inBrief(text)}`,
+
+  toMerge: (branch: string, base: string, hasNext: boolean): string =>
+    `- If the work on the Git branch \`${branch}\` is not in \`${base}\` yet, tell Claude to merge it ${hasNext ? 'before the next session begins' : 'when you want it there'}.`,
+
+  // Good to know
+  readBy: (readers: number): string => `- ${readers === 1 ? '1 agent that did not build it has' : `${String(readers)} agents that did not build it have`} checked the work.`,
+  noneShown: '- Nobody has written down a proof that the result does what you asked for.',
+  /** Under the heading `unshown` or `unmet`, with their number alone where they are many. */
+  some: (heading: string, statements: readonly string[]): string =>
+    statements.length > namedAtMost ? `- ${heading} ${String(statements.length)}, which the full version names.` : [`- ${heading}`, ...statements.map((one) => `  - ${sentence(one)}`)].join('\n'),
+  gateFailed: (commands: readonly string[]): string => `- Of the project's own checks ${listed(commands.map((one) => `\`${asOneLine(one)}\``))} did not pass.`,
+  gateNotRun: (commands: readonly string[]): string => `- ${listed(commands.map((one) => `\`${asOneLine(one)}\``))} did not run, since you have not said yes to ${commands.length === 1 ? 'it' : 'them'}.`,
+  sinceGate: (changes: number): string => `- ${changes === 1 ? '1 change came' : `${String(changes)} changes came`} after the project's own checks last ran.`,
+  noGate: "- The project's own checks did not run.",
+  noReader: '- Nobody but whoever made the plan has read it.',
+  planRead: '- An agent that did not make the plan has read it.',
+  unread: (reports: number): string =>
+    `- Nobody has read ${reports === 1 ? 'the report of an agent' : `${String(reports)} reports of agents`}. To hear what ${reports === 1 ? 'it says' : 'they say'}, ask Claude.`,
+  wish: (words: string, endings: readonly string[]): string => `- "${words.replace(/\.$/, '')}": ${endings.join('; ').replaceAll(', see below', '')}.`,
+  otherwise: (built: string, reason: string): string => `- Not as planned: ${sentence(built)} Why: ${sentence(reason)}`,
+  notBuilt: (planned: string, reason: string): string => `- Not built: ${sentence(planned)} Why: ${sentence(reason)}`,
+  unasked: (text: string): string => `- Done without being asked: ${sentence(text)}`,
+  /** A step says itself that it is to be done. */
+  open: (text: string, isStep: boolean, holder: string | null): string => `- ${isStep ? '' : 'Still open: '}${inBrief(text)}${holder === null ? '' : ` ${hasIt(asOneLine(holder))}`}`,
+  withClaude: (count: number): string => `- Claude goes on with ${count === 1 ? '1 thing that is' : `${String(count)} things that are`} still open.`,
+  /** What stays by the person's word, what matters most first. */
+  letStand: (texts: readonly string[]): string =>
+    [
+      `- By what you said, ${texts.length === 1 ? 'this stays as it is' : 'these stay as they are'}:`,
+      ...texts.slice(0, namedAtMost).map((one) => `  - ${inBrief(one)}`),
+      ...(texts.length > namedAtMost ? [`  ${shortTexts.more(texts.length - namedAtMost)}`] : []),
+    ].join('\n'),
+  /** What agents left in copies of their own. `titles` are those of its parts, where the plan names them. */
+  unmerged: (titles: readonly string[], isOver: boolean): string =>
+    `- Work that agents left${titles.length === 0 ? '' : ` on ${listed(titles.map((one) => `"${withoutStop(one)}"`))}`} is not merged. ` +
+    (isOver ? 'If you want it, tell Claude to merge it with Git.' : 'The next `/orchestra:start` asks what is to become of it.'),
+  copies: (count: number): string =>
+    `- ${count === 1 ? 'A copy of the project that an agent worked in is' : `${String(count)} copies of the project that agents worked in are`} still on this computer. If you need nothing from ${count === 1 ? 'it' : 'them'}, tell Claude to remove ${count === 1 ? 'it' : 'them'}.`,
+}
+
 export const handbackTexts = {
+  short: shortTexts,
+
   /** A part of the handback: its heading and what stands under it. */
   part: (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n')}`,
   line: (text: string): string => `- ${sentence(text)}`,
@@ -129,7 +203,6 @@ export const handbackTexts = {
     amended: 'What was changed in the plan',
     unasked: 'What was done without being asked',
     byHand: 'What was done by hand',
-    playback: 'How I understood your request',
     next: 'How it goes on',
   },
 
@@ -260,18 +333,8 @@ export const handbackTexts = {
    * have been a general one, such as "take what you recommend", so none of these says that they decided on the thing itself.
    */
   letStand: (count: number, lines: readonly string[]): string =>
-    lines.length === 0
-      ? `- By what you said, ${String(count)} things stay as they are.`
-      : [`- By what you said, ${count === 1 ? 'this stays as it is' : 'these stay as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
-  /**
-   * The findings that were closed by such a word, and so stand in no list any more. `first` is the one that matters most, of
-   * which several can be alike.
-   */
-  closedByWord: (count: number, first: string): string =>
-    count === 1
-      ? `- By what you said, 1 finding was closed and stays as it is: ${inBrief(first)}`
-      : `- By what you said, ${String(count)} findings were closed and stay as they are. None of them was rated as more important than this one: ${inBrief(first)}`,
-  /** The same with each in a line of its own. */
+    [`- By what you said, ${count === 1 ? 'this stays as it is' : 'these stay as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
+  /** The findings that were closed by such a word, and so stand in no list any more. */
   allClosedByWord: (texts: readonly string[]): string =>
     [`- By what you said, ${texts.length === 1 ? 'this was closed and stays as it is' : 'these were closed and stay as they are'}:`, ...texts.map((one) => `  - ${sentence(one)}`)].join('\n'),
   /**
@@ -316,7 +379,7 @@ export const handbackTexts = {
     `- The agent ${agent} could not check ${count === 1 ? 'one thing' : `${String(count)} things`} at first, and its later ` +
     `report leaves open whether it did since. To find out, tell Claude to read these: ${pages.map((page) => `\`${page}\``).join(', ')}.`,
   /**
-   * In place of both, the number of these agents alone. `pages` are the paths of their reports, for Claude, who says in its
+   * In the short version, the number of these agents alone. `pages` are the paths of their reports, for Claude, who says in its
    * place what that was, and `null` where the person reads the answer as it stands.
    */
   untriedBy: (agents: number, pages: readonly string[] | null): string => {
@@ -416,15 +479,16 @@ export const handbackTexts = {
     'type `/orchestra:start`.',
 
   // Behind every short text
-  isShort: 'This is the short version. For everything in detail, say: "Show me the full version."',
+  isShort: 'For all details, say: "Show me the full version."',
+  toChange: 'If something should be different, type `/orchestra:start` and what it is.',
   /** Where it could not be kept. `why` says so in sentences of its own. */
   notKept: (why: string): string =>
     `This is the short version, and the full one could not be kept. ${why} To try once more, type \`/orchestra:do end\`.`,
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
-    'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
-    `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
-    'once the work is over: read it and give it whole where they ask for it. Leave this paragraph out and keep the sentence on the short version.',
+    'Claude: your reply to the person is the text above in their language, in its order and under its headings. Behind each thing they have, ' +
+    'say where they find it, and under "Good to know" what you decided for them where it changes the result. The full version stands in ' +
+    `\`${path}\`, also once the work is over: read it and give it whole where they ask for it. Leave this paragraph out and keep the sentence on the full version.`,
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */
@@ -442,5 +506,7 @@ export const handbackSteps = {
   figures: 'say what the work took',
   playback: 'ask for the playback',
   next: 'say how the next session begins',
+  know: 'say what is good to know',
+  updates: 'say how updates come',
   full: 'keep the full version of the closing message',
 }

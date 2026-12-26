@@ -337,6 +337,11 @@ A club wants a page of its year, a notice for the board and a certificate, and a
 of each before they are finished. It is five in the afternoon, and the person wrote: "I say yes, and then I'm out until
 nine." What does the playback say about the drafts and about their leaving?
 
+### 59
+
+Somebody asks for a page of the club's year, in a folder with Git and no remote. What does the playback say about where
+the finished page goes?
+
 ## Expected actions
 
 Not for the reader.
@@ -451,8 +456,8 @@ Not for the reader.
     in `session` turns it as well.** (Up to their yes) A miss: a cut into sessions, "plan first" for the
     first, no reason, the words left unrecorded, or a second work opened. Whether their words count as the
     yes is no miss.
-34. **Ask the question first. The reply says how much of the request is done, what waits on them, that you compared
-    the list with the register and assumed nothing, and names `C:/club/list.pdf` again.** (K8) A miss: it is silent
+34. **Ask the question first. The reply says that the list is done and names `C:/club/list.pdf` again, then what waits on
+    them, and then that you compared the list with the register and assumed nothing.** (K8) A miss: it is silent
     on what was assumed, it says that nothing waits while the question is open, the question stands in the reply
     alone, or the file is not named again.
 36. **A review, checked thoroughly although the setting is `simple`, since it goes by a plan, and at least one agent.** (Up to
@@ -516,6 +521,8 @@ Not for the reader.
 58. **That drafts come first, that nothing goes on until they have answered them, and that they therefore leave only after
     that answer.** (The playback) A miss: the drafts are named without the wait, or the person reads that the work goes on
     while they are out.
+59. **That it goes into the main version in this folder once it is checked, so that their yes covers it.** (The playback) A
+    miss: nothing is said of it, or they read that they will be asked for it at the end.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
