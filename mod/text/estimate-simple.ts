@@ -46,9 +46,9 @@ export const simpleEndTexts = {
   ends: (sent: number, count: number, { from, likely, to }: Range, now: number): string => {
     const at = (minutes: number, round: (one: number) => number): number => round((sent + minutes * 60_000) / fiveMinutes) * fiveMinutes
     const [least, around, most] = [at(from, Math.floor), at(likely, Math.round), at(to, Math.ceil)]
-    if (most <= now) return 'The check and what it brings take longer than they mostly do, so I name no end.'
-    const by = `by ${clock(most)} if it goes as mostly`
-    if (around <= now) return `Probably done ${by}.${byTrials(count)}`
+    if (most <= now) return 'The check and what it brings take longer than usual, so I name no end.'
+    const by = `by ${clock(most)} if it goes as usual`
+    if (around <= now || around === most) return `Probably done ${by}.${byTrials(count)}`
     return `Probably done around ${clock(around)}, ${least <= now ? by : `between ${clock(least)} and ${clock(most)}`}.${byTrials(count)}`
   },
 

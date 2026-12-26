@@ -80,8 +80,9 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['building', own, building, `Your last 3 such works mostly took 12 to 47 minutes in all, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 5 to 9 minutes more.`],
     ['building for longer than any', own, { start: -48 }, 'It takes longer than they did, so I name no end. Once it is built'],
     // Sent out at 13:58, so between 14:03 and 14:07 and mostly at 14:06, each told in steps of five minutes.
-    ['being checked', own, sent, `Probably done around ${clock(3)}, by ${clock(8)} if it goes as mostly.`],
-    ['checked for longer than any', own, { start: -30, check: -14 }, 'The check and what it brings take longer than they mostly do, so I name no end.'],
+    ['being checked', own, sent, `Probably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`],
+    ['being checked, with one time for the likely and the longest', own, { start: -30, check: -7 }, `Probably done by ${clock(3)} if it goes as usual.`],
+    ['checked for longer than any', own, { start: -30, check: -14 }, 'The check and what it brings take longer than usual, so I name no end.'],
     ['one in which the computer slept', [...own, slept], building, 'Your last 4 such works mostly took 12 to 47 minutes in all'],
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
     ['too few', own.slice(0, 1), building, 'Such works mostly took 6 to 43 minutes in all'],
