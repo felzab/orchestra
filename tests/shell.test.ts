@@ -25,10 +25,12 @@ test('one command is one part, with nothing beside it', () => {
         redirects: [{ operator: '2>', target: 'err.txt', filled: 'err.txt' }],
         folder: '/shop',
         isAfterPipe: false,
+        stands: 'alone',
       },
     ],
     joints: [],
     variables: { LC_ALL: ['C'] },
+    computed: { LC_ALL: [] },
     hasQuotedBacktick: false,
     isWhole: true,
     unread: [],
@@ -295,6 +297,28 @@ test('each variable that is set stands with the values written out', () => {
       ['D=/x; D="/y z"; A=(1 "2 3"); A+=(4)', { D: ['/x', '/y z'], A: ['1', '2 3', '4'] }],
       ['T=$(mktemp); U=`a`; V=$((1+2)); W=a$X', { T: [], U: [], V: [], W: ['a$X'] }],
       ['export P=/x; P+=:/y; echo B=1 "C"=2', { P: ['/x'] }],
+    ],
+  )
+})
+
+test('what the command works out for a variable stands as it is written, and is empty for a `+=`', () => {
+  holds(
+    (command) => bash(command).computed,
+    [
+      ['T="$(mktemp -d)"; T=/x; U=`a b`$(c); V=$X; T+=/y', { T: ['$(mktemp -d)', ''], U: ['`a b`$(c)'], V: [] }],
+      ['for f in a $(ls); do b; done', { f: ['$(ls)'] }],
+    ],
+  )
+})
+
+test('each command tells whether what it prints comes in its turn, is captured, or may be left out', () => {
+  holds(
+    (command) => bash(command).parts.map(({ words, stands }) => `${words[0] ?? ''} ${stands}`),
+    [
+      ['a && ! b; c || d; { e; }', ['a alone', 'b alone', 'c alone', 'd within', 'e alone']],
+      ['a | b; (c); d & if e; then f; fi; g', ['a within', 'b within', 'c within', 'd within', 'e within', 'f within', 'g alone']],
+      ['for x in $(a); do b; done; f() { c; }', ['a captured', 'b within', 'c within']],
+      ['X=$(a | b) c "$(d; e)"; { f; } > g', ['a captured', 'b captured', 'd captured', 'e captured', 'c alone', 'f within', ' within']],
     ],
   )
 })

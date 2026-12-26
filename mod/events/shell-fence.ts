@@ -30,6 +30,8 @@ interface Changed {
   readonly path: string
   /** Whether the name itself is taken away, as by `rm`, so that a link there is not followed. */
   readonly isEntry: boolean
+  /** Whether `rm` deletes it and it is written in full, so that nothing but its own path says what goes. */
+  readonly isDeleted?: boolean
 }
 
 /** The sentence with which an agent's command is refused before it runs, or `null`. Nothing passes it. */
@@ -53,9 +55,14 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
   const places = await placesOf($, scope, agentId)
   if (places === null) return null
   const changes = await places.changes()
+  let made: readonly string[] | null = null
   for (const each of changed) {
     const path = await landingOf($, each)
     if (changes.some((place) => liesIn(path, place.path))) continue
+    if (each.isDeleted === true) {
+      made ??= await madeBy($, agentId)
+      if (made.some((own) => liesIn(path, own))) continue
+    }
     const copy = await copyFor($, scope, path, changes)
     if (copy !== null) return refuse(editFenceTexts.original(path, copy))
     const reason = editFenceTexts.outside(path, changes)
@@ -65,7 +72,7 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
 }
 
 /** Where the change takes place, spelled as the agent's places are. */
-async function landingOf($: EngineInterface, { path, isEntry }: Changed): Promise<string> {
+async function landingOf($: EngineInterface, { path, isEntry }: Pick<Changed, 'path' | 'isEntry'>): Promise<string> {
   // Git Bash takes its home folder from `HOME`, and from the profile where that is not set.
   const home = async () => (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
   const whole = path.startsWith('~') ? `${await home()}${path.slice(1)}` : path
@@ -127,7 +134,7 @@ function changedBy({ program, options, operands }: ProgramCall): readonly Change
   const has = (names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   switch (program) {
     case 'rm':
-      return removed(operands)
+      return removed(operands).map((each) => ({ ...each, isDeleted: true }))
     case 'mv':
     case 'cp': {
       const into = options.filter(({ name }) => ['-t', '--target-directory'].includes(name)).map(({ value }) => value)
@@ -161,13 +168,15 @@ const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+|(?:tcp|udp)\/.+)$/
 function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variables'>, isWindows: boolean): readonly Changed[] {
   const full = isWindows ? /^(?:[\\/]|(?:~|[A-Za-z]:)(?:[\\/]|$))/ : /^(?:\/|~(?:\/|$))/
   return parts.flatMap((part) =>
-    writtenBy(part).flatMap(({ path: written, isEntry }) =>
+    writtenBy(part).flatMap(({ path: written, isEntry, isDeleted = false }) =>
       valuesOf(written, variables).flatMap((value) => {
         const pattern = value.search(/[*?[{]/)
         // A pattern is judged by the folder in front of it.
         const path = pattern < 0 ? value : value.slice(0, pattern).replace(/[^\\/]*$/, '')
         const whole = full.test(path) ? path : part.folder === null ? null : below(part.folder, path)
-        return whole === null || device.test(whole) ? [] : [{ path: whole, isEntry }]
+        // A `..` and a pattern in the middle can both lead through a link to somewhere else.
+        const isPlain = full.test(path) && !/\.\.|[*?[{].*[\\/]/.test(value)
+        return whole === null || device.test(whole) ? [] : [{ path: whole, isEntry, isDeleted: isDeleted && isPlain }]
       }),
     ),
   )
@@ -195,6 +204,67 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
     open.push(...known.map((value) => text.replace(written, () => value)))
   }
   return values
+}
+
+// What the agent made itself
+
+/**
+ * The folders and files that `mktemp` made for this agent in its earlier commands, spelled as `landingOf` does. Claude Code
+ * keeps each call of the agent's with what it printed, so nothing is noted here. What it cannot give back was made by nobody.
+ */
+async function madeBy($: EngineInterface, agentId: string): Promise<readonly string[]> {
+  const rows = await $.session.messages({ agentId }).catch(() => [])
+  const calls = Array.isArray(rows) ? rows.flatMap(({ toolUses }) => toolUses) : []
+  const printed = calls.flatMap(({ tool, input: { command }, text }) =>
+    tool === 'Bash' && typeof command === 'string' && command.includes('mktemp') && text !== undefined ? madeIn(command, text) : [],
+  )
+  const spelled = await Promise.all(printed.map((path) => landingOf($, { path, isEntry: true }).catch(() => null)))
+  return spelled.filter((path) => path !== null)
+}
+
+/** What prints nothing but why it failed. */
+const silent = /^(?:cd|cp|mkdir|export|exit|true)$/
+/** A line in which one of them, or `mktemp`, says that it failed, so that what stands behind it may not have run. */
+const failure = /(?:^|[\s/])(?:mktemp|cd|cp|mkdir): /m
+/** Only the call itself, whose output is then the path of what it made, as a variable is set to it. */
+const maker = /^(?:\$\(\s*mktemp(?:[ \t][^()`|;&<>\n]*)?\)|`mktemp(?:[ \t][^`|;&<>\n]*)?`)$/
+/** With `-u` it only thinks of a name and makes nothing. */
+const isDry = (words: string): boolean => /\s-(?:[A-Za-z]*u|-dry-run)/.test(words)
+
+/**
+ * The paths that `mktemp` made in a command, which printed this. Only the first lines tell: those of a `mktemp` that stands
+ * alone, and those of an `echo` of a variable set to one. Behind the first program that prints anything else no line is
+ * known to be theirs, since a path there can be another agent's.
+ */
+function madeIn(command: string, printed: string): readonly string[] {
+  const { parts, joints, variables, computed, isWhole } = readShell(command, 'Bash', '/')
+  // Behind a condition an `echo` may have been passed over in silence.
+  if (!isWhole || failure.test(printed) || joints.some((joint) => joint === '[[' || joint === '((')) return []
+  const isMade = (name: string): boolean => {
+    const [value = '', ...more] = computed[name] ?? []
+    return variables[name]?.length === 0 && more.length === 0 && maker.test(value) && !isDry(value)
+  }
+  let lines = ''
+  for (const { words, filled, redirects, stands } of parts) {
+    if (stands === 'captured') continue
+    const { program } = startedBy(words)
+    if (silent.test(program) && redirects.length === 0) continue
+    const isKnown = stands === 'alone' && redirects.length === 0
+    const line = !isKnown ? null : words[0] === 'echo' ? echoed(filled.slice(1), isMade) : words[0] === 'mktemp' && !isDry(words.join(' ')) ? aPath : null
+    if (line === null) break
+    lines += `${line}\n`
+  }
+  const text = `${printed.replaceAll('\r\n', '\n').replace(/^Exit code \d+\n/, '')}\n`
+  return lines === '' ? [] : (new RegExp(`^${lines}`).exec(text)?.slice(1) ?? [])
+}
+
+const aPath = String.raw`((?:[A-Za-z]:)?/[^\n]+?)`
+
+/** The line an `echo` prints, as a pattern with a group for each path, or `null` where more stands in it than the paths and plain text. */
+function echoed(words: readonly string[], isMade: (name: string) => boolean): string | null {
+  const plain = words.join(' ').replace(/\0\$(?:\{(\w+)\}|(\w+))/g, (written, braced?: string, bare?: string) => (isMade(braced ?? bare ?? '') ? '\0' : written))
+  if (/^-|[$`*?[{\\]/.test(plain)) return null
+  return plain.replace(/[.+^}()|\]]/g, String.raw`\$&`).replaceAll('\0', () => aPath)
 }
 
 // What would compute on the graphics card

@@ -35,6 +35,12 @@ interface ShellPart {
   readonly folder: string | null
   /** In Bash, whether a pipe hands it its input, or a redirect of the loop or group it stands in. */
   readonly isAfterPipe: boolean
+  /**
+   * In Bash, `captured` where what it prints becomes part of a word, as in `$(...)`, and `alone` where it is neither that nor
+   * part of a pipe, a loop, a choice, a function, a group with a redirect or a shell of its own, nor stands behind `||`: what
+   * it prints then comes in its turn, and it runs unless one before it failed. PowerShell's are all `within`.
+   */
+  readonly stands: 'alone' | 'within' | 'captured'
 }
 
 interface Redirect {
@@ -64,6 +70,11 @@ export interface ShellCommand {
    * `$name = ...`, its name in small letters since case tells none apart, with the values that are one text in quotes.
    */
   readonly variables: Readonly<Record<string, readonly string[]>>
+  /**
+   * In Bash, the values of the same variables that the command works out, each as it is written, such as `$(date)`, and
+   * empty for a `+=`. PowerShell has none here.
+   */
+  readonly computed: Readonly<Record<string, readonly string[]>>
   /**
    * In Bash, whether a backtick stands inside a double-quoted string, or inside a heredoc whose delimiter is not quoted,
    * where the shell runs what follows it. One behind a backslash is text and does not count.
@@ -98,9 +109,9 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   }
   const walk = new Walk(isWindows)
   walk.run({ kind: 'list', nodes: notes.read }, start, false)
-  const { parts, variables } = walk
+  const { parts, variables, computed } = walk
   const { joints, hasQuotedBacktick } = notes
-  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, isWhole, unread }
+  return { parts, joints, variables: Object.fromEntries(variables), computed: Object.fromEntries(computed), hasQuotedBacktick, isWhole, unread }
 }
 
 /** What opens or joins a command and is no program itself. */
@@ -115,7 +126,7 @@ function splitUnread(text: string): readonly ShellPart[] {
     const from = given.findIndex((word) => !leading.test(word))
     const words = from < 0 ? [] : given.slice(from)
     if (words.length + redirects.length === 0) return []
-    return [{ words, filled: words, isParted: false, redirects, folder: null, isAfterPipe: false }]
+    return [{ words, filled: words, isParted: false, redirects, folder: null, isAfterPipe: false, stands: 'within' }]
   })
 }
 
@@ -981,7 +992,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   let folder = start
   const parts = commands.map(({ filled: read, isInner, isParted }): ShellPart => {
     const words = read.map((word) => word.replaceAll('\0', ''))
-    const part = { words, filled: read, isParted, redirects: [], folder, isAfterPipe: false }
+    const part = { words, filled: read, isParted, redirects: [], folder, isAfterPipe: false, stands: 'within' } as const
     if (powerShellMove.test(words[0] ?? '')) {
       const [given = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       const target = given.replace(
@@ -998,7 +1009,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   const variables = Object.fromEntries(
     [...settings].map(([name, values]) => [name, values.filter((value) => value !== null)]),
   )
-  return { parts, joints: [], variables, hasQuotedBacktick: false, isWhole, unread: [] }
+  return { parts, joints: [], variables, computed: {}, hasQuotedBacktick: false, isWhole, unread: [] }
 }
 
 /** A folder, `null` for one the command does not tell, and `undefined` where nothing runs any more. */
@@ -1022,6 +1033,8 @@ const behind = ({ done, failed }: Outcome): Folder => (done === undefined ? fail
 class Walk {
   readonly parts: ShellPart[] = []
   readonly variables = new Map<string, string[]>()
+  readonly computed = new Map<string, string[]>()
+  private stands: ShellPart['stands'] = 'alone'
   /** The one value of each variable by which a folder can be told, `null` where it is not known. */
   private readonly known = new Map<string, string | null>()
   private readonly isWindows: boolean
@@ -1031,6 +1044,21 @@ class Walk {
   }
 
   run(node: Node, from: Folder, isFed: boolean): Outcome {
+    // A list, a chain and a `!` leave each command to itself.
+    if (['command', 'list', 'chain', 'not'].includes(node.kind)) return this.follow(node, from, isFed)
+    return this.standing('within', () => this.follow(node, from, isFed))
+  }
+
+  /** What a command within a captured one prints is captured with it. */
+  private standing<T>(stands: ShellPart['stands'], work: () => T): T {
+    const before = this.stands
+    if (before !== 'captured') this.stands = stands
+    const done = work()
+    this.stands = before
+    return done
+  }
+
+  private follow(node: Node, from: Folder, isFed: boolean): Outcome {
     switch (node.kind) {
       case 'command':
         return this.command(node, from, isFed)
@@ -1074,7 +1102,7 @@ class Walk {
         return { done: folder, failed: folder }
       }
       case 'fed': {
-        for (const each of node.inner) this.run(each, from, isFed)
+        this.standing('captured', () => node.inner.map((each) => this.run(each, from, isFed)))
         const outcome = this.run(node.node, from, isFed || node.redirects.some(({ operator }) => /^0?</.test(operator)))
         this.parts.push({
           words: [],
@@ -1083,6 +1111,7 @@ class Walk {
           redirects: node.redirects,
           folder: from ?? null,
           isAfterPipe: isFed,
+          stands: this.stands,
         })
         return outcome
       }
@@ -1093,7 +1122,7 @@ class Walk {
     let { done, failed } = this.run(node.first, from, isFed)
     for (const { isOr, node: each } of node.rest) {
       if (isOr) {
-        const right = this.run(each, failed, isFed)
+        const right = this.standing('within', () => this.run(each, failed, isFed))
         // Where the left side changed the folder it is taken to have succeeded, and the right side did not run.
         if (done === failed || done === undefined) done = either(done, right.done)
         failed = right.failed
@@ -1107,7 +1136,7 @@ class Walk {
   }
 
   private command(node: Extract<Node, { kind: 'command' }>, from: Folder, isFed: boolean): Outcome {
-    for (const each of node.inner) this.run(each, from, isFed)
+    this.standing('captured', () => node.inner.map((each) => this.run(each, from, isFed)))
     for (const setting of [...node.settings, ...node.declared]) this.note(setting)
     if (node.words.length === 0) {
       for (const setting of node.settings) this.learn(setting)
@@ -1121,6 +1150,7 @@ class Walk {
         redirects: node.redirects,
         folder: from ?? null,
         isAfterPipe: isFed,
+        stands: this.stands,
       })
     }
     const name = node.words[0]?.text ?? ''
@@ -1142,9 +1172,11 @@ class Walk {
 
   /** Writes down the values of a variable for whoever judges the command. */
   private note({ name, values }: Setting): void {
-    const written = this.variables.get(name) ?? []
-    for (const { isComputed, text } of values ?? []) if (!isComputed) written.push(text)
+    const [written, computed] = [this.variables.get(name) ?? [], this.computed.get(name) ?? []]
+    for (const { isComputed, text } of values ?? []) (isComputed ? computed : written).push(text)
+    if (values === null) computed.push('')
     this.variables.set(name, written)
+    this.computed.set(name, computed)
   }
 
   private learn({ name, values }: Setting): void {
