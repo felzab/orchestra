@@ -80,12 +80,16 @@ interface Where {
   readonly session: Session
 }
 
-/** What changed in the session's branch since this commit, or `null` where the result is in no commit. */
-async function changesSince($: EngineInterface, { call, session: { branch } }: Where, commit: string | null) {
+/**
+ * What changed in the session's branch since this commit, or `null` where the result is in no commit. Where orchestra cut
+ * no branch for the session, as in a folder without Git before, the work may stand on one that Claude made since.
+ */
+async function changesSince($: EngineInterface, { call, session: { branch, isBranchOurs } }: Where, commit: string | null) {
   const { workspace } = call.place
   if (commit === null || branch === null) return null
   // Its own branch is gone once it was merged and the end is asked for again.
-  const tip = (await commitAt($, workspace, `refs/heads/${branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
+  const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
+  const tip = own ?? (await commitAt($, workspace, 'HEAD'))
   return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
 }
 

@@ -151,24 +151,21 @@ export const folderTexts = {
     })[git],
 
   // How a folder gets Git, behind the sentence that it has no commit
-  /** `size` is the figure of the walk, or `null` where it broke. */
-  setUp: (size: string | null): string =>
-    [
-      '  The playback holds this word for word, and puts no question of its own about it:',
-      '> This folder has no version history yet. With your yes I set one up, with Git, a free program that is already ' +
-        `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
-        'of your files changes and nothing is uploaded. From then on several agents can work at once, and I can bring ' +
-        'back an earlier state of each file that Git holds.',
-      '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
-        'place of "With your yes I set one up", and at the end of the turn that it is done. A wish that needs no other ' +
-        'question still needs this yes. For a planned session look in ' +
-        "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
-        'not, the typed start is no yes to Git: ask for it before you call `open`.',
-      '  After a no the reply is this:',
-      '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
-        "without getting in each other's way and an earlier state can be brought back. Claude itself works here as before: just " +
-        'write what you want, without `/orchestra:start`.',
-    ].join('\n'),
+  setUp: [
+    '  The playback holds this word for word, and puts no question of its own about it:',
+    '> So that I can bring back an earlier state of your files, I set up a version history here with your yes. It is made ' +
+      'with Git, a free program that is already on your computer. None of your files changes and nothing is uploaded. Git ' +
+      'keeps it in a hidden folder named `.git` here, which you leave alone.',
+    '  The option for a no says this:',
+    '> I set nothing up and stop. Claude can do it without orchestra: write your wish without `/orchestra:start`.',
+    '  Where their yes to Git stands already, in the request itself or in the approval of the plan, leave out "with your ' +
+      'yes", and say at the end of the turn that it is done. A wish that needs no other question still needs this yes. For ' +
+      "a planned session look in the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. " +
+      'Where it does not, the typed start is no yes to Git: ask for it before you call `open`.',
+    '  After a no the reply is this:',
+    '> Then I stop here; nothing in your folder was changed. Orchestra works only where an earlier state of your files can ' +
+      'be brought back. Claude can do it without orchestra: just write your wish, without `/orchestra:start`.',
+  ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
     'playback says so in one sentence, and asks the person for no commit.',
