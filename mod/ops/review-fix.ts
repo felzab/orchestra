@@ -117,15 +117,18 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
   if (finders.length === 0) return failed(elsewhere.length === 0 ? texts.noFindings(kind) : others.join(' '))
   /** Whoever was ordered for this very fix in place of an earlier reader and has not gone out: the call stands for that one. */
   const isToRead = (name: string): boolean => unsentAt(stand, name, fix.commit) === null
+  /** Those who were ordered so for an earlier state of it, as where one more commit came before anybody went out. */
+  const unsentOf = (names: readonly string[]): readonly string[] =>
+    names.filter((name) => !stand.helpers.some((one) => one.name === name) && stand.orders.some((one) => one.name === name && one.succeeds !== null))
   for (const { stage, out: all } of finders) {
     const out = all.filter(isToRead)
     if (stage.commit === null) return failed(texts.noCommit)
     // Under one who still reads there the files would change.
-    if (fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out))
+    if (fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out, unsentOf(out)))
   }
   // A message counts from the last report on, so one of two fixes sent within a round would never be read.
   const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name) && isToRead(name)))
-  if (busy.length > 0) return failed(texts.finderReads(busy))
+  if (busy.length > 0) return failed(texts.finderReads(busy, unsentOf(busy)))
   if (fix.by === null && !isPassed) {
     const asked = [...new Set(finders.filter(({ span }) => span !== null).map((one) => one.stage))]
     const reason = await step(stageSteps.look, () => otherFix($, call, live, { stages: asked, fix, stand }))

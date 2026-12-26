@@ -513,7 +513,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
 
   shop.running.push({ id: 'r2', status: 'running', type: 'orchestra:reviewer' })
-  expect(await shop.review({ ...reading, fix: last })).toEqual({ text: texts.stillRead('whole-1', ['R2']), exitCode: 1 })
+  expect(await shop.review({ ...reading, fix: last })).toEqual({ text: texts.stillRead('whole-1', ['R2'], []), exitCode: 1 })
   expect(shop.hasTree()).toBe(false)
   shop.running.length = 0
 
@@ -608,7 +608,7 @@ test('a fix that nobody can read now is named with the reason, and nothing is pr
         fixed(shop)
         shop.running.push({ id: 'r1', status: 'running', type: 'orchestra:reviewer' })
       },
-      texts.finderReads(['R1']),
+      texts.finderReads(['R1'], []),
     ],
     [
       'the writer still works',

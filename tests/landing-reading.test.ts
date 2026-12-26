@@ -5,6 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import { findUnreadItems, lookAhead } from '../mod/ops/landing-reading.ts'
 import { readStand } from '../mod/io/readings.ts'
+import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { lastRepair } from '../mod/core/covered.ts'
@@ -543,8 +544,9 @@ test('of all who found something small in a repair one who ran the program and o
 })
 
 test('a new agent reads a repair of code in place of a reader whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
-  const cases: readonly { name: string; isFresh?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
+  const cases: readonly { name: string; isFresh?: true; isLate?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
     { name: 'long and rested', isFresh: true },
+    { name: 'one more commit before anybody went out', isFresh: true, isLate: true },
     { name: 'rested for four minutes', minutesAgo: 4 },
     { name: 'short', tokenCount: 100_000 },
     { name: 'a reader of texts', job: 'review-words' },
@@ -552,7 +554,7 @@ test('a new agent reads a repair of code in place of a reader whose conversation
     { name: 'a reader of code who used the work too', isUser: true },
     { name: 'a repair of a text', path: 'docs/till.md' },
   ]
-  for (const { name, isFresh, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
+  for (const { name, isFresh, isLate, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
     const made = await reviewed()
     const built = await made.build('S1-BUILD')
     if (stage === 'exercise') await made.read(['R0'], built)
@@ -582,6 +584,17 @@ test('a new agent reads a repair of code in place of a reader whose conversation
     const count = orders()
     const again = await made.call('review', { stage, fix: 'S1-BUILD' })
     expect([again.exitCode, again.text.includes(`"name": "${heir}"`), orders()]).toEqual([0, true, count])
+
+    // One more commit before it has gone out leaves its order behind, and the answer names what takes that back.
+    if (isLate === true) {
+      made.further('S1-BUILD', 'mended better')
+      const next = () => made.call('review', { stage, fix: 'S1-BUILD' })
+      expect(await next()).toEqual({ exitCode: 1, text: frozenTexts.finderReads([heir], [heir]) })
+      expect(frozenTexts.finderReads([heir], [heir])).toContain('`discard`')
+      expect(await made.call('discard', { agent: heir, reason: 'One more commit came.' })).toMatchObject({ exitCode: 0 })
+      expect(await next()).toMatchObject({ exitCode: 0 })
+      continue
+    }
 
     // Its report counts as that of R1 would, and nothing lands without one.
     await expectLanding(made, 'nobody has read the repair', 'S1-BUILD', changedBy('S1-BUILD'))
