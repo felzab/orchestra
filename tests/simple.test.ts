@@ -423,7 +423,7 @@ test('what the work had left for the project is its own again with a later wish,
   await folder.call('settle', { open: ['Ask for the logo.', 'Ring the bank.'].map((text) => ({ kind: 'step', text, holder: 'person' })) })
   // No handback stands behind it that would name them.
   const { text } = await folder.call('end')
-  for (const [id, step] of [['1', 'Ask for the logo.'], ['2', 'Ring the bank.']]) expect(text).toContain(`- ${step} It is in this project's list as \`shop-L-${id}\`.`)
+  for (const [id, step] of [['1', 'Ask for the logo.'], ['2', 'Ring the bank.']] as const) expect(text).toContain(`- ${step} It is in this project's list as \`shop-L-${id}\`.`)
   expect(text).not.toContain('stands below')
   expect(listed()).toEqual(['shop-L-1.json', 'shop-L-2.json'])
   await folder.call('open', { work: 'shop', request: ['Here is the logo.'], unchecked: true })

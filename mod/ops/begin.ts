@@ -174,7 +174,7 @@ function levelSection($: EngineInterface, work?: string): Section {
     name: 'level',
     lines: async (scope) => {
       const { value } = (await readSettings($, scope, work)).inForce.thoroughness
-      return value === 'auto' ? [] : [startViewTexts.levelSet(String(value))]
+      return value === 'auto' || typeof value !== 'string' ? [] : [startViewTexts.levelSet(value)]
     },
   }
 }
