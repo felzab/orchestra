@@ -99,7 +99,7 @@ function shopOf(
 }
 const show = (changed: Changed) => shopOf(changed).show()
 
-const none: PlanGaps = { sentences: [], rulings: [], answers: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [], unsaid: [] }
+const none: PlanGaps = { sentences: [], rulings: [], answers: [], again: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [], unsaid: [] }
 
 test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
   const both = [requirement(1), requirement(2, { session: 'shop-2' })]
@@ -186,7 +186,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
         rulings: [ruling(2), ruling(3, { withdraws: 2 })],
         requirements: [requirement(1, { source: 'sentence 1, ruling 2', dropped: { ruling: 2 } }), ...both.slice(1)],
       },
-      { sentences: [1] },
+      { sentences: [1], again: [['REQ-1', 3]] },
     ],
     [
       'one not built by such a decision',
@@ -196,7 +196,28 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
         amendments: [amendment({ ruling: 2 })],
         requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)],
       },
-      { sentences: [1] },
+      { sentences: [1], again: [['REQ-1', 3]] },
+    ],
+    [
+      'one derived from the plan and dropped so, and one that was carried so',
+      {
+        // The first was given another reach before it was taken back.
+        rulings: [ruling(2), ruling(3), ruling(4, { replaces: 2, reach: 'session' }), ruling(5, { withdraws: 4 }), ruling(6, { replaces: 3, answer: 'Do it' })],
+        requirements: [...both, requirement(3, { source: 'derived: S1', dropped: { ruling: 2 } }), requirement(4, { source: 'sentence 1', carried: { holder: 'person', ruling: 3 } })],
+      },
+      { rulings: [6], again: [['REQ-3', 5], ['REQ-4', 6]] },
+    ],
+    [
+      'the same once a new requirement cites the last word, or nothing is to be built for it',
+      {
+        rulings: [ruling(2), ruling(3), ruling(4, { withdraws: 2 }), ruling(5, { withdraws: 3 })],
+        requirements: [
+          ...[...both, requirement(3, { source: 'derived: S1', dropped: { ruling: 2 } }), requirement(4, { source: 'derived: S1', dropped: { ruling: 3 } })],
+          requirement(5, { source: 'ruling 4', session: 'shop-2' }),
+        ],
+        plan: { context: [3, 'ruling 5'] },
+      },
+      {},
     ],
     ['one amended as not built', { items: [], requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)] }, {}],
     [

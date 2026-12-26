@@ -25,6 +25,11 @@ export interface PlanGaps {
   readonly rulings: readonly number[]
   /** In a session that plans, the same of what the person answered in a dialog or on a page, which holds for its question alone. */
   readonly answers: readonly number[]
+  /**
+   * The requirements that were left out or passed on by a ruling that counts no more, each with the ruling that said the last
+   * word on it, while nothing cites that one.
+   */
+  readonly again: readonly (readonly [id: string, ruling: number])[]
   /** The requirements whose source names rulings alone, none of which stands any more. */
   readonly baseless: readonly string[]
   /** Those of a session that has begun which are on no item. */
@@ -56,6 +61,12 @@ function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): 
   return numbers
 }
 
+/** The number of the ruling that replaced or took back this one, or the one that took its place since, last of all. */
+function lastWordOn(number: number, rulings: readonly Ruling[]): number {
+  const next = rulings.find((one) => one.number > number && (one.replaces === number || one.withdraws === number))
+  return next === undefined ? number : lastWordOn(next.number, rulings)
+}
+
 export function findGaps(facts: GapFacts): PlanGaps {
   const { plan, work, rows, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
@@ -63,9 +74,11 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const items = all.filter((item) => !isStage(item))
   const standing = standingRulings(rulings)
   const stands = (number: number): boolean => standing.some(({ numbers }) => numbers.includes(number))
-  /** Whether the person's word that let it be left out counts no more, so that what it cites is asked for again. */
-  const isWantedAgain = ({ dropped, notBuilt }: PlannedRequirement): boolean => {
-    const ruling = dropped?.ruling ?? amendments.find(({ id }) => id === notBuilt)?.ruling ?? null
+  /** The person's word that let it be left out, where that counts no more, so that what it cites is asked for again. */
+  const leftOutBy = ({ dropped, notBuilt }: PlannedRequirement): number | null =>
+    dropped?.ruling ?? amendments.find(({ id }) => id === notBuilt)?.ruling ?? null
+  const isWantedAgain = (one: PlannedRequirement): boolean => {
+    const ruling = leftOutBy(one)
     return ruling !== null && !stands(ruling)
   }
   const sources = requirements.filter((one) => !isWantedAgain(one)).map(({ source }) => readSource(source))
@@ -110,7 +123,14 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const isPlaced = (id: string): boolean =>
     placed.has(id) || (onStage.has(id) && (work.kind === 'review' || !unproven.has(id)))
   const known = new Set(requirements.map(({ id }) => id))
+  const again = rows.flatMap(({ requirement, state }) => {
+    const ruling = state === 'carried' ? (requirement.carried?.ruling ?? null) : leftOutBy(requirement)
+    if (ruling === null || stands(ruling)) return []
+    const last = lastWordOn(ruling, rulings)
+    return isCited(last) ? [] : [[requirement.id, last] as const]
+  })
   return {
+    again,
     sentences: sentences.filter((number) => !citedSentences.has(number)),
     rulings: uncited.filter(isAsked).map(({ number }) => number),
     // In chat the coordinator gives the reach itself.
