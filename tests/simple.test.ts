@@ -199,6 +199,25 @@ test('where a mistake does harm a second agent is asked for, and where only word
   expect((await more.call('end')).exitCode).toBe(1)
 })
 
+test('that only words change covers that wish alone, and nobody checks it whatever level the person set', async () => {
+  for (const way of ['simple', 'thorough']) {
+    const folder = folderOf()
+    await folder.call('open', { ...wish, way })
+    folder.change('till.ts', lines(500))
+    const { text } = await folder.call('open', { work: 'shop', request: ['Make the button blue.'], way: 'simple', unchecked: true })
+    expect([way, folder.work().sessions[0]?.way, text]).toEqual([way, way, expect.stringContaining(`The level stays "${way}"`)])
+    expect((await folder.call('end')).exitCode).toBe(1)
+  }
+
+  const folder = folderOf()
+  await folder.call('open', { ...wish, unchecked: true })
+  expect(folder.work().sessions[0]?.way).toBe('quick')
+  await folder.call('end')
+  await folder.call('open', { work: 'shop', request: ['Write Members in place of People.'], unchecked: true })
+  expect(folder.work().sessions[1]?.way).toBe('quick')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
 test('a later wish goes on with a work that ended here at a level of its own, and in one message to whoever checked it', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.', { way: 'thorough' })

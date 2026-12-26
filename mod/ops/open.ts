@@ -65,7 +65,8 @@ export function open($: EngineInterface): Operation {
         },
         unchecked: {
           type: 'boolean',
-          description: 'True where only words or a look change, so that at the level simple nobody checks it.',
+          description:
+            'True where only words or a look change, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
@@ -138,8 +139,9 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
   if (reason !== null) return refuse(reason)
   const kind = 'kind' in given ? given.kind : undefined
   const isFull = 'session' in given || kind === 'plan' || kind === 'review'
-  const level = isFull ? 'thorough' : (given.way ?? (await readLevel($, call, given.work)))
-  const how: Way = { way: level === 'simple' && given.unchecked === true ? 'quick' : level, wayReason: given.wayReason ?? null }
+  const isUnchecked = given.unchecked === true && given.way !== 'thorough'
+  const way = isFull ? 'thorough' : isUnchecked ? 'quick' : (given.way ?? (await readLevel($, call, given.work)))
+  const how: Way = { way, wayReason: given.wayReason ?? null }
   return 'session' in given
     ? openPlanned($, call, given.work, { session: given.session, request: given.request ?? null, how })
     : openNew($, call, { name: given.work, kind: given.kind ?? null, request: given.request, isLevelGiven: given.way !== undefined, ...how })
@@ -373,6 +375,7 @@ async function goOn(
   const { text } = ran([
     workTexts.openAlready(session.name, name),
     levelOf(way) === levelOf(session.way) ? null : workTexts.levelNow(levelOf(way)),
+    given === 'quick' && way !== given ? simpleTexts.keepsCheck(levelOf(way)) : null,
     ...followed,
     ...sayings(workspace),
     unadded !== null ? null : sayAdded(path, added),
@@ -385,7 +388,8 @@ async function goOn(
 
 /**
  * The level of an open session behind this call: the one it gives, but in a work that goes by a plan, which has one level. A later
- * wish of a work that nobody was to check is checked, unless the call says of it too that only words or a look change.
+ * wish of a work that nobody was to check is checked, unless the call says of it too that only words or a look change. Said
+ * of one wish alone, that takes no check from what was built before it.
  */
 async function levelFrom(
   $: EngineInterface,
@@ -396,7 +400,7 @@ async function levelFrom(
 ): Promise<Session['way']> {
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind !== 'missing' || (kind !== null && !isSimple({ kind }, null))) return 'thorough'
-  return given ?? (way === 'quick' ? 'simple' : way)
+  return given === 'quick' ? way : (given ?? (way === 'quick' ? 'simple' : way))
 }
 
 /** The text of `request.md` with what was added, and the first and the last new number. */

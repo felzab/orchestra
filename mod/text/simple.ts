@@ -1,5 +1,5 @@
 // What the program says where a work has no plan, so that one conversation builds it and fresh agents check it.
-import { linesOfOwnSize } from '../core/simple.ts'
+import { type Level, linesOfOwnSize } from '../core/simple.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
 
@@ -64,6 +64,10 @@ export const simpleTexts = {
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
+
+  /** Behind a wish that needs no check, in a session with a level that has one. */
+  keepsCheck: (level: Level): string =>
+    `The level stays "${level}": what was built before this wish still gets its check, and the wish is checked with it.`,
 
   /** Behind the result of the call. It is built by now, so this asks for no plan. */
   grown: (count: number): string =>
