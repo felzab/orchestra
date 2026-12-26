@@ -209,16 +209,18 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
-/** Whether the item was given a requirement that the order of nobody who has read it by itself names, so that it was read against less. */
-export function isGivenMore(stand: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: PlannedItem): boolean {
+/** The requirements the item was given that the order of nobody who has read it by itself names, so that it was read against less. */
+export function givenSince(stand: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: PlannedItem): readonly string[] {
   const { plan, orders, work } = stand
   const own = readingsOn(stand, item).filter(({ stage, isReread }) => stage.stage === 'slice' && !isReread)
   const names = new Set(own.flatMap(({ reader, name }) => [reader, name]))
   const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
   const begun = work.sessions.map(({ name }) => name)
   const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
-  return !owed.every(({ id }) => held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
+  return owed.flatMap(({ id }) => (held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)) ? [] : [id]))
 }
+
+export const isGivenMore = (...of: Parameters<typeof givenSince>): boolean => givenSince(...of).length > 0
 
 /** The work of an agent that has not landed. */
 export interface Unlanded {

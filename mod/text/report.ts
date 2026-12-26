@@ -36,7 +36,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
-    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-seen, and as the evidence what would show it. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-seen, and as the evidence what would show it. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for, and each that its message names. Where neither names any, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
@@ -47,7 +47,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   riskiestLine:
     "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol, or in words that it changed nothing. Any other agent leaves it out.",
   evidenceHolds:
-    'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed. Any other agent leaves it out.',
+    'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed, and for each that its message names. Any other agent leaves it out.',
   verdicts:
     'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class or the finding names none, also class, the one it should have. Any other agent leaves it out.',
   reread:
@@ -139,7 +139,7 @@ export const reportTexts = {
   onlyHeld: (field: string, ids: readonly string[]) =>
     `"${field}" answers ${ids.join(', ')}, which your order only lets you hold as text; leave ${ids.length === 1 ? 'it' : 'them'} out there. What you found wrong goes where the page of your job says`,
   noAnswer: (field: string, ids: readonly string[]) =>
-    `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order'} names`,
+    `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order or message'} names`,
   twice: (field: string, id: string) => `"${field}" is ${id}, which the same list answers already; answer it once`,
   noVerdicts:
     '"verdicts" is empty; give one for each finding your order names, and not-judged where you could not tell',

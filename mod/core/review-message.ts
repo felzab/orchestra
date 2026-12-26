@@ -1,8 +1,9 @@
 // The message that asks a reader to read a fix, and what the program reads back from it.
+import { briefTexts } from '../text/brief.ts'
 import { fixMessageTexts as texts } from '../text/review-message.ts'
 import { soFarTexts } from '../text/review-orders.ts'
 import { asOneLine } from './order.ts'
-import type { LedgerEntry } from './records.ts'
+import type { LedgerEntry, PlannedRequirement } from './records.ts'
 
 export interface FixReading {
   readonly commit: string
@@ -11,32 +12,39 @@ export interface FixReading {
   readonly diff: string
   /** The ids of the ledger's entries the reader answers. */
   readonly entries: readonly string[]
+  /** The ids of the requirements the item was given since it was read, which the reader answers too. Left out, there are none. */
+  readonly requirements?: readonly string[]
 }
 
 const labels = [texts.commit, texts.tree, texts.diff, texts.findings]
 
-/** The five lines of the message that `fixReadingOf` reads. */
-export const fixMessage = ({ commit, tree, diff, entries }: FixReading): string =>
+/** The five lines of the message that `fixReadingOf` reads, and a sixth where the reader answers for a requirement. */
+export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: FixReading): string =>
   [
     texts.heading,
     ...[commit, tree, diff, entries.join(', ')].map((value, index) => `${labels[index] ?? ''}${value}`),
+    ...(requirements.length === 0 ? [] : [`${texts.requirements}${requirements.join(', ')}`]),
   ].join('\n')
 
 /**
  * What the reader is asked, as a page that the message names, with the words of the `findings` asked about and none of how
- * they stand. `held` has the paths of the checklists that hold for what the fix changed, where any does, and whether that is
- * more than texts for readers, `unseen` are the files whose change no diff shows, and `soFar` is the page with what was found
- * and decided, where there is one.
+ * they stand, and the lines of the requirements that are `given`. `held` has the paths of the checklists that hold for what the
+ * fix changed, where any does, and whether that is more than texts for readers, `unseen` are the files whose change no diff
+ * shows, and `soFar` is the page with what was found and decided, where there is one.
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
+  given: readonly PlannedRequirement[],
   held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null,
   unseen: Parameters<typeof texts.unseen>[0],
   soFar: string | null,
 ): string => {
   const named = findings.map(({ id, class: weight = null, text }) => texts.finding(id, weight, asOneLine(text)))
+  const lines = given.map(({ id, statement, source, kind, proof }) =>
+    briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),
+  )
   const parts = [
-    ...[texts.asks, unseen.length === 0 ? null : texts.unseen(unseen), texts.named(named)],
+    ...[texts.asks, unseen.length === 0 ? null : texts.unseen(unseen), texts.named(named), lines.length === 0 ? null : texts.given(lines)],
     ...[held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)],
   ]
   return `${parts.filter((one) => one !== null).join('\n\n')}\n`
@@ -53,5 +61,7 @@ export function fixReadingOf(message: string): FixReading | null {
   })
   const [commit = '', tree = '', diff = '', entries = ''] = values
   if (start === -1 || values.includes('')) return null
-  return { commit, tree, diff, entries: entries.split(', ') }
+  const last = lines[labels.length] ?? ''
+  const given = last.startsWith(texts.requirements) ? { requirements: last.slice(texts.requirements.length).split(', ') } : {}
+  return { commit, tree, diff, entries: entries.split(', '), ...given }
 }
