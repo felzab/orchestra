@@ -27,7 +27,7 @@ export const fixMessageTexts = {
         : 'What you have read was changed since, for no finding of yours. Read the diff your message names, which holds what was changed and nothing else, and what that touches in the tree at that commit.',
       `Then call report, with an empty list as \`reread\`. File as a finding only what ${isSeen ? 'does not meet what stands below' : 'is wrong in what was changed or what it breaks elsewhere'}.`,
     ].join('\n'),
-  /** Behind it, for whoever tried the work out, of whom nothing else asks that and in whose place nobody else is sent. */
+  /** Behind it, for whoever tried the work out, of whom nothing else asks that. A new agent in that one's place has it in its order. */
   useAgain:
     'You tried the work out, so use it here too: go through each flow that the fix touches once more, from its first step to its last, as your order says and with the project as it stands at that commit. Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
   /**

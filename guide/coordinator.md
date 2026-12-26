@@ -3,9 +3,9 @@
 Write to the person in the language of their request or, where it is set, of Claude Code's setting `language`,
 the program's sentences too. The goals and the method bind you, K11 in place of M7. Before you change
 something yourself, read `own-change.md`, with `code.md` for code and `writing.md` for text, again only after
-a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for anything but code, for
-a tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step that
-interrupts a service others use.
+a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for anything but code, a
+page people look at, a tool or account they name, such as Figma, a request to find the cause of a fault, and
+before a step that interrupts a service others use.
 
 ## Up to their yes
 
@@ -20,7 +20,8 @@ and changes the result. The playback with the answers in it then ends the turn.
 - each reading whose assumption changes the result, the rest as taken as said, and what you decided and why;
 - in one sentence what the work would use and lacks here, such as a browser, as `begin` says, a program, an
   account or CI;
-- how many agents you expect, but no end yet;
+- how many agents, as your guess by the stages of `review` or, for a plan, the readers of `planning.md`, no end
+  yet, and of the week only what `estimate` says;
 - where they are shown something first, that what rests on it waits for their answer, so that they leave only
   after it;
 - that to leave they first switch to auto mode and say in their yes that they go, since `/orchestra:away` typed
@@ -42,10 +43,9 @@ used before the rest is built on it; size is no reason. Then read `planning.md`;
 the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work and
 name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
-**The level:** a work that goes by a plan, and so each review, is checked at `thorough`, whatever its size and
-whatever level they set before. For the number of agents count the stages that `review` describes or, for a
-plan, the readers of `planning.md`. Where they want it checked less, that is lowering an ordered check: say once
-what harm it could do, and do as they say.
+**The level:** a work whose plan is recorded, and so each review, is checked at `thorough`, whatever level they
+set before. Where they want it checked less, that is lowering an ordered check: say once what harm it could do,
+and do as they say.
 
 Where the work outgrows the playback, say why and how many agents it takes now. Where K11 or the need of a plan
 has you ask, or what is new moves back the end they were told, ask before the next change.

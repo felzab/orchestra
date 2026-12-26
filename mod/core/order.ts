@@ -79,6 +79,8 @@ export async function renderOrder(
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
   const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
+  // Whoever tries the work out finds what its texts leave out, so nobody tells them beforehand how it behaves.
+  const premises = job === 'exercise' ? [] : item.premises
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
@@ -96,7 +98,7 @@ export async function renderOrder(
     section(briefTexts.heldLines, held === '' ? '' : `${held}\n\n${isCheck ? briefTexts.onlyHeldAtCheck : briefTexts.onlyHeld}`),
     section(
       briefTexts.premises,
-      listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
+      listOf(premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
     section(briefTexts.readPaths, listOf((reading?.paths ?? []).map((path) => quoted(oneLine(path))))),

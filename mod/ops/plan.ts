@@ -23,6 +23,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
+import { readOwn } from '../io/likely.ts'
 import { logLine } from '../io/log.ts'
 import { FileShut, givenSince, readStand, type Stand } from '../io/readings.ts'
 import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
@@ -291,6 +292,15 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     return null
   })
   if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
+  // Counted by hand, twice as many were once told to a person. This is the number that `estimate` gives.
+  const uncounted = await findFault($, call, async () => {
+    if (given.items === undefined || said.length === 0 || call.caller !== 'coordinator') return null
+    const own = await step(planSteps.countAgents, () => readOwn($, call))
+    const count = own?.outlook.forecast.toCome.length ?? 0
+    if (count > 0) said.push(planTexts.callsFor(count))
+    return null
+  })
+  if (uncounted !== null) unsaved.push(uncounted)
   const { text } = ran([
     ...(said.length === 0 ? [planTexts.nothing] : said),
     agents.length === 0 ? null : planTexts.oldOrders(agents),

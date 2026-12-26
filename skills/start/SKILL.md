@@ -35,12 +35,12 @@ Go the simple way, sections 3 to 6, unless:
 
 - one conversation cannot hold it: about 7,000 changed lines or more, tests and documents among them;
 - a part waits for something outside, or is to be used before the rest is built on it;
-- they ask for a plan, or for a review of what exists.
+- they ask for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart.
 
 Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in
 `${CLAUDE_PLUGIN_ROOT}/guide/` whole, and go by them in place of sections 3 to 6. Do the same as soon as one of them
-turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" is none
-of these.
+turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" and "make
+me a plan first" are none of these.
 
 **The level** is your choice, but the one they set, which `begin` names, stands above it, and what they ask for now
 above both: `thorough` where a mistake could do real harm that nobody would see in time to put it right, or that could
@@ -67,6 +67,10 @@ fresh agent or two at `thorough`, what they do and why that is enough, without t
 into their main version on this computer and nothing goes online, how long it takes, that they leave this window open,
 and how much of their week, as `begin` says it. Where the request says yes already, as one does that leaves nothing
 open, or nobody can answer, ask nothing and say these lines at the end; but where `begin` says that nobody typed the start, its words count.
+
+Where they ask for a plan first, that dialog holds what else you have to ask, if anything, and not that last question.
+The turn then ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?".
+Build after their yes.
 
 An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
 that dialog, with what it gives, and build only what they pick; a later one, or where you ask nothing, you offer at

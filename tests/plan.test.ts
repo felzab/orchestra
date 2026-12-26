@@ -131,11 +131,11 @@ test('an item with its three lists empty is added under S1, and the next one und
   const folder = folderOf()
   const bare = { title: 'Look around', paths: [], requirements: [], premises: [] }
   expect(await callPlan(folder, { items: [bare] })).toEqual({
-    text: planTexts.added([{ id: 'S1', title: 'Look around' }]),
+    text: `${planTexts.added([{ id: 'S1', title: 'Look around' }])}\n\n${planTexts.callsFor(5)}`,
     exitCode: 0,
   })
   expect(readPlan(folder)).toEqual({ format: 1, sessions: [], requirements: [], items: [{ id: 'S1', ...bare }] })
-  expect((await callPlan(folder, { items: [bare] })).text).toBe(planTexts.added([{ id: 'S2', title: 'Look around' }]))
+  expect((await callPlan(folder, { items: [bare] })).text).toContain(planTexts.added([{ id: 'S2', title: 'Look around' }]))
 })
 
 test('the marks the review is divided by stand with the item, and one that is wrong is refused by its field', async () => {
@@ -144,7 +144,7 @@ test('the marks the review is divided by stand with the item, and one that is wr
   folder.files.set(`${shop}/briefs/S1-BUILD.md`, 'Agent: S1-BUILD\nJob: build\nItem: S1 · A part\n')
   const marks = { tier: 'high', face: true, flows: ['Buy tea'] }
   // They stand in no writer's order, so none is older than the plan now.
-  expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: planTexts.changed(['S1']) })
+  expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: `${planTexts.changed(['S1'])}\n\n${planTexts.callsFor(6)}` })
   expect(readPlan(folder).items?.[0]).toMatchObject(marks)
   const unmarked = { id: 'S1', tier: false, face: false, flows: [] }
   const last = { title: 'The earlier proofs', paths: [], requirements: [], premises: [], stage: 'final' }
@@ -171,6 +171,26 @@ test('the marks the review is divided by stand with the item, and one that is wr
   expect(folder.files.get(planPath)).toBe(before)
 })
 
+test('a change of the items is answered with the number of agents still to come, the one `estimate` gives', async () => {
+  // At this level nobody reads, so each part is one agent.
+  const made = await reviewed({ session: { way: 'quick' } })
+  const add = async (title: string): Promise<string> => (await made.call('plan', { items: [item({ title, paths: [`src/${title}.ts`], requirements: [] })] })).text
+  expect(await add('shelf')).toContain(planTexts.callsFor(3))
+  expect((await made.call('estimate')).text).toContain('The plan calls for 3 agents')
+  for (const id of ['S1', 'S2']) await made.build(`${id}-BUILD`, { item: id, report: `${shop}/reports/${id}-BUILD.1.md` })
+  expect(await add('door')).toContain(planTexts.callsFor(2))
+  // From so many on, whoever has not read the page of the cut is sent to it.
+  const items = Array.from({ length: 99 }, (_, index) => item({ title: String(index), paths: [`src/${String(index)}.ts`], requirements: [] }))
+  const large = (await made.call('plan', { items: items.slice(0, 98) })).text
+  expect([large.includes(planTexts.callsFor(100)), large.includes('read "The cut"')]).toEqual([true, false])
+  expect((await made.call('plan', { items: items.slice(98) })).text).toContain('101 more agents in this session, besides repairs.')
+  expect(planTexts.callsFor(101)).toEndWith('read "The cut" in `guide/planning.md` before the first agent goes out.')
+  // Neither where the items stay as they are, nor to the person who typed it.
+  const alone = await made.call('plan', { requirements: [{ statement: 'Tea is hot.', source: 'derived: the till', proof: 'a cup is warm', kind: 'test' }] })
+  expect([alone.exitCode, alone.text.includes('more agent')]).toEqual([0, false])
+  expect((await answerTyped(made.$, makeRegistry(made.$), 'plan items=\'[{"id": "S2", "title": "Drawer"}]\'', 'composer', run)).text).toBe(planTexts.changed(['S2']))
+})
+
 test('a requirement sits on the item that names it last, and the answer says from where it was moved', async () => {
   const folder = folderOf()
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
@@ -181,6 +201,7 @@ test('a requirement sits on the item that names it last, and the answer says fro
     [
       planTexts.added([{ id: 'S2', title: 'The shelf' }]),
       planTexts.moved([{ id: 'REQ-7', from: 'S1', to: 'S2' }]),
+      planTexts.callsFor(7),
     ].join('\n\n'),
   )
   expect(readPlan(folder).requirements).toEqual([stored])
@@ -314,7 +335,7 @@ test("a secret in an item's texts is stored as removed, the person is told once 
   expect(exitCode).toBe(0)
   const fields = ['title', 'paths[1]', 'requirements[0].statement', 'requirements[0].proof', 'premises[0].claim']
   const where = [...fields, 'premises[0].source'].map((field) => `items[0].${field}`)
-  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${toldOf(...where)}`)
+  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${planTexts.callsFor(6)}\n\n${toldOf(...where)}`)
   const { items, requirements } = readPlan(folder)
   expect(items?.[0]).toMatchObject({
     title: `Till ${removed}`,

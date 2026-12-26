@@ -9,6 +9,7 @@ import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
 import { goesOnByItself } from '../events/week-stop.ts'
 import { readSettings } from '../io/config.ts'
 import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRate, readRecords, type Records } from '../io/likely.ts'
+import { readTier } from '../io/plan-tier.ts'
 import { readUsage } from '../io/usage.ts'
 import { readStand } from '../io/week-held.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
@@ -116,13 +117,16 @@ async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }:
 
 async function readPaid($: EngineInterface, scope: Scope, records: Records): Promise<Paid> {
   const week = await readUsage($)
-  if (week.kind !== 'noWeeklyWindow') return { kind: 'share', ...((await readRate($, scope, records)) ?? { points: null }) }
+  if (week.kind !== 'noWeeklyWindow') {
+    const rate = await readRate($, scope, records)
+    return { kind: 'share', ...(rate ?? { points: null, isLikeTrials: (await readTier($)) === 'max_20x' }) }
+  }
   return { kind: 'use', model: modelOf((await readSettings($, scope)).layers).model }
 }
 
-/** That nobody can say whether the week holds the agents to come, where that is so. */
+/** What stands in for the week where nobody has measured what the agents to come take of it. */
 const unknownWeek = ({ forecast, isHeld }: Outlook, paid: Paid): readonly string[] =>
-  isHeld || paid.kind === 'use' || paid.points !== null || forecast.toCome.length === 0 ? [] : [estimateTexts.weekUnknown]
+  isHeld || paid.kind === 'use' || paid.points !== null || forecast.toCome.length === 0 ? [] : [estimateTexts.weekUnmeasured(forecast.toCome.length, paid)]
 
 /** The answer, a paragraph each. `isAsked` is whether it goes to the coordinator that works here. */
 function describe(

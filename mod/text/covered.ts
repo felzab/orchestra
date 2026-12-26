@@ -179,7 +179,11 @@ export const coveredTexts = {
   outside: (paths: readonly string[]): string =>
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',
-  noPart: 'No part of what is to be reviewed was read yet. Call `review` with the stage `slice` and the range in "span".',
+  /** The second way is for a work that was opened as a review though no range of commits is its subject. */
+  noPart:
+    'No part of what is to be reviewed was read yet. Where that is a range of Git commits, call `review` with the stage `slice` and ' +
+    'the range in "span". Where a thing was gone through as it stands, call `open` with the name of this work, "kind" as `question` ' +
+    'and the last words of the person in "request", and then `end` again.',
   openAtEnd: (ids: readonly string[]): string =>
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',

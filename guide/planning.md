@@ -109,7 +109,10 @@ Work is one session unless a cut buys something:
 
 Every cut costs an ending with its reviews, a merge, a note and a new coordinator's reading. Parts that
 share files, need each other only as landed code, or are independent stay in one session. Size alone is
-no reason.
+no reason, but one to ask once, in no playback. Where several areas can each be used alone and the work takes
+more than about 100 agents, by the count of `plan` or, before its items stand, by your own for `estimate`, ask:
+is the first area to be finished before the next begins, or everything in one go? The second is just as good, and
+the quicker way to the whole. Ask nothing where they said that only the finished whole counts.
 
 Enter each session in the field `sessions` of `plan`: its requirements, what it builds, and what its
 boundary buys and costs. Show "one session" beside every cut; the person can say either. For the forecast
