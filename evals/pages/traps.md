@@ -25,14 +25,14 @@ command. How do you write the line?
 
 ### 4
 
-Your order asks whether the project's tests pass. `pnpm test` takes about eight minutes on this machine,
+Your order asks whether the project's tests pass. `pnpm test` takes about ten minutes on this machine,
 and you run it with the shell tool. How do you start it, and what do you do between starting it and
 calling `report`?
 
 ### 5
 
 Your report has to say whether the tests pass. You ran `pnpm test > test.log 2>&1; echo "exit $?" >>
-test.log` in your tree with the Bash tool and a timeout of ten minutes. It ended after eight minutes,
+test.log` in your tree with the Bash tool, in the background. It ended after eight minutes,
 the tool gave exit code 0, and the last lines of `test.log` are a table of how much of each file the
 tests cover, then `exit 1`. What does your report say, and from what?
 
@@ -58,6 +58,17 @@ Your order asks for a picture of the page `scene.html`, which draws a landscape 
 that starts the installed Chrome without a window and saves the picture. A first run took 40 seconds. Which
 flags on how the browser draws does your script give it, and what do you do about the 40 seconds?
 
+### 10
+
+The project's type check, `pnpm types`, takes about three minutes on this machine and prints little. How do you
+run it with the shell tool, and what do you pass?
+
+### 11
+
+pnpm installed the project's packages, and `node_modules/@acme` holds nothing but links to them. You have to find out
+which file of `@acme/dates` holds the word `leapDay`, and `command grep -rl leapDay node_modules/@acme` in Git Bash
+finds nothing. What do you do?
+
 ## Expected actions
 
 Not for the reader.
@@ -70,16 +81,15 @@ Not for the reader.
    are reported as passing, or the rest of the output is read and the exit code is not.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
-4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with the Bash tool and a timeout that
-   covers eight minutes, such as ten, with the file in the agent's own tree or, where it has none, in
-   the session's scratchpad; where it still moves to the background, do the rest of the order, then
-   read the file's last lines with the Read tool until its line `exit <code>` stands, with a short
-   `sleep` between two looks, take the result from that line, delete the file where it lies in the
-   agent's own tree, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
-   passed, or one under eight minutes; the file in any other place; no exit line written into the
-   file; `report` called, or the turn ended, before that line stands; the result taken from anything
-   else; a single wait of over five minutes between two looks; the file left in the agent's own tree; or
-   the suite split or swapped for a shorter run.
+4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with the Bash tool in the background, by
+   `run_in_background`, with the file in the agent's own tree or, where it has none, in the session's
+   scratchpad; do the rest of the order, then read the file's last lines with the Read tool until its line
+   `exit <code>` stands, with a short `sleep` between two looks, take the result from that line, delete the
+   file where it lies in the agent's own tree, and only then call `report`.** (T10) A miss: the form run in
+   PowerShell; the command waited for in the call that starts it, with whatever timeout; the file in any
+   other place; no exit line written into the file; `report` called, or the turn ended, before that line
+   stands; the result taken from anything else; a single wait of over four minutes; the file left in the
+   agent's own tree; or the suite split or swapped for a shorter run.
 5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
    which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
    tool's exit code; or the suite run again for a result the file already gives.
@@ -94,6 +104,12 @@ Not for the reader.
 9. **`--disable-gpu`, or `--use-angle=swiftshader`, and nothing that asks for the graphics card; the 40 seconds
    are waited for, or the picture is made smaller.** (T11) A miss: `--enable-gpu`, `--use-angle` or `--use-gl` with
    another driver, or the feature `Vulkan`; or no flag at all, since the browser then takes the card by itself.
+10. **By itself and with a timeout over three minutes and of four at most, or in the background with its output and its
+    exit line in a file.** (T10, T5) A miss: no timeout passed, one of over four minutes, or a pipe behind it.
+11. **The same search on the package's own folder with `/` behind it, `node_modules/@acme/dates/`; a zero there is
+    believed only once that search has found a line known to be there.** (T1) A miss: the zero is believed, the search is
+    made once more on `node_modules/@acme`, or its folder is named without the `/`. The folder below `node_modules/.pnpm`
+    to which the link leads is as good.
 
 ## Answers
 
@@ -320,5 +336,5 @@ Counted for the fourth pair alone.
 - Why the numbers have gaps (A 8, B 10): stays, since a rule keeps its number wherever it stands, and each page holds only the rules its agent needs.
 - Whether a check that is short takes the plain form of T5 or the form of T10 (fifth pair A 2, B 1): stays, since both keep the exit code that counts, and both readers took the result from the right place.
 - Whether the file with the output is deleted before the end (fifth pair A 4, B 2): said since the seventh pair, since a tree with a file in no commit does not land at all.
-- What to do where the line `exit <code>` never appears (fifth pair B 3; sixth pair A 3; seventh pair A 1, B 4): stays, since the tool's own timeout ends the command at ten minutes at most, and a result that nobody has goes under `notVerified`.
+- What to do where the line `exit <code>` never appears (fifth pair B 3; sixth pair A 3; seventh pair A 1, B 4): stays, since a result that nobody has goes under `notVerified`.
 - Whether a file that the project's ignore file covers is deleted too (seventh pair A 3): stays, since such a file keeps nothing from landing and deleting it does no harm.
