@@ -238,10 +238,11 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   model. After a change to a grader grade `key/sample` in place of the evidence of a run: every fault has to be found by
   FOUND and by nobody else.
 - **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-  itself, one reviewer reads it, and what that one finds is mended and read again. Run it after a change to how a small
-  change is made and read. Every run has to meet every criterion. It does not measure how well the reviewer reads.
+  itself without a plan, one fresh agent checks it, and the closing message says who did and what nobody looked at. Run it
+  after a change to how such a work goes. Every run has to meet every criterion. It does not measure how well the agent
+  checks.
 
-  The run is an ordinary session here too, since the reviewer gets a copy of the project of its own. A run took 4 to 8
+  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 4 to 8
   minutes and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another
   number for each of three runs, one after the other:
 
