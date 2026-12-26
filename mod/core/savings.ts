@@ -87,7 +87,9 @@ function standOf(facts: SavingsFacts) {
   const called = toCome({ kind: work.kind, plan, session, helpers })
   const open = openParts(plan, { work, session, helpers, log }).length
   if (called === null || open === 0) return null
-  const sent = helpers.filter((one) => one.session === session.name && !readers.includes(one))
+  // A repair and the check of a finding are no growth of the plan, and the place of one that died is still to be filled.
+  const isPlanned = ({ job, report }: Helper, isAtWork: boolean): boolean => job !== 'fix' && job !== 'check-finding' && (isAtWork || report !== null)
+  const sent = helpers.filter((one) => one.session === session.name && !readers.includes(one) && isPlanned(one, isUnderWay(one)))
   const last = log.filter((line) => isOfKind(line, 'savings')).findLast((line) => line.session === session.name) ?? null
   return { agents: called.length + sent.length, open, last }
 }

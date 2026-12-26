@@ -685,7 +685,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   const grown = ['S6', 'S7', 'S8'].map((id) => item(id, { requirements: ['REQ-1'], after: ['S3'] }))
   const plan = JSON.parse(folder.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly PlannedItem[] }
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))
-  expect(await end()).toBe(said([wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
+  expect(await end()).toBe(said([savingsTexts.due, wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
   expect(await end()).toBeNull()
 })
 

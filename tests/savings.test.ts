@@ -109,6 +109,10 @@ test('a reading is due before the first writer in a plan of four parts, at each 
     ['4 to 6 after the first writer', { agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, ['grown', 6]],
     ['the same with three parts', { parts: 3, agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, null],
     ['8 to 10 after the first writer', { agents: 10, helpers: [writer], log: [savings('firstWriter', 8)] }, null],
+    ...(['fix', 'check-finding', 'build'] as const).map((job): readonly [string, Case, null] => {
+      const given = job === 'build' ? { state: 'failed' as const, report: null } : {}
+      return [`ten more for ${job}, none of whom the plan asked for`, { helpers: [read, ...upTo(10).map((number) => agent(`S1-${String(number)}`, job, given))], log: done }, null]
+    }),
     ['read in the session before', { agents: 8, log: done.map((one) => ({ ...one, session: 'shop-1' })) }, ['plan', 8]],
   ]
   for (const [name, given, expected] of cases) {
