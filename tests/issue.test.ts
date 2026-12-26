@@ -233,7 +233,7 @@ test('the last line names a newer release once on this computer, and else says t
     [
       { surfaces: ['terminal'], tags: ['1.10.0', '1.9.0'], version: '1.9.0' },
       [
-        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. It works from your next conversation on. If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. It works from your next conversation on. Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
         inTerminal,
       ],
     ],
