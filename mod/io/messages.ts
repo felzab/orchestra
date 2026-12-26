@@ -105,27 +105,12 @@ export async function recordMessage(
   party: Party,
   message: { readonly at: string; readonly text: string; readonly isFromAgent: boolean },
 ): Promise<Recorded> {
-  const entry = entryOf(message, party.name, await roundOf($, party, message.isFromAgent))
+  const { at, text, isFromAgent } = message
+  const heading = messageTexts.heading(at, await roundOf($, party, isFromAgent), party.name, isFromAgent)
+  const fence = fenceOf(text)
+  const entry = [heading, '', fence, text, fence, ''].join('\n')
   const written = await changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, entry))
   return { written, entry }
-}
-
-function entryOf({ at, text, isFromAgent }: { readonly at: string; readonly text: string; readonly isFromAgent: boolean }, name: string, round: number): string {
-  const fence = fenceOf(text)
-  return [messageTexts.heading(at, round, name, isFromAgent), '', fence, text, fence, ''].join('\n')
-}
-
-/**
- * Writes the message that the order of an agent holds, before it has gone out, so that its first report is read by it like
- * that of an agent the message was sent to. What was left there under its name goes.
- */
-export function recordFirst(
-  $: EngineInterface,
-  scope: Scope,
-  { folder, name }: Pick<Party, 'folder' | 'name'>,
-  message: { readonly at: string; readonly text: string },
-): Promise<Written> {
-  return changeText($, scope, messagesFile(folder, name), () => entryOf({ ...message, isFromAgent: false }, name, 1))
 }
 
 /**

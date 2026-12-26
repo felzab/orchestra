@@ -31,18 +31,18 @@ export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: F
  * they stand. Of one that nobody of `chain` found, the reader and those whose work it took up, it has the harm and the proof
  * too. Then the lines of the requirements that are `given`. `held` has the paths of the checklists that hold for what the
  * fix changed, where any does, and whether that is more than texts for readers, `unseen` are the files whose change no diff
- * shows, `soFar` is the page with what was found and decided, where there is one, and `use` is what it says to a reader who
- * tried the work out, or who takes the place of one, or `null`.
+ * shows, `soFar` is the page with what was found and decided, where there is one, and `isUse` is whether the reader is one who
+ * tried the work out.
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
-  { chain, given, held, unseen, soFar, use }: {
+  { chain, given, held, unseen, soFar, isUse }: {
     readonly chain: readonly string[]
     readonly given: readonly PlannedRequirement[]
     readonly held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null
     readonly unseen: Parameters<typeof texts.unseen>[0]
     readonly soFar: string | null
-    readonly use: string | null
+    readonly isUse: boolean
   },
 ): string => {
   const isOwn = ({ from = '' }: LedgerEntry): boolean => chain.includes(from.split(' ')[0] ?? '')
@@ -57,7 +57,7 @@ export const fixPage = (
     briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),
   )
   const parts = [
-    ...[texts.asks, use, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],
+    ...[texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],
     ...[held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)],
   ]
   return `${parts.filter((one) => one !== null).join('\n\n')}\n`

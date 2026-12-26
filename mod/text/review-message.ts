@@ -22,11 +22,6 @@ export const fixMessageTexts = {
   /** Behind it, for whoever tried the work out, of whom nothing else asks that and in whose place nobody else is sent. */
   useAgain:
     'You tried the work out, so use it here too: go through each flow that the fix touches once more, from its first step to its last, as your order says and with the project as it stands at that commit. Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
-  /** The same for whoever takes the place of the one who had used the work. `page` is that of the job of whoever uses a result. */
-  useFor: (page: string, flows: readonly string[]): string =>
-    `Whoever found these had used the work, so use it here too, as \`${page}\` says: go through each flow that the fix touches ` +
-    `from its first step to its last, with the project as it stands at that commit.${flows.length === 0 ? '' : ` The flows of what was mended: ${flows.join(', ')}.`} ` +
-    'Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
   /**
    * Of files that only a program opens Git says no more than that they differ. `commit` holds the file as it was before the
    * fix.
@@ -41,7 +36,7 @@ export const fixMessageTexts = {
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
   /** Behind it, those of them that the reader did not find, each with `shownBy`. */
   handed: (findings: readonly string[]): string =>
-    ['Others found these, which your message names. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
+    ['Your message names these too, which others found. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
   /** Behind the words of one of these. The ledger holds no harm of some, and no proof of what was only read. */
   shownBy: (harm: string, proof: string): string => `${harm === '' ? '' : ` Harm: ${harm}`}${proof === '' ? '' : ` Proof: ${proof}`}`,
   /** Below the words of one that is mended in another way than whoever found it asked for. The coordinator's sentence stands in it. */

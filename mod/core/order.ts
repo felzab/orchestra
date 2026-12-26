@@ -188,8 +188,6 @@ export interface Earlier {
     readonly branch: string
     readonly successor: string
   }[]
-  /** Whether the reading of a fix alone is taken up, of which nothing was begun. */
-  readonly isOfFix?: true
 }
 
 /**
@@ -329,7 +327,7 @@ function successorBlock(earlier: Earlier, hasTree: boolean, isSameReading: boole
     questions.length === 0 ? [] : [heading, listOf(questions.map(onOneLine))]
   const paragraphs = [
     section(briefTexts.succession, merges.join('\n\n')),
-    [(earlier.isOfFix === true ? briefTexts.readFor : briefTexts.takeUp)(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
+    [briefTexts.takeUp(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
     isSameReading ? briefTexts.sameReading : '',
     asked(briefTexts.reportedQuestions(reported?.round ?? 0), reported?.questions ?? []).join('\n'),
     asked(briefTexts.earlierQuestions, open).join('\n'),

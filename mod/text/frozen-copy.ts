@@ -82,12 +82,6 @@ export const frozenTexts = {
     'once each has reported. Only where that message was never sent and is not needed any more, "override" passes this.',
   send: (reader: string, message: string): string =>
     `Send ${reader} this message as it stands, and prepare no other fix for it before it has reported:\n\n${message}`,
-  /** Before the call that starts a new agent. */
-  sendFresh: (reader: string): string =>
-    `Do not wake ${reader} for this: its conversation is long and more than five minutes old, so a new agent reads the fix in ` +
-    'its place for less. Prepare no other fix for it before that one has reported.',
-  /** Before the same call once more. */
-  sendYet: (reader: string): string => `Nobody has gone out yet to read this fix in place of an earlier reader. Start ${reader} now:`,
   openAgain: (name: string): string =>
     `The stage ${name} is open again, since its copy of the project was needed once more. Close it when the reading is judged.`,
 }

@@ -19,10 +19,6 @@ export const briefTexts = {
   /** Each later merge, of a forerunner's branch after a newer one's. */
   mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
-  /** For whoever reads a fix in place of the one who found the faults. Its reports follow. */
-  readFor: (name: string): string =>
-    `You read a repair in place of the agent ${name}, and nothing else of its work is yours. The coordinator's words below ` +
-    'say what to read and what to answer. To look things up in, not to read whole:',
   /** Behind what a reader left, for whoever reads the same in its place. */
   sameReading:
     'You make the same reading. Its order names the tree and the files to read and asks questions that this one does not ' +

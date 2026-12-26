@@ -488,39 +488,6 @@ test('of all who found something small in a repair one who ran the program and o
   }
 })
 
-test('a new agent reads a repair in place of one whose conversation is long and more than five minutes old', async () => {
-  const minute = 60_000
-  for (const [name, tokenCount, minutesAgo, isFresh] of [['long and old', 100_001, 6, true], ['long', 100_001, 5, false], ['old', 100_000, 6, false]] as const) {
-    const made = await reviewed()
-    await made.read(['R1'], await made.build('S1-BUILD'))
-    await expectLanding(made, 'first', 'S1-BUILD', null)
-    await made.read(['U1'], tipOf(made), { stage: 'exercise', item: 'S2', job: 'exercise' })
-    await made.find('L-1', 'U1', { stage: 'exercise', harm: 'A sale is lost.', proof: 'node till.js prints 0.' })
-    const fix = await made.change('src/S1.ts', 'S1', 'mended\n')
-    const { agentId = '' } = JSON.parse(made.files.get(`${shop}/agents/U1.json`) ?? '{}') as { agentId?: string }
-    const lastRequest = { at: (await made.$.clock.now()) - minutesAgo * minute }
-    Object.assign(made.$, { agent: { list: () => Promise.resolve([{ id: agentId, status: 'completed', tokenCount, lastRequest }]) } })
-    const { text } = await made.call('review', { stage: 'exercise', fix })
-    expect([name, askedIn(made, text).map(({ to }) => to)]).toEqual([name, isFresh ? [] : ['U1']])
-    if (!isFresh) continue
-
-    // Its order and its first message ask what U1 would have been asked, and the page says all that U1 knew.
-    const [, heir = ''] = /"name": "([^"]+)"/.exec(text) ?? []
-    const order = made.files.get(`${shop}/briefs/${heir}.md`) ?? ''
-    const reading = fixReadingOf(made.files.get(`${shop}/messages/${heir}.md`) ?? '')
-    expect(reading).toMatchObject({ commit: fix, entries: ['L-1'] })
-    expect([order.includes(briefTexts.succeeds('U1')), order.includes(`Diff: ${reading?.diff ?? ''}`)]).toEqual([true, true])
-    const page = made.files.get(/`([^`]+fix-\d+\.md)`/.exec(order)?.[1] ?? '') ?? ''
-    expect([page.includes(fixMessageTexts.useFor('/plugin/jobs/exercise.md', [])), page.includes(fixMessageTexts.shownBy('A sale is lost.', 'node till.js prints 0.'))]).toEqual([true, true])
-
-    // Before it has gone out the same call names it again and orders nobody else.
-    const orders = (): number => [...made.files.keys()].filter((path) => path.startsWith(`${shop}/briefs/`)).length
-    const count = orders()
-    const again = await made.call('review', { stage: 'exercise', fix })
-    expect([again.exitCode, again.text.includes(`"name": "${heir}"`), orders()]).toEqual([0, true, count])
-  }
-})
-
 test('before a part lands one of them answers for all: who tried it out, or whoever found the most', async () => {
   for (const [name, isTried, reader] of [['tried out', true, 'U1'], ['only read', false, 'R2']] as const) {
     const made = await reviewed({ session: { way: 'thorough' } })
