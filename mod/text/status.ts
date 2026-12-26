@@ -130,13 +130,20 @@ const shortTexts = {
   unfinished: (titles: readonly string[]): string => `${titlesOf(titles)} ${verb(titles)} not finished yet.`,
   /** Of a work whose plan names no part. */
   isOpen: (work: string): string => `The work "${work}" is not finished yet.`,
-  /** The other works of the folder. */
+  /** The sessions still to come. `isOpen` is whether one is open now. */
+  later: (sessions: number, isOpen: boolean): string =>
+    `${sessions === 1 ? '1 more session is' : `${String(sessions)} more sessions are`} planned${isOpen ? ' after this one' : ''}.`,
+  /** The sentence on the end where more sessions follow, of which it says nothing. */
+  ofSession: (said: string): string => `For this session: ${said.slice(0, 1).toLowerCase()}${said.slice(1)}`,
+  /** The other works of the folder. A start alone goes on with the one that this conversation has. */
   others: (works: readonly string[]): string =>
-    `${works.length === 1 ? 'The work' : 'The works'} ${titlesOf(works)} in this folder ${verb(works)} not finished.`,
+    `${works.length === 1 ? 'The work' : 'The works'} ${titlesOf(works)} in this folder ${verb(works)} not finished. ` +
+    `To go on with ${works.length === 1 ? 'it' : 'one of them'}, type \`/orchestra:start\` and its name.`,
   notKnown: "Which work stands in this folder is not known, since one of orchestra's files cannot be read.",
 
   needs: '**What I need from you**',
-  nothing: 'Nothing.',
+  /** `isHere` is whether this conversation holds the work, and `isAlone` whether no other one stands in the folder. */
+  nothing: (isHere: boolean, isAlone: boolean): string => `Nothing${isAlone ? '' : ' for this work'}${isHere ? '' : ' that this conversation knows of'}.`,
   /** Each on its number, the lines behind the first beneath it. */
   need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
   /** `work` is the ended work that left it, and `null` for the one at hand. */
@@ -146,10 +153,20 @@ const shortTexts = {
   manyToDecide: (count: number, important: number): string =>
     `Say which of ${String(count)} things that checks found are to be repaired` +
     `${important === 0 ? '' : `; ${important === count ? 'all' : String(important)} of them ${important === 1 ? 'is' : 'are'} important`}. Claude names them if you ask.`,
+  /** What ended works left with Claude. */
+  onceSaid: (texts: readonly string[]): string => {
+    const [text = ''] = texts
+    return texts.length === 1
+      ? `Say whether Claude is to see to this, which is left from work that has ended: ${inBrief(text)}`
+      : `Say whether Claude is to see to the ${String(texts.length)} things left from work that has ended. The details name them.`
+  },
   anotherRound: 'Say whether another round of repairs begins.',
   /** Of agents that broke off, and of what others left. `titles` are those of its parts, and none where the plan does not name them. */
   brokenOff: (titles: readonly string[]): string =>
     `Tell Claude whether to go on with work that agents left unfinished${titles.length === 0 ? '' : ` on ${titlesOf(titles)}`}, or to throw it away.`,
+  /** Of the agents at work that give no sign, on the parts of these titles, the one that was heard from last. */
+  noSign: (titles: readonly string[], minutes: number): string =>
+    `Ask Claude to look at ${titles.length === 0 ? 'an agent at work' : `the work on ${titlesOf(titles)}`}: no sign has come for ${lasting(minutes)}.`,
   isStopped: 'Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.',
   /** Between two sessions. `builds` is what the next one builds, where the plan says it. */
   begins: (builds: string | null): string => `Type \`/orchestra:start\` to go on.${builds === null ? '' : ` What comes next: ${sentence(builds)}`}`,
@@ -168,9 +185,8 @@ const shortTexts = {
     if (jobs.length > 1) return `${String(jobs.length)} agents ${on}.`
     return `An agent ${on}${job === null ? '' : `: it ${doing(job, 1)}`}.`
   },
-  /** Of the agents that give none, on the parts of these titles, the one that was heard from last. */
-  noSign: (titles: readonly string[], minutes: number): string =>
-    `No sign has come for ${lasting(minutes)} from ${titles.length === 0 ? 'an agent' : `the work on ${titlesOf(titles)}`}: ask Claude to look at it.`,
+  /** Behind the sentence that another conversation has the work. */
+  goOnHere: 'To go on in this one, type /orchestra:start.',
   notKnownWhoWorks: 'Whether another agent is at work is not known.',
   nobodyWorks: 'Nobody is working at the moment.',
   onceDone: 'Once you have seen to that, the work goes on.',
@@ -181,6 +197,7 @@ const shortTexts = {
   /** Whether the sentence on the end says no more than that nobody knows it. One behind a time told before does, since that time holds no more. */
   isUnknown: (said: string): boolean => said.startsWith('When this is done is not known yet'),
 
+  unchecked: "Orchestra's rules are switched off in this session and refuse nothing. To switch them on again, type `/orchestra:do unchecked state=off`.",
   ownFault: 'Orchestra itself had a fault: `/orchestra:issue` writes a report of it, which you send.',
   unsound: "Something is wrong with orchestra's files or settings, or with the version of Claude Code: the details say what.",
 }
@@ -284,7 +301,7 @@ export const statusTexts = {
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
-    `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
+    `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. ${shortTexts.goOnHere}`}`,
   /** That the person's stop stands. */
   stopStands: 'Nothing new starts until you go on: type /orchestra:start.',
   /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */

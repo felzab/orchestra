@@ -17,8 +17,8 @@ Where nothing was typed, take what they told you of orchestra in this conversati
 either, ask in one sentence what it is about, and go on once they have said it. Where it is a fault
 orchestra told them of, take its twelve hex digits from the answer of the tool that broke. Where no answer
 here holds them, ask for them: they stand behind the word "fault" at the end of the line on it, behind
-"Signature:" in a whole report, and in what `/orchestra:status` shows. Where the person has none, take what
-they say of it.
+"Signature:" in a whole report, and in what `/orchestra:status full` shows. Where the person has none, take
+what they say of it.
 
 ## What goes into the text
 

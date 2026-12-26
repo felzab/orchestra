@@ -4,7 +4,7 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
+import { commitsIn, isAccepted, isLetStand, isMetBeside, nobody } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
@@ -743,6 +743,10 @@ async function write(
     ...lines.change.flatMap(({ id, fields }) => ('holder' in fields && fields.holder === 'person' && !('ruling' in fields && fields.ruling !== null) ? [id] : [])),
     ...lines.open.flatMap(({ holder }, index) => (holder === 'person' ? [entered.ids[index] ?? ''] : [])),
   ]
+  const questions = [...ask.map(({ id }) => id), ...lines.open.flatMap(({ kind }, index) => (kind === 'question' ? [entered.ids[index] ?? ''] : []))]
+  // Nothing here says which of them a question covers.
+  const held =
+    questions.length === 0 ? [] : (await readOpen($, call)).items.filter((entry) => entry.kind === 'finding' && entry.holder === 'person' && !isLetStand(entry)).map(({ id }) => id)
   const said = [
     lines.open.length > 0
       ? settleTexts.opened(lines.open.map(({ kind }, index) => ({ id: entered.ids[index] ?? '', kind })))
@@ -753,6 +757,7 @@ async function write(
     toSomebody.length > 0 ? settleTexts.left(toSomebody) : null,
     toNobody.length > 0 ? settleTexts.leftToNobody(toNobody) : null,
     theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
+    held.length > 0 ? settleTexts.askedTwice(questions, held) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
     ...askedLater(close, standing).map(([id, ruling]) => settleTexts.askedLater(id, ruling)),

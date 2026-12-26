@@ -140,33 +140,46 @@ export interface Parts {
 const isMade = (job: Job): boolean => job === 'build' || job === 'research'
 const isRead = (job: Job): boolean => typeOf(job) === 'reviewer' || job === 'review-proof'
 
-/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions. */
-export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts | null {
+/** The same as it stood before anything was built. */
+const asPlanned = (stand: Stand): Stand => {
+  const { plan } = stand
+  return { ...stand, plan: plan === null ? null : { ...plan, items: (plan.items ?? []).map(({ landed: _, ...item }) => item) }, helpers: [] }
+}
+
+/** Each part of the session with whether it is still open, or `null` where it has no item. */
+export function listParts(stand: Stand): readonly { readonly item: PlannedItem; readonly isOpen: boolean }[] | null {
   const { plan, session, helpers, kind } = stand
-  const items = new Map((plan?.items ?? []).map((item) => [item.id, item]))
-  const unlanded = plan === null ? null : { ...plan, items: [...items.values()].map(({ landed: _, ...item }) => item) }
-  const whole = toCome({ ...stand, plan: unlanded, helpers: [] })
-  // Who reads the whole work once more comes last, so nothing waits for them to have begun.
-  const called = toCome({ ...stand, plan: unlanded, helpers: [], final: null }) ?? []
+  const whole = toCome(asPlanned(stand))
   if (whole === null) return null
+  const items = new Map((plan?.items ?? []).map((item) => [item.id, item]))
   const own = itemsOf(whole).flatMap((id) => items.get(id) ?? [])
-  const parts = own.filter((item) => !isStage(item) || item.stage === 'slice')
   const waits = new Set([...itemsOf(toCome(stand) ?? []), ...helpers.filter(isUnderWay).map(({ item }) => item)])
   // What goes into no commit never lands, so it is done once nobody has to work on it, and drafts once they were approved too.
   const isToShow = (item: PlannedItem): boolean =>
     kind === 'build' && session.branch !== null && item.paths.length > 0 && plan !== null && !hasShownDrafts(item, plan)
   const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (isToShow(item) || waits.has(item.id))
+  return own.filter((item) => !isStage(item) || item.stage === 'slice').map((item) => ({ item, isOpen: isOpen(item) }))
+}
+
+/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions. */
+export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts | null {
+  const { session, helpers } = stand
+  const parts = listParts(stand)
+  if (parts === null) return null
+  const open = parts.filter(({ isOpen }) => isOpen).map(({ item }) => item)
+  // Who reads the whole work once more comes last, so nothing waits for them to have begun.
+  const called = toCome({ ...asPlanned(stand), final: null }) ?? []
   const reported = helpers.filter((one) => one.session === session.name && one.report !== null && !isPlanShows(one)).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
     !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
   const sentOut = new Set(helpers.filter((one) => isUnderWay(one) || one.report !== null).map(({ item }) => item))
   return {
     all: parts.length,
-    open: parts.filter(isOpen).length,
-    toBegin: parts.filter((item) => isOpen(item) && !sentOut.has(item.id)).length,
-    waiting: parts.filter((item) => isOpen(item) && askedOf(item, asked).length > 0).length,
-    planned: whole.length,
-    isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
+    open: open.length,
+    toBegin: open.filter(({ id }) => !sentOut.has(id)).length,
+    waiting: open.filter((item) => askedOf(item, asked).length > 0).length,
+    planned: toCome(asPlanned(stand))?.length ?? 0,
+    isBegun: (isMet(isMade) || parts.some(({ item }) => item.landed !== undefined)) && isMet(isRead),
   }
 }
 

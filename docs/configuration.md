@@ -269,6 +269,6 @@ The first of these that holds one:
 
 The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
 you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
-not know change nothing, and `/orchestra:status` names them. Where a value is not allowed, it alone does
-not count and the next of these does; where a whole file cannot be read, none of its values counts.
+not know change nothing, and `/orchestra:status full` names them. Where a value is not allowed, it alone
+does not count and the next of these does; where a whole file cannot be read, none of its values counts.
 Orchestra names both in its next reply.

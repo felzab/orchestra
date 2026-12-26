@@ -66,7 +66,7 @@ it is until you mend it.
 4. **Save it as UTF-8 under the same name and close the editor.** On Windows a program that holds the
    file open keeps orchestra from changing it.
 5. **Look whether it can be read.** In the project's folder type `/orchestra:do begin`, so that the work
-   goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
+   goes on there, and then `/orchestra:status full`. Under "Health" it names each file of JSON it cannot read.
    Typed in another folder it can miss one: of each unfinished work of its folder it looks at every file
    [with a fixed form](#what-stands-in-each-file), of other works at `work.json` alone, and in `held/` and
    `waiting/` at what belongs to its folder. Of a line in `log/` it says only whether it is valid JSON, and `rulings.jsonl`

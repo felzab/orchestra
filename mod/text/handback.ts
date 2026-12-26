@@ -129,8 +129,10 @@ const shortTexts = {
   workEnded: (work: string, builds: string | null): string =>
     `The work \`${work}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
   allDone: 'Everything you asked for is done.',
-  /** In front of the changes of the last of several sessions, since those before it had a message of their own. */
-  lastMade: 'Its last session made:',
+  /** The branch the result was merged into. */
+  isIn: (branch: string): string => `The result is in \`${branch}\`.`,
+  /** In front of the changes of the last of several sessions, since those before it had a message of their own. `into` is the branch they are in, where that is known. */
+  lastMade: (into: string | null): string => `Its last session made${into === null ? '' : ` this, which is in \`${into}\``}:`,
   lastNothing: "Its last session changed nothing in the project's own files.",
   answered: (answered: number, all: number): string => `${String(answered)} of ${all === 1 ? '1 question is' : `${String(all)} questions are`} answered.`,
   /** The changes by the titles of the plan. One outside it has no title, so its files say what it was. */
@@ -172,6 +174,9 @@ const shortTexts = {
   /** A step says itself that it is to be done. */
   open: (text: string, isStep: boolean, holder: string | null): string => `- ${isStep ? '' : 'Still open: '}${inBrief(text)}${holder === null ? '' : ` ${hasIt(asOneLine(holder))}`}`,
   withClaude: (count: number): string => `- Claude goes on with ${count === 1 ? '1 thing that is' : `${String(count)} things that are`} still open.`,
+  /** Of what the full version names with the reason for each. */
+  turnedDown: (count: number): string =>
+    `- Claude turned down ${count === 1 ? '1 finding' : `${String(count)} findings`} of agents on what it built itself, by its own look alone, and names ${count === 1 ? 'it' : 'them'} if you ask.`,
   /** What stays by the person's word, what matters most first. */
   letStand: (texts: readonly string[]): string =>
     [
@@ -384,7 +389,7 @@ export const handbackTexts = {
    */
   untriedBy: (agents: number, pages: readonly string[] | null): string => {
     const said = `- ${agents === 1 ? '1 agent' : `${String(agents)} agents`} could not check everything.`
-    if (pages === null) return said
+    if (pages === null) return `${said} To hear what, ask Claude.`
     return (
       `${said} Claude: in place of this line, say in plain words what that was, each thing once, and leave out what was checked since. ` +
       `It stands under "Not verified" in ${listed(pages.map((page) => `\`${page}\``))}.`

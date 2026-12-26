@@ -598,6 +598,23 @@ test('what an ended work left closes by the same evidence, and as no defect by a
   for (const reports of said) expect((await leftBy(reports).settle(refuted)).exitCode).toBe(0)
 })
 
+test('a question beside findings the person holds names them, so that one it covers is not put to them twice', async () => {
+  const held = (count: number) => Array.from({ length: count }, (_, at) => ({ ...finding, text: `Fault ${String(at)}`, holder: 'person' }))
+  const question = { text: 'Does the look fit?', options: ['Yes', 'No'], recommended: 'Yes' }
+  const asks = { open: [{ kind: 'question', holder: 'person', ...question }] }
+  // Neither what may stay nor what Claude has is asked about.
+  const others = [{ ...finding, text: 'It may stay.', holder: 'person', ruling: 2 }, { ...finding, text: 'It is slow.' }]
+  for (const [entries, input, says] of [
+    [held(2), asks, 'Where L-3 covers a finding that the person holds (L-1, L-2), close that finding with `settle` as `moot`, with the number of the question as its evidence, so that they are not asked twice.'],
+    [held(7), { ask: [{ id: 'L-7', ...question }] }, 'Where L-7 covers a finding that the person holds (L-1, L-2, L-3, L-4, L-5 and 1 more), '],
+    [others, asks, null],
+    [held(2), { open: [{ kind: 'step', text: 'Order paper.', holder: 'person' }] }, null],
+  ] as const) {
+    const { text, exitCode } = await shopWith(entries).settle(input)
+    expect([exitCode, /Where L-\d+ covers .*/.exec(text)?.[0] ?? null]).toEqual([0, says === null ? null : (expect.stringContaining(says) as unknown)])
+  }
+})
+
 test('what the person lets stay is left open with them by the number of a ruling that stands', async () => {
   const one = shopWith([{ ...finding, class: 'important', text: 'The till is slow.', item: 'S1' }])
   const leave = (ruling: number) => one.settle({ leave: [{ id: 'L-1', holder: 'person', ruling }] })

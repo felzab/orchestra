@@ -246,7 +246,8 @@ test('where a report brings nothing the person has to hear, the answer holds the
 
   const quiet = { requirements: [met] }
   // Every part is in, and somebody still reads the last repair.
-  const allIn = { [planPath]: allBuilt.replace('"id":"S1"', '"landed":"4d5e6f7","id":"S1"') }
+  const allPlanned = allBuilt.replace('"id":"S1"', '"landed":"4d5e6f7","id":"S1"')
+  const allIn = { [planPath]: allPlanned }
   const reads = agentFiles('a8', reader, { type: 'orchestra:reviewer', job: 'review-code', item: 'S1', dispatchedAt: atMinute(-10) })
   const whole = '3 of 5 parts are done, nothing waits on you, the end is around 13:00.'
   const lines: readonly (readonly [string, Partial<GivenReport>, Readonly<Record<string, string>>, string])[] = [
@@ -261,6 +262,13 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ],
     ['nobody planned any more, as was heard before', quiet, { ...inLog(told(60), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
     ['all built, and somebody still reads', quiet, { ...allIn, ...reads }, 'All is built and the last check still runs, nothing waits on you, my guess for the end is around 13:00.'],
+    ['all built, and somebody still mends', quiet, { ...allIn, ...inLog(built), ...agentFiles('a8', reader, { job: 'fix', item: 'S1', dispatchedAt: atMinute(-10) }) }, 'All is built and the last repairs still run, nothing waits on you.'],
+    [
+      'all of the first of two sessions built',
+      quiet,
+      { ...allIn, ...reads, [planPath]: allPlanned.replace('"sessions":[]', '"sessions":[{"number":2,"name":"shop-2","state":"planned","specification":null,"preconditions":[]}]') },
+      'All of this session is built and the last check still runs, nothing waits on you, my guess for the end is around 13:00.',
+    ],
     ['all built, and nobody went out for the check yet', quiet, { ...worked(me, cutAt('0a1b2c3', { way: 'thorough' })).files, ...allIn, ...inLog(told(240), built) }, 'All is built and the last check is still to come, nothing waits on you, my guess for the end is around 16:00.'],
     ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
     ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],

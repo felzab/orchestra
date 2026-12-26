@@ -126,6 +126,8 @@ test('a commit nobody recorded is named as a change, with its branch and the mer
     const said = shortOf(text)
     expect(said.get('')).toEndWith(`\n\n${isCommitted ? short.unrecorded(['own.txt']) : handbackTexts.nothingDone}`)
     expect(said.get(short.needs)).toBe(isCommitted ? short.toMerge('shop-1', 'main', false) : short.nothing)
+    // Without a change there was nothing to check.
+    expect(said.get(short.know)?.includes("- The project's own checks did not run.") ?? false).toBe(isCommitted)
   }
 })
 
@@ -310,10 +312,9 @@ test('each thing of the session stands once under its heading, and last how the 
     [
       short.needs,
       [
-        '- Begin the next session, `shop-2`. What it builds: the back office. Open a new conversation in this folder and type `/orchestra:start`. 1 more session is planned after it.',
-        `- ${handbackTexts.fromPhone('shop')}`,
         '- Blue or red?',
         '- If the work on the Git branch `shop-1` is not in `main` yet, tell Claude to merge it before the next session begins.',
+        '- Begin the next session, `shop-2`. What it builds: the back office. Open a new conversation in this folder and type `/orchestra:start`. 1 more session is planned after it.',
       ].join('\n'),
     ],
     [
@@ -330,6 +331,7 @@ test('each thing of the session stands once under its heading, and last how the 
         '- Claude goes on with 2 things that are still open.',
         '- Work that agents left on "The till", "The drawer" and "The rack" is not merged. The next `/orchestra:start` asks what is to become of it.',
         '- 2 copies of the project that agents worked in are still on this computer. If you need nothing from them, tell Claude to remove them.',
+        `- ${handbackTexts.fromPhone('shop')}`,
       ].join('\n'),
     ],
   ])
@@ -446,18 +448,26 @@ test('with nothing to name the five parts stand alone, and each kind of session 
     session: { isBranchOurs: true },
     log: [landing('S1', 'b1', 'src/a.ts')],
   })
-  await merged.end()
+  expect((await merged.end()).text).not.toContain('The result is in')
   const last = partsOf(fullOf(merged))
   expect(last.get(headings.done)).toContain('Its Git branch `shop-1` is gone. Orchestra deletes it only once')
   expect(last.get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(last.get(headings.left)).toBe(handbackTexts.nothingBeside)
   expect(last.get(headings.next)).toStartWith('Next is `shop-2`. Open a new conversation')
 
+  // Where Git finds it in the branch it was cut from, the short version says so.
+  const known = project({ files, plan, session: { isBranchOurs: true }, log: [landing('S1', 'b1', 'src/a.ts')] })
+  const landed = `${shop}/log/0001.jsonl`
+  known.files.set(landed, (known.files.get(landed) ?? '').replace('"b1"', JSON.stringify(known.made.commitOf('main'))))
+  expect(shortOf((await known.end()).text).get('')).toEndWith(`${short.workEnded('shop', null)} The result is in \`main\`.\n\n- The comparison.`)
+
   // A file nobody can read may hold what is theirs to do.
   const cut = { ...files, [`${shop}/ledger/0001.jsonl`]: '{\n', [`${shop}/amendments.jsonl`]: '{\n' }
   const shut = project({ files: cut, plan: { sessions: [next] } })
-  const known = shortOf((await shut.end()).text)
-  for (const one of [short.needs, short.know]) expect([one, known.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
+  const { text: once } = await shut.end()
+  expect(once.split('\n').filter((line) => line.includes('0001.jsonl'))).toHaveLength(1)
+  const readable = shortOf(once)
+  for (const one of [short.needs, short.know]) expect([one, readable.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
   const torn = partsOf(fullOf(shut))
   for (const one of [headings.yours, headings.left, headings.amended]) expect([one, torn.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
 
@@ -472,8 +482,10 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   const planning = project(plans)
   const brief = shortOf((await planning.end()).text)
   expect(brief.get('')).toBe(`${short.sessionEnded('shop', null)} ${short.planned(2)}`)
+  // Once they have ended the work there, no session of the plan comes any more.
+  expect(shortOf(await project(plans).stop()).get('')).toBe(handbackTexts.workStopped('shop'))
   // Nothing is built yet, so no line says that a proof or a reader of the result is missing.
-  expect(brief.get(short.know)).toBe(short.noReader)
+  expect(brief.get(short.know)).toBe(`${short.noReader}\n- ${handbackTexts.fromPhone('shop')}`)
   const planned = partsOf(fullOf(planning, 'shop-plan'))
   expect(planned.get(headings.done)).toStartWith(
     `- The session \`shop-2\`. What it builds: The page. Its specification: \`${shop}/specs/shop-2.md\`.\n` +
@@ -542,7 +554,7 @@ test('what waits for a last look of the person is counted apart from what was sh
     const full = fullOf(one)
     expect(partsOf(full).get(headings.outcome)).toContain(`What it had to meet: ${met}.`)
     expect(partsOf(full).get(headings.yours)).toBe(steps.slice(0, waiting).map((step) => `- ${step}`).join('\n'))
-    expect(shortOf(text).get(short.needs)).toEndWith(`\n${steps.slice(0, waiting).map((step) => `- ${step}`).join('\n')}`)
+    expect(shortOf(text).get(short.needs)).toStartWith(`${steps.slice(0, waiting).map((step) => `- ${step}`).join('\n')}\n`)
     for (const said of [text, full]) for (const step of steps.slice(0, waiting)) expect(said.split(step)).toHaveLength(2)
     const [held, waits] = listed
     const inFull = checked.replace('.\n\n', `.\n${held}\n\n`)
@@ -617,7 +629,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
   const untried = [
     '- 4 agents could not check everything. Claude: in place of this line, say in plain words what that was, each thing once, and leave out ' +
       `what was checked since. It stands under "Not verified" in ${pages.join(', ')} and \`${shop}/reports/S8-BUILD.2.md\`.`,
-    '- 4 agents could not check everything.',
+    '- 4 agents could not check everything. To hear what, ask Claude.',
   ]
   for (const [index, line] of untried.entries()) {
     expect(said[index]?.get(short.needs)?.split('\n')).toEqual([
@@ -697,7 +709,7 @@ test('of a long list the person gets what is theirs to do, the first important f
     '  - Found again after it had been settled: The desk is shut.',
     '  The remaining 5 are not rated important.',
   ])
-  expect(shortOf(await ended(many, { plan: { ...state.plan, sessions: [next] }, log: [] })).get(short.know)).toBe(short.withClaude(7))
+  expect(shortOf(await ended(many, { plan: { ...state.plan, sessions: [next] }, log: [] })).get(short.know)).toStartWith(`${short.withClaude(7)}\n`)
   // Nor does it make five others many.
   expect(await ended([...claudes.slice(0, 5), unweighed], { log: [] })).not.toContain('findings of agents')
   // Once the work has ended nobody has them, also not the session that was to come.
@@ -927,7 +939,11 @@ test('what Claude turned down of what agents found in its own work is named, wit
     const { text } = await one.end()
     const left = partsOf(fullOf(one)).get(headings.left)
     expect([name, left]).toEqual([name, expect.stringContaining(expected.length === 0 ? handbackTexts.nothingLeft : handbackTexts.turnedDown(expected, true))])
-    expect([name, text.includes(handbackTexts.turnedDown(expected, true))]).toEqual([name, expected.length > 0])
+    // The person can do nothing with each of them, so the short version says how many they are.
+    expect([name, shortOf(text).get(short.know)?.split('\n').filter((line) => /turned down|rounds down|lacks a word/.test(line))]).toEqual([
+      name,
+      expected.length === 0 ? [] : ['- Claude turned down 2 findings of agents on what it built itself, by its own look alone, and names them if you ask.'],
+    ])
     if (expected.length > 0) for (const said of ['turned down 2 findings', '- The total rounds down. Why: It is meant so.']) expect(left).toContain(said)
   }
 })

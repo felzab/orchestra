@@ -28,7 +28,9 @@ import { changedPaths } from '../io/changed-count.ts'
 import { commitAt } from '../io/git.ts'
 import { builtIn } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
+import { isInBase } from '../io/merged-branch.ts'
 import { FileShut, readStand } from '../io/readings.ts'
+import { remoteName } from '../io/remote.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
@@ -124,33 +126,49 @@ async function sayOutcome($: EngineInterface, facts: EndFacts): Promise<string> 
   const wishes = await findWishes($, facts)
   if (wishes !== null && typeof wishes !== 'string' && wishes.every(({ endings }) => endings.every(({ ending }) => ending === finalTexts.settled))) said.push(short.allDone)
   if (isPlanning(work, session.name)) {
-    const planned = plannedIn(facts).length
+    // Once the work has ended here nobody builds by the plan any more.
+    const planned = isStopped(facts) ? 0 : plannedIn(facts).length
     return [...said, ...(planned === 0 ? [] : [short.planned(planned)])].join(' ')
   }
   const { changes } = await findDone($, facts, short)
   if (changes.length === 0) return [said.join(' '), isLastOfSome ? short.lastNothing : handbackTexts.nothingDone].join('\n\n')
-  return [said.join(' '), ...(isLastOfSome ? [short.lastMade] : []), firstFew(changes).join('\n')].join('\n\n')
+  const into = await findMergedInto($, facts)
+  if (into !== null && !isLastOfSome) said.push(short.isIn(into))
+  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n')].join('\n\n')
+}
+
+/**
+ * The branch that holds what landed in this session, once the session's own is gone and Git finds it there. `null` too where
+ * that is an earlier session's, which the person does not know as their main version.
+ */
+async function findMergedInto($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, work, session } = facts
+  const { workspace } = call.place
+  // Each landing stands on the one before it.
+  const last = changesOf(facts).own.at(-1)
+  if (last === undefined || session.base === null || work.sessions.some(({ branch }) => branch === session.base)) return null
+  if ((await hasBranch($, facts)) !== false) return null
+  const isThere = remoteName($, workspace).then((remote) => isInBase($, workspace, last.commit, session.base ?? '', remote))
+  return (await askOrNull(call, isThere)) === true ? session.base : null
 }
 
 /** Whether a wish was met, or waits for the person's own look alone, which stands with what is theirs. */
 const isGranted = ({ endings }: Exclude<NonNullable<Awaited<ReturnType<typeof findWishes>>>, string>[number]): boolean =>
   endings.every(({ ending }) => ending === finalTexts.settled || ending === finalTexts.forLook)
 
-/** What is theirs to do: first how the next session begins, where one is planned. */
+/** What is theirs to do, in the order they do it: where another session is planned, its beginning comes last. */
 async function sayYours($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, session, next } = facts
+  const { session, next } = facts
   const { items, unreadable } = await readStanding($, facts)
   const isOver = next === null
   const theirs = sortEntries(items).waiting.filter(({ holder }) => holder === 'person')
   const say = ({ kind, text }: LedgerEntry): string =>
     kind === 'question' ? short.question(text, isOver) : kind === 'finding' ? short.toDecide(text) : short.line(text)
   const lines = [
-    ...(next === null
-      ? []
-      : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length), `- ${handbackTexts.fromPhone(folderOf(call))}`]),
     ...unreadable.map((file) => short.line(nameFile(file))),
     ...new Set(listEntries(theirs, say, { isOver })),
     ...(await isToMerge($, facts) ? [short.toMerge(session.branch ?? '', session.base ?? '', !isOver)] : []),
+    ...(next === null ? [] : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length)]),
   ]
   // What stays in the project's list is shown by each start until somebody says that it is done.
   const left = isOver ? theirs.filter((entry) => entry.kind !== 'question' && outlives(entry)).length : 0
@@ -169,6 +187,7 @@ async function sayKnow($: EngineInterface, facts: EndFacts): Promise<string | nu
     [handbackSteps.amended, () => sayAmended($, facts)],
     [handbackSteps.unasked, async () => firstFew((await findUnasked($, facts)).map(short.unasked))],
     [handbackSteps.left, () => sayLeft($, facts)],
+    [handbackSteps.next, () => Promise.resolve(facts.next === null ? [] : [`- ${handbackTexts.fromPhone(folderOf(facts.call))}`])],
     [handbackSteps.updates, () => findUpdates($, facts)],
   ]
   const orNamed = async (look: () => Promise<readonly string[]>): Promise<readonly string[]> => {
@@ -180,7 +199,9 @@ async function sayKnow($: EngineInterface, facts: EndFacts): Promise<string | nu
     }
   }
   const found = await Promise.all(looks.map(([name, look]) => stepBeside($, facts.call, 'end', name, () => orNamed(look))))
-  const lines = [...new Set(found.flat())]
+  // A file of the ledger that cannot be read is named with what is theirs to do.
+  const named = (await readStanding($, facts)).unreadable.map((file) => short.line(nameFile(file)))
+  const lines = [...new Set(found.flat())].filter((line) => !named.includes(line))
   return lines.length === 0 ? null : [short.know, ...lines].join('\n')
 }
 
@@ -259,7 +280,7 @@ async function sayLeft($: EngineInterface, facts: EndFacts): Promise<readonly st
     ...(unread.length === 0 ? [] : [short.unread(unread.length)]),
     ...listEntries(named, (entry) => short.open(entry.text, entry.kind === 'step', isClaudes(entry) ? null : entry.holder), { isOver }),
     ...(withClaude === 0 ? [] : [short.withClaude(withClaude)]),
-    ...(turnedDown.length === 0 ? [] : [handbackTexts.turnedDown(turnedDown, isOver)]),
+    ...(turnedDown.length === 0 ? [] : [short.turnedDown(turnedDown.length)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(({ text }) => `- ${inBrief(text)}`), isOver)]),
     ...(stand.length === 0 ? [] : [short.letStand(stand)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, [])]),

@@ -760,7 +760,16 @@ test('the short answer says what is true, what the person has to do, each thing 
   const question = { kind: 'question', text: 'Do the three pages look right?' }
   const oneOf = (state: Helper['state']) => agent('S2-BUILD', { ...builds, state })
   const ofWork = (change: Partial<Work['sessions'][0]>) => ({ [`${data}/cart/work.json`]: work('cart', session('cart-1', change)) })
-  const cases: readonly (readonly [string, Promise<string>, string, readonly string[], string])[] = [
+  const part = (id: string, title: string, more: object = {}) => ({ id, title, paths: [`${id}.ts`], requirements: [], premises: [], ...more })
+  const planned = (sessions: number, ...items: readonly object[]) => ({
+    [`${data}/cart/plan.json`]: JSON.stringify({
+      ...{ format: 1, items },
+      sessions: Array.from({ length: sessions }, (_, at) => ({ number: at + 1, name: `cart-${String(at + 1)}`, state: 'planned', specification: null, preconditions: [] })),
+    }),
+  })
+  const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
+  const menu = 'The work "menu" in this folder is not finished. To go on with it, type `/orchestra:start` and its name.'
+  const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
     ['nothing waits', typeShort(), parts, [], `${nobody} The work goes on with your next message.`],
     [
       'each of these waits for them, the same question twice',
@@ -796,10 +805,27 @@ test('the short answer says what is true, what the person has to do, each thing 
       'agents at work, one of them without a sign',
       typeShort({ ...agent('S1-REVIEW-CODE', { ...reads, ...now }), ...agent('S1-REVIEW-WORDS', { ...reads, ...now }), ...agent('S2-BUILD', builds) }, ['S1-REVIEW-CODE', 'S1-REVIEW-WORDS', 'S2-BUILD']),
       parts,
-      [],
-      '2 agents work on "The price list". An agent works on "The receipt": it builds. No sign has come for 30 minutes from the work on "The receipt": ask Claude to look at it.',
+      ['Ask Claude to look at the work on "The receipt": no sign has come for 30 minutes.'],
+      '2 agents work on "The price list". An agent works on "The receipt": it builds.',
     ],
     ['an agent broke off', typeShort(oneOf('failed')), parts, ['Tell Claude whether to go on with work that agents left unfinished on "The receipt", or to throw it away.'], `${nobody} Once you have seen to that, the work goes on.`],
+    // Nothing is left to say of a part that is over, of work that was given up, or of whoever only read.
+    [
+      'each agent that broke off left nothing to decide on',
+      typeShort({
+        ...planned(1, part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The receipt'), part('S3', 'The drawer', { dropped: 'Not wanted' }), part('S4', 'The comparison', { paths: [] })),
+        ...agent('S1-BUILD', { item: 'S1', state: 'stopped' }),
+        ...oneOf('stopped'),
+        ...agent('S2-READ', { item: 'S2', state: 'failed', job: 'review-code' }),
+        ...agent('S3-BUILD', { item: 'S3', state: 'stopped' }),
+        ...agent('S4-RESEARCH', { item: 'S4', state: 'reported', report: 'a.md', job: 'research' }),
+        ...agent('S4-FIX', { item: 'S4', state: 'stopped' }),
+        [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}${JSON.stringify({ at: today, kind: 'discarded', session: 'cart-1', conversation: me, agent: 'S2-BUILD', branches: [], reason: 'Built anew' })}\n`,
+      }),
+      '"The till" and "The comparison" are finished. "The receipt" is not finished yet.',
+      [],
+      `${nobody} The work goes on with your next message.`,
+    ],
     // Going on takes up what broke off, so that has no line of its own.
     ['stopped', typeShort({ ...oneOf('stopped'), ...ofWork({ stoppedAt: today }) }), parts, ['Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.'], nobody],
     [
@@ -809,19 +835,27 @@ test('the short answer says what is true, what the person has to do, each thing 
       [`Your weekly stop of 80 % holds the work back, with 96 % of the week used: write Claude a message once the week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, or "run to the limit" to go on now.`],
       nobody,
     ],
-    ['between two sessions, beside another work', typeShort({ ...ofWork({ end: today }), [`${data}/menu/work.json`]: work('menu', session('menu-1')) }), `${parts} The work "menu" in this folder is not finished.`, ['Type `/orchestra:start` to go on.'], nobody],
+    ['between two sessions, beside another work', typeShort({ ...ofWork({ end: today }), ...beside }), `${parts} ${menu}`, ['Type `/orchestra:start` to go on.'], nobody],
+    ['nothing of its own beside another work', typeShort(beside), `${parts} ${menu}`, 'Nothing for this work.', `${nobody} The work goes on with your next message.`],
     ['no part in the plan', typeShort({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), 'The work "cart" is not finished yet.', [], `${nobody} The work goes on with your next message.`],
+    [
+      'a study that has reported, in the first of three sessions',
+      typeShort({ ...planned(3, part('S1', 'The comparison', { paths: [] })), ...agent('S1-RESEARCH', { job: 'research', item: 'S1', state: 'reported', report: 'a.md' }) }),
+      '"The comparison" is finished. 2 more sessions are planned after this one.',
+      [],
+      `${nobody} The work goes on with your next message. For this session: no further agent is planned; repairs, if any, and the ending are left.`,
+    ],
     [
       'the work of another conversation',
       typeShort({ [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }),
       parts,
-      [],
-      'The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.',
+      'Nothing that this conversation knows of.',
+      'The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. To go on in this one, type /orchestra:start.',
     ],
   ]
   const details = 'All details: `/orchestra:status full`'
   for (const [what, text, opening, needs, next] of cases) {
-    const said = ['**What I need from you**', ...(needs.length === 0 ? ['Nothing.'] : needs.map((need, at) => `${String(at + 1)}. ${need}`))].join('\n')
+    const said = ['**What I need from you**', ...(typeof needs === 'string' ? [needs] : needs.length === 0 ? ['Nothing.'] : needs.map((need, at) => `${String(at + 1)}. ${need}`))].join('\n')
     expect([what, await text]).toEqual([what, [opening, said, `**What happens next**\n${next}`, details].join('\n\n')])
     // Neither an id, nor a path, nor a word of orchestra's own.
     expect([what, /\b(?:L|REQ|S)-?\d|\/home|\/tmp|requirement|merged in Git|finding|level of checking|branch|commit/i.exec(await text)]).toEqual([what, null])
@@ -829,8 +863,23 @@ test('the short answer says what is true, what the person has to do, each thing 
 
   // In a folder without a work the heading on what is next has nothing to stand over, and with nothing that waits one line says it all.
   expect(await printStatus(makeStatus(), 'person')).toBe(statusTexts.noWork)
-  const waiting = { [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left) }
-  expect(await printStatus(makeStatus(waiting), 'person')).toBe([statusTexts.noWork, '**What I need from you**\n1. Ask for the logo. (from the work "old")', details].join('\n\n'))
+  const leftWith = async (...holders: readonly string[]): Promise<string> => {
+    const files = holders.map((holder, at) => [`${data}/waiting/${key}/old-L-${String(at + 1)}.json`, JSON.stringify({ ...left, id: `L-${String(at + 1)}`, from: 'S1-BUILD 1 B1', kind: 'finding', holder })])
+    return printStatus(makeStatus(Object.fromEntries(files) as Files), 'person')
+  }
+  const needs = (need: string): string => [statusTexts.noWork, `**What I need from you**\n1. ${need}`, details].join('\n\n')
+  for (const [holders, says] of [
+    [['person'], needs('Say whether this is to be repaired: Ask for the logo. (from the work "old")')],
+    // Claude sees to it only once they say so.
+    [['coordinator'], needs('Say whether Claude is to see to this, which is left from work that has ended: Ask for the logo.')],
+    [['coordinator', 'coordinator'], needs('Say whether Claude is to see to the 2 things left from work that has ended. The details name them.')],
+    // It waits for nobody, and the full version names it.
+    [['nobody'], `${statusTexts.noWork}\n\n${details}`],
+  ] as const) expect([holders, await leftWith(...holders)]).toEqual([holders, says])
+
+  const off = makeAgents({}, [])
+  off.state.set('uncheckedSession', 'cart-1')
+  expect(await printStatus(off, 'person')).toContain("\n\nOrchestra's rules are switched off in this session and refuse nothing. To switch them on again, type `/orchestra:do unchecked state=off`.\n\n")
 })
 
 test('the short answer says in a sentence each that orchestra had a fault, and that a file cannot be read, and names no setting', async () => {

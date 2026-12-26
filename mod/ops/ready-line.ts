@@ -5,6 +5,7 @@
 // and `settle` behind the last thing that was to be weighed. Each says only whether what it did itself is news.
 import type { EngineInterface } from 'claude-code'
 import { nobody } from '../core/covered.ts'
+import { isWriter } from '../core/jobs.ts'
 import { endIn, partsIn } from '../core/likely.ts'
 import type { LedgerEntry } from '../core/records.ts'
 import type { Call } from '../core/types.ts'
@@ -83,9 +84,13 @@ async function replyBehind($: EngineInterface, call: Call, at: At, agent: string
   const isAny = page !== null || Object.values(counts).some((count) => count > 0)
   const others = isAny ? statusTexts.waitsForYou({ ...counts, isWhole, isBesidePage: page !== null, work: null }) : null
   const told = wasTold && likely !== null && end !== null ? estimateTexts.lastTold(endIn(likely), end, now, pause) : null
-  const isRunning = parts.open === 0 && (await findRunning($, records.work.name, at.folder)).agents.length > 0
+  const running = parts.open === 0 ? (await findRunning($, records.work.name, at.folder)).agents : []
   // With no part open an end still to come would contradict that all are done, and what is left is the last check.
-  const isLast = isRunning || (parts.open === 0 && told !== null)
-  const stand = isLast ? texts.allBuilt(isRunning) : statusTexts.partsIn(parts.all - parts.open, parts.all)
+  const isLast = running.length > 0 || (parts.open === 0 && told !== null)
+  const isReading = running.every(({ name }) => !isWriter(records.helpers.find((one) => one.name === name)?.job ?? 'build'))
+  const begun = records.work.sessions.map(({ name }) => name)
+  const hasLater = records.plan?.sessions.some(({ name, state }) => state === 'planned' && !begun.includes(name)) === true
+  const left = running.length === 0 ? 'check to come' : isReading ? 'check' : 'repairs'
+  const stand = isLast ? texts.allBuilt(left, hasLater) : statusTexts.partsIn(parts.all - parts.open, parts.all)
   return [texts.wholeReply(stand, [page, others].filter((one) => one !== null), told, isLast)]
 }

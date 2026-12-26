@@ -157,8 +157,10 @@ export const judgeTexts = {
   /** The other reports that nobody judged yet, of agents that came back together. */
   judgeToo: (reports: readonly { readonly name: string; readonly round: number }[]): string =>
     `Not judged yet: ${listed(reports.map(({ name, round }) => `the report of ${name}, round ${String(round)}`))}. Judge ${reports.length === 1 ? 'it' : 'each'} in this turn, before you write the person anything.`,
-  /** In place of how many parts are done, once all are and the end is still to come: `isRunning` is whether an agent is at work. */
-  allBuilt: (isRunning: boolean): string => `All is built and the last check ${isRunning ? 'still runs' : 'is still to come'}.`,
+  /** In place of how many parts are done, once all of the session are and the end is still to come. `hasLater` is whether more sessions are planned. */
+  allBuilt: (left: 'repairs' | 'check' | 'check to come', hasLater: boolean): string =>
+    `All${hasLater ? ' of this session' : ''} is built and ` +
+    `${{ repairs: 'the last repairs still run', check: 'the last check still runs', 'check to come': 'the last check is still to come' }[left]}.`,
   /**
    * `parts` is a sentence, `waits` what waits for the person, a text each, and `end` the end last told, or `null`. `isGuess`
    * is of an end behind which no part stands any more.
