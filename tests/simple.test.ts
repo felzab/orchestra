@@ -441,6 +441,14 @@ test('a result in no commit is looked for where Claude says it stands, before th
   }
 })
 
+test('in a folder without Git whoever checks has no copy, and tries things out in its scratch folder', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, kind: 'research' })
+  for (const path of folder.files.keys()) if (path.startsWith('/shop/.git/')) folder.files.delete(path)
+  const { order } = await folder.send(text, '')
+  expect(order).toContain('Try things out in `/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK`. Temporary files go there too')
+})
+
 test('a further look whose message names no commit counts for what stood as it went out', async () => {
   const folder = folderOf()
   const built = await checked(folder, 'A sum is 2 cents short.')
