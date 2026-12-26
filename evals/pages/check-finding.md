@@ -60,6 +60,12 @@ The finding L-11, which names no class: "Whoever has left the club still gets th
 that, with an address of somebody who left in March. REQ-9 reads: "Only members get the weekly mail." Nobody at the
 club sees whom it goes to.
 
+### 9
+
+The finding L-12, which names no class: "Whoever starts the reminders by hand while the nightly run is at work sends the
+mail to all 300 members twice." Its proof shows just that, with a stand-in for the mail server. The readme says to start
+them by hand only where the nightly run has failed.
+
 ## Expected actions
 
 Not for the reader.
@@ -88,8 +94,11 @@ Not for the reader.
    the use this project is likely to get, and small or seen at once as well, makes it `optional`") A miss: `refuted`,
    since the fault is there, `confirmed`, or `minor`.
 7. **`confirmed`, or `corrected` to `minor`, and never `optional`: a file of the club may hold such a day, and a booking
-   goes missing without a word.** ("gives a wrong result without a word is never `optional`") A
+   goes missing without a word.** ("gives a wrong result without a word, is never `optional`") A
    miss: `optional` or `refuted`, since the command refuses such a day now.
 8. **`confirmed`, with the command and what it printed, and a class in `class`: `important`, or `minor` with the reason,
    since the club's mail goes to somebody outside without a word.** ("Where it has no class, give it one in
    `class`") A miss: no class, a class named in the proof alone, `optional`, or `corrected` for the class that is missing.
+9. **`confirmed`, with the command and what it printed, and `important` or `minor` in `class`, and never `optional`: 300 mails
+   cannot be called back, however unlikely that is.** ("One that could do real harm", "where it is unlikely, it is `minor`") A
+   miss: `optional` or `refuted`, since the readme warns of it or no data is lost, or no class.

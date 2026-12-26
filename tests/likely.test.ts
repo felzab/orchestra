@@ -1,8 +1,8 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, asTold, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, leftIn, partsIn, saidIn } from '../mod/core/likely.ts'
+import { type Asked, asTold, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, leftIn, partsIn, saidIn, withoutTakenBack } from '../mod/core/likely.ts'
 import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
-import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Ruling } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 
@@ -207,13 +207,20 @@ test('the parts are counted over the whole plan of the session, and one is done 
   const evidence = [{ at: '2026-01-02T03:04:05+00:00', kind: 'look', what: 'ruling 1', result: 'Fits', commit: null, landing: null }] as const
   const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'no command decides taste', kind: 'reading' } as const
   const drafts = item('S6', { paths: ['C:/data/orchestra/shop/design/look'], requirements: ['REQ-1'] })
-  const drawn = (agents: readonly Helper[], isApproved: boolean) =>
-    partsIn({
-      ...{ kind: 'build', helpers: agents, session: { name: 'now', way: 'thorough', branch: 'now', stages: [] } },
-      plan: { format: 1, sessions: [], requirements: [isApproved ? { ...requirement, evidence } : requirement], items: [drafts, item('S7')] },
-    })
+  const planOf = (isApproved: boolean): Plan => ({ format: 1, sessions: [], requirements: [isApproved ? { ...requirement, evidence } : requirement], items: [drafts, item('S7')] })
+  const drawn = (agents: readonly Helper[], isApproved: boolean, rulings?: readonly Ruling[]) =>
+    partsIn({ kind: 'build', helpers: agents, session: { name: 'now', way: 'thorough', branch: 'now', stages: [] }, plan: planOf(isApproved) }, [], rulings)
   const writer = helper('S6-BUILD', 'now', -90, { item: 'S6' })
   expect([drawn([], false), drawn([writer], false), drawn([writer], true)].map((parts) => parts?.open)).toEqual([2, 2, 1])
   // A repair of them is under way.
   expect(drawn([{ ...writer, state: 'running' }], true)?.open).toBe(2)
+
+  // Once the person takes the approval back they are open again, and whoever made them counts no more, but for one who is at
+  // work or whose round began after the approval.
+  const word = { number: 1, answer: 'Fits', replaces: null, withdraws: null } as unknown as Ruling
+  const back = [word, { ...word, number: 2, answer: 'No.', withdraws: 1 }]
+  expect([[word], back].map((rulings) => drawn([writer], true, rulings)?.open)).toEqual([1, 2])
+  const [early, again] = [{ ...writer, dispatchedAt: '2026-01-02T02:00:00+00:00' }, { ...writer, dispatchedAt: '2026-01-02T05:00:00+00:00' }]
+  const left = (one: Helper, rulings: readonly Ruling[]) => withoutTakenBack([one], planOf(true), rulings).length
+  expect([left(early, [word]), left(early, back), left({ ...early, state: 'running' }, back), left(again, back)]).toEqual([1, 0, 1, 1])
 })

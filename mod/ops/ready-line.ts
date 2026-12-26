@@ -77,7 +77,7 @@ async function replyBehind($: EngineInterface, call: Call, at: At, agent: string
   const isEndNews = (wasTold && (move !== 'same' || pause.move !== null)) || since.some(({ kind }) => kind === 'toldEnd' || kind === 'weekFull')
   // A part of which nothing lands is done with the last report on it, so it was open while this agent was at work.
   const helpers = records.helpers.map((one) => (one.name === agent ? { ...one, state: 'running' as const } : one))
-  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers })
+  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers }, [], records.rulings)
   if (parts.all === 0 || isEndNews || (before?.open ?? 0) > parts.open) return []
   const { page, isWhole, ...counts } = await findForPerson($, call, records.work, true)
   if (!isWhole) return []

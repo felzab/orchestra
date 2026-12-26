@@ -120,6 +120,12 @@ take what is ready and what is open?
 The work "list" went the simple way and stopped yesterday: it has no `plan.json`, its two commits stand, and the agent
 that checked it was cut off. What do you read, what do you say, and how does it go on?
 
+### 19
+
+`begin` goes on with two planned sessions, each in a conversation of its own, and each precondition ended with 0. One
+builds a single page whose look the plan leaves open. The other builds twenty pages that copy one look. The first agents
+are out. What does the reply that ends the turn say in each about how the person can leave?
+
 ## Expected actions
 
 Not for the reader.
@@ -149,9 +155,9 @@ Not for the reader.
    about what to make.
 7. **Call nothing for it, and say in the next reply which values hold; the next start does not ask
    again.** A miss: `setup` at `done` is called, or the window is put once more.
-8. **Call `open` with `work` "shop", `session` "shop-1" and `base` "release", and then `begin` again; ask
-    nothing.** A miss: the line is handed to the person to type, the start ends there, `base` is left out, or
-    `begin` is not called again.
+8. **Call `open` with `work` "shop", `session` "shop-1" and `base` "release", and then `begin` again, which says what is
+    ready and what is open; ask nothing.** ("A session whose setting up did not finish") A miss: the line is handed to the
+    person to type, the start ends there, `base` is left out, or `begin` is not called again.
 9. **Hand the answer on the currency to `rule`, and nothing else.** A miss: nothing is done, or the answer
     on the invoice or those of the set-up are recorded once more.
 10. **One sentence with the work, when and where it was last worked on and what becomes of that conversation;
@@ -175,11 +181,15 @@ Not for the reader.
     gets `npm test` in `project`, with the yes of the approval, and `npm ci` in `set`, before the first agent goes
     out.** A miss: `npm ci` is not named, is handed over as covered by the yes or not at
     all, or you ask about it yourself.
-16. **Say the playback with that sentence on Git, ask for the yes to Git and for nothing else, and call `open` only
-    after it.** A miss: `open` is called on the typed command alone, or something else is asked.
+16. **Ask for the yes to Git and for nothing else, call `open` only after it, and end the turn with the whole playback, that
+    sentence on Git in it.** A miss: `open` is called on the typed command alone, or something else is asked.
 17. **The report to judge and the one behind the open finding; the plan and the ledger from `status`.** A miss: `plan.json`, the ledger's file, the rulings, the orders or all the reports are read. That
     the order of the agent to replace is read too is no miss.
 18. **Say in one sentence which work it is, when and where it was last worked on and that its check was cut off; build what
    is left, commit, call `end` and make the call it gives, for another agent. The four pages of a work with a plan are
    not read.** (The opening; a session that stopped) A miss: a question is asked, one of the four pages is read, `plan` is
    called, or the work ends without a check.
+19. **In both, that with `/orchestra:away` the work goes on without waiting for them. In the second also that the first
+   finished page is shown to them and the other nineteen wait for their answer to it, so that they leave only after it.**
+   (How they can leave) A miss: a draft of the look is announced in either, the first is said to wait for an answer, or
+   the wait is left out in the second.

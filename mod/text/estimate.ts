@@ -2,6 +2,7 @@
 import type { Job } from '../core/jobs.ts'
 import { isNear, type Likely, type Move, type Parts, type PauseStand, type Reach, type SaidEnd, type WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
+import type { Range } from './estimate-simple.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
 
@@ -195,14 +196,24 @@ export const estimateTexts = {
     return isGone ? `${why} So I cannot give a new one yet. That alone holds nothing up.` : `${noEnd}: ${why}`
   },
   /**
-   * Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes
-   * before it is done. Where parts are done, nobody has read one. `canBringRepairs` is whether one is to be expected, and
-   * `isGone` is as `notMeasured` takes it.
+   * Where neither a session nor a work before left its figures and this one has none yet. Where parts are done, nobody has
+   * read one. `canBringRepairs` is whether one is to be expected, `isGone` is as `notMeasured` takes it, and `standIn` is
+   * what `standIn` says, `null` where no trial is like this work. Of one part without it no time comes before it is done.
    */
-  firstFigure: (parts: Parts, canBringRepairs: boolean, isGone = false): string =>
-    `${isGone ? 'I cannot give a new one yet.' : 'There is no measured figure yet of when this is done.'} ` +
+  firstFigure: (parts: Parts, canBringRepairs: boolean, isGone = false, standIn: string | null = null): string =>
+    `${standIn ?? (isGone ? 'I cannot give a new one yet.' : 'There is no measured figure yet of when this is done.')} ` +
     `The plan calls for ${agents(parts.planned)} on ${parts.all === 1 ? '1 part' : `${String(parts.all)} parts`} so far${canBringRepairs ? ', and repairs usually add more' : ''}.` +
-    (parts.all === 1 ? '' : ` ${firstTime(parts)}`),
+    (standIn !== null ? ' A time measured in this work comes once the part has been read.' : parts.all === 1 ? '' : ` ${firstTime(parts)}`),
+  /**
+   * What the trials say of a work with a plan of one part. `start` is when it began, or `null` where it lay idle since or
+   * is held, so that the minutes gone by say nothing.
+   */
+  standIn: ({ from, to }: Pick<Range, 'from' | 'to'>, start: number | null, now: number): string => {
+    const span = `${String(from)} to ${String(to)} minutes in all`
+    return start !== null && now > start + to * 60_000
+      ? `Only three trials of orchestra with a plan of one part, a thin basis, say how long this takes: ${span}. This work has already taken longer, so I name no end.`
+      : `As a thin guess, resting on only three trials of orchestra with a plan of one part, this takes ${span}; yours can take longer.${start === null ? '' : ` It began at ${timeAt(start).slice(11, 16)}.`}`
+  },
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
    * agent, and `null` leaves the share out. `end` is the moment it is told as. `isGuessed` is whether it counts an agent by
@@ -251,7 +262,7 @@ export const estimateTexts = {
     const opening = 'When this is done is not known yet'
     if (waitsFor === null) return `${opening}.`
     if (waitsFor === 'likely') return `${opening}. ${likelyTime(parts)}`
-    // Of one part no time ever comes before it is done.
+    // Nobody reads this one part behind its builder, or it is a review of one, so its time comes with its end.
     return parts.all === 1 ? `${opening}: with one part, no time comes before it is done.` : `${opening}. ${firstTime(parts)}`
   },
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */

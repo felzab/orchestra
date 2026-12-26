@@ -29,6 +29,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
     you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
     branch in `base`. Where a check fails besides, the same question holds it. Where `begin` offers to merge it now
     in place of waiting, that is the first answer: on it merge as `begin` says, and then call `begin` again.
+- **A session whose setting up did not finish.** Ask nothing. Make the call `begin` names, with the base they chose for
+  it, if any, in `base`, and then call `begin` again: it stopped there and has not yet said what is ready and what is open.
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then, in a work with a plan, give each of those that runs no more, and whose work is still needed,
@@ -62,8 +64,9 @@ here.
    which values hold, as `config` last printed them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.
 5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
-   each. They take the places left in that batch, the oldest first; before a planned session, which has
-   no batch, they get one dialog of at most four before `open`. The next start asks about the rest.
+   each. They take the places left in that batch, before "Shall I build this?", the oldest first; before a
+   planned session, which has no batch, they get one dialog of at most four before `open`. The next start asks
+   about the rest.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 
@@ -80,7 +83,7 @@ In the simple way what needs their word stands in its dialog.
 
 - **First, what earlier works left open in this project,** in the lines `begin` gives.
 - **How they can leave,** where agents go out: one line, that with `/orchestra:away` the work goes on without
-  waiting for them, except for what rests on a draft.
+  waiting for them, except for what rests on their answer to something shown first.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing.
   Name each merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
@@ -96,5 +99,5 @@ In the simple way what needs their word stands in its dialog.
   find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
   `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
   the plan's approval named, handed over as its specification says. One it did not name and the settings
-  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
-  without the sentence on their yes: orchestra shows it to them before it first runs.
+  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback,
+  saying in place of the sentence on their yes that orchestra shows it to them before it first runs.

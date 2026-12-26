@@ -105,6 +105,18 @@ test('a wish begins at what was merged on GitHub since, which it fetches where t
   expect([(await alone.call('open', wish)).exitCode, alone.hub.fetches]).toEqual([0, []])
 })
 
+test('a wish builds on the unmerged work under its name, whatever only read in between', async () => {
+  for (const kind of ['question', 'research']) {
+    const shop = await endedShop()
+    await shop.call('open', { ...wish, kind, request: ['What does the till do with coins?'] })
+    await shop.call('end')
+    shop.git('switch', 'main')
+    const { exitCode, text } = await shop.call('open', { ...wish, kind: 'build' })
+    expect([kind, exitCode, text.includes(sessionCutTexts.onUnmerged('shop-1', 'main'))]).toEqual([kind, 0, true])
+    expect([kind, shop.sessions().map(({ base }) => base), shop.files.has('/shop/till.ts')]).toEqual([kind, ['main', null, 'shop-1'], true])
+  }
+})
+
 test('a wish that needs no check is promised one only where that of the work before it is still to go out', async () => {
   const shop = await endedShop()
   await shop.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })

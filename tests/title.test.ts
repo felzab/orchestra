@@ -19,6 +19,19 @@ function openWindow() {
   let conversation = 'one'
   let ids = 1
   let title: string | undefined
+  // The two files Claude Code keeps of a conversation, whose first prompt was sent at `sent`.
+  const sent = Date.UTC(2026, 0, 2, 3, 0, 0)
+  const transcript = (): string => `/home/ada/.claude/projects/shop/${conversation}.jsonl`
+  const rows = (): string => engine.files.get(transcript()) ?? ''
+  const titleRow = (word: string): string => `${JSON.stringify({ type: 'custom-title', customTitle: word })}\n`
+  const promptRow = `${JSON.stringify({ type: 'user', timestamp: new Date(sent).toISOString() })}\n`
+  /** Sets the title as the desktop app does, both its own and one the person types in it. */
+  const setInApp = (word: string, seconds: number, by = 'host'): void => {
+    title = word
+    const at = new Date(sent + seconds * 1000).toISOString()
+    engine.files.set(transcript(), (rows() === '' ? promptRow : rows()) + titleRow(word))
+    engine.files.set(transcript().replace('.jsonl', '/custom-title.json'), JSON.stringify({ customTitle: word, by, at }))
+  }
   const session = { ...engine.$.session, id: () => Promise.resolve(conversation) }
   const $ = { ...engine.$, session }
 
@@ -47,12 +60,34 @@ function openWindow() {
     open,
     join: take,
     prompt: async () => {
-      title = (await titleOf($, title === undefined ? {} : { session_title: title }, run)) ?? title
+      const shown = title === undefined ? {} : { session_title: title }
+      title = (await titleOf($, { ...shown, transcript_path: transcript() }, run)) ?? title
     },
     type: (word) => (title = word),
+    app: (word) => {
+      setInApp(word, 0.7)
+    },
+    // Typed in the app as fast as anybody did, and within the first minute.
+    typeAtOnce: (word) => {
+      setInApp(word, 1.4)
+    },
+    // Where the app was slower than the person, or made none.
+    typeFirst: (word) => {
+      setInApp(word, 2.1)
+    },
+    typeSoon: (word) => {
+      setInApp(word, 50)
+    },
+    // Set by something else than the app, as by a name given where the conversation was started.
+    named: (word) => {
+      setInApp(word, 0, 'remote')
+    },
     clear: () => {
       noteTitleEnd(conversation, 'clear')
       next()
+      if (title === undefined) return
+      engine.files.set(transcript(), titleRow(title) + promptRow)
+      setInApp(title, 0.7)
     },
     // The same title in a conversation nothing links to the last one.
     new: () => {
@@ -109,6 +144,19 @@ test('a conversation bears the name of its session, and a title the person gave 
     ['open shop, prompt, open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
     ['open shop, prompt, open cart, prompt, type mine, prompt, restart, type shop-1, open toy, prompt', 'shop-1'],
     ['open shop, prompt, clear, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
+    ['app start, typeSoon start, open shop, prompt', 'start'],
+    // The one the desktop app made by itself gives way, also where the person typed the same in another conversation
+    ['app start, prompt, open shop, prompt', 'shop-1'],
+    ['app start, prompt, open shop, restart, prompt, open shop, prompt', 'shop-2'],
+    // One the person typed in the app stays, however soon it came
+    ['app start, typeAtOnce mine, open shop, prompt, prompt', 'mine'],
+    ['app start, prompt, typeSoon mine, open shop, prompt', 'mine'],
+    ['app start, open shop, prompt, typeSoon mine, prompt, restart, prompt', 'mine'],
+    // Also where the app made none, and where a clear took it over
+    ['typeFirst mine, open shop, prompt', 'mine'],
+    ['typeSoon mine, open shop, prompt', 'mine'],
+    ['named mine, open shop, prompt', 'mine'],
+    ['app start, typeAtOnce mine, clear, open shop, prompt', 'mine'],
   ]
   for (const [path, title] of cases) expect([path, await openWindow().go(path)]).toEqual([path, title])
 })

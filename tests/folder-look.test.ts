@@ -79,6 +79,7 @@ test('with git begin says in a sentence what is not committed, each file by its 
   const [found, git, said] = await linesIn($)
   expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
   expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". The playback says')
+  expect(said).toContain('or without a plan before you change one yourself, commit that file alone by its path')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 
@@ -194,6 +195,22 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     expect([name, said.includes('> Then I stop here; nothing in your folder')]).toEqual([name, isOffered])
     expect([name, said.includes('`robocopy "<from>"')]).toEqual([name, said.includes('copy it to `')])
   }
+})
+
+test('begin says where a work without a plan, which has no playback, puts what the playback is to hold', async () => {
+  const said = (await linesIn(outsideGit({ files: { '/shop/a.txt': '' } }).$)).join('\n')
+  const inOrder = [
+    'A work without a plan has no playback: what the playback is to hold then stands whole in the question "Shall I build ' +
+      'this?", above its five lines, and where nothing is asked, in the closing message.',
+    'The playback holds this word for word',
+    '> This folder has no version history yet. With your yes I set one up',
+    // `undo` takes back a part of a work with a plan alone.
+    'at once, and I can bring back an earlier state of each file that Git holds.\n',
+    'A wish that needs no other question still needs this yes.',
+    'After a no the reply is this:\n> Then I stop here',
+  ].map((words) => said.indexOf(words))
+  expect(inOrder).not.toContain(-1)
+  expect(inOrder).toEqual([...inOrder].sort((one, other) => one - other))
 })
 
 /** Eight folders, one in the other, each with a file of this size, and each listed in this many milliseconds. */

@@ -37,8 +37,8 @@ export const settleFields = {
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
   leftTo:
     'Who holds it: coordinator, person, a session of the plan, or a report or party outside. Or nobody, for what an agent met beside its task, where it ' +
-    'lies outside the request and harms nothing the request touches: nobody is asked, and the closing message names it. What touches the wish, ' +
-    "somebody's data, money, access or a secret is the person's.",
+    'lies outside the request and harms nothing the request touches: nobody is asked, and the closing message names it. What touches the wish ' +
+    "or could do anybody real harm is the person's.",
   stays: 'Where the person said that it may stay as it is, with person as its holder: the number of that ruling.',
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
@@ -92,7 +92,7 @@ export const settleTexts = {
   notWeighed: (id: string, isHere: boolean): string =>
     `${id} has no class, so nobody has said how much it matters, and it does not close as "not a defect" yet. ` +
     (isHere
-      ? 'Give it one with "weigh", here or before: important where it touches data, money, security or privacy, or gives a wrong result that nobody would notice, else minor.'
+      ? 'Give it one with "weigh", here or before: important where it could do real harm that nobody would see in time or that could not be undone, or gives a wrong result that nobody would notice, else minor.'
       : 'Its work has ended, so an agent on the job check-finding has to call it refuted first.'),
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,

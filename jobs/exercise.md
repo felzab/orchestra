@@ -16,7 +16,8 @@ read it, and report that you had to.
 Load or install the changed thing the way its documentation says, in a throwaway copy inside the places
 your order lets you write, and never into the person's own setup. Where that fails or needs a guess, it is
 your first finding. So it is where that way reaches only the person's own setup: then go on in a throwaway
-home folder, where the tool documents a way to one, and else stop there.
+home folder, where the tool documents a way to one, and else stop there. Let no use reach a real account or
+another person, as by a mail, an order or a booking: put a stand-in in its place, or stop before that step.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. Use each flow
 your order names twice, and in the same way what the requirement lines of its items on no flow let somebody
@@ -30,9 +31,15 @@ Of a text both runs begin with a question that somebody brings to it. Find the a
 in your own words what they are now to do, by when, and what follows if they do not, and only then hold that
 against its lines. Where you did not find it, or read it otherwise than it is meant, that is your finding.
 
+Where a text gives instructions, the plain request is to follow them cold: hold only that text, and do each
+step as it stands, from the first to the last. Where one cannot be done so, that is your finding: say what
+you guessed to get past it, and go on to the last.
+
 Where your order holds the checklist `visual`, look as it says and judge the look by it. For that alone read
 the project's design system, or where there is none the pages beside the one you use, and only once every use
-is made. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the
+is made. Judge no contrast by eye: work out that of text and of controls with a short script in your scratch
+folder, by the formula of WCAG 2.2 and from the colours the styles set, and report each figure with its
+command. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the
 plain request once more without a mouse. What you have no means to see or to press here goes in `notVerified`,
 with what would show it.
 

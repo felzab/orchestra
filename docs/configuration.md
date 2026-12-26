@@ -20,7 +20,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are told in one line what broke, with the command that shows you the finished report, at most one in a conversation. The report becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
 
 ### How the work is done
@@ -39,6 +39,9 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 | `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with work that was discarded in it | a whole number from 0 to 3650 | `7` | `person` |
 
 ### This project
+
+These four are needed only where a project has commands of its own or its sessions start from another branch than its
+default one.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
@@ -118,6 +121,8 @@ conversation shows you each yes that Claude notes for you. To take one back, del
 yes for you.
 
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
+The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do
+[the project's Git hooks](#the-projects-git-hooks-in-a-landing-and-an-undo).
 
 - `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
   it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
@@ -161,6 +166,35 @@ Where Claude Code's sandbox is on, these hooks still run outside it, with all th
 A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
 `.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
 whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
+
+## Checklists of your own
+
+In a work that goes by a plan, each agent that checks a part works through lists of questions. Orchestra brings its own, in
+[`checklists/`](../checklists). A project adds what only it can know, such as the words its texts use or a rule of its
+trade: one file for each list in `.claude/orchestra/checklists/`, committed with the project, such as `club-words.md`:
+
+```markdown
+---
+applies: ["pages/**", "mails/**/*.md"]
+perspective: [words]
+---
+
+# Words of the club
+
+1. Is a member called "member" everywhere, and never "user"?
+2. Does every date have the day first, as in "3 May"?
+```
+
+- `applies` says for which files the list holds, by [path patterns](#changing-a-value-of-the-project). In place of them it
+  takes `always`, or `face` for whatever a person sees.
+- `perspective` says who reads by it, one or more of these: `code` for faults in code and data, `words` for texts, `intent`
+  for what was asked, `proof` for tests and evidence, and `exercise` for whoever uses the result.
+- An agent that builds or repairs gets a list too, where a pattern in it matches one of its files.
+
+Two lists of orchestra's, `accessibility` and `cost`, wait until a file of that name in this folder says by `applies` for which
+files they hold. A file `data.md` there says the same of `data`, which otherwise holds everywhere, and a part that writes to
+those files is checked by two agents and tried out before it lands. `/orchestra:do doctor` names each list whose header
+cannot be used, with the reason.
 
 ## What Claude reads without asking you
 
@@ -272,3 +306,13 @@ you cloned can change nothing else you chose. An entry in the wrong file and a n
 not know change nothing, and `/orchestra:status full` names them. Where a value is not allowed, it alone
 does not count and the next of these does; where a whole file cannot be read, none of its values counts.
 Orchestra names both in its next reply.
+
+## The virus scanner of Windows
+
+The virus scanner looks at files as they are written and opened, and at programs as they start. So several agents at
+once, each with its own copy of the project and its packages, make it work hard, and everything gets slower. Orchestra
+takes each copy away as soon as its work has landed, and it never changes a setting of the scanner. What helps is to keep
+your projects and the caches of your package managers on a **Dev Drive**: there Microsoft Defender scans a file only after
+it was opened, in its performance mode, which Microsoft calls a secure alternative to folder exclusions. A Dev Drive
+needs Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.
+[Microsoft's page](https://learn.microsoft.com/en-us/windows/dev-drive/) shows how to make one.

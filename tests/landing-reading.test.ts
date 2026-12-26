@@ -13,14 +13,17 @@ import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
-import { faultsIn, run } from './caller.ts'
+import { partTexts } from '../mod/text/long-question.ts'
+import { readerTexts } from '../mod/text/review-orders.ts'
+import { agentFiles, faultsIn, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { dueLine } from '../mod/events/due.ts'
-import type { LedgerEntry, Plan, PlannedItem } from '../mod/core/records.ts'
+import type { Helper, LedgerEntry, Plan, PlannedItem } from '../mod/core/records.ts'
 import { matchQuestion } from '../mod/core/questions.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { asDialogRuling } from '../mod/io/kept-answers.ts'
+import { newestFixReading } from '../mod/io/messages.ts'
 import { closeByRuling, holdForPerson, leaveUnanswered } from '../mod/io/questions.ts'
 import { recordRulings } from '../mod/io/rulings.ts'
 import { dueTexts } from '../mod/text/due.ts'
@@ -510,6 +513,60 @@ test('of all who found something small in a repair one who ran the program and o
     expect([weight, [...(await lacks())].toSorted()]).toEqual([weight, ['L-5', 'L-6', 'L-7']])
     await made.readAgain('U2', fix, ['L-5', 'L-6', 'L-7'])
     expect([weight, await lacks()]).toEqual([weight, []])
+  }
+})
+
+test('a new agent reads a repair of code in place of a reader whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
+  const cases: readonly { name: string; isFresh?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
+    { name: 'long and rested', isFresh: true },
+    { name: 'rested for four minutes', minutesAgo: 4 },
+    { name: 'short', tokenCount: 100_000 },
+    { name: 'a reader of texts', job: 'review-words' },
+    { name: 'a runner', job: 'exercise', stage: 'exercise' },
+    { name: 'a reader of code who used the work too', isUser: true },
+    { name: 'a repair of a text', path: 'docs/till.md' },
+  ]
+  for (const { name, isFresh, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
+    const made = await reviewed()
+    const built = await made.build('S1-BUILD')
+    if (stage === 'exercise') await made.read(['R0'], built)
+    await made.read(['R1'], built, { job, stage })
+    const order = `${shop}/briefs/R1.md`
+    if (isUser === true) made.files.set(order, `${made.files.get(order) ?? ''}${readerTexts.useFirst}\n`)
+    await made.find('L-1', 'R1', { stage, harm: 'A sale is lost.', proof: 'node till.js prints 0.' })
+    await goOn(made, 'S1-BUILD')
+    const fix = made.commit(made.treeOf('S1-BUILD'), path, 'mended\n')
+    const { agentId } = JSON.parse(made.files.get(`${shop}/agents/R1.json`) ?? '{}') as Partial<Helper>
+    const lastRequest = { at: (await made.$.clock.now()) - minutesAgo * 60_000 }
+    Object.assign(made.$, { agent: { list: () => Promise.resolve([{ id: agentId, status: 'completed', tokenCount, lastRequest }]) } })
+    const { exitCode, text } = await made.call('review', { stage, fix: 'S1-BUILD' })
+    expect([name, exitCode, askedIn(made, text).map(({ to }) => to)]).toEqual([name, 0, isFresh === true ? [] : ['R1']])
+    if (isFresh !== true) continue
+
+    // Its order and its first message ask what R1 would have been asked, and the page says all that R1 knew.
+    const [, heir = ''] = /"name": "([^"]+)"/.exec(text) ?? []
+    const own = made.files.get(`${shop}/briefs/${heir}.md`) ?? ''
+    const reading = newestFixReading(made.files.get(`${shop}/messages/${heir}.md`) ?? '', null)
+    expect(reading).toMatchObject({ commit: fix, entries: ['L-1'] })
+    expect([own.includes(briefTexts.succeeds('R1')), own.includes(briefTexts.readFor('R1')), own.includes(`Diff: ${reading?.diff ?? ''}`)]).toEqual([true, true, true])
+    expect(made.files.get(/`([^`]+fix-\d+\.md)`/.exec(own)?.[1] ?? '')).toContain(fixMessageTexts.shownBy('A sale is lost.', 'node till.js prints 0.'))
+
+    // Before it has gone out the same call names it again and orders nobody else.
+    const orders = (): number => [...made.files.keys()].filter((file) => file.startsWith(`${shop}/briefs/`)).length
+    const count = orders()
+    const again = await made.call('review', { stage, fix: 'S1-BUILD' })
+    expect([again.exitCode, again.text.includes(`"name": "${heir}"`), orders()]).toEqual([0, true, count])
+
+    // Its report counts as that of R1 would, and nothing lands without one.
+    await expectLanding(made, 'nobody has read the repair', 'S1-BUILD', changedBy('S1-BUILD'))
+    const report = JSON.parse(made.files.get(`${shop}/reports/R1.1.json`) ?? '') as object
+    await made.pass()
+    for (const [file, record] of Object.entries(agentFiles('a99', heir, { state: 'reported', type: 'orchestra:reviewer', job, tree: null, branch: null, dispatchedAt: made.now() }))) made.files.set(file, record)
+    await expectLanding(made, 'it has gone out and not reported', 'S1-BUILD', changedBy('S1-BUILD'))
+    made.write(`reports/${heir}.1.json`, { ...report, name: heir, at: made.now(), commit: fix, reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] })
+    expect(await made.call('judge', { agent: heir, verdict: 'accepted' })).toMatchObject({ exitCode: 0 })
+    await expectLanding(made, 'it has read the repair', 'S1-BUILD', null)
+    expect(await made.entries()).toEqual([])
   }
 })
 
@@ -1086,6 +1143,33 @@ test('the last round of fixes ends where the settings say, and the person is ask
   expect([listIn((await holds(many))?.sentence), many.asked]).toEqual([lines, []])
   await holds(many)
   expect(many.asked.map(listIn)).toEqual([lines])
+
+  // What does not fit into one dialog comes in several, and neither answer is offered before the last.
+  const { next } = partTexts
+  const harms = Array.from({ length: 12 }, (_one, at) => `${String(at)} ${'It adds a fee nobody owes. '.repeat(14).trim()}`)
+  const long = async (answers: readonly string[]) => {
+    const made = await mended(2, answers)
+    made.give('L-1', { class: 'minor' })
+    for (const [at, harm] of harms.entries()) await made.find(`L-${String(at + 2)}`, 'R1', { harm })
+    await holds(made)
+    return { made, sentence: (await holds(made))?.sentence }
+  }
+  const all = await long([next, next, next, texts.accept])
+  expect(all.sentence).toBe(texts.accepted('S1', 1))
+  expect(all.made.asked.flatMap(listIn)).toEqual([...harms.map((harm, at) => `- ${harm} (L-${String(at + 2)})`), texts.rest(1)])
+  const waits = await long([next, texts.later])
+  expect([waits.made.asked.length, waits.sentence]).toEqual([2, expect.stringContaining('the person has not said yet')])
+  const rulingsOf = (made: Reviewed) => made.files.get(`${shop}/rulings.jsonl`)
+  expect(rulingsOf(waits.made)).toBeUndefined()
+  // An answer typed before the last part shows the next one, also with a remark behind it, and other words decide nothing.
+  for (const typed of ['Accept what is left (all of it)', 'Another round (only the fee)', 'Another round', 'Show the next part.']) {
+    const { made, sentence } = await long([typed, 'Decide later '])
+    expect([typed, made.asked.length, sentence]).toEqual([typed, 2, expect.stringMatching(/^S1 has had its last round of fixes, and the person has not said yet/)])
+    expect([typed, rulingsOf(made)]).toEqual([typed, undefined])
+  }
+  const words = await long([next, 'What is this?'])
+  expect([words.made.asked.length, words.sentence, rulingsOf(words.made)]).toEqual([2, expect.stringMatching(/^Before they had seen the whole question, the person wrote "What is this\?"\..* the person has not said yet/), undefined])
+  expect(await words.made.entries()).toContainEqual(expect.objectContaining({ kind: 'question', holder: 'person' }))
 
   // A small one holds it only where a part nobody has begun changes the file it lies in.
   for (const [path, isAsked] of [['src/S1.ts', false], ['src/S2.ts', true]] as const) {

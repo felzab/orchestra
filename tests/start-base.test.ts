@@ -5,6 +5,7 @@ import type { Session, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { folderTexts } from '../mod/text/folder.ts'
 import { callOf, cutAt, data, inProject, makeCaller, recorded, run } from './caller.ts'
 
 type Git = (...args: readonly string[]) => string
@@ -166,7 +167,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       { moves: true, said: raised, stays: '/shop/a.txt' },
     ],
     ['not typed', { after: behind, isUntyped: true }, { said: 'open brings it up before the session begins' }],
-    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback: "Your work begins on the newest state either way.' }],
+    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback, or beside "Shall I build this?": "Your work begins on the newest state either way.' }],
     [
       'new work in a folder orchestra set up',
       {
@@ -265,6 +266,9 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
     expect(text).toMatch(said ?? '')
     expect(shop.git('branch', '--show-current')).toBe(on)
   }
+  // With Git and nothing beside it the part on the folder, which also says where a work without a plan puts this, is left out.
+  const { text } = await makeShop({ after: behind, input: { new: true } }).begin()
+  expect([text.includes(folderTexts.found), text.includes('or beside "Shall I build this?"')]).toEqual([false, true])
   // Nobody is there to type a password, and a fetch has longer than a question to the remote.
   const { begin, fetches } = makeShop({})
   await begin()

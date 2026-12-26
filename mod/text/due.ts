@@ -51,6 +51,9 @@ export const dueTexts = {
     `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, give that the class important with "weigh" of settle, give it to ${item} with "fix" there and send ${name} a message to mend it first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
+  /** Of drafts that the person had approved, whose word on them was taken back or replaced. */
+  reopened: (item: string): string =>
+    `${item} is open work again, since the person's approval of its drafts no longer stands: have the drafts changed where they want it so, and show them once more.`,
   question: (id: string, name: string, hasEnded = false): string =>
     `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it. Where only the person can answer it, put it to them with the ask tool instead, and then close it as ruled with settle.' : ' to it.'}`,
   /** Every question that counts, those named before among them. */

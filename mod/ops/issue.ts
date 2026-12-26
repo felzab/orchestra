@@ -1,11 +1,10 @@
 // Writes a text for orchestra's own tracker, with the link the person sends it by. It sends nothing itself.
 import type { EngineInterface } from 'claude-code'
-import { type IssueKind, type IssueText, issueText, linesOf, sectionsOf, withoutHome } from '../core/issue-text.ts'
+import { type IssueKind, type IssueText, issueText, sectionsOf, shownText, withoutHome } from '../core/issue-text.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import { keepShown, lastLineOf, readVersions } from '../io/fault.ts'
-import { showLines } from '../io/long-question.ts'
 import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
 import { endUnreadable, ran, step } from '../io/work.ts'
@@ -74,7 +73,7 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     // The record has the versions of the day of the fault, and an update may have come since.
     const versions = await step(steps.readVersions, () => readVersions($))
     const last = await lastLineOf($, call, { ...report, versions })
-    const given = give($, call, 'report', issueText(kind, sectionsOf(report)), last, null, null)
+    const given = give(call, 'report', issueText(kind, sectionsOf(report)), last, null, null)
     await keepShown($, call, signature)
     return given
   }
@@ -92,15 +91,11 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     what: said('what'),
     expected: said('expected'),
   })
-  return give($, call, kind, text, await describeLook($, kind), notKept, fault)
+  return give(call, kind, text, await describeLook($, kind), notKept, fault)
 }
 
-/**
- * The person gets the text from the program itself, so that no model copies a link of several lines. What they typed the
- * call for is answered to them.
- */
+/** Who typed the call reads the text as its answer. What a call of Claude's answers the person does not see, so Claude hands it on. */
 function give(
-  $: EngineInterface,
   { caller }: Call,
   kind: Exclude<IssueKind, 'fault'>,
   text: IssueText,
@@ -108,12 +103,6 @@ function give(
   notKept: string | null,
   fault: string | null,
 ): Outcome {
-  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], last), ...(notKept === null ? [] : ['', notKept])]
-  if (caller !== 'person') {
-    for (const one of lines) {
-      if (one === text.link) $.ui.log(one)
-      else showLines($, one)
-    }
-  }
-  return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), fault])
+  const shown = shownText(text, texts.opens(kind, text.isFilled), last)
+  return ran([caller === 'person' ? null : texts.handOn, shown, notKept, fault])
 }

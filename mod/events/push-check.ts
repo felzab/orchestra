@@ -8,7 +8,7 @@ import { findSecrets, takeOut } from '../core/secrets.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { askWhole } from '../io/long-question.ts'
+import { askInParts } from '../io/long-question.ts'
 import {
   countCommits,
   hitsInPush,
@@ -119,18 +119,13 @@ function onceEach(hits: readonly Hit[]): readonly Hit[] {
 
 /** The answer counts for this call and is written down nowhere. Whatever is no plain yes leaves the push. */
 async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<string | null> {
-  const question = {
-    whole: pushTexts.question(hits),
-    list: pushTexts.list(hits),
-    count: hits.length,
-    short: (shown: number) => pushTexts.shortQuestion(hits, shown),
-  }
+  const { no, yes, header } = pushTexts
   // The dialog opens with the first answer marked.
-  const asked = await askWhole($, question, { options: [pushTexts.no, pushTexts.yes], header: pushTexts.header })
+  const asked = await askInParts($, { ...pushTexts.question(hits), options: [no, yes], no, header })
   // Claude Code's reason stays out: it can tell the model to go on by its own judgment.
   if (asked.kind === 'notOpened') return pushTexts.unanswered(hits)
-  if (asked.kind === 'closed' || asked.words === pushTexts.no) return pushTexts.left(hits, null)
-  if (asked.words === pushTexts.yes) return null
+  if (asked.kind === 'closed' || asked.words === no) return pushTexts.left(hits, null)
+  if (asked.kind === 'answered' && asked.words === yes) return null
   return pushTexts.left(hits, takeOut(asked.words, findSecrets(asked.words), secretStrings.removed))
 }
 

@@ -9,6 +9,7 @@ import { readSettings } from './config.ts'
 import { git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
+import { askPull, isOf } from './merged-branch.ts'
 import { remoteName } from './remote.ts'
 import { changeJson, readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
@@ -88,7 +89,8 @@ export async function cutBranch(
   if (unwritten !== undefined) return stops(unwritten)
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
   if (switched.kind !== 'refused') {
-    const isLeftBehind = standing !== null && from !== null && standing !== from.name
+    const isLeftBehind =
+      standing !== null && from !== null && standing !== from.name && !(await isHeldBy($, workspace, standing, from.ref))
     const told = isLeftBehind
       ? sessionCutTexts.leftBehind(standing, session, from.name)
       : sessionCutTexts.isCut(standing, session)
@@ -96,6 +98,19 @@ export async function cutBranch(
   }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
+}
+
+/**
+ * Whether this base holds all the work of the branch, by its commits or by the one GitHub made of them as it merged their
+ * pull request. Where neither git nor GitHub says so, it does not.
+ */
+async function isHeldBy($: EngineInterface, folder: string, branch: string, base: string): Promise<boolean> {
+  const tip = await commitOf($, folder, `refs/heads/${branch}`)
+  if (tip === null) return false
+  if (await isIn($, folder, tip, base, 'no')) return true
+  const pull = (await remoteName($, folder)) === null ? null : await askPull($, folder, branch)
+  if (pull?.state !== 'MERGED' || pull.merge === null || !isOf(pull, tip)) return false
+  return isIn($, folder, pull.merge, base, 'no')
 }
 
 /**

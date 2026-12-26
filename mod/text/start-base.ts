@@ -144,11 +144,11 @@ const onNo = ({ name }: Level): string =>
 export const startBaseTexts = {
   /** For new work. */
   offer: (level: Level): string =>
-    `${isBehind(level)}. For work that builds something, ask in the playback: "Your work begins on the newest state ` +
+    `${isBehind(level)}. For work that builds something, ask in the playback, or beside "Shall I build this?": "Your work begins on the newest state ` +
     `either way. Shall I also bring your own Git branch ${level.name} up to it?" On a yes open does it. ${onNo(level)}`,
   /** The same in a folder where the session works on that branch itself. */
   offerOwn: (level: Level): string =>
-    `${isBehind(level)}. For work that builds something, ask in the playback: "Your work goes on in the Git branch ` +
+    `${isBehind(level)}. For work that builds something, ask in the playback, or beside "Shall I build this?": "Your work goes on in the Git branch ` +
     `${level.name} itself. Shall I bring it up to the newest state first?" On a yes open does it. ${onNo(level)}`,
   /** For new work whose base could not be fetched and is behind what was fetched before. */
   leave: (name: string): string =>

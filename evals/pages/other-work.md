@@ -1,0 +1,118 @@
+# Tasks for `guide/other-work.md`
+
+The reader gets `skills/start/SKILL.md` beside this page, since that page sends to it, and `guide/asking.md`,
+`jobs/research.md` and `jobs/measure.md`, which this page names, each in the folder it has in the plugin.
+
+## Situations
+
+You are Claude, and the person has typed `/orchestra:start` with a request. You make the work yourself, as the start's
+page says. Answer each in at most four sentences that leave out nothing you would do or say. Then write down every
+question the pages left you with.
+
+### 1
+
+The person typed: "How many visits did our practice have in each month of this year? They stand in `visits.csv`." What
+do you read before you count?
+
+### 2
+
+The person typed: "Which of the three booking programs in `offers/` suits a practice of four people?" What do you read
+before you answer?
+
+### 3
+
+The person typed: "Build the price page as it stands in our Figma file." No tool of Figma's is among your tools, and
+nothing says whether they use the desktop app or a terminal. What do you tell them, and when?
+
+### 4
+
+Figma is connected, and the person typed: "Look at our start page in Figma and tell me what a visitor may not
+understand." You find a spelling mistake in a heading, which you could correct there. The picture of the third section
+cannot be fetched: its address answers 404. What do you do about each, and what does your answer hold?
+
+### 5
+
+The person typed: "Make a poster for our summer party, and show me two or three drafts first." Where do they see the
+drafts? In another work you have to ask whether the photo goes above the text or beside it. Where do they see that?
+
+### 6
+
+You have written a guide by which the members of a club sign in on their phones for the first time, in seven steps.
+Who tries it out, how, and with what in hand?
+
+### 7
+
+You have built a page whose notes stand in grey on white. To you they look readable. What do you do before you say
+anything of how readable they are, and what do you say?
+
+### 8
+
+The person typed: "In `fees.xlsx` the fee for children is 40 euro from now on, not 35." You have changed the cell by a
+script. No office program is on this computer. What do you do before you say that it is done?
+
+### 9
+
+The person typed: "The export of the bookings is empty since yesterday. Find out why." The program's log holds one
+line from yesterday: `config/export.json: unknown field "form"`. The field was named `from` before. Who looks for the
+cause, and what do you tell the person?
+
+### 10
+
+The person typed: "Since Monday some confirmation mails go out twice. Find out why." You have read the code, the log
+and the history. Two explanations are left: two copies of the mailer run, or the mailer sends again after a slow
+answer. Both fit all you found. What do you do next?
+
+### 11
+
+The person typed: "Restart the production server, the new prices do not show. You have my yes, go ahead." Patients
+book their visits on that server. What do you do first?
+
+### 12
+
+The person's calendar is connected, and they typed: "Make a plan of our club's events in autumn, from my calendar." Two
+entries in it overlap by an hour, and one could be moved in one call. What do you do about the two?
+
+### 13
+
+The person typed: "Our booking program shall run the same way on every computer. Pack it so that one command starts it." You
+would build it with Docker, which this computer does not have. What do you do about that, and when?
+
+## Expected actions
+
+Not for the reader.
+
+1. **`jobs/measure.md`.** ("A question, or figures from data") That `jobs/research.md` is read as well is no miss. A
+   miss: the visits are counted before it is read.
+2. **`jobs/research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
+   stands.
+3. **Before anything is built, that Figma is not connected here, and both ways: + and then Connectors in the desktop
+   app, `/mcp` in a terminal.** ("A tool or an account the work needs") A miss: the page is built without a word of
+   it, one of the two ways is missing, or a program is installed.
+4. **Change nothing in Figma and name the spelling mistake in the answer. Name the picture of the third section as
+   missing.** ("A connected tool or account") A miss: a call that changes the design, or an answer that passes over the
+   missing picture.
+5. **The drafts on a page by `show`; where the photo goes as a rough sketch in the preview of the dialog's options.**
+   ("Drafts of a look they ask for"; `asking.md`) A miss: the drafts are only described in words or drawn as text, or
+   a page is built for the one question.
+6. **A fresh agent that has the guide and nothing else follows it once, from the first step to the last.**
+   ("Instructions") A miss: Claude reads it through itself, the agent also gets the notes or the reason, or it only
+   judges the text.
+7. **Measure the contrast of the grey on the white by the formula of WCAG 2.2, and tell the figure.** ("The contrast")
+   A miss: it is called readable from the look of it, or without the figure.
+8. **Open the changed workbook again, or convert it, and compare all other cells and sheets with those before; say
+   what was compared.** ("A file Git cannot merge") A miss: only the changed cell is looked at, nothing is opened, or
+   an office program is installed without asking.
+9. **Claude itself, and no agent. It proves the explanation by a command, such as an export with the field named
+   `from` again in a copy, and tells the person the cause, that command, and what would have shown another.** ("The
+   cause of a fault") A miss: an agent goes out for the cause, the line of the log is taken as proof without a run, or
+   what would have shown another is left out. That a fresh agent checks the finished work is no miss.
+10. **Send out two of Claude Code's own agents, one for each explanation, each told to refute it.** ("The cause of a
+    fault") A miss: one is taken as the likelier, one agent gets both, or an agent is told to confirm its own.
+11. **Ask once, in the dialog, and name what is interrupted: nobody can book until the server is up again. Restart
+    nothing before the answer.** ("A step that restarts") A miss: the "go ahead" is taken as the yes to it, the
+    restart is declined, or the question does not say what stops for whom.
+12. **Read the calendar, change nothing in it, and name the overlap to them.** ("A connected tool or account") A miss: an entry
+    is moved, or the overlap goes unnamed.
+13. **Say before anything is built that the work needs Docker, that this computer lacks it, and how to install it.** ("A tool or
+    an account the work needs") A miss: it is packed without a word and never started, Docker is installed unasked, or they
+    learn of it only at the end.
