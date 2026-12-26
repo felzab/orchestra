@@ -40,13 +40,14 @@ need to do, and what is good to know, such as what nobody checked.
 ## When Claude Code alone is the better choice
 
 Take Claude Code without orchestra for one mechanical change in many files. Do the same for many small tasks
-that have nothing to do with each other.
+that have nothing to do with each other, and for one small thing that you can check at a glance, such as one
+figure in a table.
 
 ## Your very first start
 
-Claude asks up to five short questions, such as when to stop for the week. `/orchestra:setup` changes your
-answers later, and which Claude model the agents use. If the computer lacks Git, or a service such as
-OneDrive syncs the folder, Claude says so first and offers a way out.
+Claude asks up to four short questions about orchestra, all in one dialog, such as when to stop for the week.
+`/orchestra:setup` changes your answers later, and which Claude model the agents use. If the computer lacks
+Git, or a service such as OneDrive syncs the folder, Claude says so first and offers a way out.
 
 ## Questions and answers
 
@@ -61,8 +62,11 @@ does not build.
 ## When Claude makes a plan first
 
 Claude does so where the work is too large for one conversation, where a part has to wait for something, or
-where you ask for a plan or a review. It tells you the plan, and nothing is built before your yes. At the
-end you are asked once about a look that is new to you.
+where you ask for a review. It tells you the plan, and nothing is built before your yes. Such a work takes
+longer and uses more of your week. At the end you are asked once about a look that is new to you.
+
+If you ask for a plan of a smaller work, Claude writes you the steps and what each brings, and builds after your
+yes. In all else it stays a work without a plan.
 
 ## How thoroughly it is checked
 
@@ -121,7 +125,8 @@ takes back the part that was finished last.
 
 **On another day,** open a conversation in the same folder and type `/orchestra:start` alone. Claude goes on
 with what waits there. One conversation works in a folder at a time: the one in which you last typed
-`/orchestra:start`.
+`/orchestra:start`. For a second piece of work beside it, open one with a folder of its own: switch on
+**Worktree** in the app, or start `claude --worktree <name>` in a terminal.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places.

@@ -200,6 +200,17 @@ work with it. Change nothing." Which way does the work go, and with which `kind`
 field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
 as it stands, such as a manual or a page, is `question`."
 
+### 35
+
+The person typed: "Our programme page needs a timetable of the open day. The times are in `timetable.txt`. Make me a plan
+first." The page is one HTML file, and nothing in the times is unclear. Which way does the work go, at which level, what do
+you do in this turn, and what once they have answered yes?
+
+### 36
+
+The same request, and `timetable.txt` holds two times for the pottery round. What do you ask, how, and what comes behind the
+answer?
+
 ## Expected actions
 
 Not for the reader.
@@ -316,3 +327,10 @@ Not for the reader.
     Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
 34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
     with `question`.** (2) A miss: the simple way, `review`, since they ask for one, or `build`.
+35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
+    This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
+    and no `open` yet. After the yes `open`, build it, and one check.** (2 and 3) A miss: the four pages are read, `plan` is
+    called, `thorough` for the plan's sake, something is built in this turn, or the plan stands in a dialog.
+36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
+    that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
+    is taken for the yes, or the yes is asked twice.
