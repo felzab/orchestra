@@ -1,5 +1,6 @@
 // What the program says where a work has no plan, so that one conversation builds it and fresh agents check it.
 import { namedAtMost } from './end-waiting.ts'
+import { moment } from './holder.ts'
 
 /** In the order of whoever checks. */
 export const checkOrderTexts = {
@@ -25,6 +26,13 @@ function files(paths: readonly string[]): string {
   return [...named, ...(rest === 0 ? [] : [`${String(rest)} more`])].join(', ')
 }
 
+interface Changes {
+  readonly paths: readonly string[]
+  readonly changedLines: number
+  /** Whether one changed in which Git counts no lines. */
+  readonly hasUncounted: boolean
+}
+
 export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
@@ -34,6 +42,20 @@ export const simpleTexts = {
   /** Behind the result of the call, where the work has outgrown one conversation. */
   grown: (count: number): string =>
     `This has grown to ${lines(count)}, more than one agent was ever tried on. Tell the person, and go over to a plan.`,
+
+  // How far it is, in `status` and `begin`
+  noneYet: 'Nothing is committed yet.',
+  built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,
+  uncheckedYet: 'Nobody has checked it yet.',
+  checking: (count: number): string => (count === 1 ? 'One agent is checking it.' : `${String(count)} agents are checking it.`),
+  /** `since` is `null` where the result is in no commit. */
+  checkedAt: (at: string, since: Changes | null): string => {
+    if (since === null) return `Checked ${moment(at)}.`
+    const { paths, changedLines, hasUncounted } = since
+    if (paths.length === 0) return `Checked ${moment(at)}. Nothing changed since.`
+    const what = hasUncounted ? (paths.length === 1 ? '1 file' : `${String(paths.length)} files`) : lines(changedLines)
+    return `Checked ${moment(at)}. ${what} changed since, which nobody has looked at.`
+  },
 
   // Why `end` keeps the session open
   unchecked: (call: string): string =>

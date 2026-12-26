@@ -47,6 +47,7 @@ import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
+import { sayStand } from './end-simple.ts'
 import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
@@ -135,8 +136,9 @@ async function describeHere(
       : null
   const isPlain = scope.caller === 'person'
   const isAlone = (await works).items.every((one) => one.name === name)
+  const stand = sayStand($, scope.place, work.value).catch(() => null)
   const [opening, state, end] = await Promise.all([
-    isPlain ? openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds, naming }) : null,
+    isPlain ? openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds, naming, stand }) : null,
     readState($, scope, work.value),
     naming,
   ])
@@ -145,7 +147,7 @@ async function describeHere(
     statusTexts.workHeading,
     `- ${describeWork(state, scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...(isPlain ? [] : [holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
+    ...(isPlain ? [] : [await stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
     ...kept,
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
@@ -159,6 +161,8 @@ interface Around {
   readonly isAlone: boolean
   readonly holds: string | null
   readonly naming: Promise<string | null>
+  /** How far a work without a plan is. */
+  readonly stand: Promise<string | null>
 }
 
 /** What the person who typed the command reads first: how much is done, then what waits for them, and the rest behind it. */
@@ -166,22 +170,24 @@ async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
-  { title, isThisOne, isAlone, holds, naming }: Around,
+  { title, isThisOne, isAlone, holds, naming, stand }: Around,
 ): Promise<readonly string[]> {
   const [parts, waits, agents, end] = await Promise.all([
-    countParts($, scope, work),
+    countParts($, scope, work).then(async (counted) => counted ?? (await stand)),
     findForPerson($, scope, work, isThisOne),
     isThisOne ? findJobs($, scope, work.name) : null,
     naming,
   ])
   const { page, questions, steps, findings } = waits
+  // How far the work is says so already.
+  const isCheckAlone = parts !== null && agents?.isWhole === true && agents.jobs.length > 0 && agents.jobs.every((job) => job === 'check')
   const said = [
     page === null ? parts : null,
     statusTexts.waitsForYou({
       ...{ questions, steps, findings, isWhole: waits.isWhole, isBesidePage: page !== null },
       work: isAlone ? null : work.name,
     }),
-    agents === null ? statusTexts.atWorkThere(work.name, title) : statusTexts.atWork(agents.jobs, agents.isWhole),
+    agents === null ? statusTexts.atWorkThere(work.name, title) : isCheckAlone ? null : statusTexts.atWork(agents.jobs, agents.isWhole),
     waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
     holds,
     end,

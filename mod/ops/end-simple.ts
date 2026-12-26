@@ -1,14 +1,16 @@
 // The end of a work without a plan: what keeps it open, and the facts of what nobody checked. Git and the records of
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, reportPage, reportsFolder } from '../core/paths.ts'
-import { asHelper, asReport } from '../core/records.ts'
+import { findOpenSession } from '../core/holder.ts'
+import { agentsFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asPlan, asReport, type Session, type Work } from '../core/records.ts'
 import { freeCheckName, isChecker, isSimple, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
-import type { EndFacts, EndPart } from '../core/types.ts'
+import type { EndFacts, EndPart, Place } from '../core/types.ts'
+import { runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { commitAt } from '../io/git.ts'
-import { readEntries } from '../io/store.ts'
+import { ask, commitAt } from '../io/git.ts'
+import { readEntries, readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { simpleSteps, simpleTexts as texts } from '../text/simple.ts'
@@ -25,29 +27,30 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
 }
 
 /** Each round in which somebody checked the work of this session, the oldest first, and the names of all its agents. */
-async function readLooks($: EngineInterface, { folder, session }: EndFacts) {
+async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
   const [helpers, reports] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readEntries($, reportsFolder(folder), asReport),
   ])
   const all = helpers.items.map(({ value }) => value)
-  const own = all.filter((one) => isChecker(one) && one.session === session.name).map(({ name }) => name)
+  const checkers = all.filter((one) => isChecker(one) && one.session === session.name)
+  const own = checkers.map(({ name }) => name)
   const looks = reports.items.flatMap(({ value }): readonly Look[] =>
     'unstructured' in value && own.includes(value.name) ? [lookOf(value)] : [],
   )
   return {
     looks: looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)),
+    checkers,
     names: all.map(({ name }) => name),
     unreadable: [...helpers.unreadable, ...reports.unreadable],
   }
 }
 
 /** What changed in the session's branch since this commit, or `null` where the result is in no commit. */
-async function changesSince($: EngineInterface, { call, session }: EndFacts, commit: string | null) {
-  const { workspace } = call.place
-  if (commit === null || session.branch === null) return null
+async function changesSince($: EngineInterface, { workspace }: Place, { branch }: Session, commit: string | null) {
+  if (commit === null || branch === null) return null
   // Its own branch is gone once it was merged and the end is asked for again.
-  const tip = (await commitAt($, workspace, `refs/heads/${session.branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
+  const tip = (await commitAt($, workspace, `refs/heads/${branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
   return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
 }
 
@@ -71,11 +74,36 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
   // Nobody looks a third time at what the second look brought.
   if (looks.length > (isHarmful ? 2 : 1)) return null
-  const since = await changesSince($, facts, last.commit)
+  const since = await changesSince($, call.place, session, last.commit)
   const isUnsure = looks.some(({ serious }) => serious === null)
   const serious = looks.reduce((sum, look) => sum + (look.serious ?? 0), 0)
   if (!isUnsure && serious === 0 && since?.hasUncounted !== true && (since?.changedLines ?? 0) <= linesToLookAt) return null
   return texts.lookAgain(first.name, isUnsure ? null : serious, since?.hasUncounted === true ? null : (since?.changedLines ?? 0), since?.tip ?? null)
+}
+
+/** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */
+export async function sayStand($: EngineInterface, place: Place, work: Work): Promise<string | null> {
+  const folder = workFolder(place.roots, work.name)
+  const session = findOpenSession(work)
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (session?.beganAt == null || plan.kind !== 'missing' || !isSimple(work, null)) return null
+  const [built, { looks, checkers }] = await Promise.all([
+    changesSince($, place, session, session.beganAt),
+    readLooks($, { folder, session }),
+  ])
+  if (built === null) return null
+  const last = looks.at(-1)
+  const [listed, running, since] = await Promise.all([
+    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
+    Promise.all(checkers.map((one) => runs($, one))),
+    changesSince($, place, session, last?.commit ?? null),
+  ])
+  const count = listed.split('\n').filter((line) => line !== '').length
+  if (count === 0) return texts.noneYet
+  const checking = running.filter(Boolean).length
+  if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
+  if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
+  return texts.checkedAt(last.at, since)
 }
 
 /** That the work has ended, and what of it nobody checked, for the closing message. */
@@ -84,7 +112,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const { looks } = await readLooks($, ending)
   const last = looks.at(-1)
   const [since, listed] = await Promise.all([
-    changesSince($, ending, last?.commit ?? null),
+    changesSince($, call.place, session, last?.commit ?? null),
     session.branch === null ? null : listStatus($, call.place.workspace),
   ])
   const changes = listed?.kind === 'done' ? listed.changes : []

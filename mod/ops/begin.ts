@@ -32,6 +32,7 @@ import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
+import { sayStand } from './end-simple.ts'
 import { endInOneLine } from './estimate.ts'
 import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
@@ -293,11 +294,13 @@ async function goOn(
     unreadable: [...files, ...byHand.unreadable],
   }
   const unlogged = endUnwritten(logged)
+  const stand = await sayStand($, call.place, work.value).catch(() => null)
   const said = ran([
     [
       open === null
         ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
         : workTexts.goesOnInSession(name, open.name, open.way),
+      ...(stand === null ? [] : [stand]),
       workTexts.request(requestFile(folder)),
     ].join('\n'),
     await printSections($, call, 'begin', [

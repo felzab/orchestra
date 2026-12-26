@@ -9,6 +9,7 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/report.ts'
+import { moment } from '../mod/text/holder.ts'
 import { simpleTexts as texts } from '../mod/text/simple.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
@@ -48,8 +49,14 @@ function folderOf(mode = 'default') {
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
     await answerSpawn($, e, going(goOn), [], startSteps($))
   }
+  /** What a typed `status` opens with, what Claude reads of it, and what a start that goes on with the work says. */
+  const stand = async (): Promise<readonly string[]> => {
+    const typed = await answerCall($, makeRegistry($), callOf('status', 'person'), run)
+    const [ofClaude, begun] = [await call('status'), await call('begin', { work: 'shop' })]
+    return [typed, ofClaude, begun].map(({ text }) => text)
+  }
   return {
-    ...{ files: engine.files, call, change, git },
+    ...{ files: engine.files, call, change, git, listed, stand },
     /** Sends the call that orchestra gave out, with these lines behind its prompt, and gives its answer and the order. */
     async send(given: string, own: string) {
       const made = JSON.parse(/\{[\s\S]*\}/.exec(given)?.[0] ?? '{}') as Record<string, string>
@@ -194,6 +201,28 @@ test('a later wish goes on with a work that ended here, whose next check looks a
   const kept = folder.files.get(`${shop}/work.json`) ?? ''
   folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
   expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
+})
+
+test('status and a start say how far a work without a plan is, by its commits and whoever checked it', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const stands = async (sentence: string): Promise<void> => {
+    for (const said of await folder.stand()) expect(said).toContain(sentence)
+  }
+  await stands('Nothing is committed yet.')
+  folder.change('till.ts', lines(1))
+  folder.change('till.ts', lines(3))
+  await stands('Built so far: 2 commits. Nobody has checked it yet.')
+  await folder.send(text, 'Mind the cents.')
+  folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'running' })
+  await stands('Built so far: 2 commits. One agent is checking it.')
+  expect((await folder.stand())[0]).not.toContain('One agent is at work')
+  folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'completed' })
+  await folder.answer('CHECK', 'SERIOUS: 0')
+  const at = moment((JSON.parse(folder.files.get(`${shop}/reports/CHECK.1.json`) ?? '') as { at: string }).at)
+  await stands(`Checked ${at}. Nothing changed since.`)
+  folder.change('till.ts', lines(44))
+  await stands(`Checked ${at}. 41 lines changed since, which nobody has looked at.`)
 })
 
 test('what the person ends without a check is named so, and so are files in no commit', async () => {
