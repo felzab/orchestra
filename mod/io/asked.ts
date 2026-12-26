@@ -128,7 +128,7 @@ async function findAnswered(
     typeof item.question === 'string' && quotesQuestion(text, item.question, named)
   const isHeld = (text: string, item: JsonObject, named: string | null): boolean =>
     holds(text, item, named) && items.every((other) => other === item || !holds(text, other, named))
-  return (item) => ruled.some((text) => holds(text, item, null)) || asked.some((text) => isHeld(text, item, page))
+  return (item) => ruled.some((text) => isHeld(text, item, null)) || asked.some((text) => isHeld(text, item, page))
 }
 
 /**

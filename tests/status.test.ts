@@ -827,6 +827,7 @@ test('a question of a page waits no more once the person has answered that very 
     ['on its number', { ...page(mine, other), ...ruling(`Page ab12, questions: 2. ${mine}`) }, 1],
     ['a question of the ledger that asked the same', { ...page(mine), ...closed('ruled') }, 0],
     // A question that is hidden wrongly costs a decision.
+    ['a question of the ledger that two items ask', { ...page(mine, mine), ...closed('ruled') }, 2],
     ['one that only resembles it', { ...page(mine), ...ruling(other) }, 1],
     ['one that is longer', { ...page(other), ...ruling(mine) }, 1],
     ['several at once', { ...page(mine, other), ...ruling(`Page ab12: 1. ${mine} 2. ${other}`) }, 2],
