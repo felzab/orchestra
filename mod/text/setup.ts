@@ -172,7 +172,7 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
         {
           label: 'Thorough',
           description:
-            'Large work goes by a plan, and several agents ' +
+            'A second agent also tries to make the worst mistake happen. Large work goes by a plan, and several agents ' +
             'read each part and the whole. It takes the longest and uses the most of your week.',
           value: 'thorough',
         },

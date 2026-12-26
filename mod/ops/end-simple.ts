@@ -67,8 +67,10 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const [first] = looks
   const last = looks.at(-1)
   if (first === undefined || last === undefined) return texts.unchecked(await callOfCheck($, call, { folder, session }, freeCheckName(names)))
+  const isHarmful = session.way === 'thorough'
+  if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
   // Nobody looks a third time at what the second look brought.
-  if (looks.length > 1) return null
+  if (looks.length > (isHarmful ? 2 : 1)) return null
   const since = await changesSince($, facts, last.commit)
   const isUnsure = looks.some(({ serious }) => serious === null)
   const serious = looks.reduce((sum, look) => sum + (look.serious ?? 0), 0)

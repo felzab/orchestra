@@ -144,7 +144,7 @@ test('the set-up holds six questions in these words, and the call says what each
         {
           label: 'Thorough',
           description:
-            'Large work goes by a plan, and several agents read each part and the whole. It takes the longest and uses the most of your week.',
+            'A second agent also tries to make the worst mistake happen. Large work goes by a plan, and several agents read each part and the whole. It takes the longest and uses the most of your week.',
         },
         {
           label: 'Simple',

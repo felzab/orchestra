@@ -38,6 +38,7 @@ export const simpleTexts = {
   // Why `end` keeps the session open
   unchecked: (call: string): string =>
     `Nobody who did not build it has checked it yet. Commit what stands, and make this call, with your own lines behind its prompt:\n${call}`,
+  oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** `serious` is `null` where an answer does not give the number, and `changed` where Git counts no lines in a file. */
   lookAgain: (name: string, serious: number | null, changed: number | null, commit: string | null): string =>
     [

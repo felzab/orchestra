@@ -150,7 +150,15 @@ test('the same agent looks again after a serious point, a longer repair or one t
   }
 })
 
-test('where only words change nobody is asked to check, and a later wish is checked all the same', async () => {
+test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
+  const harmful = folderOf()
+  await checked(harmful, 'SERIOUS: 0', { way: 'thorough' })
+  expect(await harmful.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-2') })
+  const { text } = await folderOf().call('open', { ...wish, way: 'thorough' })
+  await harmful.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum that nobody notices.')
+  await harmful.answer('CHECK-2', 'SERIOUS: 0')
+  expect((await harmful.call('end')).exitCode).toBe(0)
+
   const words = folderOf()
   const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })
   expect(opened.text).not.toContain('CHECK')
