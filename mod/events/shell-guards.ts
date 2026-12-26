@@ -1,5 +1,5 @@
 // The four guards against a shell command that does harm. Of one that cannot be read to its end the parts before the fault
-// are judged, since the shell runs those.
+// are judged, since the shell runs those, and the rest by what it names.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
 import { type GitCall, gitCallOf, startedBy } from '../core/shell-program.ts'
@@ -20,19 +20,21 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   const isWindows = (await $.session.info()).platform === 'windows'
   const reasons = new Set<string>()
   if (command.hasQuotedBacktick) reasons.add(guardTexts.backtick)
-  for (const part of command.parts) {
+  for (const part of [...command.parts, ...command.unread]) {
+    const isUnread = command.unread.includes(part)
     const { program: name, args } = startedBy(part.words)
     const program = name.toLowerCase()
-    if (isBash && isWindows && waitsForKeyboard(program, args, part, command)) {
+    if (isBash && isWindows && !isUnread && waitsForKeyboard(program, args, part, command)) {
       reasons.add(program === 'cat' ? guardTexts.cat : guardTexts.python)
     }
-    if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
+    const refuse = (reason: string): void => void reasons.add(isUnread ? `${guardTexts.unread}: ${reason}` : reason)
+    if (isBash ? printsAll(program, args) : listsAll(program, args)) refuse(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null
     if (loss === null) continue
     // A push loses what others have too, every worktree shares one stash, and the coordinator has no place of its own.
     const agentId = loss.kind === 'push' || loss.kind === 'stash' ? null : call.agentId
     if (agentId !== null && (await isInOwnPlace($, scope, { agentId, cwd, call, command, part, loss }))) continue
-    reasons.add(guardTexts[loss.kind])
+    refuse(guardTexts[loss.kind])
   }
   return reasons.size === 0 ? null : { reason: [...reasons].join('. '), instead: null, isPassable: true }
 }

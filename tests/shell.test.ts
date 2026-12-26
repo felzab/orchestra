@@ -31,6 +31,7 @@ test('one command is one part, with nothing beside it', () => {
     variables: { LC_ALL: ['C'] },
     hasQuotedBacktick: false,
     isWhole: true,
+    unread: [],
   })
 })
 
@@ -158,6 +159,10 @@ test('what the shell runs within a word is a part before it and a joint, and in 
         ],
       ],
       ['a <(b)', [['b', 'a·<(b)'], ['<(']]],
+      ['a > >(b) 2> >(c)', [['b', 'c', 'a'], ['>(', '>(']]],
+      ['a >(b) |& c', [['b', 'a·>(b)', 'c'], ['>(', '|&']]],
+      ['function f { a; }; b', [['a', 'b'], ['function', '{', ';', ';']]],
+      ['function f () { a; } > c', [['a', ''], ['function', '{', ';']]],
       [
         'a `b \\`c\\``',
         [
@@ -310,6 +315,20 @@ test('a command that cannot be read to its end is not whole, and every command b
       ['# a', [[], true]],
     ],
   )
+})
+
+test('behind a form that is not known the rest is split by its blanks alone, and behind a missing end there is none', () => {
+  holds(
+    (command) => bash(command).unread.map(({ words, redirects }) => [words.join('·'), redirects.map(({ target }) => target).join('·')]),
+    [
+      ['a; coproc b "c d" 2>&1; e -f >> g &> h', [['b·c·d', ''], ['e·-f', 'g·h']]],
+      ['select a in b; do c; done', [['select·a·in·b', ''], ['c', ''], ['done', '']]],
+      ['a; b "c', []],
+      ['a; if b; then c', []],
+      ['a; b', []],
+    ],
+  )
+  expect(powerShell('a; b (c').unread).toEqual([])
 })
 
 test('a command of PowerShell is found by its words wherever it stands', () => {

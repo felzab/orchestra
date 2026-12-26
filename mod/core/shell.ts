@@ -46,7 +46,7 @@ interface Redirect {
 
 export interface ShellCommand {
   /**
-   * In Bash a command within a `$(...)`, backticks or a `<(...)` is a part of its own, before the one that uses it. In
+   * In Bash a command within a `$(...)`, backticks, a `<(...)` or a `>(...)` is a part of its own, before the one that uses it. In
    * PowerShell each bracket ends a part, so what stands behind one is another, and a double-quoted string is one word
    * with any `$(...)` in it.
    */
@@ -71,6 +71,13 @@ export interface ShellCommand {
   readonly hasQuotedBacktick: boolean
   /** Whether it could be read to its end. Otherwise the parts are those before the place where the reading stopped. */
   readonly isWhole: boolean
+  /**
+   * In Bash, where a form that the reader does not know stopped it: what stands behind that place, and the command it lies
+   * in, split at each blank, joint and bracket and with its quotes taken off, which is enough to see what it names and not
+   * how it runs. None has a folder. There is none where a quote or a loop has no end, nor in PowerShell: both shells run
+   * nothing of that.
+   */
+  readonly unread: readonly ShellPart[]
 }
 
 /** The command as its shell would take it apart, `folder` being where it starts. */
@@ -79,22 +86,44 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   const start = placeOf(folder, null, isWindows)
   if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
   const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0 }
+  const reader = new BashReader(command, notes)
   let isWhole = true
+  let unread: readonly ShellPart[] = []
   try {
-    new BashReader(command, notes).list([])
+    reader.list([])
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error
     isWhole = false
+    if (error instanceof UnknownForm) unread = splitUnread(command.slice(reader.began))
   }
   const walk = new Walk(isWindows)
   walk.run({ kind: 'list', nodes: notes.read }, start, false)
   const { parts, variables } = walk
   const { joints, hasQuotedBacktick } = notes
-  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, isWhole }
+  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, isWhole, unread }
 }
 
-/** What stops the reading. It never leaves this file. */
+/** What opens or joins a command and is no program itself. */
+const leading = /^(?:!|time|if|then|elif|else|while|until|do|coproc|function)$/
+
+/** A text of Bash that cannot be read, as `ShellCommand.unread` gives it. */
+function splitUnread(text: string): readonly ShellPart[] {
+  const plain = text.replace(/\\\n/g, ' ').replace(/\d*[<>]&[\d-]+/g, ' ').replace(/&>|>\|/g, '>').replace(/["'\\]/g, '')
+  return plain.split(/[\n;|&(){}`]+/).flatMap((piece) => {
+    const redirects = [...piece.matchAll(/>>?\s*([^\s<>]+)/g)].map(([, target = '']) => ({ operator: '>', target, filled: target }))
+    const given = piece.replace(/\d*[<>]+\s*[^\s<>]*/g, ' ').split(/\s+/).filter((word) => word !== '')
+    const from = given.findIndex((word) => !leading.test(word))
+    const words = from < 0 ? [] : given.slice(from)
+    if (words.length + redirects.length === 0) return []
+    return [{ words, filled: words, isParted: false, redirects, folder: null, isAfterPipe: false }]
+  })
+}
+
+/** What stops the reading, as a quote or a loop without its end, behind which Bash runs nothing. It never leaves this file. */
 class Unreadable extends Error {}
+
+/** Something the reader does not know, which Bash may well run. */
+class UnknownForm extends Unreadable {}
 
 /** What a reader, and each one it starts for a text within, writes down beside the nodes. */
 interface Notes {
@@ -221,6 +250,8 @@ class BashReader {
   private readonly text: string
   private readonly notes: Notes
   private waiting: Heredoc[] = []
+  /** Where the last command began that stands in no other. */
+  began = 0
 
   constructor(text: string, notes: Notes) {
     this.text = text
@@ -258,7 +289,7 @@ class BashReader {
   }
 
   private refuse(): never {
-    throw new Unreadable()
+    throw new UnknownForm()
   }
 
   /** The commands from here to `end`, and the place moves behind it. */
@@ -299,6 +330,7 @@ class BashReader {
     let isJoined = true
     for (;;) {
       const isNewLine = this.lineBreaks()
+      if (ends.length === 0) this.began = this.at
       if (this.char === undefined || this.endAt(ends) !== undefined) return { kind: 'list', nodes }
       if (isNewLine && nodes.length > 0 && !isJoined) this.notes.joints.push('\n')
       else if (!isJoined) this.refuse()
@@ -374,7 +406,7 @@ class BashReader {
     const nodes = [this.kept(() => this.command())]
     for (;;) {
       this.blank()
-      const operator = this.take(/\|(?!\|)/y)?.[0]
+      const operator = this.take(/\|&|\|(?!\|)/y)?.[0]
       if (operator === undefined) break
       this.notes.joints.push(operator)
       this.lineBreaks()
@@ -426,8 +458,10 @@ class BashReader {
         return this.forEach()
       case 'case':
         return this.cases()
+      case 'function':
+        return this.named()
       default:
-        throw new Unreadable()
+        return this.refuse()
     }
   }
 
@@ -478,6 +512,15 @@ class BashReader {
       return this.upTo('done')
     })
     return { kind: 'list', nodes: [settingNode(settings, inner), body] }
+  }
+
+  /** A function behind the word `function`, whose name brackets may follow. */
+  private named(): Node {
+    this.blank()
+    this.wordHere([])
+    this.take(/[ \t]*\([ \t]*\)/y)
+    this.lineBreaks()
+    return this.elsewhere('function', () => this.command())
   }
 
   private cases(): Node {
@@ -544,7 +587,7 @@ class BashReader {
   }
 
   private isRedirect(redirects: Redirect[], inner: Node[]): boolean {
-    if (this.has('<(')) return false
+    if (this.has('<(') || this.has('>(')) return false
     const operator = this.take(/\d*(?:<<<|<<-?|<|>>|>&|>\||>)|&>>?/y)?.[0]
     if (operator === undefined) return false
     this.blank()
@@ -648,8 +691,8 @@ class BashReader {
         if (word.equalsAt !== word.text.length - 1 || word.elements !== null) return word
         this.array(word)
       } else if (char === '<' || char === '>') {
-        if (!this.has('<(')) return word
-        this.substitution(word, '<(')
+        if (!this.has(`${char}(`)) return word
+        this.substitution(word, `${char}(`)
       } else if (char === '\\') {
         if (this.next !== '\n') {
           word.text += this.next ?? '\\'
@@ -782,7 +825,9 @@ class BashReader {
     const { waiting } = this
     this.waiting = []
     this.open(opener)
-    word.inner.push(this.apart(() => this.within(')')))
+    const node = this.apart(() => this.within(')'))
+    // What is written into a `>(...)` is its input, as behind a pipe.
+    word.inner.push(opener === '>(' ? { kind: 'pipe', nodes: [{ kind: 'list', nodes: [] }, node] } : node)
     this.waiting = waiting
     word.isComputed = true
     word.text += this.text.slice(from, this.at)
@@ -953,7 +998,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   const variables = Object.fromEntries(
     [...settings].map(([name, values]) => [name, values.filter((value) => value !== null)]),
   )
-  return { parts, joints: [], variables, hasQuotedBacktick: false, isWhole }
+  return { parts, joints: [], variables, hasQuotedBacktick: false, isWhole, unread: [] }
 }
 
 /** A folder, `null` for one the command does not tell, and `undefined` where nothing runs any more. */

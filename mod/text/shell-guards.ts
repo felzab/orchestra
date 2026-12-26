@@ -1,6 +1,9 @@
 // Why a shell command is refused before it runs, and how to write it right. None quotes the command, which can hold a secret.
 
 export const guardTexts = {
+  /** In front of a sentence below, where the command was judged by its words alone. */
+  unread:
+    'Orchestra cannot read this command to its end, and what it cannot read names something that it guards. Where the command does no such thing, write it in simpler forms. The guard says',
   python:
     'Python with nothing to run waits for a keyboard, and nobody types here: give it a script file, or the code behind -c',
   cat: '`cat` with no file and no input waits for a keyboard, and nobody types here: name the file, or hand it its text by a pipe or a heredoc',
