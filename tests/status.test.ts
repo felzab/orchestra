@@ -551,7 +551,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         96,
       ),
       [
-        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
+        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of your weekly limit is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
         theWork,
         'Waiting in this folder:\n- "Which currency?" (question, waits for you)',
         'Agents of this work:\n- An agent that builds, for "The receipt", waits to start, held at your weekly stop',
@@ -1209,7 +1209,7 @@ test('a stop that stands is said with how to go on, also where no agent is left'
 test('where the week holds new agents back the work says so with the way on, and in no other state', async () => {
   const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
-  const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
+  const at = "\n- New agents wait: 96 % of your weekly limit is used, and your stop is 95 %."
   const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
   const resetsAt = '2026-01-06T14:00:00.000Z'
   const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`

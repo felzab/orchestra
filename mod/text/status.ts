@@ -314,7 +314,7 @@ export const statusTexts = {
           ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
           : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
-    return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
+    return `New agents wait: ${String(share)} % of your weekly limit is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:

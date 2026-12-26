@@ -671,7 +671,7 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `unchecked`: you switched the refusals off or on again, or a call went on past one while they were off.
 - `refused`: a call was refused.
 - `fault`: something in orchestra itself broke.
-- `usage`: how much of the week's allowance is used. The line at a session's start and the one at its end hold three
+- `usage`: how much of the weekly limit is used. The line at a session's start and the one at its end hold three
   fields more: `when`, which is `start` or `end`, `agents`, the number of agents sent out, and `stop`, the share at
   which no new agent starts.
 - `reported`: an agent filed its report.
@@ -822,7 +822,7 @@ field can be missing, and a missing field means `null`.
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
-| `use` | a number or `null` | How much of your allowance it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
+| `use` | a number or `null` | How much of your weekly limit it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 
 ### `<work>/reports/<NAME>.<round>.json`
 
