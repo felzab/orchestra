@@ -493,7 +493,8 @@ test('while the stop stands a dispatch with an order, one without and a message 
   }
   // True of a plain stop and of a switch alike.
   const sentence = (name: string): string =>
-    `Nothing new starts until the person goes on, so ${name} waits in the ledger; orchestra names it then.`
+    `Nothing new starts until the person goes on, so ${name} waits in the ledger; orchestra names it then. ` +
+    'Where they have told you to go on, call `stop` with "goOn" at true, which lifts the stop, and then make the same call again.'
   expect(await startAll()).toEqual(['S1-BUILD', 'S9-BUILD', 'S2-BUILD'].map(sentence))
   expect(starts).toEqual([])
   expect(linesOf(folder.files, ledger).map(({ kind, trigger, agent }) => [kind, trigger, agent])).toEqual([
