@@ -197,8 +197,13 @@ export const coveredTexts = {
           ? [`Then have whoever found each read the repair, ${isInGit ? 'by `review` with "fix"' : byMessage}.`]
           : []),
       'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
+      ...(unweighed.length === 0 ? [] : [coveredTexts.outsideRequest(unweighed)]),
     ].join(' ')
   },
+  /** What the person is not asked about, of findings that an agent met beside its task and nobody has weighed. */
+  outsideRequest: (ids: readonly string[]): string =>
+    `But ask nothing about ${ids.length === 1 ? `${listed(ids)} where it` : `any of ${listed(ids)} that`} lies outside the request and harms nothing the request touches: ` +
+    'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish, somebody\'s data, money, access or a secret is never left so.',
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
   weigh: (ids: readonly string[]): string =>
     `${weighFirst(ids, 'else `minor`')} No further repair of what is small begins, and the closing message names what is left open.`,

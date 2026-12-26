@@ -754,7 +754,14 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
     '- 31 things are with Claude and need nothing from you.',
   ])
   expect(await waits(stand(1))).toEqual(['- "Fault 40" (something found, left as it is, as you decided)'])
-  expect(await opening(typeStatus(inLedger(...claudes, ...stand(6))))).toBe(idle)
+  // What Claude left as it is waits for nobody either, and is told apart.
+  const aside = (count: number) => found(50, count, { holder: 'nobody', from: 'S1-BUILD 1 B1' })
+  expect(await waits([...stand(6), ...aside(6)])).toEqual([
+    '- You decided to leave 6 things as they are.',
+    '- Claude left 6 things as they are, since they lie outside what you asked for.',
+  ])
+  expect(await waits(aside(1))).toEqual(['- "Fault 50" (something found, left as it is by Claude, since it lies outside what you asked for)'])
+  expect(await opening(typeStatus(inLedger(...claudes, ...stand(6), ...aside(6))))).toBe(idle)
   expect(await opening(typeStatus(inLedger(...found(1, 2, { holder: 'person' }))))).toBe('2 findings to decide on wait for you. No agent is at work now.')
 
   // What an ended work left waits for the person's word, and many of their findings are named as the closing message does.
@@ -768,6 +775,9 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
   const theirsOf = (entries: readonly Partial<LedgerOpen>[], work: string): Files =>
     Object.fromEntries(entries.map((one) => [`${data}/waiting/${key}/${work}-${one.id ?? ''}.json`, JSON.stringify({ ...left, ...one, work })]))
   expect((await waits([], theirsOf(found(1, 6, { holder: 'person' }), 'old')))[0]).toStartWith(`${many}Nobody works on them now: `)
+  expect(await waits([], theirsOf(aside(1), 'old'))).toEqual([
+    '- "Fault 50" (something found, left as it is by Claude, since it lies outside what you asked for, left by the work old)',
+  ])
   // A note on orchestra is nothing Claude sees to here. Each work counts its entries anew, so its ids mean its own alone.
   const note = { id: 'L-3', kind: 'finding', holder: 'coordinator', text: "One to report, a fault of orchestra's own: it is grey (L-1)" }
   const slow = found(1, 1, { holder: 'coordinator' })

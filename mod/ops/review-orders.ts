@@ -4,7 +4,7 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isLetStand } from '../core/covered.ts'
+import { commitsIn, isLetStand, nobody } from '../core/covered.ts'
 import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
@@ -550,7 +550,7 @@ export async function writeSoFar(
     const close = closes.get(id)
     if (isMended(id) && isByFix(id)) return soFarTexts.byThisFix
     if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
-    if (isLetStand(entry) && ruling !== undefined) return soFarTexts.letStand(ruling)
+    if (isLetStand(entry)) return holder === nobody ? soFarTexts.outside : soFarTexts.letStand(ruling)
     return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
   }
   const lines = findings.map((entry) => soFarTexts.finding(entry.id, entry.class ?? null, inShort(entry.text, 200), stateOf(entry)))
