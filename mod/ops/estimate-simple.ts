@@ -99,11 +99,17 @@ export function pastSection($: EngineInterface): Section {
 /** Whether this file answers for the work, and not the forecast by the parts of a plan. */
 export const goesByPast = ({ work, plan }: Records): boolean => isSimple(work, plan)
 
-/** When somebody was sent to check the session's work, or `null` before that. A message to whoever knows the work does it for a later wish. */
+/**
+ * When somebody was sent to check the session's work, or `null` before that. A message to whoever knows the work does it for
+ * a later wish. What came before the last wish of the session does not count, since `end` asks for a check of that one.
+ */
 export function checkSentAt({ helpers, lines }: Records, session: Session): string | null {
+  const ofSession = lines.filter((line) => line.session === session.name)
+  const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
+  const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
   const isAsked = (line: LogLine): boolean =>
-    line.kind === 'messaged' && line.session === session.name && helpers.some((one) => isChecker(one) && one.name === line.agent)
-  return firstCheck(helpers, session) ?? lines.find(isAsked)?.at ?? null
+    line.kind === 'messaged' && isSince(line.at) && helpers.some((one) => isChecker(one) && one.name === line.agent)
+  return firstCheck(helpers.filter((one) => isSince(one.dispatchedAt)), session) ?? ofSession.find(isAsked)?.at ?? null
 }
 
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */

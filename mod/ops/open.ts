@@ -15,12 +15,14 @@ import { addToRequest } from '../core/request.ts'
 import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
+import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { isInBase } from '../io/merged-branch.ts'
 import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
@@ -33,6 +35,7 @@ import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck } from './check-order.ts'
+import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
 import { findUnmerged } from './start-base.ts'
@@ -281,7 +284,8 @@ async function endedHere($: EngineInterface, call: Call, work: Work | null, { na
 async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
   try {
-    if (takenUp !== null) await takeBackLeft($, call, takenUp)
+    const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
+    if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
     await step(workSteps.takeWork, () => tookWork($, call))
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
@@ -296,11 +300,13 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
 
 /**
  * Takes what the ended work had left for its project out of that list: it is the work's own again, whose ledger holds it, and
- * would stand there as open once it is closed here. `end` leaves what is still open by then.
+ * would stand there as open once it is closed here. `end` leaves what is still open by then. It gives the ids, since `settle`
+ * finds an entry by the name it had in that list no longer.
  */
-async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<void> {
+async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<readonly string[]> {
   const [place, { items }] = await Promise.all([waitingPlace($, call.place), readOpen($, call, work)])
   for (const { id } of items) await removeFile($, call, `${place}/${leftName(work, id)}.json`)
+  return items.filter(outlives).map(({ id }) => id)
 }
 
 /** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
@@ -323,8 +329,11 @@ async function setUp(
   if (unsaved !== null) return null
   return step(workSteps.makeWorkspace, async () => {
     const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
-    const unmerged = isOpen ? await findUnmerged($, call, before, null) : null
-    if (unmerged === null) return makeWorkspace($, call, work, judged)
+    // Only `begin` fetches otherwise, and no wish calls it, so a merge on GitHub since would not be known here.
+    const unmerged = isOpen ? await findUnmerged($, call, before, await fetchBase($, call, before)) : null
+    // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
+    const isMerged = unmerged !== null && (await isInBase($, call.place.workspace, `refs/heads/${unmerged.branch}`, unmerged.base, unmerged.remote))
+    if (unmerged === null || isMerged) return makeWorkspace($, call, work, judged)
     const { branch, base } = unmerged
     const made = await makeWorkspace($, { ...call, input: { ...call.input, base: branch } }, work, judged)
     return made.kind === 'goes' ? { ...made, said: [sessionCutTexts.onUnmerged(branch, base), ...made.said] } : made

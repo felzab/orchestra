@@ -32,14 +32,18 @@ export const checkOrderTexts = {
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
 
-/** The message that has whoever checked a work check a later wish too. What is `null` Claude fills in. */
+/** What is said of a later wish. */
 export const wishTexts = {
+  /** Has whoever checked the work check the wish too. What is `null` Claude fills in. */
   message: (wish: string | null, base: string, commit: string | null): string =>
     [
       `The person has a further wish, in their words:\n\n${wish === null ? '<the wish>' : block(wish)}`,
       `It is built on the commit ${base} and stands at the commit ${commit ?? '<commit>'}. Bring your copy there first: \`git checkout --detach ${commit ?? '<commit>'}\`.`,
       'Please check what changed.',
     ].join('\n\n'),
+  /** `ids` are those of the entries that the ended work had left in the project's list. */
+  takenBack: (ids: readonly string[]): string =>
+    `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)
@@ -68,9 +72,9 @@ export const simpleTexts = {
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
 
-  /** Behind a wish that needs no check, in a session with a level that has one. */
+  /** Behind a wish that needs no check, in a session with a level that has one, whether or not that one was made by now. */
   keepsCheck: (level: Level): string =>
-    `The level stays "${level}": what was built before this wish still gets its check, and the wish is checked with it.`,
+    `The level stays "${level}" for what was built before this wish. Where its check has not gone out yet, that check takes the wish in; otherwise the wish gets none.`,
 
   /** Behind the result of the call. It is built by now, so this asks for no plan. */
   grown: (count: number): string =>
