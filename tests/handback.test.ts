@@ -126,6 +126,8 @@ test('a commit nobody recorded is named as a change, with its branch and the mer
     const said = shortOf(text)
     expect(said.get('')).toEndWith(`\n\n${isCommitted ? short.unrecorded(['own.txt']) : handbackTexts.nothingDone}`)
     expect(said.get(short.needs)).toBe(isCommitted ? short.toMerge('shop-1', 'main', false) : short.nothing)
+    // Without a change there was nothing to check.
+    expect(said.get(short.know)?.includes("- The project's own checks did not run.") ?? false).toBe(isCommitted)
   }
 })
 
