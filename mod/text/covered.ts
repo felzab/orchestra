@@ -90,7 +90,7 @@ export const coveredTexts = {
             `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and no reader has said yet that ${them} is gone. Call \`review\` ` +
             `with "fix" as ${by} and "stage" as the one at which ${them} was found, or for what no reader of this session found as that ` +
             'of whoever reads this repair, and send its reader the message. Where that call finds ' +
-            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one that is not `optional` needs the ' +
+            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one of class `important` needs the ' +
             "verdict of an agent on the job `check-finding`, or the person's word."
           )
         }

@@ -65,11 +65,11 @@ not hold, they change nothing and hand it back.
   fault. At `thorough`, where another agent had tried it out, the flow it touched is tried again by `exercise`
   with `item` and `flow`.
 
-**A second agent goes to one case alone:** a finding not of class `optional`, one without a class among them,
-that you are about to close as no defect. Order one with the job `check-finding` for all that stand so,
-on the item of one of them. The notes name each by its id, its report's path and its number, and leave out
-what you think. The report answers for each in `verdicts`: close as no defect only what it calls
-`refuted` or corrects to `optional`, the latter with your reason too, and have the rest fixed.
+**A second agent goes to one case alone:** a finding of class `important` that you are about to close as no
+defect. Order one with the job `check-finding` for all such, on the item of one of them. The notes name each
+by its id, its report's path and number, and leave out what you think. The report answers for each in
+`verdicts`: close as no defect only what it calls `refuted` or corrects to `optional`, the latter with your
+reason too, and have the rest fixed. A smaller one you close with your own evidence.
 
 **A suggestion, of class `optional`,** claims no fault. Have it done where it corrects or
 trims the work, ask the person where it would add something, or turn it down yourself by `settle` with

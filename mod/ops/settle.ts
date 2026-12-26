@@ -257,6 +257,8 @@ interface Closing {
   readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
   /** The names of those that a verdict lets close as no defect, as `findTurnedDown` says. */
   readonly turnedDown: readonly string[]
+  /** Those that a verdict says hold. */
+  readonly upheld: readonly string[]
   /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
   readonly stands: ((ruling: number) => boolean) | null
   /** Whether the work's session has a branch, so that what fixed a finding stands in a commit. */
@@ -266,14 +268,15 @@ interface Closing {
 const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
 
 /** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
-function judgeCloses(closes: readonly Close[], { entries, turnedDown, stands, hasBranch: isInGit }: Closing): readonly string[] {
+function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, hasBranch: isInGit }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
     const finding = entry?.kind === 'finding' ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
     if (finding === null) return []
-    if (how === 'not a defect' && finding.class !== 'optional' && !turnedDown.includes(id))
+    // What a check upheld is a fault, however small.
+    if (how === 'not a defect' && finding.class !== 'optional' && (finding.class === 'important' || upheld.includes(id)) && !turnedDown.includes(id))
       return [settleTexts.notRefuted(id, finding.class)]
     if (how === 'fixed' && isInGit && commitsIn(evidence).length === 0) return [settleTexts.namesNoCommit(id)]
     if (how !== 'ruled') return []
@@ -363,15 +366,15 @@ export function weighing({ reports, log, lines }: Filed): (id: string) => Weighe
 
 /**
  * The names of the entries whose newest verdict in an accepted report of these works is `refuted` or corrects the class to
- * `optional`, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
+ * `optional`, those that it says hold, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
  * for it. They are read only where one of the closes needs such a verdict.
  */
 async function findTurnedDown(
   $: EngineInterface,
   closes: readonly Close[],
   works: readonly { readonly folder: string; readonly nameOf: (entry: string) => string }[],
-): Promise<Gathered<string>> {
-  if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], unreadable: [] }
+): Promise<Gathered<string> & { readonly upheld: readonly string[] }> {
+  if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], upheld: [], unreadable: [] }
   const read = await Promise.all(
     works.map(async ({ folder, nameOf }) => {
       const [filed, ledger] = await Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)])
@@ -387,7 +390,8 @@ async function findTurnedDown(
   const all = read.flatMap(({ checked }) => checked).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
   const newest = new Map(all.map((one) => [one.name, one]))
   const turnedDown = [...newest.values()].filter(({ verdict, class: weight }) => verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional'))
-  return { items: turnedDown.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
+  const upheld = [...newest.values()].filter((one) => !turnedDown.includes(one) && one.verdict !== 'not-judged')
+  return { items: turnedDown.map(({ name }) => name), upheld: upheld.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
 }
 
 /**
@@ -425,7 +429,7 @@ async function settleLeft($: EngineInterface, call: Call, closes: readonly Close
     const turnedDown = await findTurnedDown($, [one], entry === null ? [] : [own, ...here])
     const work = entry === null ? null : await readJson($, workFile(folder), asWork)
     const why = judgeCloses([one], {
-      ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, stands: null },
+      ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, upheld: turnedDown.upheld, stands: null },
       hasBranch: work?.kind === 'found' && hasBranch(work.value),
     })
     refusals.push(...why, ...(why.length === 0 ? [] : turnedDown.unreadable.map(nameFile)))
@@ -461,6 +465,8 @@ interface Standing {
   readonly strangers: readonly string[]
   /** The entries that a verdict lets close as no defect. */
   readonly turnedDown: readonly string[]
+  /** Those that a verdict says hold. */
+  readonly upheld: readonly string[]
   /** The class of each finding the call weighs, as `findGiven` has it. */
   readonly given: readonly Pick<LedgerEntry, 'id' | 'class'>[]
 }
@@ -495,6 +501,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     amendments: amendments.items,
     strangers,
     turnedDown: turnedDown.items,
+    upheld: turnedDown.upheld,
     given: classes.items,
   }
   const refusals = judge(given, standing)
@@ -518,7 +525,7 @@ function judge(given: Given, standing: Standing): readonly string[] {
     // One may be weighed and given its item at once.
     ...twiceIn(weigh.map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, stands, hasBranch: hasBranch(standing.work) }),
+    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, hasBranch: hasBranch(standing.work) }),
     ...leave.flatMap(({ id, ruling }) =>
       ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
     ),

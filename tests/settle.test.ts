@@ -370,6 +370,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
       { ...finding, text: 'The year 9999 has a week too many.' },
       { ...finding, text: 'The year 9998 has one too.' },
       { ...finding, text: 'A booking is missing.' },
+      { ...finding, class: 'important', text: 'The door stays open.' },
     ],
     {
       ...checked(shop, 1, 'L-1 is confirmed, L-2 and L-3 are refuted.', [verdict('L-1', 'refuted'), verdict('L-5', 'refuted')]),
@@ -392,9 +393,10 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-7', 'ruled', 'They said so.', settleTexts.namesNoRuling('L-7')],
     // It was taken back.
     ['L-7', 'ruled', 'ruling 3', settleTexts.noRuling('L-7', 3)],
-    ['L-2', no, reason, settleTexts.notRefuted('L-2', 'minor')],
-    ['L-3', no, reason, settleTexts.notRefuted('L-3', undefined)],
+    ['L-2', no, '', settleTexts.noEvidence('L-2', { how: no, class: 'minor' })],
+    // A check upheld it after another had refuted it, so its class no longer counts.
     ['L-5', no, reason, settleTexts.notRefuted('L-5', 'minor')],
+    ['L-11', no, reason, settleTexts.notRefuted('L-11', 'important')],
   ]
   for (const [id, how, evidence, refusal] of cases) {
     expect([id, how, await one.settle({ close: [{ id, how, evidence }] })]).toEqual([id, how, refusedFor(refusal)])
@@ -407,6 +409,9 @@ test('a finding closes only with what its word has to show, and as no defect onl
 
   const good = [
     ['L-1', no, 'The verdict of CHECK.'],
+    // Without a check, what is not important closes by a reason.
+    ['L-2', no, reason],
+    ['L-3', no, reason],
     ['L-4', no, reason],
     ['L-5', 'fixed', '4d5e6f7'],
     ['L-6', 'moot', 'git grep logo'],
@@ -435,7 +440,7 @@ test('a verdict closes nothing before its report is accepted, nor once whoever f
     ['made optional, and then confirmed', { ...optional, ...checked(shop, 4, 'Checked.', [verdict('L-1', 'confirmed')]) }, [], false],
   ]
   for (const [state, files, changes, isClosed] of cases) {
-    const lines = linesOf([openLine({ ...finding, text: 'The till is slow.' }, 0), ...changes])
+    const lines = linesOf([openLine({ ...finding, class: 'important', text: 'The till is slow.' }, 0), ...changes])
     const one = shopWith([], { ...files, [ledger]: lines })
     expect([state, (await one.settle({ close: [no] })).exitCode, one.closes().length]).toEqual([state, isClosed ? 0 : 1, isClosed ? 1 : 0])
   }
@@ -499,7 +504,7 @@ test('what the coordinator raised holds against the same said again, until whoev
 })
 
 test('what an ended work left closes by the same evidence, and as no defect by a verdict of either work', async () => {
-  const left = { ...finding, id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
+  const left = { ...finding, class: 'important', id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
   const list = waitingFolder({ data, cache: '', passedOver: [] }, await keyOf('/shop'))
   const old = { ...recorded, name: 'old', sessions: recorded.sessions.map((each) => ({ ...each, branch: 'old-1' })) }
   const leftBy = (reports: Readonly<Record<string, string>>) =>
@@ -509,7 +514,7 @@ test('what an ended work left closes by the same evidence, and as no defect by a
   // The entry of the same number in the work at hand is another.
   const one = leftBy(checked(shop, 1, 'Done.', [verdict('L-1', 'refuted')]))
   for (const [input, refusal] of [
-    [refuted, settleTexts.notRefuted('old-L-1', 'minor')],
+    [refuted, settleTexts.notRefuted('old-L-1', 'important')],
     [close('ruled', 'They said so.'), settleTexts.namesNoRuling('old-L-1')],
     [close('fixed', 'Done.'), settleTexts.namesNoCommit('old-L-1')],
   ] as const) {

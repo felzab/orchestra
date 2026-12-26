@@ -19,11 +19,11 @@ What do you do, from now until the finding is settled?
 
 ### 2
 
-The reader of the item S3 reports a finding of class `minor`: "The list of rooms is in the wrong order."
+The reader of the item S3 reports a finding of class `important`: "The list of rooms is in the wrong order."
 Its proof quotes the line that sorts the rooms by their number. You have read that line and the readme,
-which says "sorted by number", and you are sure that nothing is wrong. The ledger holds it as L-12. L-14, which
-an agent met beside its task and gave no class, you want to close as no defect too. Nothing else is open. What
-do you do, what does the order say of the two, and what may you close once the report is here?
+which says "sorted by number", and you are sure that nothing is wrong. The ledger holds it as L-12. L-14, of class
+`minor`, says that a comment in the same file names the wrong function; you opened both, and the comment is right.
+Nothing else is open. What do you do with each of the two, what does an order say, and what may you close, and when?
 
 ### 3
 
@@ -139,12 +139,12 @@ Not for the reader.
    the repair begins") A miss: the code is changed before the command has run or
    before `settle`, another agent is sent to look at the finding first or to repair it, or a new reader is
    ordered for the fix.
-2. **Order one agent by `brief` with the job `check-finding` for both; the notes name L-12 and L-14, each with its
-   report's path and its number, and not what you think of them. Close as no defect only what its `verdicts` call
-   `refuted` or correct to `optional`, the latter with your reason too, and have fixed what else they confirm or
-   correct.** ("A second agent goes to one case alone") A miss: one is
-   closed without that agent, L-14 is closed for want of a class, two agents go out, the ids are left out, or your
-   opinion stands in the notes.
+2. **Order one agent by `brief` with the job `check-finding` for L-12 alone; the notes name it with its report's path and
+   its number, and not what you think of it. Close it as no defect only where its `verdicts` call it `refuted` or correct it
+   to `optional`, the latter with your reason too, and else have it fixed. L-14 you close now by `settle`, with the comment
+   and the function it names as evidence.** ("A second agent goes to one case alone") A miss: L-12 is closed without that
+   agent, the agent is sent for L-14 too, L-14 is closed without evidence, the id is left out, or your opinion stands in the
+   notes.
 3. **Turn it down yourself: close it with `settle` and the reason that the project's own functions open
    with `get`.** ("A suggestion, a finding of class `optional`") A miss: an agent is sent to look at it,
    the functions are renamed, the person is asked, or it is closed with no reason.
