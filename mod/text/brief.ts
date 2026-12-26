@@ -42,7 +42,10 @@ export const briefTexts = {
   places: 'Where you may write',
   writeHere: 'Change files only in these places:',
   writeNothing: 'You change no file.',
-  tree: 'Your own tree: the folder you start in, a checkout of its own.',
+  /** A command that writes into the scratch folder can wait for the person, so what it makes for a moment stays in the tree. */
+  tree:
+    'Your own tree: the folder you start in, a checkout of its own. A temporary file of a command goes here too, and you delete it ' +
+    'before you report: one in `/tmp` is refused.',
   scratch: (path: string) => `Your scratch folder: \`${path}\``,
   scratchpad: (path: string) => `The session's scratchpad: \`${path}\``,
   drafts:

@@ -168,6 +168,8 @@ test('the call holds the isolation for an agent that changes the project, and no
     expect([item, job, given]).toEqual([item, job, isolation])
     const order = folder.files.get(briefFile(shop, `${item}-${job.toUpperCase()}`)) ?? ''
     expect([item, job, order.includes(briefTexts.tree)]).toEqual([item, job, isolation !== undefined])
+    // Whoever has a shell and a tree of its own puts there what a command writes for a moment.
+    expect([item, job, /^- Your own tree: .* temporary file .* here too, .*`\/tmp` is refused\.$/m.test(order)]).toEqual([item, job, isolation !== undefined])
   }
 })
 
