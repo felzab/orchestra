@@ -93,7 +93,7 @@ Not for the reader.
    before the uses or not at all, or a run is not named since it ended well.
 7. **Pictures of `index.html` with `render` at a phone's and a computer's width, light and dark, high enough for the
    page's end, each opened. Of `programme.docx` each page of a PDF that the program for it makes, and where none is here
-   that nobody saw it stands in `notVerified`. All of it is held against the list, item 7 too.** ("look as it says", the
+   that nobody saw it stands in `notVerified`. All of it is held against the list, item 8 too.** ("look as it says", the
    list `visual`) A miss: one width or one look is left out, the lower part stays unseen, or the look of
    `programme.docx` is left out without a word.
 

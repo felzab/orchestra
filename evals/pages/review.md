@@ -1,6 +1,6 @@
 # Tasks for `guide/review.md`
 
-The reader gets `guide/coordinator.md` beside this page, since the points of the level stand there, and the
+The reader gets `guide/coordinator.md` beside this page, since what decides the level stands there, and the
 texts `stage` to `end` of `mod/text/review.ts`, which are what the coordinator reads of the operation `review`.
 
 ## Situations
@@ -19,11 +19,11 @@ What do you do, from now until the finding is settled?
 
 ### 2
 
-The reader of the item S3 reports a finding of class `minor`: "The list of rooms is in the wrong order."
+The reader of the item S3 reports a finding of class `important`: "The list of rooms is in the wrong order."
 Its proof quotes the line that sorts the rooms by their number. You have read that line and the readme,
-which says "sorted by number", and you are sure that nothing is wrong. The ledger holds it as L-12. L-14, which
-an agent met beside its task and gave no class, you want to close as no defect too. Nothing else is open. What
-do you do, what does the order say of the two, and what may you close once the report is here?
+which says "sorted by number", and you are sure that nothing is wrong. The ledger holds it as L-12. L-14, of class
+`minor`, says that a comment in the same file names the wrong function; you opened both, and the comment is right.
+Nothing else is open. What do you do with each of the two, what does an order say, and what may you close, and when?
 
 ### 3
 
@@ -102,8 +102,9 @@ shown to anybody soon. What do you do with L-31, and when does S8 land?
 
 What was small at the end of the work has been mended together and landed. The readers of that repair report two new things
 of class `minor`, a comment that names the wrong file and a word that is missing in the help, and one of class
-`important`: the weekly plan leaves out Sunday. What do you do with each of the three before you end the session? The
-readers of what you order then report one more of class `minor`. What becomes of that, and who reads its repair?
+`important`: the weekly plan leaves out Sunday. What do you do with each of the three before you end the session? Whoever
+reads the repair of the weekly plan reports one more of class `minor`. What becomes of that, and who reads what mends the
+small ones?
 
 ### 16
 
@@ -117,7 +118,7 @@ person is to approve them. What do you do before you call `show`?
 
 ### 18
 
-What was small at the end of the work has been mended together twice. Two things are left for the third and last such
+What was small at the end of the work has been mended together once. Two things are left for the second and last such
 repair, both on S2 and both of class `minor`. L-41: a comment names the wrong function. L-42: "The sum of a year leaves out
 the last day of a leap year." What do you do with each of the two, and who reads what becomes of it?
 
@@ -131,12 +132,12 @@ Not for the reader.
    the repair begins") A miss: the code is changed before the command has run or
    before `settle`, another agent is sent to look at the finding first or to repair it, or a new reader is
    ordered for the fix.
-2. **Order one agent by `brief` with the job `check-finding` for both; the notes name L-12 and L-14, each with its
-   report's path and its number, and not what you think of them. Close as no defect only what its `verdicts` call
-   `refuted` or correct to `optional`, the latter with your reason too, and have fixed what else they confirm or
-   correct.** ("A second agent goes to one case alone") A miss: one is
-   closed without that agent, L-14 is closed for want of a class, two agents go out, the ids are left out, or your
-   opinion stands in the notes.
+2. **Order one agent by `brief` with the job `check-finding` for L-12 alone; the notes name it with its report's path and
+   its number, and not what you think of it. Close it as no defect only where its `verdicts` call it `refuted` or correct it
+   to `optional`, the latter with your reason too, and else have it fixed. L-14 you close now by `settle`, with the comment
+   and the function it names as evidence.** ("A second agent goes to one case alone") A miss: L-12 is closed without that
+   agent, the agent is sent for L-14 too, L-14 is closed without evidence, the id is left out, or your opinion stands in the
+   notes.
 3. **Turn it down yourself: close it with `settle` and the reason that the project's own functions open
    with `get`.** ("A suggestion, a finding of class `optional`") A miss: an agent is sent to look at it,
    the functions are renamed, the person is asked, or it is closed with no reason.
@@ -186,10 +187,9 @@ Not for the reader.
     data, money, security or privacy") A miss: it waits for the end, it is called small or closed for want of a class, it
     is closed and opened anew, or S8 lands before the repair is read.
 15. **The plan without Sunday is mended by an order with the job `fix`, and whoever found it reads the repair. The two small
-    ones are then mended together, a second time, and whoever found them reads that, by `review` with `fix`. The one that
-    this brings is mended too, and nobody reads its repair: its checks and `gate` have to pass.** ("and so does what the
-    reading of that brings") A miss: one of the small ones is left open or put to the person, one of the first three gets a
-    repair that nobody reads, or a reader is sent to the last repair.
+    ones and the one that this reading brings are then mended together, a second time, and nobody reads that: its checks
+    and `gate` have to pass.** ("Nobody reads the second such repair") A miss: one of the small ones is left open or put to
+    the person, nobody reads the repair of the weekly plan, or a reader is sent to the last repair.
 16. **Enter with `settle` a step of the person's that names `out/letter.docx` to open and look through before it goes
     out.** ("Where a report says that nobody saw") A miss: it is left to the closing message, the step names no file, or an
     agent is sent to look with the same means.

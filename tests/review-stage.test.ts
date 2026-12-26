@@ -176,7 +176,7 @@ test('a stage closes once each reader was judged and what one left was given to 
       texts.notReported(['R4']),
     ],
     ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }], '')],
-    ['the same at "normal"', { way: 'normal' }, leaves, null],
+    ['the same at "simple"', { way: 'simple' }, leaves, null],
     [
       'whoever was to read it anew broke off, and their stage was closed',
       { stages: [{}, { number: 2, readers: ['R3'], tree: null, endedAt: recorded.createdAt }] },
@@ -401,13 +401,13 @@ test('what was found so far stands in short on a page, which leaves out what the
     'L-8': soFarTexts.finding('L-8', null, wrong, soFarTexts.withPerson),
     // It is the item's and no reader found it, so whoever reads the fix is asked about it.
     'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.asked),
-    // What was mended is told of one part alone, since all of a long work would fill the page.
+    // What was mended is told only where the tree the reader has still holds it.
     'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
     'L-11': soFarTexts.finding('L-11', null, wrong, soFarTexts.outside),
   }
   for (const [stage, isAlone, shown, kind] of [
-    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
-    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-11'], 'build'],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-11'], 'build'],
     ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-11'], 'build'],
     // The commit of somebody else's change still holds what was mended here.
     ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'review'],
@@ -426,6 +426,7 @@ test('what was found so far stands in short on a page, which leaves out what the
     expect([stage, shop.files.get(`${folderOf(`${stage}-1`)}/fix-1.md`)?.includes(soFarTexts.named(page))]).toEqual([stage, true])
     const text = shop.files.get(page) ?? ''
     expect([stage, Object.entries(lines).flatMap(([id, line]) => (text.includes(`- ${line}\n`) ? [id] : []))]).toEqual([stage, shown])
+    expect([stage, kind, text.includes(`\n${soFarTexts.cut(kind === 'build')}\n`)]).toEqual([stage, kind, true])
     // A long text is one line and is cut.
     expect([stage, /^- L-3: "It is slow\.\\nx{150,}… · open$/m.test(text)]).toEqual([stage, true])
     expect([text.includes(readerTexts.ruling(1, 'Which tea?', 'Green', null)), text.includes('Which till?')]).toEqual([true, false])

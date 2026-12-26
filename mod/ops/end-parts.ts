@@ -14,6 +14,7 @@ import { noteParts } from './end-note.ts'
 import { planParts } from './end-plan.ts'
 import { readingParts } from './end-reading.ts'
 import { isReviewLeft, reviewParts } from './end-review.ts'
+import { askCheck, isSimpleEnd, simpleParts } from './end-simple.ts'
 import { stageParts } from './end-stages.ts'
 import { findUnread } from './end-waiting.ts'
 import { weekStopParts } from './end-week-stop.ts'
@@ -27,18 +28,28 @@ import { handbackParts } from './handback.ts'
  */
 export function endParts($: EngineInterface): readonly EndPart[] {
   return [
-    ...planParts($),
-    ...stageParts($),
+    ...withPlan([...planParts($), ...stageParts($)]),
     ...agentParts($),
-    { kind: 'bar', name: askAboutReports, ask: (facts) => askReports($, facts) },
-    ...reviewParts($),
-    ...finalParts($),
-    ...noteParts($),
-    ...readingParts($),
-    ...handbackParts($),
+    ...withPlan([
+      { kind: 'bar', name: askAboutReports, ask: (facts) => askReports($, facts) },
+      ...reviewParts($),
+      ...finalParts($),
+      ...noteParts($),
+      ...readingParts($),
+      ...handbackParts($),
+    ]),
+    ...only(isSimpleEnd, simpleParts($)),
     ...weekStopParts($),
   ]
 }
+
+/** The parts that say nothing of a session but of those that `isFor` takes. */
+function only(isFor: (facts: EndFacts) => boolean, parts: readonly EndPart[]): readonly EndPart[] {
+  const unless = <T>(ask: (facts: EndFacts) => Promise<T | null>) => (facts: EndFacts): Promise<T | null> => (isFor(facts) ? ask(facts) : Promise.resolve(null))
+  return parts.map((part) => (part.kind === 'bar' ? { ...part, ask: unless(part.ask) } : part.kind === 'section' ? { ...part, text: unless(part.text) } : { ...part, ask: unless(part.ask) }))
+}
+
+const withPlan = (parts: readonly EndPart[]): readonly EndPart[] => only((facts) => !isSimpleEnd(facts), parts)
 
 type Question = Extract<EndPart, { readonly kind: 'question' }>
 
@@ -72,6 +83,7 @@ async function askAgents($: EngineInterface, facts: EndFacts): ReturnType<Questi
 
 /** Whether one of the bars behind the question would keep the session open once every agent is stopped. Nothing is written. */
 async function isHeldAnyway($: EngineInterface, facts: EndFacts): Promise<boolean> {
+  if (isSimpleEnd(facts)) return (await askCheck($, facts)) !== null
   if ((await askReports($, facts)) !== null || (await isReviewLeft($, facts))) return true
   for (const part of finalParts($)) if (part.kind === 'bar' && (await part.ask(facts)) !== null) return true
   return false

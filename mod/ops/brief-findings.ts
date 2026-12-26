@@ -99,7 +99,7 @@ export function findingsPart(_$: EngineInterface): BriefPart {
 }
 
 /** The finding on one line, and its proof in a fence, so that no line of either reads as one of the order's own. */
-function describe(folder: string, { id, class: weight, text, harm, proof = '', from }: LedgerEntry): readonly string[] {
+function describe(folder: string, { id, class: weight, text, harm, proof = '', from, mendedAs }: LedgerEntry): readonly string[] {
   const [, name, round, place = ''] = /^(\S+) (\d+) (\S+)$/.exec(from ?? '') ?? []
   // The page numbers no line of what an agent met beside its task.
   const number = place.startsWith('B') ? null : place
@@ -108,6 +108,7 @@ function describe(folder: string, { id, class: weight, text, harm, proof = '', f
   return [
     briefTexts.finding(id, weight ?? null, onOneLine(text), page),
     ...(from === undefined && harm !== undefined ? [briefTexts.harm(onOneLine(harm))] : []),
+    ...(mendedAs === undefined ? [] : [briefTexts.mendedAs(onOneLine(mendedAs))]),
     proof.trim() === '' ? briefTexts.unproven : `${fence}\n${proof}\n${fence}`,
   ]
 }

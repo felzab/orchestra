@@ -11,6 +11,8 @@ import {
   isNamedIn,
   isOfReader,
   isReadByNone,
+  linesToRead,
+  mostLinesUnread,
   tipsOf,
 } from '../core/covered.ts'
 import { goesIntoGit } from '../core/declared.ts'
@@ -21,7 +23,7 @@ import { isForFinding, isOneOfOnePart, isStage, partsOf } from '../core/readers.
 import { acceptedOf, hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
-import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { changedPaths, countAll, countCommit } from '../io/changed-count.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { givenItems } from '../io/ledger.ts'
 import {
@@ -597,7 +599,8 @@ async function missedOfOwn(
   isRepair: boolean,
 ): Promise<{ readonly gap: Gap; readonly by: string } | null> {
   const { workspace } = scope.place
-  const commits = await newestFirst($, workspace, own.flatMap((one) => (isLastLanding(stand, one, [one.commit]) ? [] : [one.commit])))
+  const spared = await ownUnread($, scope, stand)
+  const commits = await newestFirst($, workspace, own.flatMap((one) => (isLastLanding(stand, one, [one.commit]) || spared.includes(one.commit) ? [] : [one.commit])))
   const [tip] = commits
   if (tip === undefined) return null
   const needs = await neededFor($, scope, stand, item, async () => ({
@@ -635,8 +638,8 @@ async function isReadInAll(
 }
 
 /**
- * What these commits closed and whoever found it has not read yet, where that is a reader of this session. Whoever read the
- * item from the start since then stands for that one. Each other finding was put to whoever read the commit that closed it,
+ * What these commits closed and whoever found it has not read yet, where that is a reader of this session. Whoever was asked
+ * about it in that one's place, or read the item from the start since then, stands for that one. Each other finding was put to whoever read the commit that closed it,
  * by `review` with `fix`.
  */
 async function unseenByFinder(
@@ -656,9 +659,10 @@ async function unseenByFinder(
     const [name = ''] = (entry.from ?? '').split(' ')
     const closedAt = Date.parse(ledger.findLast((line) => line.event === 'close' && line.id === entry.id)?.at ?? '')
     let isSeen = false
-    for (const { isReread, reader, commit, stage, items, at } of readings) {
+    for (const { isReread, reader, commit, stage, items, at, open, closed: called = [] } of readings) {
       if (commit === null) continue
-      const isHis = isReread && landed.includes(commit) && firstOf(reader) === firstOf(name)
+      const isAnswered = [...open, ...called].includes(entry.id)
+      const isHis = isReread && landed.includes(commit) && (isAnswered || firstOf(reader) === firstOf(name))
       const isAnew = !isReread && stage.stage === 'slice' && items.includes(id) && Date.parse(at) > closedAt
       isSeen ||= (isHis || isAnew) && (await isIn($, workspace, by, commit, 'no'))
     }
@@ -685,6 +689,35 @@ function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly str
   return isMendOnly(stand, agent, (order === undefined ? null : readFacts(order.text, agent))?.requirements ?? [])
 }
 
+/**
+ * Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short: at `simple`, in a
+ * work of one part that is small itself. What mended a finding is none of the work's own change.
+ */
+export async function mayBeUnread($: EngineInterface, { place: { workspace } }: Scope, stand: Stand): Promise<boolean> {
+  const { session, work, plan, ledger } = stand
+  const isOnePart = partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind))
+  if (session.way !== 'simple' || work.kind !== 'build' || session.branch === null || !isOnePart) return false
+  const built = landedHere(stand).filter(({ commit }) => closedBy(ledger, [commit]).length === 0)
+  const lines = await countAll($, workspace, built.map(({ commit }) => commit))
+  return lines !== null && lines <= mostLinesUnread
+}
+
+/**
+ * The repairs of the coordinator's own that nobody has to read though they are not the last: each closed what is small and
+ * nothing else, and all of them together are short. Where git counts no lines of one, nobody can say that it is.
+ */
+async function ownUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
+  if (!(await mayBeUnread($, scope, stand))) return []
+  const isSmall = ({ commit, item, agent }: Own): boolean => {
+    const closed = closedBy(stand.ledger, [commit])
+    const isMend = agent === null && closed.length > 0 && closed.every((entry) => entry.class === 'minor' || entry.class === 'optional')
+    return isMend && !isAskedSince(stand, stand.plan.items?.find(({ id }) => id === item)?.requirements ?? [])
+  }
+  const small = landedHere(stand).filter((one) => isSmall(one) && !isLastLanding(stand, one, [one.commit])).map(({ commit }) => commit)
+  const lines = await countAll($, scope.place.workspace, small)
+  return lines !== null && lines < linesToRead ? small : []
+}
+
 /** Whether each check of the project ran behind this landing and passed. The log names one that the person has not allowed. */
 function isTested({ log }: Stand, { commit }: Landed): boolean {
   const at = log.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
@@ -699,15 +732,16 @@ function givenBeside({ orders }: Stand, reader: string): readonly string[] {
 }
 
 /**
- * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work, and
+ * Whether a repair landed in this session that nobody had to read and nobody has read since either, by itself or with all of the work, and
  * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
  * order says, but for the files that it gives them because a commit outside every item changed those too.
  */
 export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
   let found: 'tested' | null = null
+  const spared = await ownUnread($, scope, stand)
   for (const one of landedHere(stand)) {
     const { commits } = await broughtWith($, scope, one)
-    if (!isLastLanding(stand, one, commits)) continue
+    if (!isLastLanding(stand, one, commits) && !spared.includes(one.commit)) continue
     const { landCommits = [] } = stand.helpers.find(({ name }) => name === one.agent) ?? {}
     const ends = tipsOf(commits.slice(1), landCommits)
     const item = stand.plan.items?.find(({ id }) => id === one.item)

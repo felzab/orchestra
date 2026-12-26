@@ -57,8 +57,7 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   thoroughness: said({
     auto: 'Claude chooses how thoroughly each piece of work is checked',
     thorough: 'work is checked thoroughly',
-    normal: 'work is checked normally',
-    quick: 'work is checked quickly',
+    simple: 'one other agent checks each piece of work',
   }),
   agentModel: (value) => `agents run on ${raised(plain(value))}`,
   faultReports: said({
@@ -173,23 +172,16 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
         {
           label: 'Thorough',
           description:
-            'An agent reads each part, and two read a risky or long one. Several agents then read the whole and try out ' +
-            'what was made. It takes the longest and uses the most of your week.',
+            'A second agent also tries to make the worst mistake happen. Large work goes by a plan, and several agents ' +
+            'read each part and the whole. It takes the longest and uses the most of your week.',
           value: 'thorough',
         },
         {
-          label: 'Normal',
+          label: 'Simple',
           description:
-            'One agent reads each part, and one the whole where there are several. It takes longer than quick and uses ' +
-            'more of your week.',
-          value: 'normal',
-        },
-        {
-          label: 'Quick',
-          description:
-            "Only the project's own tests run, and no other agent reads the work. It is the fastest and uses the least " +
-            'of your week, but you may find a mistake yourself.',
-          value: 'quick',
+            'One agent that built none of it checks all of it once, and once more what was mended. It is faster and uses ' +
+            'less of your week.',
+          value: 'simple',
         },
       ],
       own,

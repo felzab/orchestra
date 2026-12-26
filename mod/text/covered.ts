@@ -1,5 +1,5 @@
 // What is said where something was not read yet, or stands open after its rounds of fixes.
-import type { Gap, Group } from '../core/covered.ts'
+import { type Gap, type Group, linesToRead } from '../core/covered.ts'
 import type { BuiltOn } from '../core/due.ts'
 import { listed } from './stop.ts'
 
@@ -90,7 +90,7 @@ export const coveredTexts = {
             `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and no reader has said yet that ${them} is gone. Call \`review\` ` +
             `with "fix" as ${by} and "stage" as the one at which ${them} was found, or for what no reader of this session found as that ` +
             'of whoever reads this repair, and send its reader the message. Where that call finds ' +
-            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one that is not `optional` needs the ' +
+            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one of class `important` needs the ' +
             "verdict of an agent on the job `check-finding`, or the person's word."
           )
         }
@@ -190,10 +190,14 @@ export const coveredTexts = {
     const unweighed = groups.flatMap((group) => group.unweighed ?? [])
     const small = ids.filter((id) => !unweighed.includes(id))
     const isLast = groups.some((group) => group.isLast === true)
+    const isOwnUnread = groups.some((group) => group.isOwnUnread === true)
+    const finders = `whoever found each read the repair, ${isInGit ? 'by `review` with "fix"' : byMessage}.`
+    const closesAll =
+      'A Git commit of your own closes all that its item was given, so before it take off the item, with "leave" of `settle`, what you did not mend.'
     return [
       ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
       // Whoever found it called it small while somebody was still to read its repair.
-      ...(isLast && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
+      ...((isLast || isOwnUnread) && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
       ...(unweighed.length === 0
         ? []
         : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
@@ -209,13 +213,18 @@ export const coveredTexts = {
         ? [
             `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but for ${listed(unweighed)}, whose repair a reader reads, ${isInGit ? 'by `review` with "fix"' : byMessage}` : ''}: ` +
               (isInGit
-                ? 'let it land once the checks of its item pass. A Git commit of your own closes all that its item was given, so before it take ' +
-                  'off the item, with "leave" of `settle`, what you did not mend.'
+                ? `let it land once the checks of its item pass. ${closesAll}`
                 : 'once the checks of its item pass, close with `settle` as `fixed` each that was mended.'),
           ]
-        : isRead
-          ? [`Then have whoever found each read the repair, ${isInGit ? 'by `review` with "fix"' : byMessage}.`]
-          : []),
+        : isOwnUnread
+          ? [
+              `Where you mend them yourself, in fewer than ${String(linesToRead)} changed lines together and in no file whose lines Git does not count, such as a workbook, nobody reads the repair: run the checks of the ` +
+                'project, see each new test fail once without what it guards, and take a test out only once you saw another one catch what it catches. ' +
+                `${closesAll} Where the repair is any other, have ${finders}`,
+            ]
+          : isRead
+            ? [`Then have ${finders}`]
+            : []),
       'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
       ...(unweighed.length === 0 ? [] : [coveredTexts.outsideRequest(unweighed)]),
     ].join(' ')

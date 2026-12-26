@@ -5,6 +5,7 @@
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
 import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
+import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import {
@@ -52,6 +53,9 @@ import { secretStrings } from '../text/secrets.ts'
 import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+import { repairDue } from './end-review.ts'
+import { sayOnceWeighed } from './ready-line.ts'
+import { stepBeside } from './sections.ts'
 
 type Weight = NonNullable<LedgerEntry['class']>
 /** The classes of a finding, the lowest first. */
@@ -71,7 +75,7 @@ interface Close {
 /** The call's fields. The schema has held each to its type. */
 interface Given {
   readonly open?: readonly NewEntry[]
-  readonly fix?: readonly { readonly id: string; readonly item: string }[]
+  readonly fix?: readonly { readonly id: string; readonly item: string; readonly as?: string }[]
   readonly weigh?: readonly { readonly id: string; readonly class: Weight }[]
   readonly ask?: readonly {
     readonly id: string
@@ -153,7 +157,7 @@ const input: InputSchema = {
       { kind: { enum: Object.keys(kinds) }, text: text(settleFields.text), holder: text(settleFields.holder), ...besides },
       Object.keys(besides),
     ),
-    fix: listOf(settleFields.fix, { id: entryId, item: itemId }),
+    fix: listOf(settleFields.fix, { id: entryId, item: itemId, as: text(settleFields.as) }, ['as']),
     weigh: listOf(settleFields.weigh, { id: entryId, class: ofWeight }),
     ask: listOf(
       settleFields.ask,
@@ -257,6 +261,8 @@ interface Closing {
   readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
   /** The names of those that a verdict lets close as no defect, as `findTurnedDown` says. */
   readonly turnedDown: readonly string[]
+  /** Those that a verdict says hold. */
+  readonly upheld: readonly string[]
   /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
   readonly stands: ((ruling: number) => boolean) | null
   /** Whether the work's session has a branch, so that what fixed a finding stands in a commit. */
@@ -266,14 +272,17 @@ interface Closing {
 const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
 
 /** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
-function judgeCloses(closes: readonly Close[], { entries, turnedDown, stands, hasBranch: isInGit }: Closing): readonly string[] {
+function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, hasBranch: isInGit }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
     const finding = entry?.kind === 'finding' ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
     if (finding === null) return []
-    if (how === 'not a defect' && finding.class !== 'optional' && !turnedDown.includes(id))
+    // What nobody has weighed may matter.
+    if (how === 'not a defect' && finding.class === undefined && !turnedDown.includes(id)) return [settleTexts.notWeighed(id, stands !== null)]
+    // What a check upheld is a fault, however small.
+    if (how === 'not a defect' && finding.class !== 'optional' && (finding.class === 'important' || upheld.includes(id)) && !turnedDown.includes(id))
       return [settleTexts.notRefuted(id, finding.class)]
     if (how === 'fixed' && isInGit && commitsIn(evidence).length === 0) return [settleTexts.namesNoCommit(id)]
     if (how !== 'ruled') return []
@@ -363,15 +372,15 @@ export function weighing({ reports, log, lines }: Filed): (id: string) => Weighe
 
 /**
  * The names of the entries whose newest verdict in an accepted report of these works is `refuted` or corrects the class to
- * `optional`, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
+ * `optional`, those that it says hold, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
  * for it. They are read only where one of the closes needs such a verdict.
  */
 async function findTurnedDown(
   $: EngineInterface,
   closes: readonly Close[],
   works: readonly { readonly folder: string; readonly nameOf: (entry: string) => string }[],
-): Promise<Gathered<string>> {
-  if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], unreadable: [] }
+): Promise<Gathered<string> & { readonly upheld: readonly string[] }> {
+  if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], upheld: [], unreadable: [] }
   const read = await Promise.all(
     works.map(async ({ folder, nameOf }) => {
       const [filed, ledger] = await Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)])
@@ -387,7 +396,8 @@ async function findTurnedDown(
   const all = read.flatMap(({ checked }) => checked).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
   const newest = new Map(all.map((one) => [one.name, one]))
   const turnedDown = [...newest.values()].filter(({ verdict, class: weight }) => verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional'))
-  return { items: turnedDown.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
+  const upheld = [...newest.values()].filter((one) => !turnedDown.includes(one) && one.verdict !== 'not-judged')
+  return { items: turnedDown.map(({ name }) => name), upheld: upheld.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
 }
 
 /**
@@ -425,7 +435,7 @@ async function settleLeft($: EngineInterface, call: Call, closes: readonly Close
     const turnedDown = await findTurnedDown($, [one], entry === null ? [] : [own, ...here])
     const work = entry === null ? null : await readJson($, workFile(folder), asWork)
     const why = judgeCloses([one], {
-      ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, stands: null },
+      ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, upheld: turnedDown.upheld, stands: null },
       hasBranch: work?.kind === 'found' && hasBranch(work.value),
     })
     refusals.push(...why, ...(why.length === 0 ? [] : turnedDown.unreadable.map(nameFile)))
@@ -461,6 +471,8 @@ interface Standing {
   readonly strangers: readonly string[]
   /** The entries that a verdict lets close as no defect. */
   readonly turnedDown: readonly string[]
+  /** Those that a verdict says hold. */
+  readonly upheld: readonly string[]
   /** The class of each finding the call weighs, as `findGiven` has it. */
   readonly given: readonly Pick<LedgerEntry, 'id' | 'class'>[]
 }
@@ -495,6 +507,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     amendments: amendments.items,
     strangers,
     turnedDown: turnedDown.items,
+    upheld: turnedDown.upheld,
     given: classes.items,
   }
   const refusals = judge(given, standing)
@@ -512,13 +525,15 @@ function judge(given: Given, standing: Standing): readonly string[] {
   const { open = [], fix = [], weigh = [], ask = [], leave = [], close = [], carry = [] } = given
   const items = new Map((standing.plan?.items ?? []).map((item) => [item.id, item]))
   const stands = (ruling: number): boolean => standing.rulings.some(({ numbers }) => numbers.includes(ruling))
-  const entries = new Map(standing.entries.map((entry) => [entry.id, entry]))
+  // One may be weighed and closed at once.
+  const weighed = new Map(weigh.map((one) => [one.id, one.class]))
+  const entries = new Map(standing.entries.map((entry) => [entry.id, { ...entry, class: weighed.get(entry.id) ?? entry.class }]))
   const refusals = [
     ...twiceIn([...fix, ...ask, ...leave, ...close].map(({ id }) => id)),
     // One may be weighed and given its item at once.
     ...twiceIn(weigh.map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, stands, hasBranch: hasBranch(standing.work) }),
+    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, hasBranch: hasBranch(standing.work) }),
     ...leave.flatMap(({ id, ruling }) =>
       ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
     ),
@@ -629,11 +644,19 @@ async function write(
     const entry = standing.entries.find((one) => one.id === id)
     return entry !== undefined && isOnPlan(entry) ? { from: entry.agent } : {}
   }
+  /** Given once more without a sentence, it is mended as the finding asks. */
+  const mendedAs = (id: string, as: string | null) =>
+    as === null && standing.entries.find((one) => one.id === id)?.mendedAs === undefined ? {} : { mendedAs: as }
+  const mended = close.filter(({ id, how }) => how === 'fixed' && !fix.some((one) => one.id === id))
+  // What is small is mended in one repair with the rest of it, and the next is counted by that, though `end` was not asked yet.
+  const due = fix.length + mended.length === 0 ? null : await repairDue($, folder)
+  const inRepair = (id: string) => (due?.ids.includes(id) === true ? { repair: due.repair } : {})
   const lines = {
     open: [...open, ...steps],
     change: [
+      ...mended.flatMap(({ id }) => (due?.ids.includes(id) === true ? [{ id, fields: inRepair(id) }] : [])),
       // The person's word that it may stay ends with whatever else becomes of it.
-      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator', ruling: null } })),
+      ...fix.map(({ id, item, as = null }) => ({ id, fields: { item, holder: 'coordinator', ruling: null, ...inRepair(id), ...mendedAs(id, as) } })),
       ...weigh.map((one) => ({ id: one.id, fields: { class: one.class, classBy: byCoordinator } })),
       // Else the next landing of an item it had would close it as fixed.
       ...ask.map(({ id, leaves = null, ...question }) => ({
@@ -674,7 +697,16 @@ async function write(
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
   ]
-  if (carry.length === 0) return ran(said)
+  // What becomes the person's, or is important, is more to say to them than the ready line has.
+  const isNews = theirs.length > 0 || [...open, ...weigh].some((one) => one.class === 'important')
+  const session = findOpenSession(standing.work)
+  if (carry.length === 0) {
+    const reply =
+      isNews || session === null
+        ? []
+        : await stepBeside($, call, 'settle', settleSteps.sayReply, () => sayOnceWeighed($, call, { work: standing.work.name, folder, session }))
+    return ran([...said, ...reply])
+  }
 
   const written = await step(settleSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => ({

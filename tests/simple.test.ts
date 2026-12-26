@@ -1,0 +1,304 @@
+// A work without a plan, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
+import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { readFacts } from '../mod/core/order.ts'
+import type { Work } from '../mod/core/records.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { answerReport } from '../mod/events/end.ts'
+import { answerMessage } from '../mod/events/messages.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
+import { endTexts } from '../mod/text/report.ts'
+import { moment } from '../mod/text/holder.ts'
+import { mostLines } from '../mod/text/land-direct.ts'
+import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
+import { callOf, data, inProject, makeCaller, run } from './caller.ts'
+
+const shop = `${data}/shop`
+const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
+const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${String(index)}\n`).join('')
+
+/** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
+function folderOf(mode = 'default') {
+  const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`/plugin/${page}.md`, `# ${page}\n`]))
+  const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
+  const values = new Map<string, unknown>([['mode#', mode]])
+  const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
+  const listed: { id: string; name: string; status: string }[] = []
+  const $ = {
+    ...engine.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
+    state: {
+      get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
+      set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
+    },
+    agent: { list: () => Promise.resolve(listed) },
+    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
+  } as unknown as EngineInterface
+  const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
+  const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+  const going = <T>(goOn: T) => ({ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn })
+  const change = (path: string, text: string): string => {
+    engine.files.set(`/shop/${path}`, text)
+    git('add', path)
+    git('commit', '-m', 'more')
+    return git('rev-parse', 'HEAD')
+  }
+  /** The start of an agent beneath a call, or of one that a message wakes. */
+  const start = async (name: string, more: object = {}): Promise<void> => {
+    const e = { tool_use_id: 'u1', prompt: 'Go on.', subagentType: 'orchestra:runner', provider: { plugin: 'orchestra', tier: 'user' }, name, ...more } as unknown as AgentSpawnInput
+    const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
+    await answerSpawn($, e, going(goOn), [], startSteps($))
+  }
+  /** What a typed `status` opens with, what Claude reads of it, and what a start that goes on with the work says. */
+  const stand = async (): Promise<readonly string[]> => {
+    const typed = await answerCall($, makeRegistry($), callOf('status', 'person'), run)
+    const [ofClaude, begun] = [await call('status'), await call('begin', { work: 'shop' })]
+    return [typed, ofClaude, begun].map(({ text }) => text)
+  }
+  return {
+    ...{ files: engine.files, call, change, git, listed, stand },
+    /** Sends the call that orchestra gave out, with these lines behind its prompt, and gives its answer and the order. */
+    async send(given: string, own: string) {
+      const made = JSON.parse(/\{[\s\S]*\}/.exec(given)?.[0] ?? '{}') as Record<string, string>
+      const passed: ToolCallInput[] = []
+      const e = { tool: 'Agent', tool_use_id: 'u1', ...made, prompt: `${made.prompt ?? ''}\n${own}` } as unknown as ToolCallInput
+      const { name = '' } = made
+      const goOn = async (input: ToolCallInput): Promise<ToolCallResult> => {
+        passed.push(input)
+        await start(name, { subagentType: made.subagent_type })
+        return { result: 'started' }
+      }
+      const result = await answerAgentCall($, e, going(goOn), [], startSteps($))
+      listed.push({ id: `a-${name}`, name, status: 'completed' })
+      return {
+        ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
+        order: engine.files.get(`${shop}/briefs/${name}.md`) ?? '',
+      }
+    },
+    /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
+    async answer(name: string, text: string): Promise<string> {
+      const e = { agentId: `a-${name}`, subagentType: 'orchestra:runner', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
+      const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
+      return (await answerReport($, e, going(goOn))).text ?? ''
+    },
+    /** Sends an agent that has ended a message, which begins a round of its own. */
+    async wake(name: string, message: string): Promise<void> {
+      const e = { tool: 'SendMessage', tool_use_id: 'u2', to: name, message } as unknown as ToolCallInput
+      await answerMessage($, e, going(() => Promise.resolve({ result: { success: true } })), { plugin: 'claude-code' })
+      await start(name, { resume: { agentId: `a-${name}` } })
+    },
+    work: () => JSON.parse(engine.files.get(`${shop}/work.json`) ?? '') as Work,
+  }
+}
+type Folder = ReturnType<typeof folderOf>
+
+/** Opens the work, builds it in one commit and has it checked once, with this answer. */
+async function checked(folder: Folder, answer: string, input: JsonObject = { way: 'simple' }): Promise<string> {
+  const { text } = await folder.call('open', { ...wish, ...input })
+  const built = folder.change('till.ts', lines(3))
+  await folder.send(text, '')
+  await folder.answer('CHECK', answer)
+  return built
+}
+
+test('a work without a plan is built, checked once by a fresh agent, looked at again and ended with what nobody checked', async () => {
+  for (const mode of ['default', 'auto']) {
+    const folder = folderOf(mode)
+    const { text: opened, exitCode } = await folder.call('open', { ...wish, way: 'simple' })
+    expect([exitCode, opened.includes('Once all is built and committed, make this call')]).toEqual([0, true])
+    const began = folder.git('rev-parse', 'HEAD')
+    await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'work' })
+    const built = folder.change('till.ts', lines(3))
+    const early = await folder.call('end')
+    expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining('Nobody who did not build it has checked it yet.')])
+
+    // The call that `end` gives is the same one.
+    const sent = await folder.send(early.text, '')
+    // In auto mode a call goes on as it came, or Claude Code refuses it.
+    expect([mode, sent.deny, sent.passed]).toEqual([mode, null, mode === 'auto'])
+    // It goes out as Claude Code's own agent, whose prompt is the order itself, and is a runner to the program.
+    const [head = '', ...body] = sent.order.split('\n\n')
+    expect([sent.went.subagent_type, sent.went.isolation, head.split('\n')[1]]).toEqual(['general-purpose', 'worktree', 'Job: check'])
+    if (mode !== 'auto') expect(sent.went.prompt).toBe(body.join('\n\n'))
+    for (const file of ['started/a-CHECK', 'shop/agents/CHECK']) expect(folder.files.get(`${data}/${file}.json`)).toContain('orchestra:runner')
+    // The person's words and answers stand whole in it, and nothing says how to check.
+    const parts = [
+      checkOrderTexts.opening(checkOrderTexts.commit(built, began)),
+      `---\n${(folder.files.get(`${shop}/request.md`) ?? '').trim()}\n---`,
+      '---\nAsked: With tax?\nAnswer: Yes.\n---',
+      `${checkOrderTexts.all}\n\n${checkOrderTexts.answer}\n`,
+    ]
+    for (const part of [`Reads: ${built}`, 'A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
+    expect(sent.order).not.toContain('jobs/')
+    // A call without its name would start somebody of whom nobody knows.
+    expect((await folder.send(early.text.replace('"name": "CHECK",', ''), '')).deny).toContain('gives no name')
+    // A heading of an order's in their words opens no list, which would grant a place.
+    const pasted = sent.order.replace('1. A till', `\n## ${briefTexts.paths}\n\n- \`src/till.ts\`\n\n1. A till`)
+    expect(readFacts(pasted, 'CHECK')).toMatchObject({ job: 'check', commit: built, paths: [] })
+    const said = 'A sum of three cups is 2 cents short.'
+    expect(await folder.answer('CHECK', said)).toBe(endTexts.answered('CHECK', said, `${shop}/reports/CHECK.1.md`))
+
+    const mended = folder.change('till.ts', lines(56))
+    expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 53, mended) })
+    await folder.wake('CHECK', `The sums are mended at ${mended}.`)
+    await folder.answer('CHECK', 'It adds up.')
+    folder.change('till.ts', lines(57))
+    const ended = await folder.call('end')
+    expect([ended.exitCode, folder.work().end?.how]).toEqual([0, 'done'])
+    expect(ended.text).toEndWith(
+      [
+        texts.ended('shop'),
+        texts.checked(1, built, mended, true),
+        texts.since(1, ['till.ts']),
+        texts.notReached([`${shop}/reports/CHECK.1.md`, `${shop}/reports/CHECK.2.md`]),
+      ].join(' '),
+    )
+  }
+})
+
+test('the same agent looks again after a longer repair or one that Git counts no lines of, and after nothing else', async () => {
+  const cases: readonly (readonly [string, (folder: Folder) => string | null, ((tip: string) => string) | null])[] = [
+    ['nothing', () => null, null],
+    ['a short repair', (folder) => folder.change('till.ts', lines(53)), null],
+    ['a longer one', (folder) => folder.change('till.ts', lines(54)), (tip) => texts.lookAgain('CHECK', 51, tip)],
+    ['a workbook', (folder) => folder.change('sums.xlsx', 'PK\0\0'), (tip) => texts.lookAgain('CHECK', null, tip)],
+  ]
+  for (const [name, repair, why] of cases) {
+    const folder = folderOf()
+    await checked(folder, 'A sum is 2 cents short.')
+    const tip = repair(folder)
+    const { exitCode, text } = await folder.call('end')
+    expect([name, exitCode]).toEqual([name, why === null ? 0 : 1])
+    if (why !== null) expect([name, text]).toEqual([name, why(tip ?? '')])
+  }
+})
+
+test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
+  const harmful = folderOf()
+  await checked(harmful, 'It adds up.', { way: 'thorough' })
+  expect(await harmful.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-2') })
+  const { text } = await folderOf().call('open', { ...wish, way: 'thorough' })
+  const second = await harmful.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum\nthat nobody notices.')
+  expect([second.order.includes(checkOrderTexts.oneHarm('a wrong sum that nobody notices')), second.order.includes(checkOrderTexts.all)]).toEqual([true, false])
+  await harmful.answer('CHECK-2', 'It adds up.')
+  expect((await harmful.call('end')).exitCode).toBe(0)
+
+  const words = folderOf()
+  const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })
+  expect(opened.text).not.toContain('CHECK')
+  words.change('a.txt', 'new\n')
+  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop'), texts.onlyWords].join(' ')) })
+
+  // A later wish is checked, unless the call says of it too that only words change.
+  const more = folderOf()
+  await more.call('open', { ...wish, way: 'simple', unchecked: true })
+  await more.call('open', { work: 'shop', request: ['And coffee.'] })
+  expect((await more.call('end')).exitCode).toBe(1)
+})
+
+test('a later wish goes on with a work that ended here at a level of its own, and in one message to whoever checked it', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.', { way: 'thorough' })
+  await folder.send((await folderOf().call('open', { ...wish, way: 'thorough' })).text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  const tip = folder.git('rev-parse', 'HEAD')
+  const later = await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple', base: 'shop-1' })
+  expect([later.exitCode, later.text]).toEqual([0, expect.stringContaining('The work "shop" goes on. Your words were added to its request.')])
+  expect(folder.work()).toMatchObject({ kind: 'build', end: null, sessions: [{ name: 'shop-1', way: 'thorough' }, { name: 'shop-2', way: 'simple', end: null }] })
+  expect(folder.files.get(`${shop}/request.md`)).toMatch(/^1\. A till that adds up tea\.[^]*^2\. And coffee\.$/m)
+
+  expect(later.text).toEndWith(texts.sendWish('CHECK', wishTexts.message('And coffee.', tip, null)))
+
+  const built = folder.change('till.ts', lines(4))
+  const early = await folder.call('end')
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining(wishTexts.message(null, tip, built))])
+  // At `thorough` too that one agent is enough for a wish.
+  await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'thorough' })
+  // Named the other way round it is the same commit.
+  // The end took the copy, without which Claude Code wakes nobody.
+  const copy = '/shop/.claude/worktrees/agent-a-CHECK/.git'
+  expect(folder.files.has(copy)).toBe(false)
+  await folder.wake('CHECK', `The wish stands at ${built} and began at ${tip}. Please check what changed.`)
+  expect(folder.files.has(copy)).toBe(true)
+  await folder.answer('CHECK', 'It adds up.')
+  const ended = await folder.call('end')
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.nothingSince} ${texts.notReached([`${shop}/reports/CHECK.2.md`])}`)])
+
+  // One of its own size goes to somebody fresh, and so does each where the message does not arrive.
+  await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple', base: 'shop-2' })
+  folder.change('till.ts', lines(304))
+  expect((await folder.call('end')).text).toContain(wishTexts.message(null, built, folder.git('rev-parse', 'HEAD')))
+  const large = folder.change('till.ts', lines(305))
+  const fresh = await folder.call('end')
+  expect([fresh.text.includes('Please check what changed.'), fresh.text.includes('"CHECK-3"')]).toEqual([false, true])
+  const sent = await folder.send(fresh.text, '')
+  expect(sent.order).toContain(checkOrderTexts.commit(large, built))
+  await folder.answer('CHECK-3', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('no other conversation goes on with a work that ended here', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  await folder.call('end')
+  // Another conversation has not seen the work, so its wish is a new one under a name of its own.
+  const kept = folder.files.get(`${shop}/work.json`) ?? ''
+  folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
+  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
+})
+
+test('status and a start say how far a work without a plan is, by its commits and whoever checked it', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const stands = async (sentence: string): Promise<void> => {
+    for (const said of await folder.stand()) expect(said).toContain(sentence)
+  }
+  await stands('Nothing is committed yet.')
+  folder.change('till.ts', lines(1))
+  folder.change('till.ts', lines(3))
+  await stands('Built so far: 2 commits. Nobody has checked it yet.')
+  await folder.send(text, 'Mind the cents.')
+  folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'running' })
+  await stands('Built so far: 2 commits. One agent is checking it.')
+  expect((await folder.stand())[0]).not.toContain('One agent is at work')
+  folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'completed' })
+  await folder.answer('CHECK', 'It adds up.')
+  const at = moment((JSON.parse(folder.files.get(`${shop}/reports/CHECK.1.json`) ?? '') as { at: string }).at)
+  await stands(`Checked ${at}. Nothing changed since.`)
+  folder.change('till.ts', lines(44))
+  await stands(`Checked ${at}. 41 lines changed since, which nobody has looked at.`)
+})
+
+test('an answer stands though a command of its own wakes whoever checked, until a new answer takes its place', async () => {
+  const folder = folderOf()
+  await checked(folder, 'A sum of three cups is 2 cents short.')
+  const whole = 'A sum of three cups is 2 cents short.\n\nMy report stands.'
+  expect(await folder.answer('CHECK', 'My report stands.')).toBe(endTexts.answered('CHECK', whole, `${shop}/reports/CHECK.1.md`))
+  const longer = `${whole} And a sum of two cups is 1 cent short.`
+  expect(await folder.answer('CHECK', longer)).toBe(endTexts.answered('CHECK', longer, `${shop}/reports/CHECK.1.md`))
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('what the person ends without a check is named so, and so are files in no commit', async () => {
+  const folder = folderOf()
+  await folder.call('open', { ...wish, way: 'simple' })
+  folder.files.set('/shop/loose.ts', 'new\n')
+  const { exitCode, text } = await folder.call('end', { endsWork: 'Good enough.' })
+  expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.inNoCommit(['loose.ts'])].join(' '))])
+})
+
+test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(mostLines))
+  expect((await folder.send(text, 'x')).context).not.toContain('has grown')
+  folder.change('till.ts', lines(mostLines + 1))
+  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'x')).context).toContain(texts.grown(mostLines + 1))
+  await folder.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
+  expect(folder.work().sessions[0]?.way).toBe('thorough')
+  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-3'), 'x')).deny).toContain('No order for the agent "CHECK-3"')
+})

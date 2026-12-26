@@ -15,15 +15,17 @@ import {
   type Helper,
   isOfKind,
   type LedgerEntry,
+  type LedgerLine,
   openEntries,
   type Plan,
   type PlannedItem,
   type Session,
 } from '../core/records.ts'
+import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
-import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
+import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
@@ -43,6 +45,7 @@ import { untriedIn } from './judge.ts'
 import { isByScript } from './open.ts'
 import { readTable } from './plan-show.ts'
 import { printSections } from './sections.ts'
+import { readFiled, weighing } from './settle.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
@@ -73,29 +76,18 @@ async function keepFull($: EngineInterface, facts: EndFacts): Promise<string> {
 }
 
 function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
-  /** The calls whose first part said all that the four behind it would. */
-  const told = new WeakSet<Call>()
-  const outcome = async (facts: EndFacts): Promise<string> => {
-    const paragraph = isFull ? null : await inShort($, facts)
-    if (paragraph !== null) told.add(facts.call)
-    return paragraph ?? outcomeOf($, facts, isFull)
-  }
-  const unlessTold =
-    (describe: (facts: EndFacts) => Promise<string | null>) =>
-    (facts: EndFacts): Promise<string | null> =>
-      told.has(facts.call) ? Promise.resolve(null) : describe(facts)
   return [
-    { kind: 'section', name: handbackSteps.outcome, text: outcome },
+    { kind: 'section', name: handbackSteps.outcome, text: (facts) => outcomeOf($, facts, isFull) },
     { kind: 'section', name: handbackSteps.wishes, text: (facts) => describeWishes($, facts) },
-    { kind: 'section', name: handbackSteps.done, text: unlessTold((facts) => describeDone($, facts)) },
-    { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts, isFull)) },
-    { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts, isFull)) },
-    { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts, isFull)) },
+    { kind: 'section', name: handbackSteps.done, text: (facts) => describeDone($, facts) },
+    { kind: 'section', name: handbackSteps.checked, text: (facts) => checksOf($, facts, isFull) },
+    { kind: 'section', name: handbackSteps.yours, text: (facts) => describeYours($, facts, isFull) },
+    { kind: 'section', name: handbackSteps.left, text: (facts) => describeLeft($, facts, isFull) },
     { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
     { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts, isFull) },
     { kind: 'section', name: handbackSteps.unasked, text: (facts) => describeUnasked($, facts) },
     { kind: 'section', name: handbackSteps.byHand, text: (facts) => Promise.resolve(listOf(headings.byHand, notesOf(facts, 'by-hand'))) },
-    { kind: 'section', name: handbackSteps.figures, text: unlessTold((facts) => describeFigures($, facts)) },
+    { kind: 'section', name: handbackSteps.figures, text: (facts) => describeFigures($, facts) },
     { kind: 'section', name: handbackSteps.playback, text: (facts) => askPlayback($, facts) },
     { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
   ]
@@ -158,32 +150,6 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
   const unmet = isStopped(facts) ? all.filter(({ state }) => state === 'open') : []
   if (unmet.length > 0) lines.push('', handbackTexts.unmet, ...unmet.map(({ requirement }) => line(requirement.statement)))
   return part(headings.outcome, lines)
-}
-
-/**
- * What the five parts say, in one paragraph, where the work was small: one session at the level `quick`, none behind it,
- * nothing left and nothing that the person holds. Else `null`, as where the person ended the work, since what was not built
- * is to be named then.
- */
-async function inShort($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const { work, session, next } = facts
-  const isAlone = work.sessions.length === 1 && next === null
-  const isSmall = session.way === 'quick' && isAlone && !isStopped(facts) && !isPlanning(work, session.name)
-  if (!isSmall || (await findLeft($, facts)).length > 0) return null
-  const { items } = await readStanding($, facts)
-  if (items.some(({ holder }) => holder === 'person')) return null
-  const { changes, stands } = await findDone($, facts)
-  const kinds = [...new Set(kindsIn(ofSession(await judge($, facts), session.name)))]
-  const yours = await findYours($, facts)
-  const rest = [
-    // Where it stands, it is named with what is the person's to do.
-    ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
-    kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
-    ...sayGate(facts),
-    ...(await sayReaders($, facts)),
-    ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
-  ]
-  return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
 }
 
 /** What landed in this session and stands, and what of an earlier session it took back. */
@@ -308,17 +274,12 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   return part(headings.checked, said)
 }
 
-/**
- * Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. Where
- * the level became `quick` after a part was read, nobody has to read the others.
- */
+/** Who read the work besides whoever built it, in one sentence, or none where nobody did, which `unread` names. */
 async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const atLast = await countLastReaders($, facts)
   if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
   const readers = await countReaders($, facts)
-  const isQuick = facts.session.way === 'quick'
-  if (readers > 0) return [handbackTexts.readBy(readers, isQuick)]
-  return isQuick ? [handbackTexts.noReader] : []
+  return readers > 0 ? [handbackTexts.readBy(readers)] : []
 }
 
 /** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */
@@ -402,9 +363,10 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 
 async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, closed, unlanded, agents, unread, untried] = await Promise.all([
+  const [ledger, closed, turnedDown, unlanded, agents, unread, untried] = await Promise.all([
     readStanding($, facts),
     findClosedByWord($, facts),
+    findTurnedDown($, facts),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
@@ -435,6 +397,7 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
       ? []
       : [handbackTexts.letStand(byPerson.length, isFull || byPerson.length <= namedAtMost ? byPerson.map(nameOf) : [])]),
     ...(closed[0] === undefined ? [] : [isFull ? handbackTexts.allClosedByWord(closed) : handbackTexts.closedByWord(closed.length, closed[0])]),
+    ...(turnedDown.length === 0 ? [] : [handbackTexts.turnedDown(turnedDown, next === null)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(nameOf), next === null)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, isFull ? ownFaults.map(nameOf) : [])]),
   ]
@@ -480,14 +443,39 @@ const byWeight: readonly LedgerEntry['class'][] = ['important', undefined, 'mino
  */
 async function findClosedByWord($: EngineInterface, { folder, session }: EndFacts): Promise<readonly string[]> {
   const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
-  const isInWindow = isWithin(session)
-  return items
-    .flatMap((line, at) =>
-      line.event === 'close' && line.how === 'ruled' && isInWindow(line) ? openEntries(items.slice(0, at)).filter(({ id }) => id === line.id) : [],
-    )
-    .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
+  return closedAs('ruled', items, session)
     .toSorted((one, other) => byWeight.indexOf(one.class) - byWeight.indexOf(other.class))
     .map(plainText)
+}
+
+/** The findings on the result that this session closed so, as they stood. */
+const closedAs = (how: string, lines: readonly LedgerLine[], session: Session): readonly LedgerEntry[] => {
+  const isInWindow = isWithin(session)
+  return lines
+    .flatMap((line, at) => (line.event === 'close' && line.how === how && isInWindow(line) ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id) : []))
+    .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
+}
+
+/**
+ * What agents found in work of the coordinator's own and it closed as no fault on its own word: no accepted check says
+ * anything of it. A suggestion claims no fault. What the reader of a part found is about that part, and any other about all.
+ */
+async function findTurnedDown($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { folder, session, plan } = facts
+  const made = changesOf(facts).own.flatMap(({ agent, item }) => (agent === null ? [item] : []))
+  if (made.length === 0) return []
+  const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
+  const closed = closedAs('not a defect', items, session).filter((entry) => entry.from !== undefined && entry.class !== 'optional')
+  if (closed.length === 0) return []
+  const [filed, agents] = await Promise.all([readFiled($, folder), readEntries($, agentsFolder(folder), asHelper)])
+  const weigh = weighing({ ...filed, lines: items })
+  const isOwn = ({ item, stage, from = '' }: LedgerEntry): boolean => {
+    const reader = agents.items.find(({ value }) => value.name === from.split(' ')[0])?.value
+    const about = item ?? (stage === undefined ? undefined : reader?.item)
+    const part = plan?.items?.find((one) => one.id === about && !isStage(one))
+    return part === undefined || made.includes(part.id)
+  }
+  return closed.filter((entry) => isOwn(entry) && weigh(entry.id).newest === undefined).map(plainText)
 }
 
 /**

@@ -52,7 +52,7 @@ type Given = Partial<ReadersAsked> & { readonly item: PlannedItem }
 async function whoReads({ item: one, ...given }: Given): Promise<readonly string[]> {
   const { stage = 'slice', changed: read = one.paths } = given
   const orders = planReaders({
-    ...{ stage, way: 'normal', kind: 'build', items: [one], item: stage === 'slice' ? one : null, changed: read },
+    ...{ stage, way: 'simple', kind: 'build', items: [one], item: stage === 'slice' ? one : null, changed: read },
     ...{ outside: [], changedLines: 10, isHighByPath: false, isInCommit: true, hasRemote: false, isOnePart: false, left: [] },
     ...given,
   })
@@ -70,14 +70,23 @@ async function whoReads({ item: one, ...given }: Given): Promise<readonly string
 const face = { face: true }
 const forCode = 'contract data logic security'
 
-test('each kind of file goes to somebody who can open it, and at normal what a person sees to somebody who can look', async () => {
+test('each kind of file goes to somebody who can open it, and what a person sees to somebody who can look', async () => {
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // As it was before.
     ['code', { item: item(['a.ts']) }, [`review-code: ${forCode} | code`]],
     ['a text', { item: item(['a.md']) }, ['review-words: words | writing']],
     ['both', { item: item(['a.ts', 'a.md']) }, [`review-code: ${forCode} words | code writing`]],
-    ['code a person sees, thorough', { item: item(['a.ts'], face), way: 'thorough' }, [`review-code: ${forCode} | code`]],
 
+    // At each level somebody with a shell looks at it before it lands, but for the one part at `thorough`, which another one uses.
+    ['code a person sees, thorough', { item: item(['a.ts'], face), way: 'thorough' }, [`review-proof: accessibility ${forCode} visual words | traps code`]],
+    [
+      'the only part, thorough, code a person sees',
+      { item: item(['a.ts'], face), way: 'thorough', isOnePart: true },
+      [
+        `review-code: ${forCode} words | code`,
+        'review-proof: conformance data essential logic operations practice security tests | traps',
+      ],
+    ],
     ['a page', { item: item(['a.html'], face) }, [`review-proof: accessibility ${forCode} visual words | traps code`]],
     ['a text shown as a page', { item: item(['a.md'], face) }, ['review-proof: accessibility visual words | traps writing']],
     [
@@ -120,10 +129,20 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
       { item: item(['a.xlsx']), way: 'thorough', stage: 'whole' },
       [
         'review-intent: conformance essential practice | goals',
-        'review-code: contract data security | code',
+        // Whoever reads how the books fit can open them, and no reader of tests goes out where there are none.
+        'review-proof: contract data operations security | traps code',
         'review-proof: words | traps writing',
-        'review-proof: operations tests | traps',
       ],
+    ],
+    [
+      'the whole, thorough, texts',
+      { item: item(['a.md']), way: 'thorough', stage: 'whole' },
+      ['review-intent: conformance essential practice | goals', 'review-words: words | writing'],
+    ],
+    [
+      'the whole used, thorough, of a page',
+      { item: item(['a.html'], face), way: 'thorough', stage: 'exercise' },
+      ['exercise: accessibility | traps'],
     ],
     [
       'the whole, thorough, a workbook outside the code',
@@ -149,16 +168,16 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
     [
       'what either of these two left',
       { item: item(['a.xlsx']), way: 'thorough', stage: 'whole', left: [{ job: 'review-proof', item: 'S1', what: 'S1' }] },
-      ['review-proof: operations tests words | traps writing'],
+      ['review-proof: contract data operations security words | traps code writing'],
     ],
     [
-      'the whole, normal, a workbook among code',
+      'the whole, simple, a workbook among code',
       { item: item(['a.ts', 'a.xlsx']), stage: 'whole' },
       ['review-proof: contract data security | traps code'],
     ],
-    ['the whole, normal, a Word file', { item: item(['a.docx']), stage: 'whole' }, ['review-proof: words | traps writing']],
+    ['the whole, simple, a Word file', { item: item(['a.docx']), stage: 'whole' }, ['review-proof: words | traps writing']],
     [
-      'the whole, normal, a Word file outside the code',
+      'the whole, simple, a Word file outside the code',
       { item: item(['a.ts', 'a.docx']), stage: 'whole', outside: ['a.docx'] },
       ['review-proof: contract data security words | traps code writing'],
     ],
@@ -192,8 +211,8 @@ test('the reader who opened what the plan foretold as code is counted as the one
       ...{ kind: 'build', plan: { format: 1, sessions: [], items: [item(['docs'], { requirements: [], ...given })] } },
       ...{ session: { name: 'shop-1', way, branch: 'shop-1', stages: [] }, helpers: jobs.map(agent) },
     })?.map(({ job }) => job)
-  expect(jobsOf('normal', {}, 'build', 'review-proof')).toEqual([])
+  expect(jobsOf('simple', {}, 'build', 'review-proof')).toEqual([])
   expect(jobsOf('thorough', {}, 'build', 'review-proof')).toEqual(['review-code', 'exercise'])
-  // Read at `normal`, landed, and the level raised since.
+  // Read at `simple`, landed, and the level raised since.
   expect(jobsOf('thorough', { landed: '0a1b2c3' }, 'build', 'review-proof')).toEqual([])
 })

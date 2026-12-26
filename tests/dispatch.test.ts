@@ -326,7 +326,8 @@ test("a name that holds a path opens no running agent's order", async () => {
 // The prompt, the model and the isolation
 
 test('for each job the prompt holds the pages its order lists, the goal additions, the job page and the order', async () => {
-  for (const job of jobs) {
+  // Whoever checks a work without a plan gets the order alone, which tests/simple.test.ts holds.
+  for (const job of jobs.filter((one) => one !== 'check')) {
     const order = orderOf(job)
     const folder = await folderOf({ orders: [order] })
     const { made } = await dispatch(folder.$, callFor(order))

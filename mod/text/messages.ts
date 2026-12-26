@@ -30,5 +30,6 @@ export const messageSteps = {
   record: 'record the message',
   question: 'enter the question',
   close: 'close the question',
+  copy: "make the agent's copy anew",
   undelivered: 'note the failed delivery',
 }

@@ -145,8 +145,9 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           const answers = requirements.map(({ id }) => id).filter((id) => !isReworded(id, asked))
           const mended = (reread ?? []).flatMap(({ entry }) => itemAt(ledger.items, entry, at) ?? [])
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
-          const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
-          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open, answers })
+          const idsOf = (called: 'open' | 'closed'): readonly string[] => (reread ?? []).flatMap(({ entry, state }) => (state === called ? [entry] : []))
+          const [open, closed] = [idsOf('open'), idsOf('closed')]
+          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open, closed, answers })
         }
       }
     }

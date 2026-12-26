@@ -53,7 +53,7 @@ import { countLastReaders, sayEnough } from './end-final.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, type Missing, movedSince } from './landing-reading.ts'
+import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, mayBeUnread, type Missing, movedSince } from './landing-reading.ts'
 import { allUnread } from './review-end.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
@@ -200,6 +200,20 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
   )
 }
 
+/**
+ * The number of the repair that is due now, for whoever has something small mended before `end` named it, and the findings it
+ * is for. None behind a file that cannot be read, so that a reader is asked.
+ */
+export async function repairDue($: EngineInterface, folder: string): Promise<Pick<Small, 'repair'> & { readonly ids: readonly string[] }> {
+  try {
+    const { mend, repair } = smallOf(await readStand($, folder))
+    return { ids: mend.map(({ id }) => id), repair }
+  } catch (error) {
+    if (error instanceof FileShut) return { ids: [], repair: 1 }
+    throw error
+  }
+}
+
 /** Notes with each of them the repair it is named for, by which the next one is counted and the landing asks for no reader. */
 async function noteRepair($: EngineInterface, scope: Scope, { work }: Stand, { unnoted, repair }: Small): Promise<void> {
   const change = unnoted.map((id) => ({ id, fields: { repair } }))
@@ -241,7 +255,11 @@ async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small:
   await noteRepair($, scope, stand, small)
   const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
   const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
-  return small.repair < lastRepair ? groups : groups.map((group) => ({ ...group, isLast: true as const }))
+  if (small.repair >= lastRepair) return groups.map((group) => ({ ...group, isLast: true as const }))
+  // What nobody has weighed may matter, so its repair is read.
+  const isWeighed = groups.every(({ unweighed = [] }) => unweighed.length === 0)
+  const isShort = isWeighed && (await mayBeUnread($, scope, stand))
+  return isShort ? groups.map((group) => ({ ...group, isOwnUnread: true as const })) : groups
 }
 
 async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
@@ -275,7 +293,7 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
   }
 }
 
-async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Stand): Promise<readonly string[]> {
+export async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Pick<Stand, 'folder' | 'work' | 'session'>): Promise<readonly string[]> {
   if (work.kind !== 'build' || session.branch === null) return []
   const commit = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
   const stand = commit === null ? null : await gateStand($, scope, { folder, kind: work.kind, commit })

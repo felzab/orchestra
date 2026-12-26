@@ -79,6 +79,16 @@ export const readerTexts = {
   notTested: (words: string): string => `Not tested: ${words}`,
 
   questions: 'What you are asked',
+  /** Before all else, for the one agent that looks at a work. */
+  wholeFirst:
+    'Look over all of this work as somebody who has to rely on it, and find what is wrong with it, also what no list and no question of this order names. ' +
+    'Only then work through those.',
+  /** For one who reads and uses it. It stands in the order as it is here, so that a later message to its reader can tell by it. */
+  useFirst: 'You alone look at this work, so use it too, and first: before you open its source or the difference.',
+  /** Behind it. `page` is that of the job of whoever uses a result and nothing else. */
+  useAs: (page: string): string =>
+    `How, \`${page}\` says. Once you have used it, read it as your own page says. What you met in use is a finding like any ` +
+    'other, and `done` names each run.',
   forEach: 'For each requirement under "Requirements":',
   besides: 'Of the change as a whole:',
 
@@ -128,7 +138,8 @@ export const soFarTexts = {
   named: (path: string): string =>
     `What was found and decided so far, in short: \`${path}\`. Open it once your own findings stand, so that you file nothing twice.`,
   heading: '# What was found and decided so far',
-  cut: 'One line each. A long text is cut and ends with "…".',
+  cut: (isMendedOut: boolean): string =>
+    `One line each. A long text is cut and ends with "…".${isMendedOut ? ' What an earlier repair mended is left out.' : ''}`,
   findings: '## Findings',
   finding: (id: string, weight: string | null, text: string, state: string): string =>
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
@@ -157,7 +168,9 @@ export const reviewAnswers = {
     'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
     'private words.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
-  noExercise: 'Somebody tries the work out at the level "thorough" alone, so no order was written.',
+  noExercise:
+    'At the level "simple" somebody tries out what was built only where it has several parts, all of them together and ' +
+    'without "item". So no order was written.',
   oneRead:
     'The work has one item, whose readers saw all of it, and no commit outside it changed a file. So no order was written, ' +
     'and nobody has to read it once more.',
@@ -256,7 +269,7 @@ export const reviewAnswers = {
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
   leftToNobody: (stage: string): string =>
-    `The reader of the stage ${stage} has reported. At the level "normal" nobody else is sent out for what it left, so no ` +
+    `The reader of the stage ${stage} has reported. At the level "simple" nobody else is sent out for what it left, so no ` +
     'order was written. Close the stage with "end". Where that report was sent back, make this call again behind that, which ' +
     'has the whole read anew.',
 

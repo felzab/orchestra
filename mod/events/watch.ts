@@ -6,7 +6,7 @@
 import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
 import { onOneLine } from '../core/order.ts'
 import { workFolder } from '../core/paths.ts'
-import { findRunning, hasEnded, isOwnType } from '../io/agents.ts'
+import { canBeOwn, findRunning, hasEnded } from '../io/agents.ts'
 import { findRoots } from '../io/store.ts'
 import { waitsFor } from '../ops/agents-section.ts'
 import { watchTexts } from '../text/watch.ts'
@@ -45,7 +45,7 @@ export function watchAgents($: EngineInterface): void {
 /** Names each silence that is too long once to the coordinator, who alone can judge it. It ends nothing. */
 async function look($: EngineInterface): Promise<void> {
   const listed = await $.agent.list()
-  if (!listed.some(({ type, status }) => isOwnType(type) && !hasEnded(status))) {
+  if (!listed.some(({ type, status }) => canBeOwn(type) && !hasEnded(status))) {
     timer?.cancel()
     timer = null
     lookedAt = 0

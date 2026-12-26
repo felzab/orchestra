@@ -101,6 +101,7 @@ test('what a work leaves is one file each, and any conversation of the project c
   ]
   const { $, call, list, listed, files, holdFile } = await conversationIn('/trees/left', '/kept', {
     ...(await shopIn('/trees/left', entries)),
+    [`${data}/shop/plan.json`]: '{"format":1,"sessions":[]}',
     // Another conversation is at work on another work in the main checkout.
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
     [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),

@@ -55,6 +55,8 @@ test('each page for a model brings the tools and the agents, until the conversat
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
     expect(await offers($)).toEqual([true, true])
+    // Whoever checks a work without a plan is Claude Code's own general agent, and answers by a last message alone.
+    expect((await $.tool.offer({ ...tool, agentId: 'a1', subagentType: 'general-purpose' })).isOffered).toBe(false)
     await $.session.end(end)
     expect(await offers($)).toEqual([false, false])
   }

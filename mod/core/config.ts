@@ -81,7 +81,7 @@ const entries = {
   },
   thoroughness: {
     type: 'string',
-    enum: ['auto', 'quick', 'normal', 'thorough'],
+    enum: ['auto', 'simple', 'thorough'],
     default: 'auto',
     description:
       'How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each piece of work, and the others name the level.',

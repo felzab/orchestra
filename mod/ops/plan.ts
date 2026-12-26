@@ -130,8 +130,6 @@ export function plan($: EngineInterface): Operation {
       'What has to hold before it begins, each with a command that ends with 0 where it holds, or with a requirement.',
     ),
     state: { enum: ['dropped'], description: 'Gives up a session that has not begun.' },
-    way: { enum: ['quick', 'normal', 'thorough'], description: 'The level the open session is checked at from now on.' },
-    wayReason: { ...line, description: 'Why it is checked at that level.' },
   })
   return {
     name: 'plan',
@@ -233,8 +231,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
   // Asked anew at each try of the write, from the plan as it stands then.
   let made = { refusal: '' } as ReturnType<typeof changePlan>
+  let isFirst = false as boolean
   const written = await step(planSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => {
+      isFirst = old === null
       made = changePlan(old, given, { work: work.value, lines, met, sentences, rulings })
       return 'refusal' in made ? null : made.fields
     }),
@@ -260,8 +260,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       else unsaved.push(fault, planTexts.idsNotWritten(from))
     }
   }
-  const { way } = change
-  if (way !== null) {
+  // From here on each part is read by itself, and a work that goes by a plan has one level.
+  const open = findOpenSession(work.value)
+  if (isFirst && open !== null && open.way !== 'thorough') {
+    const way = { way: 'thorough', wayReason: planTexts.byPlan } as const
     const fault = await findFault($, call, () =>
       step(planSteps.writeWay, () =>
         changeJson($, call, workFile(folder), asWork, (old) => {
@@ -271,7 +273,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       ),
     )
     if (fault === null) {
-      said.push(planTexts.waySet(way.way))
+      said.push(planTexts.waySet)
       // A damaged record is written anew from the log.
       const unlogged = await findFault($, call, () =>
         step(planSteps.writeWay, () => logLine($, call, 'configured', { ...way })),

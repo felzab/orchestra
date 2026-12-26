@@ -8,6 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { land } from '../mod/ops/land.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { mostLines } from '../mod/text/land-direct.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const plan = `${data}/shop/plan.json`
@@ -271,38 +272,38 @@ test("the project's steps run here on the paths of all its commits, up to one th
   expect(refused.text).toContain('The step `list` of the project\'s `land.steps` was not allowed to run')
 })
 
-test('once the lines of one change pass 200 the answer says so, once, and the lines of writers are none of its', async () => {
+test('once the lines of one change pass the bound the answer says so, once, and the lines of writers are none of its', async () => {
   const lines = (count: number, text = 'line'): string => `${text}\n`.repeat(count)
   const cases: readonly (readonly [string, readonly Files[], readonly boolean[]])[] = [
-    ['200 in a new file', [{ 'new.txt': lines(200) }], [false]],
-    ['201 in a new file', [{ 'new.txt': lines(201) }], [true]],
-    ['201 in one git knows', [{ 'a.txt': `a\n${lines(201)}` }], [true]],
+    ['as many as are allowed in a new file', [{ 'new.txt': lines(mostLines) }], [false]],
+    ['one more in a new file', [{ 'new.txt': lines(mostLines + 1) }], [true]],
+    ['one more in one git knows', [{ 'a.txt': `a\n${lines(mostLines + 1)}` }], [true]],
     [
       'a repair passes them, and the next one is behind them',
-      [{ 'new.txt': lines(150) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
+      [{ 'new.txt': lines(mostLines - 50) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
       [false, true, false],
     ],
   ]
   for (const [name, commits, expected] of cases) {
     const { merge, commit, own, add } = shop()
-    merge({ 'b.txt': lines(900) }, 'S1-BUILD')
+    merge({ 'b.txt': lines(9000) }, 'S1-BUILD')
     // Nor are those of a change made in an earlier session.
-    const earlier = { agent: null, commit: commit({ 'old.txt': lines(900) }), item: 'S1', paths: [], steps: [] }
+    const earlier = { agent: null, commit: commit({ 'old.txt': lines(9000) }), item: 'S1', paths: [], steps: [] }
     add(log, { at: at('02:00:00'), ...about, session: 'shop-0', kind: 'landed', ...earlier })
     const said: boolean[] = []
     for (const changes of commits) {
       const id = commit(changes)
-      said.push((await own(id)).text.includes('more than 200'))
+      said.push((await own(id)).text.includes(`more than ${String(mostLines)}`))
       // The same call again says nothing new.
-      expect((await own(id)).text).not.toContain('more than 200')
+      expect((await own(id)).text).not.toContain(`more than ${String(mostLines)}`)
     }
     expect([name, said]).toEqual([name, expected])
   }
   // It is said by a call that could not write everything too, since the next one finds the commit in the log.
   const { commit, own, holdFile } = shop()
-  const id = commit({ 'new.txt': lines(201) })
+  const id = commit({ 'new.txt': lines(mostLines + 1) })
   holdFile(plan, 'EPERM', 1000)
-  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 200') })
+  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining(`more than ${String(mostLines)}`) })
 })
 
 test('a commit that takes a recorded one back is an undo and no change, and the whole change goes by one undo', async () => {

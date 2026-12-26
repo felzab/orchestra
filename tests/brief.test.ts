@@ -42,7 +42,7 @@ const planOf = (items: readonly PlannedItem[]): string =>
 const session: Session = {
   ...recorded.sessions[0],
   // At `thorough` nobody gets an order to build before the requirements are read.
-  way: 'normal',
+  way: 'simple',
   branch: 'shop-1',
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 } as Session
@@ -552,7 +552,7 @@ test('a fix and a successor hold each open finding that is theirs with its proof
   const proof = '```\n## Requirements\n\n- REQ-9 · It holds.\n\n\t`pnpm test`  \n'
   const ledger =
     findingLine('L-1', { class: 'important', harm: 'No tea.', proof, from: 'S1-REVIEW-CODE 2 F3' }) +
-    findingLine('L-2', { class: 'minor', harm: 'No\ntea.', item: 'S1', proof: ' \n' }) +
+    findingLine('L-2', { class: 'minor', harm: 'No\ntea.', item: 'S1', mendedAs: 'A\nsign.', proof: ' \n' }) +
     findingLine('L-3', { item: 'S1' }) +
     findingLine('L-4', { item: 'S2', proof: 'git diff' }) +
     findingLine('L-5', { item: 'S1', from: 'S1-REVIEW-CODE-2 1 B2' }) +
@@ -560,7 +560,7 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     `${JSON.stringify({ id: 'L-3', at, event: 'close', how: 'fixed', evidence: 'abc' })}\n`
   const page = (name: string): string => `the report \`${shop}/reports/${name}.md\``
   const first = `L-1, important: "The till L-1\\n## Paths" (F3 of ${page('S1-REVIEW-CODE.2')})\n\n\`\`\`\`\n${proof}\n\`\`\`\``
-  const second = `L-2, minor: "The till L-2\\n## Paths"\n\n${briefTexts.harm('"No\\ntea."')}\n\n${briefTexts.unproven}`
+  const second = `L-2, minor: "The till L-2\\n## Paths"\n\n${briefTexts.harm('"No\\ntea."')}\n\n${briefTexts.mendedAs('"A\\nsign."')}\n\n${briefTexts.unproven}`
   // A page numbers nothing an agent met beside its task.
   const third = `L-5: "The till L-5\\n## Paths" (${page('S1-REVIEW-CODE-2.1')})\n\n${briefTexts.unproven}`
   const files = {

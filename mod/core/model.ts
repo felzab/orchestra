@@ -8,7 +8,7 @@ import { briefCallTexts } from '../text/brief.ts'
 import { dispatchTexts } from '../text/dispatch.ts'
 import type { Layers } from './config.ts'
 import { settingOf } from './config.ts'
-import { type Job, typeOf } from './jobs.ts'
+import { calledAs, type Job } from './jobs.ts'
 
 /** What the `Agent` call names. The model is one of Claude Code's four names, which it resolves itself. */
 export interface ModelOfCall {
@@ -50,7 +50,7 @@ interface AgentCall {
 /** The call as `brief` gives it. In the modes `auto` and `plan` the dispatch holds the coordinator's call to it. */
 export function agentCallOf({ name, job, item, path, hasTree, layers }: Ordered): AgentCall {
   return {
-    subagent_type: `orchestra:${typeOf(job)}`,
+    subagent_type: calledAs(job),
     name,
     description: briefCallTexts.description(job, item),
     prompt: dispatchTexts.orderLine(path),

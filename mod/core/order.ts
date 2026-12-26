@@ -67,7 +67,7 @@ export async function renderOrder(
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
-  if (typeof reading?.commit === 'string') header.push(briefTexts.reads(reading.commit))
+  if (reading?.commit != null) header.push(briefTexts.reads(reading.commit))
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
@@ -196,6 +196,9 @@ export interface Earlier {
  */
 const headerOf = (order: string): readonly string[] => (order.split(/\r?\n\r?\n/u)[0] ?? '').split(/\r?\n/u)
 
+/** What stands behind that block. */
+export const bodyOf = (order: string): string => order.split(/\r?\n\r?\n/u).slice(1).join('\n\n')
+
 /** The name that the header line `Succeeds:` of an order gives, or `null` where its first block holds none. */
 export function succeedsIn(order: string): string | null {
   const opening = briefTexts.succeeds('')
@@ -263,19 +266,21 @@ export function readFacts(order: string, name: string): OrderFacts | null {
   const item = behind(opening)?.split(between)[0] ?? null
   const [, named, number] = /^([a-z]+)-([1-9]\d*)$/.exec(behind(briefTexts.stage('')) ?? '') ?? []
   const stage = stages.find((one) => one === named)
+  // The order of whoever checks a work without a plan holds the person's words as they are, and none may open a list.
+  const listed = job.job === 'check' ? '' : order
   return {
     job: job.job,
     item,
     succeeds: succeedsIn(order),
-    paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
-    requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
-    holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    paths: listedIn(listed, briefTexts.paths, /^- `(.*)`$/),
+    requirements: listedIn(listed, briefTexts.requirements, /^- (REQ-\d+) · /),
+    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) · /),
     base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
-    checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
+    checklists: listedIn(listed, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
-    reads: listedIn(order, briefTexts.readPaths, /^- `(.*)`$/),
+    reads: listedIn(listed, briefTexts.readPaths, /^- `(.*)`$/),
   }
 }
 

@@ -6,6 +6,10 @@ const listed = (parts: readonly string[]): string => parts.join(', ')
 /** A text of the caller's, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
 
+/** What becomes of a question that an agent asked, which stands in the ledger as one from the start. */
+export const answerAgent =
+  'Put one that only the person can answer to them with the ask tool, and then close it as ruled with `settle`. Answer any other with a message to the agent, or close it with `settle` where it is settled'
+
 /** What each field is, as the tool shows it and a misfit names it. */
 export const settleFields = {
   open: "New entries of the coordinator's own. Where one is refused none is opened.",
@@ -24,6 +28,7 @@ export const settleFields = {
   leaves:
     'The one of the options by which a fault stays as it is. Where the person takes it, the finding stays open with them by itself. Left out for a saving.',
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
+  as: 'Only where you decided on something else than what the finding asks for: that, in one sentence with its reason. Whoever reads the repair holds it against this.',
   weigh:
     'Findings that matter more than their class says, or that have no class, each with the one it has from now on. Whoever found one still reads its repair. ' +
     'None gets a lower class than whoever found it or an accepted check gave it, and one without a class is never made optional.',
@@ -37,7 +42,7 @@ export const settleFields = {
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
   evidence:
-    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent; with a verdict that corrected its class to optional, that and the reason in words; for a finding of class optional the reason in words.',
+    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent; with a verdict that corrected its class to optional, that and the reason in words; for a finding of a lower class that no agent checked the reason in words. One without a class is weighed first.',
   entry: 'the id of an entry such as L-7',
   left: 'the id of an entry such as L-7, or shop-L-7 for one that the ended work shop left',
   carry: 'Requirements this session ends without, each with who holds it from now on.',
@@ -51,7 +56,7 @@ const lacking = ({ how, class: weight }: { readonly how: string; readonly class?
   if (how === 'fixed') return 'the commit that fixed it'
   if (how === 'ruled') return "the number of the person's ruling"
   if (how === 'moot') return 'the command that shows that its place is gone'
-  return weight === 'optional' ? 'the reason in words' : 'the verdict that refuted it, or that corrected its class to optional'
+  return weight === 'important' ? 'the verdict that refuted it, or that corrected its class to optional' : 'the reason in words'
 }
 
 export const settleTexts = {
@@ -73,7 +78,7 @@ export const settleTexts = {
   notLeft: (name: string): string => `No entry ${name} stands in the list of what ended works left for this project.`,
   notTaken: (field: string, id: string, kind: string, takes: readonly string[]): string =>
     `${id} is of the kind ${quoted(kind)}, and "${field}" takes only these: ${listed(takes)}.` +
-    (kind === 'claim' ? " A claim on a file ends with its agent's work." : ''),
+    (kind === 'claim' ? " A claim on a file ends with its agent's work." : kind === 'question' ? ` A question is entered as one already. ${answerAgent}.` : ''),
   wrongWord: (id: string, how: string, words: readonly string[]): string =>
     `${id} cannot be closed as ${quoted(how)}, only as one of these: ${listed(words)}. An entry that is not done with stays open and needs nothing.`,
   onlyMoot: (id: string): string => `${id} is held back for an agent, so it closes as moot and is then not sent.`,
@@ -81,7 +86,13 @@ export const settleTexts = {
   noEvidence: (id: string, finding: { readonly how: string; readonly class?: string | undefined } | null): string =>
     `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
   notRefuted: (id: string, weight: string | undefined): string =>
-    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted, or corrected its class to optional, in a report that you accepted with \`judge\`. A verdict counts no more once a later report of whoever found it gives it another class. Where none counts, order one agent for all findings that stand so, and name each to it as it is named here.`,
+    `${id} is ${weight === 'important' ? 'a finding of class important' : 'a finding that an agent checked and upheld'}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted, or corrected its class to optional, in a report that you accepted with \`judge\`. A verdict counts no more once a later report of whoever found it gives it another class. Where none counts, order one agent for all findings that stand so, and name each to it as it is named here.`,
+  /** `isHere` is whether it is of the work at hand, where it can be weighed. */
+  notWeighed: (id: string, isHere: boolean): string =>
+    `${id} has no class, so nobody has said how much it matters, and it does not close as "not a defect" yet. ` +
+    (isHere
+      ? 'Give it one with "weigh", here or before: important where it touches data, money, security or privacy, or gives a wrong result that nobody would notice, else minor.'
+      : 'Its work has ended, so an agent on the job check-finding has to call it refuted first.'),
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
@@ -158,6 +169,7 @@ export const settleSteps = {
   writeLedger: 'write the ledger of the work',
   writePlan: 'write into the plan who holds a requirement',
   closeLeft: 'close what an ended work left',
+  sayReply: 'see whether anything is left to say to the person',
 }
 
 export const settleByHand: readonly string[] = [
@@ -165,8 +177,9 @@ export const settleByHand: readonly string[] = [
   'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or the class it has ' +
     'from now on, where it matters more than was said or had none; or that the person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay, or nobody for what an agent met beside its task and lies outside the request; or that it is closed, as fixed, not a defect, moot or ' +
-    'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
-    'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
+    'ruled, with the evidence. Close no claim of an agent on a file, and close a finding of class important as not a ' +
+    'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional, ' +
+    'and one without a class only once you gave it one.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +
     'finding its class, its harm and how likely it is.',
   "For each requirement this session ends without, write its id and who holds it. Where its source is the person's " +

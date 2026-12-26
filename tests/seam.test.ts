@@ -237,7 +237,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
 
 test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
-  const engine = makeCaller({ files: { ...files, ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
+  const engine = makeCaller({ files: { ...files, [`${shop}/plan.json`]: '{"format":1,"sessions":[]}', ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
@@ -281,6 +281,11 @@ test('after a compaction the coordinator of a live session finds which pages to 
   expect(row?.message.type).toBe('user')
   const named = [...text.matchAll(/^- .*[\\/](guide[\\/]\w+\.md)$/gm)].map(([, page = '']) => page.replaceAll('\\', '/'))
   expect(named).toEqual(['guide/coordinator.md', 'guide/goals.md', 'guide/method.md', 'guide/traps.md'])
+  // Without a plan the start's own page is all there is to go by, beside the person's own words.
+  engine.files.delete(`${shop}/plan.json`)
+  await compact({ trigger: 'manual' })
+  const own = appended().at(-1)?.message.content[0]
+  expect(own?.type === 'text' ? String(own.text).replaceAll('\\', '/').match(/^- .*$/gm)?.map((line) => line.replace(/.*\/(?=skills|guide|shop\/request)/, '')) : null).toEqual(['skills/start/SKILL.md', 'shop/request.md'])
   expect(text).toContain('Before you decide or ask again, look in the rulings and the ledger.')
   for (const path of [`${shop}/rulings.jsonl`, `${shop}/ledger`]) expect(text).toContain(path)
   expect(faultsIn(engine)).toEqual([])

@@ -12,7 +12,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weighing } from '../mod/ops/settle.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { settleTexts } from '../mod/text/settle.ts'
+import { answerAgent, settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -139,8 +139,13 @@ test('a finding to be fixed ends with the next landing of its item, and one that
     ['L-3', 'person'],
     ['L-4', 'shop-2'],
   ])
-  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
+  await one.settle({ fix: [{ id: 'L-4', item: 'S1', as: 'One line in the readme.' }] })
   expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
+  const decided = async () => (await one.open()).find(({ id }) => id === 'L-4')?.mendedAs
+  expect(await decided()).toBe('One line in the readme.')
+  // Given once more without the sentence, it is to be mended as whoever found it asks.
+  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
+  expect(await decided()).toBeUndefined()
 })
 
 test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {
@@ -151,6 +156,10 @@ test('a question of whoever read the requirements goes on to the person like wha
   expect((await one.open())[0]).toMatchObject({ id: 'L-1', kind: 'question', holder: 'person', from: reader, ...question })
   // It is the person's now, and no more the coordinator's to put.
   for (const id of ['L-1', 'L-2']) expect((await one.settle({ ask: [{ id, ...question }] })).text).toContain(settleTexts.notTaken('ask', id, 'question', ['finding']))
+  // The answer says what to do with it instead, and that goes through.
+  const tried: readonly JsonObject[] = [{ ask: [{ id: 'L-2', ...question }] }, { leave: [{ id: 'L-2', holder: 'person' }] }]
+  for (const input of tried) expect((await one.settle(input)).text).toContain(answerAgent)
+  expect(await one.settle({ close: [{ id: 'L-2', how: 'ruled', evidence: 'ruling 1' }] })).toMatchObject({ exitCode: 0 })
 })
 
 test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
@@ -365,6 +374,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
       { ...finding, text: 'The year 9999 has a week too many.' },
       { ...finding, text: 'The year 9998 has one too.' },
       { ...finding, text: 'A booking is missing.' },
+      { ...finding, class: 'important', text: 'The door stays open.' },
     ],
     {
       ...checked(shop, 1, 'L-1 is confirmed, L-2 and L-3 are refuted.', [verdict('L-1', 'refuted'), verdict('L-5', 'refuted')]),
@@ -387,9 +397,11 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-7', 'ruled', 'They said so.', settleTexts.namesNoRuling('L-7')],
     // It was taken back.
     ['L-7', 'ruled', 'ruling 3', settleTexts.noRuling('L-7', 3)],
-    ['L-2', no, reason, settleTexts.notRefuted('L-2', 'minor')],
-    ['L-3', no, reason, settleTexts.notRefuted('L-3', undefined)],
+    ['L-2', no, '', settleTexts.noEvidence('L-2', { how: no, class: 'minor' })],
+    ['L-3', no, reason, settleTexts.notWeighed('L-3', true)],
+    // A check upheld it after another had refuted it, so its class no longer counts.
     ['L-5', no, reason, settleTexts.notRefuted('L-5', 'minor')],
+    ['L-11', no, reason, settleTexts.notRefuted('L-11', 'important')],
   ]
   for (const [id, how, evidence, refusal] of cases) {
     expect([id, how, await one.settle({ close: [{ id, how, evidence }] })]).toEqual([id, how, refusedFor(refusal)])
@@ -400,8 +412,15 @@ test('a finding closes only with what its word has to show, and as no defect onl
   // What is missing is said in words of its own for each.
   expect(new Set(cases.map(([id, , , refusal]) => refusal.replace(id, ''))).size).toBe(cases.length - 1)
 
+  // One may be weighed and closed at once, by the class it gets.
+  const both = (weight: string) => one.settle({ weigh: [{ id: 'L-3', class: weight }], close: [{ id: 'L-3', how: no, evidence: reason }] })
+  expect(await both('important')).toEqual(refusedFor(settleTexts.notRefuted('L-3', 'important')))
+  expect([(await both('minor')).exitCode, one.closes()]).toEqual([0, [['L-3', no, reason]]])
+
   const good = [
     ['L-1', no, 'The verdict of CHECK.'],
+    // Without a check, what is not important closes by a reason.
+    ['L-2', no, reason],
     ['L-4', no, reason],
     ['L-5', 'fixed', '4d5e6f7'],
     ['L-6', 'moot', 'git grep logo'],
@@ -409,7 +428,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-8', no, 'CHECK corrected it to optional, and nobody books for that year.'],
   ]
   const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
-  expect([exitCode, one.closes()]).toEqual([0, good])
+  expect([exitCode, one.closes()]).toEqual([0, [['L-3', no, reason], ...good]])
 })
 
 test('a verdict closes nothing before its report is accepted, nor once whoever found it gives it another class', async () => {
@@ -430,7 +449,7 @@ test('a verdict closes nothing before its report is accepted, nor once whoever f
     ['made optional, and then confirmed', { ...optional, ...checked(shop, 4, 'Checked.', [verdict('L-1', 'confirmed')]) }, [], false],
   ]
   for (const [state, files, changes, isClosed] of cases) {
-    const lines = linesOf([openLine({ ...finding, text: 'The till is slow.' }, 0), ...changes])
+    const lines = linesOf([openLine({ ...finding, class: 'important', text: 'The till is slow.' }, 0), ...changes])
     const one = shopWith([], { ...files, [ledger]: lines })
     expect([state, (await one.settle({ close: [no] })).exitCode, one.closes().length]).toEqual([state, isClosed ? 0 : 1, isClosed ? 1 : 0])
   }
@@ -494,7 +513,7 @@ test('what the coordinator raised holds against the same said again, until whoev
 })
 
 test('what an ended work left closes by the same evidence, and as no defect by a verdict of either work', async () => {
-  const left = { ...finding, id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
+  const left = { ...finding, class: 'important', id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
   const list = waitingFolder({ data, cache: '', passedOver: [] }, await keyOf('/shop'))
   const old = { ...recorded, name: 'old', sessions: recorded.sessions.map((each) => ({ ...each, branch: 'old-1' })) }
   const leftBy = (reports: Readonly<Record<string, string>>) =>
@@ -504,7 +523,7 @@ test('what an ended work left closes by the same evidence, and as no defect by a
   // The entry of the same number in the work at hand is another.
   const one = leftBy(checked(shop, 1, 'Done.', [verdict('L-1', 'refuted')]))
   for (const [input, refusal] of [
-    [refuted, settleTexts.notRefuted('old-L-1', 'minor')],
+    [refuted, settleTexts.notRefuted('old-L-1', 'important')],
     [close('ruled', 'They said so.'), settleTexts.namesNoRuling('old-L-1')],
     [close('fixed', 'Done.'), settleTexts.namesNoCommit('old-L-1')],
   ] as const) {

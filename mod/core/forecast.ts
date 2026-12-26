@@ -206,7 +206,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const tried = stages.slice(stages.findIndex((one) => one.stage === 'whole') + 1)
   const isTried = tried.length < stages.length && tried.some((one) => one.stage === 'exercise' && singles.has(one.item))
   const fixes = helpers.filter((one) => one.session === session.name && one.job === 'fix' && (isUnderWay(one) || one.report !== null))
-  const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried }) : []
+  const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried: isTried || session.way !== 'thorough' }) : []
   return { rows, whole, final: last, follow }
 }
 
@@ -466,7 +466,7 @@ interface WeekLine extends Reading {
 }
 
 /** The line of a session's start and the one of its end, each only where the log holds it. */
-function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
+export function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
   for (const line of lines) {
     const { kind, at, percent, resetsAt, agents } = line
     if (kind !== 'usage' || line.session !== session || line.when !== when) continue

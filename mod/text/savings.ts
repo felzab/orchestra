@@ -62,14 +62,6 @@ export const savingsTexts = {
   waits:
     'The reader of the plan for savings has not gone out yet. Make the call below beside the agents that go out now, which do ' +
     'not wait for the report.',
-  /** For the coordinator at `normal`, before the first writer goes out. `checklist` is the path of `estimate`. */
-  lookYourself: (checklist: string): string =>
-    `Before the first agent builds, go through ${checklist} once yourself with the plan, since at this level no agent goes out ` +
-    'for it, and handle each change it brings by its class.',
-  /** The same below `thorough`, where the person typed the command. */
-  lookTyped: (checklist: string): string =>
-    `The person typed \`/orchestra:estimate\`, and at this level no agent goes out for it: go through ${checklist} once yourself ` +
-    `with the plan, and handle each change it brings by its class. Then ${tellThem}`,
   /** `ids` are the entries of the ledger that hold the proposals. */
   unanswered: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'proposes a saving' : 'propose savings'} that nobody has answered. Apply or refuse ` +

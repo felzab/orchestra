@@ -21,7 +21,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
-import { stop } from '../mod/ops/stop.ts'
+import { refusalWhileStopped, stop } from '../mod/ops/stop.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
@@ -691,6 +691,12 @@ test("while the stop stands, a start of orchestra's whose handler breaks before 
 
   expect((await $.agent.spawn({ ...resumed, subagentType: 'general-purpose' })).agentId).toBe('a7')
   expect([reached.spawn, faultCount(engine)]).toEqual([1, 4])
+})
+
+test("there whoever checks a work without a plan is told from any other of Claude Code's own agents by the name", async () => {
+  const { $ } = folderOf({}, [], { stoppedAt: timeAt(now) })
+  const answers = ['CHECK', 'CHECK-2', 'S1-BUILD', undefined].map((name) => refusalWhileStopped($, { type: 'general-purpose', name }, run, 'refused'))
+  expect(await Promise.all(answers)).toEqual(['refused', 'refused', null, null])
 })
 
 test('without the stop, and where it cannot be read, a start whose handler breaks goes on once, with one fault', { timeoutMs: loadLimit }, async ($, on) => {

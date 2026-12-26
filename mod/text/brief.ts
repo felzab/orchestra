@@ -88,6 +88,8 @@ export const briefTexts = {
   foundIn: (page: string, place: string | null): string => `${place === null ? '' : `${place} of `}the report \`${page}\``,
   /** `harm` is in quotes. For a finding that no report holds. */
   harm: (harm: string): string => `What goes wrong: ${harm}`,
+  /** `sentence` is in quotes. */
+  mendedAs: (sentence: string): string => `The coordinator decided on something else than the finding asks for: ${sentence} Make that.`,
   unproven: 'It is unproven.',
 
   always: 'How you work with this order',

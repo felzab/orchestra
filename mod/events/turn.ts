@@ -24,7 +24,8 @@ interface PromptChange {
  * An agent's turn decides nothing about the folder, and begins with the note on its tree where that was made anew, since
  * nothing said earlier reaches an agent that a message starts again. The main conversation's looks once more, since
  * Claude Code hands a prompt that orchestra itself sends, as from a timer, to no `prompt.submit` of orchestra's. The
- * set-up's questions are answered in the turn that gave them out, so the next one ends them.
+ * set-up's questions are answered in the turn that gave them out, so the next one ends them. The ready line of a
+ * turn goes with it too, where something was left unweighed.
  */
 export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run): Promise<void> {
   const { agentId } = e
@@ -37,6 +38,7 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
   }
   await noteTurn($, e.turnId)
   await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, false)
+  await $.state.set({ plugin: 'orchestra', key: 'toWeigh' }, null)
   await giveWay($, run)
 }
 

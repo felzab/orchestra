@@ -33,12 +33,17 @@ function planned(thoroughness: string): Readonly<Record<string, string>> {
   }
 }
 
-test('a session opened without a level gets the one the person set, a word for this work first, and else thorough', async () => {
+test('a session opened without a level gets the one the person set, and one that goes by a plan is checked thoroughly', async () => {
   const cases: readonly (readonly [string, JsonObject, Readonly<Record<string, string>>, string])[] = [
     ['auto', fresh, {}, 'thorough'],
-    ['quick', fresh, {}, 'quick'],
-    ['quick', { ...fresh, way: 'normal' }, {}, 'normal'],
-    ['normal', { work: 'shop', session: 'shop-2' }, planned('quick'), 'quick'],
+    ['simple', fresh, {}, 'simple'],
+    ['simple', { ...fresh, way: 'thorough' }, {}, 'thorough'],
+    // What the record holds of a work that nobody checks, since only words or a look change.
+    ['thorough', { ...fresh, way: 'simple', unchecked: true }, {}, 'quick'],
+    ['auto', { ...fresh, way: 'thorough', unchecked: true }, {}, 'thorough'],
+    // What goes by a plan or reviews what exists has one level.
+    ['simple', { ...fresh, kind: 'review' }, {}, 'thorough'],
+    ['simple', { work: 'shop', session: 'shop-2', way: 'simple' }, planned('simple'), 'thorough'],
   ]
   for (const [stored, input, files, way] of cases) {
     const settings = { [`${data}/my-settings.json`]: JSON.stringify({ thoroughness: stored }) }

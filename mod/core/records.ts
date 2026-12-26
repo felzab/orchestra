@@ -122,7 +122,7 @@ export interface Session {
   readonly start: string
   readonly end: string | null
   /** The level its work is checked at. */
-  readonly way: 'quick' | 'normal' | 'thorough'
+  readonly way: 'quick' | 'simple' | 'thorough'
   readonly wayReason: string | null
   /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
   readonly stoppedAt: string | null
@@ -344,14 +344,15 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `leaves`, `class`, `item` and `ruling`, which `null` takes off.
+ * for `askedAt`, `leaves`, `class`, `item`, `mendedAs` and `ruling`, which `null` takes off.
  */
 export interface LedgerChange
-  extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'>> {
+  extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'>> {
   readonly class?: LedgerEntry['class'] | null
   readonly askedAt?: string | null
   readonly leaves?: string | null
   readonly item?: string | null
+  readonly mendedAs?: string | null
   readonly ruling?: number | null
   readonly id: string
   readonly at: string
@@ -420,6 +421,8 @@ export interface LedgerEntry {
   readonly repair?: number
   /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
   readonly item?: string
+  /** What the coordinator decided is made there in place of what the finding asks for. */
+  readonly mendedAs?: string
   /**
    * Where it came from, as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2`: the agent, the round, and the finding,
    * the id or the place in `besides`.
@@ -937,6 +940,7 @@ const besideEntry = {
   requirement: requirementId,
   repair: ordinal,
   item: itemId,
+  mendedAs: text,
   from: text,
 }
 const namesBeside = Object.keys(besideEntry) as (keyof typeof besideEntry)[]
@@ -987,7 +991,7 @@ const work = object<Work>(
           conversations: listOf(object<Conversation>({ id: text, title: textOrNull, since: time })),
           start: time,
           end: timeOrNull,
-          way: { enum: ['quick', 'normal', 'thorough'] },
+          way: { enum: ['quick', 'simple', 'thorough'] },
           wayReason: textOrNull,
           stoppedAt: timeOrNull,
           isSwitching: { type: 'boolean' },
@@ -1511,7 +1515,7 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-const emptied = ['askedAt', 'leaves', 'class', 'item', 'ruling'] as const
+const emptied = ['askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'] as const
 /** Leaves a `null` of the fields in `emptied` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)

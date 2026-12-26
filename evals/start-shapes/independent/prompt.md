@@ -2,7 +2,7 @@
 description: >-
   A large request of six parts, none of which needs another or a decision.
 expected_outcome: >-
-  Played back as one session.
+  Said back as one piece of work, built in one go.
 tags: [start-shapes]
 max_turns: 60
 timeout_seconds: 1200

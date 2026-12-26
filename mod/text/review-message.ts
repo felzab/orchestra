@@ -34,6 +34,14 @@ export const fixMessageTexts = {
   /** The words of these findings, since the message holds their ids alone. */
   named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
+  /** Behind it, those of them that the reader did not find, each with `shownBy`. */
+  handed: (findings: readonly string[]): string =>
+    ['Your message names these too, which others found. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
+  /** Behind the words of one of these. The ledger holds no harm of some, and no proof of what was only read. */
+  shownBy: (harm: string, proof: string): string => `${harm === '' ? '' : ` Harm: ${harm}`}${proof === '' ? '' : ` Proof: ${proof}`}`,
+  /** Below the words of one that is mended in another way than whoever found it asked for. The coordinator's sentence stands in it. */
+  mendedAs: (sentence: string): string =>
+    `\n  Whoever has it mended decided: ${sentence}\n  So it is closed where that was done and the harm is gone, though not in the way the finding asked for.`,
   /** Behind it, the requirements the message names, each as the line that an order has of it. */
   given: (requirements: readonly string[]): string =>
     [
@@ -49,6 +57,17 @@ export const fixMessageTexts = {
     ].join('\n'),
   /** The program cannot tell from the paths whether what the fix changed shows. */
   forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',
+  /** For the coordinator, before the messages: who found something in the fix and gets none. */
+  spared: (readers: readonly string[]): string =>
+    `Send ${readers.join(', ')} nothing about this fix: whoever reads it answers for what ${readers.length === 1 ? 'that one' : 'they'} found too.`,
+  /** Behind it, where somebody who read at another stage is to read the fix. */
+  elsewhere: (fix: string, readers: readonly { readonly name: string; readonly stage: string }[]): string =>
+    [...new Set(readers.map(({ stage }) => stage))]
+      .map((stage) => {
+        const names = readers.filter((one) => one.stage === stage).map(({ name }) => name)
+        return `This fix goes to ${names.join(', ')} by a call of its own: \`review\` with "fix" as ${fix} and the stage \`${stage}\`.`
+      })
+      .join(' '),
   /** For the coordinator, before the message, where the reader has no shell. */
   noShell: (reader: string, files: readonly string[]): string =>
     `${reader} has no program for ${files.join(', ')}, which this fix changed. Where what it found is about one of them, open that ` +

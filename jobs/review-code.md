@@ -29,7 +29,9 @@ change?", which you answer in `evidenceHolds`. A test that would pass without th
 
 **At the stages `whole` and `final`** read of each thing your order names what your own question needs, also
 where an earlier reading covered it; only its check line by line is done. What your order asks for and you
-know only from a name, a title or another's report is unread: name it in `unread`, with what is left of it.
+know only from a name, a title or another's report is unread: read it yourself while you have room, and name
+in `unread` what you could not read, with what is left of it. A report of an earlier reader is there to look
+things up in, and is never unread.
 
 **Each finding carries its proof: the lines quoted, and the command or the passage that shows the fault.**
 What is missing has no lines of its own: quote the sentence or the requirement that asks for it and the

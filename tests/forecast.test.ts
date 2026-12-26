@@ -58,7 +58,7 @@ const back = (trigger: string) => ({
 
 /** A folder in whose second session this conversation works. */
 function shop(given: Given) {
-  const { kind = 'build', plan = {}, way = 'normal', end = null, stoppedAt = null, helpers = [], lines = [], percent, waitsFor } = given
+  const { kind = 'build', plan = {}, way = 'simple', end = null, stoppedAt = null, helpers = [], lines = [], percent, waitsFor } = given
   const [first] = recorded.sessions
   const work = {
     ...recorded,
@@ -110,7 +110,7 @@ test('the agents to come are those of the level that have not gone out yet', () 
   const jobsOf = (
     given: Partial<Plan>,
     helpers: readonly Helper[] = [],
-    way: Session['way'] = 'normal',
+    way: Session['way'] = 'simple',
     { name = 'shop-2', kind = 'build', stages = [], branch = 'shop-2' }: Partial<Pick<Session, 'name' | 'stages' | 'branch'> & Pick<Work, 'kind'>> = {},
   ) =>
     toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way, branch, stages }, helpers })?.map(
@@ -118,19 +118,19 @@ test('the agents to come are those of the level that have not gone out yet', () 
     ) ?? null
   const one = { items: [item('S1')] }
   const built = agent('S1', 'build')
-  expect(jobsOf(one)).toEqual(['S1 build', 'S1 review-code'])
-  expect(jobsOf(one, [agent('S1', 'build', running)])).toEqual(['S1 review-code'])
+  expect(jobsOf(one)).toEqual(['S1 build', 'S1 review-proof'])
+  expect(jobsOf(one, [agent('S1', 'build', running)])).toEqual(['S1 review-proof'])
   // At a text one of the two readers stands for the other.
   expect(jobsOf(one, [built, agent('S1', 'review-words')])).toEqual([])
   expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
   // A plan session that the person has build keeps its name.
-  expect(jobsOf(one, [], 'normal', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-code'])
+  expect(jobsOf(one, [], 'simple', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-proof'])
   expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
-  expect(jobsOf(landed)).toEqual(['S1 review-code'])
+  expect(jobsOf(landed)).toEqual(['S1 review-proof'])
   // One that was read before it landed counts as it stands once the level is raised, and one that was not is read then.
-  expect(jobsOf(landed, [built])).toEqual(['S1 review-code'])
+  expect(jobsOf(landed, [built])).toEqual(['S1 review-proof'])
   expect(jobsOf(landed, [built, agent('S1', 'review-code')], 'thorough')).toEqual([])
 
   const requirement = { statement: 'It holds.', proof: 'a test' }
@@ -147,8 +147,8 @@ test('the agents to come are those of the level that have not gone out yet', () 
   }
   // The item of the stage holds the readers of the whole, and that of another session counts nothing.
   const inStage = { stages: [stageOf('whole', 'S3')] }
-  expect(jobsOf(two, [], 'normal', inStage)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code'])
-  expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
+  expect(jobsOf(two, [], 'simple', inStage)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code', 'null exercise'])
+  expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(5)
   expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough', inStage)).toContain('S3 review-code')
   expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
   // Once its orders stand they are counted, each with whoever took it up. Four were foretold, and one item got two readers.
@@ -163,7 +163,7 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(ofStages([])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
   expect(ofStages([gone])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
   expect(ofStages([gone, heir])).toEqual([...both, 'S3 review-words', 'S3 review-proof'])
-  // What a reader of `normal` read is read anew once the level is raised.
+  // What a reader of `simple` read is read anew once the level is raised.
   const low = { stages: [{ ...stageOf('whole', 'S3'), readers: ['S3-REVIEW-CODE'] }] }
   const reader = agent('S3', 'review-code', { name: 'S3-REVIEW-CODE' })
   expect(jobsOf(two, [reader], 'thorough', low)?.filter((one) => one.startsWith('S3'))).toHaveLength(4)
@@ -172,30 +172,30 @@ test('the agents to come are those of the level that have not gone out yet', () 
     ...two,
     items: [item('S9', { stage: 'whole', paths: [] }), item('S8', { dropped: 'Nobody needs it.' }), ...two.items],
   }
-  expect(jobsOf(later, [agent('S8', 'review-code')], 'normal', inStage)).toEqual(jobsOf(two, [], 'normal', inStage))
+  expect(jobsOf(later, [agent('S8', 'review-code')], 'simple', inStage)).toEqual(jobsOf(two, [], 'simple', inStage))
 
   // Whatever its job, an agent on an item without paths does that item.
   expect(jobsOf({ items: [item('S1', { paths: [] })] }, [agent('S1', 'measure')])).toEqual(['null review-proof'])
   const parts = { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] }
   const review = { kind: 'review' } as const
-  expect(jobsOf(parts, [], 'normal', review)).toEqual(['S1 review-code', 'S2 review-code', 'null review-code'])
+  expect(jobsOf(parts, [], 'simple', review)).toEqual(['S1 review-code', 'S2 review-code', 'null review-code'])
   const read = [agent('S1', 'review-code'), agent('S2', 'review-code')]
-  expect(jobsOf(parts, read, 'normal', review)).toEqual(['null review-code'])
+  expect(jobsOf(parts, read, 'simple', review)).toEqual(['null review-code'])
   // `review` cut one of the parts anew, and what it cut is read in place of what the plan held.
   const cut = { items: [...parts.items, item('S3', { stage: 'slice' }), item('S4', { stage: 'slice' })] }
-  expect(jobsOf(cut, [agent('S3', 'review-code')], 'normal', review)).toEqual(['S4 review-code', 'null review-code'])
+  expect(jobsOf(cut, [agent('S3', 'review-code')], 'simple', review)).toEqual(['S4 review-code', 'null review-code'])
   const begun = { items: cut.items.slice(0, -1) }
-  expect(jobsOf(begun, [], 'normal', review)).toEqual(['S3 review-code', 'S2 review-code', 'null review-code'])
-  // With no branch nothing is committed, so one reads the whole.
+  expect(jobsOf(begun, [], 'simple', review)).toEqual(['S3 review-code', 'S2 review-code', 'null review-code'])
+  // With no branch nothing is committed, so one reads the whole, and one uses it.
   const pair = { items: [item('S1'), item('S2')] }
-  expect(jobsOf(pair, [], 'normal', { branch: null })).toEqual(['S1 build', 'S2 build', 'null review-proof'])
+  expect(jobsOf(pair, [], 'simple', { branch: null })).toEqual(['S1 build', 'S2 build', 'null review-proof', 'null exercise'])
   // The plan foretold code, and only texts changed.
   expect(jobsOf(pair, [agent('S9', 'review-words')])).not.toContain('null review-code')
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
   // The person took over all that one item was to build, and its session still has the other.
   const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
   const beside = { items: [item('S1', { requirements: ['REQ-3'] }), item('S2')], requirements: [taken] }
-  expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-code'])
+  expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-proof'])
   // With nothing else to do nobody is called for, which is not the same as a session without an item.
   expect(jobsOf({ ...beside, items: [item('S1', { requirements: ['REQ-3'] })] })).toEqual([])
   expect(jobsOf({ ...two, items: none })).toBeNull()
@@ -235,22 +235,23 @@ test('a later round counts half of what a first one takes', () => {
 
 test('parts that wait for nothing are no sooner done than the agents that run at once can do them', () => {
   const items = Array.from({ length: 40 }, (_none, index) => item(`S${String(index + 1)}`))
-  const session = { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] } as const
+  const session = { name: 'shop-2', way: 'simple', branch: 'shop-2', stages: [] } as const
   const minutes = new Map([['build', 40], ['review-code', 15]])
-  // Each part takes 55 and what follows its reading 27.5, and so does the reading of the whole behind them for 15.
+  // Each part takes 55 and what follows its reading 27.5, and so does what comes behind them for 15, whose user nobody has
+  // measured: it counts as the mean of the others.
   const left = (atOnce?: number) => forecastOf({ kind: 'build', plan: { format: 1, sessions: [], items }, session, helpers: [] }, minutes, now, atOnce)?.minutes
-  expect([left(20), left()]).toEqual([165 + 42.5, 82.5 + 42.5])
+  expect([left(20), left()]).toEqual([165 + 61.25, 82.5 + 61.25])
 })
 
 test('a repair, the second look at it and at thorough the second try are counted until each has been', () => {
-  const minutes = new Map([['build', 20], ['review-code', 10], ['exercise', 30]])
+  const minutes = new Map([['build', 20], ['review-code', 10], ['review-proof', 10], ['exercise', 30]])
   const built = agent('S1', 'build')
   const read = agent('S1', 'review-code')
   const now0 = { dispatchedAt: at(0) }
   const again = { ...running, ...now0, rounds: 2 }
   const of = (helpers: readonly Helper[], given: Partial<Stand> = {}) =>
     forecastOf(
-      { kind: 'build', plan: { format: 1, sessions: [], items: [item('S1')] }, session: { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] }, helpers, ...given },
+      { kind: 'build', plan: { format: 1, sessions: [], items: [item('S1')] }, session: { name: 'shop-2', way: 'simple', branch: 'shop-2', stages: [] }, helpers, ...given },
       minutes,
       now,
     )
@@ -364,13 +365,13 @@ test('a plan session calls for the readers its page names, whichever item they g
     toCome(standOf(way, helpers))?.map((one) => `${String(one.item)} ${one.job}`)
   const own = agent('S7', 'read-plan')
   expect(jobsOf('quick', written)).toEqual(['S7 research'])
-  expect(jobsOf('normal', written)).toEqual(['S3 read-plan', 'S5 read-plan', 'S7 research'])
+  expect(jobsOf('simple', written)).toEqual(['S3 read-plan', 'S5 read-plan', 'S7 research'])
   // The design was read from an item of the reader's own.
-  expect(jobsOf('normal', [...written, own])).toEqual(['S5 read-plan'])
+  expect(jobsOf('simple', [...written, own])).toEqual(['S5 read-plan'])
   // At work it fills the place of its own item too, and is one agent all the same.
-  const atWork = forecastOf(standOf('normal', [...written, { ...own, ...running }]), new Map([['build', 20]]), now)
+  const atWork = forecastOf(standOf('simple', [...written, { ...own, ...running }]), new Map([['build', 20]]), now)
   expect(atWork?.guessed).toEqual(['read-plan', 'read-plan'])
-  expect(jobsOf('normal', [...written, agent('S5', 'read-plan')])).toEqual(['S3 read-plan', 'S7 research'])
+  expect(jobsOf('simple', [...written, agent('S5', 'read-plan')])).toEqual(['S3 read-plan', 'S7 research'])
   // One of the directions, two of the design and two of it once it is final; the study filled the inventory's place.
   const five = Array.from({ length: 5 }, () => 'S3 read-plan')
   expect(jobsOf('thorough', written)).toEqual([...five, 'S5 read-plan', 'S7 research'])

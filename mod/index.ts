@@ -34,6 +34,7 @@ import { answerTool } from './events/tool.ts'
 import { noteTurnEnd } from './events/turn-end.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
+import { calledAs } from './core/jobs.ts'
 import { isOwnType } from './io/agents.ts'
 import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
@@ -210,8 +211,9 @@ export const register: Register = (on) => {
   on('tool.offer', { provider: own }, async ($, e, next) => {
     // An agent of orchestra's keeps its own tools to its end, since it outlives the conversation that sent it out: a clear
     // empties the flag while the agent works on, and it could not file its report.
+    // Claude Code's own general agent gets none: whoever checks a work without a plan answers by their last message.
     const offered =
-      isOwnType(e.subagentType) || (await guard($, placeAt('tool.offer', e.agentId), next.signal, () => isOffered($)))
+      isOwnType(e.subagentType) || (e.subagentType !== calledAs('check') && (await guard($, placeAt('tool.offer', e.agentId), next.signal, () => isOffered($))))
     return answerToolOffer(offered, () => next(e))
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('tool.offer', e.agentId), next.error)
@@ -255,8 +257,8 @@ export const register: Register = (on) => {
     if (next.called) return undefined
     await afterFault($, placeOfCall(e), next.error)
     // While the person's stop stands, an agent of orchestra's does not start where its hold may have broken.
-    const type = (e as { readonly subagent_type?: unknown }).subagent_type
-    const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldDispatch)
+    const { subagent_type: type, name } = e as { readonly subagent_type?: unknown; readonly name?: unknown }
+    const stopped = await refusalWhileStopped($, { type, name }, next, stopTexts.unheldDispatch)
     if (stopped !== null) return { deny: stopped }
     return next(e)
   })
@@ -276,7 +278,7 @@ export const register: Register = (on) => {
     await afterFault($, placeAt('agent.spawn', e.parentAgentId), next.error)
     // As at the dispatch, for a new agent of orchestra's and for a message that would start an ended one again.
     const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
-    const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
+    const stopped = await refusalWhileStopped($, { type: e.subagentType, name: e.name }, next, refusal)
     if (stopped !== null) return { deny: stopped }
     // A start that broke before it went on goes on as made, with no file in `started/` and no id in a record.
     return next(e)

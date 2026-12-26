@@ -29,6 +29,11 @@ commit on the line `Base:`, since the file with the change shows nothing of it. 
 letter too, and see that each formula and each chart takes in all its rows. What you could not open, see or
 press goes in `notVerified`, and you call it neither good nor bad.
 
+**At the stage `whole` begin with what no part shows by itself.** Put one picture of every page, letter or sheet
+beside the others: does the same thing look, stand, read and behave alike on each, and does what differs do so on
+purpose? Where files draw on each other, change one figure in a copy of the first and follow it into the last,
+then see what stands there while one of them is missing, renamed or older than the rest.
+
 Answer `cost` with a measurement and never by reading. What this computer cannot show, such as another
 system, goes in `notVerified` with the command that would show it there.
 
@@ -46,7 +51,9 @@ change?", which you answer in `evidenceHolds`. A test that would pass without th
 
 **At the stages `whole` and `final`** read of each thing your order names what your own question needs, also
 where an earlier reading covered it; only its check line by line is done. What your order asks for and you
-know only from a name, a title or another's report is unread: name it in `unread`, with what is left of it.
+know only from a name, a title or another's report is unread: read it yourself while you have room, and name
+in `unread` what you could not read, with what is left of it. A report of an earlier reader is there to look
+things up in, and is never unread.
 
 **Each finding carries its proof: the lines quoted, and the command or the passage that shows the fault.**
 What is missing has no lines of its own: quote the sentence or the requirement that asks for it and the

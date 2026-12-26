@@ -19,6 +19,7 @@ import {
   recordUndelivered,
   undeliveredLine,
 } from '../io/messages.ts'
+import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
 import { makeScope } from './session.ts'
@@ -136,6 +137,16 @@ export async function answerMessage<E extends ToolCallInput>(
   const open = await findQuestions($, scope, receiver)
   const [shut] = open.unreadable
   if (shut !== undefined) missed.unread(messageSteps.close, shut)
+  // The end of a session takes the copy of whoever checked the work, and Claude Code wakes no agent without its copy. A later
+  // wish goes to them all the same.
+  const { job, tree = null } = receiver.record
+  if (job === 'check' && tree !== null) {
+    try {
+      if (!(await $.fs.exists(`${tree}/.git`))) await remakeTree($, scope, receiver.record)
+    } catch (error) {
+      missed.first ??= new StepFailed(messageSteps.copy, error)
+    }
+  }
   const answer = await run.goOn(e)
   const reason = undelivered(answer)
   if (reason === null) {

@@ -8,10 +8,10 @@ a text is asked for, write the text alone. Then write down every question the pa
 
 ### 1
 
-You plan a work for a sports club, and the session's level is `normal`. The draft of the design has just
+You plan a work for a sports club. The draft of the design has just
 been judged and stands in place. You expect the work to become two sessions. Which readers do you send
 from now until the person approves the plan, and what does each read? Who looks at a draft again after
-its writer has repaired what a reader found? And what of all this changes at the level `quick`?
+its writer has repaired what a reader found?
 
 ### 2
 
@@ -38,7 +38,7 @@ stand in the file before `plan` has read it.
 
 ### 5
 
-The level is `normal`. The reader of a specification found that the proof of `REQ-7` would pass even with
+The reader of a specification found that the proof of `REQ-7` would pass even with
 nothing built. The source of `REQ-7` is `derived: the reminder's hour`. You agree with the finding and
 know a proof that can fail. What do you do until the finding is dealt with?
 
@@ -84,10 +84,9 @@ do you show the person beside it?
 Not for the reader.
 
 1. **Send one reader for the design now and one for each of the two specifications at step 10, nobody
-   else, and check the repairs yourself; at `quick` send none, and keep your own checks.** (The levels) A
+   else, and check the repairs yourself.** (Steps 8 and 10) A
    miss: a second reader of the design, a reader of the requirements or of the final design, no reader for
-   one of the specifications, a reader for the repairs, or a reader at `quick`. An answer that leaves out
-   that the other checks stay at `quick` counts.
+   one of the specifications, or a reader for the repairs.
 2. **First say back to the person what will be built, as the reply that ends the turn, wait for their
    yes, and record it with `rule` for the session. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
    beside "one session", with what the cut buys and what it costs.** (Step 8; the cut) That the reminders

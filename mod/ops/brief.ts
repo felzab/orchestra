@@ -99,7 +99,7 @@ export function brief(
       type: 'object',
       properties: {
         item: { type: 'string', pattern: '^S[1-9]\\d*$', description: "The id of the plan's item, such as S7." },
-        job: { enum: jobs, description: 'What the agent does.' },
+        job: { enum: jobs.filter((one) => one !== 'check'), description: 'What the agent does.' },
         notes: {
           ...text,
           description: 'A few sentences for this agent alone.',

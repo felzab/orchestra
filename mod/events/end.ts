@@ -25,6 +25,7 @@ import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { commitOfRound } from '../ops/check-order.ts'
 import { estimateAtEnd } from '../ops/estimate.ts'
 import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
@@ -98,6 +99,17 @@ export async function answerReport(
       return close({ state: 'failed', report: page }, { text: accountOf(name, stored.value, page) })
     }
     return close({ state: 'failed', report: null }, { text: endTexts.failed(name), isContinued: true })
+  }
+  // Whoever checks a work without a plan answers with its last message, which reaches the coordinator as it stands. One that
+  // a command of its own wakes ends again. A longer text is its answer then, and a shorter one, such as "my report stands",
+  // comes behind the one before.
+  if (record.value.job === 'check' && e.status === 'completed') {
+    const commit = await commitOfRound($, scope, folder, name, round)
+    const before = stored.kind === 'found' && 'unstructured' in stored.value ? stored.value.unstructured : ''
+    const isBehind = e.text.length < before.length
+    const filed = await fileUnstructured($, ending, isBehind ? `${before}\n\n${e.text}` : e.text, commit === null ? {} : { commit })
+    if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
+    return close({ state: 'reported', report: page }, { text: endTexts.answered(name, filed.unstructured, page) })
   }
   const isFaulted = await hasReportFault($, e.agentId)
   if (stored.kind === 'found') {
@@ -261,7 +273,7 @@ function accountOf(name: string, report: Report, page: string): string {
   const counts = { important: 0, minor: 0, optional: 0 }
   for (const finding of report.findings) counts[finding.class] += 1
   const { status, summary, questions } = report
-  return endTexts.reported(name, { status, summary, counts, hasQuestions: questions.length > 0, page })
+  return endTexts.reported(name, { status, summary, counts, hasQuestions: questions.length > 0 })
 }
 
 /**
@@ -273,12 +285,14 @@ async function fileUnstructured(
   $: EngineInterface,
   { scope, folder, name, round }: Ending,
   text: string,
+  read: Pick<UnstructuredReport, 'commit'> = {},
 ): Promise<UnstructuredReport | null> {
   const masked = await maskWords($, scope, text)
   const report: UnstructuredReport = {
     name,
     round,
     at: timeAt(await $.clock.now()),
+    ...read,
     unstructured: masked.text,
   }
   const filed = await writeJson($, scope, reportFile(folder, name, round), report)

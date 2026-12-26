@@ -21,11 +21,12 @@ import { appendLines, readJson, readLines } from './store.ts'
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
 /** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `class`, `item` or `ruling` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'>> & {
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'>> & {
   readonly class?: NewEntry['class'] | null
   readonly askedAt?: string | null
   readonly leaves?: string | null
   readonly item?: string | null
+  readonly mendedAs?: string | null
   readonly ruling?: number | null
 }
 

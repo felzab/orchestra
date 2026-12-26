@@ -15,9 +15,10 @@ const expected = [
   ['review-words', 'reviewer'],
   ['review-intent', 'reviewer'],
   ['read-plan', 'reviewer'],
+  ['check', 'runner'],
 ] as const
 
-test('there are twelve jobs, each given to its type of agent', () => {
+test('there are thirteen jobs, each given to its type of agent', () => {
   expect(jobs.map((job) => findJob(job))).toEqual(expected.map(([job, type]) => ({ kind: 'job', job, type })))
 })
 

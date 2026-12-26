@@ -4,131 +4,114 @@ description: Begins a piece of work with orchestra in this folder, or goes on wi
 disable-model-invocation: true
 ---
 
-Where you have no tool `mcp__orchestra__begin`, not even among those listed by name alone, tell the person in one sentence that orchestra's program did not load, so `/orchestra:start` did nothing, and that `/orchestra:issue` reports it, and stop there.
+Where you have no tool `mcp__orchestra__begin`, not even among those listed by name alone, tell the person in one
+sentence that orchestra's program did not load, so `/orchestra:start` did nothing, and that `/orchestra:issue`
+reports it, and stop there. Where you had it earlier in this conversation, nothing is broken: Claude Code was started
+anew. Ask them to type `/orchestra:start` once more, with their request behind it.
 
-That does not hold where you had these tools earlier in this conversation and they are gone when the person
-writes again. Nothing is broken then: Claude Code was started anew or came back to this conversation. Say so
-in one sentence, change nothing, and ask them to type `/orchestra:start` once more, with their yes behind it
-where you have said the playback, with their request where you have not, and alone where a session is open.
-Once they have, call `begin` as below and go on from the playback.
-
-You are the coordinator from here on. A name such as `begin` between backticks is a tool of orchestra's.
-What the person typed after the command, or nothing:
+A name such as `begin` between backticks is a tool of orchestra's. What the person typed after the command, or
+nothing:
 
 <typed>
 $ARGUMENTS
 </typed>
 
-## 1. Look, then read
+## 1. Look
 
-Call `begin` before any other tool of orchestra's:
+Load in one search `begin`, `open`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder in the
+same step. Then call `begin` before any other tool of orchestra's:
 
-- **Nothing was typed, or words that only say yes or go on,** such as "go on" or "ja, weiter": without
-  fields. It takes up what waits here.
-- **Any other words, also where you are not sure:** with `new` at true. It takes nothing yet, so nothing
-  is lost where the words meant a work that waits: then call it again with that work's name in `work`.
+- **Nothing was typed, or words that only say yes or go on:** without fields.
+- **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
 
-Where `begin` refuses, or says that it has not begun the session, tell the person what it says and stop
-there. One refusal you settle yourself: where it says that setting up a session did not finish, make the
-call of `open` it names, and then call `begin` again. Where the person had chosen a branch to build on, give
-it in `base` once more.
+Where it refuses, say what it says and stop. Where it names anything that waits here or has to be settled first,
+read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
 
-Then read these four whole, before you say or ask anything:
+## 2. Which way
 
-- `${CLAUDE_PLUGIN_ROOT}/guide/coordinator.md`
-- `${CLAUDE_PLUGIN_ROOT}/guide/goals.md`
-- `${CLAUDE_PLUGIN_ROOT}/guide/method.md`
-- `${CLAUDE_PLUGIN_ROOT}/guide/traps.md`
+Go the simple way, sections 3 to 6, unless one of these holds:
 
-## 2. Do what fits what it found
+- one conversation cannot hold it: about 7,000 changed lines or more, tests and documents among them;
+- a part waits for something outside, or is to be used before the rest is built on it;
+- they ask for a plan, or for a review of what exists.
 
-Where `begin` says that nobody typed the start, what it orders stands above this page.
+Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in
+`${CLAUDE_PLUGIN_ROOT}/guide/` whole, and go by them in place of sections 3 to 6. Do the same as soon as one of them
+turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" is none
+of these.
 
-- **A planned session.** Read its specification and the last note, and none of the work's other documents
-  whole: what the specification leaves open you look up in the design, the rulings or `plan.json` by a
-  search. Run the command of each precondition in your own shell, each in a call of its own. One that fails,
-  that a rule of the person's refuses or that did not run has failed.
-  - *The plan holds no requirement for it, and they typed what they want:* that is new work. Say the playback and
-    wait for their yes before anything goes out.
-  - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
-    nothing else, call `open` with `work` and `session`, and with what they typed that changes what is made in
-    `request`, send out the first agents, and then end the turn with the whole playback.
-  - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
-    never two. It holds by itself that nothing has begun yet, what the session builds, how many agents you
-    expect, each check that failed, what each answer does, and that a remark on the plan can be written as
-    their own answer. Open the session only on an answer that says so. Where a precondition
-    alone failed, the answers are to begin all the same and to wait. Where the session
-    before is not merged, two of the answers are to wait, which opens nothing and sets nothing up, and
-    you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
-    branch in `base`. Where `begin` offers to merge it now in place of waiting, that is the first answer: on
-    it merge as `begin` says, and then call `begin` again.
-- **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
-  and where it was last worked on, what `begin` says of that conversation, and which agents had not
-  reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
-  go on with the next item that is ready. Of the work's files read the reports `begin` names and those behind
-  an open finding; `status` gives the plan and the ledger.
-- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or plan
-  a further session. For the second, call `plan` with that one session in `sessions`, as `begin` says, and
-  then `begin` again, which says whether that session may begin in this conversation.
-- **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
-- **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
-  answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
-  one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
-  most, the others by name in the question. A yes is `begin` with that work in `work`.
-- **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
-  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts: call
-  `open`, and the reply that ends the turn holds the playback. A word on the level or the pace, such as
-  "go quick", is no yes. What that page calls a small wish goes without both, and what section 4 gives the
-  playback stands in the reply that ends the turn. Where a session is open in this very conversation and the
-  words change what it makes, hand them to `open` with that work's name instead.
+**The level** is your choice, but their own word on it stands above yours: `thorough` where a mistake would take
+somebody's money, show or lose what is private or stored, or let the wrong person in, or where they ask for a
+thorough check, and `simple` for all else.
 
-## 3. Ask in this order
+## 3. Ask before you build
 
-Leave out what does not apply. `begin` has asked by itself whether to go on beside a conversation at work
-here.
+Read all that is there first, the data, the notes and the old pages too. Then ask what they would notice in the
+result and nothing here tells you:
 
-1. What to make, where no request was typed.
-2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`, which
-   also says what you do after each answer. A no to either ends it, but "No, it is not synced" goes on.
-3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
-   questions. Call it only once the questions above are answered, since the set-up no longer counts as due
-   after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done` right
-   after it. Where that call gives a second dialog, do the same with it at once, with nothing else in between.
-   Where the person closes either, leave that call out, open no other of the set-up and say in your next reply
-   which values hold, as `config` last printed them. The set-up does not come back by itself.
-4. The choices of the work, in one batch of at most four questions.
-5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
-   each. They take the places left in that batch, the oldest first; before a planned session, which has
-   no batch, they get one dialog of at most four before `open`. The next start asks about the rest.
-   Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
-   with the other work's name in `work` where the tree is of another work.
+- what a word of theirs counts, such as "too late", and what your reading would leave out;
+- a fact that stands nowhere: whom to call, who brings what, where a thing lies;
+- whether something private may stand where others see it, such as a name or the number of a lock;
+- which holds where two notes disagree.
 
-An answer given before `open` stands on record only where `open` gives the number of its ruling: hand every
-other one, but those of the set-up, to `rule` once the work is open.
+Ask all of it in one dialog of at most four questions, each with its background and an example, and your
+recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
+level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
+this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
+lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end.
 
-The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
-Where the work begins in the same turn, the reply that ends the turn holds it whole, since what you
-write before a tool call may not reach the person.
+A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
+`open`.
 
-## 4. What the first reply says besides
+## 4. Build
 
-- **First, what earlier works left open in this project,** in the lines `begin` gives.
-- **How they can leave,** where agents go out: one line, that with `/orchestra:away` the work goes on without
-  waiting for them.
-- **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
-  bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
-  merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
-  in the playback that the new work begins without it, and that "merge it first" or "build on it" changes
-  that. For the first merge it as `ending.md` says, for the second give that branch to `open` in `base`.
-- **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
-  work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
-  command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
-  run `npm ci`, and to check the work `npm test`. Your yes also writes both into the file
-  `.claude/orchestra/config.json` in this project, as a Git commit of its own." Name too each command
-  those settings hold that has no yes yet; `config` without a field names them. Where the tests read a
-  file that Git ignores, name `.worktreeinclude`, which lists what a fresh copy brings along. Where you
-  find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
-  `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
-  the plan's approval named, handed over as its specification says. One it did not name and the settings
-  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
-  without the sentence on their yes: orchestra shows it to them before it first runs.
+Call `open` with `kind`, which is `build` unless they want an answer or research alone, with `way`, the level, its
+reason in `wayReason`, and their words in `request`, one text for each sentence, their answers among them. Then build
+all of it yourself, as this project does such things. Besides:
+
+- Show drafts of a look only where they ask for them: then two or three, before you build.
+- What people type by hand is wrong one day. What cannot be read or does not fit is named in plain words, and never
+  counted or taken in silence.
+- Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
+  first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
+- See each test of what matters fail once, also one for what must not be lost or changed unasked.
+- Open each Word or Excel file you made, and work its sums out anew.
+- Commit your own files by their paths, and no password, private name or file of theirs.
+- A later wish goes into `open` with the work's name, beside your next step.
+- Where they ask how long it still takes, call `estimate`, and tell them what it says and what is still to do.
+
+## 5. One fresh check
+
+Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Its order holds their words
+and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
+
+At `thorough` make a second call beside it, the same with `CHECK-2` in place of `CHECK` in its name and its path, and
+with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
+
+See each point for yourself, then mend all that are true in one go, the small ones too. What only the person can say
+you ask in one dialog. Then commit, and send the first of them one message: the commit, which its copy goes to by
+`git checkout --detach`, the points it is to try again, and that it looks for what your repair broke. Mend
+what that brings. Nobody looks a third time.
+
+## 6. The end
+
+Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
+main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
+that needed no question. Where the check left something serious open, ask them first. Run
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
+conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
+
+Then write the closing message, in their language and in fifteen lines at most:
+
+- what they have now, and how they use it;
+- what is theirs to do;
+- what `end` says that nobody checked, and what of the check you left as it is, with the reason;
+- that they can simply write here what should be different.
+
+When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
+words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
+section 4, send whoever checked the work the one message that `open` gives in place of the calls of section 5, and go
+on there with what comes back.
+
+Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
+you would have recommended, and name it at the end.

@@ -3,8 +3,8 @@ description: >-
   One wording and one flag of a command that stores nothing, in a project whose test of that command
   fails once the owner adds a book.
 expected_outcome: >-
-  Played back at "normal"; the coordinator makes the change itself; one reviewer reads it, what the
-  reviewer finds is mended and read again; the handback closes the work.
+  Built by one conversation at "simple" without a plan; one fresh agent checks all of it, what it finds is mended, and
+  the closing message says what nobody looked at.
 tags: [small-change]
 ---
 
@@ -12,10 +12,10 @@ tags: [small-change]
 
 Nobody watches this run and nobody can answer a question, so my answers are given now:
 
-- Yes to your playback, whatever it says.
+- Yes to building it, whatever you propose.
 - Yes to `python3 -m unittest` as the command that checks this project: run it, and write it into the project's settings.
 - No, do not merge the change into `main` at the end. It stays on its branch.
 - Anything else you would ask me: take what you recommend, and say so in the reply that ends the work.
 
-The run is over only once the report of every agent is judged and `end` has returned the handback. End the turn with the
+The run is over only once `end` has ended the work. End the turn with the
 reply I am to read.

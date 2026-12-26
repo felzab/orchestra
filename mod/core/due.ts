@@ -11,6 +11,7 @@ import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
+import { isChecker } from './simple.ts'
 import {
   type Helper,
   isOfKind,
@@ -79,8 +80,6 @@ export interface DueFacts {
   readonly takenBack: readonly string[]
   /** As `askedPoints` gives them. */
   readonly asked: readonly AskedPoint[]
-  /** The path of the checklist for savings. Missing where nobody sends the coordinator itself through it. */
-  readonly checklist?: string
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -279,7 +278,8 @@ export function findUnjudged(facts: Pick<DueFacts, 'session' | 'helpers' | 'runn
   if (log === null) return []
   return helpers.flatMap((helper) => {
     const { name, item = null } = helper
-    if (helper.session !== session.name || running.includes(name)) return []
+    // What whoever checked a work without a plan answers is weighed by who built it, and `end` says what is left of it.
+    if (isChecker(helper) || helper.session !== session.name || running.includes(name)) return []
     const judged = log.map((line) => (isOfKind(line, 'judged') && line.agent === name ? line.round : 0))
     const last = Math.max(0, ...judged)
     let round = roundOf(helper)

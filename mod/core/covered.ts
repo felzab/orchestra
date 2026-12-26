@@ -38,6 +38,8 @@ export interface Reading {
   readonly at: string
   /** The ids of the findings it calls open, of which `judge` takes the item off. */
   readonly open: readonly string[]
+  /** Those of a fix that it calls closed, its own and what others found. Left out, there are none. */
+  readonly closed?: readonly string[]
 }
 
 /** A stage with who reads at it. */
@@ -202,7 +204,16 @@ export const isMetBeside = ({ kind, class: weight, from = '', requirement }: Led
  * How often what is small is mended together before the end. Whoever found it reads the repair, and what that brings goes into
  * the next one. Nobody reads the last, so that a session ends on a repair and not on a reading.
  */
-export const lastRepair = 3
+export const lastRepair = 2
+
+/**
+ * From this many changed lines on somebody reads what the coordinator repaired itself, however small what it mends. Below it,
+ * at `simple` in a work of one part, the project's own checks are enough for what is small.
+ */
+export const linesToRead = 50
+
+/** The changed lines of a work, without its repairs, up to which such a repair goes unread: no larger one was tried. */
+export const mostLinesUnread = 200
 
 /** Where the numbers of the repairs stand, and the session they count for. */
 interface Numbered {
@@ -410,6 +421,8 @@ export interface Group {
   readonly unweighed?: readonly string[]
   /** Whether nobody reads what mends them. */
   readonly isLast?: true
+  /** Whether nobody reads it where the coordinator mends them itself in fewer lines than `linesToRead`. */
+  readonly isOwnUnread?: true
 }
 
 /** A finding with the file it is about, `null` where it names none. */

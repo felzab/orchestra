@@ -1,0 +1,155 @@
+// The end of a work without a plan: what keeps it open, and the facts of what nobody checked. Git and the records of
+// whoever checked give both, so that no word of the conversation's own decides.
+import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
+import { agentsFolder, logFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asReport, type Session, type Work } from '../core/records.ts'
+import { freeCheckName, isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
+import type { EndFacts, EndPart, Place } from '../core/types.ts'
+import { runs } from '../io/agents.ts'
+import { listStatus } from '../io/commit-own.ts'
+import { spanOf } from '../io/frozen-copy.ts'
+import { ask, commitAt } from '../io/git.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
+import { nameFile } from '../io/work.ts'
+import { handbackSteps } from '../text/handback.ts'
+import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { callOfCheck } from './check-order.ts'
+import { whysOfGate } from './end-review.ts'
+
+export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
+
+export function simpleParts($: EngineInterface): readonly EndPart[] {
+  return [
+    { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
+    { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+  ]
+}
+
+/**
+ * Each round in which somebody checked the work of this session, the oldest first, and all agents of the work. Whoever
+ * checked it before may have answered a message on a later wish, so each round that a message of this session began
+ * counts too.
+ */
+async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
+  const [helpers, reports, log] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readEntries($, reportsFolder(folder), asReport),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  const all = helpers.items.map(({ value }) => value)
+  const checkers = all.filter(isChecker)
+  const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
+  const names = checkers.map(({ name }) => name)
+  const looks = reports.items.flatMap(({ value }): readonly Look[] => {
+    const { name, round } = value
+    const isAsked = log.items.some((line) => line.kind === 'messaged' && line.session === session.name && line.agent === name && line.round === round)
+    return 'unstructured' in value && (own.includes(name) || (names.includes(name) && isAsked)) ? [lookOf(value)] : []
+  })
+  return {
+    looks: looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)),
+    checkers,
+    /** Whether somebody went out in this session, and not a message alone. */
+    isByNew: own.length > 0,
+    all,
+    unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
+  }
+}
+
+/** Whose session it is about, and where. */
+interface Where {
+  readonly call: { readonly place: Place }
+  readonly session: Session
+}
+
+/** What changed in the session's branch since this commit, or `null` where the result is in no commit. */
+async function changesSince($: EngineInterface, { call, session: { branch } }: Where, commit: string | null) {
+  const { workspace } = call.place
+  if (commit === null || branch === null) return null
+  // Its own branch is gone once it was merged and the end is asked for again.
+  const tip = (await commitAt($, workspace, `refs/heads/${branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
+  return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
+}
+
+export async function askCheck($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, work, session } = facts
+  if (session.end !== null) return null
+  const why = session.way === 'quick' ? null : await whyUnchecked($, facts)
+  // A repair makes a commit of its own, so the project's own check is asked for once all else is done.
+  return why ?? ((await whysOfGate($, call, { folder, work, session })).join('\n\n') || null)
+}
+
+async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, session } = facts
+  const { looks, all, isByNew, unreadable } = await readLooks($, facts)
+  const [shut] = unreadable
+  if (shut !== undefined) return nameFile(shut)
+  const [first] = looks
+  const last = looks.at(-1)
+  const names = all.map(({ name }) => name)
+  if (first === undefined || last === undefined) {
+    const next = await callOfCheck($, call, { folder, session }, freeCheckName(names))
+    const known = knownChecker(all, session)
+    const built = known === null ? null : await changesSince($, facts, session.beganAt ?? null)
+    if (known === null || built === null || session.beganAt === undefined || built.changedLines > linesOfOwnSize) return texts.unchecked(next)
+    return texts.wishUnchecked(known, wishTexts.message(null, session.beganAt, built.tip), next)
+  }
+  const isHarmful = session.way === 'thorough' && isByNew
+  if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
+  // Nobody looks a third time at what the second look brought.
+  if (looks.length > (isHarmful ? 2 : 1)) return null
+  const since = await changesSince($, facts, last.commit)
+  if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  return texts.lookAgain(first.name, since.hasUncounted ? null : since.changedLines, since.tip)
+}
+
+/** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */
+export async function sayStand($: EngineInterface, place: Place, work: Work): Promise<string | null> {
+  const folder = workFolder(place.roots, work.name)
+  const session = findOpenSession(work)
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (session?.beganAt == null || plan.kind !== 'missing' || !isSimple(work, null)) return null
+  const [built, { looks, checkers }] = await Promise.all([
+    changesSince($, { call: { place }, session }, session.beganAt),
+    readLooks($, { folder, session }),
+  ])
+  if (built === null) return null
+  const last = looks.at(-1)
+  const [listed, running, since] = await Promise.all([
+    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
+    Promise.all(checkers.map((one) => runs($, one))),
+    changesSince($, { call: { place }, session }, last?.commit ?? null),
+  ])
+  const count = listed.split('\n').filter((line) => line !== '').length
+  if (count === 0) return texts.noneYet
+  const checking = running.filter(Boolean).length
+  if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
+  if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
+  return texts.checkedAt(last.at, since)
+}
+
+/** That the work has ended, and what of it nobody checked, for the closing message. */
+async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
+  const { call, folder, work, session, stays } = ending
+  const { looks } = await readLooks($, ending)
+  const last = looks.at(-1)
+  const [since, listed] = await Promise.all([
+    changesSince($, ending, last?.commit ?? null),
+    session.branch === null ? null : listStatus($, call.place.workspace),
+  ])
+  const changes = listed?.kind === 'done' ? listed.changes : []
+  const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
+  const count = new Set(looks.map(({ name }) => name)).size
+  const said =
+    last === undefined
+      ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked]
+      : [
+          texts.checked(count, looks[0]?.commit ?? null, last.commit, looks.length > count),
+          since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.changedLines, since.paths),
+        ]
+  const facts = [
+    ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
+    last === undefined ? null : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
+  ]
+  return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
+}

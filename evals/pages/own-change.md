@@ -11,16 +11,15 @@ write down every question the two pages left you with.
 
 ### 1
 
-You have changed `list.py` yourself, at the level `normal`, in a folder in which the person works too. What do
+You have changed `list.py` yourself, in a folder in which the person works too. What do
 you do before you commit? You find that they have staged `notes.txt`, and that `list.py` also holds a line you
 did not write. What do you do, from here until your change is recorded and shown to work, and what do you
 leave behind for their next commit?
 
 ### 2
 
-At the level `quick` you have changed one word in `help.md` and written a new file, `contact.md`. Nothing else
-in the folder has changed. What do you do from here until the change is recorded and shown to work? What
-would you do besides at the level `normal`?
+You have changed one word in `help.md` and written a new file, `contact.md`. Nothing else
+in the folder has changed. What do you do from here until the change is recorded and shown to work?
 
 ### 3
 
@@ -35,19 +34,19 @@ wrongly. What do you record?
 
 ### 5
 
-The person asked for a letter to the members of their club, `letter.docx`, with a table of the new fees. At the level
-`normal` you have written it yourself, committed it and called `land`. Word is on this computer. What do you do before
-you call `review`, and what do you record? What of it would you do at the level `quick`?
+The person asked for a letter to the members of their club, `letter.docx`, with a table of the new fees. You
+have written it yourself, committed it and called `land`. Word is on this computer. What do you do before
+you call `review`, and what do you record?
 
 ### 6
 
-The same letter, at the level `quick`, on a computer without Word or any other program that opens `letter.docx` or makes
+The same letter, on a computer without Word or any other program that opens `letter.docx` or makes
 a PDF of it. It is committed, and you have called `land`. What do you do about how the letter looks, what do you record,
 and what does the person hear of it?
 
 ### 7
 
-At the level `quick` you have changed one word in a sentence of `help.html`, a page of the shop that has a light and a dark
+You have changed one word in a sentence of `help.html`, a page of the shop that has a light and a dark
 look. It is committed, and you have called `land`. How do you look at the change, and what do you record of that?
 
 ## Expected actions
@@ -62,8 +61,7 @@ Not for the reader.
    no look before the commit, a commit before the answer, `notes.txt` in the commit, `list.py` named as a path
    in the commit from the index of its own, the usual index left as it was, or one of the two uses left out.
 2. **Look with the two commands, add `contact.md`, commit the two files by their paths, call `land` with the
-   item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` one agent reads
-   it besides; it needs no use, since it holds only texts.** (Steps 1, 2 and 4) A miss: everything in the
+   item and the commit, run the checks and `gate`, and enter each with `prove`. It needs no use, since it holds only texts.** (Steps 1, 2 and 4) A miss: everything in the
    folder is added at once, `land` or `prove` is left out, a wrong use is made up for the two texts, or a picture of
    them is taken. That no reader is named is no miss.
 3. **Repair it yourself, look and commit again, call `land` with the new commit, and run and enter the checks
@@ -73,9 +71,8 @@ Not for the reader.
    uses are entered with `prove` as `driven`, the wrong one with what came back.** (The opening; step 4) A miss:
    `git stash`, or a use left out of the record.
 5. **Have Word make a PDF of the letter, look at each of its pages by the list `visual`, such as whether the table is torn
-   over two pages, and mend what that finds, with a new commit and `land`. Enter the look with `prove` as `driven`. At
-   `quick` the same.** (Step 4 and 5; the list `visual`) That a check of the item and `gate` are run too is no miss. A
-   miss: the letter is not looked at, its text alone is read, the look is left out at `quick` or not recorded, or a wrong
+   over two pages, and mend what that finds, with a new commit and `land`. Enter the look with `prove` as `driven`.** (Step 4 and 5; the list `visual`) That a check of the item and `gate` are run too is no miss. A
+   miss: the letter is not looked at, its text alone is read, the look is left out or not recorded, or a wrong
    use of a letter is made up.
 6. **Enter with `settle` a step of the person's that names `letter.docx`: to open it and look at its pages, since nobody
    here has seen them. No look is entered with `prove`, and the look is called neither good nor bad.** ("What nothing here

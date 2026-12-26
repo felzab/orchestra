@@ -4,6 +4,7 @@ import { standingSessions } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { endIn, type Likely } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
+import type { Session } from '../core/records.ts'
 import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
 import { goesOnByItself } from '../events/week-stop.ts'
 import { readSettings } from '../io/config.ts'
@@ -14,6 +15,8 @@ import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
+import { sayStand } from './end-simple.ts'
+import { checkSentAt, goesByPast, sayEnd, sayWeek } from './estimate-simple.ts'
 import { isByScript } from './open.ts'
 import { tellFault } from './sections.ts'
 
@@ -75,6 +78,11 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const besides = isPerson && !isHere ? [estimateTexts.notFromHere] : []
   const session = findOpenSession(records.work)
   if (session === null) return ran([estimateTexts.noSession, ...besides])
+  if (goesByPast(records)) {
+    const { roots } = call.place
+    const [stand, end, week] = await Promise.all([sayStand($, call.place, records.work), endOfSimple($, call, records, session, isHere), sayWeek($, roots, records, session)])
+    return ran([stand, end, week, ...besides])
+  }
   const outlook = await readOutlook($, call, records, session)
   if (outlook === null) return ran([estimateTexts.noItem, ...besides])
   const isNoted = isHere && !isPerson
@@ -85,8 +93,16 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   return ran([...describe(outlook, await readPaid($, call, records), { isAsked: isNoted, hold }), ...besides])
 }
 
+/** The end of a work without a plan, or what holds it back: whoever checks it is an agent too. */
+async function endOfSimple($: EngineInterface, scope: Scope, records: Records, session: Session, isHere: boolean): Promise<string> {
+  const isStopped = session.stoppedAt !== null
+  const isHeld = isStopped || (await readStand($, scope))?.isHeld === true
+  const hold = await findHold($, scope, { isStopped, isHeld }, isHere)
+  return hold === null ? sayEnd($, scope.place.roots, records, session) : estimateTexts.noEndNow(hold)
+}
+
 /** What holds new agents back, or `null` where nothing does. */
-async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }: Outlook, isHere: boolean): Promise<Hold | null> {
+async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }: Pick<Outlook, 'isStopped' | 'isHeld'>, isHere: boolean): Promise<Hold | null> {
   if (!isHeld) return null
   const week = isStopped ? null : await readStand($, scope)
   if (week === null) return { kind: 'stopped' }
@@ -169,6 +185,11 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const read = await readRecords($, call)
   const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
   if (read.kind !== 'read' || session === null) return null
+  if (goesByPast(read.records)) {
+    // Before the check there is no moment to name, and the person's stop and the week's are said beside it.
+    const isNone = checkSentAt(read.records, session) === null || session.stoppedAt !== null || (await readStand($, call))?.isHeld === true
+    return isNone ? null : sayEnd($, call.place.roots, read.records, session)
+  }
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null
   const { likely, end, forecast, parts, hasFigures, now, move, pause } = outlook

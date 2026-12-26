@@ -2,7 +2,7 @@
 //
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
-import { isDeclared } from './declared.ts'
+import { isDeclared, isDrafts } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
 import { hasNothingLeft } from './ready.ts'
@@ -38,13 +38,16 @@ export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind'])
 
 /**
  * Whether the item is the only part of its work. One that only repairs what belongs to no item is no part, and neither is
- * one of which nothing is left to build here: what goes to a later session stays with the work. In a review the plan holds
+ * one of which nothing is left to build here: what goes to a later session stays with the work. Drafts beside a part that goes
+ * into Git are none either: the person approves them, and no reader of the work is asked about them. In a review the plan holds
  * the parts cut so far, so where it named no part beforehand only the caller knows whether another follows.
  */
 export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']): boolean {
   const planned = plan.sessions.map(({ name }) => name)
   const parts = partsOf(plan, kind).filter((one) => !isForFinding(one, plan) && !hasNothingLeft(one, plan, planned))
-  return parts.length === 1 && parts[0]?.id === item.id
+  const built = parts.filter((one) => !isDrafts(one))
+  const [only, ...others] = built.length > 0 ? built : parts
+  return others.length === 0 && only?.id === item.id
 }
 
 /** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */
@@ -81,10 +84,11 @@ export interface ReaderPlan {
   /**
    * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
    * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
-   * reader's three questions, for one who does not hold the checklist that asks them.
+   * reader's three questions, for one who does not hold the checklist that asks them, and `use` has a reader use the result
+   * first, as one with the job `exercise` does.
    */
   readonly questions: readonly (
-    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+    'use' | 'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
   )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
@@ -134,7 +138,7 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
   if (stage === 'whole') return left.length > 0 ? readersOfRest(asked) : readersOfWhole(asked)
   // The one part of a work is used by itself, so nothing is left for its end.
   const isUsed = item === null && asked.isInCommit && asked.isOnePart
-  if (stage === 'exercise') return way === 'thorough' && !isUsed ? usersOf(asked) : []
+  if (stage === 'exercise') return isUsed ? [] : way === 'thorough' ? usersOf(asked) : isTriedOnce(asked) ? oneUserOf(asked) : []
   // The stage `final` has its orders from `mod/ops/review-final.ts`.
   return []
 }
@@ -145,6 +149,13 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
  */
 export const isUsedAlone = (asked: ReadersAsked): boolean =>
   asked.way === 'thorough' && asked.isInCommit && (asked.isOnePart || isHighTier(asked))
+
+/** Whether one agent uses all that a work of several parts built, once and before its end. At `thorough` more do. */
+export const isTriedOnce = ({ way, kind, item, isOnePart }: Pick<ReadersAsked, 'way' | 'kind' | 'item' | 'isOnePart'>): boolean =>
+  way === 'simple' && kind === 'build' && item === null && !isOnePart
+
+/** Whether one agent alone looks at all that a work built, so that it reads the result and uses it. */
+const isOneHand = ({ way, kind, isOnePart }: ReadersAsked): boolean => way === 'simple' && kind === 'build' && isOnePart
 
 const isHighTier = ({ way, kind, item, isHighByPath }: ReadersAsked): boolean =>
   way === 'thorough' && kind !== 'review' && (item?.tier === 'high' || isHighByPath)
@@ -184,17 +195,19 @@ export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm
  * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
  * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
  *
- * A reader has no shell and takes no picture. So where the files need one to be opened, or at `normal` a person sees what
+ * A reader has no shell and takes no picture. So where the files need one to be opened, or at `simple` a person sees what
  * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its look.
+ * At `simple` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
   const { way, changedLines, hasRemote, isOnePart } = asked
   const isThorough = way === 'thorough'
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
-  const seesLook = way === 'normal' && item.face === true
-  const job = seesLook || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
+  const seesLook = item.face === true && !(isThorough && isOnePart)
   const holdsCode = read.some(isCode)
+  const isUser = holdsCode && isOneHand(asked)
+  const job = seesLook || isUser || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
   const spareTest = holdsCode ? (['spareTest'] as const) : []
   const shown = holdsCode ? (['shown'] as const) : []
   const misuse = holdsCode ? (['misuse'] as const) : []
@@ -228,11 +241,12 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const perspectives: readonly Perspective[] = [
     ...(isText ? [] : (['code'] as const)),
     ...(holdsText || seesLook ? (['words'] as const) : []),
-    ...(seesLook ? (['exercise'] as const) : []),
+    ...(seesLook || isUser ? (['exercise'] as const) : []),
   ]
   const reader = orderOver([item], job, perspectives, {
     ...own,
     questions: [
+      ...(isUser ? (['use'] as const) : []),
       ...(['statements', 'evidence'] as const),
       ...spareTest,
       ...(isTwice ? [] : [...shown, ...misuse]),
@@ -266,8 +280,9 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
     const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
       // A part of such a result is always a report, which is words.
-      const perspectives = ['proof', 'words', ...(items.some(({ face }) => face === true) ? (['exercise'] as const) : [])] as const
-      return [orderOver(items, 'review-proof', perspectives, { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
+      const isUser = !isText && isOneHand(asked)
+      const perspectives = ['proof', 'words', ...(isUser || items.some(({ face }) => face === true) ? (['exercise'] as const) : [])] as const
+      return [orderOver(items, 'review-proof', perspectives, { questions: isUser ? ['use', ...intent] : intent, carries: ['projectRules', 'intent', 'proof'] })]
     }
     const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
     const carries: ReaderPlan['carries'] = [
@@ -284,6 +299,8 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       : [orderOver(items, job, ['code'], { ...given, checklists: lists })]
   }
 
+  // Where nothing but texts and files of an office program was made, there is no test to break and no program to try.
+  const holdsProgram = !isInCommit || read.some((path) => isCode(path) && !needsShell(path))
   const { followed, rest } = divide(asked)
   const [first, ...others] = followed
   // No agent goes out for such a file alone.
@@ -301,15 +318,19 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    ...(isText ? [] : [orderOver(items, outside.some(needsShell) ? 'review-proof' : 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
+    ...(isText ? [] : [orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-code', ['code'], { checklists: holdsProgram ? lists : [...lists, 'operations'], files: outside, carries: disclosure })]),
     orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], {
       carries: isInCommit ? ['words', 'messages'] : ['words'],
     }),
-    orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
+    ...(holdsProgram ? [orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] })] : []),
   ]
 }
 
-/** One more reader of the same job for what an earlier one did not read. At `normal` that goes to nobody. */
+/** The checklists of a reader of the whole, by name where its perspectives alone choose them. */
+const listsOf = ({ checklists, perspectives }: ReaderPlan): readonly string[] =>
+  checklists ?? [...(perspectives.includes('words') ? ['words'] : []), ...(perspectives.includes('proof') ? ['operations', 'tests'] : [])]
+
+/** One more reader of the same job for what an earlier one did not read. At `simple` that goes to nobody. */
 function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const { way, items, changed, left } = asked
   if (way !== 'thorough') return []
@@ -324,16 +345,20 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const answers = first.job === 'review-intent' ? { asks: ids, holds: [] } : { asks: [], holds: ids }
   const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
   const carries = [...new Set(same.flatMap((one) => one.carries))].filter((one) => one !== 'messages' || areMessagesLeft)
-  return [{ ...first, perspectives, items: idsOf(own), flows: [], files, ...answers, carries }]
+  const checklists = same.every((one) => one.checklists === null) ? null : [...new Set(same.flatMap(listsOf))]
+  return [{ ...first, perspectives, checklists, items: idsOf(own), flows: [], files, ...answers, carries }]
 }
+
+const orderOfUse = ({ items, flows }: Group, checklists: ReaderPlan['checklists'] = null): readonly ReaderPlan[] =>
+  items.length === 0 ? [] : [orderOver(items, 'exercise', ['exercise'], { checklists, flows, carries: ['exercise'] })]
 
 function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {
   const { item } = asked
   const { followed, rest } = divide(item === null ? asked : { ...asked, items: [item] })
-  return [...followed, rest]
-    .filter(({ items }) => items.length > 0)
-    .map(({ items, flows }) => orderOver(items, 'exercise', ['exercise'], { flows, carries: ['exercise'] }))
+  return [...followed, rest].flatMap((group) => orderOfUse(group, item === null ? ['accessibility'] : null))
 }
+
+const oneUserOf = ({ items }: ReadersAsked): readonly ReaderPlan[] => orderOfUse({ items, flows: flowsOf(items) })
 
 /** Items that one agent follows. */
 interface Group {

@@ -9,7 +9,7 @@ import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
 import { planFile, rulingsFile, workFile } from '../core/paths.ts'
-import { isStage, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
+import { isStage, isTriedOnce, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
 import {
   asPlan,
   asRuling,
@@ -373,8 +373,9 @@ function pathsFor(
 }
 
 /** Why a stage has no reader, by what `planReaders` leaves out. */
-function whyNobody({ stage, way, kind, items }: ReadersAsked, stand: Stand): string {
-  if (stage === 'exercise' && way !== 'thorough') return texts.noExercise
+function whyNobody(asked: ReadersAsked, stand: Stand): string {
+  const { stage, way, kind, items } = asked
+  if (stage === 'exercise' && way !== 'thorough' && !isTriedOnce(asked)) return texts.noExercise
   const [first] = items
   if (first === undefined) return texts.nothingLanded
   if (stage === 'exercise') return texts.oneUsed(first.id)
@@ -498,7 +499,7 @@ function inShort(text: string, most: number): string {
 /**
  * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
  * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
- * what was found since that began or stands open, without what was mended, which the copy its readers have no longer holds.
+ * what was found since that began or stands open. What was mended is left out, since the copy its readers have no longer holds it.
  * In a review that copy is the author's own commit, where each such fault still stands, so there it is told. Whoever reads what another one left, by `isRest`, has a copy made before that and is told of it. A part that took the place
  * of others, which `replaces` names before the plan does, has what was found on those too. Of two readers of one part
  * neither is told what the other found. For whoever reads a fix, `asked` are the ids of the findings they are asked about and `commits` what is new to them of it: the page
@@ -535,12 +536,13 @@ export async function writeSoFar(
   const isByFix = (id: string): boolean =>
     commitsIn(closes.get(id)?.evidence ?? '').some((named) => commits.some((one) => one.startsWith(named)))
   const isMended = (id: string): boolean => closes.get(id)?.how === 'fixed'
+  const isMendedOut = kind !== 'review' && !isRest
   // One that was put to the person is a question from then on.
   const found = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
   const findings = openEntries(ledger.filter(({ event }) => event !== 'close')).filter(({ id, at, from = '', item: given }) => {
     const [name = ''] = from.split(' ')
     if (!found.has(id) || isOthers(name)) return false
-    if (isOverAll && kind !== 'review' && !isRest && isMended(id) && !isByFix(id)) return false
+    if (isMendedOut && isMended(id) && !isByFix(id)) return false
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })
@@ -562,7 +564,7 @@ export async function writeSoFar(
   if (lines.length + rulings.length === 0) return null
   const listOf = (heading: string, all: readonly string[]): readonly string[] =>
     all.length === 0 ? [] : [`${heading}\n\n${all.map((one) => `- ${one}`).join('\n')}`]
-  const page = [soFarTexts.heading, soFarTexts.cut, ...listOf(soFarTexts.findings, lines), ...listOf(soFarTexts.rulings, rulings)]
+  const page = [soFarTexts.heading, soFarTexts.cut(isMendedOut), ...listOf(soFarTexts.findings, lines), ...listOf(soFarTexts.rulings, rulings)]
   const path = `${place}/so-far-${reader}.md`
   return endUnwritten(await writeText($, call, path, `${page.join('\n\n')}\n`)) ?? path
 }

@@ -26,6 +26,10 @@ do, or the change as a whole where it names neither:
    out a step it needs, and see what it tells you.
 2. Carry out one plain request the change serves, worded as a person would word it, from start to end.
 
+Of a text both runs begin with a question that somebody brings to it. Find the answer from its first page on, say
+in your own words what they are now to do, by when, and what follows if they do not, and only then hold that
+against its lines. Where you did not find it, or read it otherwise than it is meant, that is your finding.
+
 Where your order holds the checklist `visual`, look as it says and judge the look by it. For that alone read
 the project's design system, or where there is none the pages beside the one you use, and only once every use
 is made. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the

@@ -25,8 +25,7 @@ for run in "$@"; do
 
   work=$(dirname "$run"/data/orchestra/*/work.json)
   cp "$work/work.json" "$run/said.jsonl" "$evidence/"
-  cat "$work"/log/*.jsonl >"$evidence/log.jsonl"
-  cat "$work"/reports/*.json "$work"/ledger/*.jsonl >"$evidence/review.txt"
+  cat "$work"/reports/*.json >"$evidence/review.txt"
   python3 - "$evidence" <<'PY'
 import json
 import pathlib

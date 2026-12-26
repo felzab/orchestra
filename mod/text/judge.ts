@@ -2,6 +2,7 @@
 import { asOneLine } from '../core/order.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
+import { answerAgent } from './settle.ts'
 import { listed } from './stop.ts'
 
 type Verdict = GivenReport['requirements'][number]['verdict']
@@ -29,7 +30,7 @@ const untriedAt = (rounds: readonly Untried[], isAccepted: boolean): string =>
 
 export const judgeTexts = {
   summary:
-    'Judges the report of an agent, enters in the ledger what it leaves open, and names each with all it takes to decide, so that its page need not be opened. The proof of a finding that is not important stands on the page alone',
+    'Judges the report of an agent, enters in the ledger what it leaves open, and names each with all it takes to decide, so that its page need not be opened. The proof of a small finding that is not to be mended now stands on the page alone',
   // The fields
   agent: 'The agent whose last report is judged, by its name.',
   verdict: 'Give sent-back where the agent has to work on it again.',
@@ -65,7 +66,7 @@ export const judgeTexts = {
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
   /** A line for each stands behind it, as behind each of the lists below. */
   unmet: 'Requirements not met:',
-  /** Those that nothing on this computer could show, of which the ledger holds none. */
+  /** Those of which nobody saw whether they hold, of which the ledger holds none. */
   unseen:
     'Requirements that nobody could see here. That is no fault: it holds back no landing and needs no repair. Look yourself or have somebody ' +
     'look who can, and enter what shows it with `prove` once its item has landed. What only the person can see you ask them about before the end, which names each ' +
@@ -94,6 +95,9 @@ export const judgeTexts = {
   besides: 'Met beside its task and entered in the ledger:',
   /** What an earlier round left whose report was not judged before the agent went on. */
   earlier: 'From an earlier round of this agent whose report was not judged, and entered in the ledger:',
+  /** The page of each report that a finding to be mended stands in, which whoever is to mend it is sent. */
+  named: (pages: readonly string[]): string =>
+    `A message or an order that has these findings mended names their report: ${idsOf(pages)}.`,
   /** What the agent that read a fix says of the findings, a list for each that is not empty. Behind one that is not mended stands what shows it. */
   reread: ({
     close,
@@ -142,7 +146,7 @@ export const judgeTexts = {
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:
-    'Questions of the agent, entered in the ledger. Put one that only the person can answer to them with the ask tool, and then close it as ruled with `settle`. Answer any other with a message to the agent, or close it with `settle` where it is settled:',
+    `Questions of the agent, entered in the ledger. ${answerAgent}:`,
   untried: (rounds: readonly Untried[], isAccepted: boolean): string =>
     `Things the agent could not check: ${untriedAt(rounds, isAccepted)}`,
   /** Of the rounds before it that nobody judged, what the last one does not name. */

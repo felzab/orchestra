@@ -81,6 +81,7 @@ test('git is asked once what a commit holds, however many landings and looks com
   await made.read(['R1'], await made.build('S1-BUILD'))
   await land('S1-BUILD')
   await made.read(['W1'], tip(), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  await made.read(['U1'], tip(), { stage: 'exercise', item: 'S9', job: 'exercise' })
   for (const id of ['L-1', 'L-2', 'L-3']) {
     await made.find(id, 'W1', { stage: 'whole' })
     await made.readAgain('W1', await made.build(`S1-FIX-${id}`, { job: 'fix', findings: [id] }), [id])
@@ -104,7 +105,7 @@ test('git is asked once what a commit holds, however many landings and looks com
 })
 
 /** A work whose result, the item S1, is in no commit. Its files lie in `docs/research`, where `old.md` was before. */
-async function inNoCommit(paths: readonly string[], way: 'normal' | 'thorough' = 'normal') {
+async function inNoCommit(paths: readonly string[], way: 'simple' | 'thorough' = 'simple') {
   const headerOf = (perspective: string): string => `---\napplies: always\nperspective: [${perspective}]\n---\n\n1. Is it so?\n`
   const lists = Object.fromEntries(['intent', 'words', 'proof', 'exercise'].map((one) => [`/plugin/checklists/${one}.md`, headerOf(one)]))
   const plan = (named: readonly string[]) => ({ items: [planned('S1', 'The tea', { paths: named })] })
@@ -196,14 +197,14 @@ test('a file that comes with an older date behind a reading is asked for until s
   const folder = 'docs/research'
   const left = { unread: [{ what: 'S1', left: 'The end of it.' }] }
   /** The level, what the plan names, what the first reading reports, the file, and what is done with it that reads nothing of it. */
-  const cases: readonly (readonly [string, 'normal' | 'thorough', readonly string[], object, string, (work: Work) => Promise<unknown>])[] = [
-    ['its reader was sent back', 'normal', [folder], {}, 'tea.png', async ({ give, close }) => { await give('whole', 'sent-back'); await close('whole') }],
+  const cases: readonly (readonly [string, 'simple' | 'thorough', readonly string[], object, string, (work: Work) => Promise<unknown>])[] = [
+    ['its reader was sent back', 'simple', [folder], {}, 'tea.png', async ({ give, close }) => { await give('whole', 'sent-back'); await close('whole') }],
     ['somebody only tried the result out', 'thorough', [folder], {}, 'tea.png', ({ give }) => give('exercise')],
     ['somebody read only what an earlier one left', 'thorough', [folder], left, 'tea.png', ({ give }) => give('whole')],
-    ['the plan names it by itself since', 'normal', [folder], {}, 'tea.png', ({ plan }) => { plan([folder, `${folder}/tea.png`]); return Promise.resolve() }],
-    ['the plan named it before it was there', 'normal', [folder, `${folder}/tea.png`], {}, 'tea.png', () => Promise.resolve()],
+    ['the plan names it by itself since', 'simple', [folder], {}, 'tea.png', ({ plan }) => { plan([folder, `${folder}/tea.png`]); return Promise.resolve() }],
+    ['the plan named it before it was there', 'simple', [folder, `${folder}/tea.png`], {}, 'tea.png', () => Promise.resolve()],
     // Such a file is named to a reader and never copied.
-    ['it may be private', 'normal', [folder, `${folder}/.env`], {}, '.env', () => Promise.resolve()],
+    ['it may be private', 'simple', [folder, `${folder}/.env`], {}, '.env', () => Promise.resolve()],
   ]
   for (const [name, way, paths, more, file, goesOn] of cases) {
     const work = await inNoCommit(paths, way)

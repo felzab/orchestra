@@ -1,5 +1,6 @@
 import { lineBreaks } from '../core/order.ts'
 import type { Helper, Precondition, Session, Work } from '../core/records.ts'
+import { type Level, levelOf } from '../core/simple.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { secretStrings } from './secrets.ts'
@@ -62,7 +63,7 @@ export interface Unplanned {
 export const workTexts = {
   // A work in a line
   work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string =>
-    `"${work}" (${kind}): session "${session}", level of checking: ${way}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
+    `"${work}" (${kind}): session "${session}", level of checking: ${levelOf(way)}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
     `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : inConversation(title)}.`,
   workWithoutSession: (work: string, kind: Work['kind']): string => `"${work}" (${kind}): no session was opened yet.`,
 
@@ -83,7 +84,7 @@ export const workTexts = {
       ? 'None waits here; /orchestra:start begins one.'
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
-    `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${way}.`,
+    `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${levelOf(way)}.`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
@@ -160,6 +161,8 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** Of a work that had ended. */
+  takenUp: (work: string): string => `The work "${work}" goes on. Your words were added to its request.`,
   /** What Claude writes in front of a call may not reach the person, so the playback has its place in the reply. */
   sayPlayback:
     'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +
@@ -173,6 +176,8 @@ export const workTexts = {
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made. This conversation goes on with it.`,
+  /** Behind a later instruction. */
+  levelNow: (level: Level): string => `From now on it is checked at the level "${level}".`,
   wordsAdded: (path: string, first: number, last: number): string =>
     first === last
       ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`

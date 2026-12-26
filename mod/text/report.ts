@@ -36,7 +36,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
-    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-seen, and as the evidence what would show it. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for, and each that its message names. Where neither names any, an empty list.',
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-seen, and as the evidence what would show it. Give met-in-part only for what is missing in the work itself: where all of it is built, and only a step was not run, is not allowed here or is left to a later reader, that is not-seen too. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for, and each that its message names. Where neither names any, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
@@ -55,7 +55,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   checks:
     "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
   unread:
-    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
+    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Read what is left yourself while you have room: this field is for what you could not read. A report of an earlier reader is there to look things up in, and is never unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
 }
 
 export const reportTexts = {
@@ -164,7 +164,7 @@ export interface FindingCounts {
  * summary of a stored report.
  */
 export const endTexts = {
-  /** A report the agent filed by the tool. `page` is the path of its page. */
+  /** A report the agent filed by the tool. `judge` gives what stands on its page, so none is named here. */
   reported: (
     name: string,
     {
@@ -172,13 +172,11 @@ export const endTexts = {
       summary,
       counts,
       hasQuestions,
-      page,
     }: {
       readonly status: GivenReport['status']
       readonly summary: string
       readonly counts: FindingCounts
       readonly hasQuestions: boolean
-      readonly page: string
     },
   ) =>
     [
@@ -186,12 +184,13 @@ export const endTexts = {
       `Summary: ${summary}`,
       `Findings: ${String(counts.important)} important, ${String(counts.minor)} minor, ${String(counts.optional)} optional.`,
       hasQuestions ? 'It asks questions, which `judge` gives.' : 'It asks no questions.',
-      `The report's page stands at ${page}.`,
     ].join('\n'),
   /**
    * The text of an agent that ended with no report filed, filed as it stands: twice without the call, or once after a
    * call of it broke. One wording is true of both.
    */
+  /** The answer of whoever checked a work without a plan, whole. */
+  answered: (name: string, text: string, page: string): string => `${name} answers, and \`${page}\` keeps it:\n\n${text.trim()}`,
   unstructured: (name: string, page: string) =>
     [
       `${name} has ended with no report filed, so its last text is filed as it stands, as an unstructured report. Status: unstructured.`,

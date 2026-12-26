@@ -85,7 +85,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
   const withLogic = ['logic', 'contract', 'data', 'security']
   const texts = [words, item(2, { paths: ['docs/b.md'] })]
   const ofTexts = { items: ids(1, 2), flows: [], holds: requirements(1, 2) }
-  const normal = { way: 'normal' } as const
+  const normal = { way: 'simple' } as const
   const whole = { stage: 'whole' } as const
   const used = { stage: 'exercise' } as const
   const noCommit = { isInCommit: false, changed: [], isOnePart: true } as const
@@ -103,11 +103,32 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [
         {
           ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'] },
-          questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
+          ...{ job: 'review-proof', perspectives: ['code', 'words', 'exercise'], flows: ['Buy'] },
+          questions: ['use', 'statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
           carries: ['projectRules', 'intent', 'disclosure', 'messages'],
         },
       ],
+    ],
+    [
+      'normal, the only part, of 1,500 lines',
+      { ...normal, item: item(1), isOnePart: true, changedLines: 1500 },
+      [
+        {
+          ...slice,
+          ...{ job: 'review-proof', perspectives: ['code', 'exercise'], carries: ['projectRules', 'intent'] },
+          questions: ['use', 'statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
+        },
+      ],
+    ],
+    [
+      'normal, the only part, of texts, which nobody uses but by reading',
+      { ...normal, item: words, isOnePart: true },
+      [{ ...ofWords, questions: ['statements', 'evidence', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
+    ],
+    [
+      'normal, the only part of a review',
+      { ...normal, kind: 'review', item: item(1), isOnePart: true },
+      [{ ...slice, questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
     ],
     ['normal, the whole of one part', { ...normal, ...whole, ...single, items: [both] }, []],
     [
@@ -147,7 +168,15 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [{ ...slice, perspectives: ['code', 'words'] }],
     ],
     ['normal, what that one left', { ...normal, ...whole, items: three, left: [{ job: 'review-code', item: 'S1', what: 'S1' }] }, []],
-    ['normal, the exercise', { ...normal, ...used, item: item(1, { tier: 'high' }) }, []],
+    ['normal, the exercise of one item', { ...normal, ...used, item: item(1, { tier: 'high' }) }, []],
+    ['normal, the exercise of the only part', { ...normal, ...used, items: [both], isOnePart: true }, []],
+    ['normal, the exercise of the only part, in no commit', { ...normal, ...used, ...noCommit, items: [both] }, []],
+    ['normal, the exercise of a review', { ...normal, ...used, kind: 'review', items: three }, []],
+    [
+      'normal, the exercise of seven on five flows, by one alone',
+      { ...normal, ...used, items: seven },
+      [{ ...exercise, items: ids(1, 2, 3, 4, 5, 6, 7), flows: ['A', 'C', 'B', 'E', 'D'], holds: requirements(1, 2, 3, 4, 5, 6, 7) }],
+    ],
     [
       'normal, a result in no commit',
       { ...normal, ...whole, ...noCommit, items: [words] },
@@ -155,6 +184,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
         order({
           ...{ job: 'review-proof', perspectives: ['proof', 'words'], items: ids(1), holds: requirements(1) },
           ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
+        }),
+      ],
+    ],
+    [
+      'normal, a program in no commit',
+      { ...normal, ...whole, ...noCommit, items: [item(1)] },
+      [
+        order({
+          ...{ job: 'review-proof', perspectives: ['proof', 'words', 'exercise'], items: ids(1), holds: requirements(1) },
+          ...{ questions: ['use', 'intent', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
         }),
       ],
     ],
@@ -231,7 +270,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'texts alone',
       { ...whole, items: texts },
-      [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job !== 'review-code')],
+      [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job === 'review-words')],
     ],
     [
       'seven on five flows',
@@ -244,7 +283,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'the exercise of these',
       { ...used, items: seven },
-      divided.map(({ asks = [], holds = [], ...one }) => ({ ...exercise, ...one, holds: [...holds, ...asks] })),
+      divided.map(({ asks = [], holds = [], ...one }) => ({ ...exercise, checklists: ['accessibility'], ...one, holds: [...holds, ...asks] })),
     ],
     [
       'the exercise after a fix, of a flow within another',
@@ -255,7 +294,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'a flow named before the one it lies on',
       { ...used, items: [item(1, { flows: ['C', 'A'] }), item(2, { flows: ['C', 'A'] }), item(3, { flows: ['A'] })] },
-      [{ ...exercise, ...ofThree, flows: ['C', 'A'] }],
+      [{ ...exercise, checklists: ['accessibility'], ...ofThree, flows: ['C', 'A'] }],
     ],
     [
       'what an Intent reader left',
@@ -315,7 +354,7 @@ test('an item is used by itself at the high tier and as the only part, and not f
     [{ item: item(1), isHighByPath: true }, true],
     [{ item: item(1), isOnePart: true }, true],
     [{ item: item(1), changedLines: 1001 }, false],
-    [{ item: item(1, { tier: 'high' }), way: 'normal', isOnePart: true }, false],
+    [{ item: item(1, { tier: 'high' }), way: 'simple', isOnePart: true }, false],
   ]
   for (const [given, isUsed] of cases) expect([given, isUsedAlone(askedOf(given))]).toEqual([given, isUsed])
 })
@@ -336,6 +375,9 @@ test('a work is one of one part whatever stages, repairs and things handed over 
     ['alone', [item(1)], [], true],
     ['beside a stage and one given up', [item(1), item(2, { stage: 'whole' }), item(3, { dropped: 'No.' })], [], true],
     ['beside another', [item(1), item(2)], [], false],
+    ['beside drafts, which go into no commit', [item(1), item(2, { paths: ['/data/shop/design/look'] })], [], true],
+    ['drafts beside what is built', [item(1, { paths: ['/data/shop/design/look'] }), item(2)], [], false],
+    ['drafts alone', [item(1, { paths: ['/data/shop/design/look'] })], [], true],
     ['beside a repair', [item(1), item(2)], [row(2, { source: 'derived: L-7' })], true],
     ['beside a repair the person asked for', [item(1), item(2)], [row(2, { source: 'sentence 1, derived: L-7' })], false],
     ['beside one the person does', [item(1), item(2)], [carriedTo('person')], true],

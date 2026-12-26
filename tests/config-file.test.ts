@@ -163,10 +163,10 @@ test('a ruling of a work that has ended gives no value, and a refused one is nam
   expect((files[path] ?? '').includes('"how":"done"')).toBe(true)
   expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 2, source: 'default' })
 
-  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'quick' })]))
+  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'simple' })]))
   const { inForce: values, refused } = await desk.settings()
   expect(values.reviewFixRounds).toEqual({ value: 2, source: 'default' })
-  expect(values.thoroughness).toEqual({ value: 'quick', source: 'session' })
+  expect(values.thoroughness).toEqual({ value: 'simple', source: 'session' })
   expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'reviewFixRounds']])
 })
 

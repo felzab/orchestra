@@ -11,7 +11,7 @@ import { asWork, type LedgerEntry, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
-import { findRunning, isOwnType, stopRunning } from '../io/agents.ts'
+import { findRunning, isOwnType, mayBeCheck, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
@@ -295,11 +295,11 @@ export function stopHold($: EngineInterface): DispatchHold {
  */
 export async function refusalWhileStopped(
   $: EngineInterface,
-  type: unknown,
+  { type, name }: { readonly type: unknown; readonly name: unknown },
   run: Pick<Run, 'signal' | 'budget'>,
   refusal: string,
 ): Promise<string | null> {
-  if (!isOwnType(type)) return null
+  if (!isOwnType(type) && !mayBeCheck(type, name)) return null
   try {
     const scope = await makeScope($, run)
     return (await readStoppedAt($, scope)) === null ? null : refusal

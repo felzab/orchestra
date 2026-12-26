@@ -375,7 +375,7 @@ test('a session that stopped with nothing to send out says why', async () => {
     [planOf([], [{ id: 'S1', dropped: 'not wanted' }]), [began, startViewTexts.allLanded]],
     [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', stage: 'whole' }]), [isOver, startViewTexts.allLanded]],
     [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
-    [circle, [none, startViewTexts.noneReady], { [`${shop}/work.json`]: recordOf({ sessions: [session({ way: 'normal' })] }) }],
+    [circle, [none, startViewTexts.noneReady], { [`${shop}/work.json`]: recordOf({ sessions: [session({ way: 'simple' })] }) }],
     // Before anybody builds at `thorough`, that is not what keeps them back.
     [circle, [none, planReadingTexts.due]],
     [
