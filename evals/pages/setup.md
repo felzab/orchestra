@@ -19,7 +19,7 @@ follows. What do you ask, how many dialogs do you open, what stands in them, and
 
 ### 3
 
-In the window the person chose "Never" for faults, left the question on pages without an answer, and
+In the window the person chose "Never" for reports of faults, left the question on pages without an answer, and
 typed "what does that cost?" for the weekly stop. What do you do and say?
 
 ### 4
