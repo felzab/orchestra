@@ -140,10 +140,11 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
 const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
 
 /** What the program holds of the readings of the work, where a file that cannot be read ends the call. */
-const readingsOf = ($: EngineInterface, folder: string) =>
-  readStand($, folder).catch((error: unknown) => {
+function readingsOf($: EngineInterface, folder: string) {
+  return readStand($, folder).catch((error: unknown) => {
     throw error instanceof FileShut ? new PartShut(error.file) : error
   })
+}
 
 /**
  * The pages of the last accepted reports of those who read these items by themselves, and the items that nobody has read
