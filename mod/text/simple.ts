@@ -126,7 +126,7 @@ export const simpleTexts = {
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
-    `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
+    `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at, what they name as unchecked, or that nothing changed since the check.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

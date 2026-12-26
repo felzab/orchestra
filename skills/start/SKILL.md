@@ -108,11 +108,12 @@ that needed no question. Where the check left something serious open, ask them f
 conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
 
 Then write the closing message, in their language, in fifteen lines and about 200 words at most, without the names of
-commits and of orchestra's own calls:
+commits, of orchestra's own calls and of files they never open:
 
 - what they have now, and how they use it;
 - what is theirs to do;
-- what `end` says that nobody checked, and what of the check you left as it is, with the reason;
+- what `end` says that nobody checked, or that nothing changed since the check, and what of the check you left as it
+  is, with the reason;
 - that they can simply write here what should be different.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
