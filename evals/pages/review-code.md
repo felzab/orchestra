@@ -70,8 +70,8 @@ you do next, and where?
 
 ### 9
 
-Your order is of the stage `slice` and asks: "Which test here holds nothing of its own, because another test,
-the types or the tool itself holds it already?" The change adds three tests. `refuses 21 things` and `refuses
+Your order is of the stage `slice`, names the coding page as a checklist and asks: "Which test here holds nothing of
+its own, because another test, the types or the tool itself holds it already?" The change adds three tests. `refuses 21 things` and `refuses
 a full basket` each put a 21st thing into a basket and expect the same refusal. `takes 20 things` expects that
 20 go in. What does your report give?
 

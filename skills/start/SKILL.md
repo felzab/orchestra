@@ -63,7 +63,7 @@ Ask all of it in one dialog of at most four questions, each with its background 
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
 this computer and nothing goes online, how long it takes and how much of their week, as `begin` says it, and in half a
-sentence the mode that spares them questions, where `begin` names one, in five lines at most. Where the request says yes
+sentence each mode `begin` names that spares them questions, and which, in five lines at most. Where the request says yes
 already, or nobody can answer, ask nothing and say these lines at the end; but where `begin` says that nobody typed the
 start, its words count.
 

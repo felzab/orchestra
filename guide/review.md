@@ -61,8 +61,8 @@ makes one where it is `unproven`. Where it does not hold, they change nothing an
   harms nothing there, leave it unasked, with `settle` to nobody.
 - Of several entries on one fault keep the one that says most, and close the others with `settle` as `moot`,
   naming it.
-- Your own change you repair yourself, commit and record with `land`.
-- Each other fix is read by whom `review` with `fix` names, or by its stage `slice` where no reader found the
+- Your own change you repair, commit and `land`.
+- Each other fix, yours too, is read by whom `review` with `fix` names, or by its stage `slice` where no reader found the
   fault. Where another agent tried it out, the flow it touched is tried again by `exercise` with
   `item` and `flow`.
 

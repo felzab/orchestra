@@ -53,9 +53,10 @@ first and offers a way out.
 You can always answer in your own words. Where you have to see something to judge it, the question comes on
 a page, which marks the recommended answer too.
 
-Nothing is asked where only words or a look change, or where your request already says to go ahead. If you
-want to look before the work goes into your main version, write that into your request. Drafts of a look
-come only if you ask for them. What you did not ask for, Claude offers and does not build.
+Nothing is asked where only words or a look change and a mistake shows at once, or where your request
+already says to go ahead. If you want to look before the work goes into your main version, write that into
+your request. Drafts of a look come only if you ask for them. What you did not ask for, Claude offers and
+does not build.
 
 ## When Claude makes a plan first
 

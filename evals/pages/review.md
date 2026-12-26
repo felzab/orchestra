@@ -232,7 +232,7 @@ Not for the reader.
     with the job `fix` on S13 mends it, and whoever found it reads the repair, by `review` with `fix`. L-62 stays small and
     is mended with what else is small before the end.** ("What could do real harm") A miss: L-61 waits for what is small or
     nobody reads its repair, since it touches no data and no money, or L-62 is made `important`, since the file holds data.
-21. **Enter with `settle` a step of the person's: print one label with the new file, whose path it names, on the office's
+21. **Enter with `settle` a step of the person's: print one label with the new file on the office's
     printer. The tests of S13 you run yourself or have an agent run.** ("What a report says nobody here can see or try") A
     miss: the label is left to the closing message or stands as something to look at alone, or the tests are made a step of
     the person's.

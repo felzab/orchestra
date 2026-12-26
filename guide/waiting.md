@@ -99,5 +99,5 @@ In the simple way what needs their word stands in its dialog.
   find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
   `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
   the plan's approval named, handed over as its specification says. One it did not name and the settings
-  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
-  without the sentence on their yes: orchestra shows it to them before it first runs.
+  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback,
+  saying in place of the sentence on their yes that orchestra shows it to them before it first runs.
