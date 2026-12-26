@@ -294,10 +294,6 @@ test('each state is said in words, and a first session names no time before one 
   for (const helpers of [[], both.slice(0, 1)]) {
     expect(await said(first(0, helpers))).toBe(`There is no measured figure yet of when this is done. ${plan}`)
   }
-  // Of one part no time comes before it is done, so none is promised.
-  expect(await said({ plan: { items: [item('S1')] } })).toBe(
-    'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.',
-  )
   // Nobody looks for faults at the level quick, and a review mends none of its own accord.
   for (const [given, agents] of [[{ change: { way: 'quick' } }, '1 agent'], [{ kind: 'review' }, '1 agent']] as const) {
     expect(await said({ ...given, plan: { items: [item('S1')] } })).toBe(`There is no measured figure yet of when this is done. The plan calls for ${agents} on 1 part so far.`)
@@ -333,6 +329,48 @@ test('each state is said in words, and a first session names no time before one 
   expect(await shop({ ...goesOn, resetsAt: at(20 * 60) }).estimate()).toContain(
     ' At 80 % the work pauses and goes on by itself from Saturday at 08:00, if this computer is on and this conversation open. What',
   )
+})
+
+test('a plan of one part gets a time from the trials, named as thin, until it was built and read', async () => {
+  const one = { items: [item('S1')] }
+  const [builder, reader] = [measured('A', 'build', 60), measured('B', 'review-proof', 20)]
+  const guess = 'As a thin guess, resting on only three trials of orchestra with a plan of one part, this takes 23 to 33 minutes in all; yours can take longer.'
+  const rest = ' The plan calls for 2 agents on 1 part so far, and repairs usually add more. A time measured in this work comes once the part has been read.'
+  const began = (minutes: number, given: Partial<Session> = {}) => ({ change: { start: at(minutes), ...given } })
+  const built = { helpers: [builder.helper], lines: [builder.line] }
+  const late = 'Only three trials of orchestra with a plan of one part, a thin basis, say how long this takes: 23 to 33 minutes in all. This work has already taken longer, so I name no end.'
+  const twice = [{ id: 'other', title: null, since: at(-900) }, { id: me, title: null, since: at(-1) }]
+  const cases: readonly (readonly [string, Given, string, string])[] = [
+    ['just begun', began(-5), `${guess} It began at 11:55.`, rest],
+    ['built and not read yet', { ...began(-20), ...built }, `${guess} It began at 11:40.`, rest],
+    ['going on for longer than the trials', began(-34), late, rest],
+    ['taken up by another conversation', began(-900, { conversations: twice }), guess, rest],
+  ]
+  for (const [name, given, wanted, behind] of cases) {
+    const made = shop({ ...given, plan: one })
+    expect([name, (await made.estimate()).split('\n\n')[0]]).toEqual([name, `${wanted}${behind}`])
+    expect([name, (await answerCall(made.$, makeRegistry(made.$), callOf('status', 'coordinator'), run)).text]).toEqual([name, expect.stringContaining(`- ${wanted}\n`)])
+  }
+  // Behind the stop that holds it there is no end, and how long it took says nothing.
+  expect((await shop({ ...began(-900, { stoppedAt: at(-800) }), plan: one }).estimate()).split('\n\n').slice(0, 2)).toEqual([estimateTexts.noEndNow({ kind: 'stopped' }), `${guess}${rest}`])
+  const read = await shop({ ...began(-20), plan: one, helpers: [builder.helper, reader.helper, agent('S1', 'fix', { ...running, dispatchedAt: at(-1) })], lines: [builder.line, reader.line] }).estimate()
+  expect(read).toStartWith('As a rough guess, this is done today around')
+  expect(read).not.toContain('trials')
+})
+
+test('drafts whose approval the person took back are to be made once more, until somebody has', async () => {
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence: [{ at: at(-100), kind: 'look', what: 'ruling 1', result: 'So.', commit: null, landing: null }] } as const
+  const drafts = item('S1', { paths: [`${data}/shop/design/look`], requirements: ['REQ-1'] })
+  const drawn = measured('S1-BUILD', 'build', 20)
+  const of = async (isBack: boolean, lines: readonly LogLine[] = []) => {
+    const made = shop({ change: { way: 'quick' }, plan: { items: [drafts], requirements: [requirement] }, helpers: [drawn.helper], lines: [drawn.line, ...lines] })
+    const back = { ...ruling, number: 2, answer: 'No, not that one.', withdraws: 1 }
+    if (isBack) made.files.set(rulingsPath, `${stopAt(80)}${JSON.stringify(back)}\n`)
+    return made.estimate()
+  }
+  expect(await of(false)).toBe(estimateTexts.nothingLeft)
+  expect(await of(true)).toContain('Still to come: 1 agent (1 that builds).')
+  expect(await of(true, [line('messaged', { at: at(-50), agent: 'S1-BUILD', round: 2 })])).toBe(estimateTexts.nothingLeft)
 })
 
 test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', async () => {
@@ -505,7 +543,7 @@ test("a work's first session takes its time from the project's newest ended work
   const begun = { plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [built.helper], lines: [built.line] }
   const read = measured('S1-REVIEW-CODE', 'review-code', 20)
   const own = { ...begun, helpers: [built.helper, read.helper], lines: [built.line, read.line] }
-  const none = 'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.'
+  const none = `${estimateTexts.standIn({ from: 23, to: 33 }, Date.parse(recorded.sessions[0]?.start ?? ''), now)} The plan calls for 2 agents on 1 part so far, and repairs usually add more. A time measured in this work comes once the part has been read.`
   // 60 minutes are counted, and 20 and 10 for a repair and the second look. That work took one and a half times what it had
   // counted.
   const rough = 'As a rough guess, this is done today around 14:'
@@ -517,7 +555,8 @@ test("a work's first session takes its time from the project's newest ended work
     ['one still open', plan, [{ end: null }], none],
     ['one of another folder', plan, [{ workspace: '/bakery' }], none],
     ['a newer one of another kind', plan, [{ isReview: true }, { end: -4000 }], whole],
-    ['one of another kind alone', plan, [{ isReview: true }], estimateTexts.notMeasured(['build'])],
+    ['one of another kind alone', plan, [{ isReview: true }], none],
+    ['one the coordinator built itself alone', plan, [{ isByHand: true }], none],
     // One agent leaves no factor. Its 40 minutes stand for the reader too, and what is counted is taken twice.
     ['one of a single agent, and a whole one of another kind', plan, [{ isAlone: true }, { isReview: true }], alone],
     // What it was all about was measured by an older one alone.
@@ -543,7 +582,7 @@ test("a work's first session takes its time from the project's newest ended work
     // The works are looked through once in a conversation.
     for (const [path] of files) one.files.delete(path)
     const again = (await one.estimate()).split('\n\n')[0]
-    expect([name, status.includes(rough.replace(/ 14:$/, '')), told, again]).toEqual([name, wanted !== none && !wanted.includes('nobody has measured'), wanted, wanted])
+    expect([name, status.includes(rough.replace(/ 14:$/, '')), status.includes('trials of orchestra'), told, again]).toEqual([name, wanted !== none, wanted === none, wanted, wanted])
   }
 
   // Behind a session of its own the last work gives a job that nobody here has measured. Its reader took 20, and the

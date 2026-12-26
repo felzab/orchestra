@@ -1,12 +1,12 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
-import { askedOf, type AskedPoint } from './due.ts'
+import { askedOf, type AskedPoint, takenBack } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isPlanShows } from './plan-reading.ts'
 import { isStage } from './readers.ts'
 import { hasShownDrafts } from './ready.ts'
-import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session, type WayTold } from './records.ts'
+import { type Helper, isOfKind, type LogFields, type LogLine, type Plan, type PlannedItem, type Ruling, type Session, type WayTold } from './records.ts'
 import { timeAt } from './time.ts'
 
 /**
@@ -84,6 +84,21 @@ export const inTheirRounds = (helpers: readonly Helper[], lines: readonly LogLin
     return last === undefined ? one : { ...one, dispatchedAt: last.at }
   })
 
+/**
+ * The agents but those who made drafts whose approval was taken back, so that the drafts count as still to be made. One at
+ * work stays, and so does one whose round began after the approval, since it has made them anew. `helpers` are as
+ * `inTheirRounds` gives them.
+ */
+export function withoutTakenBack(helpers: readonly Helper[], plan: Plan | null, rulings: readonly Ruling[] | undefined): readonly Helper[] {
+  const approvedAt = new Map(
+    takenBack(plan, rulings).map(({ id, requirements }) => {
+      const evidence = (plan?.requirements ?? []).filter((one) => requirements.includes(one.id)).flatMap((one) => one.evidence ?? [])
+      return [id, Math.max(...evidence.map(({ at }) => Date.parse(at)))]
+    }),
+  )
+  return helpers.filter((one) => isUnderWay(one) || !(Date.parse(one.dispatchedAt ?? '') <= (approvedAt.get(one.item ?? '') ?? -Infinity)))
+}
+
 /** The rounds of an agent in milliseconds, each with its end, or `null` where the log holds none. */
 function roundsOf({ name, dispatchedAt = '' }: Helper, lines: readonly LogLine[]): readonly { readonly from: number; readonly to: number | null }[] {
   const own = lines.filter(({ agent }) => agent === name)
@@ -146,8 +161,11 @@ const asPlanned = (stand: Stand): Stand => {
   return { ...stand, plan: plan === null ? null : { ...plan, items: (plan.items ?? []).map(({ landed: _, ...item }) => item) }, helpers: [] }
 }
 
-/** Each part of the session with whether it is still open, or `null` where it has no item. */
-export function listParts(stand: Stand): readonly { readonly item: PlannedItem; readonly isOpen: boolean }[] | null {
+/**
+ * Each part of the session with whether it is still open, or `null` where it has no item. `rulings` are every one of the
+ * work, by which the approval of drafts may have been taken back. Left out, each approval counts.
+ */
+export function listParts(stand: Stand, rulings?: readonly Ruling[]): readonly { readonly item: PlannedItem; readonly isOpen: boolean }[] | null {
   const { plan, session, helpers, kind } = stand
   const whole = toCome(asPlanned(stand))
   if (whole === null) return null
@@ -156,15 +174,15 @@ export function listParts(stand: Stand): readonly { readonly item: PlannedItem; 
   const waits = new Set([...itemsOf(toCome(stand) ?? []), ...helpers.filter(isUnderWay).map(({ item }) => item)])
   // What goes into no commit never lands, so it is done once nobody has to work on it, and drafts once they were approved too.
   const isToShow = (item: PlannedItem): boolean =>
-    kind === 'build' && session.branch !== null && item.paths.length > 0 && plan !== null && !hasShownDrafts(item, plan)
+    kind === 'build' && session.branch !== null && item.paths.length > 0 && plan !== null && !hasShownDrafts(item, plan, rulings)
   const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (isToShow(item) || waits.has(item.id))
   return own.filter((item) => !isStage(item) || item.stage === 'slice').map((item) => ({ item, isOpen: isOpen(item) }))
 }
 
-/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions. */
-export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts | null {
+/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions, and `rulings` is as `listParts` takes it. */
+export function partsIn(stand: Stand, asked: readonly AskedPoint[] = [], rulings?: readonly Ruling[]): Parts | null {
   const { session, helpers } = stand
-  const parts = listParts(stand)
+  const parts = listParts(stand, rulings)
   if (parts === null) return null
   const open = parts.filter(({ isOpen }) => isOpen).map(({ item }) => item)
   // Who reads the whole work once more comes last, so nothing waits for them to have begun.

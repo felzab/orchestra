@@ -8,7 +8,7 @@ import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
-import { acceptedOf, idleItems, isDoneUnlanded, isElsewhere, isLearned, isShownUnlanded, isUnwanted, readyItems } from './ready.ts'
+import { acceptedOf, hasShownDrafts, idleItems, isDoneUnlanded, isElsewhere, isLearned, isShownUnlanded, isUnwanted, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import { isChecker } from './simple.ts'
@@ -54,6 +54,17 @@ export function askedPoints(lines: readonly LedgerLine[]): readonly AskedPoint[]
 /** Those of these questions whose answer the item waits for. */
 export const askedOf = ({ requirements }: Pick<PlannedItem, 'requirements'>, asked: readonly AskedPoint[]): readonly string[] =>
   asked.filter((one) => one.requirements.some((id) => requirements.includes(id))).map(({ id }) => id)
+
+/**
+ * The open items whose drafts the person had approved, by words that count no longer, so that they are work again. None
+ * where the rulings could not be read.
+ */
+export const takenBack = (plan: Plan | null, rulings: readonly Ruling[] | undefined): readonly PlannedItem[] =>
+  plan === null || rulings === undefined
+    ? []
+    : (plan.items ?? []).filter(
+        (item) => item.landed === undefined && item.dropped === undefined && hasShownDrafts(item, plan) && !hasShownDrafts(item, plan, rulings),
+      )
 
 /** What was read of the work. What could not be read is missing here, and the rest is named all the same. */
 export interface DueFacts {
@@ -148,6 +159,7 @@ export function nameDue(
   const entries = findCome(facts)
   const { reports, accepted, sentBack, reading, ready, unsent } = findSteps(facts)
   const unread = findUnreadOwn(facts, reports)
+  const reopened = findReopened(facts, new Set([...reports, ...accepted, ...sentBack, ...ready].map(({ item }) => item)))
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
     .filter(({ id, holder }) => holder === 'coordinator' && reading?.names.includes(id) !== true)
@@ -191,13 +203,14 @@ export function nameDue(
     ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
     ...fresh(groups).map(() => coveredTexts.together(together, session.way !== 'quick')),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
+    ...fresh(reopened).map(({ item }) => dueTexts.reopened(item)),
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
     ...fresh(saving).map(({ sentence }) => sentence),
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...reopened, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -456,6 +469,19 @@ function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>
   return (facts.own ?? []).flatMap(({ gap, by }) =>
     isBeingRead(gap, facts, reports) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(facts, gap, by, `${gap.item ?? ''} ${by}`)],
   )
+}
+
+/**
+ * The drafts whose approval was taken back, while nobody is at them, no start for them waits and no other line names their
+ * item, as those in `others` do.
+ */
+function findReopened({ session, plan, rulings, helpers, running, entries, orders }: DueFacts, others: ReadonlySet<string | null>) {
+  if (session.stoppedAt !== null) return []
+  const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message').map(({ agent }) => agent)
+  const isTakenUp = (id: string): boolean =>
+    helpers.some(({ item, name }) => item === id && (running.includes(name) || starts.includes(name))) ||
+    orders.some(({ item, name }) => item === id && starts.includes(name))
+  return takenBack(plan, rulings).flatMap(({ id }) => (others.has(id) || isTakenUp(id) ? [] : [{ key: `reopened ${id}`, item: id }]))
 }
 
 const unreadStep = ({ work }: DueFacts, gap: Gap, by: string, state: string) => ({
