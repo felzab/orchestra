@@ -272,8 +272,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
-`evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot
-run an evaluation, say so in the pull request under "Left undone".
+If you cannot run an evaluation, say so in the pull request under "Left undone".
 
 A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
 which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
