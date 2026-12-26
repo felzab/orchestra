@@ -128,7 +128,8 @@ export const soFarTexts = {
   named: (path: string): string =>
     `What was found and decided so far, in short: \`${path}\`. Open it once your own findings stand, so that you file nothing twice.`,
   heading: '# What was found and decided so far',
-  cut: 'One line each. A long text is cut and ends with "…".',
+  cut: (isMendedOut: boolean): string =>
+    `One line each. A long text is cut and ends with "…".${isMendedOut ? ' What an earlier repair mended is left out.' : ''}`,
   findings: '## Findings',
   finding: (id: string, weight: string | null, text: string, state: string): string =>
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
