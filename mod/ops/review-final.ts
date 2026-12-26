@@ -163,7 +163,9 @@ async function chooseReaders(
       const [first] = own
       if (first === undefined) continue
       const isNamed = (id: string): boolean => own.some(({ what, left }) => new RegExp(`\\b${id}\\b`).test(`${what} ${left}`))
-      const asks = plan.asks.filter(isNamed)
+      // Whoever leaves an item names it alone and gives no verdict on what it holds.
+      const holding = (stand.plan.items ?? []).filter(({ id }) => isNamed(id)).flatMap(({ requirements }) => requirements)
+      const asks = plan.asks.filter((id) => isNamed(id) || holding.includes(id))
       const questions = asks.length === 0 ? plan.questions.filter((one) => one !== 'statements') : plan.questions
       drafts.push({ plan: { ...plan, asks, questions }, notes: [...shared, readerTexts.left(own)], of: first.of })
     }
