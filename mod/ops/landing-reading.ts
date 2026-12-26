@@ -13,6 +13,7 @@ import {
   isReadByNone,
   tipsOf,
 } from '../core/covered.ts'
+import { goesIntoGit } from '../core/declared.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
@@ -557,7 +558,7 @@ export async function owedOf($: EngineInterface, scope: Scope, stand: Stand, ite
 /** Whether somebody has read all of the session, with each part it has, so that no such reading is still to come. */
 async function isWholeRead($: EngineInterface, scope: Scope, stand: Stand): Promise<boolean> {
   const { work, plan, session, readings } = stand
-  const parts = partsOf(plan, work.kind).filter((one) => one.paths.length > 0)
+  const parts = partsOf(plan, work.kind).filter(goesIntoGit)
   if (parts.some((one) => one.landed === undefined && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))) return false
   if (!readings.some(({ stage, isReread }) => stage.stage === 'whole' && !isReread && session.stages?.includes(stage) === true)) return false
   for (const one of parts) {

@@ -54,8 +54,8 @@ An answer that decides a second thing names it, or that is its own question.
 - After its answers, first answer each note that asks, then list what was decided in the page's order, and
   in one line what was left as recommended. Ask an item with a note alone again unless the note settles it,
   one with a pick only where your answer could change it, and for "Change" with no note what is to change.
-- Their own words in place of its answers are one ruling for `rule`: mark no item, and close what they
-  cover with `settle` and its number. "Done, but the header is too big" covers all but the header. What
-  they object to or pass over stays open.
+- Their own words in place of its answers are one ruling: mark no item, `settle` what they
+  cover by its number. What they object to, as in "Done, but the header is too big", or pass over stays
+  open; if nothing does, name the `page` in `rule`.
 - The next page leaves out what is settled; a changed item bears their note word for word, and the earlier
   picture captioned "Before".
