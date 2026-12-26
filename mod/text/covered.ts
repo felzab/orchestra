@@ -55,8 +55,8 @@ const putIt = (when: string, { head, lines, rest, unweighed }: Question): { read
  * ends the sentence.
  */
 const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
-  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
-  `data, money, security or privacy, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
+  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} could do ` +
+  `real harm that nobody would see in time or that could not be undone, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
   `\`settle\`, ${then}.`
 
 /** Of what is small, so that nothing nobody wanted is mended round after round. */
@@ -236,7 +236,7 @@ export const coveredTexts = {
   /** What the person is not asked about, of findings that an agent met beside its task and nobody has weighed. */
   outsideRequest: (ids: readonly string[]): string =>
     `But ask nothing about ${ids.length === 1 ? `${listed(ids)} where it` : `any of ${listed(ids)} that`} lies outside the request and harms nothing the request touches: ` +
-    'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish, somebody\'s data, money, access or a secret is never left so.',
+    'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish or could do anybody real harm is never left so.',
   /** What an agent met beside its task, behind the list of it in the answer of `judge`. Weighed as important it holds a landing. */
   weighMet: (ids: readonly string[]): string => weighFirst(ids, 'before you go on'),
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */

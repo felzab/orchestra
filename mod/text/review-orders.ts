@@ -164,7 +164,7 @@ export const readerTexts = {
   messages: (file: string, list: string): string =>
     `Read each commit message in \`${file}\`, and hold them against the items of \`${list}\` under "What is published": a ` +
     "private person, machine or project, somebody's words quoted without their leave, a private record, and a password.",
-  disclosure: "Look in the lines you read for a password, a private name and somebody's private words too.",
+  disclosure: "Look in the lines you read for all that is secret or private to somebody too.",
 
   /** Notes of an order, which stand indented. */
   left: (all: readonly { readonly what: string; readonly left: string }[]): string =>
@@ -216,8 +216,8 @@ export const reviewAnswers = {
   // Nobody is ordered, and that is right
   atQuick:
     'At the level "quick" nobody is sent out to read, so no order was written. Read the change yourself. Where the project ' +
-    'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
-    'private words.',
+    'has a remote, look through it and its commit messages before a push, for all that is ' +
+    'secret or private to somebody.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
   noExercise:
     'At the level "simple" somebody tries out what was built only where it has several parts, all of them together and ' +

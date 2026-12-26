@@ -578,7 +578,7 @@ test('what is small is mended together, and what its reading brings a last time 
 
   // What lies outside the request goes to nobody, and neither the end nor the end of a turn names it again.
   expect(said).toContain('But ask nothing about any of L-43 and L-97 that lies outside the request and harms nothing the request touches')
-  expect(said).toContain("What touches the wish, somebody's data, money, access or a secret is never left so.")
+  expect(said).toContain('What touches the wish or could do anybody real harm is never left so.')
   const aside = await reviewed()
   await done(aside)
   await add(aside, 'S2', 'R2')

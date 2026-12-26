@@ -206,7 +206,7 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. `plan-show` names each item that still needs it.',
+  tier: 'Given as "high" where a mistake in it could do real harm that nobody would see in time or that could not be undone, and as false where not. `plan-show` names each item that still needs it.',
   face: 'Whether a person sees what the item changes, true or false, a page as well as a letter, a workbook, slides or a PDF: where they do, its look is judged. `plan-show` names each item that still needs it.',
   flows:
     'The names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
