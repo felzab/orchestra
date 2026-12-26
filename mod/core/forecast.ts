@@ -72,6 +72,12 @@ const hasLooked = (readers: readonly Place[]): boolean => readers.some(isLater)
 const isReading = (readers: readonly Place[]): boolean => readers.some(({ agent }) => agent === null || isUnderWay(agent))
 const sentAt = ({ agent }: Pick<Place, 'agent'>): number => Date.parse(agent?.dispatchedAt ?? '') || 0
 
+/**
+ * The changed lines of an item that is not built yet, by which the readers of a large work are counted before `review` has
+ * written their orders. Three measured works took 683, 594 and 413 for each agent that wrote.
+ */
+const linesOfItem = 600
+
 /** The jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
 const oneOf: readonly string[] = ['review-code', 'review-words', 'review-proof']
 
@@ -184,7 +190,10 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const ofSession = helpers.filter((one) => one.session === session.name && !singles.has(one.item ?? ''))
   const ofWhole = ofSession.filter((one) => !finals.has(one.item ?? ''))
   const placesAt = (stage: Stage): readonly Place[] => {
-    const orders = planReaders({ ...asked, stage })
+    // Each item stands for the files it will change.
+    const ids = asked.items.map(({ id }) => id)
+    const sizes = { pathsOf: new Map(ids.map((id) => [id, [id]])), linesOf: new Map(ids.map((id) => [id, linesOfItem])) }
+    const orders = planReaders({ ...asked, ...sizes, stage })
     const standing = standingAt(stage, (one) => !singles.has(one))
     const holdsIntent = (some: readonly { readonly job: Job }[]): boolean => some.some(({ job }) => job === 'review-intent')
     // What was read before the level was raised is read anew.

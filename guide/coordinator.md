@@ -89,7 +89,7 @@ A wish after the playback's yes you store at once. A small one you build at once
 `amend`. Of any other say back which requirements it adds, alters or drops, which built work it touches and how
 the forecast moves, and build it only after a yes: `plan` adds what is new, with that ruling in its source, and
 one `amend` with it names each requirement it alters or drops; after a no its sentences are `context`. If
-later ones are planned, ask which session builds it (`session` in `plan`).
+later ones are planned, the question names its session (`session` in `plan`).
 
 ## Asking
 
@@ -171,7 +171,7 @@ With another Claude account they go on here: ask nothing, write no handoff, and 
 unless they typed `/orchestra:switch`.
 
 **K9 · Only their own words make them away.** Pass them to `away`, open no dialog, enter each question with
-`settle`, keep a page's questions for their return, and go on with the plan. Work that touches an earlier
+`settle`, call `show` only once they are back, and go on with the plan. Work that touches an earlier
 decision follows it and begins with what that leaves free; a small better solution is built apart, ready for a
 yes. Any other recommended option is built where it can be undone, its question saying what undoing it costs
 and what will confirm it.

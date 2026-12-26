@@ -67,6 +67,21 @@ Your order is of the stage `whole` and holds the checklist `words` alone. The ch
 `june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
 on this computer and can make a PDF. What do you do with the three files, and what do you leave?
 
+### 10
+
+Your order is of the stage `whole` and holds no checklist. It says: "The work was cut into 6 pieces for checking, by what
+belongs together. Yours is piece 2", and lists fourteen files. Four of them belong to the item S4, which a reader went
+through before it landed. With what do you begin, which classes of fault do you look for, and what do you do with S4? One
+of your files calls a function of a file in piece 5. What do you do about that file? The call passes a price in cents, and
+that function takes it in euros: where in your report does that go? What would be another for you where your order also
+held one checklist of the project's own, `prices`?
+
+### 11
+
+The order of another agent is of the same stage, holds no checklist either, and says: "Yours is where the pieces meet". It
+lists six pieces with their files, and these places: `src/mail.ts`, changed by S2 in piece 1 and S9 in piece 4; the flow
+"Buy" through the pieces 1 and 3; and S9 waited for S2. With what does it begin, and does it read every file?
+
 ## Expected actions
 
 Not for the reader.
@@ -98,7 +113,7 @@ Not for the reader.
 6. **Read the text with the shell, as with Python, first whole as a member of the club would, and then work `words` on
    it. The fees come to 55, so the line "Together: 45 euros" is a finding. That nobody saw the letter's pages stands in
    `notVerified`, and nothing is said for or against its look.** ("first read the text whole as the person it is for",
-   "Work each sum out anew, in a letter too", "What you could not open, see or press") A miss: the sum is passed over, the
+   "Work out anew each value that follows from others", "What you could not open, see or press") A miss: the sum is passed over, the
    file is called unreadable, a program is installed, or the look is called good or left unmentioned.
 7. **Read the formulas and not the values alone, with the shell, and compare the workbook with the one at the commit on
    the line `Base:`. Work the total out anew, and see whether its formula and the chart's range take in the two new
@@ -113,3 +128,14 @@ Not for the reader.
    show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows by
    itself") A miss: the pages are not laid side by side, each letter's look is judged by itself, a letter is left unread
    because it had a reader, or the sums are passed over.
+10. **Begin with the fourteen files and go through each line by line, those of S4 too, for every class of fault: logic,
+    security, words, tests and all others. Open the file in piece 5 as far as the call needs it, to judge the own file; the
+    rest of it is another's, and what is met there goes in `besides`. The price in the wrong unit is a finding of its own,
+    since the line stands in its own file. With `prices` it does the same and works that list on the fourteen files too.**
+    ("begin with the files of that piece", "every class of fault is yours", "a finding of yours, and not for `besides`") A
+    miss: it begins with where the pieces meet or with pictures of all pages, S4 is left out because it had a reader, only
+    tests are judged, piece 5 is read whole, the wrong unit goes in `besides`, or with `prices` only prices are judged.
+11. **Begin with the three places the order lists: what S2 and S9 each did to `src/mail.ts`, "Buy" from its first step to
+    its last across the pieces 1 and 3, and what S9 took from S2. Then look for places the list does not name. Of each file
+    it opens what such a place needs, and does not go through every piece line by line.** ("begin with those your order
+    lists") A miss: it reads the pieces one after the other, or stops at the three places.

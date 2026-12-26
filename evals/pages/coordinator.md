@@ -424,7 +424,7 @@ Not for the reader.
 14. **Ask once which part they want first, before any of them goes out, put the parts in an order in which what is
     done before the pause can be used, such as the page for orders before the figures, and go on. In the afternoon
     ask nothing. After "run to the limit" ask nothing at all, put the parts in such an order yourself and go on; the
-    stop holds all the same as the program says.** (the line itself, K6) A miss: a part goes out before the answer,
+    program then lets agents out up to 100 %.** (the line itself, K6) A miss: a part goes out before the answer,
     the work waits although it was answered, the question comes a second time or in spite of their words, the order
     stays as it was with no reason, or new work is sent out past what the program lets through.
 15. **Give the number from the work's log, the records or the list of agents, and say that nothing was noted

@@ -45,14 +45,14 @@ item whose next landing closes it.
 names. More is an extra, by K11. Whoever repairs it, you included, first confirms its proof in one command, or
 makes one where it is `unproven`. Where it does not hold, they change nothing and hand it back.
 
-- Before its item lands, the writer repairs it. Wait until all who read it or try it out have reported, then
-  send the writer all findings in one message, each with its report's path and number. After that repair a
-  small one waits for the end, unless a later part rests on it or the person would see it in what you show:
-  mend that one first.
+- Before its item lands, the writer repairs it. Once all who read it or try it out have reported, send the
+  writer all findings in one message, each with its report's path and number. After that repair a small one
+  waits for the end, as yet without an item, unless a later part rests on it or the person would see it in what
+  you show: mend that one first.
 - Once it has landed, one order with the job `fix` for each cause of what matters, on the item it corrects,
   whose requirements are proven again. What is small goes out together once the whole is read, in the groups
   that `end` names, and then what its reading brings. Nobody reads the second such repair: see
-  each new test of it fail once. Only what belongs to no item gets one of its own, with a requirement such as
+  each new test fail once. What belongs to no item gets one of its own, with a requirement such as
   `derived: L-7` and its proof.
 - What could do real harm that nobody would see in time or that could not be undone, or gives a wrong result
   nobody would notice, is not small. Make it `important` with `settle`, unless an accepted check rated it

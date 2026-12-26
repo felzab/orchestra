@@ -5,6 +5,7 @@
 import { isDeclared, isDrafts } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
+import { cutInPieces, type Joint, jointsOf, mostInPiece, type Piece } from './pieces.ts'
 import { hasNothingLeft } from './ready.ts'
 import type { Plan, PlannedItem, PlannedRequirement, Session, Stage, Work } from './records.ts'
 import { readSource } from './sources.ts'
@@ -85,16 +86,26 @@ export interface ReaderPlan {
    * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
    * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
    * reader's three questions, for one who does not hold the checklist that asks them, and `use` has a reader use the result
-   * first, as one with the job `exercise` does.
+   * first, as one with the job `exercise` does. Each reader of a large work has one of the last five alone.
    */
   readonly questions: readonly (
-    'use' | 'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+    | ('use' | 'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned')
+    | ('piece' | 'joints' | 'record' | 'path' | 'request')
   )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
    * reads, and `messages` the same over the messages of the commits.
    */
   readonly carries: readonly ('words' | 'messages' | 'disclosure' | 'intent' | 'proof' | 'exercise' | 'projectRules')[]
+  /** Which piece of a large work is its own, counted from 1. */
+  readonly piece?: { readonly number: number; readonly count: number }
+  /**
+   * For the one who reads where they meet: all pieces, and each place where two of them do. `areRead` where the pieces are the
+   * parts of a review, which somebody has read before.
+   */
+  readonly cut?: { readonly pieces: readonly Piece[]; readonly joints: readonly Joint[]; readonly areRead: boolean }
+  /** The paths a reader of a large work reads. Left out, its job and its items say them. */
+  readonly reads?: readonly string[]
 }
 
 export interface ReadersAsked {
@@ -116,6 +127,12 @@ export interface ReadersAsked {
    */
   readonly outside: readonly string[]
   readonly changedLines: number
+  /**
+   * What each item changed, by its id, and the lines of each changed path that count for the size of the work. A path is left out
+   * that a merge of another branch brought. Without the two no work is cut into pieces.
+   */
+  readonly pathsOf?: ReadonlyMap<string, readonly string[]>
+  readonly linesOf?: ReadonlyMap<string, number>
   /** Whether one of them lies where the project says that its data is written. */
   readonly isHighByPath: boolean
   readonly isInCommit: boolean
@@ -124,6 +141,11 @@ export interface ReadersAsked {
   readonly isOnePart: boolean
   /** What one earlier reader, whose job each entry names, said it did not read. Where there is any, only that is given out. */
   readonly left: readonly { readonly job: Job; readonly item: string | null; readonly what: string }[]
+  /**
+   * Which of the `count` first readers of the stage left it, counted from 0, and the paths of its order. Only where that order
+   * was one of a large work, whatever the size of the work is by now.
+   */
+  readonly leftBy?: { readonly index: number; readonly count: number; readonly reads: readonly string[] }
 }
 
 /** A finished change of more lines gets a second reader. */
@@ -266,7 +288,7 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   return [reader, { ...reader, asks: [], holds: item.requirements, questions: [...shown, ...misuse, 'unmentioned'] }]
 }
 
-function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
+function readersOfWhole(asked: ReadersAsked, isLarge = isLargeWork(asked)): readonly ReaderPlan[] {
   const { way, items, outside, isInCommit, hasRemote, isOnePart } = asked
   // The readers of the one part saw all of it but what stands outside.
   const isRead = isInCommit && isOnePart
@@ -300,6 +322,8 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       : [orderOver(items, job, ['code'], { ...given, checklists: lists })]
   }
 
+  if (isLarge) return readersOfPieces(asked)
+
   // Where nothing but texts and files of an office program was made, there is no test to break and no program to try.
   const holdsProgram = !isInCommit || read.some((path) => isCode(path) && !needsShell(path))
   const { followed, rest } = divide(asked)
@@ -327,6 +351,80 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
   ]
 }
 
+/**
+ * The pieces a large work is read in, each with whether somebody has read it already. In a review these are the parts it was cut
+ * into, and beside them come pieces of the files that no part holds.
+ */
+function piecesOf({ kind, items, pathsOf, linesOf = new Map<string, number>(), outside }: ReadersAsked): readonly (Piece & { readonly isRead: boolean })[] {
+  if (pathsOf === undefined) return []
+  if (kind !== 'review') return cutInPieces({ items, pathsOf, linesOf }).map((piece) => ({ ...piece, isRead: false }))
+  const beside = cutInPieces({ items: [], pathsOf, linesOf: new Map(outside.map((path) => [path, linesOf.get(path) ?? 0])) }, 1)
+  return [
+    ...items.map(({ id }) => ({ items: [id], files: pathsOf.get(id) ?? [], isRead: true })),
+    ...beside.map((piece) => ({ ...piece, isRead: false })),
+  ]
+}
+
+/** Whether the work is read in pieces: it is as large as one piece at least, and two or more come of it. */
+function isLargeWork(asked: ReadersAsked): boolean {
+  const { isInCommit, linesOf } = asked
+  const lines = linesOf === undefined ? 0 : [...linesOf.values()].reduce((sum, count) => sum + count, 0)
+  return isInCommit && lines >= mostInPiece && piecesOf(asked).length > 1
+}
+
+/** How many readers of a large work have no piece of their own. They go last. */
+const acrossPieces = 4
+
+/**
+ * One reader for each piece, one for where they meet, and three who follow something through all of them. Each has one question
+ * and no checklist of the plugin's: on 39,000 lines whose faults were known that found three times as many as the readers of a
+ * smaller work, for less than half.
+ */
+function readersOfPieces(asked: ReadersAsked): readonly ReaderPlan[] {
+  const { kind, items, pathsOf = new Map<string, readonly string[]>(), linesOf } = asked
+  const pieces = piecesOf(asked)
+  const changed = linesOf === undefined ? asked.changed : asked.changed.filter((path) => linesOf.has(path))
+  const across = (question: 'joints' | 'record' | 'path', given: Partial<ReaderPlan> = {}): ReaderPlan =>
+    orderOver(items, 'review-proof', [], { checklists: [], questions: [question], reads: changed, ...given })
+  const lengthOf = (flow: string): number => items.filter(({ flows = [] }) => flows.includes(flow)).length
+  const [longest = ''] = flowsOf(items).toSorted((one, other) => lengthOf(other) - lengthOf(one))
+  const cut = { pieces: pieces.map(({ items: own, files }) => ({ items: own, files })), joints: jointsOf(pieces, { items, pathsOf }), areRead: kind === 'review' }
+  return [
+    ...pieces.flatMap((piece, index) => (piece.isRead ? [] : [readerOfPiece(asked, piece, { number: index + 1, count: pieces.length })])),
+    across('joints', { cut }),
+    across('record'),
+    across('path', { flows: lengthOf(longest) > 1 ? [longest] : [] }),
+    orderOver(items, 'review-intent', ['intent'], {
+      ...{ checklists: [], asks: requirementsOf(items), holds: [], questions: ['request'], reads: changed },
+      carries: ['projectRules', 'intent', 'messages'],
+    }),
+  ]
+}
+
+function readerOfPiece({ items, outside, hasRemote }: ReadersAsked, { items: ids, files }: Piece, piece: NonNullable<ReaderPlan['piece']>): ReaderPlan {
+  const beside = outside.filter((path) => files.includes(path))
+  // By these it holds every list of the project's own for whoever reads, since nobody else goes out who would.
+  return orderOver(items.filter(({ id }) => ids.includes(id)), 'review-proof', ['code', 'words', 'proof'], {
+    ...{ checklists: [], questions: ['piece'], piece, reads: files, files: beside },
+    carries: hasRemote && beside.length > 0 ? ['disclosure'] : [],
+  })
+}
+
+/**
+ * The one reader of a large work that left something, or `null` where its order was none of such a work. Of a piece that order says
+ * what it read, since the cut can be another by now, as once a landing was undone.
+ */
+function readerWhoLeft(asked: ReadersAsked): ReaderPlan | null {
+  const { kind, items, pathsOf, leftBy } = asked
+  if (leftBy === undefined) return null
+  const { index, count, reads } = leftBy
+  if (index >= count - acrossPieces) return readersOfPieces(asked).at(index - count) ?? null
+  // The parts of a review stand in front, without a reader here.
+  const before = kind === 'review' ? items.length : 0
+  const own = idsOf(items).filter((id) => pathsOf?.get(id)?.some((path) => reads.includes(path)) === true)
+  return readerOfPiece(asked, { items: own, files: reads }, { number: before + index + 1, count: before + count - acrossPieces })
+}
+
 /** The checklists of a reader of the whole, by name where its perspectives alone choose them. */
 const listsOf = ({ checklists, perspectives }: ReaderPlan): readonly string[] =>
   checklists ?? [...(perspectives.includes('words') ? ['words'] : []), ...(perspectives.includes('proof') ? ['operations', 'tests'] : [])]
@@ -336,7 +434,8 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const { way, items, changed, left } = asked
   if (way !== 'thorough') return []
   // Where two of them had one job, nothing here tells which left it, so its reader holds the lists of both.
-  const same = readersOfWhole(asked).filter(({ job }) => left.some((one) => one.job === job))
+  const one = readerWhoLeft(asked)
+  const same = one === null ? readersOfWhole(asked, false).filter(({ job }) => left.some((entry) => entry.job === job)) : [one]
   const [first] = same
   if (first === undefined) return []
   const perspectives = [...new Set(same.flatMap((one) => one.perspectives))]
@@ -347,7 +446,7 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
   const carries = [...new Set(same.flatMap((one) => one.carries))].filter((one) => one !== 'messages' || areMessagesLeft)
   const checklists = same.every((one) => one.checklists === null) ? null : [...new Set(same.flatMap(listsOf))]
-  return [{ ...first, perspectives, checklists, items: idsOf(own), flows: [], files, ...answers, carries }]
+  return [{ ...first, perspectives, checklists, items: idsOf(own), flows: one?.flows ?? [], files, ...answers, carries }]
 }
 
 const orderOfUse = ({ items, flows }: Group, checklists: ReaderPlan['checklists'] = null): readonly ReaderPlan[] =>

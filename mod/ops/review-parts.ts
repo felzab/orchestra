@@ -24,7 +24,7 @@ import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/ty
 import { FileShut, readStand } from '../io/readings.ts'
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { finalTexts } from '../text/final.ts'
-import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
+import { meetingTexts, pieceTexts, questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { lastReport } from './review-span.ts'
 
@@ -57,6 +57,7 @@ export function readerParts($: EngineInterface): readonly BriefPart[] {
       (facts) => (['words', 'messages', 'disclosure'] as const).some((one) => carries(one)(facts)),
       (facts) => Promise.resolve(describePublished($.plugin.root, facts)),
     ),
+    part('where the pieces meet', ({ reading }) => reading.reader.cut !== undefined, (facts) => Promise.resolve(describeMeeting(facts))),
     part('questions', ({ reading }) => reading.reader.questions.length > 0, (facts) => Promise.resolve(describeQuestions($.plugin.root, facts))),
   ]
 }
@@ -129,9 +130,10 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
       ...(items.length === 0 ? [] : [texts.items(lines)]),
       ...(files.length === 0 ? [] : [(isReview ? texts.beside : texts.files)(files.map(oneWord))]),
       ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
-      ...(readings.pages.length === 0 ? [] : [texts.readings(readings.pages)]),
+      // Whoever reads a piece goes through all of it once more.
+      ...(readings.pages.length === 0 || reader.piece !== undefined ? [] : [texts.readings(readings.pages)]),
       ...(opened.length === 0 ? [] : [texts.opened(opened.map(({ path, pages }) => ({ path: oneWord(path), pages })))]),
-      ...(readsLines && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
+      ...((readsLines || reader.cut?.areRead === true) && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
     ]),
   ])
 }
@@ -206,8 +208,25 @@ async function describeWriter($: EngineInterface, { folder, item, reading }: Fac
   return said.length === 0 ? '' : block(texts.writer, [listOf(said)])
 }
 
+function describeMeeting({ reading: { reader } }: Facts): string {
+  const { pieces, joints } = reader.cut ?? { pieces: [], joints: [] }
+  const placed = (id: string): string => meetingTexts.placed(id, pieces.findIndex(({ items }) => items.includes(id)) + 1)
+  const lines = joints.map(({ kind, name, items }) => {
+    const on = items.map(placed)
+    return kind === 'file' ? meetingTexts.file(oneWord(name), on) : kind === 'flow' ? meetingTexts.flow(onOneLine(name), on) : meetingTexts.wait(placed(name), on)
+  })
+  return block(meetingTexts.heading, [
+    `${meetingTexts.pieces}\n${listOf(pieces.map(({ items, files }, index) => meetingTexts.piece(index + 1, items, files.map(oneWord))))}`,
+    lines.length === 0 ? meetingTexts.noJoint : `${meetingTexts.joints}\n${listOf(lines)}`,
+  ])
+}
+
 function describeQuestions(root: string, { reading: { reader } }: Facts): string {
-  const { questions, asks } = reader
+  const { questions, asks, piece, cut } = reader
+  const [only] = questions
+  if (piece !== undefined) return block(texts.questions, [pieceTexts.piece(piece)])
+  if (cut !== undefined) return block(texts.questions, [pieceTexts.joints(cut.pieces.length, cut.areRead)])
+  if (only === 'record' || only === 'path' || only === 'request') return block(texts.questions, [pieceTexts[only]])
   const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
   const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [
