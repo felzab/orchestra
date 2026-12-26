@@ -104,10 +104,21 @@ test('each stage at each level gives the orders written down beforehand', () => 
         {
           ...slice,
           ...{ perspectives: ['code', 'words'], flows: ['Buy'] },
-          questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
+          questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'followed', 'intent', 'unmentioned'],
           carries: ['projectRules', 'intent', 'disclosure', 'messages'],
         },
       ],
+    ],
+    // Nobody else follows what such a page tells its reader to do.
+    [
+      'normal, a page, the only part',
+      { ...normal, isOnePart: true, item: words },
+      [{ ...ofWords, questions: ['statements', 'evidence', 'followed', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
+    ],
+    [
+      'normal, code, the only part',
+      { ...normal, isOnePart: true, item: item(1) },
+      [{ ...slice, questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
     ],
     ['normal, the whole of one part', { ...normal, ...whole, ...single, items: [both] }, []],
     [

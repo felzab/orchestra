@@ -199,7 +199,7 @@ async function describeWriter($: EngineInterface, { folder, item, reading }: Fac
 function describeQuestions({ reading: { reader } }: Facts): string {
   const { questions, asks } = reader
   const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
-  const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
+  const others = (['spareTest', 'shown', 'misuse', 'ways', 'followed', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [
     ...(ofEach.length === 0 ? [] : [`${texts.forEach}\n${listOf(ofEach.map((one) => questionTexts[one]))}`]),
     ...(others.length === 0 ? [] : [`${texts.besides}\n${listOf(others.map((one) => questionTexts[one]))}`]),
