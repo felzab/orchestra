@@ -635,6 +635,14 @@ test('the first order of a session names its end and what the week does not hold
   // Where the week holds the work there is nothing to ask, and with one part neither.
   const fits = await begin({ percent: 20 }, { took: 2 }).order('S1')
   expect([fits.includes(`${opening}As a rough guess, this is done today around 15:30`), fits.includes(estimateTexts.askFirst), fits.includes(waits)]).toEqual([true, false, false])
+  // Behind a start by a script nobody hears an end, so only the week is told, and that where parts can still be put in order.
+  for (const [percent, count, isTold] of [[20, 3, false], [79, 3, true], [79, 1, false]] as const) {
+    const script = begin({ percent, plan: { items: items.slice(0, count) } }, { took: 4 })
+    script.state.set('startOrigin', 'sdk')
+    const text = await script.order('S1')
+    expect([percent, count, text.includes('will probably not fit into your week'), text.includes(opening)]).toEqual([percent, count, isTold, false])
+    expect([percent, count, told(script)]).toEqual([percent, count, ['counted', ...(isTold ? ['weekFull'] : [])]])
+  }
   // Once parts have come into the plan there is, also behind a conversation that was closed, and that is asked once.
   for (const [goes, closes] of [['order', false], ['order', true], ['notice', false]] as const) {
     const single = begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 })

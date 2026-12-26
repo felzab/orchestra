@@ -203,8 +203,8 @@ export async function endBeside($: EngineInterface, call: Call, operation: strin
 const toAsk = ({ tooMuch }: Outlook, isAtOrder = false): readonly string[] =>
   tooMuch?.canAsk !== true || tooMuch.wasTold ? [] : [estimateTexts.askFirst, ...(isAtOrder ? [estimateTexts.holdOrder] : [])]
 
-/** Whether nobody was told yet that the work does not fit into the week, which changes what goes out next. */
-const isFullNews = ({ tooMuch }: Outlook): boolean => tooMuch !== null && !tooMuch.wasTold
+/** Whether nobody was told yet that the week does not hold the parts still to begin, which changes what goes out next. */
+const isFullNews = ({ tooMuch }: Outlook): boolean => tooMuch?.canAsk === true && !tooMuch.wasTold
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
@@ -252,8 +252,9 @@ export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise
   const { likely, end, isHeld, isWeekHeard, tooMuch, said, move, now } = outlook
   const liesAhead = said !== null && !said.isLeast && Date.parse(said.end) >= now
   const isNew = (end !== null && (!isWeekHeard || (!liesAhead && move !== 'same'))) || (tooMuch !== null && !tooMuch.wasTold)
-  if (likely === null || isHeld || !isNew || ((await isByScript($)) && !isFullNews(outlook))) return null
+  if (likely === null || isHeld || !isNew) return null
   await noteTold($, scope, records, outlook)
+  if ((await isByScript($)) && !isFullNews(outlook)) return null
   return nameNew($, scope, records, outlook, likely, true)
 }
 
