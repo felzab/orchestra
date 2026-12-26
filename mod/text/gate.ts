@@ -17,7 +17,7 @@ export const gateTexts = {
   unsure: (told: readonly string[]): string =>
     ["What this project's check is cannot be told, so none was run.", ...told].join('\n'),
   nothingDue:
-    "None of the project's checks had to run: nothing that their paths cover has landed or was taken back since each of them last passed.",
+    "None of the project's checks had to run: nothing that their paths cover has landed, was taken back or, in a work without a plan, changed since each of them last passed.",
 
   ranOn: (commit: string): string =>
     `The project's check ran in the project's folder as it stands now: at the Git commit ${commit}, together with any change there that is in no commit yet.`,

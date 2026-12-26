@@ -26,7 +26,7 @@ export function gate($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runGate($, call),
     byHand: [
-      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed since that command last ended with 0; in doubt run them all.",
+      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.",
       'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below.',
       noteByHand,
     ],
@@ -45,14 +45,15 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const { value } = settings.inForce.gate
   if (value === null) return ran([gateTexts.notSet])
+  const { roots, workspace } = call.place
+  const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
+  const at = { folder: bar.folder, workspace, commit }
   const commands =
     typeof value === 'string'
       ? [value]
-      : await step(gateSteps.findDue, () => findDue($, bar.folder, value as unknown as readonly Check[]))
+      : await step(gateSteps.findDue, () => findDue($, at, value as unknown as readonly Check[]))
   if (commands.length === 0) return ran([gateTexts.nothingDue])
 
-  const { roots, workspace } = call.place
-  const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
   const notRun: string[] = []

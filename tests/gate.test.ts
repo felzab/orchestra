@@ -86,8 +86,8 @@ function shop({ gate, file, lines = [], prints, codes = {}, answers = ['Run them
     started,
     during,
     commands: () => started.map(({ command }) => command),
-    stand: async (kind: 'build' | 'plan' = 'build') =>
-      gateStand(engine, await makeScope(engine, run), { folder: `${data}/shop`, kind, commit: 'c0' }),
+    stand: async (commit = 'c0', kind: 'build' | 'plan' = 'build') =>
+      gateStand(engine, await makeScope(engine, run), { folder: `${data}/shop`, kind, commit }),
     call: (): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('gate', 'coordinator'), run),
     /** The last line of the log, where a gate wrote it. */
     line: (): JsonObject | null => {
@@ -178,7 +178,29 @@ test('the check has passed on a commit where its newest run there did, or where 
   for (const [name, gate, lines, stand] of cases) expect([name, await shop({ gate, lines }).stand()]).toEqual([name, stand])
   expect(await shop({ file: '{"gate": 7}' }).stand()).toEqual({ kind: 'unsure', told: [expect.stringContaining(settings)] })
   expect(await shop({}).stand()).toEqual({ kind: 'notAsked' })
-  expect(await shop({ gate: till }).stand('plan')).toEqual({ kind: 'notAsked' })
+  expect(await shop({ gate: till }).stand('c0', 'plan')).toEqual({ kind: 'notAsked' })
+})
+
+test('in a work without a plan, where nothing lands, each command of a list runs whose paths cover what the session changed', async () => {
+  const made = shop({ gate: twoProjects })
+  const change = (path: string): string => {
+    made.files.set(`/shop/${path}`, 'one\n')
+    for (const args of [['add', path], ['commit', '-m', path]]) made.git.run('/shop', args)
+    return made.git.commitOf('shop-1') ?? ''
+  }
+  const record = `${data}/shop/work.json`
+  made.files.set(record, (made.files.get(record) ?? '').replace('0a1b2c3', change('books/before.ts')))
+  expect(await made.call()).toEqual({ text: gateTexts.nothingDue, exitCode: 0 })
+  expect(await made.stand(change('till/a.ts'))).toEqual({ kind: 'due', commands: [till] })
+  expect([(await made.call()).exitCode, made.commands()]).toEqual([0, [till]])
+  expect(await made.stand(change('books/b.ts'))).toEqual({ kind: 'due', commands: [books] })
+  expect([(await made.call()).exitCode, made.commands()]).toEqual([0, [till, books]])
+  expect(await made.stand(made.git.commitOf('shop-1') ?? '')).toEqual({ kind: 'passed' })
+
+  // Where it has a plan each change of its own is recorded, which a commit alone is not.
+  const commit = change('till/c.ts')
+  made.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [] }))
+  expect(await made.stand(commit)).toEqual({ kind: 'passed' })
 })
 
 test('a project without a check is told so, and one whose check cannot be read never passes for one without', async () => {
