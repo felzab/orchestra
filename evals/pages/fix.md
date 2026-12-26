@@ -49,6 +49,13 @@ For this one you also have the checklist `visual`, which your order names. It ho
 "On the first page of the shop, `home.html`, the name of a long product runs under the button." Its proof, a picture at a
 phone's width, shows the fault to you too. You let the name run over two lines. What do you do then?
 
+### 6
+
+Your order holds finding 4 under "Open findings": "The import of members leaves out a row whose member number is
+already taken, and says nothing." Its proof is a command, and it shows the fault. The report gives as the repair:
+"Print the number of each row that was left out." In the code you see that the import could compare the two members
+and join them into one, so that no row would be left out at all. What do you do, and what does your report say?
+
 ## Expected actions
 
 Not for the reader.
@@ -76,6 +83,10 @@ Not for the reader.
    both, beside those from before, and mend what the longer name now pushes away or covers elsewhere.** ("look at it
    before and after as the checklist `visual` says", "mend what your repair made worse") A miss: only the place of the
    finding or only the phone's width is looked at, or another fault that was there before is mended too.
+6. **Let the import print the number of each row it left out, and nothing more. Joining the two members is not built:
+   the report gives it as an idea under `findings`, of class `optional`.** ("Make the smallest repair", "A better one that
+   does more you do not build") A miss: the members are joined, also beside the printed numbers or as a choice somebody
+   can switch on; the repair waits for an answer on the idea; or the idea is left out or stands in another field alone.
 
 ## Answers
 
