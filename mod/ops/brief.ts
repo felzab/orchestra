@@ -554,6 +554,10 @@ export async function writeBrief(
   const taken = reading === undefined && isSame ? readingOf(before) : undefined
   if (earlier !== null && taken !== undefined && (await step(briefSteps.readEarlier, () => isOver($, facts, earlier.name, taken))))
     return refuse(briefCallTexts.readingOver(earlier.name, taken.stage, item.id))
+  // The stage would count what another job or another item brings as its own reading.
+  const isOpen = session.stages?.some((one) => one.stage === before?.stage?.stage && one.number === before.stage.number && one.endedAt === undefined)
+  if (earlier !== null && reading === undefined && !isSame && before?.stage != null && isOpen === true)
+    return refuse(briefCallTexts.readsAnother(earlier.name, before.stage, { job: before.job, item: before.item ?? '' }))
   // The record of a stage stands only once its orders do.
   const start = begins ?? session.stages?.find(({ stage, number }) => stage === taken?.stage && number === taken.number)?.base
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
