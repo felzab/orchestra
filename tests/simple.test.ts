@@ -225,7 +225,7 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   expect(folder.files.has(copy)).toBe(true)
   await folder.answer('CHECK', 'It adds up.')
   const ended = await folder.call('end')
-  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.nothingSince}`)])
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.nothingSince} ${texts.notReached([`${shop}/reports/CHECK.2.md`])}`)])
 
   // One of its own size goes to somebody fresh, and so does each where the message does not arrive.
   await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple', base: 'shop-2' })

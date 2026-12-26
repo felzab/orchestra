@@ -139,17 +139,17 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   ])
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
-  const rounds = new Map(looks.map(({ name }) => [name, looks.filter((look) => look.name === name).length]))
+  const count = new Set(looks.map(({ name }) => name)).size
   const said =
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked]
       : [
-          texts.checked(rounds.size, looks[0]?.commit ?? null, last.commit, looks.length > rounds.size),
+          texts.checked(count, looks[0]?.commit ?? null, last.commit, looks.length > count),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.changedLines, since.paths),
         ]
   const facts = [
     ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
-    last === undefined ? null : texts.notReached([...rounds].flatMap(([name, count]) => Array.from({ length: count }, (_, index) => reportPage(folder, name, index + 1)))),
+    last === undefined ? null : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
   return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }

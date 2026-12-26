@@ -37,9 +37,10 @@ export const linesToLookAt = 50
 /** One round of an agent that checked. */
 export interface Look {
   readonly name: string
+  readonly round: number
   readonly at: string
   /** The commit it looked at, or `null` where the result is in none. */
   readonly commit: string | null
 }
 
-export const lookOf = ({ name, at, commit }: UnstructuredReport): Look => ({ name, at, commit: commit ?? null })
+export const lookOf = ({ name, round, at, commit }: UnstructuredReport): Look => ({ name, round, at, commit: commit ?? null })
