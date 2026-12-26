@@ -236,7 +236,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const head = [texts.judged(name, round, verdict === 'accepted'), ...beyond].join('\n')
   const verdicts = verdictsIn([report, ...earlier])
   const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
-  const { rated, counts, isImportant, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
+  const { rated, counts, isImportant, isUnweighed, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
   const isOnPlan = helper.item === requirementsItem(helper.session)
@@ -250,8 +250,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     return { id, line: texts.item(id, text) }
   })
   const past = verdict === 'accepted' ? verdicts.map(({ entry }) => entry).filter((entry) => !counts(entry)) : []
+  // What it met beside its task has no class yet, and may matter.
+  const unweighed = told.filter(({ id, isSettled }) => !isSettled && isUnweighed(id)).map(({ id }) => id)
   // What it found and what it checked, by the class that counts now. A fix that did not hold is news whatever its class.
-  const isMatter = [...told.map(({ id }) => id), ...verdicts.map(({ entry }) => entry)].some(isImportant) || unreadable.length > 0
+  const isFound = [...told.map(({ id }) => id), ...verdicts.map(({ entry }) => entry)].some(isImportant)
+  const isMatter = isFound || unweighed.length > 0 || unreadable.length > 0
   const isMended = reread !== null && [reread.left, reread.again, reread.settled, unmended].every(({ length }) => length === 0)
   const isQuiet = isMended && !isMatter && given?.questions.length === 0 && given.requirements.every((one) => one.verdict === 'met')
   const tail = [
@@ -264,6 +267,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
       : texts.reread({ ...reread, waiting, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier, ...late]),
+    ...(unweighed.length === 0 ? [] : [coveredTexts.weighMet(unweighed)]),
     ...(asks.length === 0 || isOnPlan ? [] : [texts.asks, ...asks.map(({ line }) => line)]),
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
@@ -577,6 +581,7 @@ async function rate(
     unentered: entered === null || entered.kind === 'entered' ? null : endUnwritten(entered),
     rated: now.filter((one) => one.class !== one.held || (shown.has(one.id) && shown.get(one.id) !== one.class)),
     isImportant: (entry: string): boolean => weigh(entry).class === 'important',
+    isUnweighed: (entry: string): boolean => weigh(entry).class === undefined,
     counts: (entry: string): boolean => {
       const { newest, rated } = weigh(entry)
       return [newest, rated].some((one) => isOf(one?.by, name))

@@ -772,6 +772,8 @@ test('behind the first repair a message for what is small alone is refused, and 
     await made.find('L-2', 'R1', { item: undefined, class: 'minor', from: 'R1 2 F1' })
     return made
   }
+  /** What the writer met beside its task, as `judge` enters it. */
+  const met = (made: Reviewed) => made.find('L-3', 'S1-BUILD', { class: undefined, stage: undefined, item: undefined, from: 'S1-BUILD 2 B1' })
   const stops = (made: Reviewed): void => { made.log('notLanded', { agent: 'S1-BUILD' }) }
   const ruled = (made: Reviewed): void => {
     const line = { id: 'L-9', at: made.now() }
@@ -782,7 +784,8 @@ test('behind the first repair a message for what is small alone is refused, and 
     ['something that matters is open', (made) => made.find('L-3', 'R1', { item: undefined, from: 'R1 2 F2' })],
     ['a requirement is not met', (made) => made.find('L-3', 'R1', { item: undefined, from: 'R1 2 REQ-1', requirement: 'REQ-1' })],
     ['the coordinator weighed it anew', (made) => made.call('settle', { weigh: [{ id: 'L-2', class: 'important' }], fix: [{ id: 'L-2', item: 'S1' }] })],
-    ['nobody has weighed one', (made) => made.find('L-3', 'S1-BUILD', { class: undefined, stage: undefined })],
+    ['nobody has weighed one that it was given', async (made) => { await met(made); await made.call('settle', { fix: [{ id: 'L-3', item: 'S1' }] }) }],
+    ['the coordinator weighed what was met beside the task', async (made) => { await met(made); await made.call('settle', { weigh: [{ id: 'L-3', class: 'important' }] }) }],
     ['the landing stopped at its work', stops],
     ['another check keeps it from landing', (made) => made.files.set('/shop/src/S1.ts', 'mine\n')],
     ['its report was sent back', (made) => { made.log('judged', { agent: 'S1-BUILD', round: 2, verdict: 'sent-back', reason: 'A check fails.' }) }],
@@ -803,6 +806,11 @@ test('behind the first repair a message for what is small alone is refused, and 
     // A file nobody can read holds each message, as before.
     expect([name, after?.trigger]).toEqual([name, name === 'a report cannot be read' ? 'rounds' : undefined])
   }
+
+  // Another one repairs what a writer met beside its task, so by itself it lets no message through.
+  const beside = await begin()
+  await met(beside)
+  expect((await holds(beside))?.trigger).toBe('landed:S1-BUILD')
 
   // Once passed it goes, and the next one is refused again. What the refusal names is taken.
   const made = await begin()

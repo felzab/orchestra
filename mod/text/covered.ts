@@ -220,6 +220,8 @@ export const coveredTexts = {
   outsideRequest: (ids: readonly string[]): string =>
     `But ask nothing about ${ids.length === 1 ? `${listed(ids)} where it` : `any of ${listed(ids)} that`} lies outside the request and harms nothing the request touches: ` +
     'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish, somebody\'s data, money, access or a secret is never left so.',
+  /** What an agent met beside its task, behind the list of it in the answer of `judge`. Weighed as important it holds a landing. */
+  weighMet: (ids: readonly string[]): string => weighFirst(ids, 'before you go on'),
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
   weigh: (ids: readonly string[]): string =>
     `${weighFirst(ids, 'else `minor`')} No further repair of what is small begins, and the closing message names what is left open.`,
