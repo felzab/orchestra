@@ -9,7 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
-import { reviewAnswers } from '../mod/text/review-orders.ts'
+import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -673,6 +673,13 @@ test('the closing message says that nobody has read the last small repairs only 
     await made.read(['W2'], tip(made), { ...whole, stage })
     // Whoever reads the whole is told to pass over what was read by itself.
     expect([stage, await isSaid(made)]).toEqual([stage, stage === 'whole'])
+    if (stage === 'final') continue
+    // But for a file that a commit outside every item changed too, which its order gives them.
+    const order = made.files.get(`${shop}/briefs/W2.md`) ?? ''
+    for (const [path, isUnread] of [['src/S2.ts', true], ['src/S1.ts', false]] as const) {
+      made.files.set(`${shop}/briefs/W2.md`, `${order}- ${readerTexts.files([path])}\n`)
+      expect([path, await isSaid(made)]).toEqual([path, isUnread])
+    }
   }
 
   const later = await begin()
