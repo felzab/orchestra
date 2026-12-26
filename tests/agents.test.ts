@@ -2,6 +2,7 @@ import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
 import { nextName, runs } from '../mod/io/agents.ts'
+import { data, makeCaller, me, recorded, worked } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const folder = '/data/orchestra/shop'
@@ -33,9 +34,20 @@ test("the next agent's name goes on from the orders of its own item and job, and
     ],
   ] as const
   for (const [item, job, files, name] of cases) {
-    const { $ } = makeEngine({ files: briefs(...files) })
+    const { $ } = makeEngine({ files: briefs(...files), env: { HOME: '/home/ada' } })
     expect(await nextName($, folder, item, job)).toEqual({ kind: 'name', name })
   }
+})
+
+test('a name that another work of the same conversation gave is given to nobody else', async () => {
+  const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+  const beside = (name: string, conversation: string, ...orders: readonly string[]) => {
+    const text = (files[`${data}/shop/work.json`] ?? '').replaceAll('"shop"', `"${name}"`).replaceAll(me, conversation)
+    return { [`${data}/${name}/work.json`]: text, ...Object.fromEntries(orders.map((order) => [`${data}/${name}/briefs/${order}`, ''])) }
+  }
+  const { $ } = makeCaller({ files: { ...files, ...beside('cart', me, 'S1-BUILD.md', 'S1-BUILD-2.md'), ...beside('tax', 'other', 'S1-BUILD-7.md') } })
+  expect(await nextName($, `${data}/shop`, 'S1', 'build')).toEqual({ kind: 'name', name: 'S1-BUILD-3' })
+  expect(await nextName($, `${data}/shop`, 'S1', 'fix')).toEqual({ kind: 'name', name: 'S1-FIX' })
 })
 
 test('a folder of orders that cannot be read gives no name', async () => {
