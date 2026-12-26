@@ -124,8 +124,8 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
   const asked = await askInParts($, { ...pushTexts.question(hits), options: [no, yes], no, header })
   // Claude Code's reason stays out: it can tell the model to go on by its own judgment.
   if (asked.kind === 'notOpened') return pushTexts.unanswered(hits)
-  if (asked.kind === 'closed' || asked.words === pushTexts.no) return pushTexts.left(hits, null)
-  if (asked.words === pushTexts.yes) return null
+  if (asked.kind === 'closed' || asked.words === no) return pushTexts.left(hits, null)
+  if (asked.kind === 'answered' && asked.words === yes) return null
   return pushTexts.left(hits, takeOut(asked.words, findSecrets(asked.words), secretStrings.removed))
 }
 

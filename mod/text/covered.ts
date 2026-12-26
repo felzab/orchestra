@@ -336,6 +336,9 @@ export const coveredTexts = {
       ...below,
     ].join('\n')
   },
+  /** In front of `unanswered`, where the person typed something of their own before the last part of a long question. */
+  early: (words: string): string =>
+    `Before they had seen the whole question, the person wrote ${JSON.stringify(words)}. That decides nothing and is no ruling: answer it.`,
   accepted: (item: string, ruling: number): string =>
     `The person lets stay what the question named on ${item} (ruling ${String(ruling)}), and nothing else. No further fix of that ` +
     'starts: close with `settle`, as `moot`, what waits in the ledger for it. What else is open on ' +

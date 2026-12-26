@@ -363,10 +363,12 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   const asked = await askInParts($, { above, entries: lines, below, options, no: texts.later })
   const question = { question: whole, options, recommended: null, note: null }
   const words = asked.kind === 'answered' && asked.words !== texts.later ? asked.words.trim() : ''
+  // Words from before the last part are no answer to the question, so no ruling holds them, and it stays open.
   if (words === '') {
     // One that never opened, as while the person is away, is put to them later.
     const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, { ...question, note: lines.join('\n') }) : await leaveUnanswered($, scope, question)
-    return texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null, said)
+    const unanswered = texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null, said)
+    return asked.kind === 'early' && asked.words !== '' ? `${texts.early(asked.words)} ${unanswered}` : unanswered
   }
   const recorded = await recordRulings($, scope, [asDialogRuling({ ...question, answer: words })])
   if (recorded?.kind !== 'recorded') {

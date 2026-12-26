@@ -5,11 +5,14 @@ import { partTexts } from '../text/long-question.ts'
 /** The longest question Claude Code takes, in characters: it refuses one of 2,001 before the dialog opens (2.1.354). */
 const longest = 2000
 
-type Asked =
+type Whole =
   | { readonly kind: 'answered'; readonly words: string }
   | { readonly kind: 'closed' }
   /** `reason` is Claude Code's own words. */
   | { readonly kind: 'notOpened'; readonly reason: string }
+
+/** `early` are words of the person's own from before the last part: they answer no question about the whole list. */
+type Asked = Whole | { readonly kind: 'early'; readonly words: string }
 
 interface ShortQuestion {
   /** The question with the whole list in it. */
@@ -21,7 +24,7 @@ interface ShortQuestion {
 }
 
 /** Asks about a list that the person can have as an answer: the question names as many of the entries as fit. */
-export function askShort($: EngineInterface, { whole, count, short }: ShortQuestion, options: string[]): Promise<Asked> {
+export function askShort($: EngineInterface, { whole, count, short }: ShortQuestion, options: string[]): Promise<Whole> {
   let shown = count
   let question = whole
   while (question.length > longest && shown >= 0) question = short(shown--)
@@ -42,12 +45,12 @@ interface Listed {
 
 /**
  * Asks about a list that the person has to see whole before they answer. One that is too long for a dialog comes in several,
- * one behind the other, and the last alone offers the answers. The program shows each part itself: what a call of Claude's
+ * one behind the other, and the last alone offers the answers, `no` first, where "Show the next part" stood. The program shows each part itself: what a call of Claude's
  * answers reaches the person only as far as Claude repeats it, and what `$.ui.log` shows stands in the desktop app as loose
  * lines.
  */
 export async function askInParts($: EngineInterface, { above, below, entries, options, no, header }: Listed): Promise<Asked> {
-  const put = (question: string, offered: readonly string[]): Promise<Asked> =>
+  const put = (question: string, offered: readonly string[]): Promise<Whole> =>
     ask($, question, header === undefined ? [...offered] : { options: offered, header })
   const whole = `${above}${entries.join('\n')}${below}`
   if (whole.length <= longest) return put(whole, options)
@@ -57,14 +60,20 @@ export async function askInParts($: EngineInterface, { above, below, entries, op
   const parts = partsOf(entries, Math.max(room, 200))
   for (const [index, part] of parts.slice(0, -1).entries()) {
     const asked = await put(`${above}${part}${partTexts.more(index + 1, parts.length)}`, [partTexts.next, no])
-    const isYes = asked.kind === 'answered' && options.some((one) => one !== no && one === asked.words.trim())
-    // Who types an answer of the last part has not seen that part yet.
-    if (!isYes && !(asked.kind === 'answered' && asked.words === partTexts.next)) return asked
+    if (asked.kind !== 'answered') return asked
+    const words = asked.words.trim()
+    if (words === no) return { kind: 'answered', words }
+    // Who types an answer of the last part, with a remark behind it or without, has not seen that part yet.
+    if (![partTexts.next, ...options].includes(words.replace(/ \([^)]*\)$/, '').replace(/[.!]$/, ''))) return { kind: 'early', words }
   }
-  return put(`${above}${parts.at(-1) ?? ''}${partTexts.last(parts.length)}${below}`, options)
+  const last = options.includes(no) ? [no, ...options.filter((one) => one !== no)] : options
+  return put(`${above}${parts.at(-1) ?? ''}${partTexts.last(parts.length)}${below}`, last)
 }
 
-/** The entries as texts of at most so many characters each. One that is longer by itself is cut, with a sign on both sides. */
+/**
+ * The entries as texts of at most so many characters each. One that is longer by itself is cut, with a sign on both sides:
+ * behind the last white space, which stays, or within a word that fills half a part.
+ */
 function partsOf(entries: readonly string[], room: number): readonly string[] {
   const parts: string[] = []
   for (const entry of entries) {
@@ -75,7 +84,9 @@ function partsOf(entries: readonly string[], room: number): readonly string[] {
     }
     let rest = entry
     while (rest.length > room) {
-      const cut = rest.slice(0, room - 2 * partTexts.cut.length - 2).replace(/[\uD800-\uDBFF]$/, '')
+      const most = rest.slice(0, room - 2 * partTexts.cut.length - 2)
+      const word = /\S*$/.exec(most)?.[0].length ?? 0
+      const cut = word < most.length / 2 ? most.slice(0, most.length - word) : most.replace(/[\uD800-\uDBFF]$/, '')
       parts.push(`${cut} ${partTexts.cut}`)
       rest = `${partTexts.cut} ${rest.slice(cut.length)}`
     }
@@ -84,7 +95,7 @@ function partsOf(entries: readonly string[], room: number): readonly string[] {
   return parts
 }
 
-async function ask($: EngineInterface, question: string, options: Parameters<EngineInterface['ui']['ask']>[1]): Promise<Asked> {
+async function ask($: EngineInterface, question: string, options: Parameters<EngineInterface['ui']['ask']>[1]): Promise<Whole> {
   try {
     return { kind: 'answered', words: await $.ui.ask(question, options) }
   } catch (error) {

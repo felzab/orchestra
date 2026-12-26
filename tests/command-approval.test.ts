@@ -191,7 +191,7 @@ test('commands too long for one question stand whole in several, of which the la
     const answers = [...Array.from({ length: parts - 1 }, () => next), yes]
     const folder = folderOf({ 'land.steps': commands.map((command) => ({ command, paths: ['a'] })) }, () => Promise.resolve(answers.shift() ?? ''))
     for (const command of commands) expect(await folder.ask(command)).toEqual('allowed')
-    expect(folder.shown.map((dialog) => dialog.options)).toEqual([...Array.from({ length: parts - 1 }, () => [next, no]), options])
+    expect(folder.shown.map((dialog) => dialog.options)).toEqual([...Array.from({ length: parts - 1 }, () => [next, no]), [no, yes]])
     // Put together, the parts are every command with each of its signs, and nothing stands beside the dialogs.
     const joined = folder.shown.map(listIn).join('\n').replaceAll(` ${cut}\n${cut} `, '')
     expect(joined).toEqual(commands.map((command) => `- ${command}`).join('\n'))
@@ -199,6 +199,26 @@ test('commands too long for one question stand whole in several, of which the la
     const [first, last] = [folder.shown[0]?.question, folder.shown.at(-1)?.question]
     expect(first).toEndWith(`\n\nThis is part 1 of ${String(parts)}. You can answer once you have seen the last one. Show the next part?`)
     expect(last).toContain(`\n\nThis is part ${String(parts)} of ${String(parts)}, the last one.\n\nIf you say yes, orchestra runs `)
+  }
+})
+
+test('a command is cut behind a space where there is one, and never within a sign', async () => {
+  const { next, cut } = partTexts
+  const partsOf = async (command: string): Promise<readonly string[]> => {
+    const folder = folderOf({ gate: command }, saying(next))
+    await folder.ask(command)
+    const parts = folder.shown.map(listIn)
+    expect(parts.join('\n').replaceAll(` ${cut}\n${cut} `, '')).toBe(`- ${command}`)
+    return parts
+  }
+  const numbers = Array.from({ length: 900 }, (_none, index) => String(index))
+  const words = await partsOf(`echo ${numbers.join(' ')}\nls`)
+  const seen = words.flatMap((part) => part.split(/\s+/)).filter((word) => /^\d/.test(word))
+  expect([words.length, seen]).toEqual([3, numbers])
+  // For the program each of these signs is two, and half a one shows as another sign.
+  for (const start of ['a', 'ab']) {
+    const signs = await partsOf(start + '\u{1F6DF}'.repeat(1500))
+    expect([start, signs.length, signs.filter((part) => /\p{Cs}/u.test(part))]).toEqual([start, 3, []])
   }
 })
 
@@ -210,6 +230,9 @@ test('before the last part a yes that is typed shows the next one, and anything 
     [[next, 'Do not run it'], 'refused', 2],
     [[next, next, 'Do not run it'], 'refused', 3],
     [[next, 'What is this?'], 'unasked', 2],
+    [['Run it (it is fine)', next, 'Do not run it'], 'refused', 3],
+    [[' Do not run it '], 'refused', 1],
+    [[next, next, next], 'unasked', 3],
   ] as const) {
     const left = [...answers]
     const folder = folderOf(long, () => Promise.resolve(left.shift() ?? ''))

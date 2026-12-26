@@ -481,6 +481,7 @@ test('keys in too many files for one question come in three, and the push goes o
     const { deny } = await shop({ log, answers }).call('git push')
     expect([answers, deny]).toEqual([answers, expect.stringContaining('the person did not let this push go out')])
     expect(deny).toContain('and 40 more')
+    expect([answers, deny?.includes('The person answered: "Ask Bea first."')]).toEqual([answers, answers.includes('Ask Bea first.')])
   }
 })
 

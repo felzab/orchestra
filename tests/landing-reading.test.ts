@@ -1103,7 +1103,17 @@ test('the last round of fixes ends where the settings say, and the person is ask
   expect(all.made.asked.flatMap(listIn)).toEqual([...harms.map((harm, at) => `- ${harm} (L-${String(at + 2)})`), texts.rest(1)])
   const waits = await long([next, texts.later])
   expect([waits.made.asked.length, waits.sentence]).toEqual([2, expect.stringContaining('the person has not said yet')])
-  expect(waits.made.files.get(`${shop}/rulings.jsonl`)).toBeUndefined()
+  const rulingsOf = (made: Reviewed) => made.files.get(`${shop}/rulings.jsonl`)
+  expect(rulingsOf(waits.made)).toBeUndefined()
+  // An answer typed before the last part shows the next one, also with a remark behind it, and other words decide nothing.
+  for (const typed of ['Accept what is left (all of it)', 'Another round (only the fee)', 'Another round', 'Show the next part.']) {
+    const { made, sentence } = await long([typed, 'Decide later '])
+    expect([typed, made.asked.length, sentence]).toEqual([typed, 2, expect.stringMatching(/^S1 has had its last round of fixes, and the person has not said yet/)])
+    expect([typed, rulingsOf(made)]).toEqual([typed, undefined])
+  }
+  const words = await long([next, 'What is this?'])
+  expect([words.made.asked.length, words.sentence, rulingsOf(words.made)]).toEqual([2, expect.stringMatching(/^Before they had seen the whole question, the person wrote "What is this\?"\..* the person has not said yet/), undefined])
+  expect(await words.made.entries()).toContainEqual(expect.objectContaining({ kind: 'question', holder: 'person' }))
 
   // A small one holds it only where a part nobody has begun changes the file it lies in.
   for (const [path, isAsked] of [['src/S1.ts', false], ['src/S2.ts', true]] as const) {
