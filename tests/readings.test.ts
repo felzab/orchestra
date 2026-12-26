@@ -17,7 +17,7 @@ test('a requirement that is moved to an item counts as read there once a reader 
   const read = async (reader: string, item: string, isHeld: boolean, stage: 'slice' | 'exercise' = 'slice'): Promise<void> => {
     await made.read([reader], tipOf(item), { item, stage })
     const path = `${shop}/briefs/${reader}.md`
-    if (isHeld) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- REQ-1 · ${statement}\n\n`)
+    if (isHeld) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-1', statement, 'sentence 1', 'x')}\n\n`)
   }
   for (const item of ['S1', 'S2']) await made.build(`${item}-BUILD`, { item })
   await read('R1', 'S1', false)
@@ -33,6 +33,45 @@ test('a requirement that is moved to an item counts as read there once a reader 
   expect([exitCode, text]).toEqual([1, expect.stringContaining(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: 'S1-BUILD' }))])
   await read('R3', 'S1', true)
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
+})
+
+test('a requirement counts as read only in the words that the plan has now', async () => {
+  const old = 'A sum below nothing is refused.'
+  const wish = { id: 'REQ-1', statement: old, source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' as const }
+  const items = [planned('S1', 'The till', { requirements: [wish.id] }), planned('S2', 'The drawer')]
+  const amend = (made: Awaited<ReturnType<typeof reviewed>>, statement: string, proof = wish.proof): void => {
+    made.append('amendments.jsonl', { id: 'AM-1', at: made.now(), changes: [{ requirement: wish.id, planned: { statement: old, proof: wish.proof }, built: { statement, proof } }], reason: 'r', evidence: 'e', decidedBy: 'person', ruling: 1, specificationLines: [], costOfReversal: 'c' })
+    made.write('plan.json', { format: 1, sessions: [], items, requirements: [{ ...wish, statement, proof }] })
+  }
+  const other = 'A sum of nothing is refused too.'
+  /** Its finder has the requirement on the page of the repair, and gives a verdict. */
+  const answer = async (made: Awaited<ReturnType<typeof reviewed>>): Promise<void> => {
+    await made.find('L-1', 'R1')
+    await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'])
+    const report = JSON.parse(made.files.get(`${shop}/reports/R1.2.json`) ?? '') as object
+    made.write('reports/R1.2.json', { ...report, requirements: [{ id: wish.id, verdict: 'met', evidence: 'Seen.' }] })
+    await made.pass()
+  }
+  const cases: readonly (readonly [string, boolean, (made: Awaited<ReturnType<typeof reviewed>>) => Promise<void> | void, boolean])[] = [
+    ['as it was read', true, () => undefined, false],
+    ['with another proof', true, (made) => { amend(made, old, 'node --test tests/till.test.ts') }, false],
+    ['with other words', true, (made) => { amend(made, other) }, true],
+    ['with fewer words', true, (made) => { amend(made, 'A sum below nothing') }, true],
+    ['answered for with a repair', false, answer, false],
+    ['answered for in its old words', false, async (made) => { await answer(made); amend(made, other) }, true],
+    ['answered for in its new words', true, async (made) => { amend(made, other); await answer(made) }, false],
+  ]
+  for (const [name, isInOrder, arrange, isOwed] of cases) {
+    const made = await reviewed({ plan: { items, requirements: [wish] } })
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    const path = `${shop}/briefs/R1.md`
+    if (isInOrder) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement(wish.id, old, wish.source, `test: ${wish.proof}`)}\n\n`)
+    await made.pass()
+    await arrange(made)
+    const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
+    const said = texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: [wish.id] }, { by: 'S1-BUILD' })
+    expect([name, exitCode, text.includes(said)]).toEqual([name, isOwed ? 1 : 0, isOwed])
+  }
 })
 
 test('git is asked once what a commit holds, however many landings and looks come after its reading', async () => {

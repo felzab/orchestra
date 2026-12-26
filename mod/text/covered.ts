@@ -112,8 +112,8 @@ export const coveredTexts = {
         if ('given' in gap) {
           const them = gap.given.length === 1 ? 'it' : 'them'
           return (
-            `${coveredTexts.of(gap.item)}given ${listed(gap.given)} after it was read, and no reader has answered for ${them} yet. Where its last ` +
-            `change repairs what a reader found at the stage \`slice\`, call \`review\` with that stage and "fix" as ${by}: that reader answers for ` +
+            `${coveredTexts.of(gap.item)}given ${listed(gap.given)}, or other words for ${them}, after it was read, and no reader has answered for ${them} yet. Where its last ` +
+            `change repairs what a reader found at the stage \`slice\` or \`whole\`, call \`review\` with that stage and "fix" as ${by}: that reader answers for ` +
             `${them} together with the repair. Where nobody found a fault there, or that call finds nothing new, call \`review\` with the stage ` +
             `\`slice\`${naming(gap, isReview)}.`
           )
@@ -244,9 +244,9 @@ export const coveredTexts = {
   // In the handback, for the person
   heading: 'What nobody has read',
   notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
-  /** Of an item that was read before it had these requirements, each by its words. */
+  /** Of an item that was read before it had these requirements, or these words of them. */
   notReadSince: (title: string, added: readonly string[]): string =>
-    `${closed(title)} ${added.length === 1 ? 'This was added later, and nobody has checked it yet' : 'These were added later, and nobody has checked them yet'}: ` +
+    `${closed(title)} ${added.length === 1 ? 'This was added or changed later, and nobody but whoever made it has looked at it yet' : 'These were added or changed later, and nobody but whoever made them has looked at them yet'}: ` +
     added.map(closed).join(' '),
   notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
   notReadByFinder: (title: string): string => `${closed(title)} Not everybody who found a fault in it has looked at its repair.`,

@@ -12,7 +12,7 @@ export const fixMessageTexts = {
   tree: 'Tree: ',
   diff: 'Diff: ',
   findings: 'Findings: ',
-  /** Only where the item was given one since it was read. */
+  /** Only where the item was given one, or one got other words, since it was read. */
   requirements: 'Requirements: ',
   /** The page. */
   asks: [
@@ -34,7 +34,7 @@ export const fixMessageTexts = {
   /** Behind it, the requirements the message names, each as the line that an order has of it. */
   given: (requirements: readonly string[]): string =>
     [
-      'The item was given these requirements after it was read, and nobody has held it against them yet. Hold all of the item against each, as the tree has it at that commit, and not the diff alone. Give each its verdict in `requirements`, and say in `evidenceHolds` whether its evidence would fail if what meets it were taken away:',
+      'The item was given these requirements, or these words of them, after it was read, and nobody has held it against them yet. Hold all of the item against each, as the tree has it at that commit, and not the diff alone. Give each its verdict in `requirements`, and say in `evidenceHolds` whether its evidence would fail if what meets it were taken away:',
       listed(requirements),
     ].join('\n'),
   /** Behind it, where a checklist holds for what the fix changed. `checklists` are paths. */

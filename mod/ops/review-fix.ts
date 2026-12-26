@@ -135,9 +135,15 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
   const mended = stand.plan.items?.find(({ id }) => id === fix.item)
   // At an older commit of the item a later one is missing that may be what meets the requirement.
   const isNewest = fix.by !== null || mended?.landed === fix.commit
+  const given = mended !== undefined && isNewest ? givenSince(stand, mended) : []
+  const factsOf = (chain: readonly string[]) => chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one) ?? [])
+  // Of several who read the whole one is enough, and first whoever answers for requirements by its order.
+  const asked = finders.filter(({ span }) => span !== null)
+  const answering = asked.find(({ chain }) => factsOf(chain).some(({ requirements }) => requirements.length > 0)) ?? asked[0]
   const said: string[] = []
   const moved = new Set<string>()
-  for (const { stage, chain, entries, span } of finders) {
+  for (const finder of finders) {
+    const { stage, chain, entries, span } = finder
     const name = chain.at(-1) ?? ''
     if (span === null) {
       said.push(`${name}: ${fix.by === null ? texts.readBefore(named) : texts.nothingNew(fix.by.name)}`)
@@ -157,7 +163,7 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     if (why !== null) return failed(ran([...said, why]).text)
     const tree = fix.by?.tree ?? `${folder}/tree`
     // Whoever judged the look of the first version judges it in the new one too.
-    const orders = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one) ?? [])
+    const orders = factsOf(chain)
     const seesLook = orders.some(({ checklists }) => checklists.some((path) => path.endsWith('/visual.md')))
     const before = await step(stageSteps.findFix, () => beforeFix($, call, span.change))
     const paths = [...before.keys()]
@@ -169,10 +175,12 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`
     const askedAbout = known.filter(({ id }) => entries.includes(id))
-    const requirements = mended !== undefined && isNewest && kind === 'slice' && stage.item === mended.id ? givenSince(stand, mended) : []
-    const given = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
+    // Whoever tries something out holds it against what a person expects, and no requirement.
+    const isAsked = kind === 'slice' ? stage.item === mended?.id : kind !== 'exercise' && finder === answering
+    const requirements = isAsked ? given : []
+    const lines = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, given, held, unseen, soFar))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { given: lines, held, unseen, soFar }))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     // `Read` shows it a PDF.
     const shut = orders.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []

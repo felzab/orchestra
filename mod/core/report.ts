@@ -34,7 +34,7 @@ const askedOf: Readonly<Partial<Record<string, (filer: Filer) => boolean | null>
   checks: isWriting,
   evidenceHolds: (filer) => {
     // A requirement that came with the fix has nobody else who looks at its evidence.
-    if (isReadingAt(filer, 'slice') === true && filer.fix?.requirements !== undefined) return true
+    if (isReadingAt(filer, 'slice', 'whole', 'final') === true && filer.fix?.requirements !== undefined) return true
     // An order that names no requirement asks for no answer to one.
     const isAsked = isReadingAt(filer, 'slice') && filer.order?.requirements.length !== 0
     // Otherwise the message on a fix asks for none, and the fix may have changed a test.
@@ -81,13 +81,15 @@ export type Checked =
  * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
  * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
  * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
- * owes these two no id of the order, since it goes through the fix alone, but each requirement that its message names. No list
- * answers one id twice.
+ * owes these two no id of the order, since it goes through the fix alone, but each requirement that its message names, also
+ * one of the order that has other words by now. No list answers one id twice.
  */
 export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
   const { name: agent, round, at, isWriter, order, fix, plan } = filer
-  const asked = [...(order?.requirements ?? []), ...(fix?.requirements ?? [])]
+  const named = fix?.requirements ?? []
+  const ordered = (order?.requirements ?? []).filter((id) => !named.includes(id))
+  const asked = [...ordered, ...named]
   const isAsked = (name: string): boolean | null => askedOf[name]?.(filer) ?? (name in askedOf ? null : true)
   const unknown = Object.keys(call).filter((name) => !known.includes(name))
   const faults = [
@@ -113,12 +115,12 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
       : [
           ...offOrder(
             ...[call, 'requirements', asked] as const,
-            fix === null ? idsUnread(call, plan) : order.requirements,
+            fix === null ? idsUnread(call, plan) : ordered,
             order.holds,
           ),
           ...(isAsked('evidenceHolds') === false
             ? []
-            : offOrder(call, 'evidenceHolds', asked, fix === null ? [] : order.requirements, order.holds)),
+            : offOrder(call, 'evidenceHolds', asked, fix === null ? [] : ordered, order.holds)),
         ]),
     ...(fix === null ? [] : offOrder(call, 'reread', fix.entries)),
     ...unclear(call),

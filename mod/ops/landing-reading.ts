@@ -16,8 +16,8 @@ import {
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
-import { comesFromLedger, isForFinding, isOneOfOnePart, isStage } from '../core/readers.ts'
-import { acceptedOf, isElsewhere } from '../core/ready.ts'
+import { isForFinding, isOneOfOnePart, isStage, partsOf } from '../core/readers.ts'
+import { acceptedOf, hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
@@ -29,6 +29,7 @@ import {
   givenSince,
   isRepair,
   neededFor,
+  notReadAsNow,
   partsAround,
   readingsOn,
   type Range,
@@ -126,18 +127,9 @@ async function closedOn($: EngineInterface, scope: Scope, stand: Stand, { item, 
   return stand.entries.filter(({ id, item: on }) => on === item.id && (own === null || own.includes(id)) && Date.parse(given.get(id)?.at ?? '') < begun)
 }
 
-/**
- * Whether one of these requirements stands in no order of anybody who has read, so that the person asked for it since. What a
- * finding asks for is none.
- */
-export function isAskedSince({ plan, work, orders, readings }: Stand, ids: readonly string[]): boolean {
-  const begun = work.sessions.map(({ name }) => name)
-  const names = new Set(readings.filter(({ isReread }) => !isReread).flatMap(({ reader, name }) => [reader, name]))
-  const read = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
-  return (plan.requirements ?? [])
-    .filter((one) => ids.includes(one.id) && !comesFromLedger(one) && !isElsewhere(one, begun))
-    .some(({ id }) => !read.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
-}
+/** Whether nobody has read for one of these requirements as it stands now, so that the person asked for it, or for that of it, since. */
+export const isAskedSince = (stand: Stand, ids: readonly string[]): boolean =>
+  notReadAsNow(stand, stand.readings.filter(({ stage }) => stage.stage !== 'exercise'), ids).length > 0
 
 /** Whether what an agent of this name did is a repair and nothing else, by its job and by the requirements `ids` of its work. */
 const isMendOnly = (stand: Stand, name: string, ids: readonly string[]): boolean =>
@@ -534,12 +526,45 @@ export async function unreadLandings(
   const own = landings.filter(({ agent }) => agent === null)
   const written = landings.filter(({ agent }) => agent !== null)
   const missed = own.length === 0 ? null : await missedOfOwn($, scope, stand, item, own, written.length > 0 || stand.work.kind === 'review')
-  const found = missed === null ? [] : [{ landings: own, missing: missed }]
+  const found: { landings: readonly Own[]; missing: Missing & { gap: Gap } }[] = missed === null ? [] : [{ landings: own, missing: missed }]
   for (const one of isOwnAlone ? [] : written) {
     const missing = await missedOfWritten($, scope, stand, item, one)
     if (missing !== null) found.push({ landings: [one], missing })
   }
-  return found
+  if (found.length > 0 || landings.length === 0 || (isOwnAlone && written.length > 0)) return found
+  // Asked behind that, since whoever found something answers for it with the repair.
+  const given = await owedOf($, scope, stand, item)
+  const last = landings.find(({ commit }) => commit === item.landed) ?? landings.at(-1)
+  if (given.length === 0 || last === undefined) return found
+  const gap = { kind: 'unread', item: item.id, stage: 'slice', given } as const
+  return [{ landings, missing: { gap, by: last.commit, isLetThrough: last.agent !== null && isLetThrough(stand, item, last.commit) } }]
+}
+
+/**
+ * The requirements an item was given since it was read, that whoever read it, or found what was mended in it, has not
+ * answered for. In a work of several parts whoever reads the whole gets them, so it owes none before that is over.
+ */
+export async function owedOf($: EngineInterface, scope: Scope, stand: Stand, item: PlannedItem): Promise<readonly string[]> {
+  const { work, plan, session, readings } = stand
+  // Of one that nobody has read by itself, as where it repairs what a review found, no reading has been asked for either.
+  const isRead = readings.some(({ stage, isReread, items }) => stage.stage === 'slice' && !isReread && items.includes(item.id))
+  if (!isRead || work.kind === 'review' || session.way === 'quick') return []
+  const given = givenSince(stand, item)
+  if (given.length === 0 || isOneOfOnePart(plan, item, work.kind)) return given
+  return (await isWholeRead($, scope, stand)) ? given : []
+}
+
+/** Whether somebody has read all of the session, with each part it has, so that no such reading is still to come. */
+async function isWholeRead($: EngineInterface, scope: Scope, stand: Stand): Promise<boolean> {
+  const { work, plan, session, readings } = stand
+  const parts = partsOf(plan, work.kind).filter((one) => one.paths.length > 0)
+  if (parts.some((one) => one.landed === undefined && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))) return false
+  if (!readings.some(({ stage, isReread }) => stage.stage === 'whole' && !isReread && session.stages?.includes(stage) === true)) return false
+  for (const one of parts) {
+    const first = broughtBy(stand, one)
+    if (first !== null && !(await isReadInAll($, scope, stand, first.commit))) return false
+  }
+  return true
 }
 
 /** The items of the session that landed and lack a reading, each with the first thing that is missing. */
@@ -589,15 +614,8 @@ async function missedOfOwn(
   }
   if (needs.needed === 0) return null
   const ids = await unseenByFinder($, scope, stand, item, commits)
-  if (ids.length > 0) return missed({ kind: 'changed', item: item.id, ids }, tip)
-  // Asked behind that, since whoever found something answers for it with the repair.
-  const given = isRepair ? [] : owedOf(stand, item)
-  return given.length === 0 ? null : missed({ kind: 'unread', item: item.id, stage: 'slice', given }, tip)
+  return ids.length === 0 ? null : missed({ kind: 'changed', item: item.id, ids }, tip)
 }
-
-/** The requirements the one part of a work was given since it was read. In a work of several the reader of the whole gets them. */
-const owedOf = (stand: Stand, item: PlannedItem): readonly string[] =>
-  stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) ? givenSince(stand, item) : []
 
 /** Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf` says no. */
 async function isReadInAll(
@@ -729,9 +747,7 @@ async function missedOfWritten(
   const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
   const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
   const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
-  const missed = findGap(asked, stand)
-  const given = missed === null && !asked.isRepair && needed > 0 ? owedOf(stand, item) : []
-  const gap: Gap | null = given.length > 0 ? { kind: 'unread', item: item.id, stage: 'slice', given } : missed
+  const gap = findGap(asked, stand)
   if (gap === null) return null
   return { gap: await withSpan($, scope, stand, { gap, item, commit }), by: commit, isLetThrough: isLetThrough(stand, item, commit) }
 }

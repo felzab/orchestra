@@ -189,7 +189,7 @@ export const planTexts = {
     const them = ids.length === 1 ? 'that' : 'those'
     return (
       `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}. Where its last change repairs what a ` +
-      `reader found at the stage \`slice\`, that reader answers for ${them} together with the repair: call \`review\` with "fix". ` +
+      `reader found at the stage \`slice\` or \`whole\`, that reader answers for ${them} together with the repair: call \`review\` with "fix". ` +
       `Otherwise a further reader does: call \`review\` with the stage \`slice\` and the item ${item}.`
     )
   },

@@ -12,7 +12,7 @@ export interface FixReading {
   readonly diff: string
   /** The ids of the ledger's entries the reader answers. */
   readonly entries: readonly string[]
-  /** The ids of the requirements the item was given since it was read, which the reader answers too. Left out, there are none. */
+  /** The ids of the requirements the item was given, or that got other words, since it was read, which the reader answers too. Left out, there are none. */
   readonly requirements?: readonly string[]
 }
 
@@ -34,10 +34,12 @@ export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: F
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
-  given: readonly PlannedRequirement[],
-  held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null,
-  unseen: Parameters<typeof texts.unseen>[0],
-  soFar: string | null,
+  { given, held, unseen, soFar }: {
+    readonly given: readonly PlannedRequirement[]
+    readonly held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null
+    readonly unseen: Parameters<typeof texts.unseen>[0]
+    readonly soFar: string | null
+  },
 ): string => {
   const named = findings.map(({ id, class: weight = null, text }) => texts.finding(id, weight, asOneLine(text)))
   const lines = given.map(({ id, statement, source, kind, proof }) =>

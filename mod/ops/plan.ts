@@ -16,7 +16,6 @@ import { lineBreaks } from '../core/order.ts'
 import { isPlanning, isPrepared } from '../core/names.ts'
 import { agentsFolder, amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
-import { isOneOfOnePart } from '../core/readers.ts'
 import { type Amendment, asAmendment, asHelper, asPlan, asRuling, asWork, proofKinds, stages, type Work } from '../core/records.ts'
 import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
 import { readSource, standingRulings } from '../core/sources.ts'
@@ -34,6 +33,7 @@ import { planFields, planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { owedOf } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
@@ -285,7 +285,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     if (outdated.items.length === 0) return null
     const { requirements, items } = outdated
     agents = await step(planSteps.findOrders, () => findOrdered($, folder, requirements, items))
-    said.push(...(await step(planSteps.findOrders, () => sayUnread($, folder, items))))
+    said.push(...(await step(planSteps.findOrders, () => sayUnread($, call, folder, items))))
     return null
   })
   if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
@@ -300,22 +300,24 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
 /**
  * A sentence on each of these items that was read before it was given a requirement, as its landing or the end will ask for
- * that. One of several parts that has landed is none: whoever reads the whole has all requirements before them.
+ * that. One of several parts that has landed is none for as long as somebody is still to read the whole, who has all
+ * requirements before them.
  */
-async function sayUnread($: EngineInterface, folder: string, items: readonly string[]): Promise<readonly string[]> {
+async function sayUnread($: EngineInterface, scope: Scope, folder: string, items: readonly string[]): Promise<readonly string[]> {
   const stand = await readStand($, folder).catch((error: unknown) => {
     // The plan stands by now, and the landing or the end names the file.
     if (error instanceof FileShut) return null
     throw error
   })
   if (stand === null || stand.session.way === 'quick' || stand.work.kind === 'review') return []
-  const { plan: planned, readings, work } = stand
-  return (planned.items ?? []).flatMap((item) => {
-    const isRead = readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === item.id)
-    const isDue = item.landed === undefined || isOneOfOnePart(planned, item, work.kind)
-    const ids = items.includes(item.id) && isRead && isDue ? givenSince(stand, item) : []
-    return ids.length === 0 ? [] : [planTexts.toBeRead(item.id, ids)]
-  })
+  const said: string[] = []
+  for (const item of stand.plan.items ?? []) {
+    if (!items.includes(item.id)) continue
+    const isRead = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === item.id)
+    const ids = item.landed !== undefined ? await owedOf($, scope, stand, item) : isRead ? givenSince(stand, item) : []
+    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids))
+  }
+  return said
 }
 
 /**

@@ -1,6 +1,7 @@
 // What was read of a work and by whom, from its orders and the reports its readers filed.
 import type { EngineInterface } from 'claude-code'
 import {
+  begunAt,
   findGap,
   type FindingFacts,
   type Gap,
@@ -18,6 +19,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import {
   agentsFolder,
+  amendmentsFile,
   ledgerFolder,
   logFolder,
   planFile,
@@ -26,8 +28,9 @@ import {
   workFile,
 } from '../core/paths.ts'
 import { hasNothingLeft, isElsewhere } from '../core/ready.ts'
-import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { comesFromLedger, isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import {
+  asAmendment,
   asHelper,
   asLedgerLine,
   asLogLine,
@@ -41,11 +44,13 @@ import {
   openEntries,
   type Plan,
   type PlannedItem,
+  type PlannedRequirement,
   type Session,
   type SessionStage,
   type Work,
 } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
+import { briefTexts } from '../text/brief.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
@@ -68,7 +73,7 @@ export class FileShut extends Error {
 
 /** What a work holds of its readings and its findings. */
 export interface Stand extends Readings, FindingFacts {
-  /** Each with the ids of the requirements that its report gives a verdict on. */
+  /** Each with the ids of the requirements its report gives a verdict on whose words are still those it was asked about. */
   readonly readings: readonly (Reading & { readonly answers: readonly string[] })[]
   readonly folder: string
   readonly work: Work
@@ -82,7 +87,7 @@ export interface Stand extends Readings, FindingFacts {
 /** Reads it for the open session of the work in this folder, or for its last. It throws `FileShut`. */
 export async function readStand($: EngineInterface, folder: string): Promise<Stand> {
   const reports = reportsFolder(folder)
-  const [record, plan, agents, orders, log, ledger, filed] = await Promise.all([
+  const [record, plan, agents, orders, log, ledger, filed, amendments] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
@@ -90,12 +95,13 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
     readLines($, logFolder(folder), asLogLine),
     readLines($, ledgerFolder(folder), asLedgerLine),
     reach($, reports, $.fs.list(reports)),
+    readLines($, amendmentsFile(folder), asAmendment),
   ])
   const [shut] = [
     ...[record, plan, filed].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : [])),
     ...[...agents.unreadable, ...orders.unreadable, ...ledger.unreadable],
     // A damaged line stays so. A judgement that stood in it is missing, and its report then counts as not accepted.
-    ...log.unreadable.filter(({ cause }) => cause !== 'broken'),
+    ...[...log.unreadable, ...amendments.unreadable].filter(({ cause }) => cause !== 'broken'),
   ]
   if (shut !== undefined) throw new FileShut(shut)
   const work = record.kind === 'found' ? record.value : null
@@ -109,6 +115,12 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
     const order = orders.items.find(({ name }) => name === reader)
     return (order === undefined ? null : readFacts(order.text, reader)?.job) ?? ''
   }
+  /** Whether an amendment gave the requirement other words since then. */
+  const isReworded = (id: string, since: number): boolean =>
+    amendments.items.some(
+      ({ at, changes }) =>
+        Date.parse(at) > since && changes.some(({ requirement, planned, built }) => requirement === id && planned !== null && built !== null && built.statement !== planned.statement),
+    )
   const names = new Set(filed.kind === 'found' ? filed.value.map(({ name }) => name) : [])
   const readings: Stand['readings'][number][] = []
   const ordered: Ordered[] = []
@@ -120,7 +132,8 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
     })
     for (const { reader, chain } of chains) {
       for (const name of chain) {
-        const rounds = agents.items.find(({ value }) => value.name === name)?.value.rounds ?? 1
+        const helper = agents.items.find(({ value }) => value.name === name)?.value
+        const rounds = helper?.rounds ?? 1
         for (let round = 1; round <= rounds; round += 1) {
           if (!names.has(`${name}.${String(round)}.json`) || !isAccepted(name, round, log.items)) continue
           const report = await readJson($, reportFile(folder, name, round), asReport)
@@ -128,7 +141,8 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           // The last text of one that ended without the call answers nothing.
           if (report.kind === 'missing' || 'unstructured' in report.value) continue
           const { commit = null, reread, at, requirements } = report.value
-          const answers = requirements.map(({ id }) => id)
+          const asked = helper === undefined ? NaN : begunAt(log.items, helper, round)
+          const answers = requirements.map(({ id }) => id).filter((id) => !isReworded(id, asked))
           const mended = (reread ?? []).flatMap(({ entry }) => itemAt(ledger.items, entry, at) ?? [])
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
           const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
@@ -212,22 +226,49 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
+/** Whether a list of an order has the requirement in the words of the plan as it is now. Another proof makes it no other one. */
+function isHeldIn({ name, text }: Filed, { id, statement }: PlannedRequirement): boolean {
+  const facts = readFacts(text, name)
+  if (facts === null || !(facts.requirements.includes(id) || facts.holds.includes(id))) return false
+  const [opening = ''] = briefTexts.requirement(id, statement, '\0', '').split('\0')
+  return text.split('\n').some((line) => line.startsWith(`- ${opening}`))
+}
+
 /**
- * The requirements the item was given that nobody who has read it by itself was asked about, so that it was read against
- * less: neither the order of a reader names one, nor has a reader answered for it with a repair, as its message can ask.
+ * Those of these requirements that none of the readings took in as they stand now, so that nobody but who built it has held
+ * the result against them: neither has the order of a reader one in the words of today, nor has a reader answered for it with
+ * a repair. What a finding asks for is none, since whoever found that reads its repair.
+ */
+export function notReadAsNow(
+  { plan, orders, work }: Pick<Stand, 'plan' | 'orders' | 'work'>,
+  readings: Stand['readings'],
+  ids: readonly string[],
+): readonly string[] {
+  const begun = work.sessions.map(({ name }) => name)
+  const names = new Set(readings.filter(({ isReread }) => !isReread).flatMap(({ reader, name }) => [reader, name]))
+  const given = orders.filter(({ name }) => names.has(name))
+  const answered = new Set(readings.filter(({ isReread }) => isReread).flatMap(({ answers }) => answers))
+  return (plan.requirements ?? [])
+    .filter((one) => ids.includes(one.id) && !isElsewhere(one, begun) && !comesFromLedger(one))
+    .filter((one) => !answered.has(one.id) && !given.some((order) => isHeldIn(order, one)))
+    .map(({ id }) => id)
+}
+
+/**
+ * The requirements the item was given, or that got other words, since it was read, by whoever read it by itself or, in a work of
+ * several parts, with all else. Of one part whoever reads the whole has the files outside it alone. A repair of the item is
+ * read by its finder at either stage.
  */
 export function givenSince(stand: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: PlannedItem): readonly string[] {
-  const { plan, orders, work } = stand
-  const own = readingsOn(stand, item).filter(({ stage, isReread }) => stage.stage === 'slice' && !isReread)
-  const names = new Set(own.flatMap(({ reader, name }) => [reader, name]))
-  const again = stand.readings.filter(({ stage, isReread }) => isReread && stage.stage === 'slice' && stage.item === item.id)
-  const answered = new Set(again.flatMap(({ answers }) => answers))
-  const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
-  const begun = work.sessions.map(({ name }) => name)
-  const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
-  return owed
-    .map(({ id }) => id)
-    .filter((id) => !answered.has(id) && !held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
+  const { plan, work } = stand
+  const isAlone = isOneOfOnePart(plan, item, work.kind)
+  const own = new Set(readingsOn(stand, item))
+  const readings = stand.readings.filter((one) => {
+    const { stage, isReread, items } = one
+    if (stage.stage === 'slice') return isReread ? stage.item === item.id : own.has(one)
+    return stage.stage !== 'exercise' && (isReread ? items.includes(item.id) : !isAlone)
+  })
+  return notReadAsNow(stand, readings, item.requirements)
 }
 
 export const isGivenMore = (...of: Parameters<typeof givenSince>): boolean => givenSince(...of).length > 0
@@ -279,7 +320,7 @@ export async function gapOfBranch(
     },
     { readings: stand.readings, ordered },
   )
-  // Whoever reads a repair looks at what was found alone.
+  // What came with a repair its finder answers for too, and where nobody was given it the end asks.
   const given = missed === null && !isMend && needs.needed > 0 ? givenSince(stand, item) : []
   const gap: Gap | null = given.length > 0 ? { kind: 'unread', item: item.id, stage: 'slice', given } : missed
   return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
