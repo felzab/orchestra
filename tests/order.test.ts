@@ -163,6 +163,13 @@ test('what a reading is of is read back from its order, with the ids it answers 
   }
 })
 
+test('the premises of an item go to who builds and who reads it, and not to who tries it out', async () => {
+  const jobs = ['build', 'fix', 'review-code', 'review-proof', 'exercise'] as const
+  const told = await Promise.all(jobs.map(async (job) => (await render(job)).includes('The cart is kept in `cart.json`')))
+  expect(told).toEqual([true, true, true, true, false])
+  expect(await render('exercise')).not.toContain(`## ${briefTexts.premises}`)
+})
+
 test('the guide pages of an order go by what is read, and at which stage', async () => {
   const reading = { number: 1, commit: null, reader: { asks: [], holds: [] } } as const
   const pagesOf = async (stage: 'slice' | 'whole', paths: readonly string[], checklists: readonly string[] = []) => {
