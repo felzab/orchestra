@@ -1,8 +1,8 @@
 // The work of agents that is neither landed nor discarded, and what `status` says of it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { briefFile } from '../mod/core/paths.ts'
-import type { Helper } from '../mod/core/records.ts'
+import { briefFile, reportPage } from '../mod/core/paths.ts'
+import type { Helper, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { keepWork } from '../mod/io/keep-work.ts'
 import { unlandedWork } from '../mod/io/unlanded.ts'
@@ -298,4 +298,36 @@ test('status names what is left with its age, but for an agent at work, and says
   // A linked worktree is a folder of its own, whose repository has the same trees.
   shop.files.set(path, JSON.stringify({ ...work, end, workspace: treeOf('S1-BUILD') }))
   expect(await ask()).not.toContain('S1-BUILD')
+})
+
+test('status says that Claude merges what an agent of the open session has reported, and asks about what nobody goes on with', async () => {
+  const shop = makeShop()
+  const reported = (id: string, change: Partial<Helper> = {}): void => {
+    shop.add(id, { state: 'reported', report: reportPage(`${data}/shop`, id, 1), job: 'fix', ...change })
+    shop.commit(treeOf(id), `${id}.ts`)
+  }
+  reported('S1-FIX')
+  // Its second round broke off, so the report of the first says nothing of what lies there now.
+  reported('S2-FIX', { state: 'failed', rounds: 2 })
+  reported('S3-FIX', { keptAt: heardAt })
+  reported('S4-FIX', { session: 'shop-0' })
+  reported('S5-PROOF', { type: 'orchestra:runner', job: 'proof' })
+  shop.add('S6-FIX', { state: 'stopped' })
+  shop.commit(treeOf('S6-FIX'), 'g.ts')
+  const listed = async (): Promise<readonly (readonly [string, readonly string[]])[]> => {
+    const blocks = (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', 'coordinator'), run)).text.split('\n\n')
+    const lines = blocks.find((block) => block.includes('S1-FIX: its last Git commit'))?.split('\n') ?? []
+    const headings = [unlandedTexts.heading('shop'), unlandedTexts.goneOnWith('shop')]
+    const at = lines.flatMap((line, index) => (headings.includes(line) ? [index] : []))
+    return at.map((from, index) => [lines[from] ?? '', lines.slice(from + 1, at[index + 1]).map((line) => line.slice(2).split(':')[0] ?? '')])
+  }
+  expect(await listed()).toEqual([
+    [unlandedTexts.heading('shop'), ['S2-FIX', 'S3-FIX', 'S4-FIX', 'S5-PROOF', 'S6-FIX']],
+    [unlandedTexts.goneOnWith('shop'), ['S1-FIX']],
+  ])
+  // Once the session has ended, nobody goes on with it.
+  const path = `${data}/shop/work.json`
+  const work = JSON.parse(shop.files.get(path) ?? '') as Work
+  shop.files.set(path, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, end: heardAt })) }))
+  expect((await listed()).map(([heading]) => heading)).toEqual([unlandedTexts.heading('shop')])
 })
