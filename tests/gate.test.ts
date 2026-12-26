@@ -203,6 +203,29 @@ test('in a work without a plan, where nothing lands, each command of a list runs
   expect(await made.stand(commit)).toEqual({ kind: 'passed' })
 })
 
+test('a pass counts for no commit while files of the work are in none, and a failure does', async () => {
+  const made = shop({ gate: till, answers: ['Run it'] })
+  const record = `${data}/shop/work.json`
+  made.files.set(record, (made.files.get(record) ?? '').replace('"carried":[]', '"carried":["note.txt"]'))
+  const commit = made.git.commitOf('shop-1') ?? ''
+  for (const path of ['note.txt', 'till.ts']) made.files.set(`/shop/${path}`, 'one\n')
+  const { text, exitCode } = await made.call()
+  expect([exitCode, made.commands(), made.line()]).toEqual([1, [till], null])
+  expect(text).toContain('passed with exit code 0')
+  expect(text).toEndWith(gateTexts.uncommitted(['till.ts']))
+  expect(await made.stand(commit)).toEqual({ kind: 'due', commands: [till] })
+
+  // What the person had left in no commit before the session keeps nothing.
+  made.files.delete('/shop/till.ts')
+  expect([(await made.call()).exitCode, await made.stand(commit)]).toEqual([0, { kind: 'passed' }])
+
+  const red = shop({ gate: till, answers: ['Run it'], codes: { [till]: 1 } })
+  red.files.set('/shop/till.ts', 'one\n')
+  const failed = await red.call()
+  expect([failed.exitCode, red.line()]).toMatchObject([1, { commands: [{ command: till, exitCode: 1 }] }])
+  expect(failed.text).not.toContain('till.ts')
+})
+
 test('a project without a check is told so, and one whose check cannot be read never passes for one without', async () => {
   const none = shop({})
   expect(await none.call()).toEqual({ text: gateTexts.notSet, exitCode: 0 })
@@ -246,6 +269,7 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   const half = shop({ gate: till, lines, answers: ['Run it'] })
   await half.call()
   half.files.set(settings, JSON.stringify({ gate: [...twoProjects].reverse() }))
+  for (const args of [['add', '-A'], ['commit', '-m', 'settings']]) half.git.run('/shop', args)
   half.files.set(log, `${lines.join('\n')}\n`)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])

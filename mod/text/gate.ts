@@ -30,6 +30,11 @@ export const gateTexts = {
     (why === 'refused'
       ? 'the person said no to it. The next conversation asks again, and so does this one once the command is changed.'
       : 'the person has not said yes to it yet. The next call of "gate" asks again.'),
+  /** Of a pass alone. A long list names its first files. */
+  uncommitted: (paths: readonly string[]): string =>
+    'What passed does not count, since these files are in no Git commit and the commit may not pass without them: ' +
+    `${paths.slice(0, 20).map((path) => `\`${path}\``).join(', ')}${paths.length > 20 ? ` and ${String(paths.length - 20)} more` : ''}. ` +
+    'Commit what belongs to this work, have Git ignore what no commit needs, ask the person about a change of theirs, and call "gate" again.',
   /** `told` is the sentence on why the line was not written. */
   unlogged: (told: string): string =>
     `This result could not be noted in the log of the work, so it does not count for the next call of "gate". ${told}`,

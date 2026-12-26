@@ -1,13 +1,16 @@
 // Runs the project's own check on what has landed.
 import type { EngineInterface } from 'claude-code'
-import { gateFolder, sessionCacheFolder } from '../core/paths.ts'
+import { gateFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
+import { asWork } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { readSettings } from '../io/config.ts'
 import { ask } from '../io/git.ts'
-import { barOf } from '../io/landing-bars.ts'
+import { barOf, type Unbarred } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { runProject } from '../io/project-command.ts'
+import { readJson } from '../io/store.ts'
 import { endUnwritten, ran, step } from '../io/work.ts'
 import { gateSteps, gateTexts } from '../text/gate.ts'
 import { noteByHand } from '../text/work.ts'
@@ -27,7 +30,7 @@ export function gate($: EngineInterface): Operation {
     handler: (call) => runGate($, call),
     byHand: [
       "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.",
-      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below.',
+      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. A pass counts for that commit only where git status lists no file of this work.',
       noteByHand,
     ],
   }
@@ -47,6 +50,8 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   if (value === null) return ran([gateTexts.notSet])
   const { roots, workspace } = call.place
   const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
+  const loose = await step(gateSteps.run, () => findLoose($, workspace, bar))
+  if (typeof loose === 'string') return failed(loose)
   const at = { folder: bar.folder, workspace, commit }
   const commands =
     typeof value === 'string'
@@ -77,16 +82,30 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
     if (exitCode !== 0 && tail !== '') lines.push(gateTexts.lastLines(tail))
   }
 
+  // The commit lacks what the folder held besides, so it is not said to have passed. A failure stands all the same.
+  const counting = loose.length === 0 ? results : results.filter(({ exitCode }) => exitCode !== 0)
   // It answers `null` where this conversation holds no work any more.
-  const fields = { commit, commands: results, ...(notRun.length === 0 ? {} : { notRun }) }
+  const fields = { commit, commands: counting, ...(notRun.length === 0 ? {} : { notRun }) }
   const note = async () =>
     (await logLine($, call, 'gateRan', fields, bar.work)) ?? { kind: 'stopped' as const }
-  const unlogged = results.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))
+  const unlogged = counting.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))
   const told = ran([
     results.length === 0 ? null : gateTexts.ranOn(commit),
     lines.join('\n'),
+    counting.length === results.length ? null : gateTexts.uncommitted(loose),
     unlogged === null ? null : gateTexts.unlogged(unlogged.text),
   ])
-  const hasPassed = results.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
+  const hasPassed = counting.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
   return hasPassed && unlogged === null ? told : failed(told.text)
+}
+
+/**
+ * The files that are changed or new in the folder and in no commit, or why git does not list them. What the person had left
+ * so before the session is not the work's to commit, and what Git ignores is not listed.
+ */
+async function findLoose($: EngineInterface, workspace: string, bar: Unbarred): Promise<readonly string[] | string> {
+  const [listed, work] = await Promise.all([listStatus($, workspace), readJson($, workFile(bar.folder), asWork)])
+  if (listed.kind === 'failed') return listed.text
+  const session = work.kind === 'found' ? work.value.sessions.find(({ name }) => name === bar.session) : undefined
+  return listed.changes.map(({ path }) => path).filter((path) => session?.carried?.includes(path) !== true)
 }
