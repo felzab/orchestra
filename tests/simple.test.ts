@@ -420,7 +420,10 @@ test('what the work had left for the project is its own again with a later wish,
   const listed = (): readonly string[] => [...folder.files.keys()].filter((path) => path.startsWith(`${data}/waiting/`)).map((path) => path.split('/').at(-1) ?? '')
   await checked(folder, 'It adds up.')
   await folder.call('settle', { open: ['Ask for the logo.', 'Ring the bank.'].map((text) => ({ kind: 'step', text, holder: 'person' })) })
-  await folder.call('end')
+  // No handback stands behind it that would name them.
+  const { text } = await folder.call('end')
+  for (const [id, step] of [['1', 'Ask for the logo.'], ['2', 'Ring the bank.']]) expect(text).toContain(`- ${step} It is in this project's list as \`shop-L-${id}\`.`)
+  expect(text).not.toContain('stands below')
   expect(listed()).toEqual(['shop-L-1.json', 'shop-L-2.json'])
   await folder.call('open', { work: 'shop', request: ['Here is the logo.'], unchecked: true })
   expect(listed()).toEqual([])
