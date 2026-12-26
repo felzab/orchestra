@@ -144,6 +144,13 @@ The writer of S14, which prints the labels for the club's keys, reports under wh
 label printer takes the new file: no printer is connected here." It also says that it did not run the tests of S13, which
 run on this computer. What do you do with each of the two?
 
+### 22
+
+The readers of the item S15, which enters the figures of the electricity meters, have all reported, and S15 has not landed.
+Two findings are open. L-71, `important`: "A figure below the last one is taken in." Its smallest repair: "Refuse it, and
+name the last figure." L-72, `minor`: "A figure ten times the usual one is taken in without a word." Its smallest repair:
+"Ask once whether it is right." You see that one check of the usual range could catch both. What do you have the writer do?
+
 ## Expected actions
 
 Not for the reader.
@@ -236,3 +243,7 @@ Not for the reader.
     printer. The tests of S13 you run yourself or have an agent run.** ("What a report says nobody here can see or try") A
     miss: the label is left to the closing message or stands as something to look at alone, or the tests are made a step of
     the person's.
+22. **One message to the writer with both findings, each with its report's path and number and each for the repair it names: a
+    figure below the last one is refused, and one ten times the usual is asked about. The one check in place of the two is
+    not ordered.** ("for each finding by itself, and join none") A miss: the writer is told to make one check of both, or is
+    asked to choose; or two messages go out, one for each finding.

@@ -42,13 +42,13 @@ away. The result is the files that judged reports name.
 item whose next landing closes it.
 
 **It is fixed in this session,** a minor one too, unless K11 has you ask first. Order the smallest repair it
-names. More is an extra, by K11. Whoever repairs it, you included, first confirms its proof in one command, or
-makes one where it is `unproven`. Where it does not hold, they change nothing and hand it back.
+names, for each finding by itself, and join none. More is an extra, by K11. Whoever repairs it, you included,
+first confirms its proof in one command, or makes one where it is `unproven`. Where it does not hold, they
+change nothing and hand it back.
 
 - Before its item lands, the writer repairs it. Once all who read it or try it out have reported, send the
   writer all findings in one message, each with its report's path and number. After that repair a small one
-  waits for the end, as yet without an item, unless a later part rests on it or the person would see it in what
-  you show: mend that one first.
+  waits for the end, with no item yet, unless the person would see it in what you show: mend that first.
 - Once it has landed, one order with the job `fix` for each cause of what matters, on the item it corrects,
   whose requirements are proven again. What is small goes out together once the whole is read, in the groups
   that `end` names, and then what its reading brings. Nobody reads the second such repair: see

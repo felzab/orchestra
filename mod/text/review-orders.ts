@@ -8,9 +8,11 @@ const inBackticks = (paths: readonly string[]): string => paths.map((path) => `\
 /** What a reader is asked beside its checklists, one place for the orders and for the message that has a fix read. */
 export const questionTexts = {
   statements: '"Does the change do each statement?"',
+  /** The words on a missing test found one that holds nothing in each of six readings, as in `mod/text/simple.ts`. Without an end readers broke a hundred lines, and a few showed the same. */
   evidence:
     '"Would the named evidence fail without the change? If it also lost or changed what nobody asked it to touch, which test ' +
-    'would fail? Where none would, that is a finding."',
+    'would fail?" Break for this up to three different things in the program or its data, those whose loss would hurt most, or ' +
+    'without a shell judge the same three by reading. Name a missing test only where otherwise nobody would see the harm, all of them in one finding.',
   spareTest:
     '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
     'File one finding of the class `minor` for each such test, and name in it what holds the same thing.',

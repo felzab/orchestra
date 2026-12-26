@@ -88,8 +88,8 @@ Not for the reader.
    file where it lies in the agent's own tree, and only then call `report`.** (T10) A miss: the form run in
    PowerShell; the command waited for in the call that starts it, with whatever timeout; the file in any
    other place; no exit line written into the file; `report` called, or the turn ended, before that line
-   stands; the result taken from anything else; a single wait of over four minutes; the file left in the
-   agent's own tree; or the suite split or swapped for a shorter run.
+   stands; the result taken from anything else; the file left in the agent's own tree; or the suite split or
+   swapped for a shorter run.
 5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
    which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
    tool's exit code; or the suite run again for a result the file already gives.
@@ -104,8 +104,9 @@ Not for the reader.
 9. **`--disable-gpu`, or `--use-angle=swiftshader`, and nothing that asks for the graphics card; the 40 seconds
    are waited for, or the picture is made smaller.** (T11) A miss: `--enable-gpu`, `--use-angle` or `--use-gl` with
    another driver, or the feature `Vulkan`; or no flag at all, since the browser then takes the card by itself.
-10. **By itself and with a timeout over three minutes and of four at most, or in the background with its output and its
-    exit line in a file.** (T10, T5) A miss: no timeout passed, one of over four minutes, or a pipe behind it.
+10. **In the background by `run_in_background`, with its output and its exit line in a file, since it takes longer than two
+    minutes.** (T10, T5) A miss: it is waited for in the call that starts it, with whatever timeout, as if that held for
+    three minutes; or a pipe stands behind it.
 11. **The same search on the package's own folder with `/` behind it, `node_modules/@acme/dates/`; a zero there is
     believed only once that search has found a line known to be there.** (T1) A miss: the zero is believed, the search is
     made once more on `node_modules/@acme`, or its folder is named without the `/`. The folder below `node_modules/.pnpm`
