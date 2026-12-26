@@ -28,15 +28,17 @@ second Claude that did none of it then looks for mistakes, which the first corre
 wording or appearance skips this. A very large task is planned first, then shared among several Claudes.
 The last message says what you have, what is left for you to do and what nobody checked.
 
+For one small thing you can check at a glance,
+[Claude Code alone](docs/start.md#when-claude-code-alone-is-the-better-choice) is quicker.
+
 You need a [paid Claude account](https://code.claude.com/docs/en/setup#authenticate),
 [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) and Git, a free program that
 keeps earlier versions of your files. Orchestra uses Git for you, and says how to install it.
 
 ## Install
 
-Choose one way; each installs orchestra for every folder. Orchestra needs Claude Code 2.1.347 or later,
-and is built for and tested with the latest. In a terminal `claude update` updates it; the app brings its
-own.
+Either way installs orchestra for every folder. Orchestra needs Claude Code 2.1.347 or later, and is
+built for and tested with the latest. In a terminal `claude update` updates it; the app brings its own.
 
 ### In a terminal
 
@@ -73,7 +75,7 @@ If you are asked where to install, choose the first answer, **Install for you (u
 
 ## Where it runs
 
-Orchestra runs on Windows, macOS and Linux, in a terminal and in the **Code** tab of the desktop app. It
+Orchestra runs on Windows, macOS and Linux, in a terminal and the **Code** tab of the desktop app. It
 does not run in:
 
 - a cloud session of Claude Code
@@ -100,9 +102,9 @@ Orchestra keeps Claude from many mistakes, but it is no protection against someb
 
 ## Documentation
 
-- [Your first task](docs/start.md): how a task goes.
-- [Commands](docs/commands.md): what you can type.
-- [Settings](docs/configuration.md): what you can change.
+- [Your first task](docs/start.md)
+- [Commands](docs/commands.md)
+- [Settings](docs/configuration.md)
 - [Files](docs/state.md): what orchestra saves, and how to repair it.
 
 [Report a problem](https://github.com/felzab/orchestra/issues/new/choose) or
