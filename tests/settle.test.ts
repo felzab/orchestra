@@ -155,6 +155,27 @@ test('a finding to be fixed ends with the next landing of its item, and one that
   expect(await decided()).toBeUndefined()
 })
 
+test('a finding that was made a question closes by the rules of a finding, and any other question by a word', async () => {
+  const reader = 'shop-1-REQUIREMENTS-READ-PLAN 1 F1'
+  const one = shopWith([
+    { ...finding, class: 'important', text: 'The till is slow.' },
+    { kind: 'finding', holder: 'coordinator', text: 'The footer is old.', from: 'S1-BUILD 1 B1' },
+    { ...finding, text: 'Whose money is it?', from: reader },
+    { kind: 'question', text: 'With tax?', holder: 'person', options: ['Yes', 'No'], recommended: 'Yes' },
+  ])
+  const question = { text: 'Shall it stay?', options: ['Mend it', 'Leave it'], recommended: 'Mend it' }
+  expect((await one.settle({ ask: ['L-1', 'L-2', 'L-3'].map((id) => ({ id, ...question })) })).exitCode).toBe(0)
+  const close = (id: string, how = 'not a defect', evidence = 'It is fine.') => one.settle({ close: [{ id, how, evidence }] })
+  expect(await close('L-1')).toEqual(refusedFor(settleTexts.notRefuted('L-1', 'important')))
+  expect(await close('L-2')).toEqual(refusedFor(settleTexts.notWeighed('L-2', true)))
+  expect(await close('L-1', 'ruled', 'They said so.')).toEqual(refusedFor(settleTexts.namesNoRuling('L-1')))
+  expect((await one.settle({ weigh: [{ id: 'L-1', class: 'minor' }] })).text).toContain(settleTexts.tooLow('L-1', 'minor', 'important'))
+  expect((await one.settle({ weigh: [{ id: 'L-2', class: 'minor' }] })).exitCode).toBe(0)
+  for (const [id, how, evidence] of [['L-1', 'ruled', 'ruling 5'], ['L-2'], ['L-3'], ['L-4']] as const) {
+    expect([id, (await close(id, how, evidence)).exitCode]).toEqual([id, 0])
+  }
+})
+
 test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {
   const [reader, other] = ['shop-1-REQUIREMENTS-READ-PLAN', 'S1-BUILD']
   const one = shopWith([reader, other].map((agent) => ({ kind: 'question', text: 'Whose money is it?', holder: 'coordinator', agent })))

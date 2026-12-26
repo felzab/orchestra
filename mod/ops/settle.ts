@@ -8,6 +8,7 @@ import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
+import { isFinding } from '../core/questions.ts'
 import {
   agentsFolder,
   amendmentsFile,
@@ -261,7 +262,7 @@ async function runSettle($: EngineInterface, call: Call): Promise<Outcome> {
 /** What the closes of a call are judged against. */
 interface Closing {
   /** Each entry the call closes that is open, by the name the call gives it. */
-  readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
+  readonly entries: ReadonlyMap<string, LedgerEntry>
   /** The names of those that a verdict lets close as no defect, as `findTurnedDown` says. */
   readonly turnedDown: readonly string[]
   /** Those that a verdict says hold. */
@@ -273,6 +274,13 @@ interface Closing {
 }
 
 const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
+
+/**
+ * Whether the entry keeps the rules of a finding: one, or a question to the person that was one, which a word of theirs
+ * settles. What a reader of the plan found or proposed is a question like any other.
+ */
+const isWeighed = (entry: LedgerEntry): boolean =>
+  entry.kind === 'finding' || (entry.kind === 'question' && isFinding(entry) && !isPlanPoint(entry) && !isSavingsProposal(entry))
 
 /**
  * The commits that a close as fixed names and that lie on one of these branches, or for `null` on whichever, since those of
@@ -292,7 +300,7 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
-    const finding = entry?.kind === 'finding' ? entry : null
+    const finding = entry !== undefined && isWeighed(entry) ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
     if (finding === null) return []
     // What nobody has weighed may matter.
@@ -572,7 +580,8 @@ function judge(given: Given, standing: Standing): readonly string[] {
     ...standing.strangers.map(settleTexts.noAgent),
     ...weigh.flatMap(({ id, class: weight }) => {
       const least = standing.given.find((one) => one.id === id)?.class
-      return entries.get(id)?.kind === 'finding' && isLower(weight, least ?? 'minor') ? [settleTexts.tooLow(id, weight, least)] : []
+      const entry = entries.get(id)
+      return entry !== undefined && isWeighed(entry) && isLower(weight, least ?? 'minor') ? [settleTexts.tooLow(id, weight, least)] : []
     }),
   ]
   for (const [field, named] of Object.entries({ fix, weigh, ask, leave, close })) {
@@ -581,7 +590,7 @@ function judge(given: Given, standing: Standing): readonly string[] {
       const entry = entries.get(id)
       const { kind } = entry ?? {}
       if (entry === undefined || kind === undefined) refusals.push(settleTexts.notOpen(id))
-      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
+      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry)) && !(field === 'weigh' && isWeighed(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
       else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
         refusals.push(settleTexts.onlyMoot(id))
     }
