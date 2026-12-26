@@ -390,17 +390,21 @@ async function findLeft(
   }
 }
 
-/** The lines on it for a start, in short too. Claude gets each entry by `status`. */
-export async function listLeft($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+/**
+ * The lines on it for a start: in short what waits, and apart from it what was left as it is, which waits for nobody. Claude
+ * gets each entry by `status`.
+ */
+export async function listLeft(
+  $: EngineInterface,
+  scope: Scope,
+): Promise<{ readonly waits: readonly string[]; readonly letStand: readonly string[] }> {
   const { items, faults } = await findLeft($, scope)
   const { waiting, letStand, ownFaults } = sortLeft(items.map(inPlainText))
-  return [
-    ...listEntries(waiting, statusTexts.leftEntry, { isOver: true }),
-    ...(letStand.length > namedAtMost ? [handbackTexts.letStand(letStand.length, [])] : letStand.map(statusTexts.leftEntry)),
-    ...sayOwnFaults(ownFaults.length),
-    ...faults,
-    ...(items.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson]),
-  ]
+  const lines = [...listEntries(waiting, statusTexts.leftEntry, { isOver: true }), ...sayOwnFaults(ownFaults.length)]
+  return {
+    waits: [...lines, ...faults, ...(lines.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson])],
+    letStand: letStand.map(statusTexts.leftEntry),
+  }
 }
 
 async function readLeft($: EngineInterface, place: Scope['place']): Promise<Gathered<WaitingEntry>> {
