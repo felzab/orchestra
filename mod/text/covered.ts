@@ -59,6 +59,11 @@ const weighFirst = (ids: readonly string[], then: string, isAgain = false): stri
   `data, money, security or privacy, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
   `\`settle\`, ${then}.`
 
+/** Of what is small, so that nothing nobody wanted is mended round after round. */
+const goesOut =
+  'Where a small fault lies in something that no requirement asks for, such as a guard added unasked, have that thing taken out, or ' +
+  'leave it as it is, before it is built a second time.'
+
 /** How a reader is asked where the repair is in no Git commit, of which `review` could tell what changed. */
 const byMessage = 'by a message of your own that names the files and the findings'
 
@@ -152,6 +157,7 @@ export const coveredTexts = {
       ...(agent === null ? [] : [`Land ${item} now: call \`land\` with the agent ${agent}.`]),
       `Where ${one} cannot wait, since a later part rests on it or the person would see it in what you show them next, give it the class ` +
         `\`important\` with "weigh" of \`settle\`, give it to ${item} with "fix" there, and ${agent === null ? 'have it mended first' : isHeld ? 'send the message again' : `send ${agent} a message to mend it first`}.`,
+      goesOut,
     ].join(' ')
   },
 
@@ -187,6 +193,7 @@ export const coveredTexts = {
       ...(unweighed.length === 0
         ? []
         : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
+      ...(small.length === 0 ? [] : [goesOut]),
       ...(onItems.length === 0
         ? []
         : [
