@@ -29,8 +29,9 @@ export function requirementsReader($: EngineInterface, session: Session): PlanRe
 }
 
 /**
- * Refuses an order to build or to mend while the reading of the requirements stands, since the first writer ends it. Behind
- * it, one to build a part while the person is asked about a requirement of it that the reader named.
+ * Refuses an order to build while the reading of the requirements stands, since the first who builds ends it, and one to mend
+ * while something that its reader found is still to be settled, which is put right in the plan. Behind it, one to build a part
+ * while the person is asked about a requirement of it that the reader named.
  */
 export function askedRefusal($: EngineInterface): BriefRefusal {
   return {
@@ -41,7 +42,7 @@ export function askedRefusal($: EngineInterface): BriefRefusal {
       // At every other level nothing is to be read before the first agent builds.
       const live = session.way === 'thorough' ? await findLiveSession($, scope) : null
       const reading = live === null ? null : findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false }).reading
-      if (reading !== null) return reading.sentence ?? planReadingTexts.notOver
+      if (reading !== null && (job === 'build' || reading.names.length > 0)) return reading.sentence ?? planReadingTexts.notOver
       if (job !== 'build') return null
       const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
       const ids = askedOf(item, askedPoints(items))
