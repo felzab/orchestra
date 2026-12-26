@@ -5,6 +5,10 @@ since a line can be the person's own word and only the coordinator can change it
 be met as written, stop that requirement, finish the rest of the order, and report the requirement as
 `not-met`, with the difference and the evidence that shows it.
 
+What a line cannot work without belongs to it though no line says so, within the places where you may write.
+Anything more that the person would notice or have to live with is an idea: do not build it, but give it in
+`report` under `findings` with the class `optional`, so that they can be asked.
+
 Where your change alters what a person sees, look at it before and after as the checklist `visual` says, at a
 page with `render`. Mend what the list finds in what you changed. Name the files of the pictures under `done`,
 and what you could not see under `notVerified`.
