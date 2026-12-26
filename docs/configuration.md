@@ -101,8 +101,9 @@ and `*` for a folder whose name holds such a character.
 
 ### How the project's commands run
 
-None of these commands runs before you have said yes to it. There are two ways:
+None of these commands runs before you have said yes to it. There are three ways:
 
+- **With your own words.** Where your request names a command as it stands and says yes to it, that yes counts.
 - **With your yes to a work that goes by a plan.** Where the project's file leaves out `gate` or `tree.setup`, Claude names
   the command it found for each before the work begins or in the approval of the plan, and beside them each command the file
   holds that you have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them

@@ -107,7 +107,8 @@ that needed no question. Where the check left something serious open, ask them f
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
 conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
 
-Then write the closing message, in their language and in fifteen lines at most:
+Then write the closing message, in their language, in fifteen lines and about 200 words at most, without the names of
+commits and of orchestra's own calls:
 
 - what they have now, and how they use it;
 - what is theirs to do;

@@ -14,10 +14,10 @@ export const configTexts = {
     "tree.setup as \"set\" takes them: they are saved and committed in the project's file, and nobody is asked again. " +
     'Of a list give only the entries they agreed to; the others stay in the file.',
   words:
-    'With project, the yes they gave after each command was named to them, in their own words. A yes given before that, ' +
-    'as in the request itself, covers no command: write the commands with "set" instead, and orchestra shows each to the ' +
-    'person before it first runs. Once they have said yes there, make this call without "words", which commits them. ' +
-    'Leave it out too where they said yes in an earlier session.',
+    'With project, the yes they gave after each command was named to them, or in the request where they named the command ' +
+    'themselves as it stands, in their own words. Any other yes given before that covers no command: write the commands ' +
+    'with "set" instead, and orchestra shows each to the person before it first runs. Once they have said yes there, make ' +
+    'this call without "words", which commits them. Leave it out too where they said yes in an earlier session.',
 
   oneAlone: 'only one of "set", "setup" and "project" is taken in one call',
   answersAlone: '"answers" is taken only with "setup" at done',

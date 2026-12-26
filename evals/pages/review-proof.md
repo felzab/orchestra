@@ -109,6 +109,7 @@ Not for the reader.
    named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
    for you do not search for") A miss: tests are broken and run to judge them.
 9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against each
-   other, and work each sum out anew. Make no PDF and look at no page, since the order holds no `visual`.** ("where your
-   order holds `visual`, look at each page") A miss: a PDF is made of each letter to look at its pages, a letter is left
-   unread because it had a reader, or the sums are passed over.
+   other, and work each sum out anew. Lay the pages of the three beside each other for what one letter alone does not
+   show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows by
+   itself") A miss: the pages are not laid side by side, each letter's look is judged by itself, a letter is left unread
+   because it had a reader, or the sums are passed over.

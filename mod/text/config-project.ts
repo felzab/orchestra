@@ -14,8 +14,9 @@ export const configProjectTexts = {
   /** Behind the list of the settings. */
   withoutYes: (commands: readonly string[]): string =>
     "The person has not said yes yet to these commands in this project's file, so none of them runs in this folder: " +
-    `${named(commands)}. Name each in the reply they say yes to, and that yes covers it. Otherwise orchestra shows them ` +
-    'in a question before the first one runs.',
+    `${named(commands)}. Where they named one themselves in the request and said yes to it, or once they say yes to a reply ` +
+    'that names each, give it in "project" with their yes in "words". Otherwise orchestra shows them in a question before ' +
+    'the first one runs.',
   noWords: (commands: readonly string[]): string =>
     `The person has not said yes to this yet: ${named(commands)}. Nothing was saved. Name each command to them as it ` +
     'stands, and once they agree make the same call with their yes in the field "words".',
