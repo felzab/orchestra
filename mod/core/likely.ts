@@ -41,9 +41,9 @@ export const linesIn = <K extends 'counted' | 'toldEnd' | 'weekFull'>(lines: rea
   lines.flatMap((line) => (line.session === session && isOfKind(line, kind) ? [line] : []))
 
 /**
- * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was written
- * before the count was, that ended after one agent, or that was cut short, so that fewer than half of the agents it had
- * counted went out. Where none had measured anything as it counted, both are `null`.
+ * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was never
+ * counted, that ended after one agent, or that was cut short, so that fewer than half of the agents it had counted went
+ * out. Where none had measured anything as it counted, both are `null`.
  */
 export function factorsOf(
   earlier: readonly Pick<Session, 'name'>[],

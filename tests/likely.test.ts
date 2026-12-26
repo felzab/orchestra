@@ -53,7 +53,7 @@ test('the factor is what the newest session that left one really took, within it
     ['closed for days, once with an agent at work', factorOf(past('s0', counted, [[-9000, -8900], [-8890, null], [-4000, -3910]])), { minutes: 1.9, agents: 1.5 }],
     ['a computer that slept', factorOf(past('s0', { ...counted, minutes: 200 }, [[-9000, -8000], [-7000, -6990]])), { minutes: 1.55, agents: 1 }],
     ['nothing before it', factorOf(), null],
-    ['written before the count was', factorOf(two, past('s1', null, [[-900, -800], [-800, -700]])), { minutes: 2, agents: 1 }],
+    ['never counted', factorOf(two, past('s1', null, [[-900, -800], [-800, -700]])), { minutes: 2, agents: 1 }],
     ['ended after one agent', factorOf(two, past('s1', counted, [[-900, -800]])), { minutes: 2, agents: 1 }],
   ]
   for (const [name, found, wanted] of cases) expect([name, found]).toEqual([name, wanted])

@@ -211,7 +211,7 @@ test('a name that is taken is refused and nothing is written', async () => {
       newShop,
       'already a work named "shop"',
     ],
-    [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'not a work of this version'],
+    [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'that is no work'],
     // Without a kind it is a later instruction, and no such work is open here.
     [folderOf(), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],
     [folderOf(betweenSessions()), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],

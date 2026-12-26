@@ -599,7 +599,7 @@ test('what is left of a stage goes on as its orders were written, whatever the s
   const text = shop.textOf(further?.name ?? '')
   expect([further?.of, shop.factsOf(further?.name ?? '').reads, text.includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([second, ['src/2.md'], true])
 
-  // An order of a work that was small as it was written, as an earlier orchestra wrote each, asks no question of a large one.
+  // An order of a work that was small as it was written asks no question of a large one.
   const old = project({ items: [{}, {}] })
   for (const number of [1, 2]) old.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'x\n' })
   old.git('/shop', 'switch', 'main')
@@ -1140,7 +1140,7 @@ for (const [name, given, arrange, says, exitCode = 0] of [
     readerTexts.beside(['src/2.ts']),
   ],
   [
-    'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
+    'one that landed with a reader whom no stage names, as `brief` can send one out, with the words of its writer',
     { way: 'simple', items: two },
     (shop) => {
       landAll(shop, 1)
