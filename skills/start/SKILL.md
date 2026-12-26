@@ -61,9 +61,10 @@ What you have to ask opens as a dialog in this same turn, never as an announceme
 Ask all of it in one dialog of at most four questions, each with its background and an example, and your
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
-this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
-lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end;
-but where `begin` says that nobody typed the start, its words count.
+this computer and nothing goes online, how long it takes and how much of their week, as `begin` says it, and in half a
+sentence the mode that spares them questions, where `begin` names one, in five lines at most. Where the request says yes
+already, or nobody can answer, ask nothing and say these lines at the end; but where `begin` says that nobody typed the
+start, its words count.
 
 An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
 that dialog, with what it gives, and build only what they pick; one that comes to you later, or where you ask nothing,
@@ -121,7 +122,8 @@ commits, of orchestra's own calls and of files they never open:
 - what they have now, and how they use it;
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check,
-  or of what you saw yourself, you left as it is, with the reason;
+  or of what you saw yourself, you left as it is, with the reason; and where their request was the yes, what you took for
+  granted, the level it was checked at and why, how long it took and what is known of their week;
 - that they can simply write here what should be different, and with it each extra you thought of and did not build,
   with what it gives.
 

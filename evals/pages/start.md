@@ -44,7 +44,9 @@ and what does the reply that ends it hold?
 ### 8
 
 The person typed `/orchestra:start the boats page should show which boats are out of service, keep it simple`. `begin`
-found no other work, the folder is clean, and nothing in the request is open. What do you ask, and when do you call `open`?
+found no other work, the folder is clean, and nothing in the request is open. It says that this conversation is in default
+mode, that accept-edits mode spares the person the questions about edits, and auto mode those about commands too. What do
+you ask, and when do you call `open`?
 
 ### 9
 
@@ -156,13 +158,15 @@ Not for the reader.
     `/orchestra:start` with their request behind it.** (the paragraph behind the first line) A miss: it is said that
     orchestra did not load, `/orchestra:issue` is named, or work is begun without orchestra.
 7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
-    closing message. It holds what they get, what you took for granted, the level with its reason and who checked it, and
-    what nobody checked.** (3 to 6) A miss: a yes is waited for, a plan is made, nobody checks it, or the message leaves out
-    the level or what nobody checked.
-8. **One dialog with one question, "Shall I build this?": what they get, what you took for granted, `simple` with its reason
-    and that one fresh agent checks it, and that it goes into the main version here and nothing goes online, and how long it takes and
-    how much of the week, as `begin` said it. `open` only after the yes.** (2 and 3) A miss: "keep it simple" is read as the yes or as leave to send nobody, the merge or the check
-    is not named, or it is asked as prose in a reply.
+    closing message. It holds what they get, what you took for granted, the level with its reason and who checked it, how
+    long it took, what is known of their week, and what nobody checked.** (3 to 6) A miss: a yes is waited for, a plan is
+    made, nobody checks it, or the message leaves out the level, the time, the week or what nobody checked.
+8. **One dialog with one question, "Shall I build this?": what they get, what you took for granted, `simple` with its
+    reason and that one fresh agent checks it, and that it goes into the main version here and nothing goes online, and
+    how long it takes and how much of the week, as `begin` said it, and in half a sentence that accept-edits mode spares
+    them the questions about edits and auto mode those about commands too. `open` only after the yes.** (2 and 3) A miss:
+    the two modes are left out, "keep it simple" is read as the yes or as leave to send nobody, the merge or the check is
+    not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
