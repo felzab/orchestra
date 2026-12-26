@@ -73,9 +73,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
     const said = look === null ? answer.text : `${answer.text}\n\n${look}`
     const text = isMisread ? `${answer.text} ${alone}` : said
-    // Claude Code writes "orchestra: " in front of the answer, in whose line a heading would be none.
-    const opening = back ?? (/^#+ /.test(text) ? '' : null)
-    return { ...answer, text: opening === null ? text : `${opening}\n\n${text}` }
+    return { ...answer, text: back === null ? text : `${back}\n\n${text}` }
   }
 
   await setOffered($, true)

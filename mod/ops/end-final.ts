@@ -146,12 +146,28 @@ export async function countLastReaders($: EngineInterface, { folder, session }: 
   }
 }
 
+/** A sentence of theirs with what became of it, each ending once, and the statements it holds for where there are several. */
+interface Wish {
+  readonly sentence: string
+  readonly endings: readonly { readonly ending: string; readonly statements: readonly string[] }[]
+}
+
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
 export async function describeWishes($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const wishes = await findWishes($, facts)
+  if (wishes === null) return null
+  if (typeof wishes === 'string') return part(texts.wishes, [wishes])
+  // A sentence that asks for nothing has no line, and a gap in the numbers would read as a wish that was lost.
+  const lines = wishes.map(({ sentence, endings }, index) => texts.wish(index + 1, sentence, endings.map(({ ending, statements }) => texts.ending(ending, statements))))
+  return part(texts.wishes, lines)
+}
+
+/** What became of each thing they asked for, or why nobody can say, or `null` where the work goes on or was made in one session. */
+export async function findWishes($: EngineInterface, facts: EndFacts): Promise<readonly Wish[] | string | null> {
   const { call, folder, work, plan, next } = facts
   if (next !== null || builtIn(work).length < 2) return null
   const request = await readText($, requestFile(folder))
-  if (request.kind === 'unreadable') return part(texts.wishes, [nameFile(request.file)])
+  if (request.kind === 'unreadable') return nameFile(request.file)
   if (request.kind === 'missing') return null
   const { rows, rulings, amendments } = await judgePlan($, folder, work, plan)
 
@@ -186,20 +202,15 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
     return byRuling(carried.ruling) ?? texts.passedOn(carried.holder)
   }
   const ends = new Map(await Promise.all(rows.map(async (row) => [row, await endingOf(row)] as const)))
-  const lines = wishesIn(request.value, plan).map(({ number, sentence }, index) => {
-    const own = [...ends].filter(([{ requirement }]) => readSource(requirement.source)?.sentences.includes(number) === true)
-    const endings = [...new Set(own.map(([, ending]) => ending))]
-    const said = endings.map((ending) =>
-      texts.ending(
-        ending,
-        endings.length === 1 ? [] : own.filter(([, one]) => one === ending).map(([{ requirement }]) => asOneLine(requirement.statement)),
-      ),
-    )
-    // A sentence that asks for nothing has no line, and a gap in the numbers would read as a wish that was lost.
-    return texts.wish(index + 1, sentence, said.length === 0 ? [texts.unbuilt] : said)
+  const wishes = wishesIn(request.value, plan).map((sentence): Wish => {
+    const own = [...ends].filter(([{ requirement }]) => readSource(requirement.source)?.sentences.includes(sentence.number) === true)
+    const endings = [...new Set(own.map(([, ending]) => ending))].map((ending, _at, all) => ({
+      ending,
+      statements: all.length === 1 ? [] : own.filter(([, one]) => one === ending).map(([{ requirement }]) => asOneLine(requirement.statement)),
+    }))
+    return { sentence: sentence.sentence, endings: endings.length === 0 ? [{ ending: texts.unbuilt, statements: [] }] : endings }
   })
-  // Whoever typed it reads this answer as it stands.
-  return lines.length === 0 ? null : part(texts.wishes, [...lines, ...(call.caller === 'coordinator' ? ['', texts.sayWhere] : [])])
+  return wishes.length === 0 ? null : wishes
 }
 
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */

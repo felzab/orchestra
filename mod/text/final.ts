@@ -56,10 +56,6 @@ export const finalTexts = {
   leftOutFor: (reason: string): string => `left out: ${reason.replace(/\.$/, '')}`,
   passedOn: (holder: string): string => `left out here and passed on to ${holder === 'person' ? 'you' : holder}`,
   unbuilt: 'left out, since the work ended before it was built',
-  /** For the coordinator, who alone knows where a person finds it. */
-  sayWhere:
-    'Claude: write behind each "settled" in a few plain words where the person sees it, keep every line and its order, and leave ' +
-    'this line out.',
 
   figures: 'Figures',
   /**

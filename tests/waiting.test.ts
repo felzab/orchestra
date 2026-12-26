@@ -108,7 +108,10 @@ test('what a work leaves is one file each, and any conversation of the project c
   })
   // The person ends it before what is small was mended.
   const ended = await call('end', undefined, { endsWork: 'Stop here.' })
-  expect([ended.exitCode, ended.text.match(/shop-L-\d+/g)?.sort()]).toEqual([0, ['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6']])
+  // The message names no name of the list, which the full version does.
+  expect([ended.exitCode, ended.text.match(/shop-L-\d+/g)]).toEqual([0, null])
+  const whole = files.get(`${data}/shop/handbacks/shop-1.md`) ?? ''
+  expect([...new Set(whole.match(/shop-L-\d+/g))].sort()).toEqual(['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6'])
   // Another work left an entry of the same id before.
   const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-10.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
   expect(listed().sort()).toEqual(all)
@@ -156,12 +159,12 @@ test('a second end adds what a first one could not write, and nothing is left wh
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
   const half = await leave(null)
   expect(half.isWhole).toBe(false)
-  expect(half.text).toContain(endWaitingTexts.left(1))
-  expect(half.text).toContain(endWaitingTexts.notLeft(['shop-L-1']))
+  expect(half.text).toStartWith(endWaitingTexts.notLeft(['shop-L-1']))
   const second = files.get(`${list}/shop-L-2.json`)
   expect(second).toBeDefined()
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
-  expect((await leave(null)).text).toBe(endWaitingTexts.left(2))
+  // The handback of a work with a plan names what is left.
+  expect((await leave(null)).text).toBe(null)
   expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
   expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

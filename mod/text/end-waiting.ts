@@ -3,15 +3,13 @@ export const namedAtMost = 5
 
 /** What `end` says of the entries a work leaves for the project. */
 export const endWaitingTexts = {
-  /** Of what is still to be done alone. The handback behind it holds each with its name, where they are few, and `lines` hold them where there is none. */
-  left: (count: number, lines: readonly string[] = []): string =>
-    `${count === 1 ? 'One thing is' : `${String(count)} things are`} still open` +
-    (lines.length > 0
-      ? `:\n${lines.join('\n')}\n\nEvery /orchestra:start shows that list.`
-      : count > namedAtMost
-        ? '.'
-        : `. ${count === 1 ? 'It stands' : 'Each stands'} below with its name in this project's list, which every /orchestra:start shows.`) +
-    ` When you have taken care of ${count === 1 ? 'it' : 'one'} yourself, tell Claude here, or in a new conversation type ` +
+  /** Of what is still to be done alone, in a work without a plan, which has no handback to hold the `lines`. */
+  left: (lines: readonly string[]): string =>
+    `${lines.length === 1 ? 'One thing is' : `${String(lines.length)} things are`} still open:\n${lines.join('\n')}\n\nEvery /orchestra:start shows that list. ` +
+    endWaitingTexts.once(lines.length),
+  /** How so many things that are the person's leave the project's list. */
+  once: (count: number): string =>
+    `When you have taken care of ${count === 1 ? 'it' : 'one'} yourself, tell Claude here, or in a new conversation type ` +
     '`/orchestra:start` and say so.',
   /** In front of the sentence on each file that could not be written. */
   notLeft: (names: readonly string[]): string =>

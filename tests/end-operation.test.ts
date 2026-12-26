@@ -7,6 +7,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
+import { fullParts } from '../mod/ops/handback.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
@@ -43,9 +44,9 @@ const setUp = `${cache}/scratch/agent-a7/set-up.json`
 const unplanned = JSON.stringify({ format: 1, sessions: [] })
 const ended = endTexts.workEnded('shop')
 
-/** `end` with what it asks about the agents that run, and of its handback what is left. The rest has tests of its own. */
+/** `end` with what it asks about the agents that run, and of its full handback what is left. The rest has tests of its own. */
 const alone = ($: EngineInterface) => {
-  const parts = endParts($).filter(({ kind, name: part }) => kind === 'question' || part === handbackSteps.left)
+  const parts = [...endParts($).filter(({ kind }) => kind === 'question'), ...fullParts($).filter(({ name: part }) => part === handbackSteps.left)]
   return { operations: [end($, parts)] }
 }
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */

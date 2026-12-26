@@ -192,7 +192,7 @@ test('a page that the person answered in the chat waits no more once the ruling 
   const statesIn = (desk: ReturnType<typeof deskOf>): readonly string[] =>
     (JSON.parse(desk.files.get(file) ?? '') as { rounds: { state: string }[] }).rounds.map(({ state }) => state)
   const waits = async (desk: ReturnType<typeof deskOf>): Promise<string | undefined> =>
-    /^\d questions? waits? for you(?: on this page)?/m.exec((await desk.call('status', {}, 'person')).text)?.[0]
+    /^\d questions? waits? for you(?: on this page)?/m.exec((await desk.call('status', { full: true }, 'person')).text)?.[0]
   const isOpen = ruleTexts.stillOpen(1, [{ id: 'L-1', text: entry.text }])
   const words = { words: 'the bright one, and yes, all true', question: 'Page 428d, round 2: 1 and 2', reach: 'work' }
 

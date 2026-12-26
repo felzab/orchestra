@@ -103,6 +103,8 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
       for (const [path, text] of Object.entries(agentFiles(agentId, name, change))) engine.files.set(path, text)
     },
     work: () => read('work.json') as Work,
+    /** The full version of the handback, as it is kept. */
+    whole: () => engine.files.get(`${shop}/handbacks/shop-1.md`) ?? '',
     states: () => (read('plan.json') as Plan).sessions.map(({ state }) => state),
     /** What the log holds of the person's words at an end. */
     steps: () =>
@@ -213,7 +215,8 @@ test('the steps go in one order, and a call cut off behind any of its writes is 
     const settled = one.work()
     const third = await one.end({}, one.parts)
     expect([cut, third, one.work()]).toEqual([cut, second, settled])
-    expect(third.text).toContain(handbackTexts.workDone('shop'))
+    expect(third.text).toContain(handbackTexts.short.workEnded('shop', null))
+    expect(third.text).toContain(`\n- Call the bank.\n`)
   }
   expect([...stood]).toEqual(['0000', '1000', '1100', '1110', '1111'])
 })
@@ -256,10 +259,11 @@ test('with agents at work the person says what becomes of them, and without an a
     } else {
       expect(exitCode).toBe(0)
       // Each once, under what is left: the one with a change as unlanded work, the other as a copy that stays.
-      const [, left = ''] = text.split(`## ${handbackTexts.headings.left}`)
+      for (const said of [handbackTexts.short.unmerged([], true), handbackTexts.short.copies(1)]) expect(text).toContain(said)
+      const [, left = ''] = one.whole().split(`## ${handbackTexts.headings.left}`)
       expect(left).toContain(`- ${endTexts.stopped('S2-BUILD', treeOf('a8'))}`)
       expect(left).toContain('- The agent S1-BUILD')
-      expect(text).not.toContain('S1-BUILD was stopped')
+      expect(left).not.toContain('S1-BUILD was stopped')
       expect(one.steps().filter(({ words }) => words === stop)).toHaveLength(1)
     }
   }
@@ -367,7 +371,8 @@ test('a report nobody judged keeps the session open, also one filed while the di
     const over = open([], { session, plan: { sessions: [planned('shop-2')] } })
     over.file()
     const { exitCode, text } = await over.end({ endsWork: 'Leave it there.' })
-    expect([exitCode, text]).toEqual([0, expect.stringContaining(handbackTexts.notLookedAt('S2-READ', page))])
+    expect([exitCode, text]).toEqual([0, expect.stringContaining(handbackTexts.short.unread(1))])
+    expect(over.whole()).toContain(handbackTexts.notLookedAt('S2-READ', page))
   }
   // A judgement that cannot be read may have been about this report, so nobody is sent to judge it anew.
   const inputs: readonly JsonObject[] = [{}, { endsWork: 'Leave it there.' }]
@@ -415,7 +420,7 @@ test('a work ends with its last session or on the word of the person, who then n
     expect([name, { exitCode, how: one.work().end?.how, states: one.states() }]).toEqual([name, expected])
     const isStopped = expected === stopped
     expect([name, asked.length]).toEqual([name, isStopped || name.endsWith('has ended') ? 0 : 1])
-    expect([name, text.includes(`## ${handbackTexts.headings.next}`)]).toEqual([name, name === 'another comes'])
+    expect([name, text.includes('Begin the next session')]).toEqual([name, name === 'another comes'])
     expect([name, text.includes('It counts stock.')]).toEqual([name, isStopped])
     expect([name, text.includes(handbackTexts.workStopped('shop'))]).toEqual([name, isStopped])
     if (given.session === ended) expect([name, one.work().sessions[0]?.end]).toEqual([name, ended.end])
@@ -466,7 +471,7 @@ test('a person who is away is told of the end once', async () => {
 })
 
 test('an agent stopped for the end keeps its copy in every later call too, and one that finished meanwhile was not stopped', async () => {
-  const left = (text: string): string => text.split(`## ${handbackTexts.headings.left}`)[1] ?? ''
+  const left = (one: ReturnType<typeof project>): string => one.whole().split(`## ${handbackTexts.headings.left}`)[1] ?? ''
   const says = (agent: string, agentId: string): string => `- ${endTexts.stopped(agent, treeOf(agentId))}`
   const agents = [
     ['a7', 'S1-BUILD', 'build'],
@@ -511,9 +516,9 @@ test('an agent stopped for the end keeps its copy in every later call too, and o
     for (const call of ['the end', 'once more']) {
       const { exitCode, text } = await one.end({}, parts)
       expect([call, exitCode]).toEqual([call, 0])
-      expect([call, left(text)]).toEqual([call, expect.stringContaining(says('S1-BUILD', 'a7'))])
-      expect([call, left(text)]).toEqual([call, expect.stringContaining(says('S2-PROOF', 'a8'))])
-      expect([call, text.includes('S3-BUILD')]).toEqual([call, false])
+      expect([call, left(one)]).toEqual([call, expect.stringContaining(says('S1-BUILD', 'a7'))])
+      expect([call, left(one)]).toEqual([call, expect.stringContaining(says('S2-PROOF', 'a8'))])
+      expect([call, `${text}\n${one.whole()}`.includes('S3-BUILD')]).toEqual([call, false])
       const stand = ['a7', 'a8', 'a9'].map((id) => one.made.commitOf(`worktree-agent-${id}`) !== null)
       expect([call, stand]).toEqual([call, [true, true, false]])
     }
@@ -521,7 +526,8 @@ test('an agent stopped for the end keeps its copy in every later call too, and o
     const log = `${shop}/log/0001.jsonl`
     const line = { at, kind: 'discarded', session: 'shop-1', conversation: me, agent: 'S2-PROOF', branches: [], reason: 'Not needed.' }
     one.files.set(log, `${one.files.get(log) ?? ''}${jsonLines([line])}`)
-    expect(left((await one.end({}, parts)).text)).not.toContain('S2-PROOF')
+    await one.end({}, parts)
+    expect(left(one)).not.toContain('S2-PROOF')
   }
 })
 
@@ -607,7 +613,7 @@ test('a typed end gives the handback of a finished work in another conversation,
     const there = { ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } }
     const { exitCode, text } = await one.end({}, undefined, { caller, engine: there })
     expect([name, exitCode]).toEqual([name, code])
-    expect([name, text.includes(handbackTexts.workDone('shop')), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
+    expect([name, text.includes(handbackTexts.short.workEnded('shop', null)), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
     expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, code === 0])
     // What the conversation can do then is what the first one could: nothing in a work that has ended.
     const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })

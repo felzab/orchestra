@@ -323,16 +323,12 @@ test('the end of a work of several sessions names each thing asked for with what
         '2. "Mail them.": built, but nobody could show yet that it works.',
         '3. "Maybe a points card.": left out, as you decided on 12 March.',
         `4. "Only until six.": settled (It is grey); left out: Too much (It is told why).`,
-        `\n${texts.sayWhere}`,
       ].join('\n'),
     )
   }
   const next = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] } as const
   const going = project({ plan, files })
   expect(await describeWishes(going.$, await going.facts({ next }))).toBe(null)
-  // Only Claude is told to say where each thing is.
-  const typed = await going.facts()
-  expect(await describeWishes(going.$, { ...typed, call: { ...typed.call, caller: 'person' } })).not.toContain(texts.sayWhere)
   const alone = project({ ways: ['simple'], isPlanned: true, plan, files })
   expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
 })
@@ -449,7 +445,7 @@ test('each state a wish can end in has the one ending that the records bear out'
       if (agent === 'not accepted') shop.note('judged', 'shop-2', { agent: name, round: 1, verdict: 'sent-back', reason: 'It breaks.' })
     }
     const text = await describeWishes(shop.$, await shop.facts())
-    expect(text?.split('\n').slice(2, -2)).toEqual(all.map(({ number, name, ending }) => `${number}. "${name}": ${ending}.`))
+    expect(text?.split('\n').slice(2)).toEqual(all.map(({ number, name, ending }) => `${number}. "${name}": ${ending}.`))
   }
 })
 
@@ -511,9 +507,11 @@ test('where only readings and small things hold the end, the refusal names the w
   shop.report('S3-BUILD', {}, { type: 'orchestra:writer', job: 'build', item: 'S3' })
   const { exitCode, text } = await shop.call('end', { endsWork: 'It is good enough for me now, please finish.' })
   expect(exitCode).toBe(0)
-  const unread = text.split(`## ${coveredTexts.heading}\n\n`)[1]?.split('\n\n')[0]?.split('\n')
-  expect(unread).toEqual([coveredTexts.notRead('Part S3'), coveredTexts.notReadAtLast].map((line) => `- ${line}`))
-  expect(text).toContain('- A late fee stands behind the total. ')
+  const unread = [coveredTexts.notRead('Part S3'), coveredTexts.notReadAtLast].map((line) => `- ${line}`).join('\n')
+  // The short version names it as well as the full one.
+  expect(shop.files.get(`${folder}/handbacks/shop-2.md`)).toContain(`## ${coveredTexts.heading}\n\n${unread}\n\n`)
+  expect(text).toContain(`\n${unread}\n`)
+  expect(text).toContain('- Still open: A late fee stands behind the total.')
 })
 
 test('the figures of a session are its share of the week and the first time named for its end, and what has no source is not measured', async () => {
@@ -581,11 +579,13 @@ test('an end whose share of the week was not read stays without one, however oft
   const usage = () => Promise.resolve({ rateLimits: week.percent === null ? [] : [{ kind: 'seven_day', percentUsed: week.percent, resetsAt }] })
   const $ = { ...shop.$, session: { ...shop.$.session, usage } } as unknown as EngineInterface
   const end = (input: JsonObject = {}) => answerCall($, makeRegistry($), callOf('end', 'coordinator', input), run)
-  const first = await end({ endsWork: 'Stop here.' })
-  expect([first.exitCode, first.text]).toEqual([0, expect.stringContaining(texts.share(null))])
+  const whole = () => shop.files.get(`${folder}/handbacks/shop-1.md`) ?? ''
+  expect((await end({ endsWork: 'Stop here.' })).exitCode).toBe(0)
+  expect(whole()).toContain(texts.share(null))
   // The week has gone on, and the third call would read what the second one noted.
   for (const percent of [60, 70]) {
     week.percent = percent
-    expect((await end()).text).toContain(texts.share(null))
+    await end()
+    expect(whole()).toContain(texts.share(null))
   }
 })
