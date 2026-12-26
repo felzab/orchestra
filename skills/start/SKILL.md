@@ -66,7 +66,8 @@ is always "Shall I build this?", in five lines at most: what they get, what you 
 fresh agent or two at `thorough`, what they do and why that is enough, without the level's name, that at the end it goes
 into their main version on this computer and nothing goes online, how long it takes, that they leave this window open,
 and how much of their week, as `begin` says it. Where the request says yes already, as one does that leaves nothing
-open, or nobody can answer, ask nothing and say these lines at the end; but where `begin` says that nobody typed the start, its words count.
+open, or nobody can answer, ask nothing but the yes to Git, where `begin` wants one, and say these lines at the end;
+but where `begin` says that nobody typed the start, its words count.
 
 Where they ask for a plan first, that dialog holds what else you have to ask, if anything, and not that last question.
 The turn then ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?".
@@ -104,7 +105,8 @@ all of it yourself, as this project does such things. Besides:
 ## 5. One fresh check
 
 Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Its order holds their words
-and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
+and says the rest. Only where the result, or what it was made from, is in no commit, say behind its prompt where
+each stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
 the first is `CHECK`, and with this line behind its prompt: "Make this happen: " and the one harm, such as

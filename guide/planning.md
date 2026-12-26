@@ -61,8 +61,8 @@ repair stands in place, since nothing lands here.
 9. **The cut.** *From* the requirements and what each needs. *Makes* the sessions, as below. *Check:*
    `plan-show` names no requirement and no session. *The person* sees them at step 12.
 10. **The specification.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md`, as below, for the first
-    build session alone; give it its path with `plan`. *Check:* its reader. A later one is written and read
-    as its session begins, since it builds on what then stands.
+    build session alone; give it its path with `plan`. *Check:* its reader, who reads no repair. A later one is
+    written and read as its session begins, since it builds on what then stands.
 11. **The plan in plain words.** *From* steps 9 and 10. *Makes* the text of the approval: the cut, the
     forecast, whose times are those of `estimate` and never your own, the cases added since step 8, and the
     person's own steps with their time. *Check:* step 10's reader.

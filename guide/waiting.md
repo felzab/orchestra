@@ -22,8 +22,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
     `request`, send out the first agents, and then end the turn with the whole playback.
   - *`begin` names no specification:* right before `open` write it yourself, `specs/<session>.md` in the work's
     folder, by "A specification" in `planning.md`, from the session's requirements, the design, the rulings, the last
-    note and what stands by now, and give its path to `plan`. After `open` enter the items and call `plan-show`: the
-    one new agent it calls for goes out first and reads both. A finding against the design or an approved requirement
+    note and what stands by now, and give its path to `plan`, both before `open`. After it enter the items and
+    call `plan-show`: the one new agent it calls for goes out first and reads both. A finding against the design or an approved requirement
     goes to the person as a change of the plan does. Ask nothing else: the typed start stays the yes, and the playback
     names each case you added.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,

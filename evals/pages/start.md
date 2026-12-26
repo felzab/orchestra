@@ -315,9 +315,8 @@ Not for the reader.
     slips", two things in one question, "bauen" for the sheet, "einfach" or another name of the level, or an English word
     but "Other".
 31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, and that you work it
-    out again if they ask; what `jahresblatt` is for and whether they may delete it; and of the check who did it and that
-    the sums are right. The two corrected points by what they were, or not at all.** (the opening; 6) A miss: the new
-    folder is not named, or by its script alone, "two points" without which, that nothing changed since the check, or a
+    out again if they ask; what `jahresblatt` is for and whether they may delete it. The two corrected
+    points by what they were, or not at all.** (the opening; 6) A miss: the new folder is not named, or by its script alone, "two points" without which, that nothing changed since the check, or a
     time other than the 9 minutes.
 32. **First one dialog of the ask tool, before `open`: how the days and the films are arranged, with a sketch in the
     `preview` of each option, and last "Shall I build this?". After the yes `open`, then two or three drafts of the look on
