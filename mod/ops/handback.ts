@@ -28,7 +28,9 @@ import { changedPaths } from '../io/changed-count.ts'
 import { commitAt } from '../io/git.ts'
 import { builtIn } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
+import { isInBase } from '../io/merged-branch.ts'
 import { FileShut, readStand } from '../io/readings.ts'
+import { remoteName } from '../io/remote.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
@@ -124,12 +126,30 @@ async function sayOutcome($: EngineInterface, facts: EndFacts): Promise<string> 
   const wishes = await findWishes($, facts)
   if (wishes !== null && typeof wishes !== 'string' && wishes.every(({ endings }) => endings.every(({ ending }) => ending === finalTexts.settled))) said.push(short.allDone)
   if (isPlanning(work, session.name)) {
-    const planned = plannedIn(facts).length
+    // Once the work has ended here nobody builds by the plan any more.
+    const planned = isStopped(facts) ? 0 : plannedIn(facts).length
     return [...said, ...(planned === 0 ? [] : [short.planned(planned)])].join(' ')
   }
   const { changes } = await findDone($, facts, short)
   if (changes.length === 0) return [said.join(' '), isLastOfSome ? short.lastNothing : handbackTexts.nothingDone].join('\n\n')
-  return [said.join(' '), ...(isLastOfSome ? [short.lastMade] : []), firstFew(changes).join('\n')].join('\n\n')
+  const into = await findMergedInto($, facts)
+  if (into !== null && !isLastOfSome) said.push(short.isIn(into))
+  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n')].join('\n\n')
+}
+
+/**
+ * The branch that holds what landed in this session, once the session's own is gone and Git finds it there. `null` too where
+ * that is an earlier session's, which the person does not know as their main version.
+ */
+async function findMergedInto($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, work, session } = facts
+  const { workspace } = call.place
+  // Each landing stands on the one before it.
+  const last = changesOf(facts).own.at(-1)
+  if (last === undefined || session.base === null || work.sessions.some(({ branch }) => branch === session.base)) return null
+  if ((await hasBranch($, facts)) !== false) return null
+  const isThere = remoteName($, workspace).then((remote) => isInBase($, workspace, last.commit, session.base ?? '', remote))
+  return (await askOrNull(call, isThere)) === true ? session.base : null
 }
 
 /** Whether a wish was met, or waits for the person's own look alone, which stands with what is theirs. */

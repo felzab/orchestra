@@ -129,8 +129,10 @@ const shortTexts = {
   workEnded: (work: string, builds: string | null): string =>
     `The work \`${work}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
   allDone: 'Everything you asked for is done.',
-  /** In front of the changes of the last of several sessions, since those before it had a message of their own. */
-  lastMade: 'Its last session made:',
+  /** The branch the result was merged into. */
+  isIn: (branch: string): string => `The result is in \`${branch}\`.`,
+  /** In front of the changes of the last of several sessions, since those before it had a message of their own. `into` is the branch they are in, where that is known. */
+  lastMade: (into: string | null): string => `Its last session made${into === null ? '' : ` this, which is in \`${into}\``}:`,
   lastNothing: "Its last session changed nothing in the project's own files.",
   answered: (answered: number, all: number): string => `${String(answered)} of ${all === 1 ? '1 question is' : `${String(all)} questions are`} answered.`,
   /** The changes by the titles of the plan. One outside it has no title, so its files say what it was. */

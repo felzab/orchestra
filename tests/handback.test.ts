@@ -446,18 +446,24 @@ test('with nothing to name the five parts stand alone, and each kind of session 
     session: { isBranchOurs: true },
     log: [landing('S1', 'b1', 'src/a.ts')],
   })
-  await merged.end()
+  expect((await merged.end()).text).not.toContain('The result is in')
   const last = partsOf(fullOf(merged))
   expect(last.get(headings.done)).toContain('Its Git branch `shop-1` is gone. Orchestra deletes it only once')
   expect(last.get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(last.get(headings.left)).toBe(handbackTexts.nothingBeside)
   expect(last.get(headings.next)).toStartWith('Next is `shop-2`. Open a new conversation')
 
+  // Where Git finds it in the branch it was cut from, the short version says so.
+  const known = project({ files, plan, session: { isBranchOurs: true }, log: [landing('S1', 'b1', 'src/a.ts')] })
+  const landed = `${shop}/log/0001.jsonl`
+  known.files.set(landed, (known.files.get(landed) ?? '').replace('"b1"', JSON.stringify(known.made.commitOf('main'))))
+  expect(shortOf((await known.end()).text).get('')).toEndWith(`${short.workEnded('shop', null)} The result is in \`main\`.\n\n- The comparison.`)
+
   // A file nobody can read may hold what is theirs to do.
   const cut = { ...files, [`${shop}/ledger/0001.jsonl`]: '{\n', [`${shop}/amendments.jsonl`]: '{\n' }
   const shut = project({ files: cut, plan: { sessions: [next] } })
-  const known = shortOf((await shut.end()).text)
-  for (const one of [short.needs, short.know]) expect([one, known.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
+  const readable = shortOf((await shut.end()).text)
+  for (const one of [short.needs, short.know]) expect([one, readable.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
   const torn = partsOf(fullOf(shut))
   for (const one of [headings.yours, headings.left, headings.amended]) expect([one, torn.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
 
@@ -472,6 +478,8 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   const planning = project(plans)
   const brief = shortOf((await planning.end()).text)
   expect(brief.get('')).toBe(`${short.sessionEnded('shop', null)} ${short.planned(2)}`)
+  // Once they have ended the work there, no session of the plan comes any more.
+  expect(shortOf(await project(plans).stop()).get('')).toBe(handbackTexts.workStopped('shop'))
   // Nothing is built yet, so no line says that a proof or a reader of the result is missing.
   expect(brief.get(short.know)).toBe(short.noReader)
   const planned = partsOf(fullOf(planning, 'shop-plan'))
