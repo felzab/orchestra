@@ -34,11 +34,11 @@ export const simpleEndTexts = {
 
   quick: 'Only words or a look change here and nobody checks it, so it is done once it is built.',
   /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
-  building: (start: number, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
+  building: (start: number | null, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
     const took = `${count > 0 ? `Your last ${String(count)} such works` : 'Such works'} mostly took ${span(whole)} in all`
-    const isLonger = now > start + whole.to * 60_000
+    const isLonger = start !== null && now > start + whole.to * 60_000
     return (
-      `${took}, and this one began at ${clock(start)}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +
+      `${took}${start === null ? '' : `, and this one began at ${clock(start)}`}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +
       ` Once it is built, the check and what it brings mostly take ${span(rest)} more.${byTrials(count)}`
     )
   },

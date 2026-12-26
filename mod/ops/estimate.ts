@@ -16,7 +16,7 @@ import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } fr
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 import { sayStand } from './end-simple.ts'
-import { goesByPast, sayEnd, sayWeek } from './estimate-simple.ts'
+import { checkSentAt, goesByPast, sayEnd, sayWeek } from './estimate-simple.ts'
 import { isByScript } from './open.ts'
 import { tellFault } from './sections.ts'
 
@@ -185,8 +185,11 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const read = await readRecords($, call)
   const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
   if (read.kind !== 'read' || session === null) return null
-  // Its stop and the week's are said beside it.
-  if (goesByPast(read.records)) return session.stoppedAt !== null || (await readStand($, call))?.isHeld === true ? null : sayEnd($, call.place.roots, read.records, session)
+  if (goesByPast(read.records)) {
+    // Before the check there is no moment to name, and the person's stop and the week's are said beside it.
+    const isNone = checkSentAt(read.records, session) === null || session.stoppedAt !== null || (await readStand($, call))?.isHeld === true
+    return isNone ? null : sayEnd($, call.place.roots, read.records, session)
+  }
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null
   const { likely, end, forecast, parts, hasFigures, now, move, pause } = outlook

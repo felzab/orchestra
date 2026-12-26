@@ -145,7 +145,7 @@ test('a stop stops each agent of the work that runs, keeps the rest, and stands 
 test('going on lifts the stop, where nothing is stopped it changes nothing, and the person is shown a lift that Claude made alone', async () => {
   const folder = folderOf()
   await stopWith(folder)
-  expect((await stopWith(folder, { goOn: true })).text).toStartWith(`${stopTexts.lifted}\n`)
+  expect((await stopWith(folder, { goOn: true })).text).toBe(stopTexts.lifted)
   expect(stoppedAtIn(folder.files)).toBeNull()
   expect(logged(folder)).toEqual(['stopped', 'stopLifted'])
   const before = folder.files.get(workPath)

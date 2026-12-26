@@ -6,6 +6,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { simpleEndTexts } from '../mod/text/estimate-simple.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -704,7 +705,8 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   const till = JSON.stringify(work([], { name: 'till', workspace: '/till' }))
   const folder = folderOf({ [`${data}/till/work.json`]: till, '/till/a.txt': '' })
   const none = renderTexts.noneHere(['Chrome', 'Chromium', 'Edge'])
-  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${looked}`, exitCode: 0 })
+  const long = `${simpleEndTexts.beforeYes} ${simpleEndTexts.took(0, { from: 6, likely: 16, to: 43 })}`
+  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${long}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
 })
 

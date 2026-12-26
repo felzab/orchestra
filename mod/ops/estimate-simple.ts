@@ -98,15 +98,21 @@ export function pastSection($: EngineInterface): Section {
 /** Whether this file answers for the work, and not the forecast by the parts of a plan. */
 export const goesByPast = ({ work, plan }: Records): boolean => isSimple(work, plan)
 
+/** When somebody was sent to check the session's work, or `null` before that. A message to whoever knows the work does it for a later wish. */
+export function checkSentAt({ helpers, lines }: Records, session: Session): string | null {
+  const isAsked = (line: LogLine): boolean =>
+    line.kind === 'messaged' && line.session === session.name && helpers.some((one) => isChecker(one) && one.name === line.agent)
+  return firstCheck(helpers, session) ?? lines.find(isAsked)?.at ?? null
+}
+
 /** When the session will be done, in a sentence or two. */
-export async function sayEnd($: EngineInterface, roots: Roots, { helpers, lines }: Records, session: Session): Promise<string> {
+export async function sayEnd($: EngineInterface, roots: Roots, records: Records, session: Session): Promise<string> {
   if (session.way === 'quick') return texts.quick
   const [past, now] = [await readPast($, roots), await $.clock.now()]
-  // A later wish is checked by a message to whoever knows the work.
-  const sentAt = lines.find((line) => line.kind === 'messaged' && line.session === session.name && helpers.some((one) => isChecker(one) && one.name === line.agent))?.at
-  const checkedAt = firstCheck(helpers, session) ?? sentAt ?? null
-  if (checkedAt !== null) return texts.ends(Date.parse(checkedAt), past.count, past.rest, now)
-  return texts.building(Date.parse(session.start), past, now)
+  const sentAt = checkSentAt(records, session)
+  if (sentAt !== null) return texts.ends(Date.parse(sentAt), past.count, past.rest, now)
+  // One that another conversation took up lay idle since its start.
+  return texts.building(session.conversations.length > 1 ? null : Date.parse(session.start), past, now)
 }
 
 /** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */

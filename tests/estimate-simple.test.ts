@@ -87,6 +87,7 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
     ['too few', own.slice(0, 1), building, 'Such works mostly took 6 to 43 minutes in all'],
     ['too few, being checked', [], { start: -30, check: 0 }, `Probably done around ${clock(8)}, between ${clock(3)} and ${clock(18)}. That goes by trials of orchestra itself`],
+    ['taken up by another conversation', own, { start: -900, session: { conversations: [{ id: 'other', title: null, since: at(-900) }, { id: me, title: null, since: at(-1) }] } }, 'Your last 3 such works mostly took 12 to 47 minutes in all. Once it is built'],
     ['nobody checks it', own, { start: -3, session: { way: 'quick' } }, texts.quick],
     ['stopped', own, { ...sent, session: { stoppedAt: at(-1) } }, estimateTexts.noEndNow({ kind: 'stopped' })],
   ]
@@ -109,6 +110,8 @@ test('Claude reads the same end by a call and in status, and a start says before
   const folder = folderOf(own, { start: -30, check: -4 })
   for (const operation of ['estimate', 'status']) expect([operation, await folder.call(operation)]).toEqual([operation, expect.stringContaining('Probably done around')])
   expect(folder.submitted).toEqual([])
+  // Before the check there is no moment to name.
+  expect(await folderOf(own, { start: -10 }).call('status')).not.toContain('such works')
   const elsewhere = folderOf(own, { start: -30, check: -4 }, { holder: 'other' })
   expect([await elsewhere.type(), elsewhere.submitted]).toEqual([expect.stringContaining(estimateTexts.notFromHere), []])
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
