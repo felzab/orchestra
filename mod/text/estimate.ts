@@ -138,11 +138,19 @@ export interface Expected {
 
 /**
  * What an account pays in: the points of the week measured for each agent, by this work unless `isOfOtherWork` says that
- * an earlier one of the project did, or the model each one runs on.
+ * an earlier one of the project did, or the model each one runs on. `isLikeTrials` is whether nothing was measured and the
+ * account has the plan of `trials`.
  */
 export type Paid =
-  | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean }
+  | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean; readonly isLikeTrials?: boolean }
   | { readonly kind: 'use'; readonly model: string }
+
+/**
+ * The points of a normal week on Ultra for each agent that was sent out for more than a repair, all else in it, by two large
+ * works of orchestra's own of December 2026: 35.8 million weighted tokens over 34 agents, and 413.7 million over 355. A
+ * million is four units of the cost Claude Code states for a run, and by twelve measured intervals one unit is 0.038 points.
+ */
+const trials = { from: 0.16, to: 0.18 } as const
 
 const noEnd = 'There is no measured figure yet of when the work ends'
 
@@ -352,8 +360,15 @@ export const estimateTexts = {
     return `${said} Each agent ${taken}, as measured. ${ofAccount}`
   },
   /** Where agents are to come and neither this work nor an earlier one of the project measured what one takes of the week. */
-  weekUnknown:
-    'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.',
+  weekUnmeasured: (count: number, { isLikeTrials = false }: Extract<Paid, { kind: 'share' }>): string => {
+    if (!isLikeTrials) return 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
+    const [from, to] = [percent(count * trials.from), percent(count * trials.to)]
+    return (
+      'How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra\'s own it was ' +
+      `${String(trials.from)} to ${String(trials.to)} % on Ultra, repairs included. By that, ${count === 1 ? 'the 1 agent' : `the ${agents(count)}`} still to come would ` +
+      `take about ${from === to ? from : `${from} to ${to}`} % of your week; it can be more.`
+    )
+  },
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [
       ...sessions.map(({ session, count }) => {
@@ -363,7 +378,7 @@ export const estimateTexts = {
       }),
       ...(paid.kind === 'use'
         ? []
-        : [paid.points === null ? estimateTexts.weekUnknown : ofAccount]),
+        : [paid.points === null ? estimateTexts.weekUnmeasured(sessions.reduce((sum, { count }) => sum + count, 0), paid) : ofAccount]),
     ].join('\n'),
 }
 

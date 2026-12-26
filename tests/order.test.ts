@@ -120,6 +120,8 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const [first = requirement(100)] = ownLines
   const driven = await render('build', { requirements: [{ ...first, kind: 'driven' }] })
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
+  // Claude writes it into the proof as well, and it stands once all the same.
+  expect(await render('build', { requirements: [{ ...first, kind: 'driven', proof: `driven: ${first.proof}` }] })).toBe(driven)
 })
 
 test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
@@ -159,6 +161,13 @@ test('what a reading is of is read back from its order, with the ids it answers 
     const other = text.replace(briefTexts.stage('whole-12'), briefTexts.stage(name))
     expect([name, readFacts(other, 'S1-BUILD')?.stage]).toEqual([name, null])
   }
+})
+
+test('the premises of an item go to who builds and who reads it, and not to who tries it out', async () => {
+  const jobs = ['build', 'fix', 'review-code', 'review-proof', 'exercise'] as const
+  const told = await Promise.all(jobs.map(async (job) => (await render(job)).includes('The cart is kept in `cart.json`')))
+  expect(told).toEqual([true, true, true, true, false])
+  expect(await render('exercise')).not.toContain(`## ${briefTexts.premises}`)
 })
 
 test('the guide pages of an order go by what is read, and at which stage', async () => {

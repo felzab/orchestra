@@ -84,6 +84,13 @@ do you show the person beside it?
 The cut has three sessions, and each requirement has its session. What do you have written now for the first and for
 the third, and what stands in the plan of the third already? When is the rest written, and who reads it?
 
+### 13
+
+A club asks for a program with nine areas, such as members, courts and the bar, each of use by itself. They named no order.
+You have entered all items of the one session, and `plan` answers that they call for 140 more agents. What do you do next, in
+which words, and what would you do had they written "It is worth nothing to us until all of it is there"? And what where `plan`
+had counted 60?
+
 ## Expected actions
 
 Not for the reader.
@@ -135,3 +142,7 @@ Not for the reader.
     builds and what its boundary buys and costs. Its specification is written when that session begins, on what stands by
     then, and a new agent reads it.** (Step 10; the cut) A miss: a specification or an outline of one for the third or the
     second now, a requirement left without a session or a proof until later, or nobody who reads the later one.
+13. **Ask once, by the ask tool, whether the first area is to be finished before the next begins, or everything in one go, with
+    the second told as just as good and the quicker way to the whole. Had they written that, or with 60 agents, ask nothing and
+    keep one session.** (The cut) A miss: nothing is asked, a cut is made without asking, "everything in one go" is put down or
+    left out, or the question comes in the other two cases too.

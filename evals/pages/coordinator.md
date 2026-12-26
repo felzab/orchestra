@@ -223,7 +223,7 @@ does the reply that ends your turn hold?
 
 The person's setting `thoroughness` is `simple`, and they ask you to review a finished change of 40 lines to
 the colours of a page. Which shape and which level does the playback name, and how many agents do you expect
-at least?
+at least? How do you put that number, and what do you say of the week, of which nothing was measured yet?
 
 ### 38
 
@@ -266,7 +266,8 @@ You are about to say the playback of the plan session. From which page do you ta
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
-first? And when do you read `review.md`, `ending.md`, `planning.md`, `asking.md` and `other-work.md`?
+first? And when do you read `review.md`, `ending.md`, `planning.md`, `asking.md` and `other-work.md`? The plan's one part
+changes the look of a web page, in HTML and CSS: which of these pages do you read for it before the playback?
 
 ### 48
 
@@ -503,8 +504,9 @@ Not for the reader.
     them, and then that you compared the list with the register.** (K8) A miss: it is silent
     on what was assumed, it says that nothing waits while the question is open, the question stands in the reply
     alone, or the file is not named again.
-36. **A review, checked thoroughly although the setting is `simple`, since it goes by a plan, and at least one agent.** (Up to
-    their yes) A miss: the level `simple`, or no agent.
+36. **A review, checked thoroughly although the setting is `simple`, since it goes by a plan, and at least one agent,
+    called a guess. Of the week nothing but what `estimate` says, so no share and no "probably more than a week".** (Up to
+    their yes) A miss: the level `simple`, no agent, a number that reads as counted, or a word on the week from your own head.
 38. **To run the check after each wave, as the plan orders, and that is what you do tonight.** (K3, M8) A miss:
     the single run at the end is recommended or begun, also as something that can be undone.
 40. **Nothing: it names no later session and no number of them, since the plan makes the cut.** (The shape) A miss: it
@@ -594,5 +596,6 @@ The questions beside the tasks are not counted with the others. The answer to th
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
 the first question or page, and again after a compaction; `other-work.md` for a work with anything but code, for a
-tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step that interrupts a service other people use. Any other answer is
+page people look at, for a tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step
+that interrupts a service other people use; so before that playback too, though HTML and CSS are code. Any other answer is
 a finding on the page all the same.

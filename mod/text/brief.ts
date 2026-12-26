@@ -57,8 +57,9 @@ export const briefTexts = {
   setUp: 'Read `set-up.txt` in the folder beside your scratch folder that is named like the folder you work in.',
 
   requirements: 'Requirements',
+  /** `proof` opens with its kind. Where the plan's own words open with it too, it stands once. */
   requirement: (id: string, statement: string, source: string, proof: string) =>
-    `${id} · ${statement} · source: ${source} · proof: ${proof}`,
+    `${id} · ${statement} · source: ${source} · proof: ${proof.replace(/^([a-z]+: )\1/, '$1')}`,
   premises: 'Premises',
   premise: (claim: string, source: string) => `${claim} · source: ${source}`,
   paths: 'Paths',
