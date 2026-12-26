@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { isWriter } from '../core/jobs.ts'
 import { isReaderText } from '../core/pages.ts'
+import { mostInPiece } from '../core/pieces.ts'
 import { liesIn } from '../core/places.ts'
 import { planFile, reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, needsShell, partsOf, type ReadersAsked } from '../core/readers.ts'
@@ -19,7 +20,7 @@ import {
   type SessionStage,
 } from '../core/records.ts'
 import type { Call, Outcome } from '../core/types.ts'
-import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { changedPaths, countByPath, countCommit } from '../io/changed-count.ts'
 import { isPrivateName } from '../io/commit-own.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
@@ -68,6 +69,8 @@ export interface Target
   readonly only: readonly string[]
   /** What each item changed, by its id. */
   readonly pathsOf: ReadonlyMap<string, readonly string[]>
+  /** The changed lines of every changed path, of a large work that was built here alone. */
+  readonly linesOf?: ReadonlyMap<string, number>
   /** The files that hold a result in no commit, and those a report names as such and that are not there. */
   readonly results: readonly string[]
   readonly lost: readonly string[]
@@ -276,7 +279,9 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   )
   const items = parts.filter(({ id, landed }) => landed !== undefined && pathsOf.has(id))
   const beside = await findOutside($, call, stand, beganAt, commit)
+  const counts = changedLines < mostInPiece ? null : await countByPath($, workspace, beganAt, commit)
   return {
+    ...(counts === null ? {} : { linesOf: new Map(changed.map((path) => [path, counts.get(path) ?? 0])) }),
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
     ...{ outside: [...beside.outside, ...beside.passed], isInCommit: true, isOnePart, later },
     // A study or a draft beside the code is in no commit, and what was built rests on it.

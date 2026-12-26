@@ -13,7 +13,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
-import { questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
+import { meetingTexts, partTexts, pieceTexts, questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const folder = `${data}/shop`
@@ -439,6 +439,74 @@ test('the whole is read by flow, a file beside the items among it, and what a re
   expect(shop.textOf(more)).toContain('    S2: all of it')
   // It was given, so a third call finds nothing.
   expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingLeft('whole-1'))
+})
+
+test('a large work is read in pieces, each order lists the files of its piece alone, and what its reader left stays in that piece', async () => {
+  const flows = ['Buy']
+  const items = [{ flows }, { paths: ['src/2.ts', 'src/1.ts'] }, { flows, after: ['S2'] }, {}]
+  const shop = project({ remote: 'https://git.example/shop', items, files: { [`${folder}/request.md`]: '1. Sell tea.\n', '/shop/a-old.ts': 'old\n' } })
+  const lines = (count: number): string => 'x\n'.repeat(count)
+  for (const number of [1, 2, 3, 4]) {
+    shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: lines(1700), ...(number === 2 ? { 'src/1.ts': lines(1701) } : {}) })
+    shop.isRead(`S${String(number)}`)
+  }
+  // Git names a moved file by both names and counts no lines of a workbook, and both stand in front of the rest.
+  shop.files.delete('/shop/a-old.ts')
+  shop.git('/shop', 'add', '--', 'a-old.ts')
+  shop.commit('/shop', { 'a-new.ts': 'old\n', 'b.xlsx': 'PK\0', 'src/beside.ts': lines(10), [config.slice('/shop/'.length)]: '{}' })
+  const answer = await shop.review({ stage: 'whole' })
+  expect(answer.exitCode).toBe(0)
+  const [first = '', second = '', joints = '', record = '', path = '', request = ''] = shop.orders().map(([name]) => name)
+  const beside = ['a-new.ts', 'a-old.ts', 'b.xlsx', 'src/beside.ts']
+  const all = [config.slice('/shop/'.length), ...beside.slice(0, 3), 'src/1.ts', 'src/2.ts', 'src/3.ts', 'src/4.ts', 'src/beside.ts']
+  const ids = ['REQ-1', 'REQ-2', 'REQ-3', 'REQ-4']
+  expect(shop.orders().map(([, one]) => [one.job, one.checklists, one.requirements, [...one.reads].sort()])).toEqual([
+    ['review-proof', [], [], ['src/1.ts', 'src/3.ts']],
+    ['review-proof', [], [], all.filter((one) => !['src/1.ts', 'src/3.ts'].includes(one))],
+    ...[joints, record, path].map(() => ['review-proof', [], [], all]),
+    ['review-intent', [], ids, all],
+  ])
+  /** Which of the six orders hold this. */
+  const holding = (text: string): readonly string[] => [first, second, joints, record, path, request].filter((name) => shop.textOf(name).includes(text))
+  // Each has one question of its own, and what nobody would do any more has gone to one of them.
+  expect([pieceTexts.piece({ number: 1, count: 2 }), pieceTexts.piece({ number: 2, count: 2 })].map(holding)).toEqual([[first], [second]])
+  expect([pieceTexts.joints(2, false), pieceTexts.record, pieceTexts.path, pieceTexts.request].map(holding)).toEqual([[joints], [record], [path], [request]])
+  expect(holding('nobody asks you to do that again')).toEqual([joints, record, path, request])
+  expect(holding('/messages.txt')).toEqual([request])
+  expect(holding(readerTexts.disclosure)).toEqual([second])
+  expect(holding(readerTexts.files(beside))).toEqual([second])
+  expect(holding('Sell tea.')).toEqual([request])
+  const { file, wait, placed } = meetingTexts
+  const [one, two, three] = [placed('S1', 1), placed('S2', 2), placed('S3', 1)]
+  expect([file('src/1.ts', [one, two]), wait(three, [two])].map(holding)).toEqual([[joints], [joints]])
+  expect(answer.text).toContain(`reads: ${partTexts.piece({ number: 2, count: 2 })}`)
+
+  shop.send(second, { unread: [{ what: 'S4', left: 'all of it' }] })
+  shop.send(joints, { unread: [{ what: 'the way from S1 to S2', left: 'all of it' }] })
+  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+  const [more = '', other = '', ...none] = shop.stages().at(-1)?.readers.slice(6) ?? []
+  expect(none).toEqual([])
+  expect([shop.factsOf(more).reads, shop.textOf(more).includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([['src/4.ts'], true])
+  expect([[...shop.factsOf(other).reads].sort(), shop.textOf(other).includes(pieceTexts.joints(2, false))]).toEqual([['src/1.ts', 'src/2.ts'], true])
+})
+
+test('of a large change that exists the parts are not read again, and the places where they meet get what no part holds', async () => {
+  const shop = project({ kind: 'review', items: [], remote: 'https://git.example/shop' })
+  const lines = 'x\n'.repeat(2200)
+  shop.git('/shop', 'switch', '-c', 'feature')
+  shop.commit('/shop', { 'src/1.ts': lines, 'src/2.ts': lines, 'src/3.ts': lines })
+  shop.git('/shop', 'switch', 'shop-1')
+  const range = 'shop-1..feature'
+  for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { range, paths: [path], flows: ['Buy'] } })
+  for (const name of shop.stages().flatMap(({ readers }) => readers)) {
+    shop.send(name)
+    shop.note('judged', { agent: name, round: 1, verdict: name.startsWith('S1') ? 'accepted' : 'sent-back', reason: null })
+  }
+  expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
+  const names = shop.orders().map(([name]) => name)
+  const holding = (text: string): readonly number[] => names.flatMap((name, index) => (shop.textOf(name).includes(text) ? [index] : []))
+  expect([names.length, ...[pieceTexts.joints(2, true), pieceTexts.record, pieceTexts.path, pieceTexts.request].map(holding)]).toEqual([4, [0], [1], [2], [3]])
+  expect([readerTexts.beside(['src/3.ts']), readerTexts.disclosure, readerTexts.unreadItems(['S2'])].map(holding)).toEqual([[0], [0], [0]])
 })
 
 test('drafts that go into no commit are not named as a part that is still to land', async () => {

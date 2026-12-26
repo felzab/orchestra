@@ -17,16 +17,18 @@ export const reviewTexts = {
       'and else one Intent reader for each flow that runs through two or more items and one for all other items and files, one Words reader for all that a person reads and the commit messages, one ' +
       'Code reader where more than texts was made, and one Proof reader where that is more than files of an office program too. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
       'name of a flow right. Called again once a report names something as unread, it gives one more ' +
-      'reader for just that.',
+      'reader for just that. At `thorough` it cuts a work of several items from 6,500 changed lines on into pieces by what belongs together, and gives in place of all these ' +
+      'one reader for each piece, one for the places where they meet, and three who follow the records, one path and the words of the person through all of it.',
     'exercise: an agent uses what was built as a newcomer would. Without `item` call it beside `whole`: it ' +
-      'gives one agent for each flow that has an Intent reader and one for the rest. With `item` it gives one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
+      'gives one agent for each flow that runs through two or more items and one for the rest. With `item` it gives one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
       'for the item that was repaired.',
     'final: the end of a work of several sessions. With no other field. Call it when the last session has nothing left to build and the earlier proofs have ' +
       'run once more. It gives two readers: one holds the request and every ruling, and one looks for what nobody asked for.',
     'A work of one item has three agents in all: `slice` gives two, `exercise` with that `item` gives one, ' +
       'and `whole` gives none.',
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
-      'into, then `whole` and `exercise`, each with the same `range`.',
+      'into, then `whole` and `exercise`, each with the same `range`. ' +
+      'From 6,500 changed lines on the parts are the pieces, and nobody goes out for one again.',
     'Where the result is in no Git commit, as with research or an answer, call no `slice`. Once the reports are judged, ' +
       '`whole` gives one Intent, one Words and one Proof reader, with one Code reader where the result holds code. They read a copy of the reports and of the files these name as the result.',
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
@@ -78,7 +80,7 @@ export const reviewTexts = {
     'Where the project has a gate, run it on the commit to be read, and order nobody while it does not end with 0. For an item that has not landed, read `checks` in its writer\'s report in place of it.',
     'Make what is read in review/<stage>-<number>/ of the session\'s folder in the cache: with git worktree add --detach tree <commit>, git diff <where the change begins> <commit> written into change.diff, and git log of the same range into messages.txt. An item that has not landed is read in its writer\'s tree, with git diff <the session\'s branch>...<the writer\'s branch> as change.diff. Where the result is in no commit, copy the files the judged reports name into tree/.',
     'Add to the session in work.json, under stages, the stage with its number, item, commit, base, tree and the names of its readers.',
-    'Write the order of each reader as the prompt of an Agent call, in the form the orders in briefs/ have: Stage and Reads in its header, the requirement lines of its items from plan.json, those paths, the files of checklists/ that fit what it reads, and what it is asked. Send out one reader for an item; for the whole at simple one and beside it one who uses the result, and at thorough one for each flow through several items, one for the rest, and one each for code, words and proof.',
+    'Write the order of each reader as the prompt of an Agent call, in the form the orders in briefs/ have: Stage and Reads in its header, the requirement lines of its items from plan.json, those paths, the files of checklists/ that fit what it reads, and what it is asked. Send out one reader for an item; for the whole at simple one and beside it one who uses the result, and at thorough one for each flow through several items, one for the rest, and one each for code, words and proof. From 6,500 changed lines on cut a work of several items into pieces of 3,400 to 6,500 lines, and send out at thorough one for each piece, one for the places where they meet, and one each for the records, one path and the words of the person.',
     'Judge each report. Then remove the copy with git worktree remove, and give the stage its endedAt in work.json.',
   ],
 }
