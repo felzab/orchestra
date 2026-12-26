@@ -11,8 +11,10 @@ import {
   type LedgerClose,
   type LedgerLine,
   openEntries,
+  type Session,
 } from '../mod/core/records.ts'
-import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { reopenFixed } from '../mod/io/ledger.ts'
 import { readStand } from '../mod/io/readings.ts'
@@ -60,12 +62,18 @@ const saidOf = (id: string, title: string, weight: Finding['class']): readonly s
   ...(weight === 'important' ? ['  - Proof: pnpm test cart'] : []),
 ]
 
+const wholeReply =
+  'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+  'Otherwise this is your whole reply to them, in their language, with nothing before or after it:'
+/** What stands before the whole reply, which has a test of its own. */
+const beforeReply = (text: string): string => text.split(`\n${wholeReply}`)[0] ?? ''
+
 const met = { id: 'REQ-1', verdict: 'met', evidence: 'the test passes' } as const
 const inPart = { id: 'REQ-2', verdict: 'met-in-part', evidence: 'a guest loses it' } as const
 
 /** A work whose writer S1-BUILD has ended, with one commit in a tree of its own that has not landed. */
-function makeShop(change: Partial<Helper> = {}) {
-  const engine = inProject(makeCaller(worked(me, cutAt('0a1b2c3'))))
+function makeShop(change: Partial<Helper> = {}, { now, ...session }: Partial<Session> & { readonly now?: number } = {}) {
+  const engine = inProject(makeCaller({ ...worked(me, cutAt('0a1b2c3', session)), ...(now === undefined ? {} : { now }) }))
   const { files, made } = engine
   files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
   made.run('/shop', ['switch', '-c', 'shop-1'])
@@ -102,11 +110,11 @@ function makeShop(change: Partial<Helper> = {}) {
         JSON.stringify('unstructured' in fields ? { ...filed, ...fields } : { ...filed, ...given, ...fields }),
       )
     },
-    judge: (input: JsonObject = {}): Promise<Answer> =>
+    judge: (input: JsonObject = {}, caller: Caller = 'coordinator'): Promise<Answer> =>
       answerCall(
         $,
         makeRegistry($),
-        callOf('judge', 'coordinator', { agent: name, verdict: 'accepted', ...input }),
+        callOf('judge', caller, { agent: name, verdict: 'accepted', ...input }),
         run,
       ),
     lines: (): readonly LedgerLine[] =>
@@ -177,6 +185,103 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     judgeTexts.compacted(name),
   ])
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
+})
+
+test('where several agents came back together the answer names the other reports, to be judged before a word to the person', async () => {
+  const { files, judge, report } = makeShop()
+  report({})
+  const given = JSON.parse(files.get(reportFile(shop, name, 1)) ?? '') as object
+  const others = ['S1-READ', 'S1-WORDS']
+  for (const other of others) {
+    files.set(reportFile(shop, other, 1), JSON.stringify({ ...given, name: other }))
+    for (const [path, text] of Object.entries(agentFiles(`of-${other}`, other, { state: 'reported' }))) files.set(path, text)
+  }
+  const waits = (...names: readonly string[]) => judgeTexts.judgeToo(names.map((one) => ({ name: one, round: 1 })))
+  expect((await judge()).text.split('\n')).toEqual([judgeTexts.judged(name, 1, true), waits(...others)])
+  expect((await judge({ agent: 'S1-READ' })).text.split('\n')).toEqual([judgeTexts.judged('S1-READ', 1, true), waits('S1-WORDS')])
+  // A script writes to nobody.
+  const byScript = await judge({}, 'person')
+  expect([byScript.exitCode, byScript.text.includes('S1-WORDS')]).toEqual([0, false])
+  expect((await judge({ agent: 'S1-WORDS' })).text).toBe(judgeTexts.judged('S1-WORDS', 1, true))
+})
+
+test('where a report brings nothing the person has to hear, the answer holds the whole reply in one line, and in no other case', async () => {
+  const noon = new Date(2026, 0, 2, 12).getTime()
+  const atMinute = (minutes: number): string => timeAt(noon + minutes * 60_000)
+  const part = (id: string, fields: JsonObject = {}): JsonObject => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [], ...fields })
+  const planOf = (own: JsonObject = {}): string =>
+    JSON.stringify({ format: 1, sessions: [], items: [part('S1', own), ...['S2', 'S3', 'S4'].map((id) => part(id, { landed: '4d5e6f7' })), part('S5')] })
+  // The builder took half an hour, so the one part still to build is told five times that ahead.
+  const built = { kind: 'reported', at: atMinute(-30), session: 'shop-1', conversation: me, agent: name, round: 1 }
+  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5 })
+  const open = (kind: string, fields: JsonObject = {}): string =>
+    `${JSON.stringify({ event: 'open', id: 'L-1', at: atMinute(-60), kind, text: 'Which colour?', holder: 'person', ...fields })}\n`
+  const [planPath, ledgerPath, askedPath] = [`${shop}/plan.json`, `${ledger}/0001.jsonl`, `${shop}/asked/ab12.json`]
+  const link = 'https://claude.ai/artifact/shop'
+  const page = JSON.stringify({
+    ...{ format: 1, page: 'ab12', session: 'shop-1', link },
+    rounds: [{ round: 1, at: atMinute(-60), state: 'waiting', items: [{ question: 'Which colour?', entry: 'L-1' }] }],
+  })
+  const noneLeft = (at: number) => ({ ...told(at, at), agents: 5, as: ['noneLeft'] })
+  const allBuilt = planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"')
+  const inLog = (...lines: readonly object[]) => ({ [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
+  const standing = { ...inLog(told(150), built), [planPath]: planOf() }
+  const answerOf = async (fields: Parameters<ReturnType<typeof makeShop>['report']>[0], files: Readonly<Record<string, string>> = {}, input: JsonObject = {}, caller: Caller = 'coordinator') => {
+    const made = makeShop({ report: 'a.md', dispatchedAt: atMinute(-60) }, { now: noon, way: 'quick' })
+    for (const [path, text] of Object.entries({ ...standing, ...files })) made.files.set(path, text)
+    made.report(fields)
+    const { text, exitCode } = await made.judge(input, caller)
+    expect(exitCode).toBe(0)
+    return text.split(`\n${wholeReply}\n`)[1] ?? null
+  }
+
+  const quiet = { requirements: [met] }
+  const whole = '3 of 5 parts are done, nothing waits on you, the end is around 14:30.'
+  const lines: readonly (readonly [string, Partial<GivenReport>, Readonly<Record<string, string>>, string])[] = [
+    ['nothing', quiet, {}, whole],
+    ['an important one that is mended', { commit: '4d5e6f7', reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'important' }) }, whole],
+    ['a small finding', { findings: [finding('Slow')] }, {}, whole],
+    ['nobody planned any more, as was heard before', quiet, { ...inLog(told(150), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
+    ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
+    ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],
+    ['a question to them', quiet, { [ledgerPath]: open('question') }, '3 of 5 parts are done, the end is around 14:30.\n1 question waits for you.'],
+    [
+      'a page of theirs',
+      quiet,
+      { [ledgerPath]: open('question'), [askedPath]: page },
+      `3 of 5 parts are done, the end is around 14:30.\n1 question waits for you on this page: ${link}`,
+    ],
+  ]
+  const said: Record<string, string | null> = {}
+  for (const [what, fields, files] of lines) said[what] = await answerOf(fields, files)
+  expect(said).toEqual(Object.fromEntries(lines.map(([what, , , line]) => [what, line])))
+
+  const judgedBefore = { kind: 'judged', at: atMinute(-35), session: 'shop-1', conversation: me, agent: 'S2-BUILD', round: 1, verdict: 'accepted', reason: null }
+  const known = { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'important' }) }
+  const ended = `${JSON.stringify({ event: 'close', id: 'L-1', at: atMinute(-50), how: 'fixed', evidence: '4d5e6f7' })}\n`
+  const cases: readonly (readonly [string, ...Parameters<typeof answerOf>])[] = [
+    ['sent back', quiet, {}, { verdict: 'sent-back', reason: 'It is wrong.' }],
+    ['an important finding', { findings: [finding('Loses a sale', 'important')] }],
+    ['an important one that was checked', { verdicts: [say('L-1', 'confirmed')] }, known],
+    ['one that is not mended', { reread: [{ entry: 'L-1', state: 'open', evidence: 'It still fails.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'minor' }) }],
+    ['one that is open again', { reread: [{ entry: 'L-1', state: 'open', evidence: 'It still fails.' }] }, { [ledgerPath]: `${known[ledgerPath] ?? ''}${ended}` }],
+    ['a question of the agent', { questions: ['Is it round?'] }],
+    ['a requirement met in part', { requirements: [met, inPart] }],
+    ['a requirement nobody could see', { requirements: [{ ...met, verdict: 'not-seen' }] }],
+    ['a text in place of a report', { unstructured: 'All is well.' }],
+    ['a part that is done with it, since nothing lands', quiet, { [planPath]: planOf({ paths: [] }) }],
+    ['an end that has moved since', quiet, inLog(told(20), built)],
+    ['an end that its own notice named', quiet, inLog(built, told(150, -30))],
+    ['an end that the notice of another in this turn named', quiet, inLog(judgedBefore, told(150, -32), built)],
+    ['an end that was taken back in its notice', quiet, inLog(built, { ...told(150, -30), as: ['gone'] })],
+    ['that nobody is planned any more, by its notice', quiet, { ...inLog(told(150), built, noneLeft(-30)), [planPath]: allBuilt }],
+    ['a page that cannot be read', quiet, { [askedPath]: '{"cut' }],
+    ['no plan', quiet, { [planPath]: JSON.stringify({ format: 1, sessions: [] }) }],
+    ['a call that was typed or a script made', quiet, {}, {}, 'person'],
+  ]
+  const none: Record<string, string | null> = {}
+  for (const [what, ...given] of cases) none[what] = await answerOf(...given)
+  expect(none).toEqual(Object.fromEntries(cases.map(([what]) => [what, null])))
 })
 
 test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {
@@ -366,7 +471,7 @@ test("what a writer changed beside its item's files is named as its report is ac
     made.report({})
     const { text } = await made.judge({ verdict, reason: 'Once more.' })
     const head = judgeTexts.judged(name, 1, verdict === 'accepted')
-    expect([what, text]).toEqual([what, isSaid ? `${head}\n${landTexts.undeclared('S1', ['cart.ts'])}` : head])
+    expect([what, beforeReply(text)]).toEqual([what, isSaid ? `${head}\n${landTexts.undeclared('S1', ['cart.ts'])}` : head])
   }
 })
 
@@ -466,7 +571,7 @@ async function judgeReading(made: Reviewed, commit: string, fields: Partial<Give
   made.write(`reports/R1.${String(round)}.json`, { ...(JSON.parse(made.files.get(`${shop}/reports/R1.1.json`) ?? '') as object), round, at: made.now(), commit, stage: 'slice', ...fields })
   const { exitCode, text } = await made.call('judge', { agent: 'R1', verdict: 'accepted' })
   expect(exitCode).toBe(0)
-  return text.split('\n').slice(1)
+  return beforeReply(text).split('\n').slice(1)
 }
 /** S1 was built and read, with L-1 found in it, and its writer has mended that. */
 async function mendedOnce(plan = {}): Promise<{ readonly made: Reviewed; readonly fix: string }> {
@@ -490,7 +595,7 @@ test('what is small behind the first repair of a part waits for the end, and the
     const built = await make(first)
     await first.read(['R1'], built, { silent: ['R1'] })
     first.write('reports/R1.1.json', { name: 'R1', round: 1, at: first.now(), status: 'done', summary: 'Read.', done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [], commit: built, findings: [finding('Slow'), finding('A longer name', 'optional')] })
-    expect((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text.split('\n').slice(1)).toEqual([
+    expect(beforeReply((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text).split('\n').slice(1)).toEqual([
       ...[judgeTexts.fix, ...saidOf('L-1', 'Slow', 'minor')],
       ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional')],
     ])

@@ -45,6 +45,7 @@ import { reviewAnswers as texts } from '../text/review-orders.ts'
 import { gateStand } from './gate-stand.ts'
 import { findOutside, isHeldBy } from './end-review.ts'
 import { landedHere, landingsAt, movedSince, unreadLandings } from './landing-reading.ts'
+import { leftUnread, lookAtReaders } from './review-end.ts'
 import { newestFirst } from './undo-parts.ts'
 
 /** The work as the call read it, and as the landing and the end see it. */
@@ -257,8 +258,11 @@ async function landingsToRead($: EngineInterface, call: Call, stand: Stand, item
   const unread = await unreadLandings($, call, stand, item)
   const found = unread.filter(({ missing: { gap } }) => gap.kind === 'changed' || gap.stage !== 'exercise').flatMap(({ landings }) => landings)
   if (stand.live.session.way !== 'thorough') return found
-  const rest = stand.left.findLast(({ stage }) => stage.stage === 'slice' && stage.item === item.id && stage.endedAt === undefined)
-  const left = rest === undefined ? [] : await landingsAt($, call, stand, rest.stage)
+  const open = stand.session.stages?.findLast((one) => one.stage === 'slice' && one.item === item.id && one.endedAt === undefined)
+  if (open === undefined) return found
+  const { items, unreadable: [shut] } = await leftUnread($, call, stand.live, open, (await lookAtReaders($, stand.live, open)).chains)
+  if (shut !== undefined) throw new FileShut(shut)
+  const left = items.length === 0 ? [] : await landingsAt($, call, stand, open)
   return [...found, ...left.filter((one) => !found.some(({ commit }) => commit === one.commit))]
 }
 

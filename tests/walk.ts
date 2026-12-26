@@ -68,7 +68,7 @@ const kinds = {
     ...['land', 'land', 'land', 'pass', 'own', 'own', 'stray', 'byHand', 'level', 'letStand', 'undo', 'close', 'report'],
     ...['obey', 'obey', 'plan', 'wish', 'session'],
   ],
-  review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'amend', 'amend', 'whole', 'whole', 'exercise', 'other', 'otherGoes', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
+  review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'rewrite', 'whole', 'whole', 'exercise', 'other', 'otherGoes', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
   question: ['answer', 'answer', 'write', 'write', 'whole', 'whole', 'mendAnswer', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
 } as const
 type Kind = (typeof kinds)[keyof typeof kinds][number]
@@ -596,6 +596,13 @@ async function play(walk: Walk, told: string[]) {
     const ids = [...new Set([...given, entry.id])]
     // Behind the last round of fixes the person says whether another begins, and what was held is noted as it is.
     const hold = open === undefined ? null : await roundsHold($).ask(scope, open.name)
+    if (open !== undefined && hold?.trigger === `landed:${open.name}`) {
+      // What is small waits for the end behind the first repair, and the refusal names the landing as the next call.
+      say(`the message to ${open.name} is refused: ${hold.sentence.slice(0, 120)}`)
+      await named('land', { agent: open.name })
+      drop(open)
+      return
+    }
     if (open !== undefined && hold !== null) {
       say(`the message to ${open.name} is held: ${hold.sentence.slice(0, 120)}`)
       const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${ids.join(', ')}.`, holder: 'coordinator' }
@@ -1214,50 +1221,34 @@ const steps: Steps = {
     await own.sendAll(await own.review({ stage: 'slice', span: { range, ...(isWhole ? {} : { paths }) } }), false)
   },
   goesOn: (own) => own.edit(beside('feature'), own.pathsIn('main..feature'), null, 'the change goes on'),
-  // As by an amended commit that is pushed anew: what it held is gone, and something else stands in its place.
+  // As by `git commit --amend`: what the last commit held is gone, and something else stands in its place. The old state can
+  // stand on the remote still.
   rewrite: async (own) => {
     const at = beside('feature')
     const tip = own.git(at, 'rev-parse', 'HEAD')
     const last = own.edits.find(({ commit }) => commit === tip)
     if (last === undefined) return
-    own.git(at, 'switch', '--detach', `${tip}^`)
-    own.git('/shop', 'update-ref', '-d', 'refs/heads/feature', tip)
-    own.git(at, 'switch', '-c', 'feature')
-    own.edits.splice(own.edits.indexOf(last), 1)
-    const { commit } = await own.edit(at, own.chance(0.6) ? [last.path] : own.pathsIn('main..feature'), null, `${last.line} is rewritten`)
-    for (const range of own.ranges.filter((one) => one.tip === tip && one.range !== 'main..shop-1')) {
-      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit ?? '' })
-    }
-  },
-  // As Git does it, which keeps when the commit was written and notes the old one in the branch's reflog. The old state can
-  // stand on the remote still.
-  amend: async (own) => {
-    const at = beside('feature')
-    const tip = own.git(at, 'rev-parse', 'HEAD')
-    const last = own.edits.find(({ commit }) => commit === tip)
-    if (last === undefined) return
-    if (own.chance(0.5) && !own.made.made.run('/shop', ['remote']).stdout.includes('origin')) {
+    if (own.chance(0.3) && !own.made.made.run('/shop', ['remote']).stdout.includes('origin')) {
       own.git('/shop', 'remote', 'add', 'origin', 'https://example.com/shop.git')
       own.git('/shop', 'push', 'origin', 'feature')
       own.say('the change is pushed')
     }
     own.git(at, 'reset', '--merge', `${tip}^`)
     own.edits.splice(own.edits.indexOf(last), 1)
-    const made = await own.edit(at, own.chance(0.6) ? [last.path] : own.pathsIn('main..feature'), null, `${last.line} is amended`)
-    own.git(at, 'commit', '--amend', '-C', tip)
-    const commit = own.git(at, 'rev-parse', 'HEAD')
-    own.edits.splice(own.edits.indexOf(made), 1, { ...made, commit })
+    const { commit } = await own.edit(at, own.chance(0.6) ? [last.path] : own.pathsIn('main..feature'), null, `${last.line} is rewritten`)
     for (const range of own.ranges.filter((one) => one.tip === tip && one.range !== 'main..shop-1')) {
-      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit })
+      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit ?? '' })
     }
   },
-  // The second change was merged elsewhere, and its branch is gone.
+  // The second change was given up, and its branch is gone, so nobody has to read its lines any more.
   otherGoes: (own) => {
     const tip = own.made.made.commitOf('other')
     if (tip === null) return Promise.resolve()
     own.git(beside('other'), 'switch', '--detach', tip)
     own.git('/shop', 'update-ref', '-d', 'refs/heads/other', tip)
     own.say('the second change has no branch any more')
+    const gone = own.edits.filter(({ item, commit }) => item === null && commit !== null && own.isIn(commit, tip) && !own.isIn(commit, 'feature') && !own.isIn(commit, 'main'))
+    for (const one of gone) own.edits.splice(own.edits.indexOf(one), 1)
     for (const range of own.ranges.filter(({ range }) => range === 'main..other')) {
       own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: `main..${tip}` })
     }
@@ -1344,6 +1335,10 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
     own.say('* the end')
     for (const id of [...own.asked.keys()]) await own.answerPerson(id)
     if (own.session().way === 'quick') setWay(own, 'normal')
+    // Whoever reviews has a change that was rewritten read anew, as the field `range` of `review` says.
+    for (const { range, tip } of [...own.ranges]) {
+      if (!own.stages().some(({ commit }) => commit === tip)) await own.sendAll(await own.review({ stage: 'slice', span: { range } }), false)
+    }
     await own.finish()
     for (const branch of [...own.branches]) {
       await own.named('land', { agent: branch.name })

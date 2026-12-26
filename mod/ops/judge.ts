@@ -3,6 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isLetStand } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { endIn, partsIn } from '../core/likely.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import {
   briefFile,
@@ -30,6 +31,7 @@ import {
   openEntries,
   type PlannedRequirement,
   type Report,
+  type Session,
 } from '../core/records.ts'
 import { requirementsItem } from '../core/plan-reading.ts'
 import { isSameQuestion } from '../core/questions.ts'
@@ -37,14 +39,16 @@ import { isElsewhere } from '../core/ready.ts'
 import { isSavingsOrder } from '../core/savings.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
-import { look } from '../io/holder.ts'
+import { type Live, look } from '../io/holder.ts'
 import { enter, givenItems, chainOf, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
+import { readOwn } from '../io/likely.ts'
 import { logLine } from '../io/log.ts'
 import { FileShut } from '../io/readings.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
-import { coveredTexts, type SmallLeft } from '../text/covered.ts'
+import { coveredTexts } from '../text/covered.ts'
+import { estimateTexts } from '../text/estimate.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
@@ -52,12 +56,15 @@ import { reportTexts } from '../text/report.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
+import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 import { waitsFor } from './agents-section.ts'
+import { findUnread } from './end-waiting.ts'
 import { findUndeclared } from './land.ts'
 import { smallAfter } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
+import { findForPerson } from './status.ts'
 import { findGone } from './undo-findings.ts'
 
 export function judge($: EngineInterface): Operation {
@@ -100,6 +107,7 @@ interface Judged {
   /** The work's folder. */
   readonly folder: string
   readonly isReview: boolean
+  readonly session: Session
   /** The names of the work's sessions that have begun. */
   readonly begun: readonly string[]
   /** The Git branch that holds what the session merged. */
@@ -152,7 +160,7 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const begun = record.value.sessions.map((one) => one.name)
   const { branch } = session
   return {
-    ...{ kind: 'found', work, folder, isReview, begun, branch: branch ?? 'HEAD', lines: log.items },
+    ...{ kind: 'found', work, folder, isReview, session, begun, branch: branch ?? 'HEAD', lines: log.items },
     ...{ helper: read.value, round: report.round, report, earlier },
   }
 }
@@ -165,7 +173,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, isReview, begun, branch, lines, helper, round, report, earlier } = found
+  const { work, folder, isReview, session, begun, branch, lines, helper, round, report, earlier } = found
   const { name } = helper
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
@@ -228,11 +236,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const head = [texts.judged(name, round, verdict === 'accepted'), ...beyond].join('\n')
   const verdicts = verdictsIn([report, ...earlier])
   const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
-  const { rated, counts, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
+  const { rated, counts, isImportant, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
   const isOnPlan = helper.item === requirementsItem(helper.session)
-  const small = await findSmall($, call, folder, report)
+  const small = await stepBeside($, call, judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
   const waiting = small.flatMap((one) => one.ids)
   // What was not met once stays open, though nobody can see now whether it is.
   const standing = openEntries(ledger.items).filter((one) => one.kind === 'finding' && !isLetStand(one))
@@ -242,6 +250,10 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     return { id, line: texts.item(id, text) }
   })
   const past = verdict === 'accepted' ? verdicts.map(({ entry }) => entry).filter((entry) => !counts(entry)) : []
+  // What it found and what it checked, by the class that counts now. A fix that did not hold is news whatever its class.
+  const isMatter = [...told.map(({ id }) => id), ...verdicts.map(({ entry }) => entry)].some(isImportant) || unreadable.length > 0
+  const isMended = reread !== null && [reread.left, reread.again, reread.settled, unmended].every(({ length }) => length === 0)
+  const isQuiet = isMended && !isMatter && given?.questions.length === 0 && given.requirements.every((one) => one.verdict === 'met')
   const tail = [
     ...(settled.length === 0 ? [] : [texts.settled(settled)]),
     ...(verdicts.length === 0 ? [] : [texts.verdicts, ...verdicts.flatMap(sayVerdict)]),
@@ -257,6 +269,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...small.map((one) => coveredTexts.smallWait(one)),
+    ...(await stepBeside($, call, judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }, isQuiet ? name : null))),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const isAsked = given === null || helper.job === 'read-plan'
@@ -273,16 +286,51 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
 
 const stopped = { kind: 'stopped' } as const
 
-/** What is small and waits on the parts that this report has read. The judgement stands by now, so a fault here is only told. */
-async function findSmall($: EngineInterface, call: Call, folder: string, { name, round }: Report): Promise<readonly SmallLeft[]> {
+/** What a step says beside the judgement, which stands by now, so that a fault here is only told. */
+async function stepBeside<T>($: EngineInterface, call: Call, name: string, look: () => Promise<readonly T[]>): Promise<readonly T[]> {
   try {
-    return await step(judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
+    return await step(name, look)
   } catch (error) {
     if (call.signal.aborted) throw error
     // `status` names a file that cannot be read.
     if (!(error instanceof FileShut)) call.notes.push(await tellFault($, call, error, call, 'judge'))
     return []
   }
+}
+
+/**
+ * What the coordinator does before it writes to the person, or else its whole reply, where the report of `quiet` brought
+ * nothing they have to hear. The answer to a script goes to nobody who writes to them.
+ */
+async function sayNext(
+  $: EngineInterface,
+  call: Call,
+  at: Pick<Live, 'work' | 'folder' | 'session'>,
+  quiet: string | null,
+): Promise<readonly string[]> {
+  if (call.caller !== 'coordinator') return []
+  const { items, unreadable } = await findUnread($, at)
+  if (items.length > 0) return [texts.judgeToo(items)]
+  const own = quiet === null || unreadable.length > 0 ? null : await readOwn($, call)
+  if (own === null) return []
+  const { records, outlook } = own
+  const { parts, said, move, likely, end, isHeld, now, pause } = outlook
+  const wasTold = said?.isLeast === false && !isHeld
+  // Whoever ended since the last judgement before this report belongs to this turn too, and what their text said of the end is new.
+  const reported = records.lines.findLastIndex(({ kind, agent }) => (kind === 'reported' || kind === 'ended') && agent === quiet)
+  const judged = records.lines.slice(0, reported).findLastIndex(({ kind }) => kind === 'judged')
+  const since = records.lines.slice(judged < 0 ? reported : judged)
+  const isEndNews = (wasTold && (move !== 'same' || pause.move !== null)) || since.some(({ kind }) => kind === 'toldEnd' || kind === 'weekFull')
+  // A part of which nothing lands is done with the last report on it, so it was open while this agent was at work.
+  const helpers = records.helpers.map((one) => (one.name === quiet ? { ...one, state: 'running' as const } : one))
+  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers })
+  if (parts.all === 0 || isEndNews || (before?.open ?? 0) > parts.open) return []
+  const { page, isWhole, ...counts } = await findForPerson($, call, records.work, true)
+  if (!isWhole) return []
+  const isAny = page !== null || Object.values(counts).some((count) => count > 0)
+  const others = isAny ? statusTexts.waitsForYou({ ...counts, isWhole, isBesidePage: page !== null, work: null }) : null
+  const told = wasTold && likely !== null && end !== null ? estimateTexts.lastTold(endIn(likely), end, now, pause) : null
+  return [texts.wholeReply(statusTexts.partsIn(parts.all - parts.open, parts.all), [page, others].filter((one) => one !== null), told)]
 }
 
 // What the ledger gets
@@ -528,6 +576,7 @@ async function rate(
     unreadable: filed.unreadable,
     unentered: entered === null || entered.kind === 'entered' ? null : endUnwritten(entered),
     rated: now.filter((one) => one.class !== one.held || (shown.has(one.id) && shown.get(one.id) !== one.class)),
+    isImportant: (entry: string): boolean => weigh(entry).class === 'important',
     counts: (entry: string): boolean => {
       const { newest, rated } = weigh(entry)
       return [newest, rated].some((one) => isOf(one?.by, name))

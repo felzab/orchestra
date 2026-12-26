@@ -2,6 +2,7 @@
 import { asOneLine } from '../core/order.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
+import { listed } from './stop.ts'
 
 type Verdict = GivenReport['requirements'][number]['verdict']
 
@@ -149,6 +150,19 @@ export const judgeTexts = {
     `Things it could not check in an earlier round, and may have checked since: ${untriedAt(rounds, isAccepted)}`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
+  /** The other reports that nobody judged yet, of agents that came back together. */
+  judgeToo: (reports: readonly { readonly name: string; readonly round: number }[]): string =>
+    `Not judged yet: ${listed(reports.map(({ name, round }) => `the report of ${name}, round ${String(round)}`))}. Judge ${reports.length === 1 ? 'it' : 'each'} in this turn, before you write the person anything.`,
+  /** `parts` is a sentence, `waits` what waits for the person, a text each, and `end` the end last told, or `null`. */
+  wholeReply: (parts: string, waits: readonly string[], end: string | null): string => {
+    const line = [parts.slice(0, -1), ...(waits.length === 0 ? ['nothing waits on you'] : []), ...(end === null ? [] : [`the end is ${end}`])]
+    return [
+      'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+        'Otherwise this is your whole reply to them, in their language, with nothing before or after it:',
+      `${line.join(', ')}.`,
+      ...waits,
+    ].join('\n')
+  },
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */
@@ -157,6 +171,7 @@ export const judgeSteps = {
   readLedger: 'read the ledger',
   enter: 'enter in the ledger what the report leaves open',
   lookAhead: 'see what is left on the part before it lands',
+  sayNext: 'see what is to be done before a word to the person',
   close: 'close in the ledger what is settled',
   record: 'write the judgement into the log',
 }

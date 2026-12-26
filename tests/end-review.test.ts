@@ -9,7 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
-import { reviewAnswers } from '../mod/text/review-orders.ts'
+import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -673,6 +673,13 @@ test('the closing message says that nobody has read the last small repairs only 
     await made.read(['W2'], tip(made), { ...whole, stage })
     // Whoever reads the whole is told to pass over what was read by itself.
     expect([stage, await isSaid(made)]).toEqual([stage, stage === 'whole'])
+    if (stage === 'final') continue
+    // But for a file that a commit outside every item changed too, which its order gives them.
+    const order = made.files.get(`${shop}/briefs/W2.md`) ?? ''
+    for (const [path, isUnread] of [['src/S2.ts', true], ['src/S1.ts', false]] as const) {
+      made.files.set(`${shop}/briefs/W2.md`, `${order}- ${readerTexts.files([path])}\n`)
+      expect([path, await isSaid(made)]).toEqual([path, isUnread])
+    }
   }
 
   const later = await begin()
@@ -758,9 +765,10 @@ test('what a reader left holds no stage once nothing of it is left, and a report
   const own = await gone.change('src/S2.ts', 'S2')
   await gone.build('S1-BUILD')
   await gone.read(['R2'], own, left)
-  expect((await gone.call('review', closing)).exitCode).toBe(1)
+  const isNamed = async (): Promise<boolean> => (await describeUnread(gone.$, factsOf(gone)))?.includes('Its errors') === true
+  expect([(await gone.call('review', closing)).exitCode, await isNamed()]).toEqual([1, true])
   expect(await gone.call('undo', { landing: own })).toMatchObject({ exitCode: 0 })
-  expect(await gone.call('review', closing)).toMatchObject({ exitCode: 0 })
+  expect([(await gone.call('review', closing)).exitCode, await isNamed()]).toEqual([0, false])
 
   // Whoever was to read the rest was sent back, so it is asked for still, and the call the answer names goes through.
   const again = await reviewed({ session: { way: 'thorough' } })
@@ -816,8 +824,12 @@ test('the handback names what nobody read, in words without an id', async () => 
   const left = await reviewed()
   await done(left)
   expect(await describeUnread(left.$, factsOf(left))).toBeNull()
-  await left.read(['W2'], tip(left), { ...whole, report: { unread: [{ what: 'The help page', left: 'Its second half' }, { what: 'S1', left: 'Its errors' }] } })
-  expect(await describeUnread(left.$, factsOf(left))).toBe(
-    [`## ${texts.heading}`, '', `- ${texts.notToItsEnd('The help page', 'Its second half')}`, `- ${texts.notToItsEnd('The till', 'Its errors')}`].join('\n'),
-  )
+  // One more reader got what the first one left, and left as much. It is named once, also behind a stage that was closed before
+  // anybody went out for it.
+  const unread = [{ what: 'The help page', left: 'Its second half' }, { what: 'S1', left: 'Its errors' }]
+  await left.read(['W2', 'W3'], tip(left), { ...whole, further: [{ name: 'W3', of: 'W2' }], report: { unread } })
+  const says = [`## ${texts.heading}`, '', `- ${texts.notToItsEnd('The help page', 'Its second half')}`, `- ${texts.notToItsEnd('The till', 'Its errors')}`].join('\n')
+  expect(await describeUnread(left.$, factsOf(left))).toBe(says)
+  left.raise(({ stages = [] }) => ({ stages: [...stages, ...stages.slice(-1).map((one) => ({ ...one, number: 9, readers: ['W4'], further: [], endedAt: left.now() }))] }))
+  expect(await describeUnread(left.$, factsOf(left))).toBe(says)
 })
