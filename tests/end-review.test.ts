@@ -586,9 +586,11 @@ test('what is small is mended together, and what its reading brings a last time 
 })
 
 test('two small repairs that the coordinator made before it asked for the end count as the two, and nobody reads the second', async () => {
-  for (const isGiven of [true, false]) {
+  // Something old that no repair can close is none of them, so with it the end still waits, and not for a reader.
+  for (const [isGiven, hasOld] of [[true, false], [false, false], [false, true]] as const) {
     const made = await reviewed()
     await done(made)
+    if (hasOld) await made.find('L-9', 'W1', { stage: 'whole', class: 'minor', item: undefined })
     /** Mends it with one commit. Given to the item before that, its landing closes it, and else the coordinator does. */
     const mend = async (id: string): Promise<string> => {
       if (isGiven) expect(await made.call('settle', { fix: [{ id, item: 'S1' }] })).toMatchObject({ exitCode: 0 })
@@ -603,7 +605,8 @@ test('two small repairs that the coordinator made before it asked for the end co
     await made.readAgain('W1', first, ['L-1'])
     await made.find('L-2', 'W1', { stage: 'whole', class: 'minor', from: 'W1 2 F1', ...given })
     await mend('L-2')
-    expect([isGiven, await ask(made)]).toEqual([isGiven, null])
+    if (hasOld) made.give('L-9', { holder: 'person', ruling: 1 })
+    expect([isGiven, hasOld, await ask(made)]).toEqual([isGiven, hasOld, null])
   }
 })
 

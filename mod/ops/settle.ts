@@ -649,7 +649,8 @@ async function write(
     as === null && standing.entries.find((one) => one.id === id)?.mendedAs === undefined ? {} : { mendedAs: as }
   const mended = close.filter(({ id, how }) => how === 'fixed' && !fix.some((one) => one.id === id))
   // What is small is mended in one repair with the rest of it, and the next is counted by that, though `end` was not asked yet.
-  const due = fix.length + mended.length === 0 ? null : await repairDue($, folder)
+  const repaired = [...fix, ...mended].map(({ id }) => id)
+  const due = repaired.length === 0 ? null : await repairDue($, folder, repaired)
   const inRepair = (id: string) => (due?.ids.includes(id) === true ? { repair: due.repair } : {})
   const lines = {
     open: [...open, ...steps],
