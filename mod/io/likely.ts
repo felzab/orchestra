@@ -7,25 +7,27 @@ import {
   asTold,
   endIn,
   factorsOf,
-  firstOf,
   fullIn,
   hasPaused,
   inTheirRounds,
   isDue,
   isSameStop,
   isTooMuch,
+  leftIn,
   type Likely,
   likelyOf,
+  linesIn,
   type Move,
   moveOf,
   type Parts,
   partsIn,
   type PauseStand,
   pauseOf,
+  type SaidEnd,
   saidIn,
   type WeekNeed,
 } from '../core/likely.ts'
-import type { LastWork, SaidEnd } from '../../types/index.d.ts'
+import type { LastWork } from '../../types/index.d.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
@@ -35,6 +37,7 @@ import {
   asWork,
   type Helper,
   type LedgerEntry,
+  type LogFields,
   type LogLine,
   openEntries,
   type Plan,
@@ -198,13 +201,11 @@ export async function readOutlook(
   // One that counted before anything was measured leaves no factor, so its minutes alone can be what the time comes from.
   const isOfOtherWork =
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
-  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const { value: left = null } = await $.state.get({ plugin: 'orchestra', key: 'saidNothingLeft' })
-  const told = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
+  const told = saidIn(lines, session.name).at(-1) ?? null
   const lastFull = fullIn(lines, session.name)
   const hasExtra = session.mayUseCredits === true
   const isOver = told !== null && hasPaused(told, stand === null ? null : { ...stand, hasExtra }, lastFull, now)
-  const said = isOver ? { ...told, isLeast: true, hasPause: false } : told
+  const said = isOver ? { ...told, isLeast: true, as: told.as.filter((way) => way !== 'paused') } : told
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
@@ -237,8 +238,8 @@ export async function readOutlook(
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
-    ...{ said, move, isLeftHeard: left?.session === session.name && left.planned >= parts.planned },
-    isWeekHeard: said?.hasWeek === true || firstOf(lines, session.name, 'counted') !== null,
+    ...{ said, move, isLeftHeard: (leftIn(lines, session.name) ?? -1) >= parts.planned },
+    isWeekHeard: said?.as.includes('week') === true || linesIn(lines, session.name, 'counted').length > 0,
   }
   const resetsAt = stand?.resetsAt ?? null
   if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pause: { ...pauseOf(said, null, null), resetsAt } }
@@ -260,8 +261,10 @@ export async function readOutlook(
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
   // With a stop of 100 the person let the work run to the limit already.
   const canAsk = need.stop !== 100 && parts.toBegin >= 2
-  // No line stands before they could be asked. What was told of a week that is over says nothing of this one.
-  const isHeard = lastFull === null ? said?.hasPause === true && !canAsk : !isOver && isSameStop(lastFull, need) && pause.move !== 'comes'
+  // No line stands before they could be asked. What was told of a week that is over says nothing of this one, though the end
+  // was told since by an answer that asks nobody.
+  const full = fullIn(lines, session.name, resetsAt)
+  const isHeard = full === null ? said?.as.includes('paused') === true && !canAsk : isSameStop(full, need) && pause.move !== 'comes'
   return { ...outlook, tooMuch: { need, points, goesOn, canAsk, wasTold: isHeard }, pause }
 }
 
@@ -331,55 +334,46 @@ export async function noteTold(
   $: EngineInterface,
   scope: Scope,
   { work, lines }: Records,
-  { session, forecast, parts, tooMuch }: Outlook,
+  { session, forecast, parts, tooMuch, pause }: Outlook,
 ): Promise<void> {
-  if (firstOf(lines, session.name, 'counted') === null) {
+  if (linesIn(lines, session.name, 'counted').length === 0) {
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
   }
   // Left out where nobody can be asked yet, so that the question still comes once parts have come into the plan.
-  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name) !== null)) {
+  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name, pause.resetsAt) !== null)) {
     const { stop, hasExtra } = tooMuch.need
     await logLine($, scope, 'weekFull', { stop, hasExtra }, work.name)
   }
 }
 
 /**
- * Keeps the end an answer in this conversation told, by which the next one says that it has moved, or that nobody is planned
- * any more. Whoever asked, all that was new of the end stands in the log: the first is held against the real end, and the
- * last is what the next conversation goes by, and this one once Claude Code was closed and opened again. `hasWeek` is
- * whether the answer named the week as well.
+ * Notes in the log what the person was told of the end, where that is new: the end, that one no longer holds, or that nobody
+ * is planned any more. The first end is held against the real one, and by the last each conversation says what has changed.
+ * `hasWeek` is whether the answer named the week as well.
  */
 export async function keepSaid(
   $: EngineInterface,
   scope: Scope,
-  { work }: Records,
+  { work, lines }: Records,
   { session, now, forecast, parts, likely, end, said, move, isHeld, pause }: Outlook,
   hasWeek = true,
 ): Promise<void> {
-  const key = { plugin: 'orchestra', key: 'saidEnd' } as const
-  const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
-  if (forecast.isDone && !isHeld) await $.state.set(nothingLeft, { session: session.name, planned: parts.planned })
+  if (isHeld) return
+  const tell = (line: LogFields<'toldEnd'>) => logLine($, scope, 'toldEnd', line, work.name)
+  const left = leftIn(lines, session.name)
+  if (forecast.isDone && left !== parts.planned) await tell({ end: timeAt(now), agents: parts.planned, as: ['noneLeft'] })
   // A time is taken back once. As a least it stands in front of no later answer.
-  if (said !== null && move === 'gone' && !isHeld) {
-    await $.state.set(key, { ...said, isLeast: true, at: timeAt(now) })
-    await logLine($, scope, 'toldEnd', { end: said.end, ...(said.parts === null ? {} : { parts: said.parts }), as: 'gone' }, work.name)
-  }
-  if (likely === null || isHeld) return
-  await $.state.set(nothingLeft, null)
-  const least = timeAt(now + endIn(likely) * 60_000)
-  // An end told again goes with the parts it was first told for.
-  const toldFor = move === 'same' && said?.end === end ? said.parts : parts.all
-  const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
+  if (likely === null && said !== null && move === 'gone') await tell({ end: said.end, parts: said.parts, as: ['gone', ...said.as] })
+  if (likely === null) return
   // Beside a least the person hears of the week alone, which counts until an end is told.
-  const hasPause = pause.isAhead || (end === null && said?.hasPause === true)
-  const isAnyMoment = endIn(likely) < 1
-  await $.state.set(key, { ...kept, isAnyMoment, hasPause, hasWeek: hasWeek || said?.hasWeek === true })
-  const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)
-  if (end === null || !isNew) return
-  const as = isAnyMoment ? 'anyMoment' : hasPause ? 'paused' : null
-  const told = { end: move === 'same' ? end : least, parts: parts.all }
-  await logLine($, scope, 'toldEnd', as === null ? told : { ...told, as }, work.name)
+  const isPaused = pause.isAhead || (end === null && said?.as.includes('paused') === true)
+  const ways = { least: end === null, anyMoment: endIn(likely) < 1, paused: isPaused, week: hasWeek || said?.as.includes('week') === true }
+  const as = (['least', 'anyMoment', 'paused', 'week'] as const).filter((way) => ways[way])
+  // An end told again goes with the parts it was first told for.
+  const isAgain = move === 'same' && said?.end === end
+  if (isAgain && left === null && said.as.join() === as.join()) return
+  await tell({ end: end ?? timeAt(now + endIn(likely) * 60_000), parts: isAgain ? said.parts : parts.all, as })
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */

@@ -21,7 +21,9 @@ export const proveFields = {
   what:
     'For a test, a command, a driven run or an evaluation: the command. For a reading: the name of the agent whose report ' +
     'it is, such as S1-READ. For a look of the person: the ruling, such as "ruling 3".',
-  exitCode: 'The exit code of the command. A driven run gives this or "result".',
+  exitCode:
+    'The exit code of the command. A driven run gives this or "result", and a wrong use that was refused as it should be ' +
+    'gives "result" alone.',
   result: 'What was read or seen, on one line. A reading and a look need it.',
   commit:
     'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +

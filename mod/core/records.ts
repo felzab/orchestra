@@ -741,16 +741,22 @@ interface Counted {
   readonly parts: number
 }
 
-/** What somebody was told of the end, one line for all that was new. The first of a session is held against its real end. */
+/**
+ * What was told beside an end: it no longer holds, it is the least the work can take, it is due any moment, the work pauses at
+ * the weekly stop before it, what the work takes of the week was named by then. `noneLeft` is no end: no further agent is planned.
+ */
+const waysTold = ['gone', 'least', 'anyMoment', 'paused', 'week', 'noneLeft'] as const
+export type WayTold = (typeof waysTold)[number]
+
+/** What somebody was told of the end, one line for all that was new. The first time told in a session is held against its real end. */
 interface ToldEnd {
+  /** The moment as it was named. An earlier line, which holds no list in `as`, has it to the second. */
   readonly end: string
   /** The parts the plan had then. A line from before this was noted holds none. */
-  readonly parts?: number
-  /**
-   * How it was told, where that was not as this end alone: that it no longer holds, that it is due any moment, or that the
-   * work pauses at the weekly stop before it.
-   */
-  readonly as?: 'gone' | 'anyMoment' | 'paused'
+  readonly parts?: number | null
+  /** How many agents the plan called for in all, with `noneLeft`. */
+  readonly agents?: number
+  readonly as?: WayTold | readonly WayTold[]
 }
 
 /**
@@ -1198,8 +1204,11 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     parts: { type: 'integer', minimum: 0 },
   }),
   toldEnd: object<ToldEnd>(
-    { end: time, parts: { type: 'integer', minimum: 0 }, as: { enum: ['gone', 'anyMoment', 'paused'] } },
-    ['parts', 'as'],
+    {
+      ...{ end: time, parts: { type: 'integer', minimum: 0 }, agents: { type: 'integer', minimum: 0 } },
+      as: { anyOf: [{ enum: waysTold }, listOf({ enum: waysTold })] },
+    },
+    ['parts', 'agents', 'as'],
   ),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },
