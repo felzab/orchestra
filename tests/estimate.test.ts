@@ -957,6 +957,34 @@ test("Claude's own look at the status names an end that moved for the person, on
   expect(await answer(shop({ ...planted, holder: 'other' }), 'coordinator')).not.toContain(estimateTexts.nameEnd('').slice(0, -1))
 })
 
+test('behind a start by a script nobody is told an end, but that the week does not hold the work', async () => {
+  const opening = estimateTexts.nameEnd('').slice(0, -1)
+  const over = { change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' })] } } as const
+  const moved = { ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5 })] }
+  for (const [name, given] of [['nobody is planned any more', over], ['a first end', planted], ['one that moved', moved]] as const) {
+    for (const origin of ['composer', 'sdk'] as const) {
+      const one = shop(given)
+      one.state.set('startOrigin', origin)
+      const before = linesOf(one, 'toldEnd').length
+      const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
+      expect([name, origin, status.includes(opening)]).toEqual([name, origin, origin === 'composer' && given !== over])
+      const other = shop(given)
+      other.state.set('startOrigin', origin)
+      const notice = await other.notice()
+      expect([name, origin, notice?.startsWith(opening) ?? null]).toEqual([name, origin, origin === 'composer' ? true : null])
+      // The log says of nobody that they were told, while the count of the session is kept.
+      expect([name, origin, linesOf(other, 'toldEnd').length > before, linesOf(other, 'counted').filter(({ session }) => session === 'shop-2').length]).toEqual([name, origin, origin === 'composer', 1])
+    }
+  }
+  const full = shop({ ...planted, lines: [...week, ...planted.lines], percent: 78 })
+  full.state.set('startOrigin', 'sdk')
+  const notice = await full.notice()
+  expect(notice).toStartWith('This will probably not fit into your week: 78 % is used')
+  expect(notice).toContain(estimateTexts.askFirst)
+  expect(linesOf(full, 'toldEnd')).toEqual([])
+  expect(await full.notice()).toBeNull()
+})
+
 test('a told time goes at once where a build nobody measured comes in, and with readers nobody measured where it holds them no more', async () => {
   const said = { parts: 2 }
   const landed = { landed: '0a1b2c3' }
