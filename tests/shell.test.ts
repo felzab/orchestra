@@ -70,7 +70,7 @@ test('a sign stands in front of each variable the shell puts in, and of none tha
     (command) => marked(powerShell(command)),
     [
       [`a $x "b $env:Y $(c) \`$z $5" '$x' \${w}`, ['a·^$x·b ^$env:Y ^$(c) $z $5·$x·^${w}']],
-      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x `$x·$x']],
+      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x $x·$x']],
     ],
   )
 })
@@ -336,6 +336,18 @@ test('what stands in a string, a here-string or a comment of PowerShell is no co
       ["a; b @'\nc", [['a'], false]],
       ['a; b (c', [['a', 'b', 'c'], false]],
       ['a } b', [['a'], false]],
+    ],
+  )
+})
+
+test("PowerShell's sign for a line break and its like stand as what they are, and in single quotes as they are written", () => {
+  holds(
+    (command) => wordsOf(powerShell(command)),
+    [
+      ['a "b`nc`r`nd`te" f`ng', ['a·b\nc\r\nd\te·f\ng']],
+      ['a @"\nb`nc ""\n"@', ['a·b\nc ""']],
+      ["a 'b`nc'", ['a·b`nc']],
+      ['a "b`"c``n`$d"', ['a·b"c`n$d']],
     ],
   )
 })

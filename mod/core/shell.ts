@@ -830,6 +830,17 @@ const powerShellMove = /^(?:(?:set|push|pop)-location|cd|chdir|sl|pushd|popd)$/i
 /** A text of PowerShell outside single quotes, with a NUL where `ShellPart.filled` has one. */
 const withFilled = (text: string): string => text.replace(/\$(?=[A-Za-z_{(])/g, '\0$')
 
+/**
+ * What PowerShell makes of the letter behind a backtick, in double quotes, in a `@"..."@` and outside both, by its page
+ * `about_Special_Characters`. Any other stands for itself. The null of `` `0 `` is a space here, since a NUL marks a variable.
+ */
+const powerShellSigns: Readonly<Record<string, string>> = {
+  ...{ '0': ' ', a: '\x07', b: '\b', e: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' },
+}
+const signOf = (letter: string): string => powerShellSigns[letter] ?? letter
+/** A text of PowerShell with `withFilled` applied, with each sign for its backtick and letter. */
+const withSigns = (text: string): string => text.replace(/`\0?([\s\S])/g, (_, letter: string) => signOf(letter))
+
 /** The commands of PowerShell, told apart by what ends one, with no knowledge of its keywords. */
 function readPowerShell(text: string, start: string | null, isWindows: boolean): ShellCommand {
   const commands: { filled: string[]; isInner: boolean; isParted: boolean }[] = []
@@ -852,7 +863,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     const [, single, double = ''] = quoted
     return (
       single?.replaceAll("''", "'") ??
-      withFilled(double).replace(/["`]\0?([\s\S])/g, '$1')
+      withFilled(double).replace(/(["`])\0?([\s\S])/g, (_, before: string, letter: string) => (before === '`' ? signOf(letter) : letter))
     )
   }
   const endWord = (): void => {
@@ -889,7 +900,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
       const end = text.indexOf(`\n${quote}@`, at - 1)
       if (end < 0) return false
       const written = text.slice(at, end)
-      pieces.push(quote === '"' ? withFilled(written).replaceAll('`\0', '`') : written)
+      pieces.push(quote === '"' ? withSigns(withFilled(written)) : written)
       at = end + 3
       return true
     }
@@ -908,7 +919,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     }
     const plain = variable ?? take(/`([\s\S])|\$[A-Za-z_]?|[@#`]|<(?!#)|[^\s'"`$@#(){};|&<]+/y)
     if (plain === null) return false
-    pieces.push(plain[1] ?? withFilled(plain[0]))
+    pieces.push(plain[1] === undefined ? withFilled(plain[0]) : signOf(plain[1]))
     return true
   }
   let isWhole = true

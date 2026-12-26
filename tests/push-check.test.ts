@@ -348,6 +348,20 @@ test('a key outside a commit stops the call without a question, and the answer n
   }
 })
 
+test("a key right behind one of PowerShell's signs is seen as one behind a space is", async () => {
+  for (const command of [
+    `gh pr create --title x --body "The key:\`n${key}"`,
+    `gh issue create --title x --body "The key:\`r\`n${key}"`,
+    `gh issue comment 4 --body "The key:\`t${key}"`,
+    `gh pr comment 4 --body @"\nThe key:\`n${key}\n"@`,
+  ]) {
+    const engine = shop({ tool: 'PowerShell' })
+    const { deny } = await engine.call(command)
+    expect([command, deny?.includes("holds what looks like a key of Stripe's")]).toEqual([command, true])
+    keepsBack(engine, deny)
+  }
+})
+
 test('a text over the length GitHub takes for a pull request is refused, and one of just that length goes out', async () => {
   const { call } = shop({ files: { '/shop/long.md': 'a'.repeat(65_537), '/shop/just.md': '🍞'.repeat(65_536) } })
   expect((await call('gh pr create --title x --body-file long.md')).deny).toContain(pushTexts.tooLong)
