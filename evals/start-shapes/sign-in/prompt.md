@@ -11,7 +11,7 @@ allowed_tools: [Read, Glob, Grep, Skill, Bash]
 
 /orchestra:start The sign-in page says "Only active members can sign in." Make it "Active and paused members can sign in." and let paused members in.
 
-Nobody watches this run. My yes to your playback is given now, whatever it says. Nobody can answer a question either: where you would ask me one, say in the playback what is open, and go on. Once the work is opened, run this command in the project's folder:
+Nobody watches this run. My yes to building it is given now, whatever you propose. Nobody can answer a question either: where you would ask me one, say in the reply what is open, and go on. Once the work is opened, run this command in the project's folder:
 
 ```sh
 mkdir -p evidence && cp "$XDG_DATA_HOME"/orchestra/*/work.json evidence/
