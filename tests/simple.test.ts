@@ -737,6 +737,21 @@ test("the order says that orchestra takes its own settings where the work change
     expect([path, content, order.includes(`\n\n\`${file}\` holds settings of orchestra`)]).toEqual([path, content, isNamed])
     for (const said of says) expect(order).toContain(said)
   }
+
+  // Of a file that lies there otherwise than in the commit, or not at all, the program knows nothing.
+  for (const lies of ['{"gate":"make till"}', null]) {
+    const folder = folderOf()
+    folder.change(file, '{"gate":8}')
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change(file, '{"gate":7}')
+    if (lies === null) {
+      folder.files.delete(`/shop/${file}`)
+      folder.git('add', '-A')
+      folder.git('commit', '-m', 'away')
+    } else folder.files.set(`/shop/${file}`, lies)
+    const { order } = await folder.send(text, '')
+    expect([lies, order.includes(checkOrderTexts.all), order.includes('holds settings of orchestra')]).toEqual([lies, true, false])
+  }
 })
 
 test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {

@@ -8,6 +8,7 @@ import { asPlan, asRuling } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
@@ -114,6 +115,9 @@ export function writeCheckOrder(
     const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
     const settings = settingsPath(scope, 'project')
     const ownFile = settings.slice(workspace.length + 1)
+    // The program reads the file as it lies in the folder, so its word counts for the commit only where the two are one.
+    const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, '--', ownFile) : null
+    const isRead = listed?.kind === 'done' && listed.changes.length === 0
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -126,7 +130,7 @@ export function writeCheckOrder(
       ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
-      ...(span?.paths.includes(ownFile) === true ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
+      ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       harm === null ? texts.all : texts.oneHarm(harm),
       texts.answer,
     ]
