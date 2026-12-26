@@ -58,11 +58,12 @@ faults, and where pages go. A dialog holds four, so what is left comes in a seco
 close the first, nothing is changed and the second does not come. Your answers to the first are saved before the second
 opens.
 
-Your first `/orchestra:start` asks them once by itself, all but the one on the model: Opus holds until you choose another
-here. Type the command whenever you want to see them again, also while orchestra works: the answers in force are marked
-"(current setting)", and the reply lists every other value. A question is left out where it cannot apply: the first two
-where your account shows no weekly limit, and the one on pages where this conversation can publish no page. Behind the
-command you can also say what you want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
+Your first `/orchestra:start` asks them once by itself, in one dialog, all but two: until you choose otherwise here, work
+that was held waits for you after the weekly reset, and the agents run on Opus. Type the command whenever you want to see
+them again, also while orchestra works: the answers in force are marked "(current setting)", and the reply lists every
+other value. A question is left out where it cannot apply: the first two where your account shows no weekly limit, and the
+one on pages where this conversation can publish no page. Behind the command you can also say what you want, as in
+`/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
