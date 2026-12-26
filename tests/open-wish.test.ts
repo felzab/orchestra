@@ -48,7 +48,7 @@ async function endedShop() {
   build('till.ts')
   await call('settle', { open: [{ kind: 'step', text: 'Ask for the logo.', holder: 'person' }] })
   const { text: ended } = await call('end')
-  return { files, hub, git, call, build, ended, sessions: () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions }
+  return { files, hub, wait: () => engine.$.clock.sleep(60_000), git, call, build, ended, sessions: () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions }
 }
 
 test('a wish on a work that left something open names it by the number that closes it from then on', async () => {
@@ -110,4 +110,24 @@ test('a wish that needs no check is promised one only where that of the work bef
   await shop.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })
   const { text } = await shop.call('open', { ...wish, request: ['Make the button blue.'] })
   expect(text).toContain('The level stays "simple" for what was built before this wish. Where its check has not gone out yet, that check takes the wish in; otherwise the wish gets none.')
+})
+
+test('wishes built one on the other and merged as a whole leave no branch and no word that they are not merged', async () => {
+  for (const isMerged of [true, false]) {
+    const shop = await endedShop()
+    for (const path of ['coffee.ts', 'cocoa.ts']) {
+      await shop.call('open', { ...wish, request: [`And ${path}.`] })
+      shop.build(path)
+      // The one that ended last is looked at first.
+      await shop.wait()
+      await shop.call('end')
+    }
+    expect(shop.sessions().map(({ base }) => base)).toEqual(['main', 'shop-1', 'shop-2'])
+    shop.git('switch', 'main')
+    if (isMerged) shop.git('merge', '--ff-only', 'shop-3')
+    const { text } = await shop.call('begin', { new: true })
+    expect([isMerged, shop.git('for-each-ref', '--format=%(refname)', 'refs/heads').split('\n').length]).toEqual([isMerged, isMerged ? 1 : 4])
+    const names = [...text.matchAll(/The Git branch (\S+) stays on this computer[^\n]*? (\S+) does not hold all its commits/g)].map(([, branch, base]) => [branch, base])
+    expect([isMerged, names]).toEqual([isMerged, isMerged ? [] : ['shop-3', 'shop-2', 'shop-1'].map((branch) => [branch, 'main'])])
+  }
 })
