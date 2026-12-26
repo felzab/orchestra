@@ -14,14 +14,15 @@ export const checkOrderTexts = {
   opening: (where: string): string =>
     `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
-  /** Of a result that no commit holds. */
-  noCommit: (folder: string): string => `The work to check is in no commit: it stands in \`${folder}\`, or where the next lines say.`,
+  /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
+  noCommit: (folder: string, hasPlace: boolean): string =>
+    `The work to check is in no commit: it stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
   all: 'Please check all of it.',
-  /** For the second one, whom these words behind the prompt make it. */
-  harmBehind: /^Make this happen:\s*([^]+?)[\s.]*$/,
+  /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
+  harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
   oneHarm: (harm: string): string =>
     `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
   /** The same harm as an order holds it. */

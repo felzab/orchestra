@@ -3,7 +3,7 @@ import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterf
 import { expect, test } from 'claude-code/testing'
 import { readFacts } from '../mod/core/order.ts'
 import type { Work } from '../mod/core/records.ts'
-import type { JsonObject } from '../mod/core/types.ts'
+import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
@@ -67,17 +67,17 @@ function folderOf(mode = 'default') {
       engine.made.clock.now += 60_000
     },
     /** Sends the call that orchestra gave out, with these lines behind its prompt, and gives its answer and the order. */
-    async send(given: string, own: string) {
+    async send(given: string, own: string, more: { readonly holds?: readonly DispatchHold[]; readonly prompt?: string } = {}) {
       const made = JSON.parse(/\{[\s\S]*\}/.exec(given)?.[0] ?? '{}') as Record<string, string>
       const passed: ToolCallInput[] = []
-      const e = { tool: 'Agent', tool_use_id: 'u1', ...made, prompt: `${made.prompt ?? ''}\n${own}` } as unknown as ToolCallInput
+      const e = { tool: 'Agent', tool_use_id: 'u1', ...made, prompt: more.prompt ?? `${made.prompt ?? ''}\n${own}` } as unknown as ToolCallInput
       const { name = '' } = made
       const goOn = async (input: ToolCallInput): Promise<ToolCallResult> => {
         passed.push(input)
         await start(name, { subagentType: made.subagent_type })
         return { result: 'started' }
       }
-      const result = await answerAgentCall($, e, going(goOn), [], startSteps($))
+      const result = await answerAgentCall($, e, going(goOn), more.holds ?? [], startSteps($))
       listed.push({ id: `a-${name}`, name, status: 'completed' })
       return {
         ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
@@ -258,6 +258,35 @@ test('the repair goes to whoever checked all of it, though the one with a single
   await folder.wake('CHECK-2', `Try the harm again at ${mended}.`)
   await folder.answer('CHECK-2', 'It adds up.')
   expect((await folder.call('end')).text).toContain('send `CHECK`, who knows the work')
+})
+
+test('a second agent that had to wait keeps its harm, and its entry names a call that goes out', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  folder.change('till.ts', lines(3))
+  const second = text.replaceAll('CHECK', 'CHECK-2')
+  const hold: DispatchHold = { name: 'planted', ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+  expect((await folder.send(second, 'Make this happen: a wrong sum.', { holds: [hold] })).deny).toBe('The week is full.')
+  const entry = folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
+  const [, type = '', prompt = ''] = /the type `([^`]+)` and the prompt \\"([^"\\]+)\\"/.exec(entry) ?? []
+  const sent = await folder.send(JSON.stringify({ name: 'CHECK-2', subagent_type: type }), '', { prompt })
+  expect([sent.deny, sent.order.includes(checkOrderTexts.oneHarm('a wrong sum')), sent.order.includes(checkOrderTexts.all)]).toEqual([null, true, false])
+})
+
+test('a result in no commit is looked for where Claude says it stands, before the harm too', async () => {
+  const cases = [
+    ['', '`/shop`.', checkOrderTexts.all],
+    ['It stands in /else.', '`/shop`, or where the next lines say. Do not', checkOrderTexts.all],
+    ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum')],
+    ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum')],
+  ] as const
+  for (const [own, where, task] of cases) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, kind: 'research' })
+    const { order } = await folder.send(text, own)
+    expect([own, order]).toEqual([own, expect.stringContaining(where)])
+    expect([own, order.includes(task)]).toEqual([own, true])
+  }
 })
 
 test('a further look whose message names no commit counts for what stood as it went out', async () => {

@@ -64,7 +64,10 @@ export function writeCheckOrder(
     ])
     // An order without their words would have somebody check what nobody asked for.
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
-    const harm = texts.harmBehind.exec(notes ?? '')?.[1]?.replace(/\s+/g, ' ') ?? null
+    const [, before = notes ?? '', given] = texts.harmBehind.exec(notes ?? '') ?? []
+    const where = before.trim()
+    // A call that waited can come again without the harm, as past a compaction, and the order it wrote then holds it.
+    const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
     // The program reads these lines, and the agent's prompt leaves them out.
@@ -75,8 +78,8 @@ export function writeCheckOrder(
     ]
     const parts = [
       header.join('\n'),
-      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace)),
-      ...(notes === null || harm !== null ? [] : [notes]),
+      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== '')),
+      ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
       harm === null ? texts.all : texts.oneHarm(harm),
