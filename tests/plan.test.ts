@@ -179,6 +179,12 @@ test('a change of the items is answered with the number of agents still to come,
   expect((await made.call('estimate')).text).toContain('The plan calls for 3 agents')
   for (const id of ['S1', 'S2']) await made.build(`${id}-BUILD`, { item: id, report: `${shop}/reports/${id}-BUILD.1.md` })
   expect(await add('door')).toContain(planTexts.callsFor(2))
+  // From so many on, whoever has not read the page of the cut is sent to it.
+  const items = Array.from({ length: 99 }, (_, index) => item({ title: String(index), paths: [`src/${String(index)}.ts`], requirements: [] }))
+  const large = (await made.call('plan', { items: items.slice(0, 98) })).text
+  expect([large.includes(planTexts.callsFor(100)), large.includes('read "The cut"')]).toEqual([true, false])
+  expect((await made.call('plan', { items: items.slice(98) })).text).toContain('101 more agents in this session, besides repairs.')
+  expect(planTexts.callsFor(101)).toEndWith('read "The cut" in `guide/planning.md` before the first agent goes out.')
   // Neither where the items stay as they are, nor to the person who typed it.
   expect((await made.call('plan', { context: [1] })).text).not.toContain('more agent')
   expect((await answerTyped(made.$, makeRegistry(made.$), 'plan items=\'[{"id": "S2", "title": "Drawer"}]\'', 'composer', run)).text).toBe(planTexts.changed(['S2']))
