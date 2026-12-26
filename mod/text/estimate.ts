@@ -1,7 +1,6 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
-import type { SaidEnd } from '../../types/index.d.ts'
-import type { Likely, Move, Parts, PauseStand, Reach, WeekNeed } from '../core/likely.ts'
+import type { Likely, Move, Parts, PauseStand, Reach, SaidEnd, WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'

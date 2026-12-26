@@ -115,7 +115,7 @@ export function openParts(plan: Plan, sent: Sent & { readonly session: Pick<Sess
 }
 
 /** The agents of this session that read or read its plan for savings. */
-export function savingsReaders({ session, helpers, orders }: {
+function savingsReaders({ session, helpers, orders }: {
   readonly session: Pick<Session, 'name'>
   readonly helpers: readonly Helper[]
   readonly orders: readonly Pick<SavingsFacts['orders'][number], 'name' | 'checklists'>[]
@@ -142,11 +142,11 @@ export const isSavingsOrder = (checklists: readonly string[]): boolean =>
 export const unanswered = (entries: readonly LedgerEntry[]): readonly LedgerEntry[] =>
   entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isSavingsProposal(entry))
 
-/** Each proposal of such readers with what became of it, as the ledger has it. */
-export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Helper[]) {
+/** Each proposal with what became of it, as the ledger has it. */
+export function proposalsIn(lines: readonly LedgerLine[]) {
   const open = new Map(openEntries(lines).map((entry) => [entry.id, entry]))
   return lines.flatMap((line) => {
-    if (line.event !== 'open' || !isSavingsProposal(line) || !readers.some(({ name }) => line.from?.startsWith(`${name} `))) return []
+    if (line.event !== 'open' || !isSavingsProposal(line)) return []
     const closed = lines.findLast((one) => one.id === line.id && one.event === 'close')
     return [{ text: line.text, open: open.get(line.id) ?? null, closed: closed?.event === 'close' ? closed : null }]
   })
