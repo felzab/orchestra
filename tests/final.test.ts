@@ -517,8 +517,7 @@ test('where only readings and small things hold the end, the refusal names the w
 test('the figures of a session are its share of the week and the first time named for its end, and what has no source is not measured', async () => {
   const reset = '2026-03-15T12:00:00+00:00'
   const usage = (when: string, percent: number, resetsAt = reset) => ['usage', { when, percent, resetsAt, agents: 0, stop: 80 }] as const
-  // It was told as around 17:00.
-  const told = ['toldEnd', { at: '2026-03-10T15:00:00+00:00', end: '2026-03-10T16:47:00+00:00' }] as const
+  const told = ['toldEnd', { at: '2026-03-10T15:00:00+00:00', end: '2026-03-10T17:00:00+00:00', parts: 1, as: [] }] as const
   const unknown = texts.share(null)
   const cases: readonly (readonly [string, readonly (readonly [string, object])[], number | null, string])[] = [
     // 46 less 40, as Claude Code gives the week now, which is noted behind this part alone.
@@ -537,7 +536,7 @@ test('the figures of a session are its share of the week and the first time name
   const clock = (at: string) => new Date(at).toString().slice(16, 21)
   for (const [name, lines, percent, share] of cases) {
     const shop = project()
-    for (const [kind, line] of [...lines, told, ['toldEnd', { end: '2026-03-11T16:40:00+00:00' }] as const]) shop.note(kind, 'shop-2', line)
+    for (const [kind, line] of [...lines, told, ['toldEnd', { end: '2026-03-11T16:40:00+00:00', parts: 1, as: [] }] as const]) shop.note(kind, 'shop-2', line)
     const rateLimits = percent === null ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt: reset }]
     const $ = { ...shop.$, session: { ...shop.$.session, usage: () => Promise.resolve({ rateLimits }) } } as unknown as EngineInterface
     // The facts are those from before the end stood in the record.
@@ -558,8 +557,8 @@ test('the figures of a session are its share of the week and the first time name
   expect(await describeFigures(paused.$, await paused.facts())).toContain(' The first time named for its end, without the pause at your weekly stop, was Tuesday at ')
   // As due any moment, or in about 5 minutes, it had no time of the clock, so the first that had one is compared.
   const near = project()
-  near.note('toldEnd', 'shop-2', { at: '2026-03-10T14:00:00+00:00', end: '2026-03-10T14:00:00+00:00', as: ['anyMoment'] })
-  near.note('toldEnd', 'shop-2', { at: '2026-03-10T14:10:00+00:00', end: '2026-03-10T14:15:00+00:00', as: [] })
+  near.note('toldEnd', 'shop-2', { at: '2026-03-10T14:00:00+00:00', end: '2026-03-10T14:00:00+00:00', parts: 1, as: ['anyMoment'] })
+  near.note('toldEnd', 'shop-2', { at: '2026-03-10T14:10:00+00:00', end: '2026-03-10T14:15:00+00:00', parts: 1, as: [] })
   near.note(...['toldEnd', 'shop-2', told[1]] as const)
   expect(await describeFigures(near.$, await near.facts())).toContain(` was Tuesday at ${clock('2026-03-10T17:00:00+00:00')};`)
   // Nobody reads a reply before the last where a script started the work, so no time was named to anybody.
