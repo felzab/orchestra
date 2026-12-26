@@ -572,9 +572,10 @@ test('the answer names what a change of an item leaves without one, and who work
 })
 
 test('a requirement given to an item that was read is named as still to be read, where somebody reads it', async () => {
-  const added = { statement: 'A sum below nothing is refused.', source: 'derived: L-1', proof: 'node --test ends with 0', kind: 'test' }
-  const toldAt = async (way: 'quick' | 'normal', isRead: boolean, landed: Partial<PlannedItem> = {}): Promise<string> => {
-    const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', landed), itemOf('S2', 'The drawer')] } })
+  const added = { statement: 'A sum below nothing is refused.', source: 'derived: nobody owes less than nothing', proof: 'node --test ends with 0', kind: 'test' }
+  const others = [itemOf('S2', 'The drawer')]
+  const toldAt = async (way: 'quick' | 'normal', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others): Promise<string> => {
+    const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', more), ...beside] } })
     const tip = await made.build('S1-BUILD')
     if (isRead) await made.read(['R1'], tip)
     const { exitCode, text } = await made.call('plan', { items: [{ id: 'S1', requirements: [added] }] })
@@ -585,8 +586,9 @@ test('a requirement given to an item that was read is named as still to be read,
   expect(await toldAt('normal', true)).toContain(said)
   expect(await toldAt('normal', false)).not.toContain(said)
   expect(await toldAt('quick', true)).not.toContain(said)
-  // Whoever reads the whole has the requirements of each part.
+  // Whoever reads the whole has the requirements of each part, and a work of one part has no such reader.
   expect(await toldAt('normal', true, { landed: '0a1b2c3' })).not.toContain(said)
+  expect(await toldAt('normal', true, { landed: '0a1b2c3' }, [])).toContain(said)
 })
 
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
