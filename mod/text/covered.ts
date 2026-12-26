@@ -150,8 +150,9 @@ export const coveredTexts = {
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
   openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Have ` +
-    `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Give ` +
+    `${builtOn.ids.length === 1 ? 'it' : 'each'} with "fix" of \`settle\` to ${builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file'}, ` +
+    `whose order then names it, and call \`land\` again. Where it cannot stand until then, have it mended on ${item} and the repair read. Or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   /** `isHeld` is whether a message to the agent was held back for them. */
   smallWait: ({ item, ids, agent }: SmallLeft, isHeld = false): string => {

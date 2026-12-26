@@ -245,6 +245,16 @@ test('a small finding keeps work from landing only where a part that nobody has 
     await expectLanding(made, name, 'S1-BUILD', refusal)
     expect((await made.entries()).map(({ id }) => id)).toEqual(['L-1'])
   }
+  // The way that the refusal names: the part is given it, whose writer then has it in the order.
+  const passed = await reviewed()
+  await passed.read(['R1'], await passed.build('S1-BUILD'))
+  placeIn(passed, 'R1', ['src/S2.ts'])
+  await passed.find('L-1', 'R1', { class: 'minor' })
+  await expectLanding(passed, 'not given yet', 'S1-BUILD', 'Give it with "fix" of `settle` to S2')
+  expect((await passed.call('settle', { fix: [{ id: 'L-1', item: 'S2' }] })).exitCode).toBe(0)
+  await expectLanding(passed, 'given to the next part', 'S1-BUILD', null)
+  expect((await passed.call('brief', { item: 'S2', job: 'build' })).exitCode).toBe(0)
+  expect(readFacts(passed.files.get(`${shop}/briefs/S2-BUILD.md`) ?? '', 'S2-BUILD')?.findings).toEqual(['L-1'])
   // Its writer has begun on what stands there now, and learns of it no more by waiting.
   const begun = await reviewed()
   await begun.read(['R1'], await begun.build('S1-BUILD'))
