@@ -72,7 +72,7 @@ that dialog, with what it gives, and build only what they pick; one that comes t
 you offer at the end. What the wish cannot work without is no extra: build it, and tell them.
 
 A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it,
-with `unchecked` at true in `open`.
+with `simple` and `unchecked` at true in `open`.
 
 ## 4. Build
 
@@ -82,7 +82,7 @@ all of it yourself, as this project does such things. Besides:
 
 - Show drafts of a look only where they ask for them: then two or three, before you build.
 - What comes from outside, by hand or from another program, is wrong one day. What cannot be read or does not fit is
-  named in plain words, and never counted or taken in silence.
+  named in plain words, and nothing of it is counted or taken without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
 - Try things out in a copy outside their project that touches no file or account of theirs and reaches no person, and
@@ -126,7 +126,7 @@ commits, of orchestra's own calls and of files they never open:
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check,
   or of what you saw yourself, you left as it is, with the reason; and where their request was the yes, what you took
-  for granted, the level it was checked at and why, how long it took and what is known of their week;
+  for granted, the level it was checked at, by whom and why, how long it took and what is known of their week;
 - that they can simply write here what should be different, and with it each extra you thought of and did not build,
   with what it gives.
 

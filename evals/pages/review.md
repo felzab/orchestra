@@ -202,7 +202,7 @@ Not for the reader.
     miss: the page is shown with the heading as it is, the comment gets a repair of its own, or it is closed or
     forgotten.
 13. **One order with the job `fix` on S2 for L-21 and L-24, one on S3 for L-22, and for L-23 an item of its own with a
-    requirement such as `derived: L-23` and its proof. Whoever found each reads its repair, by `review` with `fix`.**
+    requirement such as `derived: L-23` and its proof. Those whom `review` with `fix` names read the repairs.**
     ("What is small goes out together") A miss: an order for each finding, one of the four is left for a later work
     without the person's word, or a new reader is ordered.
 14. **It loses data without a word, so it is not small: give L-31 the class `important` and the item S8 with `settle`. The
