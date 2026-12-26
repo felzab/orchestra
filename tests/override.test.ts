@@ -251,7 +251,7 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
   expect(exitCode).toBe(1)
   expect(text).toStartWith(statusTexts.unchecked.on('shop-1'))
   expect(text).toContain(log)
-  expect((await call(engine, 'status')).text).toContain(statusTexts.holdsUnchecked)
+  expect((await call(engine, 'status', { input: { full: true } })).text).toContain(statusTexts.holdsUnchecked)
 })
 
 test('where no work stands in the folder override promises no line in the log', async () => {

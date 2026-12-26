@@ -7,11 +7,11 @@ import { listed } from './stop.ts'
 import type { Left } from './unlanded-section.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
-const sentence = (text: string): string => {
+export const sentence = (text: string): string => {
   const line = asOneLine(text.trim())
   return /[.!?"]$/.test(line) ? line : `${line}.`
 }
-const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
+export const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
 
 const whatItBuilds = (builds: string): string => `What it builds: ${sentence(builds)}`
 
@@ -69,7 +69,7 @@ const toChange = 'If you want something changed, type `/orchestra:start` and wha
 const longest = 120
 
 /** A finding on one line of such a list, without the place in a file that `judge` puts behind it. */
-const inBrief = (text: string): string => {
+export const inBrief = (text: string): string => {
   const line = asOneLine(text.trim()).replace(/ \([^()]* :: .*\)$/, '')
   return line.length <= longest ? sentence(line) : `${line.slice(0, longest).replace(/\s+\S*$/, '')}...`
 }

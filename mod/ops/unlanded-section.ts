@@ -1,13 +1,13 @@
 // The section of `status` on work that is neither landed nor discarded.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
-import { agentsFolder, workFolder } from '../core/paths.ts'
-import { asHelper, type Helper, type Work } from '../core/records.ts'
+import { agentsFolder, planFile, workFolder } from '../core/paths.ts'
+import { asHelper, asPlan, type Helper, type Work } from '../core/records.ts'
 import { isChecker } from '../core/simple.ts'
-import type { Gathered, Section } from '../core/types.ts'
+import type { Gathered, Scope, Section } from '../core/types.ts'
 import { ownTypeOf } from '../io/agents.ts'
 import { type Settings, settingsPath } from '../io/config.ts'
-import { readEntries } from '../io/store.ts'
+import { readEntries, readJson } from '../io/store.ts'
 import { type Unlanded, unlandedWork } from '../io/unlanded.ts'
 import { unlandedTexts } from '../text/unlanded-section.ts'
 import { hasReportOfRound, readNames } from './agents-section.ts'
@@ -28,13 +28,9 @@ export function unlandedSection(
       const [{ items }, now, inForce] = await Promise.all([works, $.clock.now(), settings])
       const describe = async (work: Work): Promise<readonly string[]> => {
         const { name } = work
-        const ended = (await unlandedWork($, call, name)).filter(({ isRunning }) => !isRunning)
-        if (ended.length === 0) return []
-        const folder = workFolder(call.place.roots, name)
-        const { items: records } = await readEntries($, agentsFolder(folder), asHelper)
-        // What whoever checks a work without a plan leaves in its copy are trials of its own, which `end` clears by itself.
-        const checkers = findOpenSession(work) === null ? [] : records.filter(({ value }) => isChecker(value)).map(({ value }) => value.name)
-        const left = ended.filter(({ agent }) => !checkers.includes(agent))
+        const found = await findLeft($, call, work)
+        if (found === null) return []
+        const { left, folder, isTaken } = found
         const nameOf = call.caller === 'person' ? await readNames($, folder) : null
         const list = (heading: string, wanted: readonly Unlanded[]): readonly string[] => {
           const lines = wanted.map(({ at, ...one }) => {
@@ -45,7 +41,6 @@ export function unlandedSection(
           })
           return lines.length === 0 ? [] : [heading, ...lines]
         }
-        const isTaken = ({ agent }: Unlanded): boolean => records.some(({ value }) => value.name === agent && isGoneOnWith(folder, work, value))
         return [
           ...list(unlandedTexts.heading(name), left.filter((one) => !isTaken(one))),
           ...list(unlandedTexts.goneOnWith(name), left.filter(isTaken)),
@@ -60,6 +55,33 @@ export function unlandedSection(
       return isHeld ? [...lines, unlandedTexts.held] : lines
     },
   }
+}
+
+/** What the agents of a work left and nobody merged or gave up, or `null` for nothing. `isTaken` is whether Claude goes on with it by itself. */
+async function findLeft($: EngineInterface, scope: Scope, work: Work) {
+  const ended = (await unlandedWork($, scope, work.name)).filter(({ isRunning }) => !isRunning)
+  if (ended.length === 0) return null
+  const folder = workFolder(scope.place.roots, work.name)
+  const { items: records } = await readEntries($, agentsFolder(folder), asHelper)
+  // What whoever checks a work without a plan leaves in its copy are trials of its own, which `end` clears by itself.
+  const checkers = findOpenSession(work) === null ? [] : records.filter(({ value }) => isChecker(value)).map(({ value }) => value.name)
+  const recordOf = ({ agent }: Unlanded): Helper | undefined => records.find(({ value }) => value.name === agent)?.value
+  const isTaken = (one: Unlanded): boolean => {
+    const record = recordOf(one)
+    return record !== undefined && isGoneOnWith(folder, work, record)
+  }
+  return { left: ended.filter(({ agent }) => !checkers.includes(agent)), folder, recordOf, isTaken }
+}
+
+/** For each piece of it that waits for the person's word, the title of its part of the plan, or `null` where the plan names none. */
+export async function findUndecided($: EngineInterface, scope: Scope, work: Work): Promise<readonly (string | null)[]> {
+  const found = await findLeft($, scope, work)
+  if (found === null) return []
+  const plan = await readJson($, planFile(found.folder), asPlan)
+  const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
+  return found.left
+    .filter((one) => !found.isTaken(one) && found.recordOf(one)?.keptAt === undefined)
+    .map((one) => items.find(({ id }) => id === found.recordOf(one)?.item)?.title ?? null)
 }
 
 /**

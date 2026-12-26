@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { nobody, sortEntries } from '../core/covered.ts'
+import { sortEntries } from '../core/covered.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { partsIn } from '../core/likely.ts'
@@ -21,12 +21,18 @@ import {
   asPolicy,
   asWaitingEntry,
   asWork,
+  type Helper,
   openEntries,
   type LedgerEntry,
+  type Plan,
+  type PlannedItem,
   type WaitingEntry,
   type Work,
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { hasNothingLeft, isDoneUnlanded, isOfSession } from '../core/ready.ts'
+import { partsOf } from '../core/readers.ts'
+import { longest } from '../events/watch.ts'
 import { goesOnByItself } from '../events/week-stop.ts'
 import { runs } from '../io/agents.ts'
 import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
@@ -36,7 +42,7 @@ import { isHolder, readHeld } from '../io/holder.ts'
 import { findPagesFolder } from '../io/page-file.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
-import { readStand } from '../io/week-held.ts'
+import { readStand, type WeekStand } from '../io/week-held.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
@@ -44,7 +50,7 @@ import { namedAtMost } from '../text/end-waiting.ts'
 import { handbackTexts, listEntries } from '../text/handback.ts'
 import { plainText, statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
-import { agentKinds, agentsSection } from './agents-section.ts'
+import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
 import { sayStand } from './end-simple.ts'
@@ -52,7 +58,7 @@ import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
-import { unlandedSection } from './unlanded-section.ts'
+import { findUndecided, unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -71,8 +77,10 @@ export function status($: EngineInterface): Operation {
 }
 
 /**
- * What `status` prints, in this order. The person who typed it reads first what waits for them and what goes on, and no id,
- * commit or folder, and no version, but where one has a fault to tell. A later session adds its section in a file of its own and its line here. */
+ * What `status` prints in full, in this order. The person who typed it reads first what waits for them and what goes on, and no
+ * id, commit or folder, and no version, but where one has a fault to tell. A later session adds its section in a file of its own
+ * and its line here, and what of it concerns the person in the short version too.
+ */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
   const both = findBothWorks($, call)
@@ -90,15 +98,15 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     // It may hold a hundred lines, so what waits for the person stands before it.
     tableSection($),
     { name: 'stored yeses', lines: () => describePolicies($, call) },
-    { name: 'health', lines: () => describeHealth($, call, health($, works, settings)) },
+    { name: 'health', lines: () => describeHealth(call, health($, works, settings)) },
   ]
 }
 
 async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
-  const text = await printSections($, call, 'status', sections($, call))
+  if (!isShort(call)) return { kind: 'ran', text: await printSections($, call, 'status', sections($, call)) }
+  const text = await printSections($, call, 'status', shortSections($, call))
   // A folder without a work and with nothing that waits has no more to say.
-  const isBare = text.startsWith(statusTexts.noWork) && !text.includes(`\n${statusTexts.waitsHeading}\n`)
-  return { kind: 'ran', text: isShort(call) && !isBare ? `${text}\n\n${statusTexts.isShort}` : text }
+  return { kind: 'ran', text: text === statusTexts.noWork ? text : `${text}\n\n${statusTexts.isShort}` }
 }
 
 // A file that cannot be read costs the other sections nothing. The health block names it.
@@ -110,22 +118,13 @@ async function describeHere(
 ): Promise<readonly string[]> {
   // Begun before the other files are read, so that one that does not come back costs one wait.
   const naming = endBeside($, scope, 'status')
-  const held = await readHeld($, scope)
-  if (held.kind === 'missing') return [statusTexts.noWork]
-  if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
-  const { work: name, title } = held.value
-  const path = workFile(workFolder(scope.place.roots, name))
-  const shut = findShut(scope, name, (await works).unreadable)
-  if (shut !== undefined) return [statusTexts.workNotKnown(shut.path)]
-  const work = await readJson($, path, asWork)
-  if (work.kind === 'unreadable') return [statusTexts.workNotKnown(path)]
-  if (work.kind === 'missing') return [statusTexts.noWork]
-  // A finished work stands in no folder any more.
-  const kept = isShort(scope) ? [] : await findHandback($, work.value, workFolder(scope.place.roots, name))
-  if (work.value.end !== null) return [statusTexts.workEnded(name, work.value.end.at), ...kept]
-  if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
-  const isThisOne = isHolder(scope, held.value)
-  const open = findOpenSession(work.value)
+  const here = await findHere($, scope, works)
+  if (here.kind === 'closed') {
+    return [here.said, ...(here.ended === null ? [] : await findHandback($, here.ended, workFolder(scope.place.roots, here.ended.name)))]
+  }
+  const { work, title, isThisOne } = here
+  const kept = await findHandback($, work, workFolder(scope.place.roots, work.name))
+  const open = findOpenSession(work)
   const isStopped = (open?.stoppedAt ?? null) !== null
   // Of the two stops the person's own is said alone, and only the conversation that works here knows how the week stands.
   const week = isThisOne && open !== null && !isStopped ? await readStand($, scope) : null
@@ -135,11 +134,11 @@ async function describeHere(
       ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt, await goesOnByItself($, week))
       : null
   const isPlain = scope.caller === 'person'
-  const isAlone = (await works).items.every((one) => one.name === name)
-  const stand = sayStand($, scope.place, work.value).catch(() => null)
+  const isAlone = (await works).items.every((one) => one.name === work.name)
+  const stand = sayStand($, scope.place, work).catch(() => null)
   const [opening, state, end] = await Promise.all([
-    isPlain ? openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds, naming, stand }) : null,
-    readState($, scope, work.value),
+    isPlain ? openPlainly($, scope, work, { title, isThisOne, isAlone, holds, naming, stand }) : null,
+    readState($, scope, work),
     naming,
   ])
   return [
@@ -150,8 +149,32 @@ async function describeHere(
     ...(isPlain ? [] : [await stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
     ...kept,
     // In a conversation that lost the folder the rules refuse again.
-    ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
+    ...(isThisOne && (await isUnchecked($, work)) ? [statusTexts.holdsUnchecked] : []),
   ]
+}
+
+/** The work of this folder, or what is said in its place. `ended` is the folder's last work where that is over. */
+type Here =
+  | { readonly kind: 'closed'; readonly said: string; readonly ended: Work | null }
+  | { readonly kind: 'open'; readonly work: Work; readonly title: string | null; readonly isThisOne: boolean }
+
+async function findHere($: EngineInterface, scope: Call, works: Promise<Gathered<Work>>): Promise<Here> {
+  const closed = (said: string, ended: Work | null = null): Here => ({ kind: 'closed', said, ended })
+  const notKnown = (path: string): Here => closed(isShort(scope) ? statusTexts.short.notKnown : statusTexts.workNotKnown(path))
+  const held = await readHeld($, scope)
+  if (held.kind === 'missing') return closed(statusTexts.noWork)
+  if (held.kind === 'unreadable') return notKnown(heldFile(scope.place))
+  const { work: name, title } = held.value
+  const path = workFile(workFolder(scope.place.roots, name))
+  const shut = findShut(scope, name, (await works).unreadable)
+  if (shut !== undefined) return notKnown(shut.path)
+  const work = await readJson($, path, asWork)
+  if (work.kind === 'unreadable') return notKnown(path)
+  if (work.kind === 'missing') return closed(statusTexts.noWork)
+  // A finished work stands in no folder any more.
+  if (work.value.end !== null) return closed(statusTexts.workEnded(name, work.value.end.at), work.value)
+  if (work.value.workspace !== scope.place.workspace) return closed(workTexts.elsewhere(name, work.value.workspace))
+  return { kind: 'open', work: work.value, title, isThisOne: isHolder(scope, held.value) }
 }
 
 /** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */
@@ -227,31 +250,39 @@ async function findJobs($: EngineInterface, { place }: Scope, work: string) {
   return { jobs: jobs.flat(), isWhole: unreadable.length === 0 }
 }
 
-/**
- * What of this work and of those that have ended waits for the person: the page, on lines of its own, and how many questions
- * and how much else beside it, but for what they let stand. `isWhole` is whether all of it could be read; a section below names what could not.
- */
+/** What of this work waits for the person, for whoever says it by its number: the page, on lines of its own, and the rest. */
 export async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
-  const folder = workFolder(place.roots, work.name)
+  const { page, own, isWhole } = await readForPerson($, place, work, isHere)
+  const [questions = 0, findings = 0] = ['question', 'finding'].map((one) => own.filter(({ kind }) => kind === one).length)
+  return { page, questions, findings, steps: own.length - questions - findings, isWhole }
+}
+
+/**
+ * What of this work and of those that have ended waits for the person: the page, on lines of its own, and in `own` each other
+ * entry, but for what they let stand. `isWhole` is whether all of it could be read. `work` is `null` where none stands here.
+ */
+async function readForPerson($: EngineInterface, place: Scope['place'], work: Work | null, isHere: boolean) {
+  const none = { items: [], unreadable: [] }
+  const folder = work === null ? null : workFolder(place.roots, work.name)
   const [ledger, left, asked] = await Promise.all([
-    readLines($, ledgerFolder(folder), asLedgerLine),
+    folder === null ? none : readLines($, ledgerFolder(folder), asLedgerLine),
     readLeft($, place).catch(() => null),
     // The page of a session that has ended waits on. The open session is the newest.
-    findWaiting($, folder, work.sessions.toReversed().map(({ name }) => name)),
+    folder === null || work === null ? none : findWaiting($, folder, work.sessions.toReversed().map(({ name }) => name)),
   ])
   const open = openEntries(ledger.items)
   const pages = await Promise.all(
-    asked.items.map(async (one) => ({ page: one, items: await stillOpen($, folder, one, { items: open, unreadable: ledger.unreadable }) })),
+    asked.items.map(async (one) => ({ page: one, items: folder === null ? [] : await stillOpen($, folder, one, { items: open, unreadable: ledger.unreadable }) })),
   )
   const { page, items: onPage = [] } = pages.find(({ items }) => items.length > 0) ?? {}
   // A later round that was not published leaves the link at an earlier one, and no file says so.
   const file =
-    page === undefined || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
-  const own = [
-    ...sortEntries(open).waiting.filter(({ id }) => !onPage.some(({ entry }) => entry === id)),
-    ...sortLeft(left?.items ?? []).waiting,
-  ].filter(({ holder }) => holder === 'person')
-  const [questions = 0, findings = 0] = ['question', 'finding'].map((one) => own.filter(({ kind }) => kind === one).length)
+    page === undefined || work === null || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
+  const isTheirs = ({ holder }: LedgerEntry): boolean => holder === 'person'
+  const own: readonly (LedgerEntry & { readonly work?: string })[] = [
+    ...sortEntries(open).waiting.filter(({ id }) => !onPage.some(({ entry }) => entry === id)).filter(isTheirs),
+    ...sortLeft(left?.items ?? []).waiting.filter(isTheirs),
+  ]
   const unread = [ledger, left, asked].flatMap((one) => one?.unreadable ?? [])
   return {
     page:
@@ -259,14 +290,14 @@ export async function findForPerson($: EngineInterface, { place }: Scope, work: 
         ? null
         : statusTexts.pageWaits(onPage.length, page.link, file, {
             isHere,
-            isOfEarlier: page.session !== work.sessions.at(-1)?.name,
+            isOfEarlier: page.session !== work?.sessions.at(-1)?.name,
             isWhole: ledger.unreadable.length === 0,
             // Without an entry orchestra does not know of an answer in the chat.
             mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),
           }),
-    questions,
-    findings,
-    steps: own.length - questions - findings,
+    own,
+    /** Whether a repair waits for them to allow another round. */
+    isRoundAsked: open.some(({ kind, trigger }) => kind === 'dispatch' && trigger === 'rounds'),
     isWhole: left !== null && unread.length === 0,
   }
 }
@@ -283,7 +314,7 @@ async function findPageFile(
 }
 
 /** The health block, without the versions and the folders for the person, who reads of one only where a line names its fault. */
-async function describeHealth($: EngineInterface, call: Call, block: Section): Promise<readonly string[]> {
+async function describeHealth(call: Call, block: Section): Promise<readonly string[]> {
   const lines = await block.lines(call)
   if (call.caller !== 'person') return lines
   const { data, cache } = call.place.roots
@@ -292,16 +323,189 @@ async function describeHealth($: EngineInterface, call: Call, block: Section): P
   return left.length === 1 ? [] : left
 }
 
+// The short version
+
+/** What of the short version more than one of its parts needs, each read once. */
+interface Short {
+  readonly here: Here
+  readonly plan: Plan | null
+  readonly others: readonly Work[]
+  /** Only the conversation that works here knows its agents, and how the week stands. */
+  readonly agents: Awaited<ReturnType<typeof findAgents>> | null
+  readonly week: { readonly stand: WeekStand; readonly isByItself: boolean } | null
+  readonly isStopped: boolean
+}
+
+/** What the person who typed `status` alone reads: what is true, what waits for them, what comes next, and any fault. */
+function shortSections($: EngineInterface, call: Call): readonly Section[] {
+  // Begun before the files are read, so that one that does not come back costs one wait.
+  const naming = endBeside($, call, 'status')
+  const both = findBothWorks($, call)
+  const works = both.then(({ here }) => here)
+  const settings = readSettings($, call)
+  const facts = readShort($, call, works)
+  const needs = Promise.all([facts, both]).then(([one, { all }]) => findNeeds($, call, one, all))
+  return [
+    { name: 'work', lines: async () => [await openShort($, call, await facts)] },
+    { name: 'waiting', lines: async () => sayNeeds(await facts, await needs) },
+    { name: 'agents', lines: async () => sayNext(await facts, await needs.catch(() => null), await naming) },
+    { name: 'health', lines: () => sayFaults(call, health($, works, settings)) },
+  ]
+}
+
+async function readShort($: EngineInterface, call: Call, works: Promise<Gathered<Work>>): Promise<Short> {
+  const [here, { items }] = await Promise.all([findHere($, call, works), works])
+  const standing = here.kind === 'open' ? here.work : here.ended
+  const others = items.filter(({ name }) => name !== standing?.name)
+  if (here.kind === 'closed') return { here, plan: null, others, agents: null, week: null, isStopped: false }
+  const folder = workFolder(call.place.roots, here.work.name)
+  const open = findOpenSession(here.work)
+  const isStopped = (open?.stoppedAt ?? null) !== null
+  const [plan, agents, stand] = await Promise.all([
+    readJson($, planFile(folder), asPlan),
+    here.isThisOne ? findAgents($, folder) : null,
+    here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
+  ])
+  const week = stand?.isHeld === true ? { stand, isByItself: stand.share >= stand.stop && (await goesOnByItself($, stand)) } : null
+  return { here, plan: plan.kind === 'found' ? plan.value : null, others, agents, week, isStopped }
+}
+
+/** What is true now: which parts of the plan are finished and which are not, by their titles. */
+async function openShort($: EngineInterface, call: Call, { here, plan, others }: Short): Promise<string> {
+  const { short } = statusTexts
+  const beside = others.length === 0 ? [] : [short.others(others.map(({ name }) => name))]
+  if (here.kind === 'closed') return [here.said, ...beside].join(' ')
+  const { work } = here
+  const session = findOpenSession(work) ?? work.sessions.at(-1)
+  const begun = work.sessions.map(({ name }) => name)
+  const isOver = (item: PlannedItem, of: Plan): boolean => {
+    const isToLand = work.kind === 'build' && session?.branch != null && item.paths.length > 0
+    return item.landed !== undefined || isDoneUnlanded(item, of, { begun, isToLand, rulings: undefined })
+  }
+  const parts =
+    plan === null || session === undefined
+      ? []
+      : partsOf(plan, work.kind)
+          .filter((item) => item.dropped === undefined && isOfSession(plan, item, session.name))
+          .filter((item) => item.landed !== undefined || !hasNothingLeft(item, plan, begun))
+          .map((item) => ({ title: item.title, isDone: isOver(item, plan) }))
+  const [done, open] = [true, false].map((isDone) => parts.filter((one) => one.isDone === isDone).map(({ title }) => title))
+  const said = [
+    ...(done === undefined || done.length === 0 ? [] : [short.finished(done)]),
+    ...(open === undefined || open.length === 0 ? [] : [short.unfinished(open)]),
+  ]
+  const stand = said.length > 0 ? null : await sayStand($, call.place, work).catch(() => null)
+  return [...(said.length > 0 ? said : [short.isOpen(work.name)]), ...(stand === null ? [] : [stand]), ...beside].join(' ')
+}
+
+/** What waits for the person, a line each. `isOwn` is whether any of it is of the work at hand, and `isWhole` whether all could be read. */
+interface Needs {
+  readonly lines: readonly string[]
+  readonly isOwn: boolean
+  readonly isWhole: boolean
+}
+
+async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gathered<Work>): Promise<Needs> {
+  const { short } = statusTexts
+  const { here, agents, plan, isStopped, week } = facts
+  const { workspace } = call.place
+  const work = here.kind === 'open' ? here.work : null
+  const { page, own, isRoundAsked, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
+  const ofKind = (isWanted: (kind: string) => boolean) => own.filter(({ kind }) => isWanted(kind))
+  const say = (entry: (typeof own)[number]): string => short.of(plainText(entry), entry.work ?? null)
+  const found = ofKind((kind) => kind === 'finding')
+  const toDecide =
+    found.length > namedAtMost
+      ? [short.manyToDecide(found.length, found.filter((one) => one.class === 'important').length)]
+      : found.map((one) => short.toDecide(plainText(one), one.work ?? null))
+  // While the stop stands going on takes up what broke off, and each part is named once.
+  const broken = isStopped ? [] : (agents?.ended ?? []).filter(({ successor }) => successor === null).map(({ record }) => titleOf(plan, record))
+  const left = await Promise.all(
+    all.items
+      .filter((one) => one.workspace === workspace && !(isStopped && one.name === work?.name))
+      .map((one) => findUndecided($, call, one).catch(() => null)),
+  )
+  const undone = [...broken, ...left.flatMap((one) => one ?? [])]
+  const titles = [...new Set(undone.filter((title) => title !== null))]
+  const next = here.kind === 'open' && findOpenSession(here.work) === null ? await readState($, call, here.work) : null
+  const ofWork = [
+    ...(isRoundAsked ? [short.anotherRound] : []),
+    ...(undone.length === 0 ? [] : [short.brokenOff(titles)]),
+    ...(next === null ? [] : [short.begins(next.next?.builds ?? null)]),
+    ...(isStopped ? [short.isStopped] : []),
+    ...(week === null || week.isByItself ? [] : [week.stand.share < week.stand.stop ? short.weekAnew : short.weekHolds(week.stand.share, week.stand.stop, week.stand.resetsAt)]),
+  ]
+  return {
+    lines: [
+      ...new Set([
+        ...(page === null ? [] : [page]),
+        ...ofKind((kind) => kind === 'question').map(say),
+        ...ofKind((kind) => kind !== 'question' && kind !== 'finding').map(say),
+        ...toDecide,
+        ...ofWork,
+      ]),
+    ],
+    isOwn: page !== null || ofWork.length > 0 || own.some((entry) => entry.work === undefined),
+    isWhole: isWhole && !left.includes(null),
+  }
+}
+
+/** The title of the part of the plan an agent was on, or `null` where the plan names none. */
+const titleOf = (plan: Plan | null, { item }: Pick<Helper, 'item'>): string | null => plan?.items?.find(({ id }) => id === item)?.title ?? null
+
+function sayNeeds({ here }: Short, { lines, isWhole }: Needs): readonly string[] {
+  const { short } = statusTexts
+  if (lines.length === 0 && isWhole && here.kind === 'closed') return []
+  if (lines.length === 0) return [short.needs, isWhole ? short.nothing : short.notAnyKnown]
+  return [short.needs, ...lines.map(short.need), ...(isWhole ? [] : [short.notAll])]
+}
+
+/** Who works on what, and when it is done, where a time was told. */
+function sayNext({ here, plan, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
+  if (here.kind === 'closed') return []
+  const { short } = statusTexts
+  const said: string[] = []
+  if (agents === null) said.push(statusTexts.atWorkThere(here.work.name, here.title))
+  else {
+    const running = agents.running.map((one) => ({ ...one, title: titleOf(plan, one.record) }))
+    for (const title of new Set(running.map((one) => one.title))) {
+      said.push(short.works(title, running.filter((one) => one.title === title).map(({ record }) => record.job ?? null)))
+    }
+    // One that waits for another agent is as sound as that one.
+    const silent = running.flatMap(({ title, quiet, waitsFor }) =>
+      quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [{ title, quiet }] : [],
+    )
+    if (silent.length > 0) {
+      const titles = new Set(silent.map(({ title }) => title).filter((title) => title !== null))
+      said.push(short.noSign([...titles], Math.min(...silent.map(({ quiet }) => quiet))))
+    }
+    if (!agents.isWhole) said.push(short.notKnownWhoWorks)
+    else if (running.length === 0) {
+      const isHeld = isStopped || week !== null || findOpenSession(here.work) === null
+      said.push(short.nobodyWorks, ...(isHeld || needs === null ? [] : [needs.isOwn ? short.onceDone : short.writeOn]))
+    }
+  }
+  if (week?.isByItself === true && week.stand.resetsAt !== null) said.push(short.weekByItself(week.stand.share, week.stand.stop, week.stand.resetsAt))
+  if (end !== null && !short.isUnknown(end)) said.push(end)
+  return [short.next, said.join(' ')]
+}
+
+/** That orchestra had a fault, and that something of its own cannot be used, a sentence each. What is only set stands in the full version. */
+async function sayFaults(call: Call, block: Section): Promise<readonly string[]> {
+  const isSet = (line: string): boolean => [statusTexts.modeIs, statusTexts.sandbox, statusTexts.windowIs].some((one) => line.startsWith(one))
+  const lines = (await describeHealth(call, block)).slice(1).filter((line) => !isSet(line))
+  const isFault = (line: string): boolean => line.startsWith(statusTexts.faultsAre)
+  const { ownFault, unsound } = statusTexts.short
+  return [...(lines.some(isFault) ? [ownFault] : []), ...(lines.every(isFault) ? [] : [unsound])]
+}
+
 /** The line on a pass that no refusal has used yet. It counts in a folder without a work too. */
 async function describePass($: EngineInterface): Promise<readonly string[]> {
   const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
   return reason === null ? [] : [statusTexts.holdsPass]
 }
 
-/**
- * The other works of this folder, what the work at hand left open, and what an ended one left. In the short version the
- * person gets what waits for them, and the rest as a number.
- */
+/** The other works of this folder, what the work at hand left open, and what an ended one left. */
 async function describeWaiting(
   $: EngineInterface,
   scope: Call,
@@ -321,52 +525,17 @@ async function describeWaiting(
   const others = states.map((state) => `- ${describeWork(state, scope)}`)
   // An agent that waits stands in the section of the agents, and a path that a writer holds waits for nobody.
   const open = openEntries(ledger?.items ?? []).filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
-  const lines = isShort(scope)
-    ? [...sayInShort(others, open, left.items), ...left.faults]
-    : [
-        ...others,
-        ...open.map((entry) => statusTexts.entry(entry, isPlain)),
-        ...left.items.map(isPlain ? statusTexts.plainLeftEntry : statusTexts.leftEntry),
-        ...left.faults,
-      ]
+  const lines = [
+    ...others,
+    ...open.map((entry) => statusTexts.entry(entry, isPlain)),
+    ...left.items.map(isPlain ? statusTexts.plainLeftEntry : statusTexts.leftEntry),
+    ...left.faults,
+  ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
 }
 
 /** The entry without the ids that orchestra puts into its words. The line on many findings takes these words as they are. */
 const inPlainText = <T extends LedgerEntry>(entry: T): T => ({ ...entry, text: plainText(entry) })
-
-/** The same lines for the person: first what waits for them, and of what is Claude's or was let stand the number alone. */
-function sayInShort(
-  works: readonly string[],
-  open: readonly LedgerEntry[],
-  left: readonly WaitingEntry[],
-): readonly string[] {
-  const here = sortEntries(open.map(inPlainText))
-  const over = sortLeft(left.map(inPlainText))
-  const nameHere = (entry: LedgerEntry): string => statusTexts.entry(entry, true)
-  const isOfClaude = ({ holder }: LedgerEntry): boolean => holder === 'coordinator'
-  const isTheirs = ({ holder }: LedgerEntry): boolean => holder === 'person'
-  const isOutside = (entry: LedgerEntry): boolean => !isOfClaude(entry) && !isTheirs(entry)
-  const listBoth = (isWanted: (entry: LedgerEntry) => boolean): readonly string[] => [
-    ...listEntries(here.waiting.filter(isWanted), nameHere),
-    ...listEntries(over.waiting.filter(isWanted), statusTexts.plainLeftEntry, { isOver: true }),
-  ]
-  /** The lines on what was left as it is, or their number where they are many: by Claude, or by the person's word. */
-  const listStand = (isByClaude: boolean, count: (many: number) => string): readonly string[] => {
-    const isOf = ({ holder }: LedgerEntry): boolean => (holder === nobody) === isByClaude
-    const lines = [...here.letStand.filter(isOf).map(nameHere), ...over.letStand.filter(isOf).map(statusTexts.plainLeftEntry)]
-    return lines.length > namedAtMost ? [count(lines.length)] : lines
-  }
-  return [
-    ...listBoth(isTheirs),
-    ...works,
-    ...listBoth(isOutside),
-    ...listStand(false, (many) => handbackTexts.letStand(many, [])),
-    ...listStand(true, statusTexts.leftOutside),
-    ...sayOwnFaults(here.ownFaults.length + over.ownFaults.length),
-    ...statusTexts.ofClaude(here.waiting.filter(isOfClaude).length, over.waiting.filter(isOfClaude).length),
-  ]
-}
 
 /** The notes on orchestra, which wait for nobody here. */
 const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [handbackTexts.ownFaults(count, [])])
@@ -443,7 +612,7 @@ export async function tellRefusedSettings(
   operation: string,
   { text: said, exitCode }: Answer,
 ): Promise<readonly string[]> {
-  if (call.caller === 'agent' || exitCode !== 0 || said.includes(statusTexts.health)) return []
+  if (call.caller === 'agent' || exitCode !== 0 || [statusTexts.health, statusTexts.short.unsound].some((one) => said.includes(one))) return []
   try {
     const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
     const refused = (await readRefused($, call)).map(({ text }) => text)
