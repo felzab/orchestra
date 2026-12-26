@@ -62,7 +62,7 @@ the reply names each visible change and where, without a page.
 
 ## The cut into items
 
-A work that one conversation can hold, about 2,000 changed lines with tests and documents, you build yourself
+A work that one conversation can hold, about 1,500 changed lines with tests and documents, you build yourself
 at every level, as one item, later wishes too; only a draft for a yes is its own. Of a larger one, or if it
 turns out so, agents build what is left.
 

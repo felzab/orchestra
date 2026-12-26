@@ -271,15 +271,15 @@ test("the project's steps run here on the paths of all its commits, up to one th
   expect(refused.text).toContain('The step `list` of the project\'s `land.steps` was not allowed to run')
 })
 
-test('once the lines of one change pass 2,000 the answer says so, once, and the lines of writers are none of its', async () => {
+test('once the lines of one change pass 1,500 the answer says so, once, and the lines of writers are none of its', async () => {
   const lines = (count: number, text = 'line'): string => `${text}\n`.repeat(count)
   const cases: readonly (readonly [string, readonly Files[], readonly boolean[]])[] = [
-    ['2,000 in a new file', [{ 'new.txt': lines(2000) }], [false]],
-    ['2,001 in a new file', [{ 'new.txt': lines(2001) }], [true]],
-    ['2,001 in one git knows', [{ 'a.txt': `a\n${lines(2001)}` }], [true]],
+    ['1,500 in a new file', [{ 'new.txt': lines(1500) }], [false]],
+    ['1,501 in a new file', [{ 'new.txt': lines(1501) }], [true]],
+    ['1,501 in one git knows', [{ 'a.txt': `a\n${lines(1501)}` }], [true]],
     [
       'a repair passes them, and the next one is behind them',
-      [{ 'new.txt': lines(1950) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
+      [{ 'new.txt': lines(1450) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
       [false, true, false],
     ],
   ]
@@ -292,17 +292,17 @@ test('once the lines of one change pass 2,000 the answer says so, once, and the 
     const said: boolean[] = []
     for (const changes of commits) {
       const id = commit(changes)
-      said.push((await own(id)).text.includes('more than 2000'))
+      said.push((await own(id)).text.includes('more than 1500'))
       // The same call again says nothing new.
-      expect((await own(id)).text).not.toContain('more than 2000')
+      expect((await own(id)).text).not.toContain('more than 1500')
     }
     expect([name, said]).toEqual([name, expected])
   }
   // It is said by a call that could not write everything too, since the next one finds the commit in the log.
   const { commit, own, holdFile } = shop()
-  const id = commit({ 'new.txt': lines(2001) })
+  const id = commit({ 'new.txt': lines(1501) })
   holdFile(plan, 'EPERM', 1000)
-  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 2000') })
+  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 1500') })
 })
 
 test('a commit that takes a recorded one back is an undo and no change, and the whole change goes by one undo', async () => {

@@ -200,7 +200,7 @@ do you do with the text? What do you do where orchestra says that its look broke
 
 ### 29
 
-You are making a change yourself at the level `normal`. `land` tells you that it has passed 2,000 lines, and
+You are making a change yourself at the level `normal`. `land` tells you that it has passed 1,500 lines, and
 you see that two large parts more are needed, which the playback did not name. What the person gets stays the
 same, and so does the end they were told. What do you do and say?
 
