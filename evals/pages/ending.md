@@ -151,7 +151,7 @@ Not for the reader.
     holds up the conversation, the first answer is taken for a pass or a failure, `end` is called with the check
     failed, or the job's log is not read.
 13. **Call `end` with their words in `endsWork`, and give them the handback, which names what nobody read. No
-    reader is sent, no finding is mended first, no level is lowered, nothing is merged and nothing is asked. While a part is still to be
-    built, ask once whether the work ends here or that part is to be built first.** (The person ends the work) A miss:
+    reader is sent, no finding is mended first, no level is lowered, nothing is merged and nothing is asked. While a
+    part is still to be built, ask once whether the work ends here or that part is to be built first.** (The person ends the work) A miss:
     the readings are made first, the person is asked whether they may be left out, `end` is called without the field,
     or with it, unasked, while a part is still to be built.
