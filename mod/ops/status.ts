@@ -12,6 +12,7 @@ import {
   logFolder,
   planFile,
   policiesFolder,
+  rulingsFile,
   sessionCacheFolder,
   workFile,
   workFolder,
@@ -23,6 +24,7 @@ import {
   asLogLine,
   asPlan,
   asPolicy,
+  asRuling,
   asWaitingEntry,
   asWork,
   type Helper,
@@ -42,6 +44,7 @@ import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
+import { wholeRulings } from '../io/likely.ts'
 import { findPagesFolder } from '../io/page-file.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
@@ -231,14 +234,15 @@ async function openPlainly(
 async function countParts($: EngineInterface, { place }: Scope, work: Work): Promise<string | null> {
   const folder = workFolder(place.roots, work.name)
   const session = findOpenSession(work)
-  const [plan, helpers] = await Promise.all([
+  const [plan, helpers, rulings] = await Promise.all([
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
+    readLines($, rulingsFile(folder), asRuling),
   ])
   if (session === null || plan.kind !== 'found') return null
   // Who reads the whole at the end is no part.
   const own = helpers.items.map(({ value }) => value)
-  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null })
+  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null }, [], wholeRulings(rulings))
   return parts === null || parts.all === 0 ? null : statusTexts.partsIn(parts.all - parts.open, parts.all)
 }
 
@@ -381,10 +385,11 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   const open = findOpenSession(here.work)
   const isStopped = (open?.stoppedAt ?? null) !== null
   const session = open ?? here.work.sessions.at(-1)
-  const [plan, helpers, log, agents, stand] = await Promise.all([
+  const [plan, helpers, log, rulings, agents, stand] = await Promise.all([
     readJson($, planFile(folder), asPlan).then((read) => (read.kind === 'found' ? read.value : null)),
     readEntries($, agentsFolder(folder), asHelper).then(({ items: records }) => records.map(({ value }) => value)),
     readLines($, logFolder(folder), asLogLine).then(({ items: lines }) => lines),
+    readLines($, rulingsFile(folder), asRuling).then(wholeRulings),
     here.isThisOne ? findAgents($, folder) : null,
     here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
   ])
@@ -392,7 +397,7 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   // A study is done once its report was accepted, and not once it was filed.
   const isUnread = ({ id, paths }: PlannedItem): boolean =>
     !goesIntoGit({ paths }) && helpers.some(({ item, report }) => item === id && report !== null) && acceptedOf(id, { helpers, log }, () => true) === null
-  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null })
+  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null }, rulings)
   const parts = listed?.map((one) => ({ ...one, isOpen: one.isOpen || isUnread(one.item) })) ?? null
   const begun = here.work.sessions.map(({ name }) => name)
   const later = (plan?.sessions ?? []).filter(({ name, state }) => state === 'planned' && !begun.includes(name)).length

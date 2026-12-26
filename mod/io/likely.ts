@@ -27,14 +27,16 @@ import {
   type SaidEnd,
   saidIn,
   type WeekNeed,
+  withoutTakenBack,
 } from '../core/likely.ts'
 import type { LastWork } from '../../types/index.d.ts'
-import { agentsFolder, ledgerFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
   asLogLine,
   asPlan,
+  asRuling,
   asWork,
   type Helper,
   type LedgerEntry,
@@ -42,6 +44,7 @@ import {
   type LogLine,
   openEntries,
   type Plan,
+  type Ruling,
   type Session,
   type Work,
 } from '../core/records.ts'
@@ -65,7 +68,13 @@ export interface Records {
   readonly asked?: readonly AskedPoint[]
   /** Whether a finding is open that `end` would have mended first. Left out, none is. */
   readonly hasFindings?: boolean
+  /** Every ruling of the work. Left out where a part of them could not be read, and each approval of drafts counts then. */
+  readonly rulings?: readonly Ruling[] | undefined
 }
+
+/** The rulings as `Records` takes them. */
+export const wholeRulings = ({ items, unreadable }: Gathered<Ruling>): readonly Ruling[] | undefined =>
+  unreadable.some(({ line }) => line === null) ? undefined : items
 
 /** The records of the work that stands in the folder, whichever conversation holds it. */
 export async function readRecords(
@@ -81,12 +90,13 @@ export async function readRecords(
   if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
   if (held.kind === 'missing') return { kind: 'noWork', ended: null }
   const folder = workFolder(scope.place.roots, held.value.work)
-  const [work, plan, agents, log, ledger] = await Promise.all([
+  const [work, plan, agents, log, ledger, rulings] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
     readLines($, ledgerFolder(folder), asLedgerLine),
+    readLines($, rulingsFile(folder), asRuling),
   ])
   // A figure from half of the records would be a wrong one.
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
@@ -108,6 +118,7 @@ export async function readRecords(
       ledger: entries,
       asked: askedPoints(ledger.items),
       hasFindings: session !== null && toMend({ ...known, session, plan: plan.kind === 'found' ? plan.value : {} }).length > 0,
+      rulings: wholeRulings(rulings),
     },
   }
 }
@@ -180,18 +191,19 @@ export async function readAtOnce($: EngineInterface): Promise<number> {
 export async function readOutlook(
   $: EngineInterface,
   scope: Scope,
-  { work, plan, helpers, lines, ledger, asked = [], hasFindings = false }: Records,
+  { work, plan, helpers, lines, ledger, asked = [], hasFindings = false, rulings }: Records,
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
   const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
-  const parts = partsIn(known, asked)
+  const parts = partsIn(known, asked, rulings)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
   const ownMinutes = minutesByJob(helpers, lines, session.name)
   const atOnce = await readAtOnce($)
-  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now, atOnce)
+  const toCount = withoutTakenBack(inTheirRounds(helpers, lines), plan, rulings)
+  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: toCount }, some, now, atOnce)
   const own = forecastBy(ownMinutes)
   if (own === null || parts === null) return null
   const last = ownFactors !== null && own.guessed.length + own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)

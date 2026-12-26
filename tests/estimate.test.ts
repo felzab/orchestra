@@ -358,6 +358,21 @@ test('a plan of one part gets a time from the trials, named as thin, until it wa
   expect(read).not.toContain('trials')
 })
 
+test('drafts whose approval the person took back are to be made once more, until somebody has', async () => {
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence: [{ at: at(-100), kind: 'look', what: 'ruling 1', result: 'So.', commit: null, landing: null }] } as const
+  const drafts = item('S1', { paths: [`${data}/shop/design/look`], requirements: ['REQ-1'] })
+  const drawn = measured('S1-BUILD', 'build', 20)
+  const of = async (isBack: boolean, lines: readonly LogLine[] = []) => {
+    const made = shop({ change: { way: 'quick' }, plan: { items: [drafts], requirements: [requirement] }, helpers: [drawn.helper], lines: [drawn.line, ...lines] })
+    const back = { ...ruling, number: 2, answer: 'No, not that one.', withdraws: 1 }
+    if (isBack) made.files.set(rulingsPath, `${stopAt(80)}${JSON.stringify(back)}\n`)
+    return made.estimate()
+  }
+  expect(await of(false)).toBe(estimateTexts.nothingLeft)
+  expect(await of(true)).toContain('Still to come: 1 agent (1 that builds).')
+  expect(await of(true, [line('messaged', { at: at(-50), agent: 'S1-BUILD', round: 2 })])).toBe(estimateTexts.nothingLeft)
+})
+
 test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', async () => {
   // As above, 33 % of the week are likely to be used, and 49 at the most.
   const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'review-code', 20, old), ...[3, 4, 5].map((n) => measured(`OLD-${String(n)}`, 'exercise', 9, old))]

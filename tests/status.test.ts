@@ -640,6 +640,24 @@ test('where no end is known, status says after what a time comes', async () => {
   ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])
 })
 
+test('drafts whose approval the person took back count as a part that is not done', async () => {
+  const evidence = [{ at: today, kind: 'look', what: 'ruling 1', result: 'Fits.', commit: null, landing: null }]
+  const part = { title: 'A part', requirements: [], premises: [] }
+  const items = [{ ...part, id: 'S1', paths: [`${data}/cart/design/look`], requirements: ['REQ-1'] }, { ...part, id: 'S2', paths: ['a.ts'] }]
+  const requirements = [{ id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence }]
+  const maker = { name: 'S1-BUILD', session: 'cart-1', state: 'reported', report: 'a.md', item: 'S1', job: 'build', dispatchedAt: longAgo }
+  const word = { number: 1, at: today, session: 'cart-1', question: null, options: [], recommended: null, answer: 'Fits.', reach: 'question', source: 'chat', withdraws: null, sets: null, note: null, replaces: null }
+  const files = (...rulings: readonly object[]): Files => ({
+    [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple', branch: 'cart-1' })),
+    [`${data}/cart/plan.json`]: JSON.stringify({ format: 1, sessions: [], items, requirements }),
+    [`${data}/cart/agents/S1-BUILD.json`]: JSON.stringify(maker),
+    [`${data}/cart/rulings.jsonl`]: rulings.map((one) => `${JSON.stringify(one)}\n`).join(''),
+  })
+  const back = { ...word, number: 2, answer: 'No.', withdraws: 1 }
+  const said = await Promise.all([files(word), files(word, back)].map(async (given) => (await typeStatus(given)).split('\n\n')[0]))
+  expect(said.map((one) => /\d of 2 parts (?:is|are) done/.exec(one ?? '')?.[0])).toEqual(['1 of 2 parts is done', '0 of 2 parts are done'])
+})
+
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
 const opening = async (text: Promise<string>): Promise<string | undefined> =>
   (await text).split('\n\n')[0]?.replace(noEnd, '').replace(/^1 of 2 parts is done\.\s/, '')
