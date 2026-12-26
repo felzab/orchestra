@@ -675,6 +675,27 @@ test('a file in no commit counts as looked at by nobody only where no order and 
   }
 })
 
+test("the order says that orchestra takes its own settings where the work changed that file, and else what of them it does not take", async () => {
+  const file = '.claude/orchestra/config.json'
+  const cases: readonly (readonly [string, string | null, readonly string[], boolean])[] = [
+    [file, '{"gate":"make till"}', ['takes each one, so their names and their form are right.'], true],
+    [file, '{"gate":7,"gates":"make till"}', ['does not take all: A value in /shop/', '"gates" in /shop/'], true],
+    ['docs/config.json', '{"gate":"make till"}', [], false],
+    // One that the work did not change is not named.
+    [file, null, [], false],
+  ]
+  for (const [path, content, says, isNamed] of cases) {
+    const folder = folderOf()
+    if (content === null) folder.change(file, '{"gate":"make till"}')
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    if (content !== null) folder.change(path, content)
+    const { order } = await folder.send(text, '')
+    expect([path, content, order.includes(`\n\n\`${file}\` holds settings of orchestra`)]).toEqual([path, content, isNamed])
+    for (const said of says) expect(order).toContain(said)
+  }
+})
+
 test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })

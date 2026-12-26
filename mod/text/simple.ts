@@ -26,6 +26,9 @@ export const checkOrderTexts = {
   whereIn: (order: string): string => order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)),
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
+  /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
+  settings: (path: string, faults: readonly string[]): string =>
+    `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,
   all: 'Please check all of it.',
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,

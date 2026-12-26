@@ -7,7 +7,7 @@ import { briefFile, messagesFile, planFile, requestFile, rulingsFile } from '../
 import { asPlan, asRuling } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
-import { readSettings } from '../io/config.ts'
+import { readSettings, settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
@@ -76,6 +76,12 @@ export async function withoutHarm<T extends { readonly name: string }>($: Engine
   return helpers.filter((_one, index) => harms[index] === null)
 }
 
+/** What in this file of settings does not count, each in one sentence. */
+async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise<readonly string[]> {
+  const { refused, ignored } = await readSettings($, scope)
+  return [...refused, ...ignored].filter(({ path }) => path === file).map(({ text }) => text)
+}
+
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
  * says besides. Only for an agent that has not started.
@@ -101,6 +107,9 @@ export function writeCheckOrder(
     const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
+    const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
+    const settings = settingsPath(scope, 'project')
+    const ownFile = settings.slice(workspace.length + 1)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -113,14 +122,13 @@ export function writeCheckOrder(
       ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
+      ...(span?.paths.includes(ownFile) === true ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       harm === null ? texts.all : texts.oneHarm(harm),
       texts.answer,
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    if (!isInCommit) return null
-    const { changedLines } = await spanOf($, workspace, { base, commit })
-    return changedLines > mostLines ? simpleTexts.grown(changedLines) : null
+    return span !== null && span.changedLines > mostLines ? simpleTexts.grown(span.changedLines) : null
   })
 }
 
