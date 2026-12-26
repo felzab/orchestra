@@ -216,7 +216,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   if (mode === 'auto' || mode === 'plan') {
     const { job, item } = order
     const ordered = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
-    // The coordinator's own lines stand behind the prompt of whoever checks a work without a plan.
+    // The one harm that a second agent is to make happen stands behind the prompt of whoever checks a work without a plan.
     const prompt = isCheck && given.startsWith(orderLine) ? orderLine : fields.prompt
     const differences = differencesOf({ ...fields, prompt }, { ...ordered })
     if (differences.length > 0) return deny(standing(dispatchRefusals.changed(name, differences)))
@@ -490,7 +490,7 @@ async function promptFor(
   const [pages, goalAdditions, jobPage] = await Promise.all([
     Promise.all(files.pages.map(part)),
     part(files.goalAdditions),
-    part(files.jobPage),
+    files.jobPage === null ? null : part(files.jobPage),
   ])
   return promptOf({
     pages: pages.filter((page) => page !== null),

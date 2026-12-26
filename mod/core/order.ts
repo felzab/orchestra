@@ -1,10 +1,9 @@
 // An agent's order, rendered from the plan. The coordinator types none of it but the notes, and the notes grant nothing:
 // what the agent may write comes from its list of admitted places alone, so no sentence of the order can contradict it.
 import { briefTexts } from '../text/brief.ts'
-import { checkOrderTexts } from '../text/simple.ts'
 import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
-import { guidePages } from './pages.ts'
+import { guidePages, jobPageOf } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { isElsewhere } from './ready.ts'
 import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
@@ -78,12 +77,14 @@ export async function renderOrder(
   const { isPlanSession, checklists } = order
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
-  pages.push(`${root}/jobs/${job}.md`)
+  const jobPage = jobPageOf(root, job)
+  if (jobPage !== null) pages.push(jobPage)
   // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
   const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
-  const always = job === 'check' ? [checkOrderTexts.answer] : [briefTexts.report]
+  // The order of whoever checks a work without a plan says by itself how to answer.
+  const always = job === 'check' ? [] : [briefTexts.report]
   if (typeOf(job) !== 'reviewer' && job !== 'check') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
@@ -267,19 +268,21 @@ export function readFacts(order: string, name: string): OrderFacts | null {
   const item = behind(opening)?.split(between)[0] ?? null
   const [, named, number] = /^([a-z]+)-([1-9]\d*)$/.exec(behind(briefTexts.stage('')) ?? '') ?? []
   const stage = stages.find((one) => one === named)
+  // There the person's own words stand as they are, and none of them may open a list.
+  const listed = job.job === 'check' ? '' : order
   return {
     job: job.job,
     item,
     succeeds: succeedsIn(order),
-    paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
-    requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
-    holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    paths: listedIn(listed, briefTexts.paths, /^- `(.*)`$/),
+    requirements: listedIn(listed, briefTexts.requirements, /^- (REQ-\d+) · /),
+    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) · /),
     base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
-    checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
+    checklists: listedIn(listed, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
-    reads: listedIn(order, briefTexts.readPaths, /^- `(.*)`$/),
+    reads: listedIn(listed, briefTexts.readPaths, /^- `(.*)`$/),
   }
 }
 

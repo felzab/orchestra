@@ -33,16 +33,6 @@ export interface Look {
   readonly at: string
   /** The commit it looked at, or `null` where the result is in none. */
   readonly commit: string | null
-  /** How many points it called serious, or `null` where its answer does not say. */
-  readonly serious: number | null
 }
 
-/** How many points such an answer calls serious, or `null` where it does not say, and so is none. */
-export function seriousIn(answer: string): number | null {
-  const [, count] = /^\W*SERIOUS:\W*(\d+)/m.exec(answer) ?? []
-  return count === undefined ? null : Number(count)
-}
-
-export const lookOf = ({ name, at, commit, unstructured }: UnstructuredReport): Look => ({
-  ...{ name, at, commit: commit ?? null, serious: seriousIn(unstructured) },
-})
+export const lookOf = ({ name, at, commit }: UnstructuredReport): Look => ({ name, at, commit: commit ?? null })

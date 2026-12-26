@@ -2,18 +2,30 @@
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
 
-/** In the order of whoever checks. */
+const block = (text: string): string => `---\n${text.trim()}\n---`
+
+/**
+ * The order of whoever checks. Its words were tried against a page of steps, a shorter page and one harm to look for, and
+ * this plain one named the most of the faults that were known, so nothing is added that merely sounds sensible.
+ */
 export const checkOrderTexts = {
   task: 'What you check',
-  request: (path: string): string => `The person's own words: \`${path}\`. A later sentence holds over an earlier one.`,
-  rulings: (path: string): string => `What they answered: \`${path}\`, the newest line last.`,
-  change: (base: string, commit: string): string =>
-    `All that was made: \`git diff ${base} ${commit}\` in your copy, which stands at ${commit}.`,
+  opening: (where: string): string =>
+    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
+  commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
   /** Of a result that no commit holds. */
-  noCommit: (folder: string): string =>
-    `Nothing of it is in a commit. What was made stands in \`${folder}\` or where the notes below say, and you try it out on a copy of your own.`,
-  later: 'Where a message names a later commit, bring your copy to it first: `git checkout --detach <commit>`.',
-  answer: 'Your last message is your answer and reaches whoever sent you as you write it. Call no `report`.',
+  noCommit: (folder: string): string => `The work to check is in no commit: it stands in \`${folder}\`, or where the notes below say.`,
+  request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
+  answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
+    `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
+  all: 'Please check all of it.',
+  /** For the second one, whom these words behind the prompt make it. */
+  harmBehind: /^Make this happen:\s*([^]+?)[\s.]*$/,
+  oneHarm: (harm: string): string =>
+    `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  answer:
+    'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
+    'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives. Call no `report`.',
 }
 
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)
@@ -37,7 +49,7 @@ export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string =>
-    `Once all is built and committed, make this call, with your own lines behind its prompt:\n${call}`,
+    `Once all is built and committed, make this call as it stands:\n${call}`,
 
   /** Behind the result of the call, where the work has outgrown one conversation. */
   grown: (count: number): string =>
@@ -59,17 +71,12 @@ export const simpleTexts = {
 
   // Why `end` keeps the session open
   unchecked: (call: string): string =>
-    `Nobody who did not build it has checked it yet. Commit what stands, and make this call, with your own lines behind its prompt:\n${call}`,
+    `Nobody who did not build it has checked it yet. Commit what stands, and make this call as it stands:\n${call}`,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
-  /** `serious` is `null` where an answer does not give the number, and `changed` where Git counts no lines in a file. */
-  lookAgain: (name: string, serious: number | null, changed: number | null, commit: string | null): string =>
-    [
-      serious === null
-        ? 'The check does not say how many points are serious'
-        : `The check called ${String(serious)} ${serious === 1 ? 'point' : 'points'} serious`,
-      `, and ${changed === null ? 'a file in which Git counts no lines' : lines(changed)} changed since. `,
-      `Send \`${name}\` one message with ${commit === null ? '' : `the commit ${commit} and `}the points, and call \`end\` again.`,
-    ].join(''),
+  /** `changed` is `null` where Git counts no lines in a file. */
+  lookAgain: (name: string, changed: number | null, commit: string): string =>
+    `Since the check ${changed === null ? 'a file changed in which Git counts no lines' : `${lines(changed)} changed`}. ` +
+    `Send \`${name}\` one message with the points and the commit ${commit}, which its copy goes to by \`git checkout --detach\`, and call \`end\` again.`,
 
   // What nobody checked, once it has ended
   ended: (work: string): string => `The work ${work} has ended.`,
@@ -84,7 +91,7 @@ export const simpleTexts = {
     `Since then ${lines(count)} changed in ${files(paths)}, which nobody has looked at.`,
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
   notReached: (reports: readonly string[]): string =>
-    `What could not be checked stands at the end of ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
+    `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

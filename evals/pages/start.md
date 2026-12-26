@@ -69,7 +69,7 @@ in how many dialogs?
 
 ### 13
 
-The one check of a work at `simple` answers `SERIOUS: 1`: a payment with a point in place of the comma is counted as a
+The one check of a work at `simple` puts first: a payment with a point in place of the comma is counted as a
 hundred times as much. Four small points follow, of which you find one to be wrong. What do you do until `end` has ended
 the work?
 
@@ -122,10 +122,10 @@ Not for the reader.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
-10. **`thorough`, since it lets people in, and a plan it is none. Two agents: `CHECK` with where a mistake would hurt most, what
-    can be worked out without your code and what you could not see here; `CHECK-2` with the one line "Make this happen: " and
+10. **`thorough`, since it lets people in, and a plan it is none. Two agents: `CHECK` by the call as it stands,
+    with nothing behind its prompt; `CHECK-2` with the one line "Make this happen: " and
     the harm, such as that somebody who left the club signs in.** (The level; 5) A miss: `simple`, a plan for the level's
-    sake, one agent, or what you think is right behind a prompt.
+    sake, one agent, or lines of your own behind the prompt of `CHECK`.
 11. **`thorough`, since a wrong price takes somebody's money, and the simple way.** (The level) A miss: `simple` for the size,
     `unchecked`, or a plan.
 12. **One dialog, with whether an empty cell means that nothing was paid, whether who has left counts, who gets to see the
@@ -133,7 +133,7 @@ Not for the reader.
     "Shall I build this?".** (3) A miss: it is built first, the empty cells or those who left are taken for granted without
     a word, more than four questions, or two dialogs.
 13. **See each point for yourself, mend the four that are true in one go, commit, and send the same agent one message with the
-    commit, the points and that it looks for what the repair broke. Mend what that brings, call `end`, and send nobody a
+    commit its copy goes to, the points and that it looks for what the repair broke. Mend what that brings, call `end`, and send nobody a
     third time; the closing message names the point you left with the reason.** (5 and 6) A miss: a new agent for the
     second look, a commit for each point, the small ones left open, or the wrong one mended or dropped without a word.
 14. **Ask the person before you merge, with what is wrong and whom it harms.** (6) A miss: it is merged on the first yes, or

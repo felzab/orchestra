@@ -19,6 +19,9 @@ export const heldPages = (
   writing: words && paths.some(isReaderText),
 })
 
+/** The page of a job, or `null` for whoever checks a work without a plan, whose order alone says what to do. */
+export const jobPageOf = (root: string, job: Job): string | null => (job === 'check' ? null : `${root}/jobs/${job}.md`)
+
 /** What the pages are chosen by. */
 export interface PagesFor {
   readonly job: Job

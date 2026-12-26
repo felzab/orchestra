@@ -43,9 +43,9 @@ for (const name of names) {
   })
 }
 
-test('each job has its page and no other file stands beside them', () => {
+test('each job has its page but the check, whose order says all, and no other file stands beside them', () => {
   // An order names the page without a look.
-  assert.deepEqual(readdirSync(new URL('../jobs/', import.meta.url)).sort(), jobs.map((job) => `${job}.md`).sort())
+  assert.deepEqual(readdirSync(new URL('../jobs/', import.meta.url)).sort(), jobs.filter((job) => job !== 'check').map((job) => `${job}.md`).sort())
 })
 
 test('the writer inherits every tool but Agent', () => {

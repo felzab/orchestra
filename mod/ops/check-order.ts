@@ -7,7 +7,7 @@ import { type Order, readFacts, renderOrder } from '../core/order.ts'
 import { briefFile, messagesFile, planFile, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
 import { promptFiles } from '../core/prompt.ts'
-import { asPlan, type PlannedItem } from '../core/records.ts'
+import { asPlan, asRuling, type PlannedItem } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
@@ -16,7 +16,7 @@ import { commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
-import { readJson, readText, writeText } from '../io/store.ts'
+import { readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { mostLines } from '../text/land-direct.ts'
 import { checkOrderTexts as texts, simpleSteps, simpleTexts } from '../text/simple.ts'
@@ -58,16 +58,20 @@ export function writeCheckOrder(
     const { workspace, roots } = scope.place
     const root = $.plugin.root
     const { goalAdditions } = promptFiles(root, workspace, { job: 'check', paths: [], isPlanSession: false })
-    const [info, hasGoals, hasRulings, commit] = await Promise.all([
+    const [info, hasGoals, request, rulings, commit] = await Promise.all([
       $.session.info(),
       $.fs.exists(goalAdditions),
-      $.fs.exists(rulingsFile(folder)),
+      readText($, requestFile(folder)),
+      readLines($, rulingsFile(folder), asRuling),
       session.branch === null ? null : commitAt($, workspace, `refs/heads/${session.branch}`),
     ])
+    // An order without their words would have somebody check what nobody asked for.
+    if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
+    const harm = texts.harmBehind.exec(notes ?? '')?.[1]?.replace(/\s+/g, ' ') ?? null
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
     const order: Order = {
-      ...{ name, job: 'check', item: wholeOf(session.name), root, isPlanSession: false, requirements: [], workFolder: folder, treeSetup, earlier: null, checklists: [], notes },
+      ...{ name, job: 'check', item: wholeOf(session.name), root, isPlanSession: false, requirements: [], workFolder: folder, treeSetup, earlier: null, checklists: [], notes: harm === null ? notes : null },
       base: session.branch === null || commit === null ? null : { branch: session.branch, commit },
       goalAdditions: hasGoals ? goalAdditions : null,
       places: admittedPlaces({
@@ -76,12 +80,15 @@ export function writeCheckOrder(
       }),
       ...(isInCommit ? { commit } : {}),
     }
-    const lines = [
-      texts.request(requestFile(folder)),
-      ...(hasRulings ? [texts.rulings(rulingsFile(folder))] : []),
-      ...(isInCommit ? [texts.change(base, commit), texts.later] : [texts.noCommit(workspace)]),
+    const said = [
+      `## ${texts.task}`,
+      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace)),
+      texts.request(request.value),
+      ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
+      harm === null ? texts.all : texts.oneHarm(harm),
+      texts.answer,
     ]
-    const text = await renderOrder(order, [`## ${texts.task}\n\n${lines.map((line) => `- ${line}`).join('\n')}`])
+    const text = await renderOrder(order, said)
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), text))
     if (unwritten !== null) throw new Error(unwritten.text)
     if (!isInCommit) return null

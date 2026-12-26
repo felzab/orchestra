@@ -6,14 +6,15 @@
 // here has to be named there too.
 import { dispatchTexts } from '../text/dispatch.ts'
 import type { PagesFor } from './pages.ts'
-import { guidePages } from './pages.ts'
+import { guidePages, jobPageOf } from './pages.ts'
 
 /** The absolute paths of the files the prompt is made of, but for the order, whose path its writer gives. */
 export interface PromptFiles {
   readonly pages: readonly string[]
   /** The project's own, which every agent of the project reads whole. */
   readonly goalAdditions: string
-  readonly jobPage: string
+  /** As `jobPageOf` gives it. */
+  readonly jobPage: string | null
 }
 
 /** Where the parts of an agent's prompt are read. `root` is the plugin's folder and `workspace` the project's. */
@@ -21,7 +22,7 @@ export function promptFiles(root: string, workspace: string, given: PagesFor): P
   return {
     pages: guidePages(root, given),
     goalAdditions: `${workspace}/.claude/orchestra/goals.md`,
-    jobPage: `${root}/jobs/${given.job}.md`,
+    jobPage: jobPageOf(root, given.job),
   }
 }
 
@@ -37,7 +38,7 @@ export interface PromptParts {
   readonly pages: readonly PromptPart[]
   /** `null` where the project has no such file. */
   readonly goalAdditions: PromptPart | null
-  /** `null` where it could not be read, as with any page: the order names it. */
+  /** `null` where the job has none, and where it could not be read, as with any page: the order names it. */
   readonly jobPage: PromptPart | null
   readonly order: PromptPart
 }

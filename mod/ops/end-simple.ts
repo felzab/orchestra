@@ -82,10 +82,8 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // Nobody looks a third time at what the second look brought.
   if (looks.length > (isHarmful ? 2 : 1)) return null
   const since = await changesSince($, facts, last.commit)
-  const isUnsure = looks.some(({ serious }) => serious === null)
-  const serious = looks.reduce((sum, look) => sum + (look.serious ?? 0), 0)
-  if (!isUnsure && serious === 0 && since?.hasUncounted !== true && (since?.changedLines ?? 0) <= linesToLookAt) return null
-  return texts.lookAgain(first.name, isUnsure ? null : serious, since?.hasUncounted === true ? null : (since?.changedLines ?? 0), since?.tip ?? null)
+  if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  return texts.lookAgain(first.name, since.hasUncounted ? null : since.changedLines, since.tip)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */

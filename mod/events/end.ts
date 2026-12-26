@@ -12,7 +12,6 @@ import { findOpenSession } from '../core/holder.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asReport, asWork, type Helper, type Report, type UnstructuredReport } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
-import { seriousIn } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
 import { useOf } from '../io/agent-use.ts'
@@ -102,12 +101,12 @@ export async function answerReport(
     return close({ state: 'failed', report: null }, { text: endTexts.failed(name), isContinued: true })
   }
   // Whoever checks a work without a plan answers with its last message, which reaches the coordinator as it stands. One that
-  // a command of its own wakes ends again. An answer in that end takes the place of the one before, and words such as "my
-  // report stands" come behind it.
+  // a command of its own wakes ends again. A longer text is its answer then, and a shorter one, such as "my report stands",
+  // comes behind the one before.
   if (record.value.job === 'check' && e.status === 'completed') {
     const commit = await commitOfRound($, scope, folder, name, round)
     const before = stored.kind === 'found' && 'unstructured' in stored.value ? stored.value.unstructured : ''
-    const isBehind = seriousIn(before) !== null && seriousIn(e.text) === null
+    const isBehind = e.text.length < before.length
     const filed = await fileUnstructured($, ending, isBehind ? `${before}\n\n${e.text}` : e.text, commit === null ? {} : { commit })
     if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
     return close({ state: 'reported', report: page }, { text: endTexts.answered(name, filed.unstructured, page) })

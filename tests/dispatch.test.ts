@@ -337,13 +337,14 @@ test('for each job the prompt holds the pages its order lists, the goal addition
     expect([job, call.isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
     const path = briefFile(shop, order.name)
     const text = folder.files.get(path) ?? ''
-    const jobPage = `${root}/jobs/${job}.md`
+    // The order of whoever checks a work without a plan says all that a page would.
+    const jobPage = job === 'check' ? null : `${root}/jobs/${job}.md`
     const pages = listedIn(text).filter((page) => page !== jobPage)
-    expect([job, listedIn(text).at(-1)]).toEqual([job, jobPage])
+    expect([job, listedIn(text).at(-1)]).toEqual([job, jobPage ?? `${root}/guide/method.md`])
     expect(documentsOf(call.prompt)).toEqual([
       ...pages.map((page) => ({ source: page, text: `${guide[page] ?? ''}\n` })),
       { source: `${goalAdditions}, this project's own goals`, text: '# Our goals\n' },
-      { source: jobPage, text: jobPages[jobPage] },
+      ...(jobPage === null ? [] : [{ source: jobPage, text: jobPages[jobPage] }]),
       { source: path, text },
     ])
     expect(String(call.prompt).split('\n').at(-1)).toBe(`Your order is the file \`${path}\`.`)
