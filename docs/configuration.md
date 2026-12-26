@@ -40,6 +40,9 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 ### This project
 
+These four are needed only where a project has commands of its own or its sessions start from another branch than its
+default one.
+
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list that `/orchestra:setup` gives leaves this entry out | a branch's name | the repository's default branch | `project` |
@@ -118,6 +121,8 @@ conversation shows you each yes that Claude notes for you. To take one back, del
 yes for you.
 
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
+The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do
+[the project's Git hooks](#the-projects-git-hooks-in-a-landing-and-an-undo).
 
 - `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
   it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
@@ -272,3 +277,13 @@ you cloned can change nothing else you chose. An entry in the wrong file and a n
 not know change nothing, and `/orchestra:status full` names them. Where a value is not allowed, it alone
 does not count and the next of these does; where a whole file cannot be read, none of its values counts.
 Orchestra names both in its next reply.
+
+## The virus scanner of Windows
+
+The virus scanner looks at files as they are written and opened, and at programs as they start. So several agents at
+once, each with its own copy of the project and its packages, make it work hard, and everything gets slower. Orchestra
+takes each copy away as soon as its work has landed, and it never changes a setting of the scanner. What helps is to keep
+your projects and the caches of your package managers on a **Dev Drive**: there Microsoft Defender scans a file only after
+it was opened, in its performance mode, which Microsoft calls a secure alternative to folder exclusions. A Dev Drive
+needs Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.
+[Microsoft's page](https://learn.microsoft.com/en-us/windows/dev-drive/) shows how to make one.
