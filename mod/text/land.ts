@@ -23,6 +23,10 @@ export const landTexts = {
     `approved them: prove each of its requirements with \`prove\`, as a proof of the kind "look" that names their ruling.`,
   runs: (name: string): string =>
     `${name} still runs, so its work was not landed and its tree stays as it is. Land it once it has reported.`,
+  /** `reason` is what the report was sent back for. */
+  sentBack: (name: string, reason: string | null): string =>
+    `The last report of ${name} was sent back${reason === null ? '' : `, for this reason: ${JSON.stringify(reason)}`}. Nothing landed. Have it go ` +
+    'on by a message that says what is missing, or judge the report anew with `judge` where the work is right after all, and make the same call.',
   noWriter: (name: string): string =>
     `${name} is no writer, and only a writer's work lands. Nothing landed. Give up what it left with the operation "discard".`,
   /** `told` is the sentence on a file that could not be read. */

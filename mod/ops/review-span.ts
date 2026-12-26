@@ -3,13 +3,14 @@
 import type { EngineInterface } from 'claude-code'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { isWriter } from '../core/jobs.ts'
-import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
-import { reportFile, reportPage } from '../core/paths.ts'
+import { planFile, reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, needsShell, partsOf, type ReadersAsked } from '../core/readers.ts'
 import { isOfSession } from '../core/ready.ts'
+import { isSimple } from '../core/simple.ts'
 import {
+  asPlan,
   asReport,
   type Helper,
   isOfKind,
@@ -146,23 +147,6 @@ const isBuilt = ({ live }: Stand, item: PlannedItem): boolean =>
 async function mergeBase($: EngineInterface, folder: string, one: string, other: string): Promise<string | null> {
   const found = await git($, folder, ['merge-base', one, other])
   return found === 'missing' || found.exitCode !== 0 ? null : found.stdout.trim()
-}
-
-/**
- * Who has read this item by itself and reported: those whom a stage of the work names, and whoever took one's reading up. A
- * reader whom no stage names counts for nobody, neither here nor at the end of the session.
- */
-export function readersOf(
-  { work, helpers }: Pick<Stand, 'work' | 'helpers'>,
-  id: string,
-): readonly (Helper & { readonly line: readonly string[] })[] {
-  const names = work.sessions
-    .flatMap(({ stages = [] }) => stages)
-    .flatMap(({ stage, item, readers }) => (stage === 'slice' && item === id ? readers : []))
-  const all = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
-  return helpers
-    .map((one) => ({ ...one, line: lineOf(all, one.name) }))
-    .filter(({ report, line }) => report !== null && line.some((one) => names.includes(one)))
 }
 
 /** Whether somebody has tried out all of this item, so that one flow of it can be tried again. */
@@ -374,7 +358,11 @@ async function ofResults(
     }
   }
   const isSent = ({ id }: PlannedItem): boolean => helpers.some((one) => one.item === id && one.session === live.session.name)
-  if (items.length === 0) return parts.some(isSent) ? texts.nothingJudged : texts.nothingNamed
+  if (items.length === 0) {
+    if (parts.some(isSent)) return texts.nothingJudged
+    const plan = await readJson($, planFile(live.folder), asPlan)
+    return plan.kind === 'missing' && isSimple(live, null) ? texts.noPlan : texts.nothingNamed
+  }
   const found: string[] = []
   const lost: string[] = []
   const left: string[] = []

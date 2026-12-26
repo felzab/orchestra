@@ -8,6 +8,7 @@ import type {
   Helper,
   LedgerEntry,
   LogLine,
+  Plan,
   PlannedItem,
   PlannedRequirement,
 } from '../mod/core/records.ts'
@@ -260,6 +261,60 @@ test('what waits for a study is named once its report is accepted, and no sooner
   expect(nameIn(facts({ paths: [] }, 'accepted')).line).toBe(said(named))
   expect(nameIn(facts({}, 'accepted')).line).toBe(null)
   expect(nameIn(facts({ paths: [] }, 'sent-back')).line).toBe(said([dueTexts.sentBack('S1', study.name)]))
+})
+
+test('what stands behind an item that is over though nothing of it lands can begin', () => {
+  const [first, second] = [item('S1', { requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
+  const shown = { at, what: 'ls', result: '0', commit: null, landing: null } as const
+  const withOne = (given: Partial<PlannedRequirement>, part: Partial<PlannedItem> = {}, sessions: Plan['sessions'] = []): Partial<DueFacts> => ({
+    plan: { format: 1, sessions, items: [{ ...first, ...part }, second], requirements: [{ id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'ls', kind: 'command', ...given }] },
+  })
+  const evidence = [{ ...shown, kind: 'command' as const }]
+  const next = { name: 'shop-2', number: 2, state: 'planned', specification: null, preconditions: [] } as const
+  // The level asks for no reading of the requirements, which would come first.
+  const [normal, bare] = [{ ...session, way: 'simple' as const, branch: 'shop-1' }, { ...session, way: 'simple' as const, branch: null }]
+  const cases: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
+    ['shown to hold in a session without a branch', { ...withOne({ evidence }), session: bare }, 'S2'],
+    ['shown to hold where it changes no file', { ...withOne({ evidence }, { paths: [] }), session: normal }, 'S2'],
+    ['all of it given up', { ...withOne({ dropped: { ruling: 1 } }), session: normal }, 'S2'],
+    ['all of it passed on to the person', { ...withOne({ carried: { holder: 'person', ruling: 1 } }), session: normal }, 'S2'],
+    ['all of it passed on to a later session, which builds it first', { ...withOne({ carried: { holder: 'shop-2', ruling: 1 } }, {}, [next]), session: normal }, null],
+    ['drafts the person approved', { ...withOne({ kind: 'look', evidence: [{ ...shown, kind: 'look', what: 'ruling 1' }] }, { paths: ['/data/shop/design/look'] }), session: normal }, 'S2'],
+    ['shown to hold before it lands', { ...withOne({ evidence }), session: normal, helpers: [helper('S1-BUILD')], unlanded: [helper('S1-BUILD')] }, null],
+  ]
+  // An action that waits for the item comes due with it.
+  const entries = [entry('L-1', 'action', { trigger: 'landed:S1' })]
+  const come = dueTexts.entry('L-1', dueTexts.done('S1'), 'Do L-1')
+  for (const [name, facts, ready] of cases) {
+    expect([name, nameIn({ ...facts, entries }).line]).toEqual([name, ready === null ? null : said([come, dueTexts.ready([ready])])])
+  }
+})
+
+test('drafts whose approval the person took back hold up what stands behind them again', async () => {
+  const shop = `${data}/shop`
+  const ruling = (number: number, given: object = {}) => ({
+    ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Fits.', reach: 'question', source: 'chat' },
+    ...{ withdraws: null, sets: null, note: null, replaces: null, ...given },
+  })
+  const evidence = [{ at, kind: 'look', what: 'ruling 1', result: 'Fits.', commit: null, landing: null }]
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence }
+  const drafts = item('S1', { paths: [`${shop}/design/look`], requirements: ['REQ-1'] })
+  const { files = {} } = worked(me, { way: 'simple', branch: 'shop-1' })
+  const endWith = async (rulings: string): Promise<string | null> => {
+    const folder = inProject(makeCaller({ files: { ...files, ...agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'a.md', tree: null, branch: null }), [`${shop}/log/0001.jsonl`]: `${JSON.stringify(judged('S1-BUILD', 'accepted'))}\n`, [`${shop}/rulings.jsonl`]: rulings, [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: [drafts, item('S2', { after: ['S1'] })], requirements: [requirement] }) } }))
+    folder.made.run('/shop', ['switch', '-c', 'shop-1'])
+    const $ = { ...folder.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+    const scope = await makeScope($, run)
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    return (await dueLine($, scope, live)).line
+  }
+  const lines = (...all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
+  const ready = dueTexts.ready(['S2'])
+  expect(await endWith(lines(ruling(1)))).toContain(ready)
+  expect((await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 }))))?.includes(ready) ?? false).toBe(false)
+  // The same decision for longer is still that one.
+  expect(await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))).toContain(ready)
 })
 
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
@@ -685,7 +740,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   const grown = ['S6', 'S7', 'S8'].map((id) => item(id, { requirements: ['REQ-1'], after: ['S3'] }))
   const plan = JSON.parse(folder.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly PlannedItem[] }
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))
-  expect(await end()).toBe(said([wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
+  expect(await end()).toBe(said([savingsTexts.due, wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
   expect(await end()).toBeNull()
 })
 

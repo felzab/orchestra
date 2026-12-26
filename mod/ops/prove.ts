@@ -5,14 +5,16 @@
 import type { EngineInterface } from 'claude-code'
 import { goesIntoGit } from '../core/declared.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { logFolder, planFile, reportFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { ledgerFolder, logFolder, planFile, reportFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
+  asLedgerLine,
   asLogLine,
   asPlan,
   asReport,
   asRuling,
   asWork,
   isOfKind,
+  openEntries,
   type Plan,
   type PlannedRequirement,
   proofKinds,
@@ -315,19 +317,7 @@ async function findPlaceFault(
     // An agent's name holds no dot, and its report bears the round behind it.
     const rounds = names.filter((name) => name.endsWith('.json') && name.split('.')[0] === what).map((name) => Number(name.split('.')[1]))
     if (rounds.length === 0) return proveTexts.noReport(what)
-    const newest = Math.max(...rounds)
-    const answered = new Set<string>()
-    for (const round of rounds.toSorted((one, other) => other - one)) {
-      const report = await readJson($, reportFile(folder, what, round), asReport)
-      const answers = report.kind === 'found' && 'requirements' in report.value ? report.value.requirements : []
-      for (const { id, verdict } of answers.filter((one) => requirements.includes(one.id) && !answered.has(one.id))) {
-        answered.add(id)
-        // The reading of a fix names no requirement, so one behind it is mended, but what nobody could see stays unseen. One
-        // that no round answers counts, as of a reader who held it as text.
-        if (verdict === 'not-seen' || (verdict !== 'met' && round === newest)) return proveTexts.notShown(what, id, verdict)
-      }
-    }
-    return null
+    return findReadingFault($, folder, { what, requirements, rounds })
   }
   const [, number] = /^ruling ([1-9]\d*)$/.exec(what) ?? []
   const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)
@@ -335,6 +325,40 @@ async function findPlaceFault(
   if (unreadable[0] !== undefined) return nameFile(unreadable[0])
   const stands = standingRulings(items).some(({ numbers }) => numbers.includes(Number(number)))
   return stands ? null : proveTexts.noRuling(what)
+}
+
+/** Why these rounds of an agent's reports do not show the requirements, or `null`. */
+async function findReadingFault(
+  $: EngineInterface,
+  folder: string,
+  { what, requirements, rounds }: { readonly what: string; readonly requirements: readonly string[]; readonly rounds: readonly number[] },
+): Promise<string | null> {
+  const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
+  const entries = openEntries(items)
+  const answered = new Set<string>()
+  /** What the rounds behind the one that is read say of each entry they read again, the newest first. */
+  const reread = new Map<string, { readonly state: 'closed' | 'open'; readonly round: number }>()
+  let counted = 0
+  for (const round of rounds.toSorted((one, other) => other - one)) {
+    const report = await readJson($, reportFile(folder, what, round), asReport)
+    if (report.kind === 'unreadable') return nameFile(report.file)
+    // The last text of an agent that filed none says nothing the program can read, nor does one that waits on a question.
+    if (report.kind === 'missing' || 'unstructured' in report.value) continue
+    const { status, requirements: verdicts } = report.value
+    if (status === 'needs-answer' && verdicts.length === 0) continue
+    for (const { id, verdict } of verdicts.filter((one) => requirements.includes(one.id) && !answered.has(one.id))) {
+      answered.add(id)
+      // The reading of a fix names no requirement, so one behind it is mended, but what nobody could see stays unseen. One
+      // that no round answers counts, as of a reader who held it as text.
+      if (verdict === 'not-seen' || (verdict !== 'met' && counted === 0)) return proveTexts.notShown(what, id, verdict)
+      const left = verdict === 'met' ? undefined : entries.find((one) => one.requirement === id && reread.get(one.id)?.state === 'open')
+      if (left !== undefined) return proveTexts.notMended(what, reread.get(left.id)?.round ?? round, id, left.id)
+    }
+    counted += 1
+    for (const { entry, state } of report.value.reread ?? []) if (!reread.has(entry)) reread.set(entry, { state, round })
+    if (requirements.every((id) => answered.has(id))) return null
+  }
+  return counted === 0 ? proveTexts.saysNothing(what) : null
 }
 
 /**

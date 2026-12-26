@@ -31,6 +31,7 @@ test('one command is one part, with nothing beside it', () => {
     variables: { LC_ALL: ['C'] },
     hasQuotedBacktick: false,
     isWhole: true,
+    unread: [],
   })
 })
 
@@ -70,7 +71,7 @@ test('a sign stands in front of each variable the shell puts in, and of none tha
     (command) => marked(powerShell(command)),
     [
       [`a $x "b $env:Y $(c) \`$z $5" '$x' \${w}`, ['a·^$x·b ^$env:Y ^$(c) $z $5·$x·^${w}']],
-      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x `$x·$x']],
+      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x $x·$x']],
     ],
   )
 })
@@ -158,6 +159,10 @@ test('what the shell runs within a word is a part before it and a joint, and in 
         ],
       ],
       ['a <(b)', [['b', 'a·<(b)'], ['<(']]],
+      ['a > >(b) 2> >(c)', [['b', 'c', 'a'], ['>(', '>(']]],
+      ['a >(b) |& c', [['b', 'a·>(b)', 'c'], ['>(', '|&']]],
+      ['function f { a; }; b', [['a', 'b'], ['function', '{', ';', ';']]],
+      ['function f () { a; } > c', [['a', ''], ['function', '{', ';']]],
       [
         'a `b \\`c\\``',
         [
@@ -312,6 +317,20 @@ test('a command that cannot be read to its end is not whole, and every command b
   )
 })
 
+test('behind a form that is not known the rest is split by its blanks alone, and behind a missing end there is none', () => {
+  holds(
+    (command) => bash(command).unread.map(({ words, redirects }) => [words.join('·'), redirects.map(({ target }) => target).join('·')]),
+    [
+      ['a; coproc b "c d" 2>&1; e -f >> g &> h', [['b·c·d', ''], ['e·-f', 'g·h']]],
+      ['select a in b; do c; done', [['select·a·in·b', ''], ['c', ''], ['done', '']]],
+      ['a; b "c', []],
+      ['a; if b; then c', []],
+      ['a; b', []],
+    ],
+  )
+  expect(powerShell('a; b (c').unread).toEqual([])
+})
+
 test('a command of PowerShell is found by its words wherever it stands', () => {
   const places = [
     'git push',
@@ -336,6 +355,18 @@ test('what stands in a string, a here-string or a comment of PowerShell is no co
       ["a; b @'\nc", [['a'], false]],
       ['a; b (c', [['a', 'b', 'c'], false]],
       ['a } b', [['a'], false]],
+    ],
+  )
+})
+
+test("PowerShell's sign for a line break and its like stand as what they are, and in single quotes as they are written", () => {
+  holds(
+    (command) => wordsOf(powerShell(command)),
+    [
+      ['a "b`nc`r`nd`te" f`ng', ['a·b\nc\r\nd\te·f\ng']],
+      ['a @"\nb`nc ""\n"@', ['a·b\nc ""']],
+      ["a 'b`nc'", ['a·b`nc']],
+      ['a "b`"c``n`$d"', ['a·b"c`n$d']],
     ],
   )
 })

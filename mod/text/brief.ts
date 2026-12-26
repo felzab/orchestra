@@ -136,6 +136,11 @@ export const briefCallTexts = {
     'now. No order was written. Where that stage is still open, close it first by `review` with `end` and, for the stage ' +
     `\`slice\` or \`exercise\` of one item, with that \`item\` (${item}), or every open reading of the stage is closed. Then order ` +
     `the reading anew: call \`review\` with the stage \`${stage}\` for the same item or range.`,
+  /** Of a call that names a reader whose stage is open, and another item or job than that one's. */
+  readsAnother: (name: string, { stage, number }: { readonly stage: string; readonly number: number }, { job, item }: { readonly job: string; readonly item: string }): string =>
+    `${name} reads for the stage ${stage}-${String(number)}, which is still open and would count this agent as its reader. No order ` +
+    `was written. To have its reading taken up, make this call with the item ${item} and the job ${quoted(job)}. For anything else make ` +
+    'it without "after".',
   /** A clause, as each on a field that does not fit. */
   checklistsElsewhere: (job: string): string =>
     `"checklists" goes with the job "read-plan" alone, since the job "${job}" gets those that fit what it reads`,

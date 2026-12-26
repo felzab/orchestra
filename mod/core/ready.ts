@@ -9,12 +9,14 @@ import {
   type PlannedItem,
   type PlannedRequirement,
   type ProofKind,
+  type Ruling,
   type Work,
 } from './records.ts'
+import { standingRulings } from './sources.ts'
 
 /**
  * The items that can begin, in the plan's order: each that is work and is not over, whose every item in `after` is over, by
- * its landing, by its drafts that were shown to hold, by its study's accepted report where nothing of it lands, or since it was
+ * its landing, as `isDone` says though nothing of it lands, by its study's accepted report, or since it was
  * given up, which no agent has, and none of whose paths is claimed. `helpers` are the agents `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does
  * not say that its agent's work was given up or that there is none. `claimed` are the paths the open claims of the ledger
  * name, from the repository's root. `sent` are all agents and what was judged of them.
@@ -24,10 +26,11 @@ export function readyItems(
   helpers: readonly Helper[],
   claimed: readonly string[],
   sent: Pick<Sent, 'helpers' | 'log'>,
+  isDone: (item: PlannedItem) => boolean,
 ): readonly PlannedItem[] {
   const { items = [] } = plan
   const isOver = (one: PlannedItem): boolean =>
-    one.landed !== undefined || one.dropped !== undefined || hasShownDrafts(one, plan) || isLearned(one, sent)
+    one.landed !== undefined || one.dropped !== undefined || isDone(one) || isLearned(one, sent)
   const over = new Set(items.filter(isOver).map(({ id }) => id))
   const taken = new Set(helpers.map(({ item }) => item))
   return items.filter(
@@ -108,15 +111,46 @@ export const isElsewhere = (
 export const showsIt = (given: ProofKind, { kind }: PlannedRequirement, item: PlannedItem | undefined): boolean =>
   kind === undefined || given === kind || (given === 'look' && item !== undefined && isDrafts(item))
 
-/** Whether the item holds drafts and each requirement of it that is wanted here was shown to hold, by which the item is done. */
-export function hasShownDrafts(item: PlannedItem, { requirements = [] }: Plan): boolean {
+type Evidence = NonNullable<PlannedRequirement['evidence']>[number]
+
+/** Whether the evidence counts still: a look does for as long as the person's word it names, by `rulings`, where those are known. */
+const counts = ({ kind, what }: Evidence, rulings: readonly Ruling[] | undefined): boolean =>
+  kind !== 'look' || rulings === undefined || standingRulings(rulings).some(({ numbers }) => numbers.some((number) => what === `ruling ${String(number)}`))
+
+/**
+ * Whether the item holds drafts and each requirement of it that is wanted here was shown to hold, by which the item is done.
+ * `rulings` is as `counts` takes it.
+ */
+export function hasShownDrafts(item: PlannedItem, { requirements = [] }: Plan, rulings?: readonly Ruling[]): boolean {
   const held = requirements.filter(({ id }) => item.requirements.includes(id))
-  const isShown = (one: PlannedRequirement): boolean => isElsewhere(one, []) || one.evidence?.some(({ kind }) => showsIt(kind, one, item)) === true
+  const isShown = (one: PlannedRequirement): boolean =>
+    isElsewhere(one, []) || one.evidence?.some((given) => showsIt(given.kind, one, item) && counts(given, rulings)) === true
   return isDrafts(item) && held.length > 0 && held.every(isShown)
 }
 
 const isWriter = ({ type }: Helper): boolean => type === 'orchestra:writer'
 const isStudy = ({ job }: Helper): boolean => job === 'research'
+
+/**
+ * Whether the item is over though nothing of it lands: its drafts were shown to hold, or each requirement of it was left out,
+ * passed on to somebody outside the plan's sessions, or shown to hold on an item of which nothing is `isToLand`. `begun` is
+ * as `hasNothingLeft` takes it, and `rulings` as `counts` does.
+ */
+export function isDoneUnlanded(item: PlannedItem, plan: Plan, { begun, isToLand, rulings }: {
+  readonly begun: readonly string[]
+  readonly isToLand: boolean
+  readonly rulings: readonly Ruling[] | undefined
+}): boolean {
+  const held = (plan.requirements ?? []).filter(({ id }) => item.requirements.includes(id))
+  // What a later session is to build is still to come.
+  const isLater = ({ carried }: PlannedRequirement): boolean => plan.sessions.some(({ name }) => name === carried?.holder)
+  const isOver = held.length > 0 && held.every((one) => (isElsewhere(one, begun) && !isLater(one)) || (!isToLand && isShownUnlanded(one, rulings)))
+  return hasShownDrafts(item, plan, rulings) || isOver
+}
+
+/** Whether evidence without a landing shows the requirement, by the kind the plan names alone. */
+export const isShownUnlanded = ({ kind: asked, evidence = [] }: PlannedRequirement, rulings: readonly Ruling[] | undefined): boolean =>
+  evidence.some((one) => one.landing === null && (asked === undefined || one.kind === asked) && counts(one, rulings))
 
 /**
  * The writer of this item whose report is accepted, or another agent that `isMeant` names, with that report's round. `null`

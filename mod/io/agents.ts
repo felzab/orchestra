@@ -4,7 +4,7 @@ import type { AgentStatus, EngineInterface } from 'claude-code'
 import { isUnderWay } from '../core/forecast.ts'
 import { jobs, plainTypes, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { readFacts, succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile } from '../core/paths.ts'
+import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
@@ -14,11 +14,13 @@ import {
   isOfKind,
   openEntries,
   type Started,
+  type Work,
 } from '../core/records.ts'
-import { isCheckName } from '../core/simple.ts'
+import { freeCheckName, isCheckName } from '../core/simple.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
+import { findAllWorks } from './works.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
 export type NameFound =
@@ -26,21 +28,37 @@ export type NameFound =
 
 /**
  * The name of the next agent of an item and a job: `<item>-<JOB>`, as `S7-REVIEW-CODE`, then `-2`, `-3` and on. The
- * orders in `briefs/` decide it, since one that was never dispatched has no record and still holds its name. `folder` is
- * the work's. The name is free when it is read and is not kept for the caller: whoever writes the order with it takes it,
+ * orders in `briefs/` decide it, since one that was never dispatched has no record and still holds its name. Those of the
+ * other works of this conversation count too: Claude Code refuses a message to a name that two of its agents had. `folder`
+ * is the work's. The name is free when it is read and is not kept for the caller: whoever writes the order with it takes it,
  * and asks again where another order has taken it meanwhile.
  */
 export async function nextName($: EngineInterface, folder: string, item: string, job: Job): Promise<NameFound> {
   const base = `${item}-${job.toUpperCase()}`
   const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
   if (listed.kind === 'unreadable') return listed
-  const numbers = (listed.kind === 'found' ? listed.value : []).flatMap(({ name }) => {
+  const own = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
+  const numbers = [...own, ...(await namesBeside($, folder)).map((name) => `${name}.md`)].flatMap((name) => {
     if (name === `${base}.md`) return [1]
     const number = name.startsWith(`${base}-`) ? /^([1-9]\d*)\.md$/.exec(name.slice(base.length + 1))?.[1] : undefined
     return number === undefined ? [] : [Number(number)]
   })
   const last = Math.max(0, ...numbers)
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
+}
+
+/** The name of the next agent that checks a work without a plan. `names` are those the work has, and `folder` is as above. */
+export async function nextCheckName($: EngineInterface, folder: string, names: readonly string[]): Promise<string> {
+  return freeCheckName([...names, ...(await namesBeside($, folder))])
+}
+
+/** The names in the orders of each other work that this conversation worked on. What cannot be read of one is passed over. */
+async function namesBeside($: EngineInterface, folder: string): Promise<readonly string[]> {
+  const [roots, conversation] = await Promise.all([findRoots($), $.session.id()])
+  const isHere = ({ sessions }: Work): boolean => sessions.some(({ conversations }) => conversations.some(({ id }) => id === conversation))
+  const others = (await findAllWorks($, roots)).items.filter(isHere).map(({ name }) => workFolder(roots, name)).filter((one) => one !== folder)
+  const listed = await Promise.all(others.map((one) => reach($, briefsFolder(one), $.fs.list(briefsFolder(one)))))
+  return listed.flatMap((one) => (one.kind === 'found' ? one.value.flatMap(({ name }) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])) : []))
 }
 
 /** An order in a work's `briefs/`: its agent's name, its path, its text, and the agent whose work it takes up, or `null`. */

@@ -21,7 +21,10 @@ export interface GapFacts extends TableFacts {
 export interface PlanGaps {
   /** The sentences no requirement cites and nobody marked as context. */
   readonly sentences: readonly number[]
-  /** The same of the rulings that hold for the whole work or answer a finding, each by its newest number. */
+  /**
+   * The same of the rulings that hold for the whole work or answer a finding, each by its newest number, but for one of the
+   * whole work that an entry of the ledger ended with or was left by.
+   */
   readonly rulings: readonly number[]
   /** In a session that plans, the same of what the person answered in a dialog or on a page, which holds for its question alone. */
   readonly answers: readonly number[]
@@ -91,6 +94,11 @@ export function findGaps(facts: GapFacts): PlanGaps {
   ])
   // By such an answer a finding that was asked stays as it is, so its entry says what came of it, but of no note beside it.
   const holding = new Set(ledger.flatMap((line) => (line.event === 'change' && line.kind === 'finding' ? (line.ruling ?? []) : [])))
+  // A ruling that ended an entry, or by which one was left, has had its effect there.
+  const settling = new Set([
+    ...endedEntries(ledger).map(({ by }) => by),
+    ...ledger.flatMap((line) => (line.event === 'change' && line.kind === undefined ? (line.ruling ?? []) : [])),
+  ])
   const isCited = (number: number): boolean => citedRulings.has(number) || context.includes(`ruling ${String(number)}`)
 
   const left = rows.filter(({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried')
@@ -102,6 +110,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     // The program acts on a value it sets and on a withdrawal by itself.
     .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
     .filter(({ ruling, numbers }) => !(holding.has(ruling.number) && ruling.note === null) && !numbers.some(isCited))
+    .filter(({ ruling: { number, reach }, numbers }) => reach !== 'work' || ofFindings.has(number) || holding.has(number) || !numbers.some((one) => settling.has(one)))
     .map(({ ruling }) => ruling)
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))

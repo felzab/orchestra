@@ -1,6 +1,7 @@
 // The order of a fresh reader who looks for what the plan could save, written by the program whole, and how the program
 // gives out any reader of the plan whom no item is about.
 import type { EngineInterface } from 'claude-code'
+import { toMend } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
 import { isUnderWay } from '../core/forecast.ts'
@@ -154,7 +155,9 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   }
   const before = proposalsIn(ledger.items).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
   const entries = openEntries(ledger.items)
-  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
+  // As `estimate` has it, so that both name the same end.
+  const hasFindings = toMend({ ...sent, plan, ledger: ledger.items, entries }).length > 0
+  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries, hasFindings }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
   // The least that was told is no forecast.
   const told = saidIn(log.items, session.name).find(({ isLeast }) => !isLeast)

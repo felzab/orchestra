@@ -37,7 +37,7 @@ const files = Object.fromEntries(
     `---\napplies: ${applies}\nperspective: [${perspective}]\n---\n\n1. Is it so?\n`,
   ]),
 )
-const engine = makeCaller({ files })
+const engine = makeCaller({ files: { ...files, '/work/work.json': JSON.stringify(recorded) } })
 const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
 
 const item = (paths: readonly string[], given: Partial<PlannedItem> = {}): PlannedItem => ({

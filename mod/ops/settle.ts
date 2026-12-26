@@ -8,7 +8,9 @@ import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
+import { isFinding } from '../core/questions.ts'
 import {
+  agentsFolder,
   amendmentsFile,
   briefFile,
   ledgerFolder,
@@ -20,6 +22,7 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import {
+  asHelper,
   asLedgerLine,
   asLogLine,
   asAmendment,
@@ -35,6 +38,7 @@ import {
   openEntries,
   type Plan,
   type Report,
+  type Ruling,
   stages,
   type Work,
 } from '../core/records.ts'
@@ -42,6 +46,7 @@ import { newWords } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
+import { isIn } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
@@ -258,25 +263,45 @@ async function runSettle($: EngineInterface, call: Call): Promise<Outcome> {
 /** What the closes of a call are judged against. */
 interface Closing {
   /** Each entry the call closes that is open, by the name the call gives it. */
-  readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
+  readonly entries: ReadonlyMap<string, LedgerEntry>
   /** The names of those that a verdict lets close as no defect, as `findTurnedDown` says. */
   readonly turnedDown: readonly string[]
   /** Those that a verdict says hold. */
   readonly upheld: readonly string[]
   /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
   readonly stands: ((ruling: number) => boolean) | null
-  /** Whether the work's session has a branch, so that what fixed a finding stands in a commit. */
-  readonly hasBranch: boolean
+  /** The commits these closes name that Git holds, as `findHeld` says, or `null` where the work's session has no branch. */
+  readonly commits: readonly string[] | null
 }
 
 const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
 
+/**
+ * Whether the entry keeps the rules of a finding: one, or a question to the person that was one, which a word of theirs
+ * settles. What a reader of the plan found or proposed is a question like any other.
+ */
+const isWeighed = (entry: LedgerEntry): boolean =>
+  entry.kind === 'finding' || (entry.kind === 'question' && isFinding(entry) && !isPlanPoint(entry) && !isSavingsProposal(entry))
+
+/**
+ * The commits that a close as fixed names and that lie on one of these branches, or for `null` on whichever, since those of
+ * an ended work are gone. A date or a mistyped name is none.
+ */
+async function findHeld($: EngineInterface, { place }: Call, closes: readonly Close[], branches: readonly string[] | null): Promise<readonly string[]> {
+  const held: string[] = []
+  for (const commit of closes.flatMap(({ how, evidence = '' }) => (how === 'fixed' ? commitsIn(evidence) : []))) {
+    // Git calls a commit it has the ancestor of itself.
+    for (const at of branches ?? [commit]) if (await isIn($, place.workspace, commit, at, 'no')) held.push(commit)
+  }
+  return held
+}
+
 /** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
-function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, hasBranch: isInGit }: Closing): readonly string[] {
+function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, commits }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
-    const finding = entry?.kind === 'finding' ? entry : null
+    const finding = entry !== undefined && isWeighed(entry) ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
     if (finding === null) return []
     // What nobody has weighed may matter.
@@ -284,12 +309,34 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
     // What a check upheld is a fault, however small.
     if (how === 'not a defect' && finding.class !== 'optional' && (finding.class === 'important' || upheld.includes(id)) && !turnedDown.includes(id))
       return [settleTexts.notRefuted(id, finding.class)]
-    if (how === 'fixed' && isInGit && commitsIn(evidence).length === 0) return [settleTexts.namesNoCommit(id)]
+    if (how === 'fixed' && commits !== null) {
+      const named = commitsIn(evidence)
+      if (named.length === 0) return [settleTexts.namesNoCommit(id)]
+      if (!named.some((one) => commits.includes(one))) return [settleTexts.unknownCommit(id, named, stands !== null)]
+    }
     if (how !== 'ruled') return []
-    // As every reader of a close finds the ruling that ended it.
-    const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
-    if (number === undefined) return [settleTexts.namesNoRuling(id)]
-    return stands === null || stands(Number(number)) ? [] : [settleTexts.noRuling(id, Number(number))]
+    const number = rulingIn(evidence)
+    if (number === null) return [settleTexts.namesNoRuling(id)]
+    return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+  })
+}
+
+/** The ruling that a close names, as every reader of one finds it. */
+function rulingIn(evidence: string): number | null {
+  const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
+  return number === undefined ? null : Number(number)
+}
+
+/** The questions among these closes that came up behind the ruling they are closed by, each with its number. */
+function askedLater(closes: readonly Close[], { entries, rulings, said }: Standing): readonly (readonly [id: string, ruling: number])[] {
+  return closes.flatMap(({ id, how, evidence = '' }) => {
+    const entry = entries.find((one) => one.id === id)
+    const ruling = how === 'ruled' && entry?.kind === 'question' ? rulingIn(evidence) : null
+    if (entry === undefined || ruling === null) return []
+    // One that was widened since is as old as its words.
+    const [first = ruling] = rulings.find(({ numbers }) => numbers.includes(ruling))?.numbers ?? []
+    const given = said.find(({ number }) => number === first)?.at ?? ''
+    return Date.parse(given) < Date.parse(entry.askedAt ?? entry.at) ? [[id, ruling] as const] : []
   })
 }
 
@@ -436,7 +483,7 @@ async function settleLeft($: EngineInterface, call: Call, closes: readonly Close
     const work = entry === null ? null : await readJson($, workFile(folder), asWork)
     const why = judgeCloses([one], {
       ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, upheld: turnedDown.upheld, stands: null },
-      hasBranch: work?.kind === 'found' && hasBranch(work.value),
+      commits: work?.kind === 'found' && hasBranch(work.value) ? await findHeld($, call, [one], null) : null,
     })
     refusals.push(...why, ...(why.length === 0 ? [] : turnedDown.unreadable.map(nameFile)))
     if (left.kind === 'missing') refusals.push(settleTexts.notLeft(id))
@@ -466,6 +513,8 @@ interface Standing {
   readonly plan: Plan | null
   /** The rulings that count. */
   readonly rulings: ReturnType<typeof standingRulings>
+  /** Every ruling of the work. */
+  readonly said: readonly Ruling[]
   readonly amendments: readonly Amendment[]
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
@@ -473,6 +522,8 @@ interface Standing {
   readonly turnedDown: readonly string[]
   /** Those that a verdict says hold. */
   readonly upheld: readonly string[]
+  /** The commits the call names that lie on the session's branch or an agent's, or `null` where the session has no branch. */
+  readonly commits: readonly string[] | null
   /** The class of each finding the call weighs, as `findGiven` has it. */
   readonly given: readonly Pick<LedgerEntry, 'id' | 'class'>[]
 }
@@ -494,6 +545,10 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     findTurnedDown($, given.close ?? [], [{ folder, nameOf: (entry) => entry }]),
     findGiven($, folder, (given.weigh ?? []).map(({ id }) => id)),
   ])
+  const branch = work.value.sessions.at(-1)?.branch ?? null
+  // The reader of a writer's work can call a finding mended before that has landed.
+  const helpers = branch === null ? [] : (await readEntries($, agentsFolder(folder), asHelper)).items
+  const branches = [branch, ...helpers.map(({ value }) => value.branch)].flatMap((one) => (one == null ? [] : [`refs/heads/${one}`]))
   const strangers: string[] = []
   for (const { trigger = '' } of given.open ?? []) {
     const [, agent] = /^reported:(.+)$/.exec(trigger) ?? []
@@ -504,11 +559,13 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     entries: ledger.items,
     plan: plan.kind === 'found' ? plan.value : null,
     rulings: standingRulings(rulings.items),
+    said: rulings.items,
     amendments: amendments.items,
     strangers,
     turnedDown: turnedDown.items,
     upheld: turnedDown.upheld,
     given: classes.items,
+    commits: branch === null ? null : await findHeld($, call, given.close ?? [], branches),
   }
   const refusals = judge(given, standing)
   if (refusals.length > 0) {
@@ -533,7 +590,7 @@ function judge(given: Given, standing: Standing): readonly string[] {
     // One may be weighed and given its item at once.
     ...twiceIn(weigh.map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, hasBranch: hasBranch(standing.work) }),
+    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, commits: standing.commits }),
     ...leave.flatMap(({ id, ruling }) =>
       ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
     ),
@@ -545,7 +602,8 @@ function judge(given: Given, standing: Standing): readonly string[] {
     ...standing.strangers.map(settleTexts.noAgent),
     ...weigh.flatMap(({ id, class: weight }) => {
       const least = standing.given.find((one) => one.id === id)?.class
-      return entries.get(id)?.kind === 'finding' && isLower(weight, least ?? 'minor') ? [settleTexts.tooLow(id, weight, least)] : []
+      const entry = entries.get(id)
+      return entry !== undefined && isWeighed(entry) && isLower(weight, least ?? 'minor') ? [settleTexts.tooLow(id, weight, least)] : []
     }),
   ]
   for (const [field, named] of Object.entries({ fix, weigh, ask, leave, close })) {
@@ -554,7 +612,7 @@ function judge(given: Given, standing: Standing): readonly string[] {
       const entry = entries.get(id)
       const { kind } = entry ?? {}
       if (entry === undefined || kind === undefined) refusals.push(settleTexts.notOpen(id))
-      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
+      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry)) && !(field === 'weigh' && isWeighed(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
       else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
         refusals.push(settleTexts.onlyMoot(id))
     }
@@ -649,7 +707,8 @@ async function write(
     as === null && standing.entries.find((one) => one.id === id)?.mendedAs === undefined ? {} : { mendedAs: as }
   const mended = close.filter(({ id, how }) => how === 'fixed' && !fix.some((one) => one.id === id))
   // What is small is mended in one repair with the rest of it, and the next is counted by that, though `end` was not asked yet.
-  const due = fix.length + mended.length === 0 ? null : await repairDue($, folder)
+  const repaired = [...fix, ...mended].map(({ id }) => id)
+  const due = repaired.length === 0 ? null : await repairDue($, folder, repaired)
   const inRepair = (id: string) => (due?.ids.includes(id) === true ? { repair: due.repair } : {})
   const lines = {
     open: [...open, ...steps],
@@ -696,6 +755,7 @@ async function write(
     theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
+    ...askedLater(close, standing).map(([id, ruling]) => settleTexts.askedLater(id, ruling)),
   ]
   // What becomes the person's, or is important, is more to say to them than the ready line has.
   const isNews = theirs.length > 0 || [...open, ...weigh].some((one) => one.class === 'important')

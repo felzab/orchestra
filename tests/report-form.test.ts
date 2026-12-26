@@ -249,6 +249,14 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
     reportTexts.notNamed('evidenceHolds[0].id', 'REQ-9'),
   ])
 
+  // A repair of what is in no commit is read by a message no record holds, so what a further round answers counts.
+  const loose: Filer = { ...slice, round: 2, fix: null, order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 }, commit: null } }
+  expect(checkReport({ ...plain, requirements: [], reread }, loose)).toMatchObject({ kind: 'taken', report: { reread } })
+  const again = (reread as readonly JsonObject[]).map((one) => ({ ...one, entry: 'L-9', evidence: ' ' })).slice(0, 1)
+  expect(faultsOf({ ...plain, requirements: [], reread: again }, loose)).toEqual([reportTexts.blank('reread[0].evidence')])
+  expect(faultsOf({ ...onFix }, { ...loose, round: 1 })).toEqual([reportTexts.notAsked('reread')])
+  expect(faultsOf({ ...plain, evidenceHolds }, loose)).toBe('taken')
+
   // The order of whoever checks a finding holds the lines of the item the finding is on, which others answer.
   expect(faultsOf({ ...plain, requirements: [], verdicts }, checker)).toBe('taken')
   expect(faultsOf({ ...plain, verdicts }, checker)).toEqual([reportTexts.onlyHeld('requirements', ['REQ-3', 'REQ-4'])])

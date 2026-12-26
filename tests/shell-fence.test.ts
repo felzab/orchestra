@@ -169,6 +169,14 @@ test('every part of a command is judged, and of one that cannot be read to its e
     ['for f in 1 2; do echo x; done > /other/a', '/other/a'],
     ['rm /other/a\necho "x', '/other/a'],
     ['echo "x\nrm /other/a', null],
+    // Behind a form that is not known what the rest names in full is judged.
+    ['ls |& cat; rm /other/a', '/other/a'],
+    ['ls > >(cat > /other/a)', '/other/a'],
+    ['coproc ls; rm /other/a', '/other/a'],
+    ['coproc ls; echo x >> /other/a', '/other/a'],
+    [`coproc ls; rm ${tree}/a`, null],
+    ['coproc ls; cat /other/a 2>&1', null],
+    ['coproc ls; git push', 'publishes'],
   ])
 })
 
@@ -377,6 +385,7 @@ test('a command that has a browser compute on the graphics card is refused, and 
     'ANGLE="--use-angle=d3d11 --enable-gpu" node draw.mjs',
     'timeout 20 env ANGLE=--enable-gpu node draw.mjs',
     'bash -c "chrome --enable-gpu a.html"',
+    'coproc ls; chrome --enable-gpu a.html',
     "node - <<'E'\nstart('--enable-gpu')\nE",
     "cat > draw.mjs <<'E'\nstart('--enable-gpu')\nE",
     'echo "chrome --enable-gpu" > run.sh',

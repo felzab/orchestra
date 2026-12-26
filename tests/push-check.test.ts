@@ -173,6 +173,8 @@ const rows: readonly Row[] = [
   // Not in a call of its own, or past the hooks
   ['git commit -am x && git push', null, pushTexts.notAlone],
   ['git push origin main; git push fork main', null, pushTexts.notAlone],
+  ['git push origin main; function again { git push fork shop-1; }; again', null, pushTexts.notAlone],
+  ['git push origin main; coproc git push fork shop-1', null, pushTexts.notAlone],
   ['cd /shop && cd src && git push', null, pushTexts.notAlone],
   ['git commit -m x; git push "', null, pushTexts.notAlone],
   ['git push --no-verify', null, pushTexts.skipsHooks],
@@ -344,6 +346,20 @@ test('a key outside a commit stops the call without a question, and the answer n
     const engine = shop({ files: { [notes]: `one\ntwo\n${key}\n` }, answers: [pushTexts.yes] })
     const { deny } = await engine.call(command)
     expect([command, deny?.includes(place), engine.asked]).toEqual([command, true, []])
+    keepsBack(engine, deny)
+  }
+})
+
+test("a key right behind one of PowerShell's signs is seen as one behind a space is", async () => {
+  for (const command of [
+    `gh pr create --title x --body "The key:\`n${key}"`,
+    `gh issue create --title x --body "The key:\`r\`n${key}"`,
+    `gh issue comment 4 --body "The key:\`t${key}"`,
+    `gh pr comment 4 --body @"\nThe key:\`n${key}\n"@`,
+  ]) {
+    const engine = shop({ tool: 'PowerShell' })
+    const { deny } = await engine.call(command)
+    expect([command, deny?.includes("holds what looks like a key of Stripe's")]).toEqual([command, true])
     keepsBack(engine, deny)
   }
 })

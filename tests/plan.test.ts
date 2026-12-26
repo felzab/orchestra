@@ -229,6 +229,12 @@ test('a new requirement inside an item gets its id from the program, behind each
   const again = await callPlan(folder, { items: [{ id: 'S2', requirements: [tea] }] })
   expect(again.text).toContain(planTexts.matched([{ id: 'REQ-8', place: '"items[0].requirements[0]"' }]))
   expect(readPlan(folder).items?.map(({ requirements }) => requirements)).toEqual([['REQ-9'], ['REQ-8']])
+  // One that was given up is no part of the work, so the same wish is added anew.
+  const left = readPlan(folder)
+  const requirements = left.requirements?.map((one) => (one.id === 'REQ-8' ? { ...one, dropped: { ruling: 1 } } : one))
+  folder.files.set(planPath, JSON.stringify({ ...left, requirements }))
+  const anew = await callPlan(folder, { items: [{ title: 'Tea again', paths: ['src/tea.ts'], premises: [], requirements: [tea] }] })
+  expect(anew.text).toContain(planTexts.requirementsAdded(['REQ-10']))
 })
 
 // The stored part
@@ -593,7 +599,7 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   const order = ['Agent: S1-BUILD\nJob: build\nItem: S1 · A part', '## Requirements', '- REQ-1 · It sells tea. · source: x\n']
   const writer = agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'reports/S1-BUILD.1.json' })
   const folder = folderOf({ ...cut, ...writer, [`${shop}/briefs/S1-BUILD.md`]: order.join('\n\n') })
-  expect(readyItems(readPlan(folder), [], [], { helpers: [], log: [] }).map(({ id }) => id)).toEqual(['S1'])
+  expect(readyItems(readPlan(folder), [], [], { helpers: [], log: [] }, () => false).map(({ id }) => id)).toEqual(['S1'])
   const items: readonly JsonObject[] = [
     { id: 'S1', dropped: 'the shelf does it' },
     { id: 'S3', requirements: [{ id: 'REQ-1' }], after: [] },
@@ -604,7 +610,7 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   const plan = readPlan(folder)
   expect(plan.items?.[0]).toEqual(box(1, { dropped: 'the shelf does it' }))
   expect(text).toContain(`${planTexts.changed(['S3'])}\n\n${planTexts.struck(['S1'])}`)
-  expect(readyItems(plan, [], [], { helpers: [], log: [] }).map(({ id }) => id)).toEqual(['S2', 'S3'])
+  expect(readyItems(plan, [], [], { helpers: [], log: [] }, () => false).map(({ id }) => id)).toEqual(['S2', 'S3'])
   // Neither a requirement the person holds nor one that is not built keeps its item, and no number is given twice.
   const [one, two, ...others] = plan.requirements ?? []
   const settled = [{ ...one, carried: { holder: 'person', ruling: 1 } }, { ...two, notBuilt: 'AM-1' }, ...others]

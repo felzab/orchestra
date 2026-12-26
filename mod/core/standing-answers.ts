@@ -28,9 +28,32 @@ export const unmarkedFor = (question: string, rulings: readonly Ruling[]): numbe
       source === 'page' && marked === false && asked !== null && isSameQuestion(asked, question),
   )?.ruling.number ?? null
 
+/**
+ * Whether this text asks the question of a page's item, alone or among others. `page` is the page whose quotes count too, as
+ * Claude writes them: behind the page's name, and behind a number there.
+ */
+export function quotesQuestion(text: string, question: string, page: string | null): boolean {
+  const asked = question.trim()
+  return asked !== '' && startsOf(text, page).some((start) => isWholeAt(text, asked, start))
+}
+
+const headOf = (text: string): RegExpExecArray | null => /^Page (\w+)\b[^:\n]*: /.exec(text)
+
+/** Where a question can begin in a text: at its start, or behind the page's name or a number. */
+function startsOf(text: string, page: string | null): readonly number[] {
+  const [head = '', named] = (page === null ? null : headOf(text)) ?? []
+  if (named !== page) return [0]
+  return [head.length, ...[...text.matchAll(/\b\d+\. /g)].map(({ index, 0: number }) => index + number.length)]
+}
+
+/** Whether this question stands there with its last word, and is not the beginning of a longer one. */
+const isWholeAt = (text: string, question: string, start: number): boolean =>
+  text.startsWith(question, start) && (/[.?!]$/.test(question) ? /^(?:\s|$)/ : /^\s*(?:\n|$)/).test(text.slice(start + question.length))
+
 interface Round {
   readonly round: number
   readonly at: string
+  readonly state: string
   readonly items: readonly JsonObject[]
 }
 
@@ -104,6 +127,8 @@ interface Standing {
    * that did it, where one is named that still counts.
    */
   readonly settled: { readonly by: Ruling | null } | null
+  /** What the person said in the chat of this page and not of which item, where nothing newer answers this one, or `null`. */
+  readonly unclear: Ruling | null
   /** What counts of an earlier block of the same round, or `null`. */
   readonly earlier: Ruling | null
   /** That ruling, and each with the same answer that it took the place of. */
@@ -130,21 +155,48 @@ export function standingOf(
     (earlier === null || (end.by === null ? Date.parse(end.at) > Date.parse(earlier.at) : end.by > earlier.number))
   const by = counts.find(({ numbers }) => numbers.some((one) => one === end?.by))?.ruling ?? null
   // An answer in the chat to a question that stands in no entry closes none.
-  const said = counts.findLast(
-    ({ ruling: one }) => one.source !== 'page' && one.question !== null && isSameQuestion(one.question, words) && Date.parse(one.at) >= Date.parse(own.at),
-  )?.ruling
-  const isSaid = said !== undefined && said.number > Math.max(earlier?.number ?? 0, by?.number ?? 0)
+  const inChat = counts.map(({ ruling: one }) => one).filter((one) => one.source !== 'page' && Date.parse(one.at) >= Date.parse(own.at))
+  const heldIn = (text: string): readonly AskedItem[] => itemsOf(own).filter(({ question }) => quotesQuestion(text, question, page))
+  const isOfItem = (text: string): boolean => {
+    const [first, ...others] = heldIn(text)
+    return isSameQuestion(text, words) || (first === item && others.length === 0)
+  }
+  const said = inChat.findLast(({ question }) => question !== null && isOfItem(question))
+  const known = Math.max(earlier?.number ?? 0, by?.number ?? 0)
+  const isSaid = said !== undefined && said.number > known
+  // Words that closed a question were meant for that one, and an entry opened since says that an answer left the item open.
+  const isLeftOpen = entry !== null && Date.parse(entry.at) >= Date.parse(own.at) && itemsOf(own).every((one) => one.entry !== entry.id)
+  const vague = inChat.findLast((one) =>
+    one.question === null
+      ? !isLeftOpen && ended.every((other) => other.by !== one.number) && isEndOf(one, { page, own }, counts)
+      : headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question)),
+  )
   const standing = {
     page,
     round,
     anew: later.findLast((one) => isAnew(item, itemsOf(own), itemsOf(one)))?.round ?? null,
     last: later.at(-1)?.round ?? null,
     settled: isSaid ? { by: said } : isLater ? { by } : null,
+    unclear: vague !== undefined && vague.number > Math.max(known, said?.number ?? 0) ? vague : null,
     earlier,
     chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
   }
   return { words, entry, standing }
 }
+
+/** Whether a question that names the page leaves open that it is this item's: it holds others too, or none of the page. */
+const isAmong = (item: AskedItem, held: readonly AskedItem[]): boolean => held.length === 0 || (held.length > 1 && held.includes(item))
+
+/** Whether these words of the chat ended the round, before any answer of the page had. */
+const isEndOf = (
+  { number, source, withdraws }: Ruling,
+  { page, own }: { readonly page: string; readonly own: Round },
+  counts: Known['counts'],
+): boolean =>
+  source === 'chat' &&
+  withdraws === null &&
+  own.state === 'answered' &&
+  counts.every(({ ruling: one }) => one.page !== page || one.round !== own.round || one.number > number)
 
 export interface Decided {
   /** What the answer says of the item. */
@@ -163,7 +215,7 @@ export interface Decided {
 export function decide(
   item: AskedItem,
   given: Given | null,
-  { page, round, anew, last, settled, earlier, chain }: Standing,
+  { page, round, anew, last, settled, unclear, earlier, chain }: Standing,
 ): Decided {
   const { answer, note } = given ?? { answer: null, note: null }
   const none: Decided = { said: '', note, add: null, by: null, isOpen: false }
@@ -189,6 +241,7 @@ export function decide(
         const { by } = settled
         return { ...none, said: by === null ? answersTexts.settled : answersTexts.outdated(answer, by.answer), by: by?.number ?? null }
       }
+      if (unclear !== null) return { ...none, said: answersTexts.unclear(unclear.number, unclear.answer) }
       return { ...none, said: answersTexts.answered(answer, true), note: earlier.note, by: earlier.number }
     }
     const former = settled === null ? earlier : settled.by
@@ -196,7 +249,11 @@ export function decide(
     const said = answersTexts.answered(answer, true) + (last !== null && isChanged ? answersTexts.builtAfter(last) : '')
     return { ...none, said, add: { ...own, answer, marked: true, replaces: former?.number ?? null } }
   }
-  if (settled !== null) return { ...none, said: answersTexts.settled, by: settled.by?.number ?? null }
+  if (settled !== null) {
+    const { by } = settled
+    return { ...none, said: by === null ? answersTexts.settled : answersTexts.settledBy(by.answer), by: by?.number ?? null }
+  }
+  if (unclear !== null && note === null) return { ...none, said: answersTexts.unclear(unclear.number, unclear.answer) }
   const isMarked = earlier?.marked === true
   if (given === null) {
     if (earlier === null) return { ...none, said: answersTexts.missing, isOpen: true }

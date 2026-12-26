@@ -143,9 +143,10 @@ interface Small {
  * All of them are mended together, and what the reading of that repair brings in the next one. Where some still wait for an
  * earlier one, that is the one which is due, since what is new with them was read by nobody yet. The last is read by nobody, so
  * only its writer can bring more. That stays, and the handback names it. So does what a review found and the person did not
- * choose. What nobody has weighed may matter, so it does not stay unseen.
+ * choose. What nobody has weighed may matter, so it does not stay unseen. With `only` the repair mends these alone, and what
+ * else is open, as for the person's word, says nothing of its number.
  */
-function smallOf(stand: Stand): Small {
+function smallOf(stand: Stand, only?: readonly string[]): Small {
   const { work, entries } = stand
   const waiting = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => !isSavingsProposal(entry))
   const open = toMend(stand).filter((entry) => entry.class !== 'important')
@@ -154,7 +155,7 @@ function smallOf(stand: Stand): Small {
   const numberOf = (entry: LedgerEntry): number => repairs.get(entry)?.repair ?? 1
   const stays = open.filter((entry) => numberOf(entry) > lastRepair && isBeside(entry))
   const mend = open.filter((entry) => !stays.includes(entry))
-  const repair = Math.min(lastRepair, ...mend.map(numberOf))
+  const repair = Math.min(lastRepair, ...mend.filter(({ id }) => only?.includes(id) !== false).map(numberOf))
   return {
     mend,
     repair,
@@ -201,12 +202,12 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
 }
 
 /**
- * The number of the repair that is due now, for whoever has something small mended before `end` named it, and the findings it
- * is for. None behind a file that cannot be read, so that a reader is asked.
+ * The number of the repair that mends the findings of `mended`, for whoever has something small mended before `end` named
+ * it, and what is small and open. None behind a file that cannot be read, so that a reader is asked.
  */
-export async function repairDue($: EngineInterface, folder: string): Promise<Pick<Small, 'repair'> & { readonly ids: readonly string[] }> {
+export async function repairDue($: EngineInterface, folder: string, mended: readonly string[]): Promise<Pick<Small, 'repair'> & { readonly ids: readonly string[] }> {
   try {
-    const { mend, repair } = smallOf(await readStand($, folder))
+    const { mend, repair } = smallOf(await readStand($, folder), mended)
     return { ids: mend.map(({ id }) => id), repair }
   } catch (error) {
     if (error instanceof FileShut) return { ids: [], repair: 1 }
@@ -253,7 +254,7 @@ function readAt(stand: Stand): number {
 /** The repair that is due now of what is small, in the groups it goes out in. */
 async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small: Small): Promise<readonly Group[]> {
   await noteRepair($, scope, stand, small)
-  const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
+  const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand, entry) })))
   const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
   if (small.repair >= lastRepair) return groups.map((group) => ({ ...group, isLast: true as const }))
   // What nobody has weighed may matter, so its repair is read.

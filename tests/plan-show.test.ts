@@ -53,6 +53,12 @@ const onFinding = (number: number, mark: object = { class: 'minor' }): Readonly<
   return { [`${shop}/ledger/0001.jsonl`]: lines.map((one) => `${JSON.stringify(one)}\n`).join('') }
 }
 
+/** The ledger with a question of an agent's that this line settles. */
+const settledBy = (line: object): Readonly<Record<string, string>> => {
+  const asked = { id: 'L-1', at, event: 'open', kind: 'question', text: 'Who waits?', holder: 'coordinator', agent: 'S1-BUILD' }
+  return { [`${shop}/ledger/0001.jsonl`]: [asked, { id: 'L-1', at, ...line }].map((one) => `${JSON.stringify(one)}\n`).join('') }
+}
+
 /** What one case changes in a sound plan. */
 interface Changed {
   readonly requirements?: readonly PlannedRequirement[]
@@ -132,6 +138,8 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { rulings: [3] },
     ],
     ['a yes to a thing an agent met beside its task', { files: onFinding(1, { from: 'S1-BUILD 1 B1' }) }, { rulings: [1] }],
+    ['one that a question of an agent ended with', { files: settledBy({ event: 'close', how: 'ruled', evidence: 'ruling 2' }), rulings: [ruling(2)] }, {}],
+    ['one by which a finding was left', { files: settledBy({ event: 'change', holder: 'person', ruling: 3 }), rulings: wide }, {}],
     ['one for the session', { rulings: [ruling(2, { reach: 'session' })] }, {}],
     // The program acts on both by itself.
     ['one that sets a value, and a withdrawal', { rulings: [ruling(2, { sets: { away: true } }), ruling(3, { withdraws: 2 })] }, {}],

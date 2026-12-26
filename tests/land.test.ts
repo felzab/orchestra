@@ -218,6 +218,7 @@ test('the answer names only what changed since the report was accepted, as the j
   made.commit(tree, { 'since.txt': '' })
   const later = timeAt(made.git.clock.now + 60_000)
   made.files.set(log, `${[judged('S1-BUILD', 'accepted', at), judged('S1-BUILD', 'sent-back', later), judged('S2-BUILD', 'accepted', later)].join('\n')}\n`)
+  made.state.set('passOnce', 'The person agreed.')
   expect((await landAs(made)).text).toContain(landTexts.undeclared('S1', ['since.txt']))
 })
 

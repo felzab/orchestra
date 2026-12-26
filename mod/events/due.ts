@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { askedPoints, type DueFacts, findSteps, findWaiting, nameDue, type Waiting } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
-import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
-import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, rulingsFile, workFile } from '../core/paths.ts'
+import { asHelper, asLedgerLine, asLogLine, asPlan, asRuling, asWork, isOfKind, openEntries } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import type { WasteSign } from '../core/waste.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
@@ -104,7 +104,7 @@ export async function readDue(
   { work, folder, session }: Live,
 ): Promise<Omit<DueFacts, 'isWeekHeld'>> {
   const reports = reportsFolder(folder)
-  const [record, plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
+  const [record, plan, agents, running, filed, ledger, log, orders, away, rulings] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
@@ -114,6 +114,7 @@ export async function readDue(
     readLines($, logFolder(folder), asLogLine),
     readOrders($, folder),
     readAway($, scope),
+    readLines($, rulingsFile(folder), asRuling),
   ])
   const planned = plan.kind === 'found' ? plan.value : null
   // Git is asked only where an item could need its answer.
@@ -137,6 +138,7 @@ export async function readDue(
     unlanded: isWhole ? (unlanded?.items ?? null) : null,
     entries: openEntries(ledger.items),
     log: log.unreadable.some(isCut) ? null : log.items,
+    ...(rulings.unreadable.some(isCut) ? {} : { rulings: rulings.items }),
     orders: orders.items.flatMap(({ name, text }) => {
       const facts = readFacts(text, name)
       return facts === null ? [] : [{ ...facts, name }]

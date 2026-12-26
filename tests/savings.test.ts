@@ -109,6 +109,10 @@ test('a reading is due before the first writer in a plan of four parts, at each 
     ['4 to 6 after the first writer', { agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, ['grown', 6]],
     ['the same with three parts', { parts: 3, agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, null],
     ['8 to 10 after the first writer', { agents: 10, helpers: [writer], log: [savings('firstWriter', 8)] }, null],
+    ...(['fix', 'check-finding', 'build'] as const).map((job): readonly [string, Case, null] => {
+      const given = job === 'build' ? { state: 'failed' as const, report: null } : {}
+      return [`ten more for ${job}, none of whom the plan asked for`, { helpers: [read, ...upTo(10).map((number) => agent(`S1-${String(number)}`, job, given))], log: done }, null]
+    }),
     ['read in the session before', { agents: 8, log: done.map((one) => ({ ...one, session: 'shop-1' })) }, ['plan', 8]],
   ]
   for (const [name, given, expected] of cases) {
@@ -457,6 +461,20 @@ test('beside the end first told the order names the likely one now, and what tha
     expect([name, order]).toEqual([name, expect.stringContaining(says)])
     expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 799 minutes')])
   }
+
+  // Once a part was read, only a finding that is open says that it is still to be mended.
+  const finding = { id: 'L-1', at: at(9), event: 'open', kind: 'finding', text: 'It adds up wrong.', holder: 'coordinator', class: 'important', from: 'S1-REVIEW-CODE 1 F1' }
+  const read = ['S1-BUILD', 'S1-REVIEW-CODE', 'S1-REVIEW-PROOF', 'S1-EXERCISE'].map((name) => agent(name, name.slice(3).toLowerCase()))
+  const ends: string[] = []
+  for (const ledger of [{}, { [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(finding)}\n` } as const]) {
+    const mending = shopOf({ plan: { ...plan, items }, helpers: [...old, ...read], log: log.slice(0, 3), files: { ...ledger } as Readonly<Record<string, string>> })
+    await mending.planShow()
+    const order = mending.files.get(`${shop}/briefs/${reader}.md`) ?? ''
+    const [, end = 'none'] = /The likely end now.*? about (\S+) on /.exec(order) ?? []
+    expect((await mending.type('estimate')).text).toContain(`around ${end}`)
+    ends.push(end)
+  }
+  expect(ends).toEqual(['01:00', '04:30'])
 
   // In a first session the time is a rough one, by an earlier work of the project or by the agents of this one.
   const [one] = work.sessions

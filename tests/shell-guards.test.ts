@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { guardShell } from '../mod/events/shell-guards.ts'
+import { guardTexts } from '../mod/text/shell-guards.ts'
 import { agentFiles, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -274,4 +275,17 @@ test('a command that two guards refuse is told both, and one that cannot be read
     isPassable: true,
   })
   await holds(['environment'], ['env\nb )'])
+})
+
+test('a guard sees what stands behind each form of Bash, and behind one that is not known what the rest names', async () => {
+  const forms = ['npm test |& tail -5', 'npm test > >(tee log)', 'function f { npm test; }']
+  await holds(['reset'], forms.map((form) => `${form}; git reset --hard`))
+  await holds(['clean'], ['function f { git clean -fd; }; f'])
+  await holds([], [...forms, ...forms.map((form) => `${form}; git status`)])
+  // The program behind the arrow is handed its input.
+  await holds([], ['npm test > >(cat)'], { platform: 'windows' })
+  await holds(['reset'], ['coproc npm test; git reset --hard', 'npm test 3<> log && git reset --hard'])
+  await holds(['stash'], ['select a in b; do git stash; done'])
+  expect((await judge('coproc npm test; git reset --hard'))?.reason).toStartWith(guardTexts.unread)
+  await holds([], ['coproc npm test; git status', 'coproc cat; git reset HEAD a.ts'], { platform: 'windows' })
 })

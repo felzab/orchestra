@@ -164,7 +164,8 @@ export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'too
     const isUnclear = !read.isWhole || read.parts.some(isPartedEarly)
     return isUnclear && mayPublish.test(command) ? { refusal: 'notAlone', what: null } : null
   }
-  // A commit made before it in the same call would go out unread.
+  // Another one behind a place that cannot be read would go out unread, and so would a commit made before it.
+  if (read.unread.some((one) => publishedBy(one, tool) !== null)) return { refusal: 'notAlone', what: null }
   const before = read.parts.slice(0, at)
   const [first, second] = before.filter((one) => !isHeredocAlone(one))
   if (second !== undefined || (first !== undefined && !isMove(first))) return { refusal: 'notAlone', what: null }

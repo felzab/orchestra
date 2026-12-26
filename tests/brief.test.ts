@@ -431,8 +431,8 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     [`${shop}/agents/S1-REVIEW-CODE.json`]: recordOf('ended', false, 'S1-REVIEW-CODE'),
     [briefFile(shop, 'S1-REVIEW-CODE')]: before,
   }
-  const read = async (item: string, job: string, name: string) => {
-    const folder = earlierOf('ended', files)
+  const read = async (item: string, job: string, name: string, more: object = {}) => {
+    const folder = earlierOf('ended', { ...files, [`${shop}/work.json`]: withStage(more) })
     expect((await callBrief(folder, { item, job, after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
     const order = folder.files.get(briefFile(shop, name)) ?? ''
     return { ...readFacts(order, name), isSent: order.includes(briefTexts.sameReading) }
@@ -441,10 +441,15 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     ...{ succeeds: 'S1-REVIEW-CODE', stage: { stage: 'slice', number: 3 }, commit: 'abc', reads: ['docs/a.md'] },
     ...{ requirements: ['REQ-8'], holds: ['REQ-7'], checklists: ['/a.md'], isSent: true },
   })
-  // An agent on another job or another item does not read in its place.
+  // An agent on another job or another item does not read in its place, so none is ordered while its stage would count it.
+  for (const [item, job] of [['S1', 'fix'], ['S2', 'review-code']] as const) {
+    const said = briefCallTexts.readsAnother('S1-REVIEW-CODE', { stage: 'slice', number: 3 }, { job: 'review-code', item: 'S1' })
+    expect(await callBrief(earlierOf('ended', files), { item, job, after: 'S1-REVIEW-CODE' })).toEqual({ exitCode: 1, text: expect.stringContaining(said) as unknown })
+  }
   const none = { stage: null, commit: null, reads: [], isSent: false }
-  expect(await read('S1', 'fix', 'S1-FIX')).toMatchObject({ ...none, requirements: ['REQ-7'] })
-  expect(await read('S2', 'review-code', 'S2-REVIEW-CODE')).toMatchObject({ ...none, requirements: [], checklists: [] })
+  const closed = { endedAt: at }
+  expect(await read('S1', 'fix', 'S1-FIX', closed)).toMatchObject({ ...none, requirements: ['REQ-7'] })
+  expect(await read('S2', 'review-code', 'S2-REVIEW-CODE', closed)).toMatchObject({ ...none, requirements: [], checklists: [] })
 
   // The stage was closed since, or what was to be read there is gone or was moved on to a repair.
   const tree = '/cache/tree'

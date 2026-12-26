@@ -13,7 +13,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
 import { finalTexts as texts } from '../mod/text/final.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
-import { reviewAnswers } from '../mod/text/review-orders.ts'
+import { questionTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const folder = `${data}/shop`
@@ -230,6 +230,23 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   // The third read nothing but these two rulings.
   expect(await countLastReaders(shop.$, await shop.facts())).toBe(2)
   expect((await shop.call('review', final)).text).toContain(reviewAnswers.nothingLeft('final-1'))
+})
+
+test('whoever reads what a reader of the whole left is asked for each requirement of an item among it', async () => {
+  const shop = project({})
+  const final = { stage: 'final' }
+  await shop.call('brief', { item: 'S9', job: 'proof' })
+  shop.report('S9-PROOF', {}, { type: 'orchestra:runner' })
+  expect((await shop.call('review', final)).exitCode).toBe(0)
+  const [one = '', two = ''] = shop.stage()?.readers ?? []
+  expect(shop.factsOf(one).requirements).toEqual(['REQ-1'])
+  const commit = shop.git('rev-parse', 'HEAD')
+  shop.report(one, { commit, unread: [{ what: 'S1', left: 'All of it.' }] })
+  shop.report(two, { commit, unread: [] })
+  expect((await shop.call('review', final)).exitCode).toBe(0)
+  const third = shop.stage()?.readers[2] ?? ''
+  expect(shop.factsOf(third).requirements).toEqual(['REQ-1'])
+  expect(shop.textOf(third)).toContain(questionTexts.statements)
 })
 
 test('the last reading is due by the level of any session, but where the person set the last one lower', async () => {

@@ -12,9 +12,10 @@ import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
 import { agentsFolder, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
-import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
+import { isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
+import { nextCheckName } from '../io/agents.ts'
 import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
@@ -260,7 +261,7 @@ async function sayNext(
     const beganAt = standing.kind === 'found' ? standing.value.sessions.at(-1)?.beganAt : undefined
     if (beganAt !== undefined) return simpleTexts.sendWish(known, wishTexts.message(wish, beganAt, null))
   }
-  return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName(helpers.map(({ name }) => name))))
+  return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, helpers.map(({ name }) => name))))
 }
 
 /**

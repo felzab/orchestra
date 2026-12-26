@@ -68,7 +68,7 @@ export const readerTexts = {
     [
       'You have no program for the files below, and `Read` opens at most a short PDF. For these alone the reports beside one count as your own reading of ' +
         'it: judge by them what you are asked of that file, and name the report in your evidence. What no report says of it ' +
-        'name in `unread`, with the ids of its item and its requirement.',
+        'name in `unread`: the id of its item alone as `what`, and the file as `left`.',
       ...files.map(({ path, pages }) => `  - \`${path}\`: ${pages.length === 0 ? 'nobody who can open it has reported on it yet' : inBackticks(pages)}`),
     ].join('\n'),
   unreadItems: (items: readonly string[]): string =>
@@ -207,9 +207,13 @@ export const reviewAnswers = {
     `${name} left changes in no Git commit, which no reader would see as they land. Have it commit them, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
   nothingOf: (id: string): string =>
-    `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
-    `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
+    `Nothing of ${id} waits for a reader: each change of it that \`land\` recorded has been read, at this stage or another, and ` +
+    `no agent has work on it that nobody read. Where \`end\` named this call, call \`end\` again. Where you changed it yourself, ` +
+    `record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
+  noPlan:
+    'This work has no plan, so it has no stage of the review: one agent checks all of it, or two at `thorough`. Call `end`, ' +
+    'which gives the call that sends it out.',
   nothingNamed:
     'No agent reported on this work, and the plan names no file that holds its result. Where you made the result yourself, ' +
     'write it into a file and name that with `plan` under "paths" of its item. Then make the same call again.',

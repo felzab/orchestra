@@ -244,13 +244,30 @@ function sayLeft(head: string, { open, rest, unweighed }: Open) {
 }
 
 /** The file a finding names, as its report has it, or `null` where none can be read. */
-export async function placeOf($: EngineInterface, folder: string, { from = '' }: LedgerEntry): Promise<string | null> {
+export async function placeOf($: EngineInterface, { folder, work }: Pick<Stand, 'folder' | 'work'>, { from = '' }: LedgerEntry): Promise<string | null> {
   const [, name = '', round = '', number = ''] = /^(\S+) (\d+) F(\d+)$/.exec(from) ?? []
   if (name === '') return null
   const report = await readJson($, reportFile(folder, name, Number(round)), asReport)
   if (report.kind === 'unreadable') throw new FileShut(report.file)
   if (report.kind === 'missing' || 'unstructured' in report.value) return null
-  return report.value.findings[Number(number) - 1]?.place.path.replaceAll('\\', '/').replace(/^\.\//, '') ?? null
+  const path = report.value.findings[Number(number) - 1]?.place.path
+  return path === undefined ? null : fromTop(path, work.workspace)
+}
+
+/**
+ * The file of a place, from the project's root: a finder may give the line with it, or the whole path of the file in the
+ * project, in a writer's tree or in the copy a reader has.
+ */
+function fromTop(path: string, workspace: string): string {
+  const file = path
+    .replaceAll('\\', '/')
+    .replace(/(?::\d+(?:-\d+)?(?::\d+)?|#L\d+(?:-L?\d+)?)$/, '')
+    .replace(/^.*\/(?:\.claude\/worktrees\/[^/]+|review\/[a-z]+-\d+\/tree)\//, '')
+    .replace(/^\.\//, '')
+  // Windows takes a drive and a name in any case, and Git Bash writes the drive as a folder.
+  const plain = (one: string): string => one.replace(/^\/([A-Za-z])(?=\/)/, '$1:').toLowerCase()
+  const top = `${plain(workspace.replaceAll('\\', '/'))}/`
+  return plain(file).startsWith(top) ? file.slice(file.length - (plain(file).length - top.length)) : file
 }
 
 /** A finding that holds its item back. `parts` are those not yet begun that build on what a small one is about. */
@@ -264,7 +281,7 @@ export async function findHolding($: EngineInterface, stand: Stand, entries: rea
   const found: Holding[] = []
   for (const entry of entries) {
     const isImportant = entry.class === 'important'
-    const path = isImportant ? null : await placeOf($, stand.folder, entry)
+    const path = isImportant ? null : await placeOf($, stand, entry)
     const parts = path === null ? [] : buildersOn(path, stand)
     if (isImportant || parts.length > 0) found.push({ entry, parts })
   }

@@ -20,6 +20,8 @@ export const dueTexts = {
   dropped: (item: string, reason: string): string => `${item} was given up and not merged (${reason})`,
   /** Of an item of which nothing lands. */
   studied: (item: string): string => `the study of ${item} is done and its report accepted`,
+  /** Of drafts that were approved, and of an item that was shown to hold, given up or passed on without a landing. */
+  done: (item: string): string => `${item} is done and settled, and nothing of it is to be merged`,
   reported: (name: string): string => `${name} has filed its report`,
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",

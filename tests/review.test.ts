@@ -471,7 +471,7 @@ test('a file that only a program opens is judged by the reports of who opened it
 
   // Once one of them has reported, whoever reads the rest gets that report, and nobody has to be told any more.
   for (const name of [code, words, proof]) shop.send(name)
-  shop.send(intent, { unread: [{ what: 'S3, REQ-3', left: 'docs/3.xlsx' }] })
+  shop.send(intent, { unread: [{ what: 'S3', left: 'docs/3.xlsx' }] })
   for (const agent of [code, words]) shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
   const further = await shop.review({ stage: 'whole' })
   const more = shop.stages().at(-1)?.readers.at(-1) ?? ''
@@ -576,6 +576,7 @@ test('a review is cut into parts that are read and used as the items of a work a
   shop.send('S1-REVIEW-PROOF', null)
   shop.running.pop()
   shop.agent('heir', 'S1-REVIEW-PROOF-2', heir)
+  for (const agent of ['S1-REVIEW-PROOF-2', 'S2-REVIEW-PROOF']) shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   const [[first, intent] = ['', null]] = shop.orders()
   expect([shop.orders().length, intent?.reads]).toEqual([4, ['docs/3.md', 'src/1.ts', 'src/2.ts']])
@@ -818,6 +819,18 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
       ['review-code'],
     ],
     [
+      'the only reading of an item was sent back',
+      { way: 'simple', items: two },
+      (shop) => {
+        landAll(shop, 1, 2)
+        for (const item of ['S1', 'S2']) shop.isRead(item)
+        shop.note('judged', { agent: 'S1-REVIEW-CODE', round: 1, verdict: 'sent-back', reason: 'Read all of it.' })
+        return Promise.resolve(whole)
+      },
+      readerTexts.unreadItems(['S1']),
+      ['review-code'],
+    ],
+    [
       'a study stands beside what was built',
       { way: 'simple', items: [{}, {}, { paths: [] }] },
       (shop) => {
@@ -1043,6 +1056,16 @@ test('at each level a stage has the readers it calls for, and says why where it 
     const said = [answer.text, ...shop.orders().map(([order]) => shop.textOf(order))]
     const found = typeof says === 'string' ? said.some((one) => one.includes(says)) && says : shop.orders().map(([, { job }]) => job)
     expect([name, answer.exitCode, found]).toEqual([name, exitCode, says])
+  }
+})
+
+test('a work without a plan has no stage to call, and is told what sends out who checks it', async () => {
+  for (const kind of ['build', 'research'] as const) {
+    const shop = project({ kind, way: 'simple' })
+    shop.commit('/shop', { 'src/tea.ts': 'one\n' })
+    shop.files.delete(`${folder}/plan.json`)
+    const { exitCode, text } = await shop.review({ stage: 'whole' })
+    expect([kind, exitCode, text.includes(texts.noPlan)]).toEqual([kind, 1, true])
   }
 })
 

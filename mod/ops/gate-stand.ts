@@ -1,17 +1,22 @@
 // Whether the project's own check has passed on a commit.
 import type { EngineInterface } from 'claude-code'
 import { isMatched } from '../core/globs.ts'
-import { logFolder } from '../core/paths.ts'
-import { asLogLine, isOfKind, type LogLine, type Work } from '../core/records.ts'
+import { findOpenSession } from '../core/holder.ts'
+import { logFolder, planFile, workFile } from '../core/paths.ts'
+import { asLogLine, asPlan, asWork, isOfKind, type LogLine, type Work } from '../core/records.ts'
+import { isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
+import { changedPaths } from '../io/changed-count.ts'
+import { mayRun } from '../io/command-approval.ts'
 import { readSettings } from '../io/config.ts'
-import { readLines } from '../io/store.ts'
+import { commitAt, isIn } from '../io/git.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 export type GateStand =
-  /** The work builds nothing, or the project names no check. */
-  | { readonly kind: 'notAsked' }
+  /** The work builds nothing, the project names no check, or the person said no to these, which are all that is due. */
+  | { readonly kind: 'notAsked'; readonly refused?: readonly string[] }
   | { readonly kind: 'passed' }
   /** The newest run of this command did not end with 0. `null` where it was ended before it gave a code. */
   | { readonly kind: 'failed'; readonly command: string; readonly exitCode: number | null }
@@ -51,7 +56,7 @@ export async function gateStand(
       .filter((one) => one.commit === commit)
       .flatMap(({ commands }) => commands)
       .findLast(({ command }) => command === value)
-    if (ran === undefined) return { kind: 'due', commands: [value] }
+    if (ran === undefined) return dueOf($, scope, [value])
     return ran.exitCode === 0 ? { kind: 'passed' } : { kind: 'failed', command: value, exitCode: ran.exitCode }
   }
   const checks = value as unknown as readonly Check[]
@@ -59,25 +64,60 @@ export async function gateStand(
   // One the setting no longer names never runs again, so nothing could take its failure back.
   const red = newest?.commands.find((ran) => ran.exitCode !== 0 && checks.some(({ command }) => command === ran.command))
   if (red !== undefined && newest?.commit === commit) return { kind: 'failed', command: red.command, exitCode: red.exitCode }
-  const commands = await findDue($, folder, checks)
-  if (commands.length > 0) return { kind: 'due', commands }
+  const commands = await findDue($, { folder, workspace: scope.place.workspace, commit }, checks)
+  if (commands.length > 0) return dueOf($, scope, commands)
   return red === undefined ? { kind: 'passed' } : { kind: 'failed', command: red.command, exitCode: red.exitCode }
+}
+
+/** What is due of these commands. `gate` runs none the person said no to in this conversation, so nothing waits for one. */
+async function dueOf($: EngineInterface, scope: Scope, commands: readonly string[]): Promise<GateStand> {
+  const answers = await Promise.all(commands.map((command) => mayRun($, scope, command, false)))
+  const left = commands.filter((_command, index) => answers[index] !== 'refused')
+  return left.length === 0 ? { kind: 'notAsked', refused: commands } : { kind: 'due', commands: left }
+}
+
+/** The work's folder, the project's, and the commit of the session's branch that the check is asked about. */
+interface At {
+  readonly folder: string
+  readonly workspace: string
+  readonly commit: string
 }
 
 /**
  * Each command whose patterns match a path that landed or was taken back since the last gate in which that very command
- * passed, in whichever session of the work that was. Where a line cannot be read it may name any path, so every one runs.
+ * passed, in whichever session of the work that was. In a work without a plan nothing lands, so what its session changed
+ * since then counts there. Where a line cannot be read it may name any path, so every one runs.
  */
-export async function findDue($: EngineInterface, folder: string, checks: readonly Check[]): Promise<readonly string[]> {
-  const { items, unreadable } = await readLines($, logFolder(folder), asLogLine)
-  const changes = items.map((line, at) => pathsOf(line, items.slice(0, at)))
-  const isDue = ({ command, paths }: Check): boolean => {
+export async function findDue($: EngineInterface, at: At, checks: readonly Check[]): Promise<readonly string[]> {
+  const { items, unreadable } = await readLines($, logFolder(at.folder), asLogLine)
+  if (unreadable.length > 0) return checks.map(({ command }) => command)
+  const changes = items.map((line, index) => pathsOf(line, items.slice(0, index)))
+  const began = await beginningOf($, at)
+  const due: string[] = []
+  for (const { command, paths } of checks) {
     const passed = items.findLastIndex(
       (line) => isOfKind(line, 'gateRan') && line.commands.some((one) => one.command === command && one.exitCode === 0),
     )
-    return changes.slice(passed + 1).some((changed) => changed === null || isMatched(paths, changed))
+    const line = items[passed]
+    const last = line !== undefined && isOfKind(line, 'gateRan') ? line.commit : null
+    const own = began === null ? [] : await changedSince($, at, began, last)
+    if ([...changes.slice(passed + 1), own].some((changed) => changed === null || isMatched(paths, changed))) due.push(command)
   }
-  return checks.filter((check) => unreadable.length > 0 || isDue(check)).map(({ command }) => command)
+  return due
+}
+
+/** The commit the open session of a work without a plan began at, or `null` where the log holds each change by itself. */
+async function beginningOf($: EngineInterface, { folder, workspace }: At): Promise<string | null> {
+  const [work, plan] = await Promise.all([readJson($, workFile(folder), asWork), readJson($, planFile(folder), asPlan)])
+  if (work.kind !== 'found' || plan.kind !== 'missing' || !isSimple(work.value, null)) return null
+  const began = findOpenSession(work.value)?.beganAt ?? null
+  return began === null ? null : commitAt($, workspace, began)
+}
+
+/** What the session changed since the command passed on the commit `last`, or since it began where that is none of its own. */
+async function changedSince($: EngineInterface, { workspace, commit }: At, began: string, last: string | null): Promise<readonly string[]> {
+  const isOwn = last !== null && (await isIn($, workspace, began, last, 'no')) && (await isIn($, workspace, last, commit, 'no'))
+  return changedPaths($, workspace, isOwn ? last : began, commit)
 }
 
 /**

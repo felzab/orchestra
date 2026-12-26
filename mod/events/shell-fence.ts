@@ -42,11 +42,13 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
   const isWindows = (await $.session.info()).platform === 'windows'
   // Each command of an agent's starts in this folder, whatever `cd` stood in the one before it.
   const read = readShell(command, tool, await $.session.cwd())
-  const published = read.parts.map(publishedBy).find((found) => found !== null)
+  // Of a command that cannot be read to its end the rest is judged by what it names.
+  const parts = [...read.parts, ...read.unread]
+  const published = parts.map(publishedBy).find((found) => found !== null)
   if (published !== undefined) return refuse(shellFenceTexts.publishes(published))
   if (tool === 'PowerShell') return null
 
-  const changed = changedPaths(read, isWindows)
+  const changed = changedPaths({ parts, variables: read.variables }, isWindows)
   if (changed.length === 0) return null
   const places = await placesOf($, scope, agentId)
   if (places === null) return null
@@ -156,7 +158,7 @@ const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+|(?:tcp|udp)\/.+)$/
  * Each path the command would change, in full. One that is not written so lies in the folder its part runs in, and is
  * passed over where the command does not tell that folder.
  */
-function changedPaths({ parts, variables }: ShellCommand, isWindows: boolean): readonly Changed[] {
+function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variables'>, isWindows: boolean): readonly Changed[] {
   const full = isWindows ? /^(?:[\\/]|(?:~|[A-Za-z]:)(?:[\\/]|$))/ : /^(?:\/|~(?:\/|$))/
   return parts.flatMap((part) =>
     writtenBy(part).flatMap(({ path: written, isEntry }) =>
@@ -206,8 +208,8 @@ const isDocument = (path: string): boolean => /\.(?:md|mdx|markdown|txt|rst|adoc
 
 /** Why a command that has a browser compute on the card is refused, or `null`. The person's ruling alone passes it. */
 export async function fenceCard($: EngineInterface, scope: Scope, call: ShellCall): Promise<Refusal | null> {
-  const { parts, variables } = readShell(call.command, call.tool, await $.session.cwd())
-  const texts = parts.filter((part) => mayStart(part)).map(({ words, redirects }) => {
+  const { parts, unread, variables } = readShell(call.command, call.tool, await $.session.cwd())
+  const texts = [...parts, ...unread].filter((part) => mayStart(part)).map(({ words, redirects }) => {
     return [...words, ...redirects.filter(({ operator }) => operator.startsWith('<<')).map(({ target }) => target)]
   })
   // A script may take its flags from a variable in front of the command.
