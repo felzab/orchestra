@@ -23,7 +23,7 @@ import { isPlanPoint } from '../core/plan-reading.ts'
 import { isForFinding, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
-import { type Helper, isOfKind, type LedgerEntry, openEntries, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import { type Helper, isOfKind, type LedgerEntry, openEntries, type Plan, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
@@ -551,7 +551,7 @@ async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly st
   const [shut] = left.unreadable
   if (shut !== undefined) throw new FileShut(shut)
   return [
-    ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
+    ...gaps.map(({ gap }) => sayGap(gap, plan ?? {})),
     ...(isLastMissing ? [texts.notReadAtLast] : []),
     ...(last === 'tested' ? [texts.lastByTests] : last === 'untested' || isLastUnread ? [texts.lastByNobody] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
@@ -560,11 +560,12 @@ async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly st
   ]
 }
 
-function sayGap(gap: Gap | null, items: readonly PlannedItem[]): string {
+function sayGap(gap: Gap | null, { items = [], requirements = [] }: Pick<Plan, 'items' | 'requirements'>): string {
   if (gap === null) return texts.wholeNotRead
   const isUse = gap.kind !== 'changed' && gap.stage === 'exercise'
   if (gap.item === null) return isUse ? texts.wholeNotTried : texts.wholeNotRead
   const title = items.find(({ id }) => id === gap.item)?.title ?? gap.item
   if (gap.kind === 'changed') return gap.ids === undefined ? texts.notReadLast(title) : texts.notReadByFinder(title)
+  if ('given' in gap) return texts.notReadSince(title, gap.given.map((id) => requirements.find((one) => one.id === id)?.statement ?? id))
   return isUse ? texts.notTried(title) : texts.notRead(title)
 }

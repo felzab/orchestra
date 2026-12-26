@@ -242,6 +242,10 @@ export const coveredTexts = {
   // In the handback, for the person
   heading: 'What nobody has read',
   notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
+  /** Of an item that was read before it had these requirements, each by its words. */
+  notReadSince: (title: string, added: readonly string[]): string =>
+    `${closed(title)} ${added.length === 1 ? 'This was added later, and nobody has checked it yet' : 'These were added later, and nobody has checked them yet'}: ` +
+    added.map(closed).join(' '),
   notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
   notReadByFinder: (title: string): string => `${closed(title)} Not everybody who found a fault in it has looked at its repair.`,
   notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
