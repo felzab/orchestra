@@ -32,14 +32,18 @@ export const checkOrderTexts = {
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
 
-/** The message that has whoever checked a work check a later wish too. What is `null` Claude fills in. */
+/** What is said of a later wish. */
 export const wishTexts = {
+  /** Has whoever checked the work check the wish too. What is `null` Claude fills in. */
   message: (wish: string | null, base: string, commit: string | null): string =>
     [
       `The person has a further wish, in their words:\n\n${wish === null ? '<the wish>' : block(wish)}`,
       `It is built on the commit ${base} and stands at the commit ${commit ?? '<commit>'}. Bring your copy there first: \`git checkout --detach ${commit ?? '<commit>'}\`.`,
       'Please check what changed.',
     ].join('\n\n'),
+  /** `ids` are those of the entries that the ended work had left in the project's list. */
+  takenBack: (ids: readonly string[]): string =>
+    `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)

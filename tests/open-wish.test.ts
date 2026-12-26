@@ -1,0 +1,51 @@
+// A later wish on a work without a plan: what `open` finds of the work so far, and what it says of it.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { Work } from '../mod/core/records.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { callOf, data, inProject, makeCaller, run } from './caller.ts'
+
+const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
+
+/** A folder in which the first session of `shop` has built `till.ts` on its branch and has ended. */
+async function endedShop() {
+  const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } }))
+  const { files, made } = engine
+  const $ = {
+    ...engine.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
+    agent: { list: () => Promise.resolve([]) },
+    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
+  } as unknown as EngineInterface
+  const git = (...args: readonly string[]): string => {
+    const { exitCode, stdout, stderr } = made.run('/shop', args)
+    if (exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)
+    return stdout.trim()
+  }
+  const call = (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+  const build = (path: string): void => {
+    files.set(`/shop/${path}`, 'built\n')
+    git('add', path)
+    git('commit', '-m', path)
+  }
+  await call('open', { ...wish, kind: 'build', request: ['A till that adds up tea.'] })
+  build('till.ts')
+  await call('settle', { open: [{ kind: 'step', text: 'Ask for the logo.', holder: 'person' }] })
+  const { text: ended } = await call('end')
+  return { files, git, call, build, ended, sessions: () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions }
+}
+
+test('a wish on a work that left something open names it by the number that closes it from then on', async () => {
+  const shop = await endedShop()
+  expect(shop.ended).toContain('`shop-L-1`')
+  const { text } = await shop.call('open', wish)
+  const [, id = ''] = /by its number alone now: `([^`]+)`\./.exec(text) ?? []
+  const closed = await shop.call('settle', { close: [{ id, how: 'moot', evidence: 'It came.' }] })
+  expect([id, closed.exitCode]).toEqual(['L-1', 0])
+
+  // Nothing is left open by now, so the next wish says nothing of it.
+  await shop.call('end')
+  expect((await shop.call('open', { ...wish, request: ['And cocoa.'] })).text).not.toContain('is its own again')
+})

@@ -33,6 +33,7 @@ import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck } from './check-order.ts'
+import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
 import { findUnmerged } from './start-base.ts'
@@ -281,7 +282,8 @@ async function endedHere($: EngineInterface, call: Call, work: Work | null, { na
 async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
   try {
-    if (takenUp !== null) await takeBackLeft($, call, takenUp)
+    const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
+    if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
     await step(workSteps.takeWork, () => tookWork($, call))
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
@@ -296,11 +298,13 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
 
 /**
  * Takes what the ended work had left for its project out of that list: it is the work's own again, whose ledger holds it, and
- * would stand there as open once it is closed here. `end` leaves what is still open by then.
+ * would stand there as open once it is closed here. `end` leaves what is still open by then. It gives the ids, since `settle`
+ * finds an entry by the name it had in that list no longer.
  */
-async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<void> {
+async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<readonly string[]> {
   const [place, { items }] = await Promise.all([waitingPlace($, call.place), readOpen($, call, work)])
   for (const { id } of items) await removeFile($, call, `${place}/${leftName(work, id)}.json`)
+  return items.filter(outlives).map(({ id }) => id)
 }
 
 /** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
