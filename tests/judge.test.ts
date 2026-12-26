@@ -63,7 +63,8 @@ const saidOf = (id: string, title: string, weight: Finding['class']): readonly s
 ]
 
 const wholeReply =
-  'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+  'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person, ' +
+  'or where another answer in this turn has you tell them something. ' +
   'Otherwise this is your whole reply to them, in their language, with nothing before or after it:'
 /** What stands before the whole reply, which has a test of its own. */
 const beforeReply = (text: string): string => text.split(`\n${wholeReply}`)[0] ?? ''
