@@ -372,7 +372,7 @@ export const handbackTexts = {
   fullAt: (path: string): string =>
     'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
     `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
-    'once the work is over: read it and give it whole where they ask for it. Leave these lines out.',
+    'once the work is over: read it and give it whole where they ask for it. Leave this paragraph out and keep the sentence on the short version.',
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */

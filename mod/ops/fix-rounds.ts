@@ -5,7 +5,8 @@ import { isWriter } from '../core/jobs.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import { reportFile, rulingsFile, workFile } from '../core/paths.ts'
 import { isForPerson, isSameQuestion, matchQuestion } from '../core/questions.ts'
-import { asReport, asRuling, asWork, type LedgerEntry, openEntries, type PlannedItem, type Ruling } from '../core/records.ts'
+import { acceptedOf } from '../core/ready.ts'
+import { asReport, asRuling, asWork, isOfKind, type LedgerEntry, openEntries, type PlannedItem, type Ruling } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefRefusal, DispatchHold, RefusalFacts, Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
@@ -21,6 +22,8 @@ import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { orderOf } from '../io/week-held.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
+import { settleRefusal } from './do.ts'
+import { isAskedSince, smallOnWork } from './landing-reading.ts'
 
 export function fixRefusal($: EngineInterface): BriefRefusal {
   return {
@@ -38,7 +41,10 @@ function callOf(job: string, input: RefusalFacts['input'] | undefined): string {
   return [job, ...(after === undefined ? [] : [`after ${after}`]), ...[...findings].sort()].join(' ')
 }
 
-/** The same, for the message that would start a writer on another fix, and once more for the start of one. */
+/**
+ * The same, for the message that would start a writer on another fix, and once more for the start of one. Behind the first
+ * repair a message for what is small alone is refused too, which `override` passes.
+ */
 export function roundsHold($: EngineInterface): DispatchHold {
   return {
     name: 'fix rounds',
@@ -47,9 +53,35 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const order = live === null ? null : await orderOf($, live, agent)
       if (live === null || order === null || order.item === null || !isWriter(order.job)) return null
       const sentence = await whyNoFix($, scope, live.folder, { id: order.item, job: order.job, agent, call: `to ${agent}` })
-      return sentence === null ? null : { trigger: 'rounds', sentence }
+      if (sentence !== null) return { trigger: 'rounds', sentence }
+      const reason = await whySmallWaits($, scope, live.folder, order.item, agent)
+      const refusal = reason === null ? null : { reason, instead: null, isPassable: true }
+      const { deny } = await settleRefusal($, scope, 'SendMessage', null, refusal)
+      // The next step is the landing, so the message waits in no ledger, as one that meets a landing.
+      return deny === null ? null : { trigger: `landed:${agent}`, sentence: deny }
     },
   }
+}
+
+/**
+ * Why a message to this writer would only begin another round of small findings, or `null`: its accepted work was mended and
+ * read, and nothing that matters is open on it. One about anything else goes: about a landing that stopped at its work, what
+ * the person asked for since, its own question, or what waited for the person's word on another round.
+ */
+async function whySmallWaits($: EngineInterface, scope: Scope, folder: string, id: string, agent: string): Promise<string | null> {
+  const stand = await readStand($, folder).catch((error: unknown) => {
+    // The message was not held for such a file before, and `status` names it.
+    if (error instanceof FileShut) return null
+    throw error
+  })
+  if (stand === null || acceptedOf(id, stand)?.agent.name !== agent) return null
+  const judged = stand.log.findLastIndex((line) => isOfKind(line, 'judged') && line.agent === agent)
+  const isStopped = stand.log.slice(judged).some((line) => isOfKind(line, 'notLanded') && line.agent === agent)
+  const isAwaited = stand.entries.some((one) => one.agent === agent && (one.kind === 'question' || one.trigger === 'rounds'))
+  const requirements = stand.plan.items?.find((one) => one.id === id)?.requirements ?? []
+  if (isStopped || isAwaited || isAskedSince(stand, requirements)) return null
+  const left = await smallOnWork($, scope, await letStand($, scope, stand), id)
+  return left === null || left.agent === null ? null : texts.smallWait(left, true)
 }
 
 /** The call that is held back, as `callOf` or a message has it. `agent` is whom it starts, or `null` for an order. */

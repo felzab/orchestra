@@ -67,8 +67,13 @@ export const judgeTexts = {
   /** Those that nothing on this computer could show, of which the ledger holds none. */
   unseen:
     'Requirements that nobody could see here. That is no fault: it holds back no landing and needs no repair. Look yourself or have somebody ' +
-    'look who can, and enter what shows it with `prove`. What only the person can see you ask them about before the end, which names each ' +
+    'look who can, and enter what shows it with `prove` once its item has landed. What only the person can see you ask them about before the end, which names each ' +
     'that is still unproven:',
+  /** The same of those that were not met before, each with its entry, which nothing has closed since. */
+  unseenSince:
+    'Requirements that nobody could see here, and that were not met before. Each has its entry, which stays open and holds the landing back, ' +
+    'since nothing shows that the fault is gone. Look yourself or have somebody look who can, and close the entry with `settle` as ' +
+    '`fixed` with the Git commit, or ask the person whether it may stay:',
   unmetItem: ({ id, verdict, evidence }: GivenReport['requirements'][number], entry: string): string =>
     `- ${entry}: ${id}, ${verdictWords[verdict]}: ${asOneLine(evidence)}`,
   item: (id: string, text: string): string => `- ${id}: ${asOneLine(text)}`,
@@ -77,6 +82,8 @@ export const judgeTexts = {
     `The agent filed no report, so only its last text was kept. ${ids.length === 0 ? '' : `It does not say whether these requirements are met: ${idsOf(ids)}. `}The text stands at ${page}.`,
   wrong: 'Wrong in the order, to put right in the item before anything more is ordered on it:',
   fix: 'Findings to fix in this session:',
+  /** Behind the first repair of a part on which nothing that matters is open. */
+  later: 'Small findings, which wait for the one repair of all that is small, before the end. What is optional you may also turn down:',
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
@@ -93,23 +100,28 @@ export const judgeTexts = {
     again,
     gone,
     settled,
+    waiting = [],
   }: {
     readonly close: readonly { readonly id: string }[]
     readonly left: readonly NotMended[]
     readonly again: readonly (NotMended & { readonly of: string })[]
     readonly gone: readonly string[]
     readonly settled: readonly NotMended[]
+    /** Those of them that are small and wait for the repair before the end. */
+    readonly waiting?: readonly string[]
   }): readonly string[] => {
     const says = 'The agent that read the fix says that these are'
     const named = (words: string, ids: readonly string[]): readonly string[] =>
       ids.length === 0 ? [] : [`${says} ${words}: ${idsOf(ids)}.`]
     const shown = (words: string, findings: readonly NotMended[]): readonly string[] =>
       findings.length === 0 ? [] : [`${says} not mended${words}:`, ...findings.map(({ id, evidence }) => judgeTexts.item(id, evidence))]
+    const giveEach = (words: string, findings: readonly { readonly id: string }[]): string =>
+      findings.every(({ id }) => waiting.includes(id)) ? '' : words
     return [
       ...named('mended, so they are closed as fixed', close.map(({ id }) => id)),
-      ...shown(', so they stay open. Give each that is still to be mended, and has no item, to one with `settle`', left),
+      ...shown(`, so they stay open${giveEach('. Give each that is still to be mended, and has no item, to one with `settle`', left)}`, left),
       ...shown(
-        '. They had been closed as fixed, so each is open again under a new number. Give each to an item with `settle`',
+        `. They had been closed as fixed, so each is open again under a new number${giveEach('. Give each to an item with `settle`', again)}`,
         again.map(({ of, id, evidence }) => ({ id: `${id} for ${of}`, evidence })),
       ),
       ...named('mended, and they had been closed before', gone),
@@ -144,6 +156,7 @@ export const judgeSteps = {
   readReport: "read the agent's report",
   readLedger: 'read the ledger',
   enter: 'enter in the ledger what the report leaves open',
+  lookAhead: 'see what is left on the part before it lands',
   close: 'close in the ledger what is settled',
   record: 'write the judgement into the log',
 }

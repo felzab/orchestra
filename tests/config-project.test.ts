@@ -144,6 +144,16 @@ test('one yes covers each command that is handed over, which stand in one commit
   }
 })
 
+test('a command that is saved by its name alone is told at once to lack a yes, and one that has it is not', async () => {
+  const desk = shop()
+  const { text, exitCode } = await desk.call({ set: { gate: 'npm test' } })
+  expect([exitCode, text.split('\n').at(-1)]).toEqual([0, texts.withoutYes(['npm test'])])
+  await desk.call({ project: { gate: 'npm test' }, words: 'Yes.' })
+  for (const said of [(await desk.call({ set: { gate: 'npm test' } })).text, (await desk.call({ set: { keepWorkingFilesDays: 30 } })).text]) {
+    expect(said).not.toContain(texts.withoutYes(['npm test']))
+  }
+})
+
 test('a yes that cannot be stored is told apart from those that are', async () => {
   const desk = shop()
   desk.breaks.yesTo = 'npm test'
