@@ -159,12 +159,13 @@ test("an end with a stored report gives the coordinator the program's account of
       summary: report.summary,
       counts: { important: 1, minor: 0, optional: 2 },
       hasQuestions: true,
-      page,
     }),
   })
-  for (const part of ['S1-BUILD', 'done with concerns', report.summary, '1 important, 0 minor, 2 optional', page]) {
+  for (const part of ['S1-BUILD', 'done with concerns', report.summary, '1 important, 0 minor, 2 optional']) {
     expect(result.text).toContain(part)
   }
+  // `judge` gives what stands there.
+  expect(result.text).not.toContain(page)
   expect(result.text).toContain('It asks questions')
   expect(result.text).not.toContain(marker)
   // The record is written once, with the state, the page and the time the agent was last heard of, and the round's
@@ -232,7 +233,6 @@ test("an end by error after a filed report gives that report's account, and its 
     summary: report.summary,
     counts: { important: 1, minor: 0, optional: 2 },
     hasQuestions: true,
-    page,
   })
   expect(result).toEqual({ text: account })
   expect(recordOf(folder.files)).toMatchObject({ state: 'failed', report: page })
@@ -521,7 +521,6 @@ function ownText(way: keyof typeof ways, stands: boolean | null): string {
       summary: report.summary,
       counts,
       hasQuestions: true,
-      page,
     }),
     failed: continued(endTexts.failed(name)),
     stopped: continued(endTexts.stopped(name)),

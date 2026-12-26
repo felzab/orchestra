@@ -226,10 +226,6 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
   const settled = told.flatMap(({ id, isSettled }, index) => (isSettled ? [{ id, class: placed[index]?.changed?.fields.class }] : []))
-  const late = before.flatMap((entry, index) => {
-    const { id = '', isSettled = false } = told[own.length + index] ?? {}
-    return isSettled ? [] : sayEntry(id, entry, earlier)
-  })
   const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const beyond = item === undefined || undeclared.length === 0 ? [] : [landTexts.undeclared(item.id, undeclared)]
@@ -242,6 +238,25 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const isOnPlan = helper.item === requirementsItem(helper.session)
   const small = await stepBeside($, call, judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
   const waiting = small.flatMap((one) => one.ids)
+  // The order the agent was given and not the plan, which may have moved a requirement since.
+  const isAsked = given === null || helper.job === 'read-plan'
+  const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
+  if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
+  const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
+  const isSavings = isSavingsOrder(checklists)
+  // Whoever repairs one confirms its proof first, and what they are sent names the report's page.
+  const isToMend: IsToMend = (id, weight) =>
+    !isReview && !isOnPlan && !waiting.includes(id) && !(isSavings && weight === 'optional')
+  const late = before.flatMap((entry, index) => {
+    const { id = '', isSettled = false } = told[own.length + index] ?? {}
+    return isSettled ? [] : sayEntry(id, entry, earlier, isToMend)
+  })
+  const mendedOf = told.flatMap(({ id, isSettled }, index) => {
+    const { class: weight, from = '' } = [...own, ...before][index] ?? {}
+    const [, of] = / (\d+) F\d+$/.exec(from) ?? []
+    return of !== undefined && !isSettled && isToMend(id, weight) ? [Number(of)] : []
+  })
+  const pages = [...new Set(mendedOf)].map((of) => reportPage(folder, name, of))
   // What was not met once stays open, though nobody can see now whether it is.
   const standing = openEntries(ledger.items).filter((one) => one.kind === 'finding' && !isLetStand(one))
   const owed = new Map(standing.flatMap(({ id, requirement }) => (requirement === undefined ? [] : [[requirement, id] as const])))
@@ -267,6 +282,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
       : texts.reread({ ...reread, waiting, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier, ...late]),
+    ...(pages.length === 0 ? [] : [texts.named(pages)]),
     ...(unweighed.length === 0 ? [] : [coveredTexts.weighMet(unweighed)]),
     ...(asks.length === 0 || isOnPlan ? [] : [texts.asks, ...asks.map(({ line }) => line)]),
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
@@ -275,17 +291,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...small.map((one) => coveredTexts.smallWait(one)),
     ...(await stepBeside($, call, judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }, isQuiet ? name : null))),
   ]
-  // The order the agent was given and not the plan, which may have moved a requirement since.
-  const isAsked = given === null || helper.job === 'read-plan'
-  const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
-  if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
-  const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
   if (given === null) {
     const unread = isOnPlan && verdict === 'accepted' ? [planReadingTexts.asText] : []
     return ran([[head, texts.unanswered(requirements, page), ...unread, ...tail].join('\n')])
   }
-  const isSavings = isSavingsOrder(checklists)
-  return ran([tell(given, told, { head, tail, isReview, isSavings, waiting, owed, onPlan: isOnPlan ? asks : null })])
+  return ran([tell(given, told, { head, tail, isReview, isSavings, isToMend, waiting, owed, onPlan: isOnPlan ? asks : null })])
 }
 
 const stopped = { kind: 'stopped' } as const
@@ -612,8 +622,11 @@ export async function closeUnmet(
 
 // The answer
 
-/** The lines on a finding, with what is needed to decide on it: whether it is unproven, and of an important one its proof. */
-function sayFinding(id: string, finding: GivenReport['findings'][number]): readonly string[] {
+/** Whether a finding of this id and class that nothing has settled is one to mend, or to turn down, as things stand now. */
+type IsToMend = (id: string, weight: Reported['class']) => boolean
+
+/** The lines on a finding, with what is needed to decide on it: whether it is unproven, and of an important one or one to mend its proof. */
+function sayFinding(id: string, finding: GivenReport['findings'][number], isToMend: IsToMend): readonly string[] {
   const { title, class: weight, place, harm, likelihood, repair, proof, unproven = false } = finding
   const said = proof === null || proof.trim() === '' ? null : proof
   return [
@@ -623,17 +636,17 @@ function sayFinding(id: string, finding: GivenReport['findings'][number]): reado
       reportTexts.likelihood + asOneLine(likelihood),
       reportTexts.repair + asOneLine(repair),
       ...(unproven || said === null ? [reportTexts.unproven] : []),
-      ...(weight !== 'important' || said === null ? [] : [(unproven ? reportTexts.instead : reportTexts.proof) + asOneLine(said)]),
+      ...((weight !== 'important' && !isToMend(id, weight)) || said === null ? [] : [(unproven ? reportTexts.instead : reportTexts.proof) + asOneLine(said)]),
     ].map((line) => `  ${line}`),
   ]
 }
 
 /** The lines on an entry that one of these reports left, which its place in the report leads back to. */
-function sayEntry(id: string, { from, text }: Reported, reports: readonly Report[]): readonly string[] {
+function sayEntry(id: string, { from, text }: Reported, reports: readonly Report[], isToMend: IsToMend): readonly string[] {
   const [, round, number] = / (\d+) F(\d+)$/.exec(from) ?? []
   const report = reports.find((one) => one.round === Number(round))
   const finding = report === undefined || 'unstructured' in report ? undefined : report.findings[Number(number) - 1]
-  return finding === undefined ? [texts.item(id, text)] : sayFinding(id, finding)
+  return finding === undefined ? [texts.item(id, text)] : sayFinding(id, finding, isToMend)
 }
 
 /** What these reports, the newest first, say of the findings they were to check; of one named twice the newest counts. */
@@ -652,6 +665,7 @@ interface Around {
   readonly isReview: boolean
   /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
   readonly isSavings: boolean
+  readonly isToMend: IsToMend
   /** The ids of the findings that wait for the repair before the end. */
   readonly waiting: readonly string[]
   /** The open entry on each requirement that was not met before, by its id. */
@@ -667,7 +681,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, isReview, isSavings, waiting, owed, onPlan }: Around,
+  { head, tail, isReview, isSavings, isToMend, waiting, owed, onPlan }: Around,
 ): string {
   const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
   const notSeen = report.requirements.filter(({ verdict }) => verdict === 'not-seen')
@@ -676,7 +690,7 @@ function tell(
   const behind = named.slice(unmet.length)
   const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
-    return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
+    return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding, isToMend) }
   })
   const besides = report.besides.map((text, index) => texts.item(behind[findings.length + index]?.id ?? '', text))
   const later = findings.filter((one) => !one.isSettled && waiting.includes(one.id))

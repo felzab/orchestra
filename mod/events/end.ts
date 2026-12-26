@@ -261,7 +261,7 @@ function accountOf(name: string, report: Report, page: string): string {
   const counts = { important: 0, minor: 0, optional: 0 }
   for (const finding of report.findings) counts[finding.class] += 1
   const { status, summary, questions } = report
-  return endTexts.reported(name, { status, summary, counts, hasQuestions: questions.length > 0, page })
+  return endTexts.reported(name, { status, summary, counts, hasQuestions: questions.length > 0 })
 }
 
 /**

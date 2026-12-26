@@ -55,12 +55,14 @@ const say = (entry: string, verdict: Verdict['verdict'], weight?: Finding['class
   ...(weight === undefined ? {} : { class: weight }),
 })
 
-/** The lines of the answer on a finding. */
-const saidOf = (id: string, title: string, weight: Finding['class']): readonly string[] => [
+/** The lines of the answer on a finding, which is to be mended now, or, where not `isToMend`, waits or is a result. */
+const saidOf = (id: string, title: string, weight: Finding['class'], isToMend = true): readonly string[] => [
   `- ${id}, ${weight}: ${title} (src/cart.ts :: total)`,
   ...['Harm: The person pays too much.', 'Likelihood: Each time.', 'Smallest repair: Round once.'].map((line) => `  - ${line}`),
-  ...(weight === 'important' ? ['  - Proof: pnpm test cart'] : []),
+  ...(weight === 'important' || isToMend ? ['  - Proof: pnpm test cart'] : []),
 ]
+/** The line on the page of a report of which something is to be mended. */
+const inReport = (agent = name, round = 1): string => judgeTexts.named([reportPage(shop, agent, round)])
 
 const wholeReply =
   'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person, ' +
@@ -182,6 +184,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     ...saidOf('L-4', 'A longer name', 'optional'),
     judgeTexts.besides,
     `- L-5: ${besides}`,
+    inReport(),
     coveredTexts.weighMet(['L-5']),
     judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 1) }], true),
     judgeTexts.compacted(name),
@@ -454,14 +457,14 @@ test('a long report is answered whole, so that nobody has to open its page to de
   const made = makeShop()
   made.report({ requirements: [{ ...inPart, evidence: text('Evidence', 1) }], findings, besides, wrongInBrief })
   const answer = (await made.judge()).text
-  const lacks = findings.flatMap(({ title, harm, likelihood, repair, proof, class: weight }) =>
-    [title, harm, likelihood, repair, ...(weight === 'important' && proof !== null ? [proof] : [])].filter((one) => !answer.includes(one)),
+  const lacks = findings.flatMap(({ title, harm, likelihood, repair, proof }) =>
+    [title, harm, likelihood, repair, ...(proof === null ? [] : [proof])].filter((one) => !answer.includes(one)),
   )
   expect([lacks, [text('Beside', 1), text('Claim', 1), text('Evidence', 1)].filter((one) => !answer.includes(one))]).toEqual([[], []])
   // One of each class is a guess.
   expect(answer.split('Proof: none, since it is marked unproven')).toHaveLength(4)
-  // The proof of a lesser one stands on the page alone, and no text of the agent's begins a line of its own.
-  expect([answer.includes(text('Proof', 3)), answer.includes('\n- L-99')]).toEqual([false, false])
+  // No text of the agent's begins a line of its own.
+  expect(answer.includes('\n- L-99')).toBe(false)
   const order = ['important', 'minor', 'optional'].map((weight) => answer.indexOf(`, ${weight}: `))
   expect(order).toEqual([...order].sort((one, other) => one - other))
 })
@@ -486,8 +489,8 @@ test("what a writer changed beside its item's files is named as its report is ac
 
 test('the proposals of who read the plan for savings are applied or put to the person, and those of another reader of it stay findings', async () => {
   const [act, askFirst] = ['Act, then tell: one agent for two parts', 'Ask first: no second reader']
-  const route = [savingsTexts.unanswered(['L-1', 'L-2']), ...saidOf('L-1', act, 'optional'), ...saidOf('L-2', askFirst, 'optional')]
-  const plain = [judgeTexts.fixOrTurnDown, ...route.slice(1)]
+  const route = [savingsTexts.unanswered(['L-1', 'L-2']), ...saidOf('L-1', act, 'optional', false), ...saidOf('L-2', askFirst, 'optional', false)]
+  const plain = [judgeTexts.fixOrTurnDown, ...saidOf('L-1', act, 'optional'), ...saidOf('L-2', askFirst, 'optional'), inReport()]
   for (const [checklist, kind, says] of [['estimate', 'build', route], ['estimate', 'review', route], ['logic', 'build', plain]] as const) {
     const made = makeShop({ job: 'read-plan' })
     const order = `${briefTexts.agent(name)}\n${briefTexts.job('read-plan')}\n\n## ${briefTexts.checklists}\n\n- \`/orchestra/checklists/${checklist}.md\`\n`
@@ -501,10 +504,11 @@ test('the proposals of who read the plan for savings are applied or put to the p
 
 test('what the reader of the requirements found is to be put right in the plan, and what a reader of a part found in the session', async () => {
   const found = [finding('No line names an empty cart', 'optional'), finding('Two lines cannot both hold', 'important')]
-  const [important, optional] = [saidOf('L-2', 'Two lines cannot both hold', 'important'), saidOf('L-1', 'No line names an empty cart', 'optional')]
+  const important = saidOf('L-2', 'Two lines cannot both hold', 'important')
+  const optional = (isToMend: boolean) => saidOf('L-1', 'No line names an empty cart', 'optional', isToMend)
   for (const [item, says] of [
-    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1', 'L-3']), ...important, ...optional, '- L-3: Whose money is it?']],
-    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional, judgeTexts.asks, '- L-3: Whose money is it?']],
+    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1', 'L-3']), ...important, ...optional(false), '- L-3: Whose money is it?']],
+    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional(true), inReport(), judgeTexts.asks, '- L-3: Whose money is it?']],
   ] as const) {
     const made = makeShop({ job: 'read-plan', item })
     made.report({ findings: found, questions: ['Whose money is it?'] })
@@ -533,7 +537,8 @@ test('an id not met stands in the words of the plan, in one entry also once they
   report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
   const { text } = await judge()
   expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
-  expect(text).toContain([judgeTexts.result, ...saidOf('L-3', 'Rounds twice', 'important'), ...saidOf('L-2', 'Slow', 'optional')].join('\n'))
+  const [, results] = text.split(`${judgeTexts.result}\n`)
+  expect(results?.split('\n')).toEqual([...saidOf('L-3', 'Rounds twice', 'important'), ...saidOf('L-2', 'Slow', 'optional', false)])
   expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
   plan('A guest keeps the cart for a day.')
   report({ requirements: [inPart] }, 2)
@@ -550,7 +555,7 @@ test('what nobody could see is told apart from what is broken, and no entry hold
       judgeTexts.judged(name, 1, true),
       ...[judgeTexts.unmet, '- L-1: REQ-2, met in part: a guest loses it'],
       ...[judgeTexts.unseen, '- REQ-3: A printer would show it.'],
-      ...[judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor')],
+      ...[judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), inReport()],
     ].join('\n'),
   )
   expect(openEntries(lines()).map(({ id, requirement }) => [id, requirement])).toEqual([['L-1', 'REQ-2'], ['L-2', undefined]])
@@ -606,7 +611,7 @@ test('what is small behind the first repair of a part waits for the end, and the
     first.write('reports/R1.1.json', { name: 'R1', round: 1, at: first.now(), status: 'done', summary: 'Read.', done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [], commit: built, findings: [finding('Slow'), finding('A longer name', 'optional')] })
     expect(beforeReply((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text).split('\n').slice(1)).toEqual([
       ...[judgeTexts.fix, ...saidOf('L-1', 'Slow', 'minor')],
-      ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional')],
+      ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional'), inReport('R1')],
     ])
   }
 
@@ -614,7 +619,7 @@ test('what is small behind the first repair of a part waits for the end, and the
   const reread = judgeTexts.reread({ close: [{ id: 'L-1' }], left: [], again: [], gone: [], settled: [] })
   const small = await judgeReading(made, fix, { reread: closed, findings: [finding('Slow'), finding('A longer name', 'optional')] })
   expect(small).toEqual([
-    ...[judgeTexts.later, ...saidOf('L-2', 'Slow', 'minor'), ...saidOf('L-3', 'A longer name', 'optional')],
+    ...[judgeTexts.later, ...saidOf('L-2', 'Slow', 'minor', false), ...saidOf('L-3', 'A longer name', 'optional', false)],
     ...[...reread, coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3'], agent: name })],
   ])
   expect((await made.call('land', { agent: name })).exitCode).toBe(0)
@@ -622,7 +627,7 @@ test('what is small behind the first repair of a part waits for the end, and the
   // The part has landed, and its finder reads a change of the coordinator's own.
   made.made.clock.now = Date.parse(made.now())
   const own = await judgeReading(made, await made.change('src/S1.ts', 'S1', 'once more\n'), { reread: closed, findings: [finding('Too loud')] }, 3)
-  expect(own.slice(0, 4)).toEqual([judgeTexts.later, ...saidOf('L-4', 'Too loud', 'minor')].slice(0, 4))
+  expect(own.slice(0, 4)).toEqual([judgeTexts.later, ...saidOf('L-4', 'Too loud', 'minor', false)].slice(0, 4))
   expect(own.at(-1)).toBe(coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3', 'L-4'], agent: null }))
 })
 
@@ -631,10 +636,10 @@ test('behind the first repair another round is named where something that matter
   const heavy = await mendedOnce()
   expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: [finding('Rounds twice', 'important'), finding('Slow')] })).toEqual([
     ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...saidOf('L-3', 'Slow', 'minor')],
-    ...reread,
+    ...[...reread, inReport('R1', 2)],
   ])
   const below = await mendedOnce({ items: [planned('S1', 'The till'), planned('S2', 'The drawer', { paths: ['src/cart.ts'] })] })
-  expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread])
+  expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread, inReport('R1', 2)])
 
   // A small one that is not mended waits as well, and nobody is told to give it to an item first. What was met beside the task is
   // to be weighed before the part lands.
@@ -900,7 +905,7 @@ test('what the person leaves as it is stays theirs, whoever names it again or ca
     const { text } = await judge()
     expect([round, text.split('\n').slice(1), theirs()]).toEqual([
       round,
-      [judgeTexts.fix, ...saidOf('L-3', 'Too loud', 'minor'), judgeTexts.settled([{ id: 'L-1' }, { id: 'L-2', class: round === 1 ? undefined : weight }])],
+      [judgeTexts.fix, ...saidOf('L-3', 'Too loud', 'minor'), judgeTexts.settled([{ id: 'L-1' }, { id: 'L-2', class: round === 1 ? undefined : weight }]), inReport(name, round)],
       left,
     ])
   }
@@ -930,7 +935,7 @@ test('a round that was not judged before the agent went on is taken in with the 
     ['L-2', `${name} 1 F1`],
     ['L-3', `${name} 1 B1`],
   ])
-  expect(text).toContain([judgeTexts.earlier, ...saidOf('L-2', 'Slow', 'minor'), `- L-3: ${besides}`].join('\n'))
+  expect(text).toContain([judgeTexts.earlier, ...saidOf('L-2', 'Slow', 'minor'), `- L-3: ${besides}`, judgeTexts.named([2, 1].map((round) => reportPage(shop, name, round)))].join('\n'))
   // Taken in, the first round opens nothing again that was mended since.
   made.write({ id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
   report({ requirements: [], findings: [] }, 3)

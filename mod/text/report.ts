@@ -164,7 +164,7 @@ export interface FindingCounts {
  * summary of a stored report.
  */
 export const endTexts = {
-  /** A report the agent filed by the tool. `page` is the path of its page. */
+  /** A report the agent filed by the tool. `judge` gives what stands on its page, so none is named here. */
   reported: (
     name: string,
     {
@@ -172,13 +172,11 @@ export const endTexts = {
       summary,
       counts,
       hasQuestions,
-      page,
     }: {
       readonly status: GivenReport['status']
       readonly summary: string
       readonly counts: FindingCounts
       readonly hasQuestions: boolean
-      readonly page: string
     },
   ) =>
     [
@@ -186,7 +184,6 @@ export const endTexts = {
       `Summary: ${summary}`,
       `Findings: ${String(counts.important)} important, ${String(counts.minor)} minor, ${String(counts.optional)} optional.`,
       hasQuestions ? 'It asks questions, which `judge` gives.' : 'It asks no questions.',
-      `The report's page stands at ${page}.`,
     ].join('\n'),
   /**
    * The text of an agent that ended with no report filed, filed as it stands: twice without the call, or once after a

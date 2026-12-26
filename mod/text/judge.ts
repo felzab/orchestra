@@ -29,7 +29,7 @@ const untriedAt = (rounds: readonly Untried[], isAccepted: boolean): string =>
 
 export const judgeTexts = {
   summary:
-    'Judges the report of an agent, enters in the ledger what it leaves open, and names each with all it takes to decide, so that its page need not be opened. The proof of a finding that is not important stands on the page alone',
+    'Judges the report of an agent, enters in the ledger what it leaves open, and names each with all it takes to decide, so that its page need not be opened. The proof of a small finding that is not to be mended now stands on the page alone',
   // The fields
   agent: 'The agent whose last report is judged, by its name.',
   verdict: 'Give sent-back where the agent has to work on it again.',
@@ -94,6 +94,9 @@ export const judgeTexts = {
   besides: 'Met beside its task and entered in the ledger:',
   /** What an earlier round left whose report was not judged before the agent went on. */
   earlier: 'From an earlier round of this agent whose report was not judged, and entered in the ledger:',
+  /** The page of each report that a finding to be mended stands in, which whoever is to mend it is sent. */
+  named: (pages: readonly string[]): string =>
+    `A message or an order that has these findings mended names their report: ${idsOf(pages)}.`,
   /** What the agent that read a fix says of the findings, a list for each that is not empty. Behind one that is not mended stands what shows it. */
   reread: ({
     close,
