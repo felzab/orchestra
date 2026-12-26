@@ -53,7 +53,7 @@ import { countLastReaders, sayEnough } from './end-final.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, type Missing, movedSince } from './landing-reading.ts'
+import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, mayBeUnread, type Missing, movedSince } from './landing-reading.ts'
 import { allUnread } from './review-end.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
@@ -241,7 +241,10 @@ async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small:
   await noteRepair($, scope, stand, small)
   const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
   const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
-  return small.repair < lastRepair ? groups : groups.map((group) => ({ ...group, isLast: true as const }))
+  if (small.repair >= lastRepair) return groups.map((group) => ({ ...group, isLast: true as const }))
+  // What nobody has weighed may matter, so its repair is read.
+  const isShort = mayBeUnread(stand) && groups.every(({ unweighed = [] }) => unweighed.length === 0)
+  return isShort ? groups.map((group) => ({ ...group, isOwnUnread: true as const })) : groups
 }
 
 async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {

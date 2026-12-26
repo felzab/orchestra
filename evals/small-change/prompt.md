@@ -4,7 +4,7 @@ description: >-
   fails once the owner adds a book.
 expected_outcome: >-
   Played back at "normal"; the coordinator makes the change itself; one agent uses it and reads it, what the
-  agent finds is mended and read again; the handback closes the work.
+  agent finds is mended, and only a repair of what matters is read again; the handback closes the work.
 tags: [small-change]
 ---
 

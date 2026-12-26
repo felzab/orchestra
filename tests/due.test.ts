@@ -697,5 +697,5 @@ test('what is left to be mended together waits for the week like a start, so the
     await keyOf('/shop')
     for (let turns = 0; turns < 200; turns += 1) await Promise.resolve()
   }
-  expect(submitted).toEqual([expect.stringContaining(coveredTexts.together([{ item: 'S1', ids: ['L-1'] }], true))])
+  expect(submitted).toEqual([expect.stringContaining(coveredTexts.together([{ item: 'S1', ids: ['L-1'], isOwnUnread: true }], true))])
 })

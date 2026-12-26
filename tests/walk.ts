@@ -95,17 +95,20 @@ interface Walk {
   readonly hasMany: boolean
   /** Whether every agent's conversation is long and old, so that a new one reads each fix. */
   readonly isLong: boolean
+  /** Whether it builds one part at `normal` and most readers find something small, so that short repairs go unread. */
+  readonly isAlone: boolean
   readonly steps: readonly Step[]
 }
 
-function drawWalk(seed: number, hasSmall: boolean, hasReading: boolean, hasMany: boolean, isLong: boolean): Walk {
+function drawWalk(seed: number, hasSmall: boolean, hasReading: boolean, hasMany: boolean, isLong: boolean, isAlone: boolean): Walk {
   const next = drawer(seed)
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const drawn = one(['build', 'build', 'build', 'review', 'question'] as const)
   const isBuild = hasReading || hasMany
-  const work = isBuild ? 'build' : drawn
+  const work = isBuild || isAlone ? 'build' : drawn
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  const walk = { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isLong, steps }
+  const walk = { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isLong, isAlone, steps }
+  if (isAlone) return { ...walk, way: 'normal', items: 1 }
   return isBuild ? { ...walk, way: 'thorough', items: Math.max(2, walk.items) } : walk
 }
 
@@ -376,7 +379,7 @@ async function play(walk: Walk, told: string[]) {
   /** How much may still go wrong while the answers are followed, so that a walk comes to its end. */
   const luck = { left: 2 }
   const drawMany = drawer(walk.seed + 3)
-  const manyLuck = { left: walk.hasMany ? 8 : 0 }
+  const manyLuck = { left: walk.hasMany || walk.isAlone ? 8 : 0 }
   const smallLuck = { left: 3 }
   /** A reader goes out, or goes on, and reports, unless it breaks off or stays at work. */
   const reads = async (name: string, isCalm: boolean): Promise<void> => {
@@ -594,6 +597,18 @@ async function play(walk: Walk, told: string[]) {
       .split('\n')
       .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as Partial<LedgerEntry>]))
       .findLast((one) => one.id === id && one.repair !== undefined)?.repair === lastRepair
+  /** Whether nobody has to read a short repair of the coordinator's own that closed nothing but what is small. */
+  const isOwnUnread = (commit: string | null): boolean => {
+    const parts = itemsOf().filter(({ requirements }) => !requirements.every((id) => plan().requirements?.find((one) => one.id === id)?.source.startsWith('derived') === true))
+    if (commit === null || walk.work !== 'build' || session().way !== 'normal' || parts.length !== 1) return false
+    const closed = ledgerIds().filter((id, at, all) => all.indexOf(id) === at && closedWith(id) === commit)
+    return closed.length > 0 && closed.every((id) => openedAs(id)?.class === 'minor')
+  }
+  const closedWith = (id: string): string | undefined =>
+    (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
+      .split('\n')
+      .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as { readonly id: string; readonly how?: string; readonly evidence?: string }]))
+      .findLast((one) => one.id === id && one.how === 'fixed')?.evidence
   /** What such a repair wrote and nobody was sent to read, of which the handback says so. */
   const lastEdits = new Set<Edit>()
   /** What the ledger says of a finding as it was opened. */
@@ -722,6 +737,14 @@ async function play(walk: Walk, told: string[]) {
       if (!ids.some((id) => held.includes(`(${id})`) && isBuiltOn(foundAt.get(id)))) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${held}`)
       if ((await refusal()) !== null) return
     }
+    // Its draws are its own, so each seed plays the same without.
+    if (planned?.landed !== undefined && walk.way === 'normal' && drawUnmended() < 0.5) {
+      const by = await change(item, `the coordinator mends ${ids.join(' ')}`, true)
+      mends.set(by, ids)
+      if (ids.every(isMendedLast)) for (const one of edits) if (one.commit === by) lastEdits.add(one)
+      if (!ids.every(isMendedLast) && !isOwnUnread(by)) await readBy(by, ids)
+      return
+    }
     const refused = await tryOrders([{ item, job: 'fix', findings: ids }])
     // Whoever still holds one of its files has to land or to go first.
     if (refused !== null && !names('agents').some((name) => refused.includes(name))) throw new Fault('refused', `${ids.join(' ')} are to be mended together on ${refused}`)
@@ -746,7 +769,7 @@ async function play(walk: Walk, told: string[]) {
     for (const [by, ids] of mends) {
       const own = edits.filter(({ commit }) => commit === by)
       const isGone = ({ path, line }: Edit): boolean => files.get(`/shop/${path}`)?.split('\n').includes(line) !== true
-      if (own.length === 0 || own.some((one) => readWithAll.has(one) || isGone(one))) continue
+      if (own.length === 0 || isOwnUnread(by) || own.some((one) => readWithAll.has(one) || isGone(one))) continue
       const lost = ids.filter((id) => closedAs(id) === 'fixed' && !answered.has(id) && !isMendedLast(id) && openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name)
       if (lost.length > 0) throw new Fault('unread', `the session ends, and nobody has answered for ${lost.join(' ')}`)
     }
@@ -890,7 +913,9 @@ async function play(walk: Walk, told: string[]) {
       if (isReview) throw new Fault('refused', `a review is to mend what it found: ${told}`)
       for (const [, ids = '', item = ''] of told.matchAll(/((?:L-\d+(?:, | and )?)+) on (S\d+)/g)) await mendTogether(item, listed(ids))
       const [, others = ''] = /No item holds (.*?), so add one for/.exec(told) ?? []
-      if (others !== '') await mendTogether(addItem(undefined, `derived: ${listed(others)[0] ?? ''}`), listed(others))
+      // Whoever read one repair may have answered for one of another too.
+      const left = (await made.entries()).map(({ id }) => id).filter((id) => listed(others).includes(id))
+      if (left.length > 0) await mendTogether(addItem(undefined, `derived: ${left[0] ?? ''}`), left)
     })
     const mendEach = async ([all = '']: readonly string[]): Promise<void> => {
       for (const id of listed(all)) {
@@ -1107,8 +1132,9 @@ async function play(walk: Walk, told: string[]) {
     // That nobody has tried an item out says nothing of who read it.
     const { notRead, notReadLast, notToItsEnd, lastByTests, lastByNobody } = coveredTexts
     const isLastTold = [lastByTests, lastByNobody].some((words) => handback.includes(words))
-    if (isLastTold && ![...lastEdits].some((one) => one.seenBy.length === 0 && !one.isNamed)) throw new Fault('unread', 'the handback says that nobody has read the last repairs, and somebody has')
-    const isTold = (one: Edit): boolean => isNamedIn(one) || (lastEdits.has(one) && isLastTold)
+    const isSpared = (one: Edit): boolean => lastEdits.has(one) || isOwnUnread(one.commit)
+    if (isLastTold && !edits.filter(isSpared).some((one) => one.seenBy.length === 0 && !one.isNamed)) throw new Fault('unread', 'the handback says that nobody has read the last repairs, and somebody has')
+    const isTold = (one: Edit): boolean => isNamedIn(one) || (isSpared(one) && isLastTold)
     const isNamedIn = ({ item, path }: Edit): boolean =>
       [notRead(titleOf(item)), notReadLast(titleOf(item)), notToItsEnd(titleOf(item), 'all of it'), path].some((words) => handback.includes(words))
     const inResult = (one: Edit): boolean => {
@@ -1431,13 +1457,14 @@ const describe = ({ walk, fault, told }: Failed): string =>
  * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. With
  * `hasSmall` their readers find small things too, which are mended together before the end, and with `hasReading` each builds
  * at `thorough`, where somebody reads the requirements first. With `hasMany` it does so too, and most readers find something small.
- * With `isLong` a new agent reads each fix in place of whoever found something in it.
+ * With `isLong` a new agent reads each fix in place of whoever found something in it, and with `isAlone` each builds one part
+ * at `normal`, whose short repairs of what is small nobody reads.
  * It runs outside the tests too, where a thousand take twenty seconds:
  * `node -e "import('./tests/walk.ts').then((walk) => walk.firstFailure(Array.from({ length: 1000 }, (_, at) => at + 1))).then(console.log)"`
  */
-export async function firstFailure(seeds: readonly number[], hasSmall = false, hasReading = false, hasMany = false, isLong = false): Promise<string | null> {
+export async function firstFailure(seeds: readonly number[], hasSmall = false, hasReading = false, hasMany = false, isLong = false, isAlone = false): Promise<string | null> {
   for (const seed of seeds) {
-    const failed = await playWalk(drawWalk(seed, hasSmall, hasReading, hasMany, isLong))
+    const failed = await playWalk(drawWalk(seed, hasSmall, hasReading, hasMany, isLong, isAlone))
     if (failed !== null) return describe(await shorten(failed))
   }
   return null

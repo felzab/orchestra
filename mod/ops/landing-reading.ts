@@ -11,6 +11,7 @@ import {
   isNamedIn,
   isOfReader,
   isReadByNone,
+  linesToRead,
   tipsOf,
 } from '../core/covered.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
@@ -596,7 +597,8 @@ async function missedOfOwn(
   isRepair: boolean,
 ): Promise<{ readonly gap: Gap; readonly by: string } | null> {
   const { workspace } = scope.place
-  const commits = await newestFirst($, workspace, own.flatMap((one) => (isLastLanding(stand, one, [one.commit]) ? [] : [one.commit])))
+  const spared = await ownUnread($, scope, stand)
+  const commits = await newestFirst($, workspace, own.flatMap((one) => (isLastLanding(stand, one, [one.commit]) || spared.includes(one.commit) ? [] : [one.commit])))
   const [tip] = commits
   if (tip === undefined) return null
   const needs = await neededFor($, scope, stand, item, async () => ({
@@ -685,6 +687,26 @@ function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly str
   return isMendOnly(stand, agent, (order === undefined ? null : readFacts(order.text, agent))?.requirements ?? [])
 }
 
+/** Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short. */
+export const mayBeUnread = ({ session, work, plan }: Pick<Stand, 'session' | 'work' | 'plan'>): boolean =>
+  session.way === 'normal' && work.kind === 'build' && session.branch !== null && partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind))
+
+/**
+ * The repairs of the coordinator's own that nobody has to read though they are not the last: each closed what is small and
+ * nothing else, and all of them together are short.
+ */
+async function ownUnread($: EngineInterface, { place: { workspace } }: Scope, stand: Stand): Promise<readonly string[]> {
+  if (!mayBeUnread(stand)) return []
+  const isSmall = ({ commit, item, agent }: Own): boolean => {
+    const closed = closedBy(stand.ledger, [commit])
+    const isMend = agent === null && closed.length > 0 && closed.every((entry) => entry.class === 'minor' || entry.class === 'optional')
+    return isMend && !isAskedSince(stand, stand.plan.items?.find(({ id }) => id === item)?.requirements ?? [])
+  }
+  const small = landedHere(stand).filter((one) => isSmall(one) && !isLastLanding(stand, one, [one.commit])).map(({ commit }) => commit)
+  const lines = await Promise.all(small.map((commit) => countCommit($, workspace, commit)))
+  return lines.reduce((sum, count) => sum + count, 0) < linesToRead ? small : []
+}
+
 /** Whether each check of the project ran behind this landing and passed. The log names one that the person has not allowed. */
 function isTested({ log }: Stand, { commit }: Landed): boolean {
   const at = log.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
@@ -699,15 +721,16 @@ function givenBeside({ orders }: Stand, reader: string): readonly string[] {
 }
 
 /**
- * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work, and
+ * Whether a repair landed in this session that nobody had to read and nobody has read since either, by itself or with all of the work, and
  * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
  * order says, but for the files that it gives them because a commit outside every item changed those too.
  */
 export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
   let found: 'tested' | null = null
+  const spared = await ownUnread($, scope, stand)
   for (const one of landedHere(stand)) {
     const { commits } = await broughtWith($, scope, one)
-    if (!isLastLanding(stand, one, commits)) continue
+    if (!isLastLanding(stand, one, commits) && !spared.includes(one.commit)) continue
     const { landCommits = [] } = stand.helpers.find(({ name }) => name === one.agent) ?? {}
     const ends = tipsOf(commits.slice(1), landCommits)
     const item = stand.plan.items?.find(({ id }) => id === one.item)

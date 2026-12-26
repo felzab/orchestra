@@ -70,10 +70,10 @@ async function add(made: Reviewed, item: string, reader: string): Promise<void> 
   expect(await made.call('land', { agent: `${item}-BUILD` })).toMatchObject({ exitCode: 0 })
 }
 /** The coordinator mends all that S1 was given so far, by one commit, whose landing closes that. */
-async function mendOwn(made: Reviewed): Promise<string> {
+async function mendOwn(made: Reviewed, lines = 1): Promise<string> {
   await made.pass()
   made.made.clock.now = Date.parse(made.now())
-  return made.change('src/S1.ts', 'S1', `mended at ${made.now()}\n`)
+  return made.change('src/S1.ts', 'S1', `mended at ${made.now()}\n`.repeat(lines))
 }
 const notUsed = texts.gap({ kind: 'unread', item: null, stage: 'exercise' }, { by: '' })
 const unreadAt = (...stages: readonly ('whole' | 'exercise')[]): string => stays(...stages.map((stage) => texts.gap({ kind: 'unread', item: null, stage }, { by: '' })))
@@ -641,6 +641,44 @@ function wish(made: Reviewed, source = 'sentence 1'): void {
   made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
 }
 
+test("nobody reads what the coordinator repaired in a few lines of small faults, at `normal` in a work of one part", async () => {
+  const onePart = { files: settings('pnpm test'), plan: { items: [planned('S1', 'The till')] } }
+  const cases: readonly (readonly [string, object, { lines?: number; weight?: 'minor' | 'important'; isAsked?: boolean; hasEarlier?: boolean }, boolean])[] = [
+    // One line goes and the others come.
+    ['short', onePart, { lines: 48 }, true],
+    ['long', onePart, { lines: 49 }, false],
+    ['short, behind another short one', onePart, { lines: 25, hasEarlier: true }, false],
+    ['it mends what matters', onePart, { weight: 'important' }, false],
+    ['the person asked for more since', onePart, { isAsked: true }, false],
+    ['at `thorough`', { ...onePart, session: { way: 'thorough' } }, {}, false],
+    ['a work of two parts', { files: onePart.files }, {}, false],
+  ]
+  for (const [name, given, { lines = 1, weight = 'minor', isAsked = false, hasEarlier = false }, isUnread] of cases) {
+    const made = await reviewed(given)
+    await made.read(['R1', 'R2'], await made.change('src/S1.ts', 'S1', 'one\n'), { job: 'review-proof' })
+    if (hasEarlier) {
+      await made.find('L-2', 'R1', { class: 'minor' })
+      await mendOwn(made, 24)
+    }
+    await made.find('L-1', 'R1', { class: weight })
+    if (isAsked) wish(made)
+    const fix = await mendOwn(made, lines)
+    ranOn(made, fix, 0)
+    const said = (await ask(made)) ?? ''
+    expect([name, said.includes(texts.gap({ kind: 'changed', item: 'S1' }, { by: fix }))]).toEqual([name, !isUnread])
+    if (isUnread) expect([said, await describeUnread(made.$, factsOf(made))]).toEqual(['', [`## ${texts.heading}`, '', `- ${texts.lastByTests}`].join('\n')])
+  }
+
+  // The end says so before anything is mended, but where nobody has weighed one.
+  for (const weight of ['minor', undefined] as const) {
+    const made = await reviewed(onePart)
+    await made.read(['R1'], await made.change('src/S1.ts', 'S1', 'one\n'), { job: 'review-proof' })
+    await made.find('L-1', 'R1', { class: weight })
+    const group = { item: 'S1', ids: ['L-1'], ...(weight === undefined ? { unweighed: ['L-1'] } : { isOwnUnread: true as const }) }
+    expect([weight, await ask(made)]).toEqual([weight, stays(texts.together([group], true))])
+  }
+})
+
 test("a commit of the coordinator's own is no last repair where the person asked for more since", async () => {
   for (const isAsked of [false, true]) {
     const made = await reviewed()
@@ -869,7 +907,7 @@ test('a review that went on to repairs names each change that nobody read, and n
       `something small that the person did ${isChosen ? '' : 'not '}choose`,
       { plan: repaired },
       async (made) => { await reviewAll(made); await made.find('L-1', 'R1', { class: 'minor', item: isChosen ? 'S2' : undefined }); await turn(made, false) },
-      () => (isChosen ? stays(texts.together([{ item: 'S2', ids: ['L-1'] }], true)) : null),
+      () => (isChosen ? stays(texts.together([{ item: 'S2', ids: ['L-1'], isOwnUnread: true }], true)) : null),
     ]),
     ['one recorded on the part', { plan: cut }, async (made) => { await turn(made); await made.change('src/S1.ts', 'S1', 'two\n') }, (made) => stays(gapOf('changed', tip(made)))],
   ])

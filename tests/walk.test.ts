@@ -28,12 +28,14 @@ const both = { 'that builds after its requirements were read': [5159] }
 const many = { 'whose repairs mend what several found': [9] }
 // The same where a new agent reads each repair in place of whoever found something in it.
 const long = { 'whose repairs new agents read': [9] }
-for (const [all, hasSmall, hasReading, hasMany, isLong] of [[seeds, false, false, false, false], [small, true, false, false, false], [both, true, true, false, false], [many, true, false, true, false], [long, true, false, true, true]] as const) {
+// Of a short repair that nobody has to read the handback says so.
+const alone = { 'that builds one part': [4] }
+for (const [all, hasSmall, hasReading, hasMany, isLong, isAlone] of [[seeds, false, false, false, false, false], [small, true, false, false, false, false], [both, true, true, false, false, false], [many, true, false, true, false, false], [long, true, false, true, true, false], [alone, true, false, false, false, true]] as const) {
   for (const [name, own] of Object.entries(all)) {
     // One test for each, so that each has its own time. Some take a second alone, and more on a busy computer.
     for (const seed of own) {
       test(`a session ${name} ends by the calls its answers name, and none hides what nobody read, by the seed ${String(seed)}${hasSmall ? ', with small findings' : ''}`, { timeoutMs: loadLimit }, async () => {
-        expect(await firstFailure([seed], hasSmall, hasReading, hasMany, isLong)).toBeNull()
+        expect(await firstFailure([seed], hasSmall, hasReading, hasMany, isLong, isAlone)).toBeNull()
       })
     }
   }
