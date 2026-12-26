@@ -394,6 +394,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
     // It was taken back.
     ['L-7', 'ruled', 'ruling 3', settleTexts.noRuling('L-7', 3)],
     ['L-2', no, '', settleTexts.noEvidence('L-2', { how: no, class: 'minor' })],
+    ['L-3', no, reason, settleTexts.notWeighed('L-3', true)],
     // A check upheld it after another had refuted it, so its class no longer counts.
     ['L-5', no, reason, settleTexts.notRefuted('L-5', 'minor')],
     ['L-11', no, reason, settleTexts.notRefuted('L-11', 'important')],
@@ -407,11 +408,15 @@ test('a finding closes only with what its word has to show, and as no defect onl
   // What is missing is said in words of its own for each.
   expect(new Set(cases.map(([id, , , refusal]) => refusal.replace(id, ''))).size).toBe(cases.length - 1)
 
+  // One may be weighed and closed at once, by the class it gets.
+  const both = (weight: string) => one.settle({ weigh: [{ id: 'L-3', class: weight }], close: [{ id: 'L-3', how: no, evidence: reason }] })
+  expect(await both('important')).toEqual(refusedFor(settleTexts.notRefuted('L-3', 'important')))
+  expect([(await both('minor')).exitCode, one.closes()]).toEqual([0, [['L-3', no, reason]]])
+
   const good = [
     ['L-1', no, 'The verdict of CHECK.'],
     // Without a check, what is not important closes by a reason.
     ['L-2', no, reason],
-    ['L-3', no, reason],
     ['L-4', no, reason],
     ['L-5', 'fixed', '4d5e6f7'],
     ['L-6', 'moot', 'git grep logo'],
@@ -419,7 +424,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-8', no, 'CHECK corrected it to optional, and nobody books for that year.'],
   ]
   const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
-  expect([exitCode, one.closes()]).toEqual([0, good])
+  expect([exitCode, one.closes()]).toEqual([0, [['L-3', no, reason], ...good]])
 })
 
 test('a verdict closes nothing before its report is accepted, nor once whoever found it gives it another class', async () => {

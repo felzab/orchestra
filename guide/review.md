@@ -69,7 +69,7 @@ not hold, they change nothing and hand it back.
 defect. Order one with the job `check-finding` for all such, on the item of one of them. The notes name each
 by its id, its report's path and number, and leave out what you think. The report answers for each in
 `verdicts`: close as no defect only what it calls `refuted` or corrects to `optional`, the latter with your
-reason too, and have the rest fixed. A smaller one you close with your own evidence.
+reason too, and have the rest fixed. One of a lower class you close with evidence.
 
 **A suggestion, of class `optional`,** claims no fault. Have it done where it corrects or
 trims the work, ask the person where it would add something, or turn it down yourself by `settle` with

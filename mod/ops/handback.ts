@@ -15,11 +15,13 @@ import {
   type Helper,
   isOfKind,
   type LedgerEntry,
+  type LedgerLine,
   openEntries,
   type Plan,
   type PlannedItem,
   type Session,
 } from '../core/records.ts'
+import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
@@ -43,6 +45,7 @@ import { untriedIn } from './judge.ts'
 import { isByScript } from './open.ts'
 import { readTable } from './plan-show.ts'
 import { printSections } from './sections.ts'
+import { readFiled, weighing } from './settle.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
@@ -402,9 +405,10 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 
 async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, closed, unlanded, agents, unread, untried] = await Promise.all([
+  const [ledger, closed, turnedDown, unlanded, agents, unread, untried] = await Promise.all([
     readStanding($, facts),
     findClosedByWord($, facts),
+    findTurnedDown($, facts),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
@@ -435,6 +439,7 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
       ? []
       : [handbackTexts.letStand(byPerson.length, isFull || byPerson.length <= namedAtMost ? byPerson.map(nameOf) : [])]),
     ...(closed[0] === undefined ? [] : [isFull ? handbackTexts.allClosedByWord(closed) : handbackTexts.closedByWord(closed.length, closed[0])]),
+    ...(turnedDown.length === 0 ? [] : [handbackTexts.turnedDown(turnedDown, next === null)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(nameOf), next === null)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, isFull ? ownFaults.map(nameOf) : [])]),
   ]
@@ -480,14 +485,39 @@ const byWeight: readonly LedgerEntry['class'][] = ['important', undefined, 'mino
  */
 async function findClosedByWord($: EngineInterface, { folder, session }: EndFacts): Promise<readonly string[]> {
   const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
-  const isInWindow = isWithin(session)
-  return items
-    .flatMap((line, at) =>
-      line.event === 'close' && line.how === 'ruled' && isInWindow(line) ? openEntries(items.slice(0, at)).filter(({ id }) => id === line.id) : [],
-    )
-    .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
+  return closedAs('ruled', items, session)
     .toSorted((one, other) => byWeight.indexOf(one.class) - byWeight.indexOf(other.class))
     .map(plainText)
+}
+
+/** The findings on the result that this session closed so, as they stood. */
+const closedAs = (how: string, lines: readonly LedgerLine[], session: Session): readonly LedgerEntry[] => {
+  const isInWindow = isWithin(session)
+  return lines
+    .flatMap((line, at) => (line.event === 'close' && line.how === how && isInWindow(line) ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id) : []))
+    .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
+}
+
+/**
+ * What agents found in work of the coordinator's own and it closed as no fault on its own word: no accepted check says
+ * anything of it. A suggestion claims no fault. What the reader of a part found is about that part, and any other about all.
+ */
+async function findTurnedDown($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { folder, session, plan } = facts
+  const made = changesOf(facts).own.flatMap(({ agent, item }) => (agent === null ? [item] : []))
+  if (made.length === 0) return []
+  const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
+  const closed = closedAs('not a defect', items, session).filter((entry) => entry.from !== undefined && entry.class !== 'optional')
+  if (closed.length === 0) return []
+  const [filed, agents] = await Promise.all([readFiled($, folder), readEntries($, agentsFolder(folder), asHelper)])
+  const weigh = weighing({ ...filed, lines: items })
+  const isOwn = ({ item, stage, from = '' }: LedgerEntry): boolean => {
+    const reader = agents.items.find(({ value }) => value.name === from.split(' ')[0])?.value
+    const about = item ?? (stage === undefined ? undefined : reader?.item)
+    const part = plan?.items?.find((one) => one.id === about && !isStage(one))
+    return part === undefined || made.includes(part.id)
+  }
+  return closed.filter((entry) => isOwn(entry) && weigh(entry.id).newest === undefined).map(plainText)
 }
 
 /**

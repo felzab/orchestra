@@ -38,7 +38,7 @@ export const settleFields = {
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
   evidence:
-    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent; with a verdict that corrected its class to optional, that and the reason in words; for a finding that is not important and that no agent checked the reason in words.',
+    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent; with a verdict that corrected its class to optional, that and the reason in words; for a finding of a lower class that no agent checked the reason in words. One without a class is weighed first.',
   entry: 'the id of an entry such as L-7',
   left: 'the id of an entry such as L-7, or shop-L-7 for one that the ended work shop left',
   carry: 'Requirements this session ends without, each with who holds it from now on.',
@@ -83,6 +83,12 @@ export const settleTexts = {
     `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
   notRefuted: (id: string, weight: string | undefined): string =>
     `${id} is ${weight === 'important' ? 'a finding of class important' : 'a finding that an agent checked and upheld'}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted, or corrected its class to optional, in a report that you accepted with \`judge\`. A verdict counts no more once a later report of whoever found it gives it another class. Where none counts, order one agent for all findings that stand so, and name each to it as it is named here.`,
+  /** `isHere` is whether it is of the work at hand, where it can be weighed. */
+  notWeighed: (id: string, isHere: boolean): string =>
+    `${id} has no class, so nobody has said how much it matters, and it does not close as "not a defect" yet. ` +
+    (isHere
+      ? 'Give it one with "weigh", here or before: important where it touches data, money, security or privacy, or gives a wrong result that nobody would notice, else minor.'
+      : 'Its work has ended, so an agent on the job check-finding has to call it refuted first.'),
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
@@ -167,7 +173,8 @@ export const settleByHand: readonly string[] = [
     'from now on, where it matters more than was said or had none; or that the person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay, or nobody for what an agent met beside its task and lies outside the request; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding of class important as not a ' +
-    'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
+    'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional, ' +
+    'and one without a class only once you gave it one.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +
     'finding its class, its harm and how likely it is.',
   "For each requirement this session ends without, write its id and who holds it. Where its source is the person's " +

@@ -861,6 +861,49 @@ test('what was closed on the word of the person is counted with what is left, an
   expect(await leftOf()).toEqual([[handbackTexts.nothingLeft], [handbackTexts.nothingLeft]])
 })
 
+test('what Claude turned down of what agents found in its own work is named, with nothing that somebody else looked at', async () => {
+  const found = (id: string, text: string, given: object = {}) => entry(id, 'finding', text, 'coordinator', { class: 'minor', from: 'S1-READER 1 F1', stage: 'slice', ...given })
+  const close = (id: string, given: object = {}) => ({ id, at, event: 'close', how: 'not a defect', evidence: 'It is meant so.', ...given })
+  const ids = ['L-1', 'L-2', 'L-3', 'L-4', 'L-5', 'L-6', 'L-7', 'L-8', 'L-9']
+  const ledger = [
+    found('L-1', 'The total rounds down (src/a.ts :: total)'),
+    // Whoever read the whole found it.
+    found('L-2', 'The help lacks a word', { from: 'ALL-READER 1 F1', stage: 'whole' }),
+    // None of these: an agent built that part, one checked it, a suggestion, what Claude opened itself, what was mended, a
+    // saving, and what an earlier session closed.
+    found('L-3', 'The list is long', { from: 'S2-READER 1 F1' }),
+    found('L-4', 'The price is wrong', { class: 'important' }),
+    found('L-5', 'Rename it', { class: 'optional' }),
+    found('L-6', 'It is slow', { from: undefined, stage: undefined }),
+    found('L-7', 'It is blue'),
+    found('L-8', 'One writer for both', saving),
+    found('L-9', 'It is old'),
+    ...ids.map((id) => close(id, id === 'L-7' ? { how: 'fixed' } : id === 'L-9' ? { at: '2026-01-01T00:00:00+00:00' } : {})),
+  ]
+  const readers = [['a1', 'S1-READER', 'S1'], ['a2', 'S2-READER', 'S2'], ['a3', 'ALL-READER', 'S3']] as const
+  const filed = { round: 1, at, status: 'done', summary: 'Done.', done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const verdicts = [{ entry: 'L-4', verdict: 'refuted', proof: 'node price.js' }]
+  const files = {
+    [`${data}/barn/work.json`]: earlier,
+    [`${shop}/ledger/0001.jsonl`]: jsonLines(ledger),
+    [`${shop}/reports/CHECK.1.json`]: JSON.stringify({ name: 'CHECK', ...filed, verdicts }),
+    ...Object.fromEntries(readers.flatMap(([id, name, of]) => Object.entries(agentFiles(id, name, { job: 'review-code', item: of, session: 'shop-1', type: 'orchestra:reviewer', state: 'reported' })))),
+  }
+  const items = [item('S1', 'The till', [], 'c1'), item('S2', 'The list', [], 'c2'), { ...item('S3', 'The whole', []), stage: 'whole' as const }]
+  const own = { ...landing('S1', 'c1', 'src/a.ts'), agent: null }
+  for (const [name, first, expected] of [
+    ['one part is its own', own, ['The total rounds down (src/a.ts :: total)', 'The help lacks a word']],
+    ['agents built all of it', landing('S1', 'c1', 'src/a.ts'), []],
+  ] as const) {
+    const log = [first, landing('S2', 'c2', 'src/b.ts'), { kind: 'judged', agent: 'CHECK', round: 1, verdict: 'accepted', reason: null }]
+    const one = project({ plan: { items }, log, files })
+    const { text } = await one.end()
+    const left = partsOf(text).get(headings.left)
+    expect([name, left]).toEqual([name, expected.length === 0 ? handbackTexts.nothingLeft : handbackTexts.turnedDown(expected, true)])
+    if (expected.length > 0) expect(left).toContain('turned down 2 findings')
+  }
+})
+
 test('a saving that Claude applied by itself stands with what was done unasked, and one it refused does not', async () => {
   const close = (id: string, evidence: string, given: object = {}) => ({ id, at, event: 'close', how: 'not a defect', evidence, ...given })
   const ids = ['L-1', 'L-2', 'L-3', 'L-4', 'L-5']

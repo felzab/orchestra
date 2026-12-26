@@ -290,6 +290,17 @@ export const handbackTexts = {
       ...lines.map((line) => `  ${line}`),
     ].join('\n')
   },
+  /**
+   * What agents found in work that Claude built itself, and Claude closed as no fault with nobody else's look at it. Each stands
+   * by itself, for the same reason.
+   */
+  turnedDown: (texts: readonly string[], isOver: boolean): string => {
+    const [some, one] = texts.length === 1 ? ['1 finding', 'it'] : [`${String(texts.length)} findings`, 'one']
+    return [
+      `- Claude turned down ${some} of agents on what it built itself, by its own look alone. If you want ${one} mended, ${isOver ? 'type `/orchestra:start` and say so' : 'tell Claude'}:`,
+      ...texts.map((text) => `  - ${inBrief(text)}`),
+    ].join('\n')
+  },
   /** What a work noted of orchestra itself, which is nothing to do in this project. */
   ownFaults: (count: number, lines: readonly string[]): string =>
     [

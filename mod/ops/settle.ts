@@ -275,6 +275,8 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
     const finding = entry?.kind === 'finding' ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
     if (finding === null) return []
+    // What nobody has weighed may matter.
+    if (how === 'not a defect' && finding.class === undefined && !turnedDown.includes(id)) return [settleTexts.notWeighed(id, stands !== null)]
     // What a check upheld is a fault, however small.
     if (how === 'not a defect' && finding.class !== 'optional' && (finding.class === 'important' || upheld.includes(id)) && !turnedDown.includes(id))
       return [settleTexts.notRefuted(id, finding.class)]
@@ -519,7 +521,9 @@ function judge(given: Given, standing: Standing): readonly string[] {
   const { open = [], fix = [], weigh = [], ask = [], leave = [], close = [], carry = [] } = given
   const items = new Map((standing.plan?.items ?? []).map((item) => [item.id, item]))
   const stands = (ruling: number): boolean => standing.rulings.some(({ numbers }) => numbers.includes(ruling))
-  const entries = new Map(standing.entries.map((entry) => [entry.id, entry]))
+  // One may be weighed and closed at once.
+  const weighed = new Map(weigh.map((one) => [one.id, one.class]))
+  const entries = new Map(standing.entries.map((entry) => [entry.id, { ...entry, class: weighed.get(entry.id) ?? entry.class }]))
   const refusals = [
     ...twiceIn([...fix, ...ask, ...leave, ...close].map(({ id }) => id)),
     // One may be weighed and given its item at once.
