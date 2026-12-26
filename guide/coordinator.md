@@ -18,7 +18,7 @@ and changes the result. The playback with the answers in it then ends the turn.
 - in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
   connected tools;
 - how many agents you expect, but no end yet;
-- where you will show a draft, that nothing goes on until they have answered it, so that they leave only after it;
+- where you will show a draft, that what rests on it waits for their answer, so that they leave only after it;
 - last, "what is wrong or missing?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
