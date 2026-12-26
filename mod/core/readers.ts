@@ -80,12 +80,11 @@ export interface ReaderPlan {
   readonly holds: readonly string[]
   /**
    * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
-   * used wrongly, `ways` to follow each thing somebody does with the result through its parts, and `followed` to do what a
-   * page says as somebody who holds that page alone. `intent` are the Intent reader's three questions, for one who does not
-   * hold the checklist that asks them.
+   * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
+   * reader's three questions, for one who does not hold the checklist that asks them.
    */
   readonly questions: readonly (
-    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'followed' | 'intent' | 'unmentioned'
+    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
   )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
@@ -237,8 +236,6 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
       ...(['statements', 'evidence'] as const),
       ...spareTest,
       ...(isTwice ? [] : [...shown, ...misuse]),
-      // Nobody uses such a work by itself, nor reads it as a whole once more.
-      ...(isLast && holdsText ? (['followed'] as const) : []),
       ...(isLast ? (['intent'] as const) : []),
       'unmentioned',
     ],
