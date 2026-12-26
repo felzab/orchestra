@@ -84,6 +84,8 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['being checked, with one time for the likely and the longest', own, { start: -30, check: -7 }, `Probably done by ${clock(3)} if it goes as usual.`],
     ['checked for longer than any', own, { start: -30, check: -14 }, 'The check and what it brings take longer than usual, so I name no end.'],
     ['one in which the computer slept', [...own, slept], building, 'Your last 4 such works mostly took 12 to 47 minutes in all'],
+    ['one of two in which the computer slept', [...own.slice(0, 1), slept], building, 'Your last 2 such works mostly took about 12 minutes in all'],
+    ['two that both count', own.slice(0, 2), building, 'Your last 2 such works mostly took 12 to 20 minutes in all'],
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
     ['too few', own.slice(0, 1), building, 'Such works mostly took 6 to 43 minutes in all'],
     ['too few, being checked', [], { start: -30, check: 0 }, `Probably done around ${clock(8)}, between ${clock(3)} and ${clock(18)}. That goes by trials of orchestra itself`],
