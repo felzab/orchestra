@@ -21,6 +21,9 @@ export const questionTexts = {
   ways:
     '"Which things does somebody do with the result that run through two or more parts? Follow each from its first step to ' +
     'its last, also stopped half-way and taken up again, and begun in another state than the usual one."',
+  followed:
+    '"Follow each instruction it gives from the first step to the last, as somebody who does not know the project and holds ' +
+    'only this page: where do they have to know, find or decide something it does not say?"',
   intent:
     '"What is missing of what was asked? What is there that nobody asked for? What differs from the plan with no amendment ' +
     'that records it?"',
