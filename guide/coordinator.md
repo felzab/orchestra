@@ -38,10 +38,10 @@ and used before the rest is built on it; size is no reason. Then read `planning.
 are the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work
 and name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
-**The level:** at `quick` no agent reads the work, at `normal` one reads each item and, with several, one the
-whole and one uses it; for `thorough` count the stages that `review` describes or, for a plan, the readers of
-`planning.md`. Their word gives it, else the setting `thoroughness`, else you, by what a mistake costs, never
-by the size:
+**The level:** at `quick` no agent reads the work, at `normal` one reads and uses a work of one item, of
+several one reads each, one the whole, one uses it; for `thorough` count the stages that `review` describes
+or, for a plan, the readers of `planning.md`. Their word gives it, else the setting `thoroughness`, else you,
+by what a mistake costs, never by the size:
 
 - `thorough` where a mistake is harmful: it would cost somebody money, privacy, security or data already
   stored, as at sign-in, a payment or a charged price, or cannot be undone; or the work needs a plan first, or
@@ -63,14 +63,15 @@ the reply names each visible change and where, without a page.
 
 ## The cut into items
 
-A work of about 200 changed lines at most, with tests and documents, you build yourself, at every level; of a
-larger one, also where it turns out so, agents build each item that is left.
+A work that one conversation can hold, about 2,000 changed lines with tests and documents, you build yourself
+at every level, as one item, later wishes too; only a draft for a yes is its own. Of a larger one, or if it
+turns out so, agents build what is left.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
 still works alone, or keep it whole, however long. What several items need, and the place where their rules
 meet, is an item of its own that lands first and their orders quote. A change of a few lines joins the item
-nearest to it; where there are only such, those on one page or part are one item.
+nearest to it.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. At `thorough` each
 item gets with the cut the names of all flows that run through it.

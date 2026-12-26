@@ -30,6 +30,7 @@ import { inTurn, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { fixMessageTexts } from '../text/review-message.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { broughtBetween, mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { turnOf, writeSoFar } from './review-orders.ts'
@@ -179,7 +180,8 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const isAsked = kind === 'slice' ? stage.item === mended?.id : kind !== 'exercise' && finder === answering
     const requirements = isAsked ? given : []
     const lines = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
-    const isUse = orders.some(({ job }) => job === 'exercise')
+    const hasUsed = (one: string): boolean => stand.orders.some(({ name: of, text }) => of === one && text.includes(readerTexts.useFirst))
+    const isUse = orders.some(({ job }) => job === 'exercise') || chain.some(hasUsed)
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
     const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { chain, given: lines, held, unseen, soFar, isUse }))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)

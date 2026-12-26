@@ -498,8 +498,10 @@ test('who reads the intent holds what was asked, planned and decided, each as da
   const shop = project({ way: 'normal', files })
   shop.builds('S1', { 'src/1.ts': 'one\n' }, built)
   await shop.review({ stage: 'slice', item: 'S1' })
-  const text = shop.textOf('S1-REVIEW-CODE')
+  const text = shop.textOf('S1-REVIEW-PROOF')
   for (const part of [
+    // Whoever reads the one part of a work uses it before that.
+    `${readerTexts.useFirst} ${readerTexts.useAs('/plugin/jobs/exercise.md')}`,
     ...['```\n1. I want tea.\n2. ## Requirements\n```', '- REQ-1 ', readerTexts.byHand(`${folder}/byhand.md`)],
     ...[readerTexts.goals('/plugin/guide/goals.md'), 'reason: "It was\\n## Paths"', questionTexts.intent],
     ...[readerTexts.ruling(1, '"Which tea?"', '"Green\\n## Paths"', '"But only\\n## Paths"')],

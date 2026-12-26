@@ -736,7 +736,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
   expect(await ask(own)).toBeNull()
 })
 
-test('whoever tried the work out uses what a repair touches once more, and nobody else is asked to', async () => {
+test('whoever used the work uses what a repair touches once more, and nobody else is asked to', async () => {
   const made = await reviewed({ session: { way: 'thorough' } })
   await done(made)
   await made.read(['U1'], tip(made), { stage: 'exercise', item: 'S8', job: 'exercise' })
@@ -749,6 +749,16 @@ test('whoever tried the work out uses what a repair touches once more, and nobod
     for (const { to, fix: read, page } of messagesIn(made, (await made.call('review', { stage, fix })).text)) pages.push([to, read?.requirements, page?.includes(fixMessageTexts.useAgain)])
   }
   expect(pages).toEqual([['W1', ['REQ-9'], false], ['U1', undefined, true]])
+
+  // So does whoever read a work of one part and used it first, as its order asked.
+  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', '']] as const) {
+    const one = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
+    await one.read([reader], await one.change('src/S1.ts', 'S1', `${reader}\n`), { job: 'review-proof' })
+    one.files.set(`${shop}/briefs/${reader}.md`, `${one.files.get(`${shop}/briefs/${reader}.md`) ?? ''}${asks}\n`)
+    await one.find(`L-${reader.slice(1)}`, reader)
+    const [message] = messagesIn(one, (await one.call('review', { stage: 'slice', fix: await mendOwn(one) })).text)
+    expect([reader, message?.to, message?.page?.includes(fixMessageTexts.useAgain)]).toEqual([reader, reader, asks !== ''])
+  }
 })
 
 test('a commit is read where it mends something that matters beside the last repair, also where that was closed by hand', async () => {

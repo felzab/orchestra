@@ -81,10 +81,11 @@ export interface ReaderPlan {
   /**
    * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
    * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
-   * reader's three questions, for one who does not hold the checklist that asks them.
+   * reader's three questions, for one who does not hold the checklist that asks them, and `use` has a reader use the result
+   * first, as one with the job `exercise` does.
    */
   readonly questions: readonly (
-    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+    'use' | 'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
   )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
@@ -150,6 +151,9 @@ export const isUsedAlone = (asked: ReadersAsked): boolean =>
 export const isTriedOnce = ({ way, kind, item, isOnePart }: Pick<ReadersAsked, 'way' | 'kind' | 'item' | 'isOnePart'>): boolean =>
   way === 'normal' && kind === 'build' && item === null && !isOnePart
 
+/** Whether one agent alone looks at all that a work built, so that it reads the result and uses it. */
+const isOneHand = ({ way, kind, isOnePart }: ReadersAsked): boolean => way === 'normal' && kind === 'build' && isOnePart
+
 const isHighTier = ({ way, kind, item, isHighByPath }: ReadersAsked): boolean =>
   way === 'thorough' && kind !== 'review' && (item?.tier === 'high' || isHighByPath)
 
@@ -190,6 +194,7 @@ export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm
  *
  * A reader has no shell and takes no picture. So where the files need one to be opened, or at `normal` a person sees what
  * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its look.
+ * At `normal` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
   const { way, changedLines, hasRemote, isOnePart } = asked
@@ -197,8 +202,9 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
   const seesLook = way === 'normal' && item.face === true
-  const job = seesLook || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
   const holdsCode = read.some(isCode)
+  const isUser = holdsCode && isOneHand(asked)
+  const job = seesLook || isUser || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
   const spareTest = holdsCode ? (['spareTest'] as const) : []
   const shown = holdsCode ? (['shown'] as const) : []
   const misuse = holdsCode ? (['misuse'] as const) : []
@@ -232,11 +238,12 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const perspectives: readonly Perspective[] = [
     ...(isText ? [] : (['code'] as const)),
     ...(holdsText || seesLook ? (['words'] as const) : []),
-    ...(seesLook ? (['exercise'] as const) : []),
+    ...(seesLook || isUser ? (['exercise'] as const) : []),
   ]
   const reader = orderOver([item], job, perspectives, {
     ...own,
     questions: [
+      ...(isUser ? (['use'] as const) : []),
       ...(['statements', 'evidence'] as const),
       ...spareTest,
       ...(isTwice ? [] : [...shown, ...misuse]),
@@ -270,8 +277,9 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
     const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
       // A part of such a result is always a report, which is words.
-      const perspectives = ['proof', 'words', ...(items.some(({ face }) => face === true) ? (['exercise'] as const) : [])] as const
-      return [orderOver(items, 'review-proof', perspectives, { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
+      const isUser = !isText && isOneHand(asked)
+      const perspectives = ['proof', 'words', ...(isUser || items.some(({ face }) => face === true) ? (['exercise'] as const) : [])] as const
+      return [orderOver(items, 'review-proof', perspectives, { questions: isUser ? ['use', ...intent] : intent, carries: ['projectRules', 'intent', 'proof'] })]
     }
     const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
     const carries: ReaderPlan['carries'] = [

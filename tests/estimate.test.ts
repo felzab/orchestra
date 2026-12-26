@@ -472,15 +472,17 @@ interface Ended {
   readonly isReview?: boolean
   /** Whether the coordinator built it itself, so that its first agent reads too. */
   readonly isByHand?: boolean
+  /** The job of whoever read it: `review-proof` where that one used it as well, as in a build of one part. */
+  readonly reader?: 'review-code' | 'review-proof'
   /** Whether only its first agent went out. */
   readonly isAlone?: boolean
   /** How many points of the week it took, where both readings of it stand in its log. */
   readonly took?: number
 }
 /** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false, took }: Ended) {
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false, reader = 'review-code', took }: Ended) {
   const own = `${name}-1`
-  const both = [['S1-BUILD', isReview || isByHand ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
+  const both = [['S1-BUILD', isReview || isByHand ? reader : 'build', -260 - builds, -260], ['S1-READER', reader, -260, -240]] as const
   const agents = isAlone ? both.slice(0, 1) : both
   const lines = [
     line('counted', { at: at(-400), minutes: counted, agents: 2, parts: 1 }, own),
@@ -533,7 +535,8 @@ test("a work's first session takes its time from the project's newest ended work
   ]
   for (const [name, given, works, wanted] of cases) {
     const one = shop(given)
-    const files = works.flatMap((work, index) => endedWork(`old-${String(index)}`, work))
+    const reader = given === plan ? 'review-proof' : 'review-code'
+    const files = works.flatMap((work, index) => endedWork(`old-${String(index)}`, { ...(work.isReview === true ? {} : { reader }), ...work }))
     for (const [path, text] of files) one.files.set(path, text)
     const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
     const told = (await one.estimate()).split('\n\n')[0]
@@ -547,14 +550,14 @@ test("a work's first session takes its time from the project's newest ended work
   // builders here 60.
   const olds = ['OLD-1', 'OLD-2'].map((name) => measured(name, 'build', 60, old))
   const second = shop({ ...plan, helpers: olds.map(({ helper }) => helper), lines: [before, ...olds.map((past) => past.line)] })
-  for (const [path, text] of endedWork('old-0', {})) second.files.set(path, text)
+  for (const [path, text] of endedWork('old-0', { reader: 'review-proof' })) second.files.set(path, text)
   const answer = await second.estimate()
   expect(answer).toStartWith('This will probably be done today around 16:00')
   expect(answer).not.toContain('similar agents')
 
   // A review that goes on as a build within the conversation looks for one of its new kind.
   const turned = shop(plan)
-  for (const [path, text] of [{ isReview: true }, { end: -4000 }].flatMap((work, index) => endedWork(`old-${String(index)}`, work))) turned.files.set(path, text)
+  for (const [path, text] of [{ isReview: true }, { end: -4000, reader: 'review-proof' as const }].flatMap((work, index) => endedWork(`old-${String(index)}`, work))) turned.files.set(path, text)
   const file = `${data}/shop/work.json`
   const known = JSON.parse(turned.files.get(file) ?? '') as object
   turned.files.set(file, JSON.stringify({ ...known, kind: 'review' }))
@@ -1026,9 +1029,9 @@ test('a told time goes at once where a build nobody measured comes in, and with 
 })
 
 test('while a finding is open the end counts its repair, though everyone has read, and one that the person lets stand holds nothing', async () => {
-  const read = measured('S1-REVIEW-CODE', 'review-code', 10)
+  const read = measured('S1-REVIEW-PROOF', 'review-proof', 10)
   const own = { id: 'L-1', at: at(-5), event: 'open', kind: 'finding', text: 'It loses a sale.', holder: 'coordinator' }
-  const finding = { ...own, from: 'S1-REVIEW-CODE 1 F1' }
+  const finding = { ...own, from: 'S1-REVIEW-PROOF 1 F1' }
   const of = (entry: JsonObject | null) => {
     const one = shop({ plan: { items: [item('S1')] }, helpers: [built.helper, read.helper], lines: [before, built.line, read.line] })
     if (entry !== null) one.files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify(entry)}\n`)

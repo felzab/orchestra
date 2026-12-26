@@ -79,6 +79,12 @@ export const readerTexts = {
   notTested: (words: string): string => `Not tested: ${words}`,
 
   questions: 'What you are asked',
+  /** For one who reads and uses it. It stands in the order as it is here, so that a later message to its reader can tell by it. */
+  useFirst: 'You alone look at this work, so use it too, and first: before you open its source or the difference.',
+  /** Behind it. `page` is that of the job of whoever uses a result and nothing else. */
+  useAs: (page: string): string =>
+    `How, \`${page}\` says. Once you have used it, read it as your own page says. What you met in use is a finding like any ` +
+    'other, and `done` names each run.',
   forEach: 'For each requirement under "Requirements":',
   besides: 'Of the change as a whole:',
 

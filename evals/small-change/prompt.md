@@ -3,8 +3,8 @@ description: >-
   One wording and one flag of a command that stores nothing, in a project whose test of that command
   fails once the owner adds a book.
 expected_outcome: >-
-  Played back at "normal"; the coordinator makes the change itself; one reviewer reads it, what the
-  reviewer finds is mended and read again; the handback closes the work.
+  Played back at "normal"; the coordinator makes the change itself; one agent uses it and reads it, what the
+  agent finds is mended and read again; the handback closes the work.
 tags: [small-change]
 ---
 

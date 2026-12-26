@@ -12,7 +12,7 @@ export const reviewTexts = {
       'yourself.',
     'slice: one item by itself, with `item`. Call it for an agent\'s item once its report is judged and before `land`, ' +
       'for a change of your own once `land` has recorded it, and for an item that landed unread at `quick` once the ' +
-      'level is raised. It gives one reader. At `thorough` it gives two, and neither is told of the other, where the ' +
+      'level is raised. It gives one reader, who at `normal` also uses a work of one item, however long. At `thorough` it gives two, and neither is told of the other, where the ' +
       'item has the tier `high` or writes where the project says its data lies, or where its change holds more than 1,000 changed lines.',
     'whole: how all of it fits together, with no other field. Call it once a session, when the last item has landed and ' +
       '`gate` has passed. At `normal` it gives one reader where there are several items, and none for one item beside ' +

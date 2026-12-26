@@ -57,7 +57,7 @@ export function readerParts($: EngineInterface): readonly BriefPart[] {
       (facts) => (['words', 'messages', 'disclosure'] as const).some((one) => carries(one)(facts)),
       (facts) => Promise.resolve(describePublished($.plugin.root, facts)),
     ),
-    part('questions', ({ reading }) => reading.reader.questions.length > 0, (facts) => Promise.resolve(describeQuestions(facts))),
+    part('questions', ({ reading }) => reading.reader.questions.length > 0, (facts) => Promise.resolve(describeQuestions($.plugin.root, facts))),
   ]
 }
 
@@ -196,11 +196,12 @@ async function describeWriter($: EngineInterface, { folder, item, reading }: Fac
   return said.length === 0 ? '' : block(texts.writer, [listOf(said)])
 }
 
-function describeQuestions({ reading: { reader } }: Facts): string {
+function describeQuestions(root: string, { reading: { reader } }: Facts): string {
   const { questions, asks } = reader
   const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
   const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [
+    ...(questions.includes('use') ? [`${texts.useFirst} ${texts.useAs(`${root}/jobs/exercise.md`)}`] : []),
     ...(ofEach.length === 0 ? [] : [`${texts.forEach}\n${listOf(ofEach.map((one) => questionTexts[one]))}`]),
     ...(others.length === 0 ? [] : [`${texts.besides}\n${listOf(others.map((one) => questionTexts[one]))}`]),
     ...(questions.includes('unmentioned') ? [questionTexts.unmentioned] : []),

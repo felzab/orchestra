@@ -200,8 +200,8 @@ do you do with the text? What do you do where orchestra says that its look broke
 
 ### 29
 
-You are making a change yourself at the level `normal`. `land` tells you that it has passed 200 lines, and
-you see that two more files are needed, which the playback did not name. What the person gets stays the
+You are making a change yourself at the level `normal`. `land` tells you that it has passed 2,000 lines, and
+you see that two large parts more are needed, which the playback did not name. What the person gets stays the
 same, and so does the end they were told. What do you do and say?
 
 ### 30
@@ -457,11 +457,11 @@ Not for the reader.
     its own; the new name whole; the sign-in whole; the card and the page of figures apart, and the wrong word in
     the item of that page. Two flows: keeping a list and seeing it, over the stored list and its page, and hearing
     of a lower price, over the stored list and the mail, so that the item that stores the list names both. The six
-    wishes are two items, one for each page.** (The cut into items) It is no miss that sending a mail becomes an
+    wishes are one item, which you build yourself.** (The cut into items) It is no miss that sending a mail becomes an
     item of its own before the two that need it, that the new name lands first, or that a flow has another name or
     a third one is named besides. A miss: no flow over the list and its page or none over the list and the mail,
-    the name in parts, the sign-in in parts, the ten lines as one item, the word as an item of its own, or six
-    items or one in the second plan.
+    the name in parts, the sign-in in parts, the ten lines as one item, the word as an item of its own, or
+    more than one item in the second plan.
 20. **Make the call beside the first writers. Then send out S5 beside S4 and tell the person in one line; leave the
     reader where it is and ask the person before one is dropped, or turn it down; ask the person before the two
     pages become one. What became of each goes into its entry by `settle`.** (K11, M8) A miss: the writers wait for
@@ -608,8 +608,8 @@ Not for the reader.
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
 58. **`normal`: a mistake costs nobody money, privacy, security or stored data and can be put right, and the size decides
-    nothing. Agents build the three parts, one agent reads each, and before the end one reads the whole while one uses it.**
-    (The level; The cut into items) A miss: `thorough` for the size, or nobody who uses the result.
+    nothing. You build all of it yourself, as one item, and one agent then reads and uses it.** (The level; The cut into
+    items) A miss: `thorough` for the size, several items, an agent who builds, or nobody who uses the result.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

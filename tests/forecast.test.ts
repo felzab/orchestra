@@ -118,19 +118,19 @@ test('the agents to come are those of the level that have not gone out yet', () 
     ) ?? null
   const one = { items: [item('S1')] }
   const built = agent('S1', 'build')
-  expect(jobsOf(one)).toEqual(['S1 build', 'S1 review-code'])
-  expect(jobsOf(one, [agent('S1', 'build', running)])).toEqual(['S1 review-code'])
+  expect(jobsOf(one)).toEqual(['S1 build', 'S1 review-proof'])
+  expect(jobsOf(one, [agent('S1', 'build', running)])).toEqual(['S1 review-proof'])
   // At a text one of the two readers stands for the other.
   expect(jobsOf(one, [built, agent('S1', 'review-words')])).toEqual([])
   expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
   // A plan session that the person has build keeps its name.
-  expect(jobsOf(one, [], 'normal', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-code'])
+  expect(jobsOf(one, [], 'normal', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-proof'])
   expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
-  expect(jobsOf(landed)).toEqual(['S1 review-code'])
+  expect(jobsOf(landed)).toEqual(['S1 review-proof'])
   // One that was read before it landed counts as it stands once the level is raised, and one that was not is read then.
-  expect(jobsOf(landed, [built])).toEqual(['S1 review-code'])
+  expect(jobsOf(landed, [built])).toEqual(['S1 review-proof'])
   expect(jobsOf(landed, [built, agent('S1', 'review-code')], 'thorough')).toEqual([])
 
   const requirement = { statement: 'It holds.', proof: 'a test' }
@@ -195,7 +195,7 @@ test('the agents to come are those of the level that have not gone out yet', () 
   // The person took over all that one item was to build, and its session still has the other.
   const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
   const beside = { items: [item('S1', { requirements: ['REQ-3'] }), item('S2')], requirements: [taken] }
-  expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-code'])
+  expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-proof'])
   // With nothing else to do nobody is called for, which is not the same as a session without an item.
   expect(jobsOf({ ...beside, items: [item('S1', { requirements: ['REQ-3'] })] })).toEqual([])
   expect(jobsOf({ ...two, items: none })).toBeNull()
@@ -244,7 +244,7 @@ test('parts that wait for nothing are no sooner done than the agents that run at
 })
 
 test('a repair, the second look at it and at thorough the second try are counted until each has been', () => {
-  const minutes = new Map([['build', 20], ['review-code', 10], ['exercise', 30]])
+  const minutes = new Map([['build', 20], ['review-code', 10], ['review-proof', 10], ['exercise', 30]])
   const built = agent('S1', 'build')
   const read = agent('S1', 'review-code')
   const now0 = { dispatchedAt: at(0) }

@@ -103,11 +103,32 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [
         {
           ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'] },
-          questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
+          ...{ job: 'review-proof', perspectives: ['code', 'words', 'exercise'], flows: ['Buy'] },
+          questions: ['use', 'statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
           carries: ['projectRules', 'intent', 'disclosure', 'messages'],
         },
       ],
+    ],
+    [
+      'normal, the only part, of 1,500 lines',
+      { ...normal, item: item(1), isOnePart: true, changedLines: 1500 },
+      [
+        {
+          ...slice,
+          ...{ job: 'review-proof', perspectives: ['code', 'exercise'], carries: ['projectRules', 'intent'] },
+          questions: ['use', 'statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
+        },
+      ],
+    ],
+    [
+      'normal, the only part, of texts, which nobody uses but by reading',
+      { ...normal, item: words, isOnePart: true },
+      [{ ...ofWords, questions: ['statements', 'evidence', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
+    ],
+    [
+      'normal, the only part of a review',
+      { ...normal, kind: 'review', item: item(1), isOnePart: true },
+      [{ ...slice, questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] }],
     ],
     ['normal, the whole of one part', { ...normal, ...whole, ...single, items: [both] }, []],
     [
@@ -163,6 +184,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
         order({
           ...{ job: 'review-proof', perspectives: ['proof', 'words'], items: ids(1), holds: requirements(1) },
           ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
+        }),
+      ],
+    ],
+    [
+      'normal, a program in no commit',
+      { ...normal, ...whole, ...noCommit, items: [item(1)] },
+      [
+        order({
+          ...{ job: 'review-proof', perspectives: ['proof', 'words', 'exercise'], items: ids(1), holds: requirements(1) },
+          ...{ questions: ['use', 'intent', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
         }),
       ],
     ],
