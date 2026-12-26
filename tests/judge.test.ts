@@ -63,7 +63,8 @@ const saidOf = (id: string, title: string, weight: Finding['class']): readonly s
 ]
 
 const wholeReply =
-  'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+  'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person, ' +
+  'or where another answer in this turn has you tell them something. ' +
   'Otherwise this is your whole reply to them, in their language, with nothing before or after it:'
 /** What stands before the whole reply, which has a test of its own. */
 const beforeReply = (text: string): string => text.split(`\n${wholeReply}`)[0] ?? ''
@@ -181,6 +182,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     ...saidOf('L-4', 'A longer name', 'optional'),
     judgeTexts.besides,
     `- L-5: ${besides}`,
+    coveredTexts.weighMet(['L-5']),
     judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 1) }], true),
     judgeTexts.compacted(name),
   ])
@@ -241,6 +243,12 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ['nothing', quiet, {}, whole],
     ['an important one that is mended', { commit: '4d5e6f7', reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'important' }) }, whole],
     ['a small finding', { findings: [finding('Slow')] }, {}, whole],
+    [
+      'a thing met beside its task that was weighed',
+      { besides: ['The footer has a wrong year.'] },
+      { [ledgerPath]: open('finding', { text: 'The footer has a wrong year.', holder: 'coordinator', class: 'minor', from: `${name} 1 B1` }) },
+      whole,
+    ],
     ['nobody planned any more, as was heard before', quiet, { ...inLog(told(60), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
     ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
     ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],
@@ -262,6 +270,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const cases: readonly (readonly [string, ...Parameters<typeof answerOf>])[] = [
     ['sent back', quiet, {}, { verdict: 'sent-back', reason: 'It is wrong.' }],
     ['an important finding', { findings: [finding('Loses a sale', 'important')] }],
+    ['a thing met beside its task', { besides: ['A name is in Git.'] }],
     ['an important one that was checked', { verdicts: [say('L-1', 'confirmed')] }, known],
     ['one that is not mended', { reread: [{ entry: 'L-1', state: 'open', evidence: 'It still fails.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'minor' }) }],
     ['one that is open again', { reread: [{ entry: 'L-1', state: 'open', evidence: 'It still fails.' }] }, { [ledgerPath]: `${known[ledgerPath] ?? ''}${ended}` }],
@@ -627,12 +636,16 @@ test('behind the first repair another round is named where something that matter
   const below = await mendedOnce({ items: [planned('S1', 'The till'), planned('S2', 'The drawer', { paths: ['src/cart.ts'] })] })
   expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread])
 
-  // A small one that is not mended waits as well, and nobody is told to give it to an item first.
+  // A small one that is not mended waits as well, and nobody is told to give it to an item first. What was met beside the task is
+  // to be weighed before the part lands.
   const left = await mendedOnce()
   left.made.give('L-1', { class: 'minor' })
-  const said = await judgeReading(left.made, left.fix, { reread: [{ entry: 'L-1', state: 'open', evidence: 'Seen.' }] })
+  const lost = 'Where the disk is full, the last bookings are gone.'
+  const said = await judgeReading(left.made, left.fix, { reread: [{ entry: 'L-1', state: 'open', evidence: 'Seen.' }], besides: [lost] })
   expect(said).toEqual([
+    ...[judgeTexts.besides, `- L-2: ${lost}`],
     ...judgeTexts.reread({ close: [], left: [{ id: 'L-1', evidence: 'Seen.' }], again: [], gone: [], settled: [], waiting: ['L-1'] }),
+    coveredTexts.weighMet(['L-2']),
     coveredTexts.smallWait({ item: 'S1', ids: ['L-1'], agent: name }),
   ])
   expect(said.join(' ')).not.toContain('no item')

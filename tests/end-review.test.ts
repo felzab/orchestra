@@ -830,6 +830,16 @@ test('the handback names what nobody read, in words without an id', async () => 
   await unseen.readAgain('W1', await mendOwn(unseen), ['L-2'])
   expect(await describeUnread(unseen.$, factsOf(unseen))).toBe([`## ${texts.heading}`, '', `- ${texts.notReadByFinder('The till')}`].join('\n'))
 
+  // What was read and given more to meet since is told by the words of that, and not as something nobody has looked at.
+  const more = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
+  await more.read(['R1'], await more.build('S1-BUILD'))
+  expect(await more.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
+  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused', source: 'sentence 1', proof: 'node --test ends with 0' }
+  more.write('plan.json', { format: 1, sessions: [], items: [planned('S1', 'The till', { requirements: ['REQ-2'] })], requirements: [wish] })
+  expect(await describeUnread(more.$, factsOf(more))).toBe(
+    [`## ${texts.heading}`, '', '- The till. This was added later, and nobody has checked it yet: A sum below nothing is refused.'].join('\n'),
+  )
+
   // The person ended a work of two sessions before its last reading, which its level asks for.
   for (const way of ['normal', 'thorough'] as const) {
     const early = await reviewed({ session: { way } })

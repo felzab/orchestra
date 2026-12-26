@@ -157,7 +157,7 @@ export const judgeTexts = {
   wholeReply: (parts: string, waits: readonly string[], end: string | null): string => {
     const line = [parts.slice(0, -1), ...(waits.length === 0 ? ['nothing waits on you'] : []), ...(end === null ? [] : [`the end is ${end}`])]
     return [
-      'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+      'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person, or where another answer in this turn has you tell them something. ' +
         'Otherwise this is your whole reply to them, in their language, with nothing before or after it:',
       `${line.join(', ')}.`,
       ...waits,

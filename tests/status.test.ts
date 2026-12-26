@@ -772,10 +772,10 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
     '- 1 thing is left from work that has ended. Claude sees to it once you say so.',
   ])
   const many = '- 6 findings of agents are still open, and some may be about the same fault. '
-  expect((await waits(found(1, 6, { holder: 'person' })))[0]).toStartWith(`${many}You decide which are repaired.`)
+  expect((await waits(found(1, 6, { holder: 'person', class: 'minor' })))[0]).toStartWith(`${many}You decide which are repaired.`)
   const theirsOf = (entries: readonly Partial<LedgerOpen>[], work: string): Files =>
     Object.fromEntries(entries.map((one) => [`${data}/waiting/${key}/${work}-${one.id ?? ''}.json`, JSON.stringify({ ...left, ...one, work })]))
-  expect((await waits([], theirsOf(found(1, 6, { holder: 'person' }), 'old')))[0]).toStartWith(`${many}Nobody works on them now: `)
+  expect((await waits([], theirsOf(found(1, 6, { holder: 'person', class: 'minor' }), 'old')))[0]).toStartWith(`${many}Nobody works on them now: `)
   expect(await waits([], theirsOf(aside(1), 'old'))).toEqual([
     '- "Fault 50" (something found, left as it is by Claude, since it lies outside what you asked for, left by the work old)',
   ])
@@ -788,7 +788,7 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
   ])
   expect(await waits([...slow, note])).toEqual([expect.stringMatching(/^- 2 notes are about orchestra itself /)])
   const back = { id: 'L-9', kind: 'finding', holder: 'person', class: 'important', text: `${judgeTexts.openAgain('L-2')}It is slow` } as const
-  expect((await waits([...found(1, 5, { holder: 'person' }), back])).slice(0, 2)).toEqual([
+  expect((await waits([...found(1, 5, { holder: 'person', class: 'minor' }), back])).slice(0, 2)).toEqual([
     `${many}You decide which are repaired. 1 of them is rated important:`,
     '  - Found again after it had been settled: It is slow.',
   ])
