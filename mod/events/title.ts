@@ -108,7 +108,7 @@ async function chooseTitle(
 }
 
 /** How long after the first prompt the desktop app may set its own title, in milliseconds. It took at most 0.7 seconds. */
-const appSetsWithin = 5000
+const appSetsWithin = 2000
 /** The most Claude Code reads of a file in one call. */
 const longestRead = 4 * 1024 * 1024
 

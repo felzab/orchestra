@@ -71,6 +71,10 @@ function openWindow() {
     typeAtOnce: (word) => {
       setInApp(word, 1.4)
     },
+    // Where the app was slower than the person, or made none.
+    typeFirst: (word) => {
+      setInApp(word, 2.1)
+    },
     typeSoon: (word) => {
       setInApp(word, 50)
     },
@@ -149,6 +153,7 @@ test('a conversation bears the name of its session, and a title the person gave 
     ['app start, prompt, typeSoon mine, open shop, prompt', 'mine'],
     ['app start, open shop, prompt, typeSoon mine, prompt, restart, prompt', 'mine'],
     // Also where the app made none, and where a clear took it over
+    ['typeFirst mine, open shop, prompt', 'mine'],
     ['typeSoon mine, open shop, prompt', 'mine'],
     ['named mine, open shop, prompt', 'mine'],
     ['app start, typeAtOnce mine, clear, open shop, prompt', 'mine'],
