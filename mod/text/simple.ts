@@ -63,7 +63,7 @@ export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string =>
-    `Once all is built and committed, make this call as it stands:\n${call}`,
+    `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,

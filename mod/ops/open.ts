@@ -174,7 +174,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const known = record.kind === 'found' ? record.value : null
   const earlier = await endedHere($, call, known, given)
   const kind = given.kind ?? (isAgain ? record.value.kind : (earlier?.work.kind ?? null))
-  if (kind === null) return refuse(workTexts.notOpenHere(name))
+  if (kind === null) return refuse(known !== null && known.end !== null ? workTexts.newWork(name) : workTexts.notOpenHere(name))
   const session = kind === 'plan' ? `${name}-plan` : `${name}-${String((earlier?.work.sessions.length ?? 0) + 1)}`
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)

@@ -15,6 +15,7 @@ import { moment } from '../mod/text/holder.ts'
 import { mostLines } from '../mod/text/land-direct.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -451,6 +452,8 @@ test('no other conversation goes on with a work that ended here', async () => {
   const kept = folder.files.get(`${shop}/work.json`) ?? ''
   folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
   expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
+  const { text } = await folder.call('open', { work: 'shop', request: ['And cake.'] })
+  expect([text.includes(workTexts.newWork('shop')), text.includes('begin')]).toEqual([true, false])
 })
 
 test('status and a start say how far a work without a plan is, by its commits and whoever checked it', async () => {
@@ -460,6 +463,8 @@ test('status and a start say how far a work without a plan is, by its commits an
     for (const said of await folder.stand()) expect(said).toContain(sentence)
   }
   await stands('Nothing is committed yet.')
+  // It has no plan, and none is asked for.
+  expect((await folder.stand()).filter((said) => said.includes('The plan holds'))).toEqual([])
   folder.change('till.ts', lines(1))
   folder.change('till.ts', lines(3))
   await stands('Built so far: 2 commits. Nobody has checked it yet.')
