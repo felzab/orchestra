@@ -79,8 +79,9 @@ permission at many steps. Its auto mode spares you most of that: choose it under
 terminal, with `Shift+Tab`.
 
 `/orchestra:status` says what waits for you and when the work will probably be done. `/orchestra:estimate`
-also looks for what would bring that time forward. For your first two works the time comes from trials of
-orchestra, and the answer says so.
+also looks for what would bring that time forward. For your first two works, and at first for a plan of a
+single part, the time comes from trials of orchestra, and the answer says so. A plan of several parts gets
+no time before something was measured.
 
 A command that you type while Claude is working waits until it has finished its turn. To know sooner, just
 ask. Your phone shows no list of commands, so type each one out whole.
