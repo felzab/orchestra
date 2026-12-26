@@ -270,7 +270,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'texts alone',
       { ...whole, items: texts },
-      [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job !== 'review-code')],
+      [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job === 'review-words')],
     ],
     [
       'seven on five flows',
@@ -283,7 +283,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'the exercise of these',
       { ...used, items: seven },
-      divided.map(({ asks = [], holds = [], ...one }) => ({ ...exercise, ...one, holds: [...holds, ...asks] })),
+      divided.map(({ asks = [], holds = [], ...one }) => ({ ...exercise, checklists: ['accessibility'], ...one, holds: [...holds, ...asks] })),
     ],
     [
       'the exercise after a fix, of a flow within another',
@@ -294,7 +294,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'a flow named before the one it lies on',
       { ...used, items: [item(1, { flows: ['C', 'A'] }), item(2, { flows: ['C', 'A'] }), item(3, { flows: ['A'] })] },
-      [{ ...exercise, ...ofThree, flows: ['C', 'A'] }],
+      [{ ...exercise, checklists: ['accessibility'], ...ofThree, flows: ['C', 'A'] }],
     ],
     [
       'what an Intent reader left',

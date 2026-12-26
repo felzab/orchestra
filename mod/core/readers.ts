@@ -204,7 +204,7 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const isThorough = way === 'thorough'
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
-  const seesLook = way === 'normal' && item.face === true
+  const seesLook = item.face === true && !(isThorough && isOnePart)
   const holdsCode = read.some(isCode)
   const isUser = holdsCode && isOneHand(asked)
   const job = seesLook || isUser || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
@@ -299,6 +299,8 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       : [orderOver(items, job, ['code'], { ...given, checklists: lists })]
   }
 
+  // Where nothing but texts and files of an office program was made, there is no test to break and no program to try.
+  const holdsProgram = !isInCommit || read.some((path) => isCode(path) && !needsShell(path))
   const { followed, rest } = divide(asked)
   const [first, ...others] = followed
   // No agent goes out for such a file alone.
@@ -316,13 +318,17 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    ...(isText ? [] : [orderOver(items, outside.some(needsShell) ? 'review-proof' : 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
+    ...(isText ? [] : [orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-code', ['code'], { checklists: holdsProgram ? lists : [...lists, 'operations'], files: outside, carries: disclosure })]),
     orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], {
       carries: isInCommit ? ['words', 'messages'] : ['words'],
     }),
-    orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
+    ...(holdsProgram ? [orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] })] : []),
   ]
 }
+
+/** The checklists of a reader of the whole, by name where its perspectives alone choose them. */
+const listsOf = ({ checklists, perspectives }: ReaderPlan): readonly string[] =>
+  checklists ?? [...(perspectives.includes('words') ? ['words'] : []), ...(perspectives.includes('proof') ? ['operations', 'tests'] : [])]
 
 /** One more reader of the same job for what an earlier one did not read. At `normal` that goes to nobody. */
 function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
@@ -339,16 +345,17 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const answers = first.job === 'review-intent' ? { asks: ids, holds: [] } : { asks: [], holds: ids }
   const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
   const carries = [...new Set(same.flatMap((one) => one.carries))].filter((one) => one !== 'messages' || areMessagesLeft)
-  return [{ ...first, perspectives, items: idsOf(own), flows: [], files, ...answers, carries }]
+  const checklists = same.every((one) => one.checklists === null) ? null : [...new Set(same.flatMap(listsOf))]
+  return [{ ...first, perspectives, checklists, items: idsOf(own), flows: [], files, ...answers, carries }]
 }
 
-const orderOfUse = ({ items, flows }: Group): readonly ReaderPlan[] =>
-  items.length === 0 ? [] : [orderOver(items, 'exercise', ['exercise'], { flows, carries: ['exercise'] })]
+const orderOfUse = ({ items, flows }: Group, checklists: ReaderPlan['checklists'] = null): readonly ReaderPlan[] =>
+  items.length === 0 ? [] : [orderOver(items, 'exercise', ['exercise'], { checklists, flows, carries: ['exercise'] })]
 
 function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {
   const { item } = asked
   const { followed, rest } = divide(item === null ? asked : { ...asked, items: [item] })
-  return [...followed, rest].flatMap(orderOfUse)
+  return [...followed, rest].flatMap((group) => orderOfUse(group, item === null ? ['accessibility'] : null))
 }
 
 const oneUserOf = ({ items }: ReadersAsked): readonly ReaderPlan[] => orderOfUse({ items, flows: flowsOf(items) })

@@ -17,8 +17,8 @@ export const reviewTexts = {
     'whole: how all of it fits together, with no other field. Call it once a session, when the last item has landed and ' +
       '`gate` has passed. At `normal` it gives one reader where there are several items, and none for one item beside ' +
       'which nothing changed. At `thorough` it gives one Intent reader for each flow that runs through two or more ' +
-      'items and one for all other items and files, one Code reader, one Words reader for all that a person reads and the commit messages, and one ' +
-      'Proof reader. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
+      'items and one for all other items and files, one Words reader for all that a person reads and the commit messages, one ' +
+      'Code reader where more than texts was made, and one Proof reader where that is more than files of an office program too. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
       'name of a flow right. Called again at `thorough` once a report names something as unread, it gives one more ' +
       'reader for just that.',
     'exercise: an agent uses what was built as a newcomer would. Without `item` call it beside `whole`: at `normal` it ' +

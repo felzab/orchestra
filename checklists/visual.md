@@ -25,7 +25,10 @@ report what you could not see, and call it neither good nor bad.
    answers 5 and 8 of `accessibility`. (FL1)
 5. What does the person see at each step, and does it say what happened and what to do next? (W10)
 6. Where the request names a picture, or a design in a linked tool, what differs from it? (FL4)
-7. Is anything cut off, lying over something else, out of line with its neighbours or too small to read, on
+7. What did the person want the look to do, in their own words, and does what one sees first do it? What you
+   made and they have not chosen yet, change until it does, how a picture is made too. That it misses their
+   words is a fault; what you would only have made otherwise is none. (FL4)
+8. Is anything cut off, lying over something else, out of line with its neighbours or too small to read, on
    paper also torn from what it belongs to at a page's end, and does each chart name what it shows? A page that
    people print you look at as a PDF, into which the browser that `render` names prints it with `--headless
    --user-data-dir=<new folder> --disable-features=msImplicitSignin --virtual-time-budget=5000

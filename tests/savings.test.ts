@@ -314,8 +314,8 @@ One round of repairs is in it. Further ones and the time between two agents are 
 
 - build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 in the session before, and 1.5 times the usage it took there.
 - exercise: 2 to come.
-- review-proof: 1 to come.
-- review-code: 8 to come.
+- review-proof: 3 to come.
+- review-code: 6 to come.
 - review-words: 1 to come.
 - review-intent: 3 to come.
 

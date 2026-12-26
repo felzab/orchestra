@@ -22,7 +22,7 @@ person's that names the file to open.
 
 **Each change they can see** is one item to approve by `show`, with its before and after, all of one wave
 together; where you ask which look it gets, the one before is among the pictures. First compare the pictures
-of parts built side by side. A fix that only restores what was clearly intended is told in one line, not asked
+of all pages that stand. A fix that only restores what was clearly intended is told in one line, not asked
 about. Their "change" you open with `settle` as one `important` finding with its `item` and their note word
 for word.
 

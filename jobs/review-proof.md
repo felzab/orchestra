@@ -29,6 +29,11 @@ commit on the line `Base:`, since the file with the change shows nothing of it. 
 letter too, and see that each formula and each chart takes in all its rows. What you could not open, see or
 press goes in `notVerified`, and you call it neither good nor bad.
 
+**At the stage `whole` begin with what no part shows by itself.** Put one picture of every page, letter or sheet
+beside the others: does the same thing look, stand, read and behave alike on each, and does what differs do so on
+purpose? Where files draw on each other, change one figure in a copy of the first and follow it into the last,
+then see what stands there while one of them is missing, renamed or older than the rest.
+
 Answer `cost` with a measurement and never by reading. What this computer cannot show, such as another
 system, goes in `notVerified` with the command that would show it there.
 

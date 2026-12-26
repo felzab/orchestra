@@ -466,18 +466,17 @@ test('a file that only a program opens is judged by the reports of who opened it
   const letter = { path: 'docs/1.docx', pages: [`${folder}/reports/${opener}.1.md`] }
   const told = readerTexts.opened([letter, { path: 'docs/3.xlsx', pages: [] }])
   const isTold = [intent, code, words, proof].map((name) => shop.textOf(name).replaceAll(/\n +- /g, '\n  - ').includes(told))
-  expect([answer.exitCode, isTold]).toEqual([0, [true, true, false, false]])
-  expect(answer.text).toContain(texts.unopened(['docs/3.xlsx'], [intent, code], [words, proof]))
+  expect([answer.exitCode, isTold]).toEqual([0, [true, false, false, false]])
+  expect(answer.text).toContain(texts.unopened(['docs/3.xlsx'], [intent], [code, words, proof]))
 
   // Once one of them has reported, whoever reads the rest gets that report, and nobody has to be told any more.
   for (const name of [code, words, proof]) shop.send(name)
   shop.send(intent, { unread: [{ what: 'S3, REQ-3', left: 'docs/3.xlsx' }] })
-  // The report on the code is accepted too, and its reader could not open the workbook either.
   for (const agent of [code, words]) shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
   const further = await shop.review({ stage: 'whole' })
   const more = shop.stages().at(-1)?.readers.at(-1) ?? ''
   expect(shop.factsOf(more).requirements).toEqual(['REQ-3'])
-  expect(shop.textOf(more)).toContain(`\`docs/3.xlsx\`: \`${folder}/reports/${words}.1.md\``)
+  expect(shop.textOf(more)).toContain(`\`docs/3.xlsx\`: \`${folder}/reports/${code}.1.md\``)
   expect(further.text).not.toContain('Only a program opens')
 })
 
@@ -552,12 +551,12 @@ test('a review is cut into parts that are read and used as the items of a work a
     shop.files.get(`/home/ada/.cache/orchestra/shop/shop-1/review/slice-${String(number)}/change.diff`) ?? ''
   expect(shop.stages().map(({ number, item, readers }) => [number, item, readers.length])).toEqual([[1, 'S1', 1], [2, 'S2', 1]])
   expect([1, 2].map((number) => Object.keys(change).filter((path) => diffOf(number).includes(path)))).toEqual([['src/1.ts'], ['src/2.ts']])
-  expect(shop.orders().map(([, one]) => [one.checklists, one.reads])).toEqual([[['contract', 'data', 'logic', 'security'], ['src/2.ts']]])
-  expect(shop.textOf('S2-REVIEW-CODE')).toContain(readerTexts.items(['S2 "slice-2"']))
+  expect(shop.orders().map(([, one]) => [one.checklists, one.reads])).toEqual([[['accessibility', 'contract', 'data', 'logic', 'security', 'visual', 'words'], ['src/2.ts']]])
+  expect(shop.textOf('S2-REVIEW-PROOF')).toContain(readerTexts.items(['S2 "slice-2"']))
   const cut = (...paths: readonly string[]) => shop.review({ stage: 'slice', span: { range, paths, face: true, flows: ['Buy'] } })
-  expect(shop.textOf('S2-REVIEW-CODE')).not.toContain(readerTexts.forEach)
-  shop.send('S2-REVIEW-CODE')
-  expect((await cut('src/2.ts')).text).toContain(texts.readBefore(['S2-REVIEW-CODE']))
+  expect(shop.textOf('S2-REVIEW-PROOF')).not.toContain(readerTexts.forEach)
+  shop.send('S2-REVIEW-PROOF')
+  expect((await cut('src/2.ts')).text).toContain(texts.readBefore(['S2-REVIEW-PROOF']))
   // A file goes into one part, and a part that holds all of another takes its place in the plan.
   const both = await cut('src/1.ts', 'docs/3.md')
   expect([both.exitCode, shop.stages().length]).toEqual([0, 2])
@@ -573,18 +572,18 @@ test('a review is cut into parts that are read and used as the items of a work a
   await cut('src/2.ts')
   expect([shop.stages().map(({ item }) => item), shop.plan().items?.length]).toEqual([['S1', 'S2', 'S2'], 2])
   // The reader of the first part broke off, and who took it up has read it.
-  const heir = { job: 'review-code', item: 'S1', tree: null, branch: null, succeeds: 'S1-REVIEW-CODE' }
-  shop.send('S1-REVIEW-CODE', null)
+  const heir = { job: 'review-proof', item: 'S1', tree: null, branch: null, succeeds: 'S1-REVIEW-PROOF' }
+  shop.send('S1-REVIEW-PROOF', null)
   shop.running.pop()
-  shop.agent('heir', 'S1-REVIEW-CODE-2', heir)
+  shop.agent('heir', 'S1-REVIEW-PROOF-2', heir)
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   const [[first, intent] = ['', null]] = shop.orders()
   expect([shop.orders().length, intent?.reads]).toEqual([4, ['docs/3.md', 'src/1.ts', 'src/2.ts']])
-  const pages = ['S1-REVIEW-CODE-2', 'S2-REVIEW-CODE'].map((name) => `${folder}/reports/${name}.1.md`)
+  const pages = ['S1-REVIEW-PROOF-2', 'S2-REVIEW-PROOF'].map((name) => `${folder}/reports/${name}.1.md`)
   expect(shop.textOf(first)).toContain(readerTexts.readings(pages))
   expect((await shop.review({ stage: 'exercise', span: { range } })).exitCode).toBe(0)
   // What a person sees is tried out by its look and by keyboard.
-  expect(shop.orders().map(([, one]) => [one.job, one.checklists])).toEqual([['exercise', ['accessibility', 'visual']]])
+  expect(shop.orders().map(([, one]) => [one.job, one.checklists])).toEqual([['exercise', ['accessibility']]])
   // A part that was read again meanwhile keeps nobody from what a reader of the whole left.
   shop.send(first, { unread: [{ what: 'src/1.ts', left: 'all of it' }] })
   shop.git('/shop', 'switch', 'feature')
@@ -1144,7 +1143,7 @@ test('of a repaired file that only a program opens the coordinator hears which o
   await shop.review({ stage: 'whole' })
   const names = shop.orders().map(([name]) => name)
   const nameOf = (job: string): string => names.find((name) => shop.factsOf(name).job === job) ?? ''
-  const readers = [nameOf('review-code'), nameOf('review-proof')] as const
+  const readers = [nameOf('review-intent'), nameOf('review-proof')] as const
   for (const name of names) shop.send(name)
   const finding = { event: 'open', at: recorded.createdAt, kind: 'finding', text: 'It is wrong.', holder: 'coordinator', item: 'S1' }
   const lines = readers.map((name, index) => JSON.stringify({ ...finding, id: `L-${String(index + 1)}`, from: `${name} 1 F1` }))
