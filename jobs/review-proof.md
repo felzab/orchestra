@@ -67,7 +67,8 @@ something better for somebody. How you would have written it is none of the thre
 
 **What another reader looks for you do not search for, unless your order asks for it.** Where you meet such
 a fault all the same, put it in `besides`, with its lines and one sentence on the harm: it is entered in the
-ledger from there too.
+ledger from there too. A fault that stood there before the change, and on which the change does not rest, you
+put there as well.
 
 **A reading that finds nothing is a full result.** Leave `findings` empty then, and say in `done` what you
 read and which checklists you held it against.
