@@ -17,7 +17,9 @@ export const proveFields = {
   entries: 'The proofs. Where one is refused none is taken.',
   requirements: 'The ids of the requirements that this proof covers.',
   requirement: 'an id such as REQ-7',
-  kind: 'What sort of proof it is. It proves a requirement only where the plan names the same kind for it.',
+  kind:
+    'What sort of proof it is. It proves a requirement only where the plan names the same kind for it. A look also proves ' +
+    "each requirement of drafts in design/ or specs/ of the work's folder, which go into no Git commit.",
   what:
     'For a test, a command, a driven run or an evaluation: the command. For a reading: the name of the agent whose report ' +
     'it is, such as S1-READ. For a look of the person: the ruling, such as "ruling 3".',
@@ -27,7 +29,7 @@ export const proveFields = {
   result: 'What was read or seen, on one line. A reading and a look need it.',
   commit:
     'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +
-    'kept for a reading, for a look and where the item changes no file.',
+    'kept for a reading, for a look and where nothing of the item goes into Git.',
 }
 
 export const proveTexts = {

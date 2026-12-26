@@ -3,6 +3,7 @@
 // A call is taken whole or not at all. Evidence is added and never taken off: each entry is kept with the landing its item
 // had and counts for that landing alone, so that an undo or a repair needs no step of its own here.
 import type { EngineInterface } from 'claude-code'
+import { goesIntoGit } from '../core/declared.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, planFile, reportFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
@@ -236,8 +237,8 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
       const { branch } = facts.session
       const isToLand = (branch !== null && isBuilt(item, facts)) || hasToLand(requirement, item, facts)
       if (landing === null && isToLand) faults.push(proveTexts.notLanded(id, item.id))
-      // Without a branch, and for an item that changes no file, it does not matter on which commit it ran.
-      else if (branch === null || item.paths.length === 0 || !isRun(kind)) taken.push({ id, landing, commit: null })
+      // Without a branch, and for an item of which nothing goes into Git, it does not matter on which commit it ran.
+      else if (branch === null || !goesIntoGit(item) || !isRun(kind)) taken.push({ id, landing, commit: null })
       else {
         const found = await judgeCommit($, call, entry.commit, branch, { id: item.id, landed: landing }, facts)
         if ('fault' in found) faults.push(found.fault)

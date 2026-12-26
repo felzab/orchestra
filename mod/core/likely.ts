@@ -4,6 +4,7 @@ import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isStage } from './readers.ts'
+import { hasShownDrafts } from './ready.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session, type WayTold } from './records.ts'
 import { timeAt } from './time.ts'
 
@@ -150,9 +151,10 @@ export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts 
   const own = itemsOf(whole).flatMap((id) => items.get(id) ?? [])
   const parts = own.filter((item) => !isStage(item) || item.stage === 'slice')
   const waits = new Set([...itemsOf(toCome(stand) ?? []), ...helpers.filter(isUnderWay).map(({ item }) => item)])
-  // What goes into no commit never lands, so it is done once nobody has to work on it.
-  const lands = ({ paths }: PlannedItem): boolean => kind === 'build' && session.branch !== null && paths.length > 0
-  const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (lands(item) || waits.has(item.id))
+  // What goes into no commit never lands, so it is done once nobody has to work on it, and drafts once they were approved too.
+  const isToShow = (item: PlannedItem): boolean =>
+    kind === 'build' && session.branch !== null && item.paths.length > 0 && plan !== null && !hasShownDrafts(item, plan)
+  const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (isToShow(item) || waits.has(item.id))
   const reported = helpers.filter((one) => one.session === session.name && one.report !== null).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
     !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))

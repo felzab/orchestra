@@ -1,6 +1,7 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
 import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
+import { goesIntoGit } from '../core/declared.ts'
 import { hasClock, saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
@@ -55,7 +56,7 @@ export function sayEnough({ work, session, plan }: Pick<Stand, 'work' | 'session
   const begun = work.sessions.map(({ name }) => name)
   const isAhead = plan.sessions.some(({ name, state }) => state === 'planned' && !begun.includes(name))
   const isUnbuilt = (one: PlannedItem): boolean =>
-    one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, begun)
+    one.landed === undefined && goesIntoGit(one) && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, begun)
   // Where the session has no branch nothing lands, and the look at the plan came before this one.
   const isLeft = work.kind === 'build' && session.branch !== null && partsOf(plan, work.kind).some(isUnbuilt)
   return isAhead || isLeft ? [] : [coveredTexts.enough]
@@ -81,7 +82,7 @@ export async function findMade(
   const owner = work.sessions.find(({ name }) => name === row.session)
   // One that was put off to a session that never came has no owner by now whose branch would say it.
   const isInGit = (owner === undefined ? work.sessions : [owner]).some(({ branch }) => branch !== null)
-  if (paths.length > 0 && isInGit) return null
+  if (goesIntoGit(item) && isInGit) return null
 
   const own = helpers.filter((one) => one.item === item.id)
   const taken = own.flatMap(({ name, type, rounds = 1 }) =>

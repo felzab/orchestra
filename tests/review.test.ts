@@ -441,6 +441,13 @@ test('the whole is read by flow, a file beside the items among it, and what a re
   expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingLeft('whole-1'))
 })
 
+test('drafts that go into no commit are not named as a part that is still to land', async () => {
+  const shop = project({ items: [{}, {}, { paths: [`${folder}/design/look`] }] })
+  landAll(shop, 1)
+  const { exitCode, text } = await shop.review({ stage: 'whole' })
+  expect([exitCode, text.includes(texts.ahead(['S2']))]).toEqual([0, true])
+})
+
 test('a file that only a program opens is judged by the reports of who opened it, and where none is there both are told', async () => {
   const shop = project({ items: [{ paths: ['docs/1.docx'] }, {}, { paths: ['docs/3.xlsx'] }] })
   // The letter was read by itself with a shell, and the workbook by nobody.

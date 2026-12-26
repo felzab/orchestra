@@ -43,6 +43,17 @@ test('an item is ready once what it waits for is over, while no agent has it and
   expect(readyItems({ format: 1, sessions: [] }, [], [])).toEqual([])
 })
 
+test('an item can begin once the drafts it stands behind were approved, which land nowhere', () => {
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'no command decides taste', kind: 'reading' } as const
+  const look = { at: '2026-01-02T03:04:05+01:00', kind: 'look', what: 'ruling 1', result: 'Fits', commit: null, landing: null } as const
+  const readyWith = (paths: readonly string[], ...evidence: readonly (typeof look)[]) => {
+    const items = [item('S1', { paths, requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
+    return readyItems({ format: 1, sessions: [], requirements: [{ ...requirement, evidence }], items }, [helper('S1-BUILD', { item: 'S1' })], []).map(({ id }) => id)
+  }
+  const drafts = ['/data/shop/design/look']
+  expect([readyWith(drafts), readyWith(drafts, look), readyWith(['src/look.ts'], look)]).toEqual([[], ['S2'], []])
+})
+
 test('an item is idle once its study is accepted, but for one with a requirement to build, and a study takes no landing away', () => {
   const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3', { requirements: ['REQ-1'] })] }
   const at = '2026-01-02T03:04:05+01:00'
