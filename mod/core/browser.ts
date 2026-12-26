@@ -82,6 +82,8 @@ export function browserFlags(
   const size = `${String(width * scale)}x${String(height * scale)}`
   return [
     '--headless',
+    // The processor draws, since a fault of the card's driver can bring down the whole computer.
+    '--disable-gpu',
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
