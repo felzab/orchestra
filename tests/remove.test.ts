@@ -84,17 +84,12 @@ function computer({ files = {}, links = {}, answers: given = [], closed, listed 
 const remove = ({ $ }: { readonly $: EngineInterface }, input: JsonObject = {}): Promise<Answer> =>
   answerCall($, makeRegistry($), callOf('remove', 'person', input), run)
 
-/** The path of each thing in a list that has a size: its name beneath the root whose heading stands above it. */
-function pathsIn(list: string): readonly string[] {
-  const paths: string[] = []
-  let root = ''
-  for (const row of list.split('\n')) {
-    root = /^In (\/.+):$/.exec(row)?.[1] ?? root
-    const name = /^- (.+) \([\d.]+ K?B\)$/.exec(row)?.[1]
-    if (name !== undefined) paths.push(`${root}/${name}`)
-  }
-  return paths
-}
+/** The name of each thing in a list that has a size, beneath the folder of orchestra's that holds it. */
+const namesIn = (list: string): readonly string[] =>
+  list.split('\n').flatMap((row) => {
+    const notes = /^- orchestra's own notes \([\d.]+ K?B\): (.+)$/.exec(row)?.[1]
+    return notes?.split(', ') ?? /^- (?:the work \*\*)?(.+?)(?:\*\*)? \([\d.]+ K?B\)$/.exec(row)?.[1] ?? []
+  })
 
 /** One file for each name the program knows under its two roots, in the work `shop`. */
 function everything(): Files {
@@ -181,15 +176,17 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     const isAll = !('work' in input)
 
     expect([answer, exitCode, asked.length]).toEqual([answer, 0, 2])
-    const listed = pathsIn(list)
+    const listed = [data, cache].flatMap((root) => namesIn(list).map((name) => `${root}/${name}`))
     const isListed = (path: string): boolean => listed.some((one) => path === one || path.startsWith(`${one}/`))
     const own = Object.keys(files).filter((path) => path.startsWith(data) || path.startsWith(cache))
     expect(own.filter(isListed)).toEqual(own.filter((path) => isAll || isOfShop(path)))
-    // The link counts as nothing: each of the eight files in the work's cache folder holds two bytes.
-    if (!isAll) expect(list).toContain(`In ${cache}:\n- shop (16 B)`)
+    // The link counts as nothing.
+    const size = own.filter((path) => path.includes('/orchestra/shop/')).reduce((sum, path) => sum + (before.get(path) ?? '').length, 0)
+    expect(list).toContain(`- the work **shop** (${size < 1000 ? `${String(size)} B` : `${(size / 1000).toFixed(1)} KB`})\n`)
+    expect(list).toContain(`The files lie in \`${data}\` and \`${cache}\`.`)
     expect(list.includes('my-settings.json')).toBe(isAll)
     // Whoever wants to delete one work alone learns how.
-    expect(list.endsWith('as in /orchestra:remove work=shop')).toBe(isAll)
+    expect(list.endsWith('type `/orchestra:remove work=shop`, with its name.')).toBe(isAll)
     expect(asked[0]?.replace(/Together [\d.]+ K?B/, 'Together 1 B').split('\n\n')).toEqual([
       isAll ? 'Delete what orchestra has saved on this computer? Nothing brings it back.' : 'Delete what orchestra has saved about the work "shop"? Nothing brings it back.',
       [
@@ -271,7 +268,7 @@ test('what is no work this version can read is named and stays, and no name lead
     const { text, exitCode } = await remove(engine)
     expect(exitCode).toBe(0)
     for (const said of [list, text]) {
-      const rows = said.slice(said.indexOf('This stays:')).split('\n')
+      const rows = said.slice(said.indexOf('**This stays**')).split('\n')
       for (const [path, why] of [
         [`${data}/old`, 'belongs to no work'],
         [`${data}/copy`, 'it holds the work "shop"'],
@@ -282,11 +279,11 @@ test('what is no work this version can read is named and stays, and no name lead
         [`${data}/notes.txt`, 'belongs to no work'],
         [`${cache}/gone`, 'belongs to no work'],
       ] as const) {
-        expect(rows.find((row) => row.startsWith(`- ${path}: `))).toContain(why)
+        expect(rows.find((row) => row.startsWith(`- \`${path}\`: `))).toContain(why)
       }
     }
     expect(text).toContain(
-      `${data}/held, ${data}/started, ${data}/waiting, ${data}/written: ${removeTexts.mayBeNeeded}`,
+      `${data}/held, ${data}/started, ${data}/waiting, ${data}/written\`: ${removeTexts.mayBeNeeded}`,
     )
     const stand = { ...strange, ...needed }
     expect(Object.keys(stand).filter((path) => engine.files.get(path) !== stand[path])).toEqual([])
@@ -321,7 +318,7 @@ test('the note that orchestra set up Git in a folder stays while that repository
   const list = (await remove({ $ })).text
   const { text, exitCode } = await remove({ $ })
   expect([exitCode, [here, gone, noted].map((path) => made.files.has(path))]).toEqual([0, [true, false, false]])
-  for (const said of [list, text]) expect(said).toContain(`${here}: ${removeTexts.setUpHere('/shop/.git')}`)
+  for (const said of [list, text]) expect(said).toContain(`\`${here}\`: ${removeTexts.setUpHere('/shop/.git')}`)
   expect(asked[0]).toContain(`\n- ${here}`)
   expect(await isHomeBranch($, await makeScope($, run))).toBe(true)
 
@@ -428,7 +425,7 @@ test('every answer but an offered one that deletes leaves each file as it was', 
     const { text, exitCode } = await remove(engine)
     expect([given, exitCode, engine.steps, text.includes(said)]).toEqual([given, code, [], true])
     // The list comes where they ask for it, and where no dialog opens.
-    expect([given, text.includes('\n- shop (')]).toEqual([given, 'closed' in given ? given.closed !== closed : given.answers[0] === answers.list])
+    expect([given, text.includes('\n- the work **shop** (')]).toEqual([given, 'closed' in given ? given.closed !== closed : given.answers[0] === answers.list])
   }
 })
 
@@ -442,8 +439,8 @@ test('the whole list comes on an answer of its own, and the question names the f
   expect(exitCode).toBe(0)
   const [rows, question] = [text.split('\n'), engine.asked[0] ?? '']
   const isAgent = (row: string): boolean => row.startsWith('- S1-BUILD, of the work ')
-  // A work's folder and its cache folder, and the settings.
-  expect([pathsIn(text).length, rows.filter(isAgent).length]).toEqual([201, 100])
+  // The works and the settings.
+  expect([namesIn(text).length, rows.filter(isAgent).length]).toEqual([101, 100])
   expect(question).toContain('- 100 works, work-0, work-1, work-10, work-11, work-12 and 95 more, with their requests')
   const agents = question.split('\n').filter(isAgent).length
   expect(question).toContain(`\n- and ${String(100 - agents)} more\n`)

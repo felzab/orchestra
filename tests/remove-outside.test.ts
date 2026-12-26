@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
+import { removeTexts } from '../mod/text/remove.ts'
 import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
@@ -260,7 +261,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const $ = { ...whole, fs: { ...whole.fs, list: seen } } as EngineInterface
   const tree = (id: string): string => `\`git -c core.longpaths=true -C "/shop" worktree remove "${treeOf(id)}"\``
   const branch = (name: string): string =>
-    `deletes for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``
+    `for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``
   const unlock = (id: string): string => `\`git -C "/shop" worktree unlock "${treeOf(id)}"\``
   // This one alone: `git worktree prune` would forget the person's own on the stick too.
   const gone = (path: string): string =>
@@ -301,7 +302,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ],
     ],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
-    ['the Git branch worktree-agent-a2', ['Git commits. If you want to keep that work', `Deleting the branch ${branch('worktree-agent-a2')}`]],
+    ['the Git branch worktree-agent-a2', ['Git commits. If you want to keep that work', `To delete the branch, and ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
     ['the Git branch worktree-agent-a8', [gone(treeOf('a8')), branch('worktree-agent-a8')]],
     ['the Git branch worktree-agent-a9', [unlock('a9'), gone(treeOf('a9')), branch('worktree-agent-a9')]],
@@ -310,7 +311,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     [`what orchestra noted in ${data}/shop/log/0001.jsonl`, ['cannot be read whole']],
     [`what orchestra noted in ${data}/written/torn.json`, ['cannot be read whole']],
     [
-      'published pages, and on GitHub issues, comments, pull requests and the Git branches that were uploaded',
+      'published pages, and what is on GitHub',
       ['your own accounts at Claude and on GitHub', 'keeps no list'],
     ],
   ]
@@ -318,6 +319,11 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect(listed.map(({ thing }) => thing).sort()).toEqual(expected.map(([thing]) => thing).sort())
   const said = (thing: string) => listed.find((one) => one.thing === thing)?.stays
   for (const [thing, parts] of expected) for (const part of parts) expect(said(thing)).toContain(part)
+  // The person reads each command on a line of its own, which can be copied whole.
+  const shown = removeTexts.staying(listed.map(({ thing, stays }) => ({ thing, stays: stays ?? '' }))) ?? ''
+  const commands = listed.flatMap(({ stays }) => (stays ?? '').match(/(?<=`)git [^`]+/g) ?? [])
+  expect(commands.length).toBeGreaterThan(20)
+  expect([shown.includes('`git '), shown.split('\n').filter((row) => row.startsWith('  git ')).map((row) => row.trim())]).toEqual([false, commands])
   expect(said(treeOf('a1'))).not.toContain('unlock')
   for (const id of ['a1', 'a7']) expect(said(treeOf(id))).not.toContain('on no branch')
   expect(said(treeOf('b1'))).not.toContain('git -c')

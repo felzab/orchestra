@@ -95,7 +95,7 @@ export const outsideTexts = {
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */
   branch: (folder: string, branch: string, bar: string): string =>
-    `It stays, with the work in its Git commits. ${bar}If you want to keep that work and it is not in your main branch yet, switch to the main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
+    `It holds the work in its Git commits. ${bar}If you want to keep that work and it is not in your main branch yet, switch to the main branch and merge it first: ${inFolder(folder, `merge ${branch}`)}. To delete the branch, and for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
   /** By `worktree prune` git would forget each other worktree too whose folder is out of reach. */
   copyGone: (folder: string, tree: string, lock: string | null): string =>
@@ -115,6 +115,7 @@ export const outsideTexts = {
   notedIn: (path: string): string => `what orchestra noted in ${path}`,
   unreadable: (reason: string): string =>
     `This file cannot be read whole: ${reason}. So a Git branch, a copy of the project or anything else that only it names is not in this list.`,
-  online: 'published pages, and on GitHub issues, comments, pull requests and the Git branches that were uploaded',
-  onlineStays: 'They stay in your own accounts at Claude and on GitHub, and orchestra keeps no list of them.',
+  online: 'published pages, and what is on GitHub',
+  onlineStays:
+    'Pages, issues, comments, pull requests and the Git branches that were uploaded stay in your own accounts at Claude and on GitHub, and orchestra keeps no list of them.',
 }
