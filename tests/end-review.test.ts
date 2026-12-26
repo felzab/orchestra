@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
@@ -738,6 +739,21 @@ test('what the person asks for once the whole was read goes to whoever reads the
   expect(await ask(own)).toBe(given(tip(own)))
   answers(own, 'R1')
   expect(await ask(own)).toBeNull()
+})
+
+test('whoever tried the work out uses what a repair touches once more, and nobody else is asked to', async () => {
+  const made = await reviewed({ session: { way: 'thorough' } })
+  await done(made)
+  await made.read(['U1'], tip(made), { stage: 'exercise', item: 'S8', job: 'exercise' })
+  await made.find('L-1', 'W1', { stage: 'whole' })
+  await made.find('L-2', 'U1', { stage: 'exercise' })
+  wish(made)
+  const fix = await mendOwn(made)
+  const pages: unknown[] = []
+  for (const stage of ['whole', 'exercise']) {
+    for (const { to, fix: read, page } of messagesIn(made, (await made.call('review', { stage, fix })).text)) pages.push([to, read?.requirements, page?.includes(fixMessageTexts.useAgain)])
+  }
+  expect(pages).toEqual([['W1', ['REQ-9'], false], ['U1', undefined, true]])
 })
 
 test('a commit is read where it mends something that matters beside the last repair, also where that was closed by hand', async () => {

@@ -179,8 +179,9 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const isAsked = kind === 'slice' ? stage.item === mended?.id : kind !== 'exercise' && finder === answering
     const requirements = isAsked ? given : []
     const lines = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
+    const isUse = orders.some(({ job }) => job === 'exercise')
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { given: lines, held, unseen, soFar }))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { given: lines, held, unseen, soFar, isUse }))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     // `Read` shows it a PDF.
     const shut = orders.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
