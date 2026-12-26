@@ -861,8 +861,8 @@ test('between two sessions begin asks about work the person had taken back, unti
   const old = '2025-01-02T03:04:05+00:00'
   const cases = [
     ['taken back', [landed, undone('b1', 'b2', later)], {}, {}, true],
-    // By the undo of an undo of an undo.
-    ['taken back again', [landed, undone('b1', 'b2', later), undone('b2', 'b3', later), undone('b3', 'b4', later)], {}, {}, true],
+    // The undo since then names the commit that had brought the work back, and not its landing.
+    ['taken back again', [landed, undone('b1', 'b2', old), undone('b2', 'b3', old), undone('b3', 'b4', later)], {}, {}, true],
     ['brought back', [landed, undone('b1', 'b2', later), undone('b2', 'b3', later)], { landed: 'b3' }, {}, false],
     ['taken back within the session', [landed, undone('b1', 'b2', old)], {}, {}, false],
     ['left out', [landed, undone('b1', 'b2', later)], {}, { dropped: { ruling: 1 } }, false],
