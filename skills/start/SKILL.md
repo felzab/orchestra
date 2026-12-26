@@ -40,9 +40,9 @@ Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `t
 turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" is none
 of these.
 
-**The level** is your choice, but their own word on it stands above yours: `thorough` where a mistake would take
-somebody's money, show or lose what is private or stored, or let the wrong person in, or where they ask for a
-thorough check, and `simple` for all else.
+**The level** is your choice, but the one they set, which `begin` names, stands above it, and what they ask for now
+above both: `thorough` where a mistake would take somebody's money, show or lose what is private or stored, or let the
+wrong person in, or where they ask for a thorough check, and `simple` for all else.
 
 ## 3. Ask before you build
 

@@ -19,6 +19,7 @@ export const startViewTexts = {
     'and name in the reply what you would have asked. Go on only where the words of the request themselves say yes beforehand, ' +
     'and then as `open` says. Otherwise open no session and send out no agent: say the whole playback in the reply, whose last ' +
     'line is then /orchestra:start and nothing else.',
+  levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
   defaultMode:
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
     'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +

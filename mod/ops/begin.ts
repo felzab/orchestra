@@ -4,8 +4,10 @@ import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { isUnwanted } from '../core/ready.ts'
 import { asLogLine, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { isSimple } from '../core/simple.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
+import { readSettings } from '../io/config.ts'
 import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
@@ -128,7 +130,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     if (settled.kind !== 'free') return endUnsettled(settled)
     const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([], [browserSection($), pastSection($)])).text, ...swept])
+    return ran([(await show([], [browserSection($), levelSection($), pastSection($)])).text, ...swept])
   }
 
   if (name !== undefined) {
@@ -161,9 +163,20 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
           ? workTexts.noneWaits
           : workTexts.severalWait,
     ],
-    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($), pastSection($)] : [],
+    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($), levelSection($), pastSection($)] : [],
   )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
+}
+
+/** The level the person set, before Claude chooses one. `auto` leaves it the choice. */
+function levelSection($: EngineInterface, work?: string): Section {
+  return {
+    name: 'level',
+    lines: async (scope) => {
+      const { value } = (await readSettings($, scope, work)).inForce.thoroughness
+      return value === 'auto' ? [] : [startViewTexts.levelSet(String(value))]
+    },
+  }
 }
 
 /** The works whose folder is gone, one of which may be this one. */
@@ -312,6 +325,7 @@ async function goOn(
       ...parts($, view),
       ...startParts($, view),
       ...(open === null ? [browserSection($)] : []),
+      ...(isSimple(work.value, state.plan) ? [levelSection($, name)] : []),
     ]),
     others.length === 0
       ? null
