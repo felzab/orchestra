@@ -166,9 +166,12 @@ async function change(
     })
     if (logged !== null && logged.kind !== 'written') unsaved.push(reasonOf(logged))
   }
+  // Said now, since a command nobody said yes to is refused only where it is to run.
+  const kept = commandsOf(after.inForce).filter((command) => commands.includes(command))
+  const isNew = call.caller === 'coordinator' && kept.length > 0 ? await withoutYes($, call, [...new Set(kept)]) : []
   return {
     kind: unsaved.length > 0 ? 'failed' : 'ran',
-    text: [...changes, ...unsaved].join('\n'),
+    text: [...changes, ...(isNew.length === 0 ? [] : [configProjectTexts.withoutYes(isNew)]), ...unsaved].join('\n'),
   }
 }
 

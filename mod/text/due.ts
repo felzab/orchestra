@@ -44,7 +44,7 @@ export const dueTexts = {
     `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Give ${ids.length === 1 ? 'it' : 'them'} to ${item} with "fix" of settle and send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
   /** The same behind the first repair, on an item whose change a person sees. */
   seen: (item: string, name: string, ids: readonly string[]): string =>
-    `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, send ${name} a message to mend that first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,
+    `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, give that the class important with "weigh" of settle, give it to ${item} with "fix" there and send ${name} a message to mend it first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
   question: (id: string, name: string, hasEnded = false): string =>

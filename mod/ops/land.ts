@@ -105,6 +105,13 @@ export function land(
 }
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
+
+/** The end of a landing that stopped at the agent's work. The log keeps that, so that a message about it goes to the agent. */
+async function stopAt($: EngineInterface, call: Call, { agent: { name }, work }: Landing, text: string): Promise<Outcome> {
+  const unwritten = endUnwritten(await logLine($, call, 'notLanded', { agent: name }, work))
+  if (unwritten !== null) call.notes.push(unwritten.text)
+  return failed(text)
+}
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
 
 // Keeping the agent from starting while its work lands
@@ -183,7 +190,7 @@ async function judge(
     return finish($, call, prepared, steps, { commit: open.commit, ran: null, stepPaths: [], said: [] })
 
   const why = await step(landSteps.lookAtTree, () => findUnready($, prepared, steps))
-  if (why !== null) return failed(why)
+  if (why !== null) return stopAt($, call, landing, why)
 
   const facts: LandingFacts = {
     scope: call,
@@ -383,9 +390,9 @@ async function bring(
   const { landing, shared } = prepared
   const { sessionBranch, sessionTip } = landing
   const merged = await step(landSteps.mergeInTree, () => steps.mergeInTree(landing, shared))
-  if (merged.kind === 'stops') return failed(merged.text)
+  if (merged.kind === 'stops') return stopAt($, call, landing, merged.text)
   const stepped = await step(landSteps.runSteps, () => steps.runSteps(landing))
-  if (stepped.kind === 'stops') return failed(stepped.text)
+  if (stepped.kind === 'stops') return stopAt($, call, landing, stepped.text)
   // A step can have changed a file in which the person has a change of their own, and beside a hook of the merge or a step
   // the person can have changed one. The other checks have their answer.
   if (shared !== sessionTip || stepped.steps.length > 0 || stepped.paths.length > 0) {
@@ -404,7 +411,7 @@ async function bring(
   // A start that was on its way as the hold began, or whose handler broke, was not held.
   if (await step(landSteps.askBars, () => runs($, landing.agent))) return failed(landTexts.runs(landing.agent.name))
   const last = await step(landSteps.mergeLast, () => steps.mergeLast(landing))
-  if (last.kind === 'stops') return failed(last.text)
+  if (last.kind === 'stops') return stopAt($, call, landing, last.text)
   return finish($, call, prepared, steps, {
     commit: last.commit,
     ran: stepped.steps,
