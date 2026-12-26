@@ -767,7 +767,9 @@ test('the short answer says what is true, what the person has to do, each thing 
       sessions: Array.from({ length: sessions }, (_, at) => ({ number: at + 1, name: `cart-${String(at + 1)}`, state: 'planned', specification: null, preconditions: [] })),
     }),
   })
-  const cases: readonly (readonly [string, Promise<string>, string, readonly string[], string])[] = [
+  const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
+  const menu = 'The work "menu" in this folder is not finished. To go on with it, type `/orchestra:start` and its name.'
+  const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
     ['nothing waits', typeShort(), parts, [], `${nobody} The work goes on with your next message.`],
     [
       'each of these waits for them, the same question twice',
@@ -833,7 +835,8 @@ test('the short answer says what is true, what the person has to do, each thing 
       [`Your weekly stop of 80 % holds the work back, with 96 % of the week used: write Claude a message once the week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, or "run to the limit" to go on now.`],
       nobody,
     ],
-    ['between two sessions, beside another work', typeShort({ ...ofWork({ end: today }), [`${data}/menu/work.json`]: work('menu', session('menu-1')) }), `${parts} The work "menu" in this folder is not finished.`, ['Type `/orchestra:start` to go on.'], nobody],
+    ['between two sessions, beside another work', typeShort({ ...ofWork({ end: today }), ...beside }), `${parts} ${menu}`, ['Type `/orchestra:start` to go on.'], nobody],
+    ['nothing of its own beside another work', typeShort(beside), `${parts} ${menu}`, 'Nothing for this work.', `${nobody} The work goes on with your next message.`],
     ['no part in the plan', typeShort({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), 'The work "cart" is not finished yet.', [], `${nobody} The work goes on with your next message.`],
     [
       'a study that has reported, in the first of three sessions',
@@ -846,13 +849,13 @@ test('the short answer says what is true, what the person has to do, each thing 
       'the work of another conversation',
       typeShort({ [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }),
       parts,
-      [],
-      'The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.',
+      'Nothing that this conversation knows of.',
+      'The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. To go on in this one, type /orchestra:start.',
     ],
   ]
   const details = 'All details: `/orchestra:status full`'
   for (const [what, text, opening, needs, next] of cases) {
-    const said = ['**What I need from you**', ...(needs.length === 0 ? ['Nothing.'] : needs.map((need, at) => `${String(at + 1)}. ${need}`))].join('\n')
+    const said = ['**What I need from you**', ...(typeof needs === 'string' ? [needs] : needs.length === 0 ? ['Nothing.'] : needs.map((need, at) => `${String(at + 1)}. ${need}`))].join('\n')
     expect([what, await text]).toEqual([what, [opening, said, `**What happens next**\n${next}`, details].join('\n\n')])
     // Neither an id, nor a path, nor a word of orchestra's own.
     expect([what, /\b(?:L|REQ|S)-?\d|\/home|\/tmp|requirement|merged in Git|finding|level of checking|branch|commit/i.exec(await text)]).toEqual([what, null])

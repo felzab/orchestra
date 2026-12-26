@@ -462,10 +462,10 @@ async function findBrokenOff($: EngineInterface, { place }: Scope, work: Work, {
 /** The title of the part of the plan an agent was on, or `null` where the plan names none. */
 const titleOf = (plan: Plan | null, { item }: Pick<Helper, 'item'>): string | null => plan?.items?.find(({ id }) => id === item)?.title ?? null
 
-function sayNeeds({ here }: Short, { lines, isWhole }: Needs): readonly string[] {
+function sayNeeds({ here, others }: Short, { lines, isWhole }: Needs): readonly string[] {
   const { short } = statusTexts
   if (lines.length === 0 && isWhole && here.kind === 'closed') return []
-  if (lines.length === 0) return [short.needs, isWhole ? short.nothing : short.notAnyKnown]
+  if (lines.length === 0) return [short.needs, isWhole ? short.nothing(here.kind === 'open' && here.isThisOne, others.length === 0) : short.notAnyKnown]
   return [short.needs, ...lines.map(short.need), ...(isWhole ? [] : [short.notAll])]
 }
 
@@ -474,8 +474,11 @@ function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: N
   if (here.kind === 'closed') return []
   const { short } = statusTexts
   const said: string[] = []
-  if (agents === null) said.push(statusTexts.atWorkThere(here.work.name, here.title))
-  else {
+  if (agents === null) {
+    // After a stop and between two sessions the way on stands with the needs already.
+    const isTold = isStopped || findOpenSession(here.work) === null
+    said.push(statusTexts.atWorkThere(here.work.name, here.title), ...(isTold ? [] : [short.goOnHere]))
+  } else {
     const running = agents.running.map((one) => ({ ...one, title: titleOf(plan, one.record) }))
     for (const title of new Set(running.map((one) => one.title))) {
       said.push(short.works(title, running.filter((one) => one.title === title).map(({ record }) => record.job ?? null)))
