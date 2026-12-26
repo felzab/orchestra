@@ -160,12 +160,12 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
-  // As the person was told it, which the line in the log is not rounded to.
-  const told = saidIn(null, log.items, session.name)
+  // The least that was told is no forecast.
+  const told = saidIn(log.items, session.name).find(({ isLeast }) => !isLeast)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
-    ...(told === null ? [] : [texts.toldEnd(told.end)]),
+    ...(told === undefined ? [] : [texts.toldEnd(told.end, told.as.includes('paused'))]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(limit),
@@ -194,9 +194,9 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
 /** The end as `estimate` names it, which the count alone falls far short of. While a stop holds the work there is none. */
 function likelyEnd(outlook: Outlook | null): readonly string[] {
   if (outlook === null || outlook.isHeld) return []
-  const { likely, end, forecast, tooMuch } = outlook
+  const { likely, end, forecast, pause } = outlook
   if (likely === null || end === null) return []
-  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: tooMuch !== null })]
+  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: pause.isAhead })]
 }
 
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */

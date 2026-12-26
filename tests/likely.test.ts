@@ -1,6 +1,6 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, asTold, endIn, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn } from '../mod/core/likely.ts'
+import { type Asked, asTold, endIn, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, leftIn, partsIn, saidIn } from '../mod/core/likely.ts'
 import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -113,11 +113,11 @@ test('the likely end and its range, with a session before and in a first one', (
   // Told as 12:30 an hour and a half before, 12:44:30 is told as 12:45 from close by, which is no news of the work.
   const lines = [line('reported', 'now', -60, { agent: 'B', round: 1 }), line('toldEnd', 'now', -50, { end: at(44.5) })]
   const held = ask({ parts: parts(6, 6), factors, count: 10, lines })
-  expect(held === null ? null : moveOf(held, saidIn(null, lines, 'now'), now, 10)).toBe('same')
+  expect(held === null ? null : moveOf(held, saidIn(lines, 'now')[0] ?? null, now, 10)).toBe('same')
 })
 
 test('a later end counts from a quarter of an hour on, and an earlier one only where its whole range lies before the one told', () => {
-  const told = (minutes: number, isLeast = false) => ({ session: 'now', end: at(minutes), parts: 6, isLeast })
+  const told = (minutes: number, isLeast = false) => ({ at: at(-60), end: at(minutes), parts: 6, isLeast, as: [] })
   const likely = (minutes: number, to = minutes) => ({ basis: 'last', minutes: { from: 0, likely: minutes, to }, agents: { from: 0, likely: 0, to: 0 } }) as const
   const least = { ...likely(0), minutes: { from: 100, likely: null, to: null } }
   for (const [name, move, wanted] of [
@@ -140,17 +140,18 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     expect([name, move]).toEqual([name, wanted])
   }
   // That it is due any moment is news once, and not at each end of an agent behind it.
-  const due = (isAnyMoment: boolean, minutes = 0) => moveOf(likely(minutes), { ...told(-20), at: at(-22), isAnyMoment }, now, minutes)
+  const due = (isAnyMoment: boolean, minutes = 0) => moveOf(likely(minutes), { ...told(-20), at: at(-22), as: isAnyMoment ? ['anyMoment'] : [] }, now, minutes)
   // What was said two minutes before that end was "in about 5 minutes", and nobody has heard since that it takes longer.
   expect([due(false), due(true), due(true, 8)]).toEqual(['later', 'same', 'later'])
   // How it was told stands in the log beside it, and a line without that named no pause.
-  const ofLine = (fields: JsonObject) => saidIn(null, [line('toldEnd', 'now', -22, { end: at(-20), ...fields })], 'now')
-  const ways: readonly JsonObject[] = [{ as: 'gone' }, { as: 'anyMoment' }, { as: 'paused' }, {}]
+  const ofLine = (fields: JsonObject) => saidIn([line('toldEnd', 'now', -22, { end: at(-20), ...fields })], 'now')[0]
+  const ways: readonly JsonObject[] = [{ as: 'gone' }, { as: 'anyMoment' }, {}, { as: ['least', 'week'] }, { as: ['gone', 'paused'] }]
   expect(ways.map(ofLine)).toMatchObject([
-    { end: at(-20), isLeast: true },
-    { isLeast: false, isAnyMoment: true, hasPause: false },
-    { isLeast: false, isAnyMoment: false, hasPause: true },
-    { isLeast: false, isAnyMoment: false, hasPause: false },
+    { end: at(-20), as: ['gone'], isLeast: true },
+    { as: ['anyMoment'], isLeast: false },
+    { as: [], isLeast: false },
+    { as: ['least', 'week'], isLeast: true },
+    { as: ['gone', 'paused'], isLeast: true },
   ])
   // What stands is told again by its own moment, and one whose moment has just passed is due any time.
   const again = (minutes: number, said: number) => asTold(likely(minutes), told(said), 'same', now)
@@ -159,10 +160,15 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     { likely: { minutes: { from: 0, likely: 1, to: 8 } }, end: at(-1) },
   ])
   // The rounded moment can lie up to two and a half minutes ahead. Told as due any moment, it stays that, or it would be news again.
-  expect(asTold(likely(0.4, 1), { ...told(2), isAnyMoment: true }, 'same', now).likely.minutes.likely).toBe(0.4)
-  // The log has the first in front and the last behind, each taken as it was told, and another session's end is none.
-  const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) })]
-  expect([saidIn(told(100), lines, 'now', 'me'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])
+  expect(asTold(likely(0.4, 1), { ...told(2), as: ['anyMoment'] }, 'same', now).likely.minutes.likely).toBe(0.4)
+  // The log has the first in front and the last behind, each taken as it was told, and another session's end is none. A line
+  // with a list holds the end as it was told, which is taken so however near it was.
+  const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) }), line('toldEnd', 'now', -10, { end: at(50), as: [] })]
+  expect([saidIn(lines, 'now').map(({ end }) => end), saidIn(lines, 'next')]).toEqual([[at(60), at(120), at(50)], []])
+  // That nobody is planned any more is no end. It is news again once one was told, and not where one was taken back.
+  const none = line('toldEnd', 'now', -5, { end: at(-5), agents: 7, as: ['noneLeft'] })
+  const behind = (as: string) => leftIn([...lines, none, line('toldEnd', 'now', -4, { end: at(50), as: [as] })], 'now')
+  expect([saidIn([none], 'now'), leftIn(lines, 'now'), leftIn([none], 'now'), leftIn([none], 'next'), behind('gone'), behind('week')]).toEqual([[], null, 7, null, 7, null])
 })
 
 test('two real works name a new end only where it is news', () => {
@@ -209,7 +215,7 @@ test('two real works name a new end only where it is news', () => {
       const forecast = { minutes, toCome: Array<'build'>(left).fill('build') }
       const likely = likelyOf({ forecast, parts: given, factors: { minutes: null, agents: null }, isOfOtherWork: false, session: 'now', helpers: [], lines, now: moment, isHeld: false })
       if (likely === null) return undefined
-      const said = saidIn(null, lines.toReversed(), 'now')
+      const said = saidIn(lines, 'now').at(-1) ?? null
       const move = moveOf(likely, said, moment, minutes, given.isBegun)
       if (move === 'same') return undefined
       lines.push(line('toldEnd', 'now', since, { end: timeAt(moment + endIn(likely) * 60_000), parts: given.all }))

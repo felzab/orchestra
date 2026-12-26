@@ -154,14 +154,15 @@ export const savingsOrder = {
     `counts no agent of its own for ${ids.length === 1 ? 'it' : 'any of them'}: ${listed(ids)}. Where in the plan does each such run have its place, ` +
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
-  toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
+  toldEnd: (at: string, isPaused: boolean): string =>
+    `The end first told for this session${isPaused ? ', without the pause at the weekly stop' : ''}: about ${clock(at)}.`,
   /** `at` is as `estimate` tells it, and so is which time is a rough guess. */
   likelyEnd: (
     at: string,
     { basis, isPartial, isPaused }: { readonly basis: Likely['basis']; readonly isPartial: boolean; readonly isPaused: boolean },
   ): string => {
     const guess = 'a rough guess by the times of the agents so far'
-    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: "a rough guess by the times of the project's last work" }[basis]
+    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: 'a rough guess by the times of an earlier work of this project' }[basis]
     const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
     return `The likely end now, ${how}: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
   },
