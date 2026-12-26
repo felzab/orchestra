@@ -6,6 +6,10 @@ const listed = (parts: readonly string[]): string => parts.join(', ')
 /** A text of the caller's, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
 
+/** What becomes of a question that an agent asked, which stands in the ledger as one from the start. */
+export const answerAgent =
+  'Put one that only the person can answer to them with the ask tool, and then close it as ruled with `settle`. Answer any other with a message to the agent, or close it with `settle` where it is settled'
+
 /** What each field is, as the tool shows it and a misfit names it. */
 export const settleFields = {
   open: "New entries of the coordinator's own. Where one is refused none is opened.",
@@ -74,7 +78,7 @@ export const settleTexts = {
   notLeft: (name: string): string => `No entry ${name} stands in the list of what ended works left for this project.`,
   notTaken: (field: string, id: string, kind: string, takes: readonly string[]): string =>
     `${id} is of the kind ${quoted(kind)}, and "${field}" takes only these: ${listed(takes)}.` +
-    (kind === 'claim' ? " A claim on a file ends with its agent's work." : ''),
+    (kind === 'claim' ? " A claim on a file ends with its agent's work." : kind === 'question' ? ` A question is entered as one already. ${answerAgent}.` : ''),
   wrongWord: (id: string, how: string, words: readonly string[]): string =>
     `${id} cannot be closed as ${quoted(how)}, only as one of these: ${listed(words)}. An entry that is not done with stays open and needs nothing.`,
   onlyMoot: (id: string): string => `${id} is held back for an agent, so it closes as moot and is then not sent.`,

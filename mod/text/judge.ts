@@ -2,6 +2,7 @@
 import { asOneLine } from '../core/order.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
+import { answerAgent } from './settle.ts'
 import { listed } from './stop.ts'
 
 type Verdict = GivenReport['requirements'][number]['verdict']
@@ -145,7 +146,7 @@ export const judgeTexts = {
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:
-    'Questions of the agent, entered in the ledger. Put one that only the person can answer to them with the ask tool, and then close it as ruled with `settle`. Answer any other with a message to the agent, or close it with `settle` where it is settled:',
+    `Questions of the agent, entered in the ledger. ${answerAgent}:`,
   untried: (rounds: readonly Untried[], isAccepted: boolean): string =>
     `Things the agent could not check: ${untriedAt(rounds, isAccepted)}`,
   /** Of the rounds before it that nobody judged, what the last one does not name. */

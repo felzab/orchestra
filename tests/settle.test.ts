@@ -12,7 +12,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weighing } from '../mod/ops/settle.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { settleTexts } from '../mod/text/settle.ts'
+import { answerAgent, settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -156,6 +156,10 @@ test('a question of whoever read the requirements goes on to the person like wha
   expect((await one.open())[0]).toMatchObject({ id: 'L-1', kind: 'question', holder: 'person', from: reader, ...question })
   // It is the person's now, and no more the coordinator's to put.
   for (const id of ['L-1', 'L-2']) expect((await one.settle({ ask: [{ id, ...question }] })).text).toContain(settleTexts.notTaken('ask', id, 'question', ['finding']))
+  // The answer says what to do with it instead, and that goes through.
+  const tried: readonly JsonObject[] = [{ ask: [{ id: 'L-2', ...question }] }, { leave: [{ id: 'L-2', holder: 'person' }] }]
+  for (const input of tried) expect((await one.settle(input)).text).toContain(answerAgent)
+  expect(await one.settle({ close: [{ id: 'L-2', how: 'ruled', evidence: 'ruling 1' }] })).toMatchObject({ exitCode: 0 })
 })
 
 test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
