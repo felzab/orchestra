@@ -105,6 +105,10 @@ export function checkSentAt({ helpers, lines }: Records, session: Session): stri
   return firstCheck(helpers, session) ?? lines.find(isAsked)?.at ?? null
 }
 
+/** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
+export const isCheckOut = (records: Records, session: Session): boolean =>
+  session.way === 'quick' || (checkSentAt(records, session) !== null && !records.ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
+
 /** When the session will be done, in a sentence or two. */
 export async function sayEnd($: EngineInterface, roots: Roots, records: Records, session: Session): Promise<string> {
   if (session.way === 'quick') return texts.quick
