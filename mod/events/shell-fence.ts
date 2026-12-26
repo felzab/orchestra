@@ -1,18 +1,27 @@
-// The fence over the shell commands of orchestra's agents. It is a reminder at the moment of a common mistake and no
-// security boundary: it knows five forms that change a file, and a path or a folder only where the command writes it out.
-import type { EngineInterface } from 'claude-code'
+// The fence over the shell commands of orchestra's agents, and the one that keeps programs off the graphics card, which
+// holds for the coordinator and for a written script too. Each is a reminder at the moment of a common mistake and no
+// security boundary: the first knows five forms that change a file, and a path or a folder only where the command writes it
+// out, and the second knows the flags of a browser, and not a script that had them before.
+import type { EngineInterface, ToolCallInput } from 'claude-code'
+import { cardFlagsIn } from '../core/browser.ts'
+import { rulingsFile, workFolder } from '../core/paths.ts'
 import { liesIn } from '../core/places.ts'
+import { isSameQuestion } from '../core/questions.ts'
+import { asRuling } from '../core/records.ts'
 import { ghForm, type OptionForm, readOptions, type ReadOptions } from '../core/pushed.ts'
 import { gitCallOf, startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
-import type { ShellCall } from '../core/tool-calls.ts'
-import type { Scope } from '../core/types.ts'
+import { standingRulings } from '../core/sources.ts'
+import type { FileCall, ShellCall } from '../core/tool-calls.ts'
+import type { Refusal, Scope } from '../core/types.ts'
+import { look } from '../io/holder.ts'
 import { placesOf } from '../io/own-places.ts'
+import { readLines, readText } from '../io/store.ts'
 import { below, spellPath } from '../io/workspace.ts'
 import { commandStrings } from '../text/commands.ts'
 import { editFenceTexts } from '../text/edit-fence.ts'
-import { shellFenceTexts } from '../text/shell-fence.ts'
-import { copyFor } from './edit-fence.ts'
+import { cardTexts, shellFenceTexts } from '../text/shell-fence.ts'
+import { copyFor, wholePath } from './edit-fence.ts'
 
 type Part = ShellCommand['parts'][number]
 
@@ -184,4 +193,75 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
     open.push(...known.map((value) => text.replace(written, () => value)))
   }
   return values
+}
+
+// What would compute on the graphics card
+
+/** What only looks for the words behind it, or keeps them, and what prints them, into a file where one is named. */
+const keepers = /^(?:[ef]?grep|rg|findstr|select-string|sls|git|gh)$/
+const printers = /^(?:echo|printf|cat|write-output|write-host)$/
+
+/** Whether a file of this name holds a text for a person, which nothing runs. */
+const isDocument = (path: string): boolean => /\.(?:md|mdx|markdown|txt|rst|adoc|html?|log)$/i.test(path)
+
+/** Why a command that has a browser compute on the card is refused, or `null`. The person's ruling alone passes it. */
+export async function fenceCard($: EngineInterface, scope: Scope, call: ShellCall): Promise<Refusal | null> {
+  const { parts, variables } = readShell(call.command, call.tool, await $.session.cwd())
+  const texts = parts.filter((part) => mayStart(part)).map(({ words, redirects }) => {
+    return [...words, ...redirects.filter(({ operator }) => operator.startsWith('<<')).map(({ target }) => target)]
+  })
+  // A script may take its flags from a variable in front of the command.
+  if (texts.length > 0) texts.push(Object.values(variables).flat())
+  return texts.some((words) => cardFlagsIn(words.join('\n')).length > 0) ? refuseCard($, scope) : null
+}
+
+/** Whether the words of a part may reach a program, or a file that one runs. */
+function mayStart(part: Part): boolean {
+  const { program } = startedBy(part.words)
+  if (keepers.test(program)) return false
+  if (!printers.test(program)) return true
+  // PowerShell's redirect stands among the words.
+  const inWords = part.words.filter((_word, at) => /^>>?$/.test(part.words[at - 1] ?? ''))
+  return [...writtenBy(part).map(({ path }) => path), ...inWords].some((path) => !isDocument(path))
+}
+
+/** The same for a change of a file, where it brings in a flag that the file did not have. A document may speak of any. */
+export async function fenceScript(
+  $: EngineInterface,
+  scope: Scope,
+  { path }: FileCall,
+  e: ToolCallInput,
+): Promise<Refusal | null> {
+  if (isDocument(path)) return null
+  const read = await readText($, await spellPath($, await wholePath($, path)))
+  const before = read.kind === 'found' ? read.value.replaceAll('\r\n', '\n') : ''
+  const had = cardFlagsIn(before)
+  return cardFlagsIn(textAfter(e, before)).every((flag) => had.includes(flag)) ? null : refuseCard($, scope)
+}
+
+/** What the file holds after the change. An `Edit` can make a flag of a single word, so its own words do not tell. */
+function textAfter(e: ToolCallInput, before: string): string {
+  const { content, new_source: cell, old_string: from, new_string: to } = e as Partial<Record<string, unknown>>
+  if (typeof content === 'string') return content
+  if (typeof cell === 'string') return cell
+  if (typeof to !== 'string') return ''
+  // Where the words are not found as they stand, Claude Code may still find them, so the new ones are read alone.
+  if (typeof from !== 'string' || from === '' || !before.includes(from)) return to
+  return before.split(from).join(to)
+}
+
+/**
+ * The refusal, or `null` where the person allowed it in this work: they chose the yes themselves in the dialog that puts
+ * this question. A ruling that Claude wrote down for them does not count, nor does `override`, which it can call unasked.
+ */
+async function refuseCard($: EngineInterface, scope: Scope): Promise<Refusal | null> {
+  const standing = await look($, scope)
+  if (standing.kind === 'holds') {
+    const path = rulingsFile(workFolder(scope.place.roots, standing.held.work))
+    const rulings = standingRulings((await readLines($, path, asRuling)).items).map(({ ruling }) => ruling)
+    const newest = rulings.findLast(({ question }) => question !== null && isSameQuestion(question, cardTexts.question))
+    // An option may be marked as recommended.
+    if (newest?.source === 'dialog' && newest.answer.replace(/ \([^)]*\)$/, '') === cardTexts.yes) return null
+  }
+  return { reason: cardTexts.refused, instead: null, isPassable: false }
 }

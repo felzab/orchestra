@@ -57,9 +57,10 @@ test('of the browsers that are there the first of its system is taken, of two ve
   }
 })
 
-test('the size is given by the virtual screen and by no window, and Edge signs nobody in', () => {
+test('the size is given by the virtual screen and by no window, the processor draws, and Edge signs nobody in', () => {
   const flags = browserFlags('windows', 'C:/cache/profile', { width: 390, height: 900, scale: 2 })
   for (const flag of [
+    '--disable-gpu',
     '--user-data-dir=C:/cache/profile',
     '--screen-info={780x1800 devicePixelRatio=2}',
     '--start-fullscreen',

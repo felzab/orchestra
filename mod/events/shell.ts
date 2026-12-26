@@ -14,7 +14,7 @@ import { isOffered } from './offer.ts'
 import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
 import { endSearch, limitSearch, noteMoved } from './search-limit.ts'
 import { makeScope } from './session.ts'
-import { fenceShell } from './shell-fence.ts'
+import { fenceCard, fenceShell } from './shell-fence.ts'
 import { guardShell } from './shell-guards.ts'
 
 /**
@@ -55,6 +55,8 @@ export async function answerShellCall<E extends ToolCallInput>(
 
   const settle = (reason: string | null, isPassable: boolean) =>
     settleRefusal($, scope, e.tool, call.agentId, reason === null ? null : { reason, instead: null, isPassable })
+  const { deny: onCard } = await settle(isHeld ? ((await fenceCard($, scope, call))?.reason ?? null) : null, false)
+  if (onCard !== null) return { deny: onCard }
   // What no word of the person's passes comes first, so that nobody is asked for one in vain. The fence refuses an agent's
   // push only behind this handler, once the person would have answered.
   const fenced = isOwn && publishing !== null ? await fenceShell($, scope, call) : null

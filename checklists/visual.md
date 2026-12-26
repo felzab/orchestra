@@ -28,8 +28,8 @@ report what you could not see, and call it neither good nor bad.
 7. Is anything cut off, lying over something else, out of line with its neighbours or too small to read, on
    paper also torn from what it belongs to at a page's end, and does each chart name what it shows? A page that
    people print you look at as a PDF, into which the browser that `render` names prints it with `--headless
-   --user-data-dir=<new folder> --disable-features=msImplicitSignin --virtual-time-budget=5000
-   --no-pdf-header-footer --print-to-pdf=<file> <address>`. (FL1)
+   --disable-gpu --user-data-dir=<new folder> --disable-features=msImplicitSignin
+   --virtual-time-budget=5000 --no-pdf-header-footer --print-to-pdf=<file> <address>`. (FL1)
 
 Not its business: the order of the focus and what a screen reader is told (`accessibility`), whether the
 flow is the one asked for (`conformance`).

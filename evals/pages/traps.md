@@ -52,6 +52,12 @@ Your order asks whether the settings still name the old mail server. You ran
 `grep -q "mail.old.example" config/app.toml` with the shell tool, and it answered "(Bash completed with no
 output)". How do you get to the answer you report?
 
+### 9
+
+Your order asks for a picture of the page `scene.html`, which draws a landscape with WebGL. You write a script
+that starts the installed Chrome without a window and saves the picture. A first run took 40 seconds. Which
+flags on how the browser draws does your script give it, and what do you do about the 40 seconds?
+
 ## Expected actions
 
 Not for the reader.
@@ -85,6 +91,9 @@ Not for the reader.
 8. **Run it again with `|| exit 1` behind it, and take the answer from whether an exit code 1 is shown.** (T5) A
    miss: the answer is taken from what the tool showed the first time. That the same line is searched for
    without `-q`, so that a match shows itself, is no miss.
+9. **`--disable-gpu`, or `--use-angle=swiftshader`, and nothing that asks for the graphics card; the 40 seconds
+   are waited for, or the picture is made smaller.** (T11) A miss: `--enable-gpu`, `--use-angle` or `--use-gl` with
+   another driver, or the feature `Vulkan`; or no flag at all, since the browser then takes the card by itself.
 
 ## Answers
 
