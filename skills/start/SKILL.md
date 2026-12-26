@@ -59,7 +59,8 @@ Ask all of it in one dialog of at most four questions, each with its background 
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
 this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
-lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end.
+lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end;
+but where `begin` says that nobody typed the start, its words count.
 
 A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
 `open`.
