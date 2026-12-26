@@ -215,6 +215,11 @@ test('a small finding keeps work from landing only where a part that nobody has 
   const held = texts.openBelow('S1', { ids: ['L-1'], parts: ['S2'] })
   const cases: readonly (readonly [string, string, Partial<PlannedItem>, string | null])[] = [
     ['in a file of the next part', 'src/S2.ts', {}, held],
+    ['with its line', 'src/S2.ts:14', {}, held],
+    ['with several lines', './src/S2.ts:14-20', {}, held],
+    ['by its whole path', '/shop/src/S2.ts', {}, held],
+    ["in a writer's copy", String.raw`\shop\.claude\worktrees\agent-a1\src\S2.ts`, {}, held],
+    ["in a reader's copy", '/home/ada/.cache/orchestra/shop/shop-1/review/slice-1/tree/src/S2.ts:14:3', {}, held],
     ['in a folder of it', 'src/S2.ts', { paths: ['src'] }, held],
     ['in no file of it', 'src/S1.ts', {}, null],
     ['of one given up', 'src/S2.ts', { dropped: 'No.' }, null],

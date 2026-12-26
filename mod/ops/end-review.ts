@@ -254,7 +254,7 @@ function readAt(stand: Stand): number {
 /** The repair that is due now of what is small, in the groups it goes out in. */
 async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small: Small): Promise<readonly Group[]> {
   await noteRepair($, scope, stand, small)
-  const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
+  const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand, entry) })))
   const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
   if (small.repair >= lastRepair) return groups.map((group) => ({ ...group, isLast: true as const }))
   // What nobody has weighed may matter, so its repair is read.
