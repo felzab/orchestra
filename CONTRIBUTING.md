@@ -9,10 +9,6 @@ Report a vulnerability privately through
 [GitHub's form](https://github.com/felzab/orchestra/security/advisories/new), never in an issue. Only the
 newest release is mended.
 
-Until 1.0.0 is released, GitHub shows the two forms of the release before it. Use **Bug report** for a
-report and **Feature request** for a wish or a question. A question goes under "The problem", and "none"
-into the other two fields.
-
 ## Set up
 
 You need four programs. Python is not among them.
@@ -160,8 +156,7 @@ Send one pull request per change, into `next`:
    ```
 
 3. Open the pull request on GitHub and choose `next` as its base branch, since GitHub proposes `main`.
-4. Fill in the template. Until 1.0.0 is released, GitHub puts an older one into the description: replace it
-   with the text of `.github/pull_request_template.md` from your clone.
+4. Fill in the template.
 
 On your first pull request the checks start once the maintainer has approved them.
 
@@ -283,7 +278,7 @@ tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request un
 
 ## Releasing
 
-1.0.0 is the first release from this tree, and its steps are written with it. One step is settled and
+1.0.0 is the first release, and its steps are written with it. One step is settled and
 belongs to every release: move the development tools that Dependabot leaves alone. These are pnpm in
 `packageManager` of `package.json`, Node in `.node-version`, and with a new major release of Node
 `@types/node`.
@@ -299,8 +294,7 @@ line gives to the maintainer answers only to an account that administers the rep
 
 - **The rules on `main`.** A change arrives only through a pull request, which needs no approval, and
   with the checks the rule names green. Nobody may force a push or delete the branch, and nobody can
-  bypass the rules. The checks it names are those of the release on `main`, and `gate` alone from 1.0.0
-  on.
+  bypass the rules.
 
   ```sh
   gh ruleset view 29412380
