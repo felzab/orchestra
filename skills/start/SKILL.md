@@ -93,7 +93,8 @@ it looks for what your repair broke. Mend what that brings. Nobody looks a third
 ## 6. The end
 
 Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
-main version where their yes held that; where the check left something serious open, ask them first. Run
+main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
+that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
 conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
 
