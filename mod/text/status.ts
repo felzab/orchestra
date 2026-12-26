@@ -157,6 +157,9 @@ const shortTexts = {
   /** Of agents that broke off, and of what others left. `titles` are those of its parts, and none where the plan does not name them. */
   brokenOff: (titles: readonly string[]): string =>
     `Tell Claude whether to go on with work that agents left unfinished${titles.length === 0 ? '' : ` on ${titlesOf(titles)}`}, or to throw it away.`,
+  /** Of the agents at work that give no sign, on the parts of these titles, the one that was heard from last. */
+  noSign: (titles: readonly string[], minutes: number): string =>
+    `Ask Claude to look at ${titles.length === 0 ? 'an agent at work' : `the work on ${titlesOf(titles)}`}: no sign has come for ${lasting(minutes)}.`,
   isStopped: 'Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.',
   /** Between two sessions. `builds` is what the next one builds, where the plan says it. */
   begins: (builds: string | null): string => `Type \`/orchestra:start\` to go on.${builds === null ? '' : ` What comes next: ${sentence(builds)}`}`,
@@ -175,9 +178,6 @@ const shortTexts = {
     if (jobs.length > 1) return `${String(jobs.length)} agents ${on}.`
     return `An agent ${on}${job === null ? '' : `: it ${doing(job, 1)}`}.`
   },
-  /** Of the agents that give none, on the parts of these titles, the one that was heard from last. */
-  noSign: (titles: readonly string[], minutes: number): string =>
-    `No sign has come for ${lasting(minutes)} from ${titles.length === 0 ? 'an agent' : `the work on ${titlesOf(titles)}`}: ask Claude to look at it.`,
   /** Behind the sentence that another conversation has the work. */
   goOnHere: 'To go on in this one, type /orchestra:start.',
   notKnownWhoWorks: 'Whether another agent is at work is not known.',

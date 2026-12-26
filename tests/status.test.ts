@@ -805,8 +805,8 @@ test('the short answer says what is true, what the person has to do, each thing 
       'agents at work, one of them without a sign',
       typeShort({ ...agent('S1-REVIEW-CODE', { ...reads, ...now }), ...agent('S1-REVIEW-WORDS', { ...reads, ...now }), ...agent('S2-BUILD', builds) }, ['S1-REVIEW-CODE', 'S1-REVIEW-WORDS', 'S2-BUILD']),
       parts,
-      [],
-      '2 agents work on "The price list". An agent works on "The receipt": it builds. No sign has come for 30 minutes from the work on "The receipt": ask Claude to look at it.',
+      ['Ask Claude to look at the work on "The receipt": no sign has come for 30 minutes.'],
+      '2 agents work on "The price list". An agent works on "The receipt": it builds.',
     ],
     ['an agent broke off', typeShort(oneOf('failed')), parts, ['Tell Claude whether to go on with work that agents left unfinished on "The receipt", or to throw it away.'], `${nobody} Once you have seen to that, the work goes on.`],
     // Nothing is left to say of a part that is over, of work that was given up, or of whoever only read.

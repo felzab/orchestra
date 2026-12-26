@@ -425,10 +425,15 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
   const isDone = ({ item }: Unfinished): boolean => facts.parts?.some((part) => part.item.id === item?.id && !part.isOpen) === true
   const undone = [...[...broken, ...(ofThis ?? [])].filter((one) => !isDone(one)), ...others.flatMap((one) => one ?? [])]
   const titles = [...new Set(undone.flatMap(({ item }) => item?.title ?? []))]
+  // One that waits for another agent is as sound as that one.
+  const silent = (agents?.running ?? []).flatMap(({ record, quiet, waitsFor }) =>
+    quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [{ title: titleOf(facts.plan, record), quiet }] : [],
+  )
   const next = here.kind === 'open' && findOpenSession(here.work) === null ? await readState($, call, here.work) : null
   const ofWork = [
     ...(isRoundAsked ? [short.anotherRound] : []),
     ...(undone.length === 0 ? [] : [short.brokenOff(titles)]),
+    ...(silent.length === 0 ? [] : [short.noSign([...new Set(silent.flatMap(({ title }) => title ?? []))], Math.min(...silent.map(({ quiet }) => quiet)))]),
     ...(next === null ? [] : [short.begins(next.next?.builds ?? null)]),
     ...(isStopped ? [short.isStopped] : []),
     ...(week === null || week.isByItself ? [] : [week.stand.share < week.stand.stop ? short.weekAnew : short.weekHolds(week.stand.share, week.stand.stop, week.stand.resetsAt)]),
@@ -482,14 +487,6 @@ function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: N
     const running = agents.running.map((one) => ({ ...one, title: titleOf(plan, one.record) }))
     for (const title of new Set(running.map((one) => one.title))) {
       said.push(short.works(title, running.filter((one) => one.title === title).map(({ record }) => record.job ?? null)))
-    }
-    // One that waits for another agent is as sound as that one.
-    const silent = running.flatMap(({ title, quiet, waitsFor }) =>
-      quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [{ title, quiet }] : [],
-    )
-    if (silent.length > 0) {
-      const titles = new Set(silent.map(({ title }) => title).filter((title) => title !== null))
-      said.push(short.noSign([...titles], Math.min(...silent.map(({ quiet }) => quiet))))
     }
     if (!agents.isWhole) said.push(short.notKnownWhoWorks)
     else if (running.length === 0) {
