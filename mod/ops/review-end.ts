@@ -105,8 +105,8 @@ async function namesFor($: EngineInterface, call: Call, { folder, session, kind 
 }
 
 /**
- * What the readers of a stage left that is still to be read by somebody: at `thorough`, where no later stage reads the same
- * anew. What a reading that was ordered for such a rest leaves in its turn is asked of nobody.
+ * What the readers of a stage left that somebody is still to be sent to: at `thorough`, and of the last reading. What a
+ * reading that was ordered for such a rest leaves in its turn is asked of nobody, and the closing message names it alone.
  */
 export async function leftUnread(
   $: EngineInterface,
@@ -114,35 +114,61 @@ export async function leftUnread(
   live: Live,
   stage: SessionStage,
   chains: Readers['chains'],
-): ReturnType<typeof findUnread> {
-  const { folder, session, kind } = live
-  const nothing = { items: [], unreadable: [] }
+): Promise<Unread> {
+  const { folder, session } = live
   if (session.way !== 'thorough' && stage.stage !== 'final') return nothing
-  const all = session.stages ?? []
-  const at = all.findIndex((one) => one.stage === stage.stage && one.number === stage.number)
-  const { items: orders } = await readOrders($, folder)
-  const known = { work: { workspace: call.place.workspace, kind }, session, orders }
-  for (const later of all.slice(at + 1)) {
-    if (!(await isSentBack($, live, later)) && (await isSameReading($, known, later, stage))) return nothing
-  }
-  const unread = await findUnread($, folder, stage, chains)
-  if (unread.items.length === 0) return unread
-  if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
-  if (stage.stage === 'whole' && kind === 'review' && (await isWholeOver($, call, live, stage))) return nothing
-  if (stage.stage !== 'slice') return unread
-  const before = all.slice(0, at).findLast((one) => one.stage === 'slice' && one.item === stage.item && one.commit === stage.commit)
+  const unread = await stillUnread($, call, live, stage, await findUnread($, folder, stage, chains))
+  if (unread.items.length === 0 || stage.stage !== 'slice') return unread
+  const before = stagesBefore(session, stage).findLast((one) => one.stage === 'slice' && one.item === stage.item && one.commit === stage.commit)
   if (before === undefined) return unread
   const left = await findUnread($, folder, before, before.readers.map((name) => [name]))
   return left.items.length > 0 ? nothing : unread
 }
 
-/** Whether the last word on what one of the stage's readers said is that it is no reading, and nobody goes on with it. */
-async function isSentBack($: EngineInterface, { folder }: Live, { readers }: SessionStage): Promise<boolean> {
+/** All that the readers of the session left and nobody has read since, for the message that closes it. */
+export async function allUnread($: EngineInterface, call: Call, live: Live): Promise<Unread> {
+  const items: Unread['items'][number][] = []
+  const unreadable: Unreadable[] = []
+  for (const stage of live.session.stages ?? []) {
+    const { chains } = await lookAtReaders($, live, stage)
+    const left = await stillUnread($, call, live, stage, await unreadOf($, live.folder, chains.filter((chain) => !isHandedOn(stage, chain))))
+    items.push(...left.items)
+    unreadable.push(...left.unreadable)
+  }
+  return { items, unreadable }
+}
+
+/**
+ * What of this is still unread that the readers of a stage left: none of it where a later stage reads the same anew, or where
+ * nothing is left of what they read.
+ */
+async function stillUnread($: EngineInterface, call: Call, live: Live, stage: SessionStage, unread: Unread): Promise<Unread> {
+  const { folder, session, kind } = live
+  if (unread.items.length + unread.unreadable.length === 0) return unread
+  const { items: orders } = await readOrders($, folder)
+  const known = { work: { workspace: call.place.workspace, kind }, orders }
+  for (const later of (session.stages ?? []).slice(stagesBefore(session, stage).length + 1)) {
+    if (!(await isNoReading($, live, later)) && (await isSameReading($, known, later, stage))) return nothing
+  }
+  if (unread.items.length === 0) return unread
+  if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
+  return kind === 'review' && (await isOver($, call, live, stage)) ? nothing : unread
+}
+
+/** The stages of the session in front of this one. */
+const stagesBefore = ({ stages = [] }: Live['session'], { stage, number }: SessionStage): readonly SessionStage[] =>
+  stages.slice(0, stages.findIndex((one) => one.stage === stage && one.number === number))
+
+/**
+ * Whether one of the stage's readers is none: the last word on what they said is that it is no reading, and nobody goes on
+ * with it, or the stage was closed before they went out.
+ */
+async function isNoReading($: EngineInterface, { folder }: Live, { readers, endedAt }: SessionStage): Promise<boolean> {
   const [{ items: orders }, { items: log }] = await Promise.all([readOrders($, folder), readLines($, logFolder(folder), asLogLine)])
   for (const reader of readers) {
     const name = orders.findLast((one) => lineOf(orders, one.name).includes(reader))?.name ?? reader
     const record = await readJson($, recordFile(folder, name), asHelper)
-    if (record.kind === 'found' && isRefused(name, record.value.rounds ?? 1, log)) return true
+    if (record.kind === 'found' ? isRefused(name, record.value.rounds ?? 1, log) : endedAt !== undefined) return true
   }
   return false
 }
@@ -152,14 +178,14 @@ const isRefused = (name: string, round: number, log: readonly LogLine[]): boolea
   log.some((line) => isOfKind(line, 'judged') && line.agent === name && line.round >= round) && !isAccepted(name, round, log)
 
 /**
- * Whether nobody reads the whole of this stage's range any more: the range was cut anew as one part, whose readers have seen
- * all of it, or the change was rewritten, and what it became is read as a range of its own.
+ * Whether nobody reads on where this stage of a review did: its author rewrote the change, and no branch holds the old range
+ * any more, or for the whole of a range that was cut anew as one part, whose readers have seen all of it.
  */
-async function isWholeOver($: EngineInterface, call: Call, { folder, session }: Live, stage: SessionStage): Promise<boolean> {
+async function isOver($: EngineInterface, call: Call, { folder, session }: Live, stage: SessionStage): Promise<boolean> {
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind !== 'found') return false
   for (const range of await findRanges($, call, { plan: plan.value, session })) {
-    if (await isOfRange($, call.place.workspace, stage, range)) return (await readRange($, call, range)).isOnePart
+    if (await isOfRange($, call.place.workspace, stage, range)) return stage.stage === 'whole' && (await readRange($, call, range)).isOnePart
   }
   return true
 }
@@ -281,20 +307,27 @@ export async function lookAtReaders(
   }
 }
 
-/**
- * What the first readers named as unread in their newest report that answers this, where no further reader got it. What a
- * further one names in its turn is asked of nobody.
- */
-export async function findUnread(
-  $: EngineInterface,
-  folder: string,
-  { further = [] }: SessionStage,
-  chains: Readers['chains'],
-) {
-  const items: { readonly of: string; readonly what: string; readonly left: string }[] = []
+/** What readers named as unread, each entry with whose it is, and the files that could not be read of it. */
+interface Unread {
+  readonly items: readonly { readonly of: string; readonly what: string; readonly left: string }[]
+  readonly unreadable: readonly Unreadable[]
+}
+const nothing: Unread = { items: [], unreadable: [] }
+
+/** Whether a further reader got what this one left. */
+const isHandedOn = ({ further = [] }: SessionStage, chain: readonly string[]): boolean => further.some(({ of }) => chain.includes(of))
+
+/** What the first readers of a stage left, where no further reader got it. */
+export async function findUnread($: EngineInterface, folder: string, stage: SessionStage, chains: Readers['chains']): Promise<Unread> {
+  const isFurther = (chain: readonly string[]): boolean => stage.further?.some(({ name }) => chain.includes(name)) === true
+  return unreadOf($, folder, chains.filter((chain) => !isHandedOn(stage, chain) && !isFurther(chain)))
+}
+
+/** What these readers named as unread in their newest report that answers this. */
+async function unreadOf($: EngineInterface, folder: string, chains: Readers['chains']): Promise<Unread> {
+  const items: Unread['items'][number][] = []
   const unreadable: Unreadable[] = []
   for (const chain of chains) {
-    if (further.some(({ name, of }) => chain.includes(name) || chain.includes(of))) continue
     for (const name of chain.toReversed()) {
       const answer = await newestUnread($, folder, name)
       if (answer?.kind === 'unreadable') unreadable.push(answer.file)

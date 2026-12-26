@@ -3,7 +3,7 @@
 // The landing, the end, the line at a turn's end and the handback all ask here, so that none of them lets pass what another
 // one names. How many readers a piece of work needs says `planReaders` alone.
 import { isDeclared } from './declared.ts'
-import { comesFromLedger, isStage } from './readers.ts'
+import { isForFinding, isStage } from './readers.ts'
 import { hasNothingLeft, isOfSession } from './ready.ts'
 import {
   type Helper,
@@ -286,7 +286,7 @@ export interface Landing {
   readonly way: Session['way']
   /** The name of the open session. */
   readonly session: string
-  /** What was read of the work as it is now, since its last round began: all of the item by itself, a repair in it, or `null`. */
+  /** What was read of the work as it is now since the finding was to be mended: all of the item by itself, a repair in it, or `null`. */
   readonly read: 'item' | 'repair' | null
 }
 
@@ -311,12 +311,6 @@ export function findLeftOpen(
     const isAsked = way !== 'quick' && read !== 'item' && (read === 'repair' || isOfReader(entry, facts.helpers, session))
     return isAsked || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
   })
-}
-
-/** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */
-export function isForFinding({ requirements }: PlannedItem, plan: Plan): boolean {
-  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
-  return requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
 }
 
 /**

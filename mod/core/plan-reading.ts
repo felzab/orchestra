@@ -1,7 +1,6 @@
 // When one agent is to read the requirements before anybody builds from them, and how long that holds every item back.
 import { planReadingTexts as texts } from '../text/plan-reading.ts'
 import type { DueFacts } from './due.ts'
-import { isWriter } from './jobs.ts'
 import { isPrepared, onlyPlanned } from './names.ts'
 import { type Helper, isOfKind, type LedgerEntry } from './records.ts'
 import { hasWriter, partsOfSession, savingsItem } from './savings.ts'
@@ -43,8 +42,8 @@ export const isPlanPoint = ({ from = '' }: Pick<LedgerEntry, 'from'>): boolean =
 export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'question' && isPlanPoint(entry)
 
 /**
- * `null` where nothing is held back: in every session but one at `thorough` with two parts or more, before its first
- * writer, also one whose start waits, and its first landing. A later session brings a wish of its own, but the lines of one
+ * `null` where nothing is held back: in every session but one at `thorough` with two parts or more, before the first writer
+ * who builds, also one whose start waits, and its first landing. A later session brings a wish of its own, but the lines of one
  * that a plan session prepared its readers have read, except at `quick`, where there were none.
  *
  * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled or put to
@@ -73,9 +72,12 @@ export function planReading(facts: ReadingFacts, unjudged: readonly string[]): P
   if (isAccepted && names.length > 0) return isAtWork ? waits('at work') : { ...waits(`points ${names.join(' ')}`, texts.points(names)), names }
 
   if (partsOfSession(plan, work.kind, session.name).length < fewestParts) return null
-  const isHeldWriter = ({ name, job }: (typeof orders)[number]): boolean =>
-    isWriter(job) && entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
-  if (hasWriter(facts) || orders.some(isHeldWriter) || log.some((line) => line.session === session.name && isOfKind(line, 'landed'))) return null
+  // Whoever only mends what was found builds nothing of the requirements, and neither does what they land.
+  const fixers = helpers.filter(({ job }) => job === 'fix')
+  const isHeldBuilder = ({ name, job }: (typeof orders)[number]): boolean =>
+    job === 'build' && entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
+  const hasLanded = log.some((line) => line.session === session.name && isOfKind(line, 'landed') && !fixers.some(({ name }) => name === line.agent))
+  if (hasWriter({ session, helpers: helpers.filter((one) => !fixers.includes(one)) }) || orders.some(isHeldBuilder) || hasLanded) return null
   if (takenBack.some(isReader)) return null
   // The file that cannot be read may be the reader's, and is named by the health block.
   if (isShut) return waits('unknown')

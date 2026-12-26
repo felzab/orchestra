@@ -222,8 +222,8 @@ export const reviewAnswers = {
   notInRange: (paths: readonly string[], range: string): string =>
     `The range ${quoted(range)} does not change ${paths.map(quoted).join(', ')}. Name files it changes, each from the project's folder.`,
   noParts:
-    'No part of this range has been given to a reader, or Git does not show that it is a newer state of one that was. Call the ' +
-    'stage "slice" first, once for each part of the range.',
+    'No part of this range has been given to a reader. A change that its author rewrote counts as a new one. Call the stage ' +
+    '"slice" first, once for each part of the range.',
   stillOut: (stage: string, isOneEnough: boolean): string =>
     `The stage ${stage} is not read to its end, so nothing was changed. See below whom it waits for, and make the same call ` +
     `once ${isOneEnough ? 'one' : 'each'} of them has reported.`,

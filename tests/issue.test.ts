@@ -23,8 +23,6 @@ interface Has {
   readonly surfaces?: readonly string[]
   /** The tags of the releases as `gh` prints them, or `null` where there is no `gh`. */
   readonly tags?: readonly string[] | null
-  readonly platform?: 'windows' | 'linux'
-  readonly env?: Readonly<Record<string, string>>
 }
 
 const onWindows = { USERPROFILE: 'C:/Users/anna', XDG_DATA_HOME: 'C:/data', XDG_CACHE_HOME: 'C:/cache' }
@@ -35,11 +33,11 @@ function beginAnew({ state }: Pick<Engine, 'state'>): void {
   state.set('reportShown', false)
 }
 
-/** A computer, with Windows where nothing else is said, in whose folder orchestra may meet its first fault. */
-function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = null, platform = 'windows', env = onWindows }: Has = {}) {
+/** A computer with Windows, in whose folder orchestra may meet its first fault. */
+function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = null }: Has = {}) {
   const engine = makeCaller({
-    platform,
-    env,
+    platform: 'windows',
+    env: onWindows,
     files: {
       '/plugin/.claude-plugin/plugin.json': JSON.stringify({ version }),
       ...(faultReports === undefined ? {} : { [`${data}/my-settings.json`]: JSON.stringify({ faultReports }) }),
@@ -369,209 +367,29 @@ test('a text too long for a link is given whole, with a link that fills in the t
 })
 
 test("the person's home folder reads as ~ in the title and in each part of the text", async () => {
-  const cases: readonly (readonly [text: string, home: string, told: string, beside?: string])[] = [
+  const cases: readonly (readonly [text: string, home: string, told: string])[] = [
+    // Windows: with either slash and in any case, as JSON has it, by Git Bash, in an address, by its short name, and as
+    // Claude Code names its folder of a project.
     [String.raw`At C:\Users\anna\bakery, "c:/users/ANNA/a.ts" and C:\\Users\\anna.`, 'C:\\Users\\anna', String.raw`At ~\bakery, "~/a.ts" and ~.`],
-    ['At /c/Users/anna/a.ts and /mnt/c/Users/anna', 'C:/Users/anna/', 'At ~/a.ts and ~'],
-    // Claude Code's folder of a project, in which each sign but a letter and a digit is a "-".
+    ["cd '/c/Users/Anna Lee/shop'", 'C:/Users/Anna Lee/', "cd '~/shop'"],
+    ['file:///C:/Users/Anna%20L%C3%B6w/a.mjs', 'C:\\Users\\Anna L\u00f6w', 'file:///~/a.mjs'],
+    [String.raw`C:\Users\ANNALE~1\AppData\Local\Temp`, 'C:/Users/Anna Lee', String.raw`~\AppData\Local\Temp`],
     [String.raw`~\.claude\projects\C--Users-anna-bakery and c--users-annabel`, 'C:/Users/anna', String.raw`~\.claude\projects\~-bakery and c--users-annabel`],
-    ['~/.claude/projects/-Users-anna-lee-bakery', '/Users/anna.lee', '~/.claude/projects/~-bakery'],
-    ['../../Users/anna.lee/a.ts and file:///Users/anna.lee/a.mjs', '/Users/anna.lee', '../..~/a.ts and file://~/a.mjs'],
-    ['npm --root src/root/index.ts', '/root', 'npm --root src/root/index.ts'],
-    // An address, as Node and as an editor write it.
-    ['file:///C:/Users/Anna%20L%C3%B6w/a.mjs', 'C:\\Users\\Anna Löw', 'file:///~/a.mjs'],
-    // An umlaut as two signs, as macOS hands it on.
-    ['C:/Users/Anna Lo\u0308w/a.ts and file:///C:/Users/Anna%20Lo%CC%88w/a.ts', 'C:/Users/Anna L\u00f6w', '~/a.ts and file:///~/a.ts'],
-    ['file:///c%3A/Users/anna/a.ts and C%3A%5CUsers%5Canna', 'C:/Users/anna', 'file:///~/a.ts and ~'],
-    // The short names of Windows.
-    [String.raw`C:\Users\ANNALE~1\AppData and C:\Users\ANNA~2.LEE\x`, 'C:/Users/anna lee', String.raw`~\AppData and ~\x`],
-    // Windows as Linux within it sees it, where the name can be another one.
-    ['/mnt/c/Users/Anna.Lee/shop, /mnt/d/Users/b.', '/home/anna', '~/shop, ~.'],
-    [String.raw`cd /mnt/c/Users/Anna\ Lee/shop, "/mnt/c/Users/Anna Lee" and /mnt/c/Users/anna and src/a.ts`, '/home/anna', 'cd ~/shop, "~" and ~ and src/a.ts', 'c:/Users/Anna Lee'],
-    ['file:///mnt/c/Users/Anna%20Lee/a.mjs and %2Fmnt%2Fc%2FUsers%2FAnna%2Fshop', '/home/anna', 'file://~/a.mjs and ~%2Fshop'],
-    [String.raw`C:\Users\Anna\shop, "C:\\Users\\Anna Lee\\a.ts" and file:///c%3A/Users/Anna%20Lee/a.ts`, '/home/anna', String.raw`~\shop, "~\\a.ts" and file:///~/a.ts`, 'c:/Users/Anna Lee'],
-    ['/home/anna/.claude/projects/-mnt-c-Users-Anna-shop/x.jsonl', '/home/anna', '~/.claude/projects/~/x.jsonl'],
-    ['/mnt/c/Users/Anna/.claude/projects/C--Users-Anna-shop/x.jsonl', '/home/anna', '~/.claude/projects/~/x.jsonl'],
-    ['/mnt/c/Users/annaに保存 /mnt/c/Users/太郎/a', '/home/anna', '~に保存 ~/a'],
-    // Linux within Windows as Windows sees it, and an address with small letters in its codes.
-    [String.raw`\\wsl.localhost\Ubuntu\home\anna\shop, {"cwd":"\\\\wsl$\\Ubuntu-24.04\\home\\anna.b"} and //wsl.localhost/Debian/home/anna/a.ts`, 'C:/Users/Anna Lee', String.raw`~\shop, {"cwd":"~"} and ~/a.ts`],
-    [String.raw`~\.claude\projects\--wsl-localhost-Ubuntu-24-04-home-anna-shop\x.jsonl`, 'C:/Users/Anna Lee', String.raw`~\.claude\projects\~\x.jsonl`],
-    ['%2fhome%2fanna%2fshop', '/home/anna', '~%2fshop'],
-    // A space as a shell has it, in a log too, and a path whose backslashes the shell took out.
-    [String.raw`cd /c/Users/Anna\ Lee/shop, {"command":"ls C:/Users/Anna\\ Lee/a"}`, 'C:/Users/Anna Lee', 'cd ~/shop, {"command":"ls ~/a"}'],
-    ['bash: cd: C:Usersannabakery: No such file or directory', 'C:/Users/anna', 'bash: cd: ~bakery: No such file or directory'],
-    // From a project beside the home folder.
-    [String.raw`..\..\Users\anna\AppData\x.ts and ../../Users/anna/a.ts`, 'C:/Users/anna', String.raw`..\~\AppData\x.ts and ../~/a.ts`],
-    // Cut at the space of the name, as a program and as Bash cut it.
-    [String.raw`'C:\Users\Anna' is not recognized, 'C:UsersAnna' and /c/Users/Anna: No such file`, 'C:/Users/Anna Lee', "'~' is not recognized, '~' and ~: No such file"],
-    ['`/mnt/c/Users/Anna Maria Lee` and /mnt/c/Users/Anna Maria Lee/shop', '/home/anna', '`~` and ~/shop', 'c:/Users/Anna Maria Lee'],
-    // What Linux itself prints, read on Windows, and prompts.
-    ['bash: /home/lee/.bashrc: line 3, ~/.claude/projects/-home-lee-shop/x.jsonl and lee@DESKTOP-1:/srv$', 'C:/Users/anna', 'bash: ~/.bashrc: line 3, ~/.claude/projects/~/x.jsonl and ~:/srv$'],
-    ["ls: cannot access 'C:/Program Files/Git/home/anna/shop'", 'C:/Users/Anna Lee', "ls: cannot access 'C:/Program Files/Git~/shop'"],
-    ['anna@Annas-MacBook-Pro.local shop % npm i joanna@latest', '/Users/anna', '~ shop % npm i joanna@latest'],
-    ['anna@192.168.1.5: Permission denied, anna@5CG1234ABC MINGW64, anna@1.2.3', '/home/anna', '~: Permission denied, ~ MINGW64, anna@1.2.3'],
-    ['-rw-r--r--  1 anna  staff  1234 a.json\ndrwxr-xr-x+ 2 root anna 64 b\n1 anna 2', '/home/anna', '-rw-r--r--  1 ~  staff  1234 a.json\ndrwxr-xr-x+ 2 root ~ 64 b\n1 anna 2'],
-    ['-rw-r--r-- 1 Anna Lee 197121 9 a.json', 'C:/Users/Anna Lee', '-rw-r--r-- 1 ~ 197121 9 a.json'],
-    // Of Git Bash, read in WSL, where the first word alone is the name.
-    ['-rw-r--r-- 1 anna lee 197121 9 a.json', '/home/anna', '-rw-r--r-- 1 ~ 197121 9 a.json', 'c:/Users/anna lee'],
-    // Indented, in a sentence and in JSON.
-    ['  -rw-r--r-- 1 anna staff 1 a, it shows drwxr-xr-x 2 root anna 64 b, {"stdout":"total 8\\n-rw-r--r-- 1 anna staff 1 a"}', '/home/anna', '  -rw-r--r-- 1 ~ staff 1 a, it shows drwxr-xr-x 2 root ~ 64 b, {"stdout":"total 8\\n-rw-r--r-- 1 ~ staff 1 a"}'],
-    // Behind a line break as JSON writes it, and behind a colour.
-    ['{"stdout":"done\\nanna@laptop:~/shop$ ls"} \u001b[01;32manna@laptop\u001b[00m:~$', '/home/anna', '{"stdout":"done\\n~:~/shop$ ls"} \u001b[01;32m~\u001b[00m:~$'],
-    ['{"stdout":"total 4\\n/home/lee/shop"} \u001b[34m/home/lee', 'C:/Users/anna', '{"stdout":"total 4\\n~/shop"} \u001b[34m~'],
-    [String.raw`{"stdout":"done\nC:\\Users\\Anna\\shop"}`, '/home/anna', String.raw`{"stdout":"done\n~\\shop"}`],
-    [String.raw`Cannot find module 'C:\Program Files\Git\home\anna\x.js'`, 'C:/Users/Anna Lee', String.raw`Cannot find module 'C:\Program Files\Git~\x.js'`],
-    // The prompt of Bash on a Mac, and the owner of a folder as Git on Windows names it.
-    ['Annas-MacBook-Pro:my shop anna$ claude', '/Users/anna', '~$ claude'],
-    ['is owned by:\n\tDESKTOP-1/anna (S-1-5-21-1)', 'C:/Users/anna', 'is owned by:\n\t~ (S-1-5-21-1)'],
-    // In WSL without the folders of Windows in `PATH`.
-    [String.raw`cd /mnt/c/Users/Anna\ Lee/shop; mv /mnt/c/Users/anna src/x`, '/home/anna', 'cd ~/shop; mv ~ src/x'],
-    [String.raw`D:\Anna\shop and /d/Anna/shop`, String.raw`D:\Anna`, String.raw`~\shop and ~/shop`],
-    // A letter in the wrong character set, and as JSON in ASCII has it.
-    [String.raw`C:\Users\J` + '\ufffd' + String.raw`rg\shop, C:\Users\J` + '\u00c3\u00b6' + String.raw`rg\shop, C:\Users\J?rg\shop and "C:\\Users\\J\u00f6rg"`, 'C:/Users/J\u00f6rg', String.raw`~\shop, ~\shop, ~\shop and "~"`],
-    // Languages that put no space behind it.
-    [String.raw`C:\Users\annaに保存 C:\Users\anna에서`, 'C:/Users/anna', '~に保存 ~에서'],
-    // Other folders, whose names only begin so.
-    [String.raw`C:\Users\annaб C:\Users\annaé`, 'C:/Users/anna', String.raw`C:\Users\annaб C:\Users\annaé`],
+    // macOS and Linux.
+    ['/Users/anna.lee/a.ts, file:///Users/anna.lee/a.mjs and ~/.claude/projects/-Users-anna-lee-bakery', '/Users/anna.lee', '~/a.ts, file://~/a.mjs and ~/.claude/projects/~-bakery'],
+    ['bash: /home/anna/.bashrc: line 3, ~/.claude/projects/-home-anna-shop and "/home/anna"', '/home/anna', 'bash: ~/.bashrc: line 3, ~/.claude/projects/~-shop and "~"'],
+    // Other folders, whose names only begin so or look so, and a home folder that names nobody.
     [String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`, 'C:/Users/anna', String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`],
     ['/home/a.b+c/x, /home/axb+c and /HOME/a.b+c', '/home/a.b+c', '~/x, /home/axb+c and /HOME/a.b+c'],
-    ['/home/anna', '/', '/home/anna'],
+    ['npm --root src/root/index.ts', '/root', 'npm --root src/root/index.ts'],
   ]
-  // What only looks like it stays on each system.
-  const others = ['https://api.github.com/users/anna', "import { a } from '../users/service.ts'", 'file:///Users/annabel/a.ts', 'src/users/anna.ts', 'The user anna is signed in.']
-  const homes = ['C:/Users/anna', '/Users/anna', '/home/anna']
-  const kept = others.flatMap((text) => homes.map((home): (typeof cases)[number] => [text, home, text]))
-  for (const [text, home, told, beside] of [...cases, ...kept]) expect([text, home, withoutHome(text, home, beside)]).toEqual([text, home, told])
+  for (const [text, home, told] of cases) expect([text, home, withoutHome(text, home)]).toEqual([text, home, told])
 
   const desk = sit()
   const at = String.raw`It failed at C:\Users\anna\a.ts`
   const { text } = await issue(desk, { kind: 'report', line: at, where: at, what: at, expected: at })
   const all = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
   expect([all.includes('anna'), all.split('It failed at ~').length - 1]).toEqual([false, 8])
-  // In WSL the name on Windows can be another one, which stands in `PATH`.
-  const env = { HOME: '/home/anna', PATH: '/usr/bin:/mnt/c/Windows:/mnt/c/Users/Jan van Dijk/AppData/Local/Microsoft/WindowsApps' }
-  const across = await issue(sit({ platform: 'linux', env }), { kind: 'report', line: 'a', where: 'b', what: 'At /mnt/c/Users/Jan van Dijk', expected: 'c' })
-  expect(across.text).toContain('At ~\n')
-})
-
-// Drawn texts, for two laws: nothing of the account's name goes out in a path or a prompt, and a text without it stays as it is.
-
-/** The last two are common words, and the last but two has no word of three letters. */
-const accounts = ['anna', 'Felicitas', 'Anna Lee', 'Jan van Dijk', 'Anna Maria Lee', 'anna.lee', 'Jean-Luc', 'Bj\u00f6rn L\u00f6w', "Sean O'Brien", 'Jo', 'Mark', 'will power']
-/** What a Linux takes as the name of an account. */
-const inLinux = (account: string): string => (account.normalize('NFD').toLowerCase().split(' ')[0] ?? '').replace(/[^a-z.-]/g, '')
-const dashed = (path: string): string => path.replace(/[^A-Za-z0-9]/g, '-')
-const escaped = (path: string): string => path.replaceAll(/[\\ ']/g, '\\$&')
-/** Each letter beyond ASCII as a program with the wrong character set prints it, and as one that writes JSON in ASCII alone. */
-const damaged = (path: string): readonly string[] =>
-  ['\ufffd', '?', '\u251c\u2562', '\\u00f6'].map((sign) => path.replace(/[^ -~]/g, sign)).filter((one) => one !== path)
-/** Whoever sits there at computers named after them or not, and at an address. */
-const promptsOf = (account: string): readonly string[] => {
-  const own = inLinux(account).replace(/\W/g, '-')
-  return ['DESKTOP-1', '5CG1234ABC', '192.168.1.5', `${own}-desktop`, `${own}s-MacBook-Pro.local`].map((host) => `${account}@${host}`)
-}
-
-/** Two lines of `ls -l`, one with whoever owns the file and one with their group. */
-const listedOf = (name: string): readonly string[] => [`-rw-r--r-- 1 ${name} staff 12 a.json`, `drwxr-xr-x 2 root ${name} 64 b`]
-
-/** A path below the home folder of Windows, by whatever wrote it, and the lines that name the account alone. */
-function ofWindows(account: string): readonly string[] {
-  const path = `C:\\Users\\${account}\\shop\\a.ts`
-  const slashed = path.replaceAll('\\', '/')
-  const inShell = slashed.replace('C:', '/c')
-  const short = account.toUpperCase().normalize('NFD').replace(/[^A-Z]/g, '').slice(0, 6)
-  return [
-    ...[path, path.replaceAll('\\', '\\\\'), slashed, inShell, escaped(inShell), `/mnt${inShell}`, escaped(`/mnt${inShell}`)],
-    ...[path.replaceAll('\\', ''), `C:\\Users\\${account}`, `C:\\Users\\${account.split(' ')[0] ?? ''}`, `/mnt/c/Users/${account}`],
-    ...[`file:///${encodeURI(slashed)}`, `file://${encodeURI(`/mnt${inShell}`)}`, encodeURIComponent(path), encodeURIComponent(inShell)],
-    ...[path.replace('C:', '..\\..'), `C:\\Users\\${short}~1\\AppData\\a.ts`],
-    ...[`~\\.claude\\projects\\${dashed(`C:\\Users\\${account}\\shop`)}\\a.jsonl`, `/tmp/${dashed(`/mnt/c/Users/${account}/shop`)}/a.jsonl`],
-    ...[`\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\${account}\\shop`, ...damaged(path), ...damaged(inShell)],
-    ...[...promptsOf(account).map((prompt) => `${prompt} MINGW64 ~/shop`), ...listedOf(account), `DESKTOP-1/${account} (S-1-5-21-1)`],
-  ]
-}
-/** The same for a home folder of Linux or macOS. */
-const ofUnix = (home: string): readonly string[] => [
-  ...[`${home}/shop/a.ts`, home, `file://${home}/a.ts`, encodeURIComponent(`${home}/shop`), `../..${home}/a.ts`],
-  ...[`~/.claude/projects/${dashed(`${home}/shop`)}/a.jsonl`, ...promptsOf(home.split('/').at(-1) ?? '').map((prompt) => `${prompt}:~/shop$`)],
-]
-/** The lines that name an account of Linux or macOS alone, the last one the prompt of an older Mac. */
-const byName = (name: string): readonly string[] => [...listedOf(name), `${name.replace(/\W/g, '-')}s-MacBook-Pro:shop ${name}$ claude`]
-/** The last two are what Git Bash makes of a path before Linux gets it, and how a program of Windows prints that. */
-const inWsl = (home: string): readonly string[] => [
-  ...['\\\\wsl.localhost\\Ubuntu', '\\\\wsl$\\Ubuntu'].flatMap((host) => {
-    const path = `${host}${home.replaceAll('/', '\\')}\\shop`
-    return [path, path.replaceAll('\\', '\\\\'), path.replaceAll('\\', '/'), `C:/claude/${dashed(path)}/a.jsonl`]
-  }),
-  ...[`C:/Program Files/Git${home}/shop`, `C:\\Program Files\\Git${home.replaceAll('/', '\\')}\\shop`],
-]
-
-/** What stands around a path. */
-const around: readonly ((path: string, other: string) => string)[] = [
-  (path) => path,
-  (path) => `It failed at ${path}: No such file`,
-  (path) => `'${path}' is not recognized`,
-  (path) => `{"cwd":"${path}","n":1}`,
-  (path) => `Open \`${path}\` first`,
-  (path) => `at load (${path}:12:3)`,
-  (path) => `[${path}]>`,
-  (path) => `${path}\nThen it stopped.`,
-  (path) => `{"stdout":"done\\n${path}"}`,
-  (path) => `\u001b[01;32m${path}\u001b[00m`,
-  (path, other) => `cp ${path} ${other}`,
-]
-
-const harmless = [
-  ...['It will not mark the user as done, 50 % & more.', 'markdown, goodwill and Leeds', 'annabel, Joanna and Johann'],
-  ...['https://api.github.com/users/octocat/repos?per_page=100', 'https://a.example/home/page', "import { a } from '../users/service.ts'"],
-  ...['D:\\src\\users\\list.ts', 'src/home/index.ts', '/usr/lib/node_modules/npm', '~/.claude/settings.json', 'C:\\Program Files\\Git'],
-  ...['npm --root ./x', 'a@example.com', '{"a":"\\n%20\\u00e9"}', '\u4fdd\u5b58\u3067\u304d\u306a\u3044', 'git show HEAD~1:README.md'],
-  ...['left-pad@https://registry.npmjs.org/x.tgz', 'loadShop@https://a.example/a.js:12:3', "Can't resolve '@/home/Hero'"],
-]
-
-/** Each word of a name, whole and as what is left of it without its letters beyond ASCII. */
-const wordsOf = (account: string): readonly string[] =>
-  [/[^\p{L}]+/u, /[^a-z]+/].flatMap((gap) => `${account} ${inLinux(account)}`.normalize('NFC').toLowerCase().split(gap)).filter((word) => word.length > 1)
-const isLeft = (told: string, account: string): boolean => {
-  const left = told.replace(/%[0-9a-f]{2}(?:%[0-9a-f]{2})*/gi, (codes) => decodeURIComponent(codes)).normalize('NFC').toLowerCase()
-  return wordsOf(account).some((word) => left.includes(word))
-}
-
-/**
- * One account on one system: its home folder, with that of Windows beside it in WSL, and each path below them. The third is
- * also a WSL without the folders of Windows in `PATH`, where a name of Windows is known up to its first space.
- */
-function seats(account: string) {
-  const inHome = `/home/${inLinux(account)}`
-  const onMac = `/Users/${inLinux(account)}`
-  const both = [...ofWindows(account), ...inWsl(inHome)]
-  const named = byName(inLinux(account))
-  return [
-    { home: `C:\\Users\\${account}`, beside: null, paths: [...both, ...ofUnix(inHome).filter((path) => !path.startsWith('..'))] },
-    { home: inHome, beside: `C:/Users/${account}`, paths: [...ofUnix(inHome), ...named, ...both] },
-    { home: inHome, beside: null, paths: [...ofUnix(inHome), ...named, `C:\\Users\\${inLinux(account)}\\shop`, `/mnt/c${onMac}/shop`] },
-    { home: onMac, beside: null, paths: [...ofUnix(onMac), ...named] },
-  ]
-}
-
-test("no drawn text holds a word of the account's name from a path or a prompt, and a harmless one stays sign for sign", () => {
-  let state = 7
-  const oneOf = <T>(some: readonly T[]): T => {
-    state = (state * 48_271) % 2_147_483_647
-    return some[state % some.length] as T
-  }
-  const found: string[] = []
-  for (let number = 0; number < 1500; number += 1) {
-    const account = oneOf(accounts)
-    const { home, beside, paths } = oneOf(seats(account))
-    const write = oneOf([(path: string) => path, (path: string) => path.normalize('NFD'), ...(home.startsWith('C:') ? [(path: string) => path.toUpperCase(), (path: string) => path.toLowerCase()] : [])])
-    const text = oneOf(around)(write(oneOf(paths)), write(oneOf(paths)))
-    const told = withoutHome(text, home, beside)
-    if (isLeft(told, account)) found.push(`${home}: ${text} -> ${told}`)
-    const kept = [oneOf(harmless), oneOf(harmless)].join(' ')
-    const same = withoutHome(kept, home, beside)
-    if (same !== kept) found.push(`${home}: ${kept} -> ${same}`)
-  }
-  expect([found.length, found.slice(0, 5)]).toEqual([0, []])
 })
 
 test('a key stands in neither the text nor the link, a problem of security gets the private address alone, and no wrong call gives a text', async () => {

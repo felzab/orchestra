@@ -7,7 +7,6 @@ import {
   findingsOn,
   findLeftOpen,
   type Gap,
-  isForFinding,
   isLastRepair,
   isNamedIn,
   isOfReader,
@@ -17,9 +16,9 @@ import {
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
-import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
+import { comesFromLedger, isForFinding, isOneOfOnePart, isStage } from '../core/readers.ts'
 import { acceptedOf, isElsewhere } from '../core/ready.ts'
-import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
@@ -44,6 +43,7 @@ import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
@@ -589,10 +589,17 @@ async function missedOfOwn(
 const isOwed = (stand: Stand, item: PlannedItem): boolean =>
   stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) && isGivenMore(stand, item)
 
-/** Whether an accepted report on all of the session, or on a range of a review, takes in this commit. */
-async function isReadInAll($: EngineInterface, { place: { workspace } }: Scope, { readings }: Stand, commit: string, by: readonly Stage[] = ['whole', 'final']): Promise<boolean> {
-  for (const { stage, isReread, commit: read } of readings) {
-    if (isReread || read === null || !by.includes(stage.stage)) continue
+/** Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf` says no. */
+async function isReadInAll(
+  $: EngineInterface,
+  { place: { workspace } }: Scope,
+  { readings }: Stand,
+  commit: string,
+  isOf: (one: Stand['readings'][number]) => boolean = () => true,
+): Promise<boolean> {
+  for (const one of readings) {
+    const { stage, isReread, commit: read } = one
+    if (isReread || read === null || !['whole', 'final'].includes(stage.stage) || !isOf(one)) continue
     if ((await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))) return true
   }
   return false
@@ -655,10 +662,17 @@ function isTested({ log }: Stand, { commit }: Landed): boolean {
   return log.slice(at + 1).some((line) => isOfKind(line, 'gateRan') && line.commands.every(({ exitCode }) => exitCode === 0))
 }
 
+/** The files that the order of whoever read the whole gives them beside the items. */
+function givenBeside({ orders }: Stand, reader: string): readonly string[] {
+  const [opening = ''] = readerTexts.files(['\0']).split('`')
+  const line = orders.find(({ name }) => name === reader)?.text.split('\n').find((one) => one.includes(opening))
+  return [...(line?.matchAll(/`([^`]*)`/g) ?? [])].map(([, path = '']) => path)
+}
+
 /**
  * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work, and
  * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
- * order says.
+ * order says, but for the files that it gives them because a commit outside every item changed those too.
  */
 export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
   let found: 'tested' | null = null
@@ -668,11 +682,11 @@ export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand)
     const { landCommits = [] } = stand.helpers.find(({ name }) => name === one.agent) ?? {}
     const ends = tipsOf(commits.slice(1), landCommits)
     const item = stand.plan.items?.find(({ id }) => id === one.item)
-    const isPassedOver = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === one.item)
+    const isReadAlone = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === one.item)
     const isRead =
       stand.readings.some(({ commit }) => commit !== null && ends.includes(commit)) ||
       (item !== undefined && (await readersOf($, scope, stand, item, one.commit, one.agent === null)).size > 0) ||
-      (await isReadInAll($, scope, stand, one.commit, isPassedOver ? ['final'] : ['whole', 'final']))
+      (await isReadInAll($, scope, stand, one.commit, ({ stage, reader }) => stage.stage === 'final' || !isReadAlone || one.paths.every((path) => givenBeside(stand, reader).includes(path))))
     if (!isRead && !isTested(stand, one)) return 'untested'
     if (!isRead) found = 'tested'
   }

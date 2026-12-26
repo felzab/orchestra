@@ -12,6 +12,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { end as endWork } from '../mod/ops/end.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefCallTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { planReadingTexts as texts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
@@ -80,6 +81,7 @@ test('at thorough the requirements of two parts are read before the first writer
     ['a plan session', { session: planning, work: { name: 'shop', kind: 'plan', sessions: [planning] } }, ready('S1', 'S2')],
     ['a review', { work: { name: 'shop', kind: 'review', sessions: [session] } }, ready('S1', 'S2')],
     ['a writer who went out before', { helpers: [writer] }, ready('S1', 'S2')],
+    ['one who only mended what was found, and landed', { helpers: [{ ...writer, name: 'S9-FIX', job: 'fix' }], log: [{ ...landed, agent: 'S9-FIX' }] }, said(texts.due)],
     [
       'a writer whose start waits',
       { orders: [{ ...order('S1-BUILD'), item: 'S1', job: 'build' }], entries: [entry('L-1', 'dispatch', { trigger: 'reset', agent: 'S1-BUILD' })] },
@@ -297,22 +299,24 @@ test('a part waits for the answer to what the reader found of its own requiremen
       files: { '/plugin/checklists/logic.md': '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n' },
     })
     made.state.set('heldWork', 'shop')
-    /** Nobody gets an order to build before all that was found is settled or asked, for this reason. */
-    const isHeld = async (reason: string): Promise<void> => {
-      for (const job of ['build', 'fix']) {
+    /** Nobody gets an order of this kind for this reason. */
+    const isHeld = async (reason: string, ...jobs: readonly string[]): Promise<void> => {
+      for (const job of jobs) {
         const { exitCode, text } = await made.call('brief', { item: 'S1', job, ...(job === 'fix' ? { findings: ['L-1'] } : {}) })
         expect([job, exitCode, text]).toEqual([job, 1, expect.stringContaining(reason)])
       }
     }
-    await isHeld(texts.due)
+    await isHeld(texts.due, 'build')
+    // To mend what a reader of the whole found waits for no reader of the requirements, but only for the finding.
+    await isHeld(briefCallTexts.notGiven(['L-1'], 'S1'), 'fix')
     const files = agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null })
     for (const [path, held] of Object.entries(files)) made.files.set(path, held)
     const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
     const found = { title: 'Two readings', class: 'important', place: { path: 'plan.json', symbol }, harm: 'It guesses, also in REQ-1.', likelihood: 'high', repair: 'Say it.', proof: 'REQ-3 says so too.' }
     made.write(`reports/${reader}.1.json`, { name: reader, round: 1, at, status: 'done', summary: 'One.', ...lists, findings: [found] })
-    await isHeld(texts.notOver)
+    await isHeld(texts.notOver, 'build')
     expect((await made.call('judge', { agent: reader, verdict: 'accepted' })).exitCode).toBe(0)
-    await isHeld(texts.points(['L-1']))
+    await isHeld(texts.points(['L-1']), 'build', 'fix')
     const question = { text: 'Which of the two?', options: ['This', 'That'], recommended: 'This' }
     expect((await made.call('settle', { ask: [{ id: 'L-1', ...question }] })).exitCode).toBe(0)
     /** The items called ready as a turn ends, and those `brief` writes an order for, each of which goes again. */
