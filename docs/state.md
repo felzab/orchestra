@@ -624,7 +624,7 @@ Each kind has more fields of its own. Leave them as they are. Where the list nam
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds:
 
 - `opened`: a session began.
-- `wentOn`: another conversation went on with it.
+- `wentOn`: another conversation went on with it, or a further wish came into it, where `operation` is `open`.
 - `configured`: a setting was changed, or the level at which the session's work is checked. Then `way` is the level from
   there on, and `wayReason` the reason.
 - `overridden`: a refusal was passed once, with the reason.

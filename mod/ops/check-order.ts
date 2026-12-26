@@ -39,6 +39,12 @@ export async function isCheckOf($: EngineInterface, { folder, kind }: Pick<Live,
   return plan.kind === 'missing' && isSimple({ kind }, null)
 }
 
+/** The one harm that the order of this agent is about, or `null` for whoever checks all of it. */
+export async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
+  const order = await readText($, briefFile(folder, name))
+  return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
+}
+
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
  * says besides. Only for an agent that has not started.

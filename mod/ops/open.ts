@@ -395,10 +395,12 @@ async function goOn(
         return added?.text ?? null
       }),
     ))
-  const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
+  // One that needs no look of its own begins no new count of them.
+  const isWish = added !== null && given !== 'quick'
+  const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session, isWish)))
   // A call that was cut short before the branch was made begins it where the first would have.
-  const isWish = session.branch === null && (await readJson($, planFile(folder), asPlan)).kind === 'missing'
-  const before = isWish && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
+  const isUncut = session.branch === null && (await readJson($, planFile(folder), asPlan)).kind === 'missing'
+  const before = isUncut && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
   const workspace = await setUp($, call, name, judged, unsaved, before)
   const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([
@@ -661,21 +663,23 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
 }
 
 /**
- * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where another conversation wrote
- * the last one: by that line the next conversation sees that somebody is at work here.
+ * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where a further wish came, since
+ * `end` counts from there who has looked, and where another conversation wrote the last one: by that line the next
+ * conversation sees that somebody is at work here.
  */
 async function logOpened(
   $: EngineInterface,
   call: Call,
   folder: string,
   { name, way }: Pick<Session, 'name' | 'way'>,
+  isWish = false,
 ): Promise<Written | null> {
   const { items } = await readLines($, logFolder(folder), asLogLine)
   if (!items.some((line) => line.kind === 'opened' && line.session === name)) {
     return logLine($, call, 'opened', { way })
   }
   const isLast = items.at(-1)?.conversation === call.place.conversation
-  return isLast ? null : logLine($, call, 'wentOn', { operation: 'open' })
+  return isLast && !isWish ? null : logLine($, call, 'wentOn', { operation: 'open' })
 }
 
 async function save(

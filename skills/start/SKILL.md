@@ -90,9 +90,10 @@ At `thorough` make a second call beside it, the same with `CHECK-2` in place of 
 with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. What only the person can say
-you ask in one dialog. Then commit, and send the first of them one message: the commit, which its copy goes to by
-`git checkout --detach`, the points it is to try again, and that it looks for what your repair broke. Mend
-what that brings. Nobody looks a third time.
+you ask in one dialog. Then commit, and send whoever checked all of it one message: the commit, which its copy goes to
+by `git checkout --detach`, the points it is to try again, and that it looks for what your repair broke. Mend
+what that brings. Nobody looks at that again, and `end` names it. A wish that came after a check gets one look of its
+own, which `end` words, and what it brings gets none.
 
 ## 6. The end
 
@@ -111,8 +112,8 @@ Then write the closing message, in their language and in fifteen lines at most:
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
 words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
-section 4, send whoever checked the work the one message that `open` gives in place of the calls of section 5, and go
-on there with what comes back.
+section 4, send whoever checked the work the one message that `open` gives in place of section 5, and mend what comes
+back: that one look is all it gets.
 
 Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
 you would have recommended, and name it at the end.

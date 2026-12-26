@@ -24,6 +24,8 @@ export const checkOrderTexts = {
   harmBehind: /^Make this happen:\s*([^]+?)[\s.]*$/,
   oneHarm: (harm: string): string =>
     `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  /** The same harm as an order holds it. */
+  harmIn: /^Please try only one thing, .* somebody else: make this happen: (.+)\.$/m,
   answer:
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
@@ -88,8 +90,10 @@ export const simpleTexts = {
   },
 
   // Why `end` keeps the session open
-  unchecked: (call: string): string =>
-    `Nobody who did not build it has checked it yet. Commit what stands, and make this call as it stands:\n${call}`,
+  /** `isLargeWish` is of a wish that somebody fresh checks for its size, though the rest was checked. */
+  unchecked: (call: string, isLargeWish = false): string =>
+    `Nobody who did not build it has checked ${isLargeWish ? `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines` : 'it yet'}. ` +
+    `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
     `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive, make this call in its place, as it stands:\n${call}`,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
