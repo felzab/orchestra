@@ -206,7 +206,7 @@ async function judge(
   const asked = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
   const firm = findFirm(asked)
   if (firm !== null) return firm
-  const refusals = prepared.unwanted === null ? asked : [{ reason: prepared.unwanted, instead: null, isPassable: true }, ...asked]
+  const refusals = [...prepared.doubts.map((reason) => ({ reason, instead: null, isPassable: true })), ...asked]
   const [refusal, ...others] = refusals
   if (refusal === undefined) return bring($, call, prepared, steps, facts)
   // The hold ends with this answer, since the refusal may stand.
@@ -219,8 +219,8 @@ interface Prepared extends BranchTip {
   readonly landing: Landing
   /** What the steps of an earlier call changed on the branch. */
   readonly stepPaths: readonly string[]
-  /** That nothing the item was to meet is wanted any more, or `null`. */
-  readonly unwanted: string | null
+  /** That nothing the item was to meet is wanted any more, and that the newest report was sent back. */
+  readonly doubts: readonly string[]
 }
 
 /** The agent whose work is to land, and where that work stands. */
@@ -296,7 +296,15 @@ async function prepare(
   }
   const { item } = landing
   const isLeftOut = item !== null && plan.kind === 'found' && isUnwanted(item, plan.value)
-  return { kind: 'goes', said: [], landing, tip, shared, stepPaths, unwanted: isLeftOut ? coveredTexts.unwanted(item.id, agent.name) : null }
+  const log = await readLines($, logFolder(folder), asLogLine)
+  const judged = log.items.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === agent.name)
+  // A message woke it since where its round is a later one.
+  const isSentBack = judged?.verdict === 'sent-back' && judged.round >= (agent.rounds ?? 1)
+  const doubts = [
+    ...(isLeftOut ? [coveredTexts.unwanted(item.id, agent.name)] : []),
+    ...(isSentBack ? [landTexts.sentBack(agent.name, judged.reason)] : []),
+  ]
+  return { kind: 'goes', said: [], landing, tip, shared, stepPaths, doubts }
 }
 
 const nothing = { ownCommits: [], hasMerged: false, merges: [], paths: [], stepPaths: [], shared: null }

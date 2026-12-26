@@ -128,6 +128,24 @@ test('work lands only once it was read as it is now', async () => {
   await expectLanding(passed, 'passed', 'S1-BUILD', null)
 })
 
+test('work whose newest report was sent back is not landed, until it is accepted, a further round began or the person agrees', async () => {
+  const ways: readonly (readonly [string, (made: Reviewed) => unknown])[] = [
+    ['accepted anew', (made) => { made.log('judged', { agent: 'S1-BUILD', round: 1, verdict: 'accepted', reason: null }) }],
+    ['a further round', (made) => { made.log('messaged', { agent: 'S1-BUILD', round: 2 }); made.files.set(record, (made.files.get(record) ?? '').replace('"rounds":1', '"rounds":2')) }],
+    ['the person agrees', (made) => made.state.set('passOnce', 'The person agreed.')],
+  ]
+  const record = `${shop}/agents/S1-BUILD.json`
+  for (const [name, change] of ways) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    made.log('judged', { agent: 'S1-BUILD', round: 1, verdict: 'sent-back', reason: 'A check fails.' })
+    const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
+    expect([name, exitCode, text.includes(landTexts.sentBack('S1-BUILD', 'A check fails.')), text.includes('override')]).toEqual([name, 1, true, true])
+    change(made)
+    expect([name, await made.call('land', { agent: 'S1-BUILD' })]).toEqual([name, { exitCode: 0, text: expect.stringContaining('is in your project now') as unknown }])
+  }
+})
+
 test('a requirement that an item was given behind its reading keeps it from landing until a reader has it in the order', async () => {
   const first = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'node --test ends with 0' }
   const wish = { ...first, id: 'REQ-2', statement: 'A sum below nothing is refused.' }
