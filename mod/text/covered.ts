@@ -112,9 +112,9 @@ export const coveredTexts = {
         if ('given' in gap) {
           const them = gap.given.length === 1 ? 'it' : 'them'
           return (
-            `${coveredTexts.of(gap.item)}given ${listed(gap.given)}, or other words for ${them}, after it was read, and no reader has answered for ${them} yet. Where its last ` +
-            `change repairs what a reader found at the stage \`slice\` or \`whole\`, call \`review\` with that stage and "fix" as ${by}: that reader answers for ` +
-            `${them} together with the repair. Where nobody found a fault there, or that call finds nothing new, call \`review\` with the stage ` +
+            `${coveredTexts.of(gap.item)}given ${listed(gap.given)}, or other words for ${them}, after it was read, and no reader has answered for ${them} yet. Call ` +
+            `\`review\` with the stage \`slice\`, or with \`whole\` where its last change repairs what a reader found there, and "fix" as ${by}: that reader answers for ` +
+            `${them}. Where the message reaches nobody, or that call finds nothing new, call \`review\` with the stage ` +
             `\`slice\`${naming(gap, isReview)}.`
           )
         }

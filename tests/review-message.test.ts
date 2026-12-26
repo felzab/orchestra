@@ -15,6 +15,9 @@ test('what a reader is asked to read of a fix is read back from the message, and
   expect(fixReadingOf(`One word first.\n${message}`)).toEqual(reading)
   const more = { ...reading, requirements: ['REQ-5', 'REQ-6'] }
   expect(fixReadingOf(`${fixMessage(more)}\nOne word more.`)).toEqual(more)
+  // For what came later alone it names no finding, and one that names neither asks for nothing.
+  const later = { ...reading, entries: [], requirements: ['REQ-5'] }
+  expect(fixReadingOf(`${fixMessage(later)}\nOne word more.`)).toEqual(later)
   const [heading = '', commit = '', ...rest] = message.split('\n')
   const others = [
     '',
@@ -22,6 +25,7 @@ test('what a reader is asked to read of a fix is read back from the message, and
     [heading, 'Commit: ', ...rest].join('\n'),
     [heading, ...rest].join('\n'),
     [heading, commit].join('\n'),
+    fixMessage({ ...reading, entries: [] }),
   ]
   expect(others.map(fixReadingOf)).toEqual(others.map(() => null))
 })

@@ -24,7 +24,7 @@ import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/t
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { FileShut, givenSince, readStand } from '../io/readings.ts'
+import { FileShut, givenSince, readStand, type Stand } from '../io/readings.ts'
 import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
@@ -317,10 +317,13 @@ async function sayUnread($: EngineInterface, scope: Scope, folder: string, items
     if (!items.includes(item.id)) continue
     const isRead = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === item.id)
     const ids = item.landed !== undefined ? await owedOf($, scope, stand, item) : isRead ? givenSince(stand, item) : []
-    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids))
+    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids, item.landed ?? builderOf(stand, item.id)))
   }
   return said
 }
+
+const builderOf = ({ helpers }: Stand, id: string): string =>
+  helpers.findLast(({ item, type }) => item === id && type === 'orchestra:writer')?.name ?? ''
 
 /**
  * Records each requirement of the call that rests on a ruling given after the first writer went out and that no amendment

@@ -19,6 +19,14 @@ export const fixMessageTexts = {
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote or what it breaks elsewhere.',
   ].join('\n'),
+  /** In its place where the message names requirements alone. */
+  asksGiven: (isSeen: boolean): string =>
+    [
+      isSeen
+        ? 'You have read all of this, and none of it has changed since. The diff your message names shows it once more, and the tree holds the project at that commit. What is new stands below.'
+        : 'What you have read was changed since, for no finding of yours. Read the diff your message names, which holds what was changed and nothing else, and what that touches in the tree at that commit.',
+      `Then call report, with an empty list as \`reread\`. File as a finding only what ${isSeen ? 'does not meet what stands below' : 'is wrong in what was changed or what it breaks elsewhere'}.`,
+    ].join('\n'),
   /** Behind it, for whoever tried the work out, of whom nothing else asks that and in whose place nobody else is sent. */
   useAgain:
     'You tried the work out, so use it here too: go through each flow that the fix touches once more, from its first step to its last, as your order says and with the project as it stands at that commit. Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',

@@ -811,8 +811,10 @@ test('what the person asks for once the whole was read goes to whoever reads the
   early.write('plan.json', { ...plan, items: plan.items?.map((one) => ({ ...one, requirements: [] })) })
   const more = { statement: 'It prints a bill.', source: 'derived: a shop owes one', proof: 'node --test ends with 0', kind: 'test' }
   const tell = async (made: Reviewed): Promise<string> => (await made.call('plan', { items: [{ id: 'S1', requirements: [more] }] })).text
-  expect(await tell(early)).not.toContain(planTexts.toBeRead('S1', ['REQ-1']))
-  expect(await tell(await begin())).toContain(planTexts.toBeRead('S1', ['REQ-1']))
+  expect(await tell(early)).not.toContain('still has to be read')
+  const late = await begin()
+  const { items: [{ landed = '' } = {}] = [] } = JSON.parse(late.files.get(`${shop}/plan.json`) ?? '') as { readonly items?: readonly { readonly landed?: string }[] }
+  expect(await tell(late)).toContain(planTexts.toBeRead('S1', ['REQ-1'], landed))
 
   // Drafts, which go into no commit, are no part that is still to land.
   const drawn = await begin()

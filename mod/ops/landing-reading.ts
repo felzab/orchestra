@@ -9,6 +9,7 @@ import {
   type Gap,
   isLastRepair,
   isNamedIn,
+  isOfFindings,
   isReadBy,
   isOfReader,
   isReadByNone,
@@ -103,7 +104,7 @@ function builtOn(holding: readonly Holding[]): BuiltOn | null {
 function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log, readings }: Stand): boolean {
   const begun = begunAt(log, agent, agent.rounds ?? 1)
   const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
-  const isRepairRead = readings.some(({ isReread, items }) => isReread && items.includes(id))
+  const isRepairRead = readings.some((one) => isOfFindings(one) && one.items.includes(id))
   return landed !== undefined || isRepairRead || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
 }
 

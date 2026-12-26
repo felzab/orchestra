@@ -67,7 +67,8 @@ export const reviewTexts = {
     'call of `Agent` for that one, and starts nobody. Of those who found only small things one who ran the program reads ' +
     'and one who only read, and each answers for the others of its kind too. Whoever found something ' +
     'important always reads. Where one of them read at another stage, the answer names that call. The reader then says of ' +
-    'each finding whether it is closed.',
+    'each finding whether it is closed. At `slice` it also gives the message for whoever read the item, where that was given a ' +
+    'requirement since.',
   end:
     'Closes each open stage of this kind, or the one of `item`, and removes the copy of the project its readers read. ' +
     'Call it once every report of the stage is judged: before that the stage stays open, and the answer names who is ' +
