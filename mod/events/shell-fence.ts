@@ -1,7 +1,9 @@
 // The fence over the shell commands of orchestra's agents, and the one that keeps programs off the graphics card, which
 // holds for the coordinator and for a written script too. Each is a reminder at the moment of a common mistake and no
 // security boundary: the first knows five forms that change a file, and a path or a folder only where the command writes it
-// out, and the second knows the flags of a browser, and not a script that had them before.
+// out, and the second knows the flags of a browser, and not a script that had them before. The first does not see a `..` or
+// a link that a path meets only as the command runs: one written as `$'\x2e'`, or made earlier in the same command. And a
+// name that `mktemp` gave an agent stays that agent's, though somebody else makes one of the same name later.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { cardFlagsIn } from '../core/browser.ts'
 import { rulingsFile, workFolder } from '../core/paths.ts'
@@ -223,55 +225,43 @@ async function madeBy($: EngineInterface, agentId: string): Promise<readonly str
   const rows = await $.session.messages({ agentId }).catch(() => [])
   const calls = Array.isArray(rows) ? rows.flatMap(({ toolUses }) => toolUses) : []
   const printed = calls.flatMap(({ tool, input: { command }, text }) =>
-    tool === 'Bash' && typeof command === 'string' && command.includes('mktemp') && text !== undefined ? madeIn(command, text) : [],
+    tool === 'Bash' && typeof command === 'string' && text !== undefined ? (madeIn(command, text) ?? []) : [],
   )
   const spelled = await Promise.all(printed.map((path) => landingOf($, { path, isEntry: true }).catch(() => null)))
   return spelled.filter((path) => path !== null)
 }
 
-/** What prints nothing but why it failed. */
-const silent = /^(?:cd|cp|mkdir|export|exit|true)$/
-/** A line in which one of them, or `mktemp`, says that it failed, so that what stands behind it may not have run. */
-const failure = /(?:^|[\s/])(?:mktemp|cd|cp|mkdir): /m
-/** Only the call itself, whose output is then the path of what it made, as a variable is set to it. */
-const maker = /^(?:\$\(\s*mktemp(?:[ \t][^()`|;&<>\n]*)?\)|`mktemp(?:[ \t][^`|;&<>\n]*)?`)$/
-/** With `-u` it only thinks of a name and makes nothing. */
-const isDry = (words: string): boolean => /\s-(?:[A-Za-z]*u|-dry-run)/.test(words)
+/** A word as it is written, in which the shell runs nothing. A `\x60` is a backtick. */
+const word = String.raw`(?:[^\s;&|<>()\\#'"\x60]|"[^"()\\\n\x60]*"|'[^'\n]*')+`
+/** What stands behind a command that lets the next one follow. */
+const then = String.raw`[ \t]*(?:;|&&|\n)\s*`
+/** A word that is no option and no device, by which `cp` and `mktemp` could print something else, or nothing. */
+const operand = String.raw`[ \t]+(?!["']?-|\S*/dev/)${word}`
+/** `mktemp` with the options by which it makes something and names what fails. A bare variable may hold others. */
+const maker = String.raw`mktemp(?:[ \t]+(?:-[dtp]+|--directory)(?=[ \t]|[;)&\n]|$)|(?![ \t]+\$)${operand})*`
+/** What sets variables, or goes to a folder in full: a `cd` to any other may print where it went. */
+const ahead = String.raw`(?:(?:export[ \t]+)?\w+=(?:${word})?|cd[ \t]+(?=["']?(?:/|[A-Za-z]:))${word})`
+const named = String.raw`"?\$(?:\k<name>|\{\k<name>\})"?`
+const between = String.raw`(?:cp(?:[ \t]+-[Rapr]+)?(?:${operand})+|mkdir(?:[ \t]+-p)?(?:${operand})+|cd[ \t]+${named})`
+/**
+ * A command whose first line is the path of what `mktemp` made: up to there nothing stands in it that could print a line of
+ * its own, or be passed over without one. Bash sets the two names itself.
+ */
+const making = new RegExp(
+  String.raw`^\s*(?:${ahead}${then})*(?:(?<direct>${maker})|(?<name>(?!OLDPWD|DIRSTACK)[A-Za-z]\w*)=(?<quote>"?)\$\([ \t]*(?<set>${maker})[ \t]*\)\k<quote>${then}(?:${between}${then})*echo[ \t]+${named})[ \t]*(?:;|&&|\n|$)`,
+)
 
 /**
- * The paths that `mktemp` made in a command, which printed this. Only the first lines tell: those of a `mktemp` that stands
- * alone, and those of an `echo` of a variable set to one. Behind the first program that prints anything else no line is
- * known to be theirs, since a path there can be another agent's.
+ * The path that `mktemp` made in a command, which printed this, or `null`. Its last name has to be of the form `mktemp`
+ * gives, `tmp.` and ten signs or as the template says, which no folder has that a person named.
  */
-function madeIn(command: string, printed: string): readonly string[] {
-  const { parts, joints, variables, computed, isWhole } = readShell(command, 'Bash', '/')
-  // Behind a condition an `echo` may have been passed over in silence.
-  if (!isWhole || failure.test(printed) || joints.some((joint) => joint === '[[' || joint === '((')) return []
-  const isMade = (name: string): boolean => {
-    const [value = '', ...more] = computed[name] ?? []
-    return variables[name]?.length === 0 && more.length === 0 && maker.test(value) && !isDry(value)
-  }
-  let lines = ''
-  for (const { words, filled, redirects, stands } of parts) {
-    if (stands === 'captured') continue
-    const { program } = startedBy(words)
-    if (silent.test(program) && redirects.length === 0) continue
-    const isKnown = stands === 'alone' && redirects.length === 0
-    const line = !isKnown ? null : words[0] === 'echo' ? echoed(filled.slice(1), isMade) : words[0] === 'mktemp' && !isDry(words.join(' ')) ? aPath : null
-    if (line === null) break
-    lines += `${line}\n`
-  }
-  const text = `${printed.replaceAll('\r\n', '\n').replace(/^Exit code \d+\n/, '')}\n`
-  return lines === '' ? [] : (new RegExp(`^${lines}`).exec(text)?.slice(1) ?? [])
-}
-
-const aPath = String.raw`((?:[A-Za-z]:)?/[^\n]+?)`
-
-/** The line an `echo` prints, as a pattern with a group for each path, or `null` where more stands in it than the paths and plain text. */
-function echoed(words: readonly string[], isMade: (name: string) => boolean): string | null {
-  const plain = words.join(' ').replace(/\0\$(?:\{(\w+)\}|(\w+))/g, (written, braced?: string, bare?: string) => (isMade(braced ?? bare ?? '') ? '\0' : written))
-  if (/^-|[$`*?[{\\]/.test(plain)) return null
-  return plain.replace(/[.+^}()|\]]/g, String.raw`\$&`).replaceAll('\0', () => aPath)
+function madeIn(command: string, printed: string): string | null {
+  const { direct, set } = making.exec(command)?.groups ?? {}
+  const given = direct ?? set
+  if (given === undefined) return null
+  const [, before = 'tmp.', signs = 'X'.repeat(10), behind = ''] = /([\w.-]*?)(X{6,})([\w.-]*)/.exec(given) ?? []
+  const name = `${before.replaceAll('.', '\\.')}\\w{${String(signs.length)}}${behind.replaceAll('.', '\\.')}`
+  return new RegExp(`^(?:Exit code \\d+\\n)?((?:[A-Za-z]:)?/(?:[^\\n]*/)?${name})\\r?(?:\\n|$)`).exec(printed)?.[1] ?? null
 }
 
 // What would compute on the graphics card

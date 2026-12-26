@@ -307,41 +307,79 @@ test("another agent's folder stays, and so does one where nothing says who made 
   ])
 })
 
-test('what mktemp made is known by the first lines of its command alone', async () => {
-  const known: readonly (readonly [string, string])[] = [
-    ['mktemp', mine],
-    ['mktemp -d -p /tmp', `${mine}\r\n`],
-    ['T=$(mktemp -d); cp a.txt $T/; cd $T; echo "$T"\nls', `${mine}\na.txt`],
-    ['T=$(mktemp -d) && echo "$T" && cd "$T" && cat > a <<\'E\'\n$x\nE', mine],
-    ['W="$(pwd)"\nexport X=1; T="$(mktemp -d /tmp/tmp.XXXXXXXXXX)"; echo "folder: ${T}."; false', `Exit code 1\nfolder: ${mine}.`],
-    ['A=`mktemp -d`; B=$(mktemp -d); echo $A $B', `/tmp/a b/tmp.1 ${mine}`],
-    ['echo start; mktemp -d; for f in *; do ls; done', `start\n${mine}\na`],
+test('only the first line counts, of a command that is known up to there, and only a name as mktemp gives one', async () => {
+  const known: readonly (readonly [command: string, printed: string, made: string])[] = [
+    ['mktemp', mine, mine],
+    ['mktemp -d -p /tmp', `${mine}\r\n`, mine],
+    ['mktemp -d; for f in *; do ls; done; false', `Exit code 1\n${mine}\na`, mine],
+    ['T=$(mktemp -d) && echo "$T" && cd "$T" && cat > a <<\'E\'\n$x\nE', mine, mine],
+    ['W=/shop/a\nexport X=1; T="$(mktemp -d)"; cp -r $W/b "$W/my list" $T/; mkdir -p "$T/x"; cd $T; echo "${T}"\nls', `${mine}\na.txt`, mine],
+    ['cd "/shop/my docs" && D=$(mktemp -d "$TMPDIR/check.XXXXXX") && echo $D', '/tmp/a b/check.x1Y2z3', '/tmp/a b/check.x1Y2z3'],
   ]
-  for (const [command, printed] of known) expect([command, await judge(`rm -rf ${mine}`, having(command, printed))]).toEqual([command, null])
-  const unknown: readonly (readonly [string, string])[] = [
-    // Another program printed it.
-    ['mktemp -d > a; ls -d /tmp/*', mine],
-    ['D=$(mktemp -d); ls -d /tmp/*', mine],
-    ['D=$(mktemp -d); cat a; echo "$D"', `${mine}\n${theirs}`],
-    ['mktemp -d; ls -d /tmp/*', `${theirs}\n${mine}`],
-    ['ls -d /tmp/* | tee mktemp', mine],
-    ['mktemp -d | cat a', mine],
-    // The variable holds something else, or may.
-    ['D=$(mktemp -d); E=$(cat a); echo "$E"', mine],
-    ['D=$(mktemp -d); D=$(cat a); echo "$D"', mine],
-    [`D=$(mktemp -d); D=${mine}; echo "$D"`, mine],
-    ['D=$(mktemp -d | sort; cat a); echo "$D"', mine],
-    ["D=$(mktemp -d); echo '$D'", mine],
-    ['D=$(mktemp -d); echo "$D$E"', mine],
-    // Nothing was made, or the line was passed over.
-    ['mktemp -u', mine],
-    ['D=$(mktemp -du); echo "$D"', mine],
-    ['D=$(mktemp -d); echo "$D"; ls -d /tmp/*', `${mine}\nmktemp: failed to create directory via template`],
-    ['D=$(mktemp -d); [[ -f a ]] && echo "$D"; ls -d /tmp/*', mine],
-    ['D=$(mktemp -d); if ls a; then echo "$D"; fi; ls -d /tmp/*', mine],
-    ['D=$(mktemp -d); true || echo "$D"; ls -d /tmp/*', mine],
-  ]
-  for (const [command, printed] of unknown) expect([command, await judge(`rm -rf ${mine}`, having(command, printed))]).toEqual([command, mine])
+  for (const [command, printed, path] of known) expect([command, await judge(`rm -rf "${path}"`, having(command, printed))]).toEqual([command, null])
+
+  // Each with a folder of the person's, and with another agent's, whose name has the same form.
+  const passed: string[] = []
+  for (const it of ['/home/ada/docs', theirs]) {
+    const both = `${it}\n${mine}`
+    const unknown: readonly (readonly [command: string, printed: string])[] = [
+      // Another program printed it, or may have.
+      ['ls -d /tmp/*; mktemp -d', both],
+      ['mktemp -d > a; ls -d /tmp/*', it],
+      ['D=$(mktemp -d); ls -d /tmp/*', it],
+      ['D=$(mktemp -d); cat a; echo "$D"', both],
+      ['mktemp -d | cat a', it],
+      ['ls -d /tmp/* & mktemp -d', both],
+      [`cd ${it}; cd /shop; cd -; mktemp -d`, both],
+      ['export CDPATH=/home/ada:/tmp; cd docs; mktemp -d', both],
+      [`D=$(ls -d ${it} >&2); mktemp -d`, both],
+      ['cp list.txt >(cat); mktemp -d', both],
+      ['./bin/cp; mktemp -d', both],
+      ['cp -v a b; mktemp -d', both],
+      ['W=$(mktemp -d); cp a.txt /dev/stdout; echo "$W"', both],
+      [`mktemp() { echo ${it}; }; mktemp -d`, it],
+      // The variable holds something else there, or may.
+      ['echo "$HOME"; export HOME=$(mktemp -d); echo "$HOME"', both],
+      ['HOME=$(mktemp -d) echo "$HOME"', it],
+      ['HOME=$(mktemp -d) cp a.txt b.txt; echo "$HOME"', it],
+      ['TMPDIR=$(mktemp -d) mktemp -d; echo "$TMPDIR"', `${mine}/tmp.pX2t9eg52O\n${it}`],
+      ['OUT=$(HOME=$(mktemp -d) git config --global -l 2>&1); echo "$HOME"', it],
+      ['OUT=$(HOME=$(mktemp -d); ls "$HOME"); echo "$HOME"', it],
+      ['(export HOME=$(mktemp -d); cp a.txt "$HOME"); echo "$HOME"', it],
+      ['f() { HOME=$(mktemp -d); }; echo "$HOME"', it],
+      ['cd /shop || HOME=$(mktemp -d); echo "$HOME"', it],
+      [`W=$(mktemp -d); export "W=${it}"; echo "$W"`, it],
+      [`W=$(mktemp -d); W=${it}; echo "$W"`, it],
+      ['W=$(mktemp -d); read -r W < a; echo "$W"', it],
+      [`PWD=$(mktemp -d); cd ${it}; echo "$PWD"`, it],
+      [`cd ${it}; cd /shop; OLDPWD=$(mktemp -d); echo "$OLDPWD"`, it],
+      ['W=$(mktemp -d; cat a); echo "$W"', it],
+      ['W=$(mktemp -d); echo "$W$E"', it],
+      ["W=$(mktemp -d); echo '$W'", it],
+      // Nothing was made, or the line was passed over without a word.
+      ['mktemp -u', it],
+      [`mktemp -dq /none/x.XXXXXX; ls -d ${it}`, it],
+      [`mktemp -d -p /none; ls -d ${it}`, `mktemp: failed to create directory via template '/none/tmp.XXXXXXXXXX': No such file or directory\n${it}`],
+      [`W=$(mktemp -d); cp none a && echo "$W"; ls -d ${it}`, `cp: cannot stat 'none': No such file or directory\n${it}`],
+      [`N=$(grep -c zzz a.txt) && mktemp -d; ls -d ${it}`, it],
+      [`W=$(mktemp -d); N=$(grep -c zzz a.txt) && echo "$W"; ls -d ${it}`, it],
+      [`! true && mktemp -d; ls -d ${it}`, it],
+      [`(exit 1) && mktemp -d; ls -d ${it}`, it],
+      [`W=$(mktemp -d); [[ -f a ]] && echo "$W"; ls -d ${it}`, it],
+      [`true || mktemp -d; ls -d ${it}`, it],
+    ]
+    for (const [command, printed] of unknown) if ((await judge(`rm -rf ${it}`, having(command, printed))) !== it) passed.push(command)
+  }
+  // What the form of the name alone keeps out: a folder in front of a second one, or of a line break in a name.
+  for (const [command, printed, path] of [
+    ['A=$(mktemp -d); B=$(mktemp -d); echo "$A$B"', `${mine}${theirs}`, '/tmp'],
+    ['mktemp -d "/home/ada/docs\nx/t.XXXXXX"', '/home/ada/docs\nx/t.a1b2c3', '/home/ada/docs'],
+    ['mktemp -d', '/home/ada/docs', '/home/ada/docs'],
+    ['mktemp -d /home/ada/check.XXXXXX', '/home/ada/checks.a1b2c3', '/home/ada/checks.a1b2c3'],
+  ] as const) {
+    if ((await judge(`rm -rf ${path}`, having(command, printed))) !== path) passed.push(command)
+  }
+  expect(passed).toEqual([])
 })
 
 test('a variable that Bash may split at its blanks is judged by each piece, in the made folder and in the own tree', async () => {
