@@ -103,11 +103,11 @@ and `*` for a folder whose name holds such a character.
 
 None of these commands runs before you have said yes to it. There are two ways:
 
-- **With your yes to the work.** Where the project's file leaves out `gate` or `tree.setup`, Claude names the command it
-  found for each in its first reply, or in the approval of a plan, and beside them each command the file holds that you
-  have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them in
-  `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it is
-  written and not committed.
+- **With your yes to a work that goes by a plan.** Where the project's file leaves out `gate` or `tree.setup`, Claude names
+  the command it found for each before the work begins or in the approval of the plan, and beside them each command the file
+  holds that you have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them
+  in `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it
+  is written and not committed.
 - **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
   file that has none.
 
@@ -122,14 +122,16 @@ Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in
   it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
   husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
   command adds to Git's index, as `git add` does, goes into the agent's next commit and lands with its work.
-- `land.steps` run in the agent's copy at a landing, each where one of its patterns matches a changed file. What they
+- `land.steps` run where a change is entered by `land`, so in a work that goes by a plan: in the agent's copy at a
+  landing, each where one of its patterns matches a changed file. What they
   change lands with the work. Where one ends with another exit code than 0, nothing lands. For a small change that
   Claude makes itself they run in your own folder, with your uncommitted changes in it, once the change is in a Git
   commit. That commit stays where one of them fails. Claude is told which files a command changed and commits those that
   belong to the change. A file in which you had a change of your own before is not named to it, though a command may
   have changed that file too.
 - `gate` runs in your folder, with your uncommitted changes in it. One command alone runs at each call. Of a list, each
-  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0.
+  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0. In a
+  work without a plan nothing lands, and the files changed since the session began count in their place.
 
 `land.steps` and `gate` have no time limit. For an agent's work, what `tree.setup` and `land.steps` install
 stands in the agent's copy alone. So an install that your check needs belongs in `gate` as well.
@@ -202,12 +204,16 @@ These refusals can be passed:
 
 - an agent sent out without its order, or as another type than its order says;
 - an order for a file the agent may not change, or for one that another agent's order names and whose work has not landed;
+- an order to build while a reader still goes through the requirements, or while you are asked about one of them that the
+  part has to meet;
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
   `git checkout -f`, `git clean` and a forced push do, or that sets them aside with `git stash`, whose one list your folder
   and every agent's copy of the project share;
-- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open;
+- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open, of which
+  nothing is wanted any more, or whose newest report Claude sent back;
+- a message to an agent that built a part, on small findings alone, once it has made its first repair;
 - sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
   read a change that Claude made itself and has not tried out yet;
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
