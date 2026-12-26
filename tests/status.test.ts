@@ -807,6 +807,23 @@ test('the short answer says what is true, what the person has to do, each thing 
       '2 agents work on "The price list". An agent works on "The receipt": it builds. No sign has come for 30 minutes from the work on "The receipt": ask Claude to look at it.',
     ],
     ['an agent broke off', typeShort(oneOf('failed')), parts, ['Tell Claude whether to go on with work that agents left unfinished on "The receipt", or to throw it away.'], `${nobody} Once you have seen to that, the work goes on.`],
+    // Nothing is left to say of a part that is over, of work that was given up, or of whoever only read.
+    [
+      'each agent that broke off left nothing to decide on',
+      typeShort({
+        ...planned(1, part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The receipt'), part('S3', 'The drawer', { dropped: 'Not wanted' }), part('S4', 'The comparison', { paths: [] })),
+        ...agent('S1-BUILD', { item: 'S1', state: 'stopped' }),
+        ...oneOf('stopped'),
+        ...agent('S2-READ', { item: 'S2', state: 'failed', job: 'review-code' }),
+        ...agent('S3-BUILD', { item: 'S3', state: 'stopped' }),
+        ...agent('S4-RESEARCH', { item: 'S4', state: 'reported', report: 'a.md', job: 'research' }),
+        ...agent('S4-FIX', { item: 'S4', state: 'stopped' }),
+        [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}${JSON.stringify({ at: today, kind: 'discarded', session: 'cart-1', conversation: me, agent: 'S2-BUILD', branches: [], reason: 'Built anew' })}\n`,
+      }),
+      '"The till" and "The comparison" are finished. "The receipt" is not finished yet.',
+      [],
+      `${nobody} The work goes on with your next message.`,
+    ],
     // Going on takes up what broke off, so that has no line of its own.
     ['stopped', typeShort({ ...oneOf('stopped'), ...ofWork({ stoppedAt: today }) }), parts, ['Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.'], nobody],
     [

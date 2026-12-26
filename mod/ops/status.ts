@@ -8,6 +8,7 @@ import {
   handbackFile,
   heldFile,
   ledgerFolder,
+  logFolder,
   planFile,
   policiesFolder,
   sessionCacheFolder,
@@ -17,11 +18,13 @@ import {
 import {
   asHelper,
   asLedgerLine,
+  asLogLine,
   asPlan,
   asPolicy,
   asWaitingEntry,
   asWork,
   type Helper,
+  isOfKind,
   openEntries,
   type LedgerEntry,
   type Plan,
@@ -55,7 +58,7 @@ import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
-import { findUndecided, unlandedSection } from './unlanded-section.ts'
+import { findUndecided, isToDecide, type Unfinished, unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -402,7 +405,7 @@ interface Needs {
 
 async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gathered<Work>): Promise<Needs> {
   const { short } = statusTexts
-  const { here, agents, plan, isStopped, week } = facts
+  const { here, agents, isStopped, week } = facts
   const { workspace } = call.place
   const work = here.kind === 'open' ? here.work : null
   const { page, own, isRoundAsked, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
@@ -414,14 +417,14 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
       ? [short.manyToDecide(found.length, found.filter((one) => one.class === 'important').length)]
       : found.map((one) => short.toDecide(plainText(one), one.work ?? null))
   // While the stop stands going on takes up what broke off, and each part is named once.
-  const broken = isStopped ? [] : (agents?.ended ?? []).filter(({ successor }) => successor === null).map(({ record }) => titleOf(plan, record))
-  const left = await Promise.all(
-    all.items
-      .filter((one) => one.workspace === workspace && !(isStopped && one.name === work?.name))
-      .map((one) => findUndecided($, call, one).catch(() => null)),
-  )
-  const undone = [...broken, ...left.flatMap((one) => one ?? [])]
-  const titles = [...new Set(undone.filter((title) => title !== null))]
+  const [broken, others, ofThis] = await Promise.all([
+    work === null || isStopped ? [] : findBrokenOff($, call, work, facts),
+    Promise.all(all.items.filter((one) => one.workspace === workspace && one.name !== work?.name).map((one) => findUndecided($, call, one).catch(() => null))),
+    work === null || isStopped ? [] : findUndecided($, call, work).catch(() => null),
+  ])
+  const isDone = ({ item }: Unfinished): boolean => facts.parts?.some((part) => part.item.id === item?.id && !part.isOpen) === true
+  const undone = [...[...broken, ...(ofThis ?? [])].filter((one) => !isDone(one)), ...others.flatMap((one) => one ?? [])]
+  const titles = [...new Set(undone.flatMap(({ item }) => item?.title ?? []))]
   const next = here.kind === 'open' && findOpenSession(here.work) === null ? await readState($, call, here.work) : null
   const ofWork = [
     ...(isRoundAsked ? [short.anotherRound] : []),
@@ -441,8 +444,19 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
       ]),
     ],
     isOwn: page !== null || ofWork.length > 0 || own.some((entry) => entry.work === undefined),
-    isWhole: isWhole && !left.includes(null),
+    isWhole: isWhole && ofThis !== null && !others.includes(null),
   }
+}
+
+/** The agents of this work that broke off, whose work nobody took up or gave up and the person can say what becomes of. */
+async function findBrokenOff($: EngineInterface, { place }: Scope, work: Work, { agents, plan }: Short): Promise<readonly Unfinished[]> {
+  const left = (agents?.ended ?? []).filter(({ successor }) => successor === null)
+  if (left.length === 0) return []
+  const { items: lines } = await readLines($, logFolder(workFolder(place.roots, work.name)), asLogLine)
+  const givenUp = lines.flatMap((line) => (isOfKind(line, 'discarded') ? [line.agent] : []))
+  return left
+    .map(({ record }) => ({ record, item: plan?.items?.find(({ id }) => id === record.item) ?? null }))
+    .filter((one) => isToDecide(one) && !givenUp.includes(one.record.name))
 }
 
 /** The title of the part of the plan an agent was on, or `null` where the plan names none. */

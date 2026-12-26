@@ -1,11 +1,12 @@
 // The section of `status` on work that is neither landed nor discarded.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
+import { isWriter } from '../core/jobs.ts'
 import { agentsFolder, planFile, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, type Helper, type Work } from '../core/records.ts'
+import { asHelper, asPlan, type Helper, type PlannedItem, type Work } from '../core/records.ts'
 import { isChecker } from '../core/simple.ts'
 import type { Gathered, Scope, Section } from '../core/types.ts'
-import { ownTypeOf } from '../io/agents.ts'
+import { ownTypeOf, readOrders } from '../io/agents.ts'
 import { type Settings, settingsPath } from '../io/config.ts'
 import { readEntries, readJson } from '../io/store.ts'
 import { type Unlanded, unlandedWork } from '../io/unlanded.ts'
@@ -73,15 +74,30 @@ async function findLeft($: EngineInterface, scope: Scope, work: Work) {
   return { left: ended.filter(({ agent }) => !checkers.includes(agent)), folder, recordOf, isTaken }
 }
 
-/** For each piece of it that waits for the person's word, the title of its part of the plan, or `null` where the plan names none. */
-export async function findUndecided($: EngineInterface, scope: Scope, work: Work): Promise<readonly (string | null)[]> {
+/** An agent whose work was not brought to its end, with its part of the plan, or `null` where the plan names none. */
+export interface Unfinished {
+  readonly record: Helper
+  readonly item: PlannedItem | null
+}
+
+/**
+ * Whether the person can say what becomes of it. Whoever only reads leaves nothing to go on with or to throw away, and of a
+ * part that is over nobody asks that.
+ */
+export const isToDecide = ({ record, item }: Unfinished): boolean =>
+  isWriter(record.job ?? 'build') && record.keptAt === undefined && item?.landed === undefined && item?.dropped === undefined
+
+/** Each piece of it that waits for the person's word, but for what another agent takes up. */
+export async function findUndecided($: EngineInterface, scope: Scope, work: Work): Promise<readonly Unfinished[]> {
   const found = await findLeft($, scope, work)
   if (found === null) return []
-  const plan = await readJson($, planFile(found.folder), asPlan)
+  const [plan, orders] = await Promise.all([readJson($, planFile(found.folder), asPlan), readOrders($, found.folder)])
   const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
   return found.left
-    .filter((one) => !found.isTaken(one) && found.recordOf(one)?.keptAt === undefined)
-    .map((one) => items.find(({ id }) => id === found.recordOf(one)?.item)?.title ?? null)
+    .filter((one) => !found.isTaken(one) && !orders.items.some(({ succeeds }) => succeeds === one.agent))
+    .flatMap((one) => found.recordOf(one) ?? [])
+    .map((record) => ({ record, item: items.find(({ id }) => id === record.item) ?? null }))
+    .filter(isToDecide)
 }
 
 /**
