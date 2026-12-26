@@ -55,9 +55,10 @@ it does not hold, they change nothing and hand it back.
 - What touches data, money, security or privacy, or gives a wrong result nobody would notice, is not small.
   Where it has a lower class or none, give it the class `important` with `settle`, unless an accepted check
   gave the lower one.
-- What an agent met beside its task another one repairs. Where it lies outside the request, harms nothing
-  there and touches neither the wish nor somebody's data, money, access or a secret, ask nothing: leave it with
-  `settle` to nobody, and the closing message names it.
+- What an agent met beside its task another one repairs. Only where it lies outside the request and harms
+  nothing there, leave it unasked, with `settle` to nobody.
+- Where several filed the same fault, keep the entry that says most, and close the others with `settle` as
+  `moot`, naming it.
 - Your own change you repair yourself, commit and record with `land`.
 - Each fix is read by whoever found the fault, by `review` with `fix`, or by its stage `slice` where no
   reader found it. At `thorough`, where somebody had tried it out before, the flow it touched is then
