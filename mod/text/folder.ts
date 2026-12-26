@@ -154,8 +154,8 @@ export const folderTexts = {
   setUp: [
     '  The playback holds this word for word, and puts no question of its own about it:',
     '> So that I can bring back an earlier state of your files, I set up a version history here with your yes. It is made ' +
-      'with Git, a free program that is already on your computer. None of your files changes and nothing is uploaded. Git ' +
-      'keeps it in a hidden folder named `.git` here, which you leave alone.',
+      'with Git, a free program that is already on your computer. Setting it up changes none of your files and uploads ' +
+      'nothing. Git keeps it in a hidden folder named `.git` here, which you leave alone.',
     '  The option for a no says this:',
     '> I set nothing up and stop. Claude can do it without orchestra: write your wish without `/orchestra:start`.',
     '  Where their yes to Git stands already, in the request itself or in the approval of the plan, leave out "with your ' +
