@@ -68,6 +68,8 @@ export class FileShut extends Error {
 
 /** What a work holds of its readings and its findings. */
 export interface Stand extends Readings, FindingFacts {
+  /** Each with the ids of the requirements that its report gives a verdict on. */
+  readonly readings: readonly (Reading & { readonly answers: readonly string[] })[]
   readonly folder: string
   readonly work: Work
   readonly session: Session
@@ -108,7 +110,7 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
     return (order === undefined ? null : readFacts(order.text, reader)?.job) ?? ''
   }
   const names = new Set(filed.kind === 'found' ? filed.value.map(({ name }) => name) : [])
-  const readings: Reading[] = []
+  const readings: Stand['readings'][number][] = []
   const ordered: Ordered[] = []
   for (const stage of work.sessions.flatMap(({ stages = [] }) => stages)) {
     const chains = stage.readers.map((reader) => ({ reader, chain: chainOf(reader) }))
@@ -125,11 +127,12 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           if (report.kind === 'unreadable') throw new FileShut(report.file)
           // The last text of one that ended without the call answers nothing.
           if (report.kind === 'missing' || 'unstructured' in report.value) continue
-          const { commit = null, reread, at } = report.value
+          const { commit = null, reread, at, requirements } = report.value
+          const answers = requirements.map(({ id }) => id)
           const mended = (reread ?? []).flatMap(({ entry }) => itemAt(ledger.items, entry, at) ?? [])
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
           const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
-          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open })
+          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open, answers })
         }
       }
     }
@@ -209,15 +212,22 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
-/** The requirements the item was given that the order of nobody who has read it by itself names, so that it was read against less. */
+/**
+ * The requirements the item was given that nobody who has read it by itself was asked about, so that it was read against
+ * less: neither the order of a reader names one, nor has a reader answered for it with a repair, as its message can ask.
+ */
 export function givenSince(stand: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: PlannedItem): readonly string[] {
   const { plan, orders, work } = stand
   const own = readingsOn(stand, item).filter(({ stage, isReread }) => stage.stage === 'slice' && !isReread)
   const names = new Set(own.flatMap(({ reader, name }) => [reader, name]))
+  const again = stand.readings.filter(({ stage, isReread }) => isReread && stage.stage === 'slice' && stage.item === item.id)
+  const answered = new Set(again.flatMap(({ answers }) => answers))
   const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
   const begun = work.sessions.map(({ name }) => name)
   const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
-  return owed.flatMap(({ id }) => (held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)) ? [] : [id]))
+  return owed
+    .map(({ id }) => id)
+    .filter((id) => !answered.has(id) && !held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
 }
 
 export const isGivenMore = (...of: Parameters<typeof givenSince>): boolean => givenSince(...of).length > 0
