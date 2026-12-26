@@ -104,6 +104,11 @@ export const workTexts = {
       '"costs". Then call `begin` again, which says whether it may begin here.'
     )
   },
+  /** For the model: what the person had taken back since the last session ended, and the plan still holds. */
+  takenBack: (items: readonly { readonly id: string; readonly title: string }[]): string =>
+    `Since the last session ended, the person had this taken back: ${items.map(({ id, title }) => `${id}, ${quoted([title])}`).join('; ')}. ` +
+    'The plan still holds it, so ask them before the next session begins whether to build it again or leave it out. ' +
+    'Leaving it out is `rule` with their answer, and then `amend` with "dropped" for its requirements.',
   /** In a conversation that has the whole of an ended session in it. */
   beginsElsewhere: (session: string): string =>
     `I have not begun "${session}" yet. This conversation still holds everything from the session before, and Claude ` +
@@ -251,6 +256,7 @@ export const workTexts = {
 export const workSteps = {
   findWorks: 'look for the works of this folder',
   findNames: 'look for the names that are taken',
+  findTakenBack: 'look for work that was taken back',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',

@@ -1,8 +1,9 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { byHandFile, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
+import { isUnwanted } from '../core/ready.ts'
+import { asLogLine, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
 import { findUnreadable } from '../io/health.ts'
@@ -10,7 +11,7 @@ import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { bringHere, findMoved, isGone, lastDayOf } from '../io/moved-folder.ts'
 import { seeToBranch } from '../io/own-changes.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readJson, readLines, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   endUnreadable,
@@ -40,6 +41,7 @@ import { printSections, tellFault } from './sections.ts'
 import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
 import { tookWork } from './taken.ts'
+import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 /** Which file in `held/` is the folder's, for the recipes. */
 export const heldByHand =
@@ -294,6 +296,7 @@ async function goOn(
     byHand,
     unreadable: [...files, ...byHand.unreadable],
   }
+  const takenBack = open === null ? await follow($, call, workSteps.findTakenBack, () => listTakenBack($, call, state)) : []
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, call.place, work.value).catch(() => null)
   const said = ran([
@@ -304,6 +307,7 @@ async function goOn(
       ...(stand === null ? [] : [stand]),
       workTexts.request(requestFile(folder)),
     ].join('\n'),
+    ...takenBack,
     await printSections($, call, 'begin', [
       ...parts($, view),
       ...startParts($, view),
@@ -324,6 +328,24 @@ async function goOn(
     unlogged?.text ?? null,
   ])
   return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
+}
+
+/**
+ * Asks about the work the person had taken back since the last session ended. The plan still holds it, so that the next
+ * session would build it anew unasked.
+ */
+async function listTakenBack($: EngineInterface, call: Call, { work, plan }: WorkState): Promise<readonly string[]> {
+  const ended = work.sessions.at(-1)?.end ?? null
+  if (ended === null || plan === null) return []
+  const items = (plan.items ?? []).filter((item) => item.landed === undefined && item.dropped === undefined && !isUnwanted(item, plan))
+  if (items.length === 0) return []
+  const { items: lines } = await readLines($, logFolder(workFolder(call.place.roots, work.name)), asLogLine)
+  const landings = landingsIn(lines)
+  const undos = undosIn(lines)
+  const since = undosIn(lines.filter(({ at }) => Date.parse(at) >= Date.parse(ended)))
+  const ids = since.map(({ landing }) => leadOf(landings, undos, landing)?.landed.item)
+  const taken = items.filter(({ id }) => ids.includes(id))
+  return taken.length === 0 ? [] : [workTexts.takenBack(taken)]
 }
 
 /** The planned session that comes next by its name, that none is planned, or `null` where the plan cannot be read. */
