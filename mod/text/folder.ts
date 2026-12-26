@@ -157,8 +157,8 @@ export const folderTexts = {
       '  The playback holds this word for word, and puts no question of its own about it:',
       '> This folder has no version history yet. With your yes I set one up, with Git, a free program that is already ' +
         `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
-        'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
-        'back each part with "undo".',
+        'of your files changes and nothing is uploaded. From then on several agents can work at once, and I can bring ' +
+        'back an earlier state of each file that Git holds.',
       '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
         'place of "With your yes I set one up", and at the end of the turn that it is done. A wish that needs no other ' +
         'question still needs this yes. For a planned session look in ' +
@@ -166,7 +166,7 @@ export const folderTexts = {
         'not, the typed start is no yes to Git: ask for it before you call `open`.',
       '  After a no the reply is this:',
       '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
-        "without getting in each other's way and each part can be undone. Claude itself works here as before: just " +
+        "without getting in each other's way and an earlier state can be brought back. Claude itself works here as before: just " +
         'write what you want, without `/orchestra:start`.',
     ].join('\n'),
   begun:

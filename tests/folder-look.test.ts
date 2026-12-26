@@ -203,6 +203,8 @@ test('begin says where a work without a plan, which has no playback, puts what t
       'this?", above its five lines, and where nothing is asked, in the closing message.',
     'The playback holds this word for word',
     '> This folder has no version history yet. With your yes I set one up',
+    // `undo` takes back a part of a work with a plan alone.
+    'at once, and I can bring back an earlier state of each file that Git holds.\n',
     'A wish that needs no other question still needs this yes.',
     'After a no the reply is this:\n> Then I stop here',
   ].map((words) => said.indexOf(words))
