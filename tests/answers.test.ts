@@ -260,9 +260,9 @@ test('a page that is sent after the person answered it in the chat records nothi
     const { text } = await whole.send(1, '1 to 2 as recommended')
     expect([way, whole.stored().length, linesOf(text)]).toEqual([way, 1, [unclear(1, 1, no), unclear(2, 1, no)]])
     // What they marked is an answer of its own, and says nothing of the other item, also when it comes twice.
-    for (const _ of ['once', 'twice']) {
+    for (const time of ['once', 'twice']) {
       const marked = await whole.send(1, '1 as recommended', '2 B')
-      expect([way, whole.stored().slice(1).map(brief)]).toEqual([way, [[2, 'Square', true, null, null]]])
+      expect([way, time, whole.stored().slice(1).map(brief)]).toEqual([way, time, [[2, 'Square', true, null, null]]])
       expect(linesOf(marked.text)).toEqual([unclear(1, 1, no), answersTexts.item(item(2, 2), answersTexts.answered('Square', true), null, false)])
     }
   }
