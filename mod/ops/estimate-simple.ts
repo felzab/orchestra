@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { readingsIn } from '../core/forecast.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session } from '../core/records.ts'
-import { isChecker, isSimple } from '../core/simple.ts'
+import { isChecker, isSimple, type Level, levelOf } from '../core/simple.ts'
 import type { Roots, Section } from '../core/types.ts'
 import { middle } from '../core/waste.ts'
 import type { Records } from '../io/likely.ts'
@@ -20,14 +20,20 @@ const fewest = 2
 const tooLong = 4
 
 /**
- * What stands in until two of the person's own have ended: the shortest, the middle and the longest of twelve trial runs of
- * orchestra's in December 2026, four of them on the simple way and eight by one conversation with a check behind it.
+ * What stands in until two of the person's own have ended, by the records of 36 trial runs of orchestra's of 26 December
+ * 2026: 21 that one agent checked and 15 that two did. The shortest, the middle and the longest of each, and `mostly`, under
+ * which 16 of the 21 and 11 of the 15 stayed. 15 of the 21 and one of the 15 ran on a full computer, which can only have
+ * made them longer. They count all the same: the six other works that one agent checked were small, and alone they would
+ * promise too little.
  */
-const trials = { count: 0, whole: { from: 6, likely: 16, to: 43 }, rest: { from: 5, likely: 8, to: 17 }, points: [] } as const
+const trials: Readonly<Record<Level, { readonly whole: Range; readonly rest: Range }>> = {
+  simple: { whole: { from: 1, likely: 4, to: 23, mostly: 10 }, rest: { from: 1, likely: 3, to: 10 } },
+  thorough: { whole: { from: 3, likely: 18, to: 29, mostly: 20 }, rest: { from: 3, likely: 12, to: 20 } },
+}
 
 /** What the ended ones took: minutes from the start to the end, and from the first check on, and points of the week. */
 interface Past {
-  /** How many of the person's own it rests on. At 0 it is the trials. */
+  /** How many of the person's own it rests on. */
   readonly count: number
   readonly whole: Range
   readonly rest: Range
@@ -49,15 +55,21 @@ function pointsOf(lines: readonly LogLine[], { name }: Session, now = readingsIn
   return Math.max(0, now.percent - start.percent)
 }
 
-/** Of an even number the trials' middle one says which lies far off: of two, neither does by the middle between them. */
+/**
+ * Of an even number the trials' middle one says which lies far off: of two, neither does by the middle between them. It is
+ * that of the longer trials, so that no work of an ordinary length is taken for one in which the computer slept.
+ */
 function rangeOf(figures: readonly number[], { likely: ofTrials }: Range): Range {
   const most = (middle(figures.length % 2 === 0 ? [...figures, ofTrials] : figures, 1) ?? 0) * tooLong
   const usual = figures.filter((one) => one <= most)
   return { from: Math.min(...usual), likely: middle(usual, 1) ?? 0, to: Math.max(...usual) }
 }
 
-/** The last ended sessions without a plan that somebody checked. One taken up in another conversation lay idle between. */
-async function readPast($: EngineInterface, roots: Roots): Promise<Past> {
+/**
+ * The last ended sessions without a plan that somebody checked, or `null` where too few have ended. One taken up in another
+ * conversation lay idle between.
+ */
+async function readPast($: EngineInterface, roots: Roots): Promise<Past | null> {
   const ended = (await findAllWorks($, roots)).items
     .filter((work) => isSimple(work, null))
     .flatMap(({ name, sessions }) => sessions.map((session) => ({ session, end: session.end ?? '', folder: workFolder(roots, name) })))
@@ -76,11 +88,11 @@ async function readPast($: EngineInterface, roots: Roots): Promise<Past> {
     }),
   )
   const last = read.flat().slice(0, counted)
-  if (last.length < fewest) return trials
+  if (last.length < fewest) return null
   return {
     count: last.length,
-    whole: rangeOf(last.map(({ whole }) => whole), trials.whole),
-    rest: rangeOf(last.map(({ rest }) => rest), trials.rest),
+    whole: rangeOf(last.map(({ whole }) => whole), trials.thorough.whole),
+    rest: rangeOf(last.map(({ rest }) => rest), trials.thorough.rest),
     points: last.flatMap(({ points }) => points ?? []),
   }
 }
@@ -90,7 +102,10 @@ export function pastSection($: EngineInterface): Section {
   return {
     name: 'how long such a work takes',
     lines: async ({ place }) => {
-      const { count, whole, points } = await readPast($, place.roots)
+      const past = await readPast($, place.roots)
+      // No level is chosen before the yes, so whoever chooses it reads both.
+      if (past === null) return [`${texts.beforeYes} ${texts.tookInTrials(trials.simple.whole, trials.thorough.whole)}`]
+      const { count, whole, points } = past
       return [[texts.beforeYes, texts.took(count, whole), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])].join(' ')]
     },
   }
@@ -119,7 +134,7 @@ export const isCheckOut = (records: Records, session: Session): boolean =>
 /** When the session will be done, in a sentence or two. */
 export async function sayEnd($: EngineInterface, roots: Roots, records: Records, session: Session): Promise<string> {
   if (session.way === 'quick') return texts.quick
-  const [past, now] = [await readPast($, roots), await $.clock.now()]
+  const [past, now] = [(await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }, await $.clock.now()]
   const sentAt = checkSentAt(records, session)
   if (sentAt !== null) return texts.ends(Date.parse(sentAt), past.count, past.rest, now)
   // One that another conversation took up lay idle since its start.
@@ -131,7 +146,7 @@ export async function sayWeek($: EngineInterface, roots: Roots, { lines }: Recor
   const week = await readUsage($)
   if (week.kind !== 'read') return null
   const soFar = pointsOf(lines, session, { at: '', agents: 0, ...week })
-  const { points } = await readPast($, roots)
+  const points = (await readPast($, roots))?.points ?? []
   const said = [...(soFar === null ? [] : [texts.ofWeek(soFar)]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
   return said.length === 0 ? null : said.join(' ')
 }
