@@ -118,7 +118,7 @@ test('a part of a review that is read anew keeps its requirements, and takes tho
   shop.write('work.json', { ...(JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work), kind: 'review' })
   for (const path of ['1.txt', '2.txt']) shop.commit('/shop', path, 'one\n')
   const read = async (...paths: readonly string[]): Promise<readonly PlannedItem[]> => {
-    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths } })
+    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths }, harm: 'a wrong sum' })
     if (exitCode !== 0) throw new Error(text)
     return (JSON.parse(shop.files.get(`${shopFolder}/plan.json`) ?? '') as Plan).items ?? []
   }

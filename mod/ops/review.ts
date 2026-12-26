@@ -4,6 +4,7 @@ import { stages } from '../core/records.ts'
 import type { Call, InputSchema, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
 import { reviewTexts as texts } from '../text/review.ts'
 import { noteByHand } from '../text/work.ts'
+import { line } from './plan.ts'
 import { endStage } from './review-end.ts'
 import { orderFinal } from './review-final.ts'
 import { readFix } from './review-fix.ts'
@@ -26,6 +27,7 @@ const input: InputSchema = {
       required: ['range'],
       additionalProperties: false,
     },
+    harm: { ...line, description: texts.harm },
     flow: { type: 'string', minLength: 1, description: texts.flow },
     fix: { type: 'string', minLength: 1, description: texts.fix },
     end: { enum: [true], description: texts.end },
@@ -47,7 +49,8 @@ export function review($: EngineInterface, lists: OrderLists): Operation {
   }
 }
 
-function findMisfit({ stage, item, span, flow, fix, end }: JsonObject): string | null {
+function findMisfit({ stage, item, span, harm, flow, fix, end }: JsonObject): string | null {
+  if (harm !== undefined && (stage !== 'slice' || (end ?? fix) !== undefined)) return texts.harmAlone
   if (flow !== undefined && (stage !== 'exercise' || item === undefined || (end ?? fix) !== undefined)) return texts.flowAlone
   if (end !== undefined && fix !== undefined) return texts.notBeside('end', 'fix')
   // What stands open has its span already.

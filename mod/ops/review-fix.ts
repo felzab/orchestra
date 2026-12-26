@@ -31,6 +31,7 @@ import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { fixMessageTexts } from '../text/review-message.ts'
 import { readerTexts } from '../text/review-orders.ts'
+import { checkOrderTexts } from '../text/simple.ts'
 import { broughtBetween, mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { callAgain, isDearToWake, orderFresh, unsentAt } from './review-fresh.ts'
@@ -189,7 +190,8 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const isAsked = kind === 'slice' ? stage.item === mended?.id : kind !== 'exercise' && finder === answering
     const requirements = isAsked ? given : []
     const lines = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
-    const hasUsed = (one: string): boolean => stand.orders.some(({ name: of, text }) => of === one && text.includes(readerTexts.useFirst))
+    const asksUse = (order: string): boolean => [readerTexts.useFirst, checkOrderTexts.all].some((one) => order.includes(one)) || checkOrderTexts.harmIn.test(order)
+    const hasUsed = (one: string): boolean => stand.orders.some(({ name: of, text }) => of === one && asksUse(text))
     const isUse = orders.some(({ job }) => job === 'exercise') || chain.some(hasUsed)
     const item = stand.plan.items?.find(({ id }) => id === stage.item)
     // Only of a repair of code is it known that somebody new finds in it what whoever found the fault does.

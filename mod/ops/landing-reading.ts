@@ -759,7 +759,7 @@ export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand)
 /**
  * What an agent wrote was asked for before it landed, so a reading of it as it was then counts, and one of the session's
  * branch since. It has none where it landed at `quick` or was let through. One reader is enough, and whoever uses all of the
- * session uses it too, but in a work of one part.
+ * session uses it too.
  */
 async function missedOfWritten(
   $: EngineInterface,
@@ -779,9 +779,8 @@ async function missedOfWritten(
   for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')
   const before = landingsIn(stand.log)
   const isLater = before.findIndex((one) => one.item === item.id) < before.findIndex((one) => one.commit === commit)
-  const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
-  const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
-  const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
+  const { needed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
+  const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: false }
   const gap = findGap(asked, stand)
   if (gap === null) return null
   return { gap: await withSpan($, scope, stand, { gap, item, commit }), by: commit, isLetThrough: isLetThrough(stand, item, commit) }

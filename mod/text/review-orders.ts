@@ -233,7 +233,7 @@ export const reviewAnswers = {
       : `The work has the one item ${id}, and no report of a reader of it is accepted yet. No order was written. Where nobody ` +
         `reads it now, call the stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
-    `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
+    `The work has the one item ${id}, and both its readers at the stage \`slice\` use it too, so nobody else tries it out. No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
   nobody: 'No checklist holds for what was changed, so nobody would have anything to look for. No order was written.',
 
@@ -251,6 +251,9 @@ export const reviewAnswers = {
   notTriedOut: (id: string): string =>
     `Nobody has tried out all of ${id} yet, so one flow of it would leave the others to nobody. Make this call without "flow".`,
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
+  harmMissing:
+    'This work has one part, so one agent checks all of it, and a second one tries to make one harm happen. Name in "harm" the ' +
+    'one that would hurt somebody most, such as "a wrong sum that nobody notices", and make the same call again. No order was written.',
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
@@ -385,8 +388,10 @@ export const reviewAnswers = {
     ].join('\n- '),
 }
 
-/** What each reader of a large work reads, for the coordinator. */
+/** What each reader of a large work reads, and of a work of one part, for the coordinator. */
 export const partTexts = {
+  all: 'all of it',
+  harm: (harm: string): string => `for one harm alone: ${harm}`,
   piece: ({ number, count }: { readonly number: number; readonly count: number }): string => `piece ${String(number)} of ${String(count)}`,
   joints: 'where the pieces meet',
   record: 'each record, from where it is written to where it is read',

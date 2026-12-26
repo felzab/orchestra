@@ -77,15 +77,12 @@ test('each kind of file goes to somebody who can open it, and what a person sees
     ['a text', { item: item(['a.md']) }, ['review-words: words | writing']],
     ['both', { item: item(['a.ts', 'a.md']) }, [`review-code: ${forCode} words | code writing`]],
 
-    // At each level somebody with a shell looks at it before it lands, but for the one part at `thorough`, which another one uses.
+    // At each level somebody with a shell looks at it before it lands, and the two of a work of one part work by no list of the plugin's.
     ['code a person sees, thorough', { item: item(['a.ts'], face), way: 'thorough' }, [`review-proof: accessibility ${forCode} visual words | traps code`]],
     [
       'the only part, thorough, code a person sees',
       { item: item(['a.ts'], face), way: 'thorough', isOnePart: true },
-      [
-        `review-code: ${forCode} words | code`,
-        'review-proof: conformance data essential logic operations practice security tests | traps',
-      ],
+      ['review-proof:  | traps', 'review-proof:  | traps'],
     ],
     ['a page', { item: item(['a.html'], face) }, [`review-proof: accessibility ${forCode} visual words | traps code`]],
     ['a text shown as a page', { item: item(['a.md'], face) }, ['review-proof: accessibility visual words | traps writing']],
@@ -114,15 +111,7 @@ test('each kind of file goes to somebody who can open it, and what a person sees
     [
       'the only part, thorough, a Word file',
       { item: item(['a.docx']), way: 'thorough', isOnePart: true },
-      ['review-proof: contract data security words | traps writing', 'review-proof: conformance data essential practice security | traps'],
-    ],
-    [
-      'the only part, thorough, code',
-      { item: item(['a.ts']), way: 'thorough', isOnePart: true },
-      [
-        `review-code: ${forCode} words | code`,
-        'review-proof: conformance data essential logic operations practice security tests | traps',
-      ],
+      ['review-proof:  | traps', 'review-proof:  | traps'],
     ],
     [
       'the whole, thorough, a workbook',
@@ -212,7 +201,7 @@ test('the reader who opened what the plan foretold as code is counted as the one
       ...{ session: { name: 'shop-1', way, branch: 'shop-1', stages: [] }, helpers: jobs.map(agent) },
     })?.map(({ job }) => job)
   expect(jobsOf('simple', {}, 'build', 'review-proof')).toEqual([])
-  expect(jobsOf('thorough', {}, 'build', 'review-proof')).toEqual(['review-code', 'exercise'])
+  expect(jobsOf('thorough', {}, 'build', 'review-proof')).toEqual(['review-proof'])
   // Read at `simple`, landed, and the level raised since.
   expect(jobsOf('thorough', { landed: '0a1b2c3' }, 'build', 'review-proof')).toEqual([])
 })

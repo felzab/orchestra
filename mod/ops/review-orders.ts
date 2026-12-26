@@ -154,6 +154,7 @@ async function orderOnce(
   if ('kind' in chosen) return tell(chosen, null, later)
   const before = stage === 'slice' && (open === null || isRead) ? await step(steps.look, () => readersBefore($, call, stand, target, { open, count: chosen.length })) : null
   if (before !== null) return tell(ran([texts.readBefore(before)]))
+  if (chosen.some(({ plan: { questions, harm } }) => questions.includes('harm') && harm === undefined)) return refuse(texts.harmMissing)
   // What stood at a stage before has passed.
   const isAsked = !isPassed && rest === null
   const red = isAsked ? await step(steps.gate, () => gateRefusal($, call, stand, target)) : null
@@ -288,6 +289,12 @@ async function describeForgotten($: EngineInterface, stand: Stand, but: SessionS
 
 // Who reads what
 
+/** The harm that the call names, as an order ends its sentence with it. */
+function harmIn({ input }: Call): Pick<ReaderPlan, 'harm'> {
+  const { harm } = input as { readonly harm?: string }
+  return harm === undefined ? {} : { harm: harm.replace(/[\s.]+$/, '') }
+}
+
 async function chooseReaders(
   $: EngineInterface,
   call: Call,
@@ -304,6 +311,7 @@ async function chooseReaders(
     ...{ ...target, stage, way: live.session.way, kind: live.kind, left: [] },
     ...{ item: stage === 'slice' ? (target.item ?? part) : target.item },
     ...{ isHighByPath: high.items.length > 0, hasRemote: work.remote !== null },
+    ...harmIn(call),
   }
 
   const drafts: (Pick<Reader, 'plan' | 'notes' | 'of'> & { readonly isAnywhere?: boolean })[] = []
@@ -385,9 +393,11 @@ function pathsFor(
   return changed.filter((path) => theirs.has(path))
 }
 
-/** What a reader of a large work reads, since most of them have one job, or `null` in a smaller one. */
-function partOf({ questions: [only], piece }: ReaderPlan): string | null {
+/** What is one reader's own where several have one job, as in a large work and in one of one part, or `null`. */
+function partOf({ questions: [only], piece, harm }: ReaderPlan): string | null {
   if (piece !== undefined) return partTexts.piece(piece)
+  if (harm !== undefined) return partTexts.harm(harm)
+  if (only === 'all') return partTexts.all
   return only === 'joints' || only === 'record' || only === 'path' || only === 'request' ? partTexts[only] : null
 }
 

@@ -108,6 +108,12 @@ test('work lands only once it was read as it is now', async () => {
       (made) => made.read(['R1'], made.further('S1-BUILD', 'read')),
       unread,
     ],
+    ...[1, 2].map((count) => [
+      `the one part of a work at \`thorough\` was read by ${String(count)}`,
+      { session: { way: 'thorough' }, plan: { items: [planned('S1', 'The till', { tier: 'high' })] } },
+      (made: Reviewed) => made.read(['R1', 'R2'].slice(0, count), made.further('S1-BUILD', 'read')),
+      count === 1 ? unread : null,
+    ] as const),
     [
       'the report of its reader cannot be read',
       {},

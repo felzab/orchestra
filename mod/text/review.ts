@@ -24,8 +24,8 @@ export const reviewTexts = {
       'for the repaired item where another agent had tried it out.',
     'final: the end of a work of several sessions. With no other field. Call it when the last session has nothing left to build and the earlier proofs have ' +
       'run once more. It gives two readers: one holds the request and every ruling, and one looks for what nobody asked for.',
-    'A work of one item has three agents in all: `slice` gives two, `exercise` with that `item` gives one, ' +
-      'and `whole` gives none.',
+    'At `thorough` a work of one item has two agents in all, both from `slice`: one checks all of it, and one tries to make ' +
+      'the harm happen that you name in `harm`. `whole` and `exercise` give none.',
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
       'into, then `whole` and `exercise`, each with the same `range`. `whole` and `exercise` go out once the reports of the parts are ' +
       'judged, and not beside them. The orders of the parts name no requirement: give each part its own with `plan` before you call ' +
@@ -54,6 +54,9 @@ export const reviewTexts = {
     'and a mistake in it does no lasting harm.',
   face: 'For `slice` alone: true where a person sees what this part changes, as in `plan`, so that its look is judged.',
   flows: 'For `slice` alone: the flows that run through this part, each named as in `plan` and alike in every part.',
+  harm:
+    'For `slice` of the one item, or the one part of a range, at `thorough`, which needs it: the one harm that would hurt somebody most, on one ' +
+    'line, such as "a wrong sum that nobody notices". The second agent tries to make it happen.',
   flow:
     'For `exercise` with `item` alone, after a repair: the one flow of the item that the repair touched, by its name in the ' +
     'plan. Without it each flow of the item is tried out again.',
@@ -75,6 +78,7 @@ export const reviewTexts = {
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
   flowAlone: '"flow" stands only at the stage "exercise" beside "item", without "fix" and "end"',
+  harmAlone: '"harm" stands only at the stage "slice" beside "item" or "span", without "fix" and "end"',
   foreign: (field: string, stage: string): string => `"${field}" is no field of the stage "${stage}"`,
   notBeside: (field: string, beside: string): string => `"${field}" and "${beside}" exclude each other`,
 

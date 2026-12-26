@@ -15,6 +15,7 @@ import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -283,16 +284,16 @@ test("a change of the coordinator's own is read up to its last commit, and what 
       () => stays(gapOf('unread')),
     ],
     [
-      'the one part of a thorough work was read by one and used by nobody',
+      'the one part of a thorough work was read by one',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1'], await made.change('src/S1.ts')),
       () => stays(gapOf('unread')),
     ],
     [
-      'it was read by two and used by nobody',
+      'it was read by two, and nobody else has to use it',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1', 'R2'], await made.change('src/S1.ts')),
-      () => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'exercise' }, { by: '' })),
+      () => null,
     ],
   ])
 
@@ -846,8 +847,8 @@ test('whoever used the work uses what a repair touches once more, and nobody els
   }
   expect(pages).toEqual([['W1', ['REQ-9'], false], ['U1', undefined, true]])
 
-  // So does whoever read a work of one part and used it first, as its order asked.
-  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', '']] as const) {
+  // So does whoever read a work of one part and used it, as its order asked.
+  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', ''], ['R3', checkOrderTexts.all], ['R4', checkOrderTexts.oneHarm('a wrong sum', true)]] as const) {
     const one = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
     await one.read([reader], await one.change('src/S1.ts', 'S1', `${reader}\n`), { job: 'review-proof' })
     one.files.set(`${shop}/briefs/${reader}.md`, `${one.files.get(`${shop}/briefs/${reader}.md`) ?? ''}${asks}\n`)

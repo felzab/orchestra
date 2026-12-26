@@ -39,15 +39,14 @@ const pair: readonly ReaderPlan[] = [
   { ...slice, questions: ['statements', 'evidence', 'spareTest', 'unmentioned'] },
   { ...slice, asks: [], holds: requirements(1), questions: ['shown', 'misuse', 'unmentioned'] },
 ]
-/** The second reader of a work of one part. */
-const proofOfOne = order({
-  ...{ job: 'review-proof', perspectives: ['intent', 'proof'], items: ids(1), asks: requirements(1) },
-  ...{ questions: ['statements', 'evidence', 'misuse', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
-  checklists: [
-    ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
-    ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
-  ],
-})
+/** The two of a work of one part at `thorough`: one checks all of it, and one makes one harm happen. */
+const twoOfOne: readonly ReaderPlan[] = [
+  order({
+    ...{ job: 'review-proof', perspectives: ['code', 'words', 'intent', 'proof', 'exercise'], checklists: [], items: ids(1), asks: requirements(1) },
+    ...{ questions: ['all'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+  }),
+  order({ job: 'review-proof', perspectives: [], checklists: [], items: ids(1), holds: requirements(1), questions: ['harm'], carries: ['intent'], harm: 'a wrong sum' }),
+]
 const exercise = order({ job: 'exercise', perspectives: ['exercise'], carries: ['exercise'] })
 const intent = order({
   ...{ job: 'review-intent', perspectives: ['intent'], questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
@@ -210,27 +209,13 @@ test('each stage at each level gives the orders written down beforehand', () => 
     ['a long part of a review', { kind: 'review', item: item(1), changedLines: 1001 }, pair],
     [
       'thorough, the only part',
-      { ...single, item: { ...both, tier: 'high' }, changedLines: 1001 },
-      [
-        {
-          ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
-          checklists: ['logic', 'contract', 'data', 'security', 'words'],
-          questions: ['statements', 'evidence', 'spareTest', 'shown', 'unmentioned'],
-        },
-        { ...proofOfOne, flows: ['Buy'] },
-      ],
+      { ...single, item: { ...both, tier: 'high' }, changedLines: 1001, harm: 'a wrong sum' },
+      twoOfOne.map((one) => ({ ...one, flows: ['Buy'] })),
     ],
-    [
-      'thorough, the only part, of texts',
-      { ...single, item: words },
-      [
-        { ...ofWords, perspectives: ['code', 'words'], checklists: ['logic', 'contract', 'data', 'security', 'words'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
-        { ...proofOfOne, questions: ofWords.questions },
-      ],
-    ],
-    ['the exercise of it', { ...single, ...used, item: both }, [{ ...exercise, items: ids(1), flows: ['Buy'], holds: requirements(1) }]],
-    ['no other exercise of it at the end', { ...single, ...used, items: [both] }, []],
+    ['thorough, the only part, of texts', { ...single, item: words, harm: 'a wrong sum' }, twoOfOne],
+    ['thorough, the one part of a review', { ...single, kind: 'review', item: item(1), harm: 'a wrong sum' }, twoOfOne],
+    ['no exercise of it', { ...single, ...used, item: both }, []],
+    ['no exercise of it at the end', { ...single, ...used, items: [both] }, []],
 
     ['three on one flow', { ...whole, items: onOne }, [{ ...intent, ...askThree, flows: ['A'] }, ...allOf({ ...ofThree, flows: ['A'] })]],
     [
@@ -416,13 +401,13 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
   ])
 })
 
-test('an item is used by itself at the high tier and as the only part, and not for its length', () => {
+test('an item is used by itself at the high tier, and not as the only part or for its length', () => {
   const cases: readonly (readonly [Partial<ReadersAsked>, boolean])[] = [
     [{ item: item(1, { tier: 'high' }) }, true],
     [{ item: item(1), isHighByPath: true }, true],
-    [{ item: item(1), isOnePart: true }, true],
+    [{ item: item(1, { tier: 'high' }), isOnePart: true }, false],
     [{ item: item(1), changedLines: 1001 }, false],
-    [{ item: item(1, { tier: 'high' }), way: 'simple', isOnePart: true }, false],
+    [{ item: item(1, { tier: 'high' }), way: 'simple' }, false],
   ]
   for (const [given, isUsed] of cases) expect([given, isUsedAlone(askedOf(given))]).toEqual([given, isUsed])
 })

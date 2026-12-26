@@ -22,6 +22,7 @@ import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
+import { reviewAnswers } from '../mod/text/review-orders.ts'
 import { agentFiles, cutAt } from './caller.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
@@ -822,7 +823,9 @@ async function play(walk: Walk, told: string[]) {
   }
   /** Calls a stage of a review, and keeps for which range it was. */
   const review = async (input: JsonObject): Promise<Answer> => {
-    const answer = await call('review', input)
+    const first = await call('review', input)
+    // Which harm would hurt most only the coordinator knows, and the answer names the field alone.
+    const answer = first.text.includes(reviewAnswers.harmMissing) ? await call('review', { ...input, harm: 'a wrong sum' }) : first
     const { range = '' } = (input.span ?? {}) as { readonly range?: string }
     if (answer.exitCode !== 0 || range === '' || !/ has (?:one order|\d+ orders)/.test(answer.text)) return answer
     // An answer names a range by its commits, which is one of those a step named by its branch.

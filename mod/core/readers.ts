@@ -86,12 +86,15 @@ export interface ReaderPlan {
    * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
    * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
    * reader's three questions, for one who does not hold the checklist that asks them, and `use` has a reader use the result
-   * first, as one with the job `exercise` does. Each reader of a large work has one of the last five alone.
+   * first, as one with the job `exercise` does. Each reader of a large work has one of `piece` to `request` alone, and of the
+   * two who check a work of one part at `thorough` one has `all` alone and the other `harm`.
    */
   readonly questions: readonly (
     | ('use' | 'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned')
-    | ('piece' | 'joints' | 'record' | 'path' | 'request')
+    | ('piece' | 'joints' | 'record' | 'path' | 'request' | 'all' | 'harm')
   )[]
+  /** The one harm that this reader tries to make happen. */
+  readonly harm?: string
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
    * reads, and `messages` the same over the messages of the commits.
@@ -139,6 +142,8 @@ export interface ReadersAsked {
   readonly hasRemote: boolean
   /** Whether the work is one of one part, as `isOneOfOnePart` says. */
   readonly isOnePart: boolean
+  /** The one harm that the second reader of such a work tries to make happen at `thorough`, as the coordinator named it. */
+  readonly harm?: string
   /** What one earlier reader, whose job each entry names, said it did not read. Where there is any, only that is given out. */
   readonly left: readonly { readonly job: Job; readonly item: string | null; readonly what: string }[]
   /**
@@ -158,8 +163,8 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
   if (way === 'quick' || kind === 'plan') return []
   if (stage === 'slice') return item === null || !asked.isInCommit ? [] : readersOfItem(asked, item)
   if (stage === 'whole') return left.length > 0 ? readersOfRest(asked) : readersOfWhole(asked)
-  // The one part of a work is used by itself, so nothing is left for its end.
-  const isUsed = item === null && asked.isInCommit && asked.isOnePart
+  // Who reads the one part of a work uses it too.
+  const isUsed = asked.isInCommit && asked.isOnePart
   if (stage === 'exercise') return isUsed ? [] : way === 'thorough' ? usersOf(asked) : isTriedOnce(asked) ? oneUserOf(asked) : []
   // The stage `final` has its orders from `mod/ops/review-final.ts`.
   return []
@@ -170,7 +175,7 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
  * used again too, which nothing here tells.
  */
 export const isUsedAlone = (asked: ReadersAsked): boolean =>
-  asked.way === 'thorough' && asked.isInCommit && (asked.isOnePart || isHighTier(asked))
+  asked.isInCommit && !asked.isOnePart && isHighTier(asked)
 
 /** Whether one agent uses all that a work of several parts built, once and before its end. At `thorough` more do. */
 export const isTriedOnce = ({ way, kind, item, isOnePart }: Pick<ReadersAsked, 'way' | 'kind' | 'item' | 'isOnePart'>): boolean =>
@@ -219,9 +224,12 @@ export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm
  * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
  * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
  *
- * A reader has no shell and takes no picture. So where the files need one to be opened, or at `simple` a person sees what
- * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its
- * look in a work of one part, and in one of several the reader of the part does.
+ * A reader has no shell and takes no picture. So where the files need one to be opened, or a person sees what the item
+ * changes, the same order goes to the job that has both.
+ *
+ * In a work of one part at `thorough` one is told to check all of it and the other to make one harm happen, in the words of a
+ * work without a plan and with no checklist of the plugin's. Told so, one agent found 5 of six faults that were known, and
+ * three who shared out questions and checklists 3.5, for four times the tokens.
  * At `simple` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
@@ -229,7 +237,7 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const isThorough = way === 'thorough'
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
-  const seesLook = item.face === true && !(isThorough && isOnePart)
+  const seesLook = item.face === true
   const holdsCode = read.some(isCode)
   const isUser = holdsCode && isOneHand(asked)
   const job = seesLook || isUser || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
@@ -241,20 +249,14 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
 
   if (isThorough && isOnePart) {
     return [
-      orderOver([item], job, ['code', 'words'], {
-        ...own,
-        checklists: ['logic', 'contract', 'data', 'security', 'words'],
-        questions: ['statements', 'evidence', ...spareTest, ...shown, 'unmentioned'],
-        carries: ['projectRules', ...disclosure, 'words', 'messages'],
+      // By these it holds every list of the project's own, since nobody else goes out who would.
+      orderOver([item], 'review-proof', ['code', 'words', 'intent', 'proof', 'exercise'], {
+        ...{ ...own, checklists: [], questions: ['all'] },
+        carries: ['projectRules', 'intent', ...disclosure, 'messages'],
       }),
-      orderOver([item], 'review-proof', ['intent', 'proof'], {
-        ...own,
-        checklists: [
-          ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
-          ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
-        ],
-        questions: ['statements', 'evidence', ...misuse, 'unmentioned'],
-        carries: ['projectRules', 'intent', 'proof'],
+      orderOver([item], 'review-proof', [], {
+        ...{ checklists: [], questions: ['harm'], carries: ['intent'] },
+        ...(asked.harm === undefined ? {} : { harm: asked.harm }),
       }),
     ]
   }
