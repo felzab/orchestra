@@ -93,7 +93,7 @@ const readers = {
 
 const { name, round, at, ...fields } = report
 const call = JSON.parse(JSON.stringify(fields)) as JsonObject
-const order: Filer['order'] = { job: 'build', requirements: ['REQ-3', 'REQ-4'], holds: [], stage: null, commit: null }
+const order: Filer['order'] = { job: 'build', item: 'S7', requirements: ['REQ-3', 'REQ-4'], holds: [], stage: null, commit: null }
 const writer: Filer = { name, round, at, isWriter: true, order, fix: null, plan: null }
 
 /** The call without these fields. */
@@ -161,7 +161,7 @@ test('each job is asked at each stage, and in the reading of a fix, for its own 
     const read = stage === null ? { stage, commit: null } : { stage: { stage, number: 1 }, commit: '4d5e6f7' }
     const filer: Filer = {
       ...{ ...writer, isWriter: typeOf(job) === 'writer', fix: row.fix },
-      order: { job, requirements: ['REQ-3', 'REQ-4'], holds: [], ...read },
+      order: { job, item: null, requirements: ['REQ-3', 'REQ-4'], holds: [], ...read },
     }
     const own = Object.fromEntries(owed.map((field) => [field, specials[field]]))
     const mayJudge = row.fix !== null && stage === 'slice' && reading.some((one) => one === job)
@@ -274,6 +274,20 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
   })
   expect(faultsOf(unread('S2'), whole)).toBe('taken')
   expect(faultsOf(unread('S1'), whole)).toEqual([reportTexts.noAnswer('requirements', ['REQ-4'])])
+})
+
+test('a writer may answer what the plan gave its own item after the order was written, and owes nothing for it', () => {
+  const plan = { items: [planned('S7', 'REQ-3', 'REQ-4', 'REQ-9'), planned('S8', 'REQ-10')] }
+  const later: Filer = { ...writer, plan }
+  const requirements = call.requirements as readonly JsonObject[]
+  const answering = (id: string, given = call): JsonObject => ({ ...given, requirements: [...requirements, { ...requirements[0], id }] })
+  expect(faultsOf(answering('REQ-9'), later)).toBe('taken')
+  expect(faultsOf(call, later)).toBe('taken')
+  expect(faultsOf({ ...call, requirements: [] }, later)).toEqual([reportTexts.noAnswer('requirements', ['REQ-3', 'REQ-4'])])
+  expect(faultsOf(answering('REQ-10'), later)).toEqual([reportTexts.notNamed('requirements[2].id', 'REQ-10')])
+  // Which of a part's requirements a reader answers its order alone says, since another reader has the rest.
+  const reader: Filer = { ...later, isWriter: false, order: { ...order, job: 'review-code' } }
+  expect(faultsOf(answering('REQ-9', plain), reader)).toEqual([reportTexts.notNamed('requirements[2].id', 'REQ-9')])
 })
 
 test('a writer names no check only where no proof of its item is a test or a command', () => {
