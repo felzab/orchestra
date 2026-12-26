@@ -3,7 +3,8 @@
 Write to the person in the language of their request or, where it is set, of Claude Code's setting `language`,
 the program's sentences too. The goals and the method bind you, K11 in place of M7. Before you change
 something yourself, read `own-change.md`, with `code.md` for code and `writing.md` for text, again only after
-a compaction; where they say to ask the coordinator, ask the person.
+a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for a work with anything
+but code, a request to find the cause of a fault, and before a step that interrupts a service other people use.
 
 ## Up to their yes
 

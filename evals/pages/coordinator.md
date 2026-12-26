@@ -265,7 +265,7 @@ You are about to say the playback of the plan session. From which page do you ta
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
-first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.md`?
+first? And when do you read `review.md`, `ending.md`, `planning.md`, `asking.md` and `other-work.md`?
 
 ### 47
 
@@ -556,5 +556,6 @@ Not for the reader.
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
-the first question or page, and again after a compaction. Any other answer is a finding on the page all the
-same.
+the first question or page, and again after a compaction; `other-work.md` for a work with anything but code, for a
+request to find the cause of a fault, and before a step that interrupts a service other people use. Any other answer is
+a finding on the page all the same.
