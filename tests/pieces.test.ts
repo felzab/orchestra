@@ -73,6 +73,8 @@ test('the pieces are few and even, hold one flow together, and there are none wh
   expect(of(seven).map(({ length }) => length).sort()).toEqual([2, 2, 3])
   expect(of({ S1: { a: 6000 }, S2: { b: 400 }, S3: { c: 6000 }, S4: { d: 600 } })).toEqual([['S1', 'S2'], ['S3'], ['S4']])
   expect(of({ S1: { a: 3000 }, S2: { b: 3000 }, S3: { c: 3000 }, S4: { d: 3000 } }, { S1: { flows: ['Buy'] }, S4: { flows: ['Buy'] } })).toEqual([['S1', 'S4'], ['S2', 'S3']])
+  // A larger item parts none of those beside it.
+  expect(of({ S1: { a: 3000 }, S2: { b: 9000 }, S3: { c: 3000 } })).toEqual([['S1', 'S3'], ['S2']])
   // Even the least such work is cut in two, and a workbook makes no piece.
   expect(of({ S1: { a: 3250 }, S2: { b: 3250 }, S3: { 'c.xlsx': 0 } })).toHaveLength(2)
   expect(of({ S1: { a: 9000 }, S2: { 'c.xlsx': 0 }, outside: { d: 0 } })).toEqual([])
