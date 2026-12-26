@@ -57,8 +57,8 @@ result and nothing here tells you:
 Ask all of it in one dialog of at most four questions, each with its background and an example, and your
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
-this computer and nothing goes online, in five lines at most. Where the request says yes already, or nobody can
-answer, ask nothing and say these lines at the end.
+this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
+lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end.
 
 A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
 `open`.
@@ -78,6 +78,7 @@ all of it yourself, as this project does such things. Besides:
 - Open each Word or Excel file you made, and work its sums out anew.
 - Commit your own files by their paths, and no password, private name or file of theirs.
 - A later wish goes into `open` with the work's name, beside your next step.
+- Where they ask how long it still takes, call `estimate`, and tell them what it says and what is still to do.
 
 ## 5. One fresh check
 

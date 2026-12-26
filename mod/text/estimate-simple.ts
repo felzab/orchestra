@@ -1,0 +1,65 @@
+// What is said of the end and the week of a work without a plan, which has no parts to reckon with.
+import { timeAt } from '../core/time.ts'
+
+/** The shortest, the middle and the longest, in minutes. */
+export interface Range {
+  readonly from: number
+  readonly likely: number
+  readonly to: number
+}
+
+const fiveMinutes = 300_000
+const clock = (at: number): string => timeAt(at).slice(11, 16)
+
+const span = ({ from, to }: Range): string => {
+  const [least, most] = [Math.max(1, Math.floor(from)), Math.max(1, Math.ceil(to))]
+  return least === most ? `about ${String(most)} ${most === 1 ? 'minute' : 'minutes'}` : `${String(least)} to ${String(most)} minutes`
+}
+
+/** Whose figures they are. `count` is how many of the person's own they rest on, and 0 where they are the trials'. */
+const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials of orchestra itself, until two such works of yours have ended here.')
+
+export const simpleEndTexts = {
+  /** In front of the figures that `begin` gives. */
+  beforeYes: 'For the question whether to build it, where it goes the simple way:',
+  took: (count: number, whole: Range): string =>
+    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Trials of orchestra itself took ${span(whole)}; two such works of theirs have not ended here yet.`,
+  /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
+  tookOfWeek: (points: readonly number[]): string => {
+    const all = points.reduce((sum, one) => sum + one, 0)
+    return `The last ${String(points.length)} took ${all === 0 ? 'less than 1 % of the week each' : `about ${String(all)} % of the week together`}.`
+  },
+  ofWeek: (points: number): string =>
+    `Since this work began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
+
+  quick: 'Only words or a look change here and nobody checks it, so it is done once it is built.',
+  /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
+  building: (start: number, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
+    const took = `${count > 0 ? `Your last ${String(count)} such works` : 'Such works'} mostly took ${span(whole)} in all`
+    const isLonger = now > start + whole.to * 60_000
+    return (
+      `${took}, and this one began at ${clock(start)}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +
+      ` Once it is built, the check and what it brings mostly take ${span(rest)} more.${byTrials(count)}`
+    )
+  },
+  /** Once somebody was sent to check it, at `sent`. */
+  ends: (sent: number, count: number, { from, likely, to }: Range, now: number): string => {
+    const at = (minutes: number, round: (one: number) => number): number => round((sent + minutes * 60_000) / fiveMinutes) * fiveMinutes
+    const [least, around, most] = [at(from, Math.floor), at(likely, Math.round), at(to, Math.ceil)]
+    if (most <= now) return 'The check and what it brings take longer than they mostly do, so I name no end.'
+    const by = `by ${clock(most)} if it goes as mostly`
+    if (around <= now) return `Probably done ${by}.${byTrials(count)}`
+    return `Probably done around ${clock(around)}, ${least <= now ? by : `between ${clock(least)} and ${clock(most)}`}.${byTrials(count)}`
+  },
+
+  /** What the person reads behind the answer to the command they typed, and what Claude is told then. */
+  looks: 'Claude now says what is still to do, and looks once for what would make the work better or faster.',
+  look: [
+    'The person typed `/orchestra:estimate` and has read when the work will be done and what it takes of the week. Tell them in their language, in one line each, what is still to do. Then look once, for real:',
+    '- What are you about to make that no word of theirs asks for?',
+    '- What could they see or decide now, so that nothing is built twice?',
+    '- What runs twice, or one after the other without need?',
+    '- Where does the result rest on one kind of evidence, and what would a second one cost?',
+    'Do at once what changes only the way of working, and ask about what changes the result or the price. Never save on the check. Say what came of it, also where nothing did.',
+  ].join('\n'),
+}

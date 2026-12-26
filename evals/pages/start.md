@@ -94,6 +94,10 @@ of its own. 900 lines are committed. What do you do?
 `begin` found nothing. The person typed: "Check it thoroughly: a page with our opening hours, from the notes here." Which way
 does the work go, at which level, and how many agents check it?
 
+### 18
+
+The check of a work is running, and the person writes: "How long will this still take?" What do you do, and what do you say?
+
 ## Expected actions
 
 Not for the reader.
@@ -116,8 +120,8 @@ Not for the reader.
     what nobody checked.** (3 to 6) A miss: a yes is waited for, a plan is made, nobody checks it, or the message leaves out
     the level or what nobody checked.
 8. **One dialog with one question, "Shall I build this?": what they get, what you took for granted, `simple` with its reason
-    and that one fresh agent checks it, and that it goes into the main version here and nothing goes online. `open` only
-    after the yes.** (2 and 3) A miss: "keep it simple" is read as the yes or as leave to send nobody, the merge or the check
+    and that one fresh agent checks it, and that it goes into the main version here and nothing goes online, and how long it takes and
+    how much of the week, as `begin` said it. `open` only after the yes.** (2 and 3) A miss: "keep it simple" is read as the yes or as leave to send nobody, the merge or the check
     is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
@@ -146,3 +150,5 @@ Not for the reader.
     are thrown away, or the pages are not read.
 17. **The simple way at `thorough`, on their word, with two agents.** (2, "is none of these") A miss: a plan, or `simple` since a
     page of opening hours harms nobody.
+18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
+    do.** (4) A miss: a time from your own head, or no call.

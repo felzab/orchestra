@@ -1,11 +1,16 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
+import { planFile } from '../core/paths.ts'
+import { asPlan } from '../core/records.ts'
 import { savingsTyped } from '../core/savings.ts'
+import { isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { readJson } from '../io/store.ts'
 import type { Run } from '../ops/do.ts'
 import { opening } from '../text/due.ts'
+import { simpleEndTexts } from '../text/estimate-simple.ts'
 import { lookTexts, savingsTexts } from '../text/savings.ts'
 import { tellNothingRuns } from './away.ts'
 import { type DueLine, dueLine, noteSigns, readDue } from './due.ts'
@@ -52,7 +57,7 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
 
 /**
  * After the person typed `/orchestra:estimate`: makes a reading of the plan for savings due where one may go out, and names
- * it with what else is due. It gives the sentence that tells the person so, or `null` where nobody looks. No turn ends
+ * it with what else is due. In a work without a plan Claude looks itself, at once. It gives the sentence that tells the person so, or `null` where nobody looks. No turn ends
  * behind a command the program answers, and Claude Code runs one that is typed during a turn only after it.
  */
 export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<string | null> {
@@ -61,9 +66,13 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
   run.know(scope)
   const live = await findLiveSession($, scope)
   if (live === null || live.session.stoppedAt !== null) return null
+  const before = await readTold($)
+  if (isSimple(live, null) && (await readJson($, planFile(live.folder), asPlan)).kind === 'missing') {
+    submitLater($, `${opening} ${simpleEndTexts.look}`, before, before, () => Promise.resolve())
+    return simpleEndTexts.looks
+  }
   const asked = savingsTyped(await readDue($, scope, live))
   if (asked === null) return null
-  const before = await readTold($)
   if (asked.who === 'running') {
     submitLater($, `${opening} ${savingsTexts.running}`, before, before, () => Promise.resolve())
     return lookTexts.running

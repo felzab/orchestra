@@ -466,7 +466,7 @@ interface WeekLine extends Reading {
 }
 
 /** The line of a session's start and the one of its end, each only where the log holds it. */
-function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
+export function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
   for (const line of lines) {
     const { kind, at, percent, resetsAt, agents } = line
     if (kind !== 'usage' || line.session !== session || line.when !== when) continue

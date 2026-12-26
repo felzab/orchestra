@@ -1,0 +1,118 @@
+// When a work without a plan will be done and what it takes of the week, by the ended ones on this computer.
+import type { EngineInterface } from 'claude-code'
+import { readingsIn } from '../core/forecast.ts'
+import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session } from '../core/records.ts'
+import { isChecker, isSimple } from '../core/simple.ts'
+import type { Roots, Section } from '../core/types.ts'
+import { middle } from '../core/waste.ts'
+import type { Records } from '../io/likely.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
+import { readUsage } from '../io/usage.ts'
+import { findAllWorks } from '../io/works.ts'
+import { type Range, simpleEndTexts as texts } from '../text/estimate-simple.ts'
+
+/** How many ended sessions a figure rests on at most, how many are opened to find them, and from how many on it stands. */
+const counted = 5
+const opened = 20
+const fewest = 2
+/** Above so many times the middle one the computer slept, or a question waited for the person. */
+const tooLong = 4
+
+/**
+ * What stands in until two of the person's own have ended: the shortest, the middle and the longest of twelve trial runs of
+ * orchestra's in December 2026, four of them on the simple way and eight by one conversation with a check behind it.
+ */
+const trials = { count: 0, whole: { from: 6, likely: 16, to: 43 }, rest: { from: 5, likely: 8, to: 17 }, points: [] } as const
+
+/** What the ended ones took: minutes from the start to the end, and from the first check on, and points of the week. */
+interface Past {
+  /** How many of the person's own it rests on. At 0 it is the trials. */
+  readonly count: number
+  readonly whole: Range
+  readonly rest: Range
+  readonly points: readonly number[]
+}
+
+const minutesFrom = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 60_000
+
+/** When the first of those who check it was sent out, or `null` before that. */
+function firstCheck(helpers: readonly Helper[], { name }: Session): string | null {
+  const sent = helpers.flatMap((one) => (isChecker(one) && one.session === name ? (one.dispatchedAt ?? []) : []))
+  return sent.sort((one, other) => Date.parse(one) - Date.parse(other))[0] ?? null
+}
+
+/** The points of the week from the session's start to `now`, or to its end, or `null` where no two readings of one week are there. */
+function pointsOf(lines: readonly LogLine[], { name }: Session, now = readingsIn(lines, name, 'end')): number | null {
+  const start = readingsIn(lines, name, 'start')
+  if (start === null || now === null || start.resetsAt === null || start.resetsAt !== now.resetsAt) return null
+  return Math.max(0, now.percent - start.percent)
+}
+
+function rangeOf(figures: readonly number[]): Range {
+  const likely = middle(figures, 1) ?? 0
+  const usual = figures.filter((one) => one <= likely * tooLong)
+  return { from: Math.min(...usual), likely, to: Math.max(...usual) }
+}
+
+/** The last ended sessions without a plan that somebody checked. One taken up in another conversation lay idle between. */
+async function readPast($: EngineInterface, roots: Roots): Promise<Past> {
+  const ended = (await findAllWorks($, roots)).items
+    .filter((work) => isSimple(work, null))
+    .flatMap(({ name, sessions }) => sessions.map((session) => ({ session, end: session.end ?? '', folder: workFolder(roots, name) })))
+    .filter(({ session, end }) => end !== '' && session.conversations.length === 1)
+    .sort((one, other) => Date.parse(other.end) - Date.parse(one.end))
+  const read = await Promise.all(
+    ended.slice(0, opened).map(async ({ session, end, folder }) => {
+      const [plan, helpers, log] = await Promise.all([
+        readJson($, planFile(folder), asPlan),
+        readEntries($, agentsFolder(folder), asHelper),
+        readLines($, logFolder(folder), asLogLine),
+      ])
+      const checkedAt = firstCheck(helpers.items.map(({ value }) => value), session)
+      if (plan.kind !== 'missing' || checkedAt === null) return []
+      return [{ whole: minutesFrom(session.start, end), rest: minutesFrom(checkedAt, end), points: pointsOf(log.items, session) }]
+    }),
+  )
+  const last = read.flat().slice(0, counted)
+  if (last.length < fewest) return trials
+  return {
+    count: last.length,
+    whole: rangeOf(last.map(({ whole }) => whole)),
+    rest: rangeOf(last.map(({ rest }) => rest)),
+    points: last.flatMap(({ points }) => points ?? []),
+  }
+}
+
+/** For the question whether to build it: how long the last ones took, and how much of the week. */
+export function pastSection($: EngineInterface): Section {
+  return {
+    name: 'how long such a work takes',
+    lines: async ({ place }) => {
+      const { count, whole, points } = await readPast($, place.roots)
+      return [[texts.beforeYes, texts.took(count, whole), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])].join(' ')]
+    },
+  }
+}
+
+/** Whether this file answers for the work, and not the forecast by the parts of a plan. */
+export const goesByPast = ({ work, plan }: Records): boolean => isSimple(work, plan)
+
+/** When the session will be done, in a sentence or two. */
+export async function sayEnd($: EngineInterface, roots: Roots, { helpers }: Records, session: Session): Promise<string> {
+  if (session.way === 'quick') return texts.quick
+  const [past, now] = [await readPast($, roots), await $.clock.now()]
+  const checkedAt = firstCheck(helpers, session)
+  if (checkedAt !== null) return texts.ends(Date.parse(checkedAt), past.count, past.rest, now)
+  return texts.building(Date.parse(session.start), past, now)
+}
+
+/** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */
+export async function sayWeek($: EngineInterface, roots: Roots, { lines }: Records, session: Session): Promise<string | null> {
+  const week = await readUsage($)
+  if (week.kind !== 'read') return null
+  const soFar = pointsOf(lines, session, { at: '', agents: 0, ...week })
+  const { points } = await readPast($, roots)
+  const said = [...(soFar === null ? [] : [texts.ofWeek(soFar)]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
+  return said.length === 0 ? null : said.join(' ')
+}

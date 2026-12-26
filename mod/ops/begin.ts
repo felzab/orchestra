@@ -33,6 +33,7 @@ import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { sayStand } from './end-simple.ts'
+import { pastSection } from './estimate-simple.ts'
 import { endInOneLine } from './estimate.ts'
 import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
@@ -125,7 +126,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     if (settled.kind !== 'free') return endUnsettled(settled)
     const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([], [browserSection($)])).text, ...swept])
+    return ran([(await show([], [browserSection($), pastSection($)])).text, ...swept])
   }
 
   if (name !== undefined) {
@@ -158,7 +159,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
           ? workTexts.noneWaits
           : workTexts.severalWait,
     ],
-    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($)] : [],
+    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($), pastSection($)] : [],
   )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
