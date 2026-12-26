@@ -23,7 +23,7 @@ export const simpleEndTexts = {
   /** In front of the figures that `begin` gives. */
   beforeYes: 'For the question whether to build it, where it goes the simple way:',
   took: (count: number, whole: Range): string =>
-    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Trials of orchestra itself took ${span(whole)}; two such works of theirs have not ended here yet.`,
+    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Trials of orchestra itself took ${span(whole)}. There are no figures of their own yet, since fewer than two such works have ended here.`,
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
     const all = points.reduce((sum, one) => sum + one, 0)
