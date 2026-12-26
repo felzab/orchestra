@@ -96,6 +96,11 @@ declare module 'claude-code' {
        * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
+      /**
+       * What the reports judged in this turn met beside their tasks and nobody has weighed as small yet, by its ids, and the
+       * agent of the last of them, `null` where that one's report brought the person news. `null` where a turn begins.
+       */
+      toWeigh: { readonly agent: string | null; readonly ids: readonly string[] } | null
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
       /**

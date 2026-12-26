@@ -5,6 +5,7 @@
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
 import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
+import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import {
@@ -52,6 +53,8 @@ import { secretStrings } from '../text/secrets.ts'
 import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+import { sayOnceWeighed } from './ready-line.ts'
+import { stepBeside } from './sections.ts'
 
 type Weight = NonNullable<LedgerEntry['class']>
 /** The classes of a finding, the lowest first. */
@@ -688,7 +691,16 @@ async function write(
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
   ]
-  if (carry.length === 0) return ran(said)
+  // What becomes the person's, or is important, is more to say to them than the ready line has.
+  const isNews = theirs.length > 0 || [...open, ...weigh].some((one) => one.class === 'important')
+  const session = findOpenSession(standing.work)
+  if (carry.length === 0) {
+    const reply =
+      isNews || session === null
+        ? []
+        : await stepBeside($, call, 'settle', settleSteps.sayReply, () => sayOnceWeighed($, call, { work: standing.work.name, folder, session }))
+    return ran([...said, ...reply])
+  }
 
   const written = await step(settleSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => ({

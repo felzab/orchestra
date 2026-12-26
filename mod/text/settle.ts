@@ -165,6 +165,7 @@ export const settleSteps = {
   writeLedger: 'write the ledger of the work',
   writePlan: 'write into the plan who holds a requirement',
   closeLeft: 'close what an ended work left',
+  sayReply: 'see whether anything is left to say to the person',
 }
 
 export const settleByHand: readonly string[] = [

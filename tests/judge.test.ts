@@ -16,6 +16,7 @@ import {
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { beginTurn } from '../mod/events/turn.ts'
 import { reopenFixed } from '../mod/io/ledger.ts'
 import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -113,6 +114,7 @@ function makeShop(change: Partial<Helper> = {}, { now, ...session }: Partial<Ses
         JSON.stringify('unstructured' in fields ? { ...filed, ...fields } : { ...filed, ...given, ...fields }),
       )
     },
+    settle: (input: JsonObject): Promise<Answer> => answerCall($, makeRegistry($), callOf('settle', 'coordinator', input), run),
     judge: (input: JsonObject = {}, caller: Caller = 'coordinator'): Promise<Answer> =>
       answerCall(
         $,
@@ -300,6 +302,55 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const none: Record<string, string | null> = {}
   for (const [what, ...given] of cases) none[what] = await answerOf(...given)
   expect(none).toEqual(Object.fromEntries(cases.map(([what]) => [what, null])))
+})
+
+test('what was met beside a task holds the whole reply back until the last of it is weighed as small', async () => {
+  const other = 'S1-READ'
+  const [one, two] = ['The footer has a wrong year.', 'The logo is old.']
+  const question = { text: 'Shall it go?', options: ['Yes', 'No'], recommended: 'No' }
+  const weighed = (...ids: readonly string[]) => ({ weigh: ids.map((id) => ({ id, class: 'minor' })) })
+  /** The first report met the one thing, and where `second` gives any, another agent's met those. It gives after which call the reply came. */
+  const play = async (first: Partial<GivenReport>, second: Partial<GivenReport> | null, calls: readonly JsonObject[], before: 'a new turn' | 'judging the second' | null = null) => {
+    const made = makeShop({ report: 'a.md' }, { way: 'quick' })
+    const { files } = made
+    const part = { id: 'S1', title: 'S1', paths: ['src/S1.ts'], requirements: [], premises: [] }
+    files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], items: [part] }))
+    made.report({ besides: [one], ...first })
+    const answers = [(await made.judge()).text]
+    if (second !== null) {
+      const filed = JSON.parse(files.get(reportFile(shop, name, 1)) ?? '') as object
+      files.set(reportFile(shop, other, 1), JSON.stringify({ ...filed, besides: [], ...second, name: other }))
+      for (const [path, text] of Object.entries(agentFiles('a8', other, { state: 'reported' }))) files.set(path, text)
+      if (before !== 'judging the second') answers.push((await made.judge({ agent: other })).text)
+    }
+    if (before === 'a new turn') await beginTurn(made.$, { turnId: 't2' } as Parameters<typeof beginTurn>[1], run)
+    for (const input of calls) {
+      const { text, exitCode } = await made.settle(input)
+      expect([input, exitCode]).toEqual([input, 0])
+      answers.push(text)
+    }
+    return answers.map((text) => text.includes(wholeReply))
+  }
+  const cases: readonly (readonly [string, Parameters<typeof play>, readonly boolean[]])[] = [
+    ['weighed as small', [{}, null, [weighed('L-1'), weighed('L-1')]], [false, true, false]],
+    ['left to nobody', [{}, null, [{ leave: [{ id: 'L-1', holder: 'nobody' }] }]], [false, true]],
+    ['closed', [{}, null, [{ close: [{ id: 'L-1', how: 'moot', evidence: 'git log shows it is gone' }] }]], [false, true]],
+    ['weighed as important', [{}, null, [{ weigh: [{ id: 'L-1', class: 'important' }] }]], [false, false]],
+    ['given to the person', [{}, null, [{ ask: [{ id: 'L-1', ...question }] }]], [false, false]],
+    ['small, and given to the person', [{}, null, [{ ...weighed('L-1'), leave: [{ id: 'L-1', holder: 'person' }] }, { open: [{ kind: 'step', text: 'Buy tea.', holder: 'coordinator' }] }]], [false, false, false]],
+    ['small, and a question to the person in the same call', [{}, null, [{ ...weighed('L-1'), open: [{ kind: 'question', holder: 'person', ...question }] }]], [false, false]],
+    ['given an item alone', [{}, null, [{ fix: [{ id: 'L-1', item: 'S1' }] }]], [false, false]],
+    ['small, and another thing important in the same call', [{}, null, [{ ...weighed('L-1'), open: [{ kind: 'finding', text: 'It leaks.', holder: 'coordinator', class: 'important', harm: 'A loss.', likelihood: 'High.' }] }]], [false, false]],
+    ['one of two', [{ besides: [one, two] }, null, [weighed('L-1'), weighed('L-2')]], [false, false, true]],
+    ['of two reports', [{}, { besides: [two] }, [weighed('L-2'), weighed('L-1')]], [false, false, false, true]],
+    ['behind a second report with nothing', [{}, {}, [weighed('L-1')]], [false, false, true]],
+    ['beside an important finding', [{ findings: [finding('Loses a sale', 'important')] }, null, [weighed('L-2')]], [false, false]],
+    ['in the next turn', [{}, null, [weighed('L-1')], 'a new turn'], [false, false]],
+    ['before another report is judged', [{}, {}, [weighed('L-1')], 'judging the second'], [false, false]],
+  ]
+  const came: Record<string, readonly boolean[]> = {}
+  for (const [what, given] of cases) came[what] = await play(...given)
+  expect(came).toEqual(Object.fromEntries(cases.map(([what, , when]) => [what, when])))
 })
 
 test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {
