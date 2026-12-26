@@ -139,8 +139,15 @@ export async function takePicture($: EngineInterface, browser: Browser, shot: Sh
 }
 
 /**
+ * The looks this process has seen a browser give, by the look and the browser's path, each with the profile of that run. A
+ * no is not kept, since a run can also fail by itself. Its limit: a browser that is replaced at the same path and no longer
+ * knows the flag is noticed by the next process alone.
+ */
+const shown = new Map<string, string>()
+
+/**
  * Whether the browser gives a page the look it is asked for. One that does not know the flag draws the page in this
- * computer's own look without a word, and the picture would bear a wrong name.
+ * computer's own look without a word, and the picture would bear a wrong name. Asking takes a run of the browser's own.
  */
 export async function showsScheme(
   $: EngineInterface,
@@ -148,11 +155,17 @@ export async function showsScheme(
   folder: string,
   scheme: Scheme,
 ): Promise<Profile & { readonly isShown: boolean }> {
+  const look = `${scheme} ${browser.path}`
+  const seenWith = shown.get(look)
+  // What stayed of that profile was told then.
+  if (seenWith !== undefined) return { profile: seenWith, stayed: null, isShown: true }
   const { result, ...own } = await inProfile($, folder, (profile) => {
     const flags = browserFlags(browser.system, profile, { width: 320, height: 320, scale: 1, scheme })
     return runToEnd($, [browser.path, ...flags, '--dump-dom', probePage]).catch(() => null)
   })
-  return { ...own, isShown: schemeIn(result ?? '') === scheme }
+  const isShown = schemeIn(result ?? '') === scheme
+  if (isShown) shown.set(look, own.profile)
+  return { ...own, isShown }
 }
 
 /** Runs something with a fresh profile, and deletes that behind it. */

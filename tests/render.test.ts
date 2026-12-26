@@ -124,18 +124,18 @@ test('a picture bears the name of its view, and an earlier one stays as it is', 
   expect(shop.pictures().length).toBe(8)
 })
 
-test('a picture is called light or dark only where the browser gives that look, and left out nothing asks for one', async () => {
-  for (const [scheme, only, setting, name] of [
-    [undefined, null, null, 'home-390.png'],
-    ['light', null, 1, 'home-390-light.png'],
-    ['dark', null, 0, 'home-390-dark.png'],
-    ['dark', 'light', 0, null],
-    ['light', 'light', 1, 'home-390-light.png'],
+test('a picture is called light or dark only where the browser gives that look, which is asked until it says yes', async () => {
+  // In this order, since a yes counts for each call after it: a no is asked again, and so is the other look.
+  for (const [scheme, only, setting, name, starts] of [
+    [undefined, null, null, 'home-390.png', 1],
+    ['dark', 'light', 0, null, 1],
+    ['dark', null, 0, 'home-390-dark.png', 2],
+    ['light', 'light', 1, 'home-390-light.png', 2],
+    ['light', null, 1, 'home-390-light.png', 1],
   ] as const) {
     const shop = computer({}, {}, only)
     const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390], ...(scheme && { scheme }) })
     const flags = shop.started.flatMap((argv) => argv.filter((one) => one.startsWith('--blink-settings')))
-    const starts = scheme === undefined || name === null ? 1 : 2
     expect([scheme, only, exitCode, shop.started.length]).toEqual([scheme, only, name === null ? 1 : 0, starts])
     expect(flags).toEqual(setting === null ? [] : Array<string>(starts).fill(`--blink-settings=preferredColorScheme=${String(setting)}`))
     expect(shop.pictures()).toEqual(name === null ? [] : [`${cache}/captures/${name}`])
