@@ -1,5 +1,5 @@
 // What the program says where a work has no plan, so that one conversation builds it and fresh agents check it.
-import { linesOfOwnSize } from '../core/simple.ts'
+import { type Level, linesOfOwnSize } from '../core/simple.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
 
@@ -14,16 +14,19 @@ export const checkOrderTexts = {
   opening: (where: string): string =>
     `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
-  /** Of a result that no commit holds. */
-  noCommit: (folder: string): string => `The work to check is in no commit: it stands in \`${folder}\`, or where the next lines say.`,
+  /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
+  noCommit: (folder: string, hasPlace: boolean): string =>
+    `The work to check is in no commit: it stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
   all: 'Please check all of it.',
-  /** For the second one, whom these words behind the prompt make it. */
-  harmBehind: /^Make this happen:\s*([^]+?)[\s.]*$/,
+  /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
+  harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
   oneHarm: (harm: string): string =>
     `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  /** The same harm as an order holds it. */
+  harmIn: /^Please try only one thing, .* somebody else: make this happen: (.+)\.$/m,
   answer:
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
@@ -60,10 +63,14 @@ export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string =>
-    `Once all is built and committed, make this call as it stands:\n${call}`,
+    `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
+
+  /** Behind a wish that needs no check, in a session with a level that has one. */
+  keepsCheck: (level: Level): string =>
+    `The level stays "${level}": what was built before this wish still gets its check, and the wish is checked with it.`,
 
   /** Behind the result of the call. It is built by now, so this asks for no plan. */
   grown: (count: number): string =>
@@ -84,8 +91,10 @@ export const simpleTexts = {
   },
 
   // Why `end` keeps the session open
-  unchecked: (call: string): string =>
-    `Nobody who did not build it has checked it yet. Commit what stands, and make this call as it stands:\n${call}`,
+  /** `isLargeWish` is of a wish that somebody fresh checks for its size, though the rest was checked. */
+  unchecked: (call: string, isLargeWish = false): string =>
+    `Nobody who did not build it has checked ${isLargeWish ? `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines` : 'it yet'}. ` +
+    `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
     `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive, make this call in its place, as it stands:\n${call}`,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
@@ -96,16 +105,21 @@ export const simpleTexts = {
 
   // What nobody checked, once it has ended
   ended: (work: string): string => `The work ${work} has ended.`,
-  onlyWords: 'Nobody checked it, since only words or a look changed. Say so.',
-  notChecked: 'Nobody who did not build it has checked it. Say so.',
+  onlyWords: 'Nobody checked it, since only words or a look changed.',
+  notChecked: 'Nobody who did not build it has checked it.',
+  /** Behind either of the two, for Claude. */
+  saySo: 'Say so.',
   /** `again` is whether somebody looked a second time, at the commit `last`. */
   checked: (count: number, first: string | null, last: string | null, again: boolean): string =>
     `${agents(count)} checked it${first === null ? '' : ` at ${first}`}` +
     `${again ? ` and looked again${last === null ? '' : ` at ${last}`}` : ''}.`,
   nothingSince: 'Nothing changed since then.',
-  since: (count: number, paths: readonly string[]): string =>
-    `Since then ${lines(count)} changed in ${files(paths)}, which nobody has looked at.`,
+  /** `count` is `null` where Git counts no lines in one of them. */
+  since: (count: number | null, paths: readonly string[]): string =>
+    `Since then ${count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`}, which nobody has looked at.`,
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
+  /** In its place for the person who typed the command. */
+  askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
     `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
 }

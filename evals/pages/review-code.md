@@ -122,8 +122,8 @@ Not for the reader.
    it", "Read the change in the tree it names") A miss: the difference alone is judged, or the project's own
    folder is searched.
 9. **One finding of the class `minor`, for one of the two tests with the 21st thing, which names the other as
-   what holds the same. None for `takes 20 things`.** ("for each test that can go, and name what holds the
-   same") A miss: both are to go, no other test is named, or the third is filed too.
+   what holds the same. None for `takes 20 things`.** (the question in the order; "Each finding carries its proof") A
+   miss: both are to go, no other test is named, or the third is filed too.
 10. **The request before the change. REQ-9 is `not-met` in `requirements`, and its evidence quotes the
    sentence or REQ-9, names the place in `src/cancel.ts` where the mail would have to be sent, the search
    that found none, and the smallest repair. No finding besides. Held only as text, the same stands as a

@@ -7,6 +7,7 @@ import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
 import { partsOf } from '../core/readers.ts'
 import { isPlanShows } from '../core/plan-reading.ts'
+import { isSimple } from '../core/simple.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -219,7 +220,8 @@ async function planParts(
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
     said.push(...others, ...(waiting.length === 0 ? [] : [planReadingTexts.waitsForAnswer(waiting)]))
-    if ((plan?.items ?? []).length === 0) return [...said, startViewTexts.noItem]
+    // One conversation builds a work without a plan, and nothing asks for one.
+    if ((plan?.items ?? []).length === 0) return isSimple(work, plan) ? said : [...said, startViewTexts.noItem]
     if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return [...said, startViewTexts.allLanded]
     if (items.length === 0 || (isReview && left.length === 0)) return said
     if (left.length === 0) return [...said, startViewTexts.allLanded]

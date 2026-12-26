@@ -1,3 +1,5 @@
+import { isCheckName } from '../core/simple.ts'
+
 // What the dispatch writes into an agent's prompt. Each part stands in a document of its own, in the form of Anthropic's
 // "Prompting best practices", section "Long context prompting":
 // https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
@@ -27,7 +29,7 @@ export const dispatchRefusals = {
   noOrder: (name: string, path: string): string =>
     `No order for the agent "${name}" can be read at ${path}: call brief, or review for a reader of a stage, and make the Agent call it gives as it stands.`,
   otherType: (name: string, ordered: string, given: string): string =>
-    `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
+    `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the same Agent call again with the type ${ordered}.`,
   started: (name: string): string =>
     `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
   /** For the modes `auto` and `plan`: each field that differs, with the value `brief` gives, `undefined` for none. */
@@ -50,7 +52,9 @@ const eventOf = (trigger: string): string => {
 export const holdTexts = {
   /** The ledger entry of a dispatch that waits, often past a compaction that takes the call out of the conversation. */
   dispatch: (name: string): string =>
-    `Dispatch ${name}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name and the type \`orchestra:writer\` all the same, and orchestra says what each field has to be; write no second order for it.`,
+    isCheckName(name)
+      ? `Dispatch ${name}: make the same Agent call again. Where you no longer have it, call Agent with that name, the type \`general-purpose\` and the prompt "Go on." all the same: orchestra puts in the rest, a harm it was to make happen among it, or says what each field has to be.`
+      : `Dispatch ${name}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name and the type \`orchestra:writer\` all the same, and orchestra says what each field has to be; write no second order for it.`,
   /**
    * The ledger entry of a dispatch that waits though a pass let it go on without an order of its own. `what` is the call's
    * name, or its type where it gives no name.

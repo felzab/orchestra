@@ -9,7 +9,7 @@ import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { commitAt } from '../io/git.ts'
+import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
@@ -39,6 +39,12 @@ export async function isCheckOf($: EngineInterface, { folder, kind }: Pick<Live,
   return plan.kind === 'missing' && isSimple({ kind }, null)
 }
 
+/** The one harm that the order of this agent is about, or `null` for whoever checks all of it. */
+export async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
+  const order = await readText($, briefFile(folder, name))
+  return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
+}
+
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
  * says besides. Only for an agent that has not started.
@@ -58,7 +64,10 @@ export function writeCheckOrder(
     ])
     // An order without their words would have somebody check what nobody asked for.
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
-    const harm = texts.harmBehind.exec(notes ?? '')?.[1]?.replace(/\s+/g, ' ') ?? null
+    const [, before = notes ?? '', given] = texts.harmBehind.exec(notes ?? '') ?? []
+    const where = before.trim()
+    // A call that waited can come again without the harm, as past a compaction, and the order it wrote then holds it.
+    const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
     // The program reads these lines, and the agent's prompt leaves them out.
@@ -69,8 +78,8 @@ export function writeCheckOrder(
     ]
     const parts = [
       header.join('\n'),
-      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace)),
-      ...(notes === null || harm !== null ? [] : [notes]),
+      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== '')),
+      ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
       harm === null ? texts.all : texts.oneHarm(harm),
@@ -86,15 +95,20 @@ export function writeCheckOrder(
 
 /**
  * The commit somebody who checked looked at in a round: at first that of the order, and later the one that the message names:
- * of several where the branch stands, or else the last. Where the branch stands if it names none. `null` where the result is in no commit.
+ * of several where the branch stands, or else the last. Where it names none, the newest there was as it went out, since what
+ * was committed while they looked was never shown to them. `null` where the result is in no commit.
  */
 export async function commitOfRound($: EngineInterface, { place }: Scope, folder: string, name: string, round: number): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
   const facts = order.kind === 'found' ? readFacts(order.value, name) : null
   if (round === 1 || facts?.commit == null) return facts?.commit ?? null
   const messages = await readText($, messagesFile(folder, name))
-  const text = messages.kind === 'found' ? (messagesOf(messages.value).at(-1)?.text ?? '') : ''
-  const [head, ...named] = await Promise.all(['HEAD', ...(text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
+  const last = messages.kind === 'found' ? messagesOf(messages.value).at(-1) : undefined
+  const [head, ...named] = await Promise.all(['HEAD', ...(last?.text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
   const known = named.filter((commit) => commit !== null)
-  return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
+  if (known.length > 0 || last === undefined) return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
+  const since = await ask($, place.workspace, ['log', '--format=%cI %H', `${facts.commit}..HEAD`])
+  const sent = Date.parse(last.at)
+  const made = since.split('\n').map((line) => line.split(' ')).find(([at = '']) => Date.parse(at) <= sent)
+  return made?.[1] ?? facts.commit
 }

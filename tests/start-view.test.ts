@@ -367,7 +367,8 @@ test('a session that stopped with nothing to send out says why', async () => {
     [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ at, kind: 'judged', session: 'shop-1', conversation: me, agent: 'S1-READ', round: 1, verdict: 'accepted', reason: null })}\n`,
   }
   const cases: [string | null, readonly string[], Readonly<Record<string, string>>?][] = [
-    [null, [began, startViewTexts.noItem]],
+    // Without a plan none is missed.
+    [null, [began]],
     [planOf([], []), [began, startViewTexts.noItem]],
     // As the reader the end sends out.
     [planOf([], []), [began, isHeld, startViewTexts.noItem], waits('reset')],

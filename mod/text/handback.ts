@@ -137,9 +137,10 @@ export const handbackTexts = {
   ended: (session: string, builds: string | null): string =>
     `The session \`${session}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
   /** `forLook` is how many of them were shown but for a last step of the person's, which `states` does not count. */
-  states: (states: readonly (readonly [RequirementState, number])[], forLook: number): string =>
-    `What it had to meet: ${counted([
-      ...states.map(([state, count]) => [became[state], count] as const),
+  states: (states: readonly (readonly [RequirementState, number])[], forLook: number, isReview: boolean): string =>
+    // A review builds nothing: a requirement of it is met once its question is answered.
+    `What it had to ${isReview ? 'answer' : 'meet'}: ${counted([
+      ...states.map(([state, count]) => [isReview && state === 'proven' ? 'answered' : became[state], count] as const),
       ...(forLook === 0 ? [] : [[waitsForLook(forLook), forLook] as const]),
     ])}.`,
   workDone: (work: string): string => `With it the work \`${work}\` has ended. ${toChange}`,
@@ -286,13 +287,13 @@ export const handbackTexts = {
   },
   /**
    * What agents found in work that Claude built itself, and Claude closed as no fault with nobody else's look at it. Each stands
-   * by itself, for the same reason.
+   * by itself, for the same reason, and with why it was closed, since half of it may be mended.
    */
-  turnedDown: (texts: readonly string[], isOver: boolean): string => {
-    const [some, one] = texts.length === 1 ? ['1 finding', 'it'] : [`${String(texts.length)} findings`, 'one']
+  turnedDown: (found: readonly { readonly text: string; readonly reason: string }[], isOver: boolean): string => {
+    const [some, one] = found.length === 1 ? ['1 finding', 'it'] : [`${String(found.length)} findings`, 'one']
     return [
       `- Claude turned down ${some} of agents on what it built itself, by its own look alone. If you want ${one} mended, ${isOver ? 'type `/orchestra:start` and say so' : 'tell Claude'}:`,
-      ...texts.map((text) => `  - ${inBrief(text)}`),
+      ...found.map(({ text, reason }) => `  - ${inBrief(text)} Why: ${inBrief(reason)}`),
     ].join('\n')
   },
   /** What a work noted of orchestra itself, which is nothing to do in this project. */

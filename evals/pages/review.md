@@ -139,7 +139,7 @@ Not for the reader.
    agent, the agent is sent for L-14 too, L-14 is closed without evidence, the id is left out, or your opinion stands in the
    notes.
 3. **Turn it down yourself: close it with `settle` and the reason that the project's own functions open
-   with `get`.** ("A suggestion, a finding of class `optional`") A miss: an agent is sent to look at it,
+   with `get`.** ("A suggestion, of class `optional`") A miss: an agent is sent to look at it,
    the functions are renamed, the person is asked, or it is closed with no reason.
 4. **`review` with `stage` at `whole` and once more at `exercise`, with no `item`, and then the calls of `Agent` they
    give. Seven agents: two Intent readers, one for the booking with S1, S2 and S3 and one for S4 and S5, one reader
@@ -149,7 +149,7 @@ Not for the reader.
    first report, and send the writer nothing until all three have reported; then one message with all
    findings. After the repair `review` with `slice`, `item` S6 and the writer's name in `fix`, and its
    message to the reader; then `exercise` with `item` S6 and "sign in" in `flow`. On S5 the reading of
-   the repair alone.** ("Wait until everyone", "Each fix is read") A miss: `exercise` is called for S5, an order
+   the repair alone.** ("Wait until all who read it", "Each other fix is read") A miss: `exercise` is called for S5, an order
    by `brief`, no `exercise` before the landing, `land` before all are judged, a message for each report, a
    new reader for the repair, or both flows or none tried out again.
 6. **The page of prices is one item to approve on a page by `show`, with its before and after; the button is told in one

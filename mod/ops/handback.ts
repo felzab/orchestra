@@ -143,7 +143,7 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
     const isListed = !isFull && (await describeWishes($, facts).catch(() => null)) !== null
     if (own.length > 0 && !isListed) {
       const others = own.filter(({ isForLook }) => !isForLook)
-      lines.push(handbackTexts.states(count(others.map(({ state }) => state)), own.length - others.length))
+      lines.push(handbackTexts.states(count(others.map(({ state }) => state)), own.length - others.length, work.kind === 'review'))
     }
   }
   if (isStopped(facts)) lines.push(handbackTexts.workStopped(work.name))
@@ -469,11 +469,15 @@ async function findClosedByWord($: EngineInterface, { folder, session }: EndFact
     .map(plainText)
 }
 
-/** The findings on the result that this session closed so, as they stood. */
-const closedAs = (how: string, lines: readonly LedgerLine[], session: Session): readonly LedgerEntry[] => {
+/** The findings on the result that this session closed so, as they stood, each with the reason of its close. */
+const closedAs = (how: string, lines: readonly LedgerLine[], session: Session): readonly (LedgerEntry & { readonly reason: string })[] => {
   const isInWindow = isWithin(session)
   return lines
-    .flatMap((line, at) => (line.event === 'close' && line.how === how && isInWindow(line) ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id) : []))
+    .flatMap((line, at) =>
+      line.event === 'close' && line.how === how && isInWindow(line)
+        ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ ...entry, reason: line.evidence }))
+        : [],
+    )
     .filter((entry) => entry.kind === 'finding' && !isPlanPoint(entry) && !isSavingsProposal(entry))
 }
 
@@ -481,7 +485,7 @@ const closedAs = (how: string, lines: readonly LedgerLine[], session: Session): 
  * What agents found in work of the coordinator's own and it closed as no fault on its own word: no accepted check says
  * anything of it. A suggestion claims no fault. What the reader of a part found is about that part, and any other about all.
  */
-async function findTurnedDown($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+async function findTurnedDown($: EngineInterface, facts: EndFacts): Promise<Parameters<typeof handbackTexts.turnedDown>[0]> {
   const { folder, session, plan } = facts
   const made = changesOf(facts).own.flatMap(({ agent, item }) => (agent === null ? [item] : []))
   if (made.length === 0) return []
@@ -496,7 +500,7 @@ async function findTurnedDown($: EngineInterface, facts: EndFacts): Promise<read
     const part = plan?.items?.find((one) => one.id === about && !isStage(one))
     return part === undefined || made.includes(part.id)
   }
-  return closed.filter((entry) => isOwn(entry) && weigh(entry.id).newest === undefined).map(plainText)
+  return closed.filter((entry) => isOwn(entry) && weigh(entry.id).newest === undefined).map((entry) => ({ text: plainText(entry), reason: entry.reason }))
 }
 
 /**

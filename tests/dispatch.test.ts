@@ -281,7 +281,7 @@ test('where Git stopped answering since the order was written, no agent goes int
   }
 })
 
-test('a call without an order, or of another type than its order, is refused naming brief, and starts nothing', async () => {
+test('a call without an order, or of another type than its order, is refused saying what to call, and starts nothing', async () => {
   const folder = await folderOf({ orders: [build] })
   const missing = await dispatch(folder.$, { ...callFor(build), name: 'S9-BUILD' })
   expect(missing.made).toHaveLength(0)
@@ -292,7 +292,7 @@ test('a call without an order, or of another type than its order, is refused nam
   const other = await dispatch(folder.$, { ...callFor(build), subagent_type: 'orchestra:reviewer' })
   expect(other.made).toHaveLength(0)
   expect(other.deny).toContain('is for the type orchestra:writer, and the call names orchestra:reviewer')
-  expect(other.deny).toContain('brief gave')
+  expect(other.deny).toContain('call again with the type orchestra:writer')
   // Each may be passed, and says so.
   for (const { deny } of [missing, nameless, other]) expect(deny).toContain('call "override"')
   expect(logged(folder)).toEqual(['refused', 'refused', 'refused'])

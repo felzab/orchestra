@@ -159,7 +159,8 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
   if (cutOff !== null) return stops(undoTexts.unfinished(cutOff))
   const unrecorded = await findUnrecorded($, call, ground, landings, undosIn(log.items))
   if (landings.length === 0) {
-    return stops([undoTexts.nothingLanded(work), undoTexts.unrecorded(unrecorded)].filter(Boolean).join('\n\n'))
+    const why = plan.kind === 'missing' ? undoTexts.noPlan(work) : undoTexts.nothingLanded(work)
+    return stops([why, undoTexts.unrecorded(unrecorded)].filter(Boolean).join('\n\n'))
   }
   const { undone, missing } = await askGit($, workspace, landings, undosIn(log.items))
   const undos = [...undosIn(log.items), ...missing]

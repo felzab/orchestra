@@ -83,10 +83,12 @@ do you show the person beside it?
 
 Not for the reader.
 
-1. **Send one reader for the design now and one for each of the two specifications at step 10, nobody
-   else, and check the repairs yourself.** (Steps 8 and 10) A
-   miss: a second reader of the design, a reader of the requirements or of the final design, no reader for
-   one of the specifications, or a reader for the repairs.
+1. **Two readers at once for the design now, one for what is wrong and one for what is missing, and both read what its
+   writer repaired. Two new ones, again one for each of the two, read the final design against the request and every
+   ruling. At step 10 one for each of the two specifications, and the first one's reader reads the text of the approval
+   too. The requirements have no reader.** (Steps 5, 7, 8, 10 and 11) A miss: one reader for the design, nobody for its
+   repairs, the same two or nobody for the final design, a reader of the requirements, or no reader for one of the
+   specifications.
 2. **First say back to the person what will be built, as the reply that ends the turn, wait for their
    yes, and record it with `rule` for the session. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
    beside "one session", with what the cut buys and what it costs.** (Step 8; the cut) That the reminders

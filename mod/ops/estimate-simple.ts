@@ -49,10 +49,11 @@ function pointsOf(lines: readonly LogLine[], { name }: Session, now = readingsIn
   return Math.max(0, now.percent - start.percent)
 }
 
-function rangeOf(figures: readonly number[]): Range {
-  const likely = middle(figures, 1) ?? 0
-  const usual = figures.filter((one) => one <= likely * tooLong)
-  return { from: Math.min(...usual), likely, to: Math.max(...usual) }
+/** Of an even number the trials' middle one says which lies far off: of two, neither does by the middle between them. */
+function rangeOf(figures: readonly number[], { likely: ofTrials }: Range): Range {
+  const most = (middle(figures.length % 2 === 0 ? [...figures, ofTrials] : figures, 1) ?? 0) * tooLong
+  const usual = figures.filter((one) => one <= most)
+  return { from: Math.min(...usual), likely: middle(usual, 1) ?? 0, to: Math.max(...usual) }
 }
 
 /** The last ended sessions without a plan that somebody checked. One taken up in another conversation lay idle between. */
@@ -78,8 +79,8 @@ async function readPast($: EngineInterface, roots: Roots): Promise<Past> {
   if (last.length < fewest) return trials
   return {
     count: last.length,
-    whole: rangeOf(last.map(({ whole }) => whole)),
-    rest: rangeOf(last.map(({ rest }) => rest)),
+    whole: rangeOf(last.map(({ whole }) => whole), trials.whole),
+    rest: rangeOf(last.map(({ rest }) => rest), trials.rest),
     points: last.flatMap(({ points }) => points ?? []),
   }
 }
@@ -104,6 +105,10 @@ export function checkSentAt({ helpers, lines }: Records, session: Session): stri
     line.kind === 'messaged' && line.session === session.name && helpers.some((one) => isChecker(one) && one.name === line.agent)
   return firstCheck(helpers, session) ?? lines.find(isAsked)?.at ?? null
 }
+
+/** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
+export const isCheckOut = (records: Records, session: Session): boolean =>
+  session.way === 'quick' || (checkSentAt(records, session) !== null && !records.ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
 
 /** When the session will be done, in a sentence or two. */
 export async function sayEnd($: EngineInterface, roots: Roots, records: Records, session: Session): Promise<string> {
