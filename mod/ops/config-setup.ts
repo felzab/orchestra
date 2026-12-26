@@ -1,4 +1,4 @@
-// The set-up: which questions its dialogs ask, and what the reply after them says.
+// The set-up: which questions its dialogs ask, and what is said after them.
 //
 // The call that gives out the questions makes the person's file, since in a terminal a dialog closed with Escape ends the
 // turn and no later call would. By that file the next start knows that the questions were seen. For the same reason the
@@ -28,6 +28,15 @@ export function answerSetUp($: EngineInterface, call: Call): Promise<Outcome> {
   return call.input.setup === 'done' ? saveAnswers($, call) : giveQuestions($, call)
 }
 
+/**
+ * Whether a start put the set-up before its work, and the person did not type it. A page typed as this turn began has the
+ * turn's id by now, and one without it was noted by the start itself.
+ */
+async function isInStart($: EngineInterface): Promise<boolean> {
+  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  return typed !== null && (typed.page === 'start' || typed.turnId === null)
+}
+
 async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   if (!call.isTyped) return ran([texts.nobodyTyped, ...listOf(await readSettings($, call), [], null)])
   const week = await readUsage($)
@@ -41,12 +50,13 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
   const rest = asked.slice(inOneDialog)
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, rest)
+  const inStart = await isInStart($)
   return ran([
     ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
     rest.length > 0 ? texts.isFirst : null,
-    texts.ifClosed,
+    texts.ifClosed(inStart),
     [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
-    ...listOf(settings, asked, week),
+    ...(inStart ? [] : listOf(settings, asked, week)),
   ])
 }
 
@@ -99,7 +109,7 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
 
   const week = await readUsage($)
   const asked = await findAsked($, week)
-  // Of the answers to an earlier dialog too, since the reply comes once.
+  // Of the answers to an earlier dialog too, since what is said of them comes once.
   const outranked = asked.flatMap((name) => {
     const [own, { value, source }] = [after.byFile.person[name], after.inForce[name]]
     if (own.source === 'default' || (source !== 'session' && source !== 'work') || isSame(value, own.value)) return []
@@ -110,14 +120,15 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, [])
   const rest = askable.filter((name) => kept.includes(name))
+  const inStart = await isInStart($)
   const opening =
     rest.length === 0
-      ? [texts.say]
+      ? [texts.say(inStart)]
       : [
           texts.isSecond,
           ...(await putDialog($, after, rest, week)),
           credits === null ? null : texts.sayLater(credits),
-          texts.ifClosed,
+          texts.ifClosed(inStart),
         ]
   const { text } = ran([
     ...opening,
@@ -125,10 +136,11 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
       texts.isSetUp,
       ...(week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []),
       texts.answered(holdsOf(after, asked)),
+      ...(inStart ? [texts.changesThat] : []),
     ].join(' '),
     ...outranked,
     rest.length === 0 ? credits : null,
-    ...listOf(after, asked, week),
+    ...(inStart ? [] : listOf(after, asked, week)),
     unlogged?.text ?? null,
   ])
   return { kind: unlogged === null ? 'ran' : 'failed', text }

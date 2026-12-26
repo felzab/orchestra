@@ -94,6 +94,8 @@ const kept = (desk: Desk): unknown => JSON.parse(desk.files.get(mine) ?? 'null')
 /** The list in an answer, without what stands before its first heading. */
 const listIn = ({ text }: Answer) => text.slice(text.indexOf('**'))
 
+const listsIn = ({ text }: Answer): boolean => text.includes(texts.inOwnWords)
+
 // The window
 
 test('the set-up holds six questions in these words, and the call says what each answer is worth', async () => {
@@ -283,12 +285,12 @@ test('the first dialog is saved before the second is given out, and the reply co
   const holds =
     "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, one other agent checks each piece of work, agents run on Sonnet, reports of faults go out only if you send them and pages stay files."
   const parts = between.text.split('\n\n')
-  expect([parts[0], parts[parts.indexOf(texts.ifClosed) + 1]]).toEqual([texts.isSecond, holds])
-  expect([parts.includes(texts.say), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
+  expect([parts[0], parts[parts.indexOf(texts.ifClosed(false)) + 1]]).toEqual([texts.isSecond, holds])
+  expect([parts.includes(texts.say(false)), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
 
   const last = await save(desk, second)
   expect(kept(desk)).toEqual({ ...first, ...second })
-  expect([dialogsIn(last).length, last.text.split('\n\n')[0], desk.state.get('setUpOpen')]).toEqual([0, texts.say, false])
+  expect([dialogsIn(last).length, last.text.split('\n\n')[0], desk.state.get('setUpOpen')]).toEqual([0, texts.say(false), false])
   expect(last.text).toContain('agents run on Sonnet, reports of faults stay on this computer and you are asked about each page.')
 
   // Typed again behind a first dialog, the set-up begins anew.
@@ -410,7 +412,7 @@ test('the reply names what was asked with the value in force, and nothing else',
   ]
   for (const [has, answers, reply] of answered) {
     expect((await save(sit(has), answers)).text.split('\n\n').slice(0, 2)).toEqual([
-      texts.say,
+      texts.say(false),
       `Orchestra is set up. ${reply}`,
     ])
   }
@@ -552,7 +554,20 @@ test('a start the person typed says that the set-up is due while their file is m
     if (has.files !== undefined) {
       expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
     }
-    expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 4])
+    const given = await ask(desk)
+    expect([name, dialogIn(given).length, listsIn(given)]).toEqual([name, has.isUntyped === true ? 0 : 4, has.isUntyped === true])
+    if (isDue) {
+      // What was saved opens the dialog or the message that comes next, short, and the whole list is for who typed the set-up.
+      const closed = await save(desk, { usageStopPercent: 90 })
+      const last = await save(desk, { publishPages: 'always' })
+      const stop = "New work stops once 90 % of the week's allowance is used, "
+      for (const answer of [closed, last]) expect([name, listsIn(answer)]).toEqual([name, false])
+      expect([name, closed.text.split('\n\n').at(-2)]).toEqual([name, texts.ifClosed(true)])
+      expect([name, last.text.split('\n\n')]).toEqual([name, [
+        'What you write before a dialog may not reach the person. So open the first question of your next dialog with this, or your next message to them where that comes first:',
+        expect.stringMatching(new RegExp(`^Orchestra is set up\\. ${stop}.* and pages go to your Claude account\\. \`/orchestra:setup\` changes that\\.$`)),
+      ]])
+    }
     // It does not come back.
     if (isDue) expect([name, (await call(desk, 'begin', input)).text.includes(texts.due)]).toEqual([name, false])
   }

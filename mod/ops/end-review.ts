@@ -276,7 +276,8 @@ async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Prom
 
 /**
  * What is left to be mended together, once every part of the session has landed and all of it was read, for the line at a
- * turn's end. None behind a file that cannot be read, which `status` names.
+ * turn's end. What the person holds waits for their word and is nobody's to mend until then, though `end` still asks for it.
+ * None behind a file that cannot be read, which `status` names.
  */
 export async function findTogether($: EngineInterface, scope: Scope, folder: string): Promise<readonly Group[]> {
   try {
@@ -284,7 +285,7 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
     const { work, plan, session } = stand
     const isLeft = (one: PlannedItem): boolean =>
       one.landed === undefined && goesIntoGit(one) && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name])
-    const small = smallOf(stand)
+    const small = smallOf({ ...stand, entries: stand.entries.filter(({ holder }) => holder !== 'person') })
     if (work.kind !== 'build' || session.branch === null || partsOf(plan, work.kind).some(isLeft) || small.mend.length === 0) return []
     const whys = [...(await whysOfReading($, scope, stand)), ...(await whysOfFindings($, scope, stand))]
     return whys.length > 0 ? [] : await nameRepair($, scope, stand, small)

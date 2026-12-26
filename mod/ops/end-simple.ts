@@ -154,6 +154,15 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
   return texts.checkedAt(last.at, since)
 }
 
+/** Who looked at this commit behind an earlier look, or `null` where all looked at it once and at nothing else. */
+function laterOf(looks: readonly Look[], commit: string | null) {
+  const namesOf = (some: readonly Look[]): number => new Set(some.map(({ name }) => name)).size
+  const atLast = looks.filter((look) => look.commit === commit)
+  const again = namesOf(atLast.filter((look) => looks.some(({ name, round }) => name === look.name && round < look.round)))
+  if (again > 0) return { count: again, isAgain: true }
+  return namesOf(atLast) === namesOf(looks) ? null : { count: namesOf(atLast), isAgain: false }
+}
+
 /** That the work has ended, and what of it nobody checked, for the closing message. */
 async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
@@ -177,7 +186,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
       : [
-          texts.checked(count, from, to, from !== to || whole.length > new Set(whole.map(({ name }) => name)).size),
+          texts.checked(count, from, to, laterOf(looks, last.commit)),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
   const facts = [
