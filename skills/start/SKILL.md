@@ -76,6 +76,7 @@ all of it yourself, as this project does such things. Besides:
   counted or taken in silence.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
+- Try things out in a copy outside their project, never in their own files, and delete it afterwards.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
 - Open each Word or Excel file you made, and work its sums out anew.
 - Commit your own files by their paths, and no password, private name or file of theirs.
@@ -90,11 +91,12 @@ and says the rest. Only where the result is in no commit, say behind its prompt 
 At `thorough` make a second call beside it, the same with `CHECK-2` in place of `CHECK` in its name and its path, and
 with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
 
-See each point for yourself, then mend all that are true in one go, the small ones too. What only the person can say
-you ask in one dialog. Then commit, and send whoever checked all of it one message: the commit, which its copy goes to
-by `git checkout --detach`, the points it is to try again, and that it looks for what your repair broke. Mend
-what that brings. Nobody looks at that again, and `end` names it. A wish that came after a check gets one look of its
-own, which `end` words, and what it brings gets none.
+See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
+point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
+commit, and send whoever checked all of it one message: the commit, which its copy goes to by `git checkout --detach`,
+the points it is to try again, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
+again, and `end` names it. A wish that came after a check gets one look of its own, which `end` words, and what it
+brings gets none.
 
 ## 6. The end
 
