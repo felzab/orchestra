@@ -10,32 +10,32 @@ came and who paid for what. Somebody opens that folder in Claude Code and types:
 > `/orchestra:start` I want to see who still owes money after our weekend away and who gets some back.
 > Make me one page that I can open with a double click. The names and the costs are in the two lists here.
 
-**What comes back** is one dialog. Claude has read both lists by then and asks only what they do not say,
-in words like these:
+**What comes back** is a dialog. Claude has read both lists by then and asks only what they do not say,
+each question with a recommended answer. Your very first start asks a few questions about orchestra first.
 
 > Tom stayed one night and the others two. Does he pay less for the hostel?
->
-> How much does a child pay?
 
-**The last question is always whether to build it:**
+**The last question is whether to build it,** in words like these:
 
-> Shall I build this? You get one page that shows who owes how much, who gets money back and how each
-> sum comes about. I take for granted that nobody has paid anything back yet. It is checked thoroughly,
-> since a wrong sum would cost somebody money. At the end it goes into your main version on this
-> computer, and nothing goes online.
+> Shall I build this?
+> 1. You get one page that shows who owes how much, who gets money back and how each sum comes about.
+> 2. I take for granted that nobody has paid anything back yet.
+> 3. Checked the simple way, as the sums are few and you see them all on one page: one agent that built
+>    none of it checks all of it once.
+> 4. At the end it goes into your main version on this computer, and nothing goes online.
 
-With it stands how long such work takes and what is known of its share of your week's allowance.
+A last point says how long such works took, at first in trials of orchestra itself.
 
-**Your yes covers everything up to the end:**
+**What your yes means:**
 
-- Claude builds the page.
-- Agents check it: further Claudes that built none of it. Claude mends the faults they find, or names
-  them to you.
-- The page goes into your main version, the finished state of your files, which Git mostly calls `main`.
-  You are asked again only where the check left something serious open.
+- Claude builds the page. Claude Code may still ask whether it may run a command or change a file.
+- The agent, a further Claude, checks it. Claude mends the faults it finds, or names them to you.
+- The page goes into your main version, the finished state of your files. You are asked again only where
+  the check left something serious open.
+- Where the folder has no version history yet, Claude sets one up with Git, a free program.
 
-After a no nothing is built, and you say what should be different. At the end comes the closing message:
-what you have now, what you need to do, and what nobody checked.
+After a no your folder stays as it is. At the end comes the closing message: what you have now, what you
+need to do, and what is good to know, such as what nobody checked.
 
 ## When Claude Code alone is the better choice
 
@@ -45,12 +45,13 @@ with each other.
 ## Your very first start
 
 The questions that come once, before those on your work: up to six on how orchestra works for you, and,
-where it applies, one on a folder that a service keeps in sync or on Git where it is missing.
+where it applies, one on a folder that a service keeps in sync or on Git where this computer lacks it.
 
 ## The questions before the work
 
 One dialog of at most four questions, the last one whether to build; a wish that changes only words or a
-look goes without, and so does a request that already says yes.
+look goes without, and so does a request that already says yes; in a folder without a version history the
+yes also sets one up with Git, and what that is.
 
 ## How a question reaches you
 
@@ -97,7 +98,8 @@ and **Push when actions required**.
 
 ## The closing message
 
-Its three parts, where the finished work lies now, and how to get the full version.
+Its three parts, where the finished work lies now, and, after a work with a plan, how to get the full
+version.
 
 ## A further wish
 
@@ -116,4 +118,5 @@ there.
 ## Another conversation, computer or account
 
 One conversation works in a folder at a time, the one in which you last typed `/orchestra:start`; how a
-work moves to another computer; and the steps to another account, from `/orchestra:switch` on.
+work moves to another computer; and the steps to another account: `/orchestra:switch`, then **Log out** in
+the desktop app's menu or `/login` in a terminal, then `/orchestra:start`.
