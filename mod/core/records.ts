@@ -751,17 +751,17 @@ interface Counted {
  * the weekly stop before it, what the work takes of the week was named by then. `noneLeft` is no end: no further agent is planned.
  */
 const waysTold = ['gone', 'least', 'anyMoment', 'paused', 'week', 'noneLeft'] as const
-export type WayTold = (typeof waysTold)[number]
+type WayTold = (typeof waysTold)[number]
 
 /** What somebody was told of the end, one line for all that was new. The first time told in a session is held against its real end. */
 interface ToldEnd {
-  /** The moment as it was named. An earlier line, which holds no list in `as`, has it to the second. */
+  /** The moment as it was named. */
   readonly end: string
-  /** The parts the plan had then. A line from before this was noted holds none. */
-  readonly parts?: number | null
+  /** The parts the plan had then. */
+  readonly parts: number
   /** How many agents the plan called for in all, with `noneLeft`. */
   readonly agents?: number
-  readonly as?: WayTold | readonly WayTold[]
+  readonly as: readonly WayTold[]
 }
 
 /**
@@ -1212,9 +1212,9 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   toldEnd: object<ToldEnd>(
     {
       ...{ end: time, parts: { type: 'integer', minimum: 0 }, agents: { type: 'integer', minimum: 0 } },
-      as: { anyOf: [{ enum: waysTold }, listOf({ enum: waysTold })] },
+      as: listOf({ enum: waysTold }),
     },
-    ['parts', 'agents', 'as'],
+    ['agents'],
   ),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },

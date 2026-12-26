@@ -220,7 +220,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     JSON.stringify({ format: 1, sessions: [], items: [part('S1', own), ...['S2', 'S3', 'S4'].map((id) => part(id, { landed: '4d5e6f7' })), part('S5')] })
   // The builder took half an hour, so the one part still to build is told twice that ahead.
   const built = { kind: 'reported', at: atMinute(-30), session: 'shop-1', conversation: me, agent: name, round: 1 }
-  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5 })
+  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5, as: [] })
   const open = (kind: string, fields: JsonObject = {}): string =>
     `${JSON.stringify({ event: 'open', id: 'L-1', at: atMinute(-60), kind, text: 'Which colour?', holder: 'person', ...fields })}\n`
   const [planPath, ledgerPath, askedPath] = [`${shop}/plan.json`, `${ledger}/0001.jsonl`, `${shop}/asked/ab12.json`]

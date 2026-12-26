@@ -87,11 +87,6 @@ test('the likely end and its range, with a session before and in a first one', (
     ['a small one', ask({ parts: parts(2, 2) }), { basis: 'parts', minutes: { from: 60, likely: 120, to: 240 }, agents: { from: 2, likely: 3, to: 6 } }],
   ]
   for (const [name, found, wanted] of cases) expect([name, found]).toEqual([name, wanted])
-
-  // Told as 12:30 an hour and a half before, 12:44:30 is told as 12:45 from close by, which is no news of the work.
-  const lines = [line('reported', 'now', -60, { agent: 'B', round: 1 }), line('toldEnd', 'now', -50, { end: at(44.5) })]
-  const held = ask({ parts: parts(6, 6), factors, count: 10, lines })
-  expect(held === null ? null : moveOf(held, saidIn(lines, 'now')[0] ?? null, now, 10)).toBe('same')
 })
 
 test('a later end counts from a quarter of an hour on, and an earlier one only where its whole range lies before the one told, and that one has stood for as long', () => {
@@ -122,12 +117,10 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
   const due = (isAnyMoment: boolean, minutes = 0) => moveOf(likely(minutes), { ...told(-20), at: at(-22), as: isAnyMoment ? ['anyMoment'] : [] }, now, minutes)
   // What was said two minutes before that end was "in about 5 minutes", and nobody has heard since that it takes longer.
   expect([due(false), due(true), due(true, 8)]).toEqual(['later', 'same', 'later'])
-  // How it was told stands in the log beside it, and a line without that named no pause.
-  const ofLine = (fields: JsonObject) => saidIn([line('toldEnd', 'now', -22, { end: at(-20), ...fields })], 'now')[0]
-  const ways: readonly JsonObject[] = [{ as: 'gone' }, { as: 'anyMoment' }, {}, { as: ['least', 'week'] }, { as: ['gone', 'paused'] }]
-  expect(ways.map(ofLine)).toMatchObject([
-    { end: at(-20), as: ['gone'], isLeast: true },
-    { as: ['anyMoment'], isLeast: false },
+  // How it was told stands in the log beside it.
+  const ofLine = (as: readonly string[]) => saidIn([line('toldEnd', 'now', -22, { end: at(-20), parts: 6, as })], 'now')[0]
+  expect([['anyMoment'], [], ['least', 'week'], ['gone', 'paused']].map(ofLine)).toMatchObject([
+    { end: at(-20), as: ['anyMoment'], isLeast: false },
     { as: [], isLeast: false },
     { as: ['least', 'week'], isLeast: true },
     { as: ['gone', 'paused'], isLeast: true },
@@ -140,13 +133,13 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
   ])
   // The rounded moment can lie up to two and a half minutes ahead. Told as due any moment, it stays that, or it would be news again.
   expect(asTold(likely(0.4, 1), { ...told(2), as: ['anyMoment'] }, 'same', now).likely.minutes.likely).toBe(0.4)
-  // The log has the first in front and the last behind, each taken as it was told, and another session's end is none. A line
-  // with a list holds the end as it was told, which is taken so however near it was.
-  const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) }), line('toldEnd', 'now', -10, { end: at(50), as: [] })]
+  // The log has the first in front and the last behind, each taken as it was told however near it was, and another
+  // session's end is none.
+  const lines = [60, 120, 50].map((end, index) => line('toldEnd', 'now', 10 * index - 30, { end: at(end), parts: 6, as: [] }))
   expect([saidIn(lines, 'now').map(({ end }) => end), saidIn(lines, 'next')]).toEqual([[at(60), at(120), at(50)], []])
   // That nobody is planned any more is no end. It is news again once one was told, and not where one was taken back.
-  const none = line('toldEnd', 'now', -5, { end: at(-5), agents: 7, as: ['noneLeft'] })
-  const behind = (as: string) => leftIn([...lines, none, line('toldEnd', 'now', -4, { end: at(50), as: [as] })], 'now')
+  const none = line('toldEnd', 'now', -5, { end: at(-5), parts: 6, agents: 7, as: ['noneLeft'] })
+  const behind = (as: string) => leftIn([...lines, none, line('toldEnd', 'now', -4, { end: at(50), parts: 6, as: [as] })], 'now')
   expect([saidIn([none], 'now'), leftIn(lines, 'now'), leftIn([none], 'now'), leftIn([none], 'next'), behind('gone'), behind('week')]).toEqual([[], null, 7, null, 7, null])
 })
 

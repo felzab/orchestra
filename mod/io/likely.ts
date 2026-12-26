@@ -369,7 +369,7 @@ export async function keepSaid(
   if (isHeld) return
   const tell = (line: LogFields<'toldEnd'>) => logLine($, scope, 'toldEnd', line, work.name)
   const left = leftIn(lines, session.name)
-  if (forecast.isDone && left !== parts.planned) await tell({ end: timeAt(now), agents: parts.planned, as: ['noneLeft'] })
+  if (forecast.isDone && left !== parts.planned) await tell({ end: timeAt(now), parts: parts.all, agents: parts.planned, as: ['noneLeft'] })
   // A time is taken back once. As a least it stands in front of no later answer.
   if (likely === null && said !== null && move === 'gone') await tell({ end: said.end, parts: said.parts, as: ['gone', ...said.as] })
   if (likely === null) return
