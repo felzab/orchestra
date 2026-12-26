@@ -139,8 +139,13 @@ test('a finding to be fixed ends with the next landing of its item, and one that
     ['L-3', 'person'],
     ['L-4', 'shop-2'],
   ])
-  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
+  await one.settle({ fix: [{ id: 'L-4', item: 'S1', as: 'One line in the readme.' }] })
   expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
+  const decided = async () => (await one.open()).find(({ id }) => id === 'L-4')?.mendedAs
+  expect(await decided()).toBe('One line in the readme.')
+  // Given once more without the sentence, it is to be mended as whoever found it asks.
+  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
+  expect(await decided()).toBeUndefined()
 })
 
 test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {

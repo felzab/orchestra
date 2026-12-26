@@ -457,6 +457,10 @@ test('of all who found something small in a repair one who ran the program and o
     for (const id of ['L-6', 'L-7']) await made.find(id, 'U2', { ...small, stage: 'exercise' })
     await made.pass()
     made.made.clock.now = Date.parse(made.now())
+    // The page says what was decided on one's own finding and on another one's.
+    const as = ['L-1', 'L-3'].map((id) => ({ id, item: 'S1', as: `No lock for ${id}, one line in the readme.` }))
+    expect(await made.call('settle', { fix: as })).toMatchObject({ exitCode: 0 })
+    await made.pass()
     const fix = await made.change('src/S1.ts', 'S1', 'mended\n')
 
     // Whoever found the most answers for the others, and who found something that matters reads whatever the count.
@@ -470,6 +474,7 @@ test('of all who found something small in a repair one who ran the program and o
     expect([weight, message?.to, [...(message?.ids ?? [])].toSorted(), more]).toEqual([weight, reader, [...own, ...handed].toSorted(), []])
     // The finder knows its own, and what somebody else found stands there with what shows it.
     expect([weight, message?.page.includes(fixMessageTexts.shownBy(shown.harm, shown.proof))]).toEqual([weight, weight === 'minor'])
+    expect([weight, as.map((one) => message?.page.includes(fixMessageTexts.mendedAs(one.as)))]).toEqual([weight, [true, true]])
 
     // Their answer ends it for all of them, and nobody is asked a second time.
     await made.readAgain(reader, fix, [...own, ...handed])

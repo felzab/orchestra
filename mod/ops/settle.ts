@@ -71,7 +71,7 @@ interface Close {
 /** The call's fields. The schema has held each to its type. */
 interface Given {
   readonly open?: readonly NewEntry[]
-  readonly fix?: readonly { readonly id: string; readonly item: string }[]
+  readonly fix?: readonly { readonly id: string; readonly item: string; readonly as?: string }[]
   readonly weigh?: readonly { readonly id: string; readonly class: Weight }[]
   readonly ask?: readonly {
     readonly id: string
@@ -153,7 +153,7 @@ const input: InputSchema = {
       { kind: { enum: Object.keys(kinds) }, text: text(settleFields.text), holder: text(settleFields.holder), ...besides },
       Object.keys(besides),
     ),
-    fix: listOf(settleFields.fix, { id: entryId, item: itemId }),
+    fix: listOf(settleFields.fix, { id: entryId, item: itemId, as: text(settleFields.as) }, ['as']),
     weigh: listOf(settleFields.weigh, { id: entryId, class: ofWeight }),
     ask: listOf(
       settleFields.ask,
@@ -629,11 +629,14 @@ async function write(
     const entry = standing.entries.find((one) => one.id === id)
     return entry !== undefined && isOnPlan(entry) ? { from: entry.agent } : {}
   }
+  /** Given once more without a sentence, it is mended as the finding asks. */
+  const mendedAs = (id: string, as: string | null) =>
+    as === null && standing.entries.find((one) => one.id === id)?.mendedAs === undefined ? {} : { mendedAs: as }
   const lines = {
     open: [...open, ...steps],
     change: [
       // The person's word that it may stay ends with whatever else becomes of it.
-      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator', ruling: null } })),
+      ...fix.map(({ id, item, as = null }) => ({ id, fields: { item, holder: 'coordinator', ruling: null, ...mendedAs(id, as) } })),
       ...weigh.map((one) => ({ id: one.id, fields: { class: one.class, classBy: byCoordinator } })),
       // Else the next landing of an item it had would close it as fixed.
       ...ask.map(({ id, leaves = null, ...question }) => ({

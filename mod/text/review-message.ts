@@ -39,6 +39,9 @@ export const fixMessageTexts = {
     ['Your message names these too, which others found. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
   /** Behind the words of one of these. The ledger holds no harm of some, and no proof of what was only read. */
   shownBy: (harm: string, proof: string): string => `${harm === '' ? '' : ` Harm: ${harm}`}${proof === '' ? '' : ` Proof: ${proof}`}`,
+  /** Below the words of one that is mended in another way than whoever found it asked for. The coordinator's sentence stands in it. */
+  mendedAs: (sentence: string): string =>
+    `\n  Whoever has it mended decided: ${sentence}\n  So it is closed where that was done and the harm is gone, though not in the way the finding asked for.`,
   /** Behind it, the requirements the message names, each as the line that an order has of it. */
   given: (requirements: readonly string[]): string =>
     [

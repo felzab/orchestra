@@ -47,10 +47,11 @@ export const fixPage = (
 ): string => {
   const isOwn = ({ from = '' }: LedgerEntry): boolean => chain.includes(from.split(' ')[0] ?? '')
   const wordsOf = ({ id, class: weight, text }: LedgerEntry): string => texts.finding(id, weight ?? null, asOneLine(text))
-  const named = findings.filter(isOwn).map(wordsOf)
+  const decided = ({ mendedAs }: LedgerEntry): string => (mendedAs === undefined ? '' : texts.mendedAs(asOneLine(mendedAs)))
+  const named = findings.filter(isOwn).map((one) => `${wordsOf(one)}${decided(one)}`)
   const handed = findings.filter((one) => !isOwn(one)).map((one) => {
     const { harm = '', proof = '' } = one
-    return `${wordsOf(one)}${texts.shownBy(asOneLine(harm), asOneLine(proof))}`
+    return `${wordsOf(one)}${texts.shownBy(asOneLine(harm), asOneLine(proof))}${decided(one)}`
   })
   const lines = given.map(({ id, statement, source, kind, proof }) =>
     briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),

@@ -361,6 +361,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What the first brings is mended in the second, and nobody reads that |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
+| `mendedAs` | text or `null` | With a finding: what Claude decided is made in place of what the finding asks for |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
@@ -707,9 +708,9 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Five
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Six
 fields are the exception: `null` in `askedAt` takes the time off, in `leaves` the choice, in `class` the
-class, in `item` the item and in `ruling` the number.
+class, in `item` the item, in `mendedAs` the sentence and in `ruling` the number.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -740,6 +741,7 @@ the highest number.
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What the first brings is mended in the second, and nobody reads that |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
+| `mendedAs` | text or `null` | With a finding: what Claude decided is made in place of what the finding asks for |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. Orchestra itself also writes `answered` for a question that has its answer, `named` for a start held back that Claude was told of, `withdrawn` for such a start whose order is gone, and `not sent` for a question whose message did not go through. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |

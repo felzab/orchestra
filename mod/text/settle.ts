@@ -24,6 +24,7 @@ export const settleFields = {
   leaves:
     'The one of the options by which a fault stays as it is. Where the person takes it, the finding stays open with them by itself. Left out for a saving.',
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
+  as: 'Only where you decided on something else than what the finding asks for: that, in one sentence with its reason. Whoever reads the repair holds it against this.',
   weigh:
     'Findings that matter more than their class says, or that have no class, each with the one it has from now on. Whoever found one still reads its repair. ' +
     'None gets a lower class than whoever found it or an accepted check gave it, and one without a class is never made optional.',
