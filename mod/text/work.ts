@@ -267,4 +267,5 @@ export const workSteps = {
   writeLog: 'write the line of the log',
   writeKept: 'write down what was answered before the work was open',
   takeWork: 'get this conversation ready for the work',
+  askCredits: 'ask about paid usage',
 }
