@@ -22,12 +22,11 @@ program: set the time zone in PowerShell, or in the script that starts it.
 **T11 · The graphics card.** A fault of its driver can bring down the whole computer, so start a
 browser that draws a picture with `--disable-gpu`.
 
-**T10 · A long command.** Let no call, a `sleep` too, wait over four minutes: after five your whole
-conversation is paid for anew. Pass a timeout of at most four minutes, at which a command can move to
-the background, in some agents sooner, and start one that can take longer with `run_in_background`. One
-that an agent in the foreground started stops when that agent's run ends. Have it write its own end into
-a file in your tree, or in the session's scratchpad where you have none, run with the Bash tool:
-`<command> > <file> 2>&1; echo "exit $?" >> <file>`. Do the rest of your order, then read the file's end
-with the Read tool until its last line `exit <code>` stands, with `sleep 100` between two looks. Take the
-result from that line, since the tool's exit code is that of `echo`, and only then call `report`. Delete
-such a file from your tree before you report: a tree with a file in no commit does not land.
+**T10 · A long command.** After two minutes a command moves to the background and runs on, so start one
+that can take longer with `run_in_background`. One that an agent in the foreground started stops when
+that agent's run ends. Have it write its own end into a file in your tree, or in the session's scratchpad
+where you have none, run with the Bash tool: `<command> > <file> 2>&1; echo "exit $?" >> <file>`. Do the
+rest of your order, then read the file's end with the Read tool until its last line `exit <code>` stands,
+with `sleep 100` between two looks. Take the result from that line, since the tool's exit code is that of
+`echo`, and only then call `report`, which stops what has moved. Delete such a file from your tree before you
+report: a tree with a file in no commit does not land.
