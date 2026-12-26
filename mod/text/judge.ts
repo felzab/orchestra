@@ -85,10 +85,10 @@ export const judgeTexts = {
   wrong: 'Wrong in the order, to put right in the item before anything more is ordered on it:',
   fix: 'Findings to fix in this session:',
   /** Behind the first repair of a part on which nothing that matters is open. */
-  later: 'Small findings, which wait for the one repair of all that is small, before the end. What is optional you may also turn down:',
+  later: 'Small findings, which wait for the one repair of all that is small, before the end. What is optional you may also turn down, or ask the person about where it would add something:',
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
-  fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
+  fixOrTurnDown: 'Optional findings, to fix in this session, to turn down, or to ask the person about where one would add something:',
   /** `class` is the one a finding that the person lets stay has now, where this report gave it another. */
   settled: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
     `Findings that were settled before, or that the person lets stay as they are: ${idsOf(findings.map((one) => (one.class === undefined ? one.id : `${one.id} (now rated ${one.class})`)))}.`,
