@@ -35,9 +35,10 @@ used before the rest is built on it; size is no reason. Then read `planning.md`;
 the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work and
 name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
-**The level:** a work that goes by a plan is checked at `thorough`, whatever its size. For the number of agents
-count the stages that `review` describes or, for a plan, the readers of `planning.md`. Where they want it checked
-less, that is lowering an ordered check: say once what harm it could do, and do as they say.
+**The level:** a work that goes by a plan, and so each review, is checked at `thorough`, whatever its size and
+whatever level they set before. For the number of agents count the stages that `review` describes or, for a
+plan, the readers of `planning.md`. Where they want it checked less, that is lowering an ordered check: say once
+what harm it could do, and do as they say.
 
 Ask again when the work outgrows the playback, and before you order a reader or end. Where K11 or the need of a
 plan has you ask, or what is new moves back the end they were told, ask before the next change.
