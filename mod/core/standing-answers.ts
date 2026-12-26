@@ -44,12 +44,39 @@ interface Known {
   readonly ended: ReturnType<typeof endedEntries>
 }
 
+/** The items of a round that ask in the words of this one, itself among them, such as "Does it fit?" below several pictures. */
+const alikeIn = (items: readonly AskedItem[], { question }: AskedItem): readonly AskedItem[] =>
+  items.filter((one) => isSameQuestion(one.question, question))
+
+/** What an item says of itself beside its question. */
+const marksOf = ({ short, heading, line, exhibits = [] }: AskedItem): readonly string[] =>
+  [short, heading, line, ...exhibits.map(({ text }) => text)].filter((one) => one !== undefined)
+
+/** The one of these items that has the most in common with `other`, or `null` where several have as much. */
+function closestTo(other: AskedItem, items: readonly AskedItem[]): AskedItem | null {
+  const counts = items.map((one) => marksOf(one).filter((mark) => marksOf(other).includes(mark)).length)
+  const most = Math.max(...counts)
+  return counts.filter((count) => count === most).length === 1 ? (items[counts.indexOf(most)] ?? null) : null
+}
+
 /**
- * Whether another round's item is the same question: by its entry, or by its words, since an answer closes the entry and a
- * page takes no closed one.
+ * Whether a later round asks this item of its own round again: by its entry, or by its words, since an answer closes the
+ * entry and a page takes no closed one. Where several items of its round have the same words and the later one asks fewer of
+ * them, each of those is the one it is closest to. What nothing tells apart counts as asked no more, so that no answer is lost.
  */
-const isAnew = (item: AskedItem, other: AskedItem): boolean =>
-  (item.entry !== undefined && other.entry === item.entry) || isSameQuestion(item.question, other.question)
+function isAnew(item: AskedItem, own: readonly AskedItem[], later: readonly AskedItem[]): boolean {
+  if (item.entry !== undefined && later.some(({ entry }) => entry === item.entry)) return true
+  const [asked, again] = [alikeIn(own, item), alikeIn(later, item)]
+  const ofEntry = (other: AskedItem): AskedItem | undefined =>
+    asked.find(({ entry }) => entry !== undefined && entry === other.entry)
+  return again.length >= asked.length || again.some((other) => (ofEntry(other) ?? closestTo(other, asked)) === item)
+}
+
+/** The words by which the ledger holds this item's question: its own, and the item's place where another one has the same. */
+const wordsOf = (item: AskedItem, page: string, own: Round): string =>
+  alikeIn(itemsOf(own), item).length === 1
+    ? item.question
+    : answersTexts.ofItem({ page, round: own.round, number: item.number, short: item.short ?? null }, item.question)
 
 const recommendedOf = (item: AskedItem): string | null =>
   item.recommended === undefined ? null : wordsFor(item, item.recommended)
@@ -58,8 +85,8 @@ const optionsOf = ({ kind, options = [] }: AskedItem): readonly string[] =>
   kind === 'choose' ? options.map(({ name }) => name) : ['fits', 'change']
 
 /** The open question of an item that was not answered, in the words of its entry, by which that is found. */
-export const questionOf = (item: AskedItem, entry: LedgerEntry | null, note: string | null) => ({
-  question: entry?.text ?? item.question,
+export const questionOf = (item: AskedItem, words: string, entry: LedgerEntry | null, note: string | null) => ({
+  question: entry?.text ?? words,
   options: optionsOf(item),
   recommended: recommendedOf(item),
   note,
@@ -83,19 +110,20 @@ interface Standing {
   readonly chain: readonly Ruling[]
 }
 
-/** The open question of an item, or `null`, and what was said of it before this block. */
+/** The words of the question of an item in the ledger, its open entry, or `null`, and what was said of it before this block. */
 export function standingOf(
   item: AskedItem,
   { page, own, later }: { readonly page: string; readonly own: Round; readonly later: readonly Round[] },
   { rulings, counts, open, ended }: Known,
-): { readonly entry: LedgerEntry | null; readonly standing: Standing } {
+): { readonly words: string; readonly entry: LedgerEntry | null; readonly standing: Standing } {
   const { round } = own
+  const words = wordsOf(item, page, own)
   // A note alone opens an entry that the item does not name.
-  const entry = open.find(({ id }) => id === item.entry) ?? matchQuestion(open, item.question)
+  const entry = open.find(({ id }) => id === item.entry) ?? matchQuestion(open, words)
   const mine = counts.findLast(({ ruling: one }) => one.page === page && one.round === round && one.item === item.number)
   const earlier = mine?.ruling ?? null
   const since = ended.filter(({ at }) => Date.parse(at) >= Date.parse(own.at))
-  const found = entry === null ? matchQuestion(since.map((one) => one.entry).reverse(), item.question) : null
+  const found = entry === null ? matchQuestion(since.map((one) => one.entry).reverse(), words) : null
   const end = ended.find((one) => one.entry.id === (found?.id ?? item.entry))
   const isLater =
     end !== undefined &&
@@ -104,13 +132,13 @@ export function standingOf(
   const standing = {
     page,
     round,
-    anew: later.findLast((one) => itemsOf(one).some((other) => isAnew(item, other)))?.round ?? null,
+    anew: later.findLast((one) => isAnew(item, itemsOf(own), itemsOf(one)))?.round ?? null,
     last: later.at(-1)?.round ?? null,
     settled: isLater ? { by } : null,
     earlier,
     chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
   }
-  return { entry, standing }
+  return { words, entry, standing }
 }
 
 export interface Decided {
