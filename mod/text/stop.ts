@@ -99,7 +99,8 @@ export const stopTexts = {
    * `/orchestra:switch`.
    */
   held: (agent: string): string =>
-    `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then.`,
+    `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then. ` +
+    'Where they have told you to go on, call `stop` with "goOn" at true, which lifts the stop, and then make the same call again.',
   /** The evidence with which going on closes an entry that no start of its agent closes, once it has named it. */
   namedAtGoOn: 'Named to the coordinator as the person went on.',
   /** The refusal of an `Agent` call where the dispatch broke while the stop stands. */
@@ -116,4 +117,5 @@ export const stopSteps = {
   agents: "find orchestra's agents that run",
   ledger: 'read the ledger',
   week: 'read whether the week holds new agents',
+  left: 'look for what the stopped agents left',
 }

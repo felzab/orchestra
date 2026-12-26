@@ -6,28 +6,34 @@
 // fields the program does not know stay. A secret in any text the call stores is taken out before anything is compared or
 // written, since every order rendered from the plan would carry it.
 //
-// `plan.json` is written first, and behind it the file `from` and the level in `work.json`. A call that is cut off between
-// them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps the id it has
-// there, in the call and in the file.
+// `plan.json` is written first, and behind it the amendments, the file `from` and the level in `work.json`. A call that is
+// cut off between them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps
+// the id it has there, in the call and in the file, and is recorded as added where no amendment names it. A line of the
+// file that bears its id is matched no more, so the amendments come before the file.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
-import { planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { isPlanning, isPrepared } from '../core/names.ts'
+import { agentsFolder, amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
-import { asPlan, asRuling, asWork, proofKinds } from '../core/records.ts'
+import { type Amendment, asAmendment, asHelper, asPlan, asRuling, asWork, proofKinds, stages, type Work } from '../core/records.ts'
 import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
+import { readSource, standingRulings } from '../core/sources.ts'
+import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
+import { FileShut, givenSince, readStand } from '../io/readings.ts'
+import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
-import { planSteps, planTexts } from '../text/plan.ts'
+import { planFields, planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { owedOf } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
@@ -88,7 +94,7 @@ export function plan($: EngineInterface): Operation {
     title: { ...text, description: 'What the item is, in a few words.' },
     paths: listOf(
       line,
-      "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
+      "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder. Where the project has no Git, or Git ignores the file, name each file by itself that keeps an older date than the session, such as a picture that was copied in: a folder stands for the others alone.",
     ),
     requirements: listOf(
       objectOf({ id: requirementId, ...parts }),
@@ -98,8 +104,12 @@ export function plan($: EngineInterface): Operation {
       objectOf({ claim: line, source: line }, ['claim', 'source']),
       'A new item needs it. What it takes as given, each claim with the place where it can be checked.',
     ),
-    after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
+    after: listOf(itemId, 'The ids of all items that have to land before it begins, or whose study has to be done.'),
     dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
+    tier: { enum: ['high', false], description: planFields.tier },
+    face: { type: 'boolean', description: planFields.face },
+    flows: listOf({ ...line, pattern: `^\\S[^${lineBreaks}]*$` }, planFields.flows),
+    stage: { enum: stages, description: planFields.stage },
   })
   const session = objectOf({
     name: { ...line, description: 'A session of the plan, of which the fields given here change. A new one has none.' },
@@ -120,8 +130,6 @@ export function plan($: EngineInterface): Operation {
       'What has to hold before it begins, each with a command that ends with 0 where it holds, or with a requirement.',
     ),
     state: { enum: ['dropped'], description: 'Gives up a session that has not begun.' },
-    way: { enum: ['quick', 'normal', 'thorough'], description: 'The level the open session is checked at from now on.' },
-    wayReason: { ...line, description: 'Why it is checked at that level.' },
   })
   return {
     name: 'plan',
@@ -175,6 +183,12 @@ function findPartial({ requirements = [], items = [] }: Given): string | null {
     const field = `items[${String(index)}]`
     const missing = (['title', 'paths', 'requirements', 'premises'] as const).find((name) => one[name] === undefined)
     if (one.id === undefined && missing !== undefined) return planTexts.partOfItem(`${field}.${missing}`)
+    if (one.stage !== undefined && one.stage !== 'final') return planTexts.stageOfReview(`${field}.stage`, one.stage)
+    const isWork = one.id !== undefined || (one.paths ?? []).length + (one.requirements ?? []).length > 0
+    if (one.stage !== undefined && isWork) return planTexts.stageAlone(`${field}.stage`)
+    const { flows = [] } = one
+    const again = flows.findIndex((flow, place) => flows.indexOf(flow) !== place)
+    if (again !== -1) return planTexts.flowTwice(`${field}.flows[${String(again)}]`)
     for (const [place, requirement] of (one.requirements ?? []).entries()) {
       const lacking = words.find((word) => requirement[word] === undefined)
       const isNew = requirement.id === undefined || words.some((word) => requirement[word] !== undefined)
@@ -217,8 +231,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
   // Asked anew at each try of the write, from the plan as it stands then.
   let made = { refusal: '' } as ReturnType<typeof changePlan>
+  let isFirst = false as boolean
   const written = await step(planSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => {
+      isFirst = old === null
       made = changePlan(old, given, { work: work.value, lines, met, sentences, rulings })
       return 'refusal' in made ? null : made.fields
     }),
@@ -231,6 +247,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
   const unsaved: string[] = []
   const said = [...change.said]
+  const unrecorded = await findFault($, call, () =>
+    step(planSteps.writeAdded, () => recordAdded($, call, folder, work.value, change, said)),
+  )
+  if (unrecorded !== null) unsaved.push(unrecorded, planTexts.addedNotRecorded)
   if (from !== undefined && file !== null) {
     if (lines.length === 0) said.push(planTexts.noNewLine(from))
     else {
@@ -240,8 +260,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       else unsaved.push(fault, planTexts.idsNotWritten(from))
     }
   }
-  const { way } = change
-  if (way !== null) {
+  // From here on each part is read by itself, and a work that goes by a plan has one level.
+  const open = findOpenSession(work.value)
+  if (isFirst && open !== null && open.way !== 'thorough') {
+    const way = { way: 'thorough', wayReason: planTexts.byPlan } as const
     const fault = await findFault($, call, () =>
       step(planSteps.writeWay, () =>
         changeJson($, call, workFile(folder), asWork, (old) => {
@@ -251,7 +273,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       ),
     )
     if (fault === null) {
-      said.push(planTexts.waySet(way.way))
+      said.push(planTexts.waySet)
       // A damaged record is written anew from the log.
       const unlogged = await findFault($, call, () =>
         step(planSteps.writeWay, () => logLine($, call, 'configured', { ...way })),
@@ -265,6 +287,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     if (outdated.items.length === 0) return null
     const { requirements, items } = outdated
     agents = await step(planSteps.findOrders, () => findOrdered($, folder, requirements, items))
+    said.push(...(await step(planSteps.findOrders, () => sayUnread($, call, folder, items))))
     return null
   })
   if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
@@ -275,6 +298,89 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     ...told,
   ])
   return { kind: unsaved.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * A sentence on each of these items that was read before it was given a requirement, as its landing or the end will ask for
+ * that. One of several parts that has landed is none for as long as somebody is still to read the whole, who has all
+ * requirements before them.
+ */
+async function sayUnread($: EngineInterface, scope: Scope, folder: string, items: readonly string[]): Promise<readonly string[]> {
+  const stand = await readStand($, folder).catch((error: unknown) => {
+    // The plan stands by now, and the landing or the end names the file.
+    if (error instanceof FileShut) return null
+    throw error
+  })
+  if (stand === null || stand.session.way === 'quick' || stand.work.kind === 'review') return []
+  const said: string[] = []
+  for (const item of stand.plan.items ?? []) {
+    if (!items.includes(item.id)) continue
+    const isRead = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === item.id)
+    const ids = item.landed !== undefined ? await owedOf($, scope, stand, item) : isRead ? givenSince(stand, item) : []
+    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids))
+  }
+  return said
+}
+
+/**
+ * Records each requirement of the call that rests on a ruling given after the first writer went out and that no amendment
+ * names, in one amendment for each ruling, as `amend` does with "added": the plan the person knew then lacked it. What was
+ * recorded goes into `said`.
+ */
+async function recordAdded(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  work: Work,
+  change: PlanChange,
+  said: string[],
+): Promise<Written | null> {
+  const open = findOpenSession(work)
+  const cites = change.given.map((one) => ({ one, cited: readSource(one.source)?.rulings ?? [] }))
+  if (open === null || isPlanning(work, open.name) || cites.every(({ cited }) => cited.length === 0)) return null
+  const [agents, rulings, amendments] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, rulingsFile(folder), asRuling),
+    readLines($, amendmentsFile(folder), asAmendment),
+  ])
+  // A writer of the plan's own documents builds nothing. Their paths alone are absolute.
+  const isAhead = isPrepared(work, change.fields, open.name)
+  const documents = (change.fields.items ?? []).filter(({ paths }) => paths.length > 0 && paths.every(isAbsolute))
+  const sent = agents.items
+    .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
+    // A plan session's plan holds for every session it prepared. Any other has one of its own, which its own writers follow.
+    .filter(({ value: { session } }) => isAhead || session === open.name)
+    .filter(({ value: { item } }) => !documents.some(({ id }) => id === item))
+    .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
+  const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))
+  if (first === Infinity && agents.unreadable.length === 0) return null
+  // The record of an agent nobody can read may be the first writer's.
+  const [shut] = [...agents.unreadable, ...rulings.unreadable, ...amendments.unreadable]
+  if (shut !== undefined) return { kind: 'unreadable', file: shut }
+  const named = new Set(amendments.items.flatMap(({ changes }) => changes.map(({ requirement }) => requirement)))
+  const given = cites.filter(({ one }) => !named.has(one.id))
+  // One that was widened is as old as its first number.
+  const late = standingRulings(rulings.items).filter(({ numbers: [oldest] }) =>
+    rulings.items.some(({ number, at }) => number === oldest && Date.parse(at) > first),
+  )
+  const highest = Math.max(0, ...amendments.items.map(({ id }) => Number(id.slice('AM-'.length))))
+  const at = timeAt(await $.clock.now())
+  const lateOf = (cited: readonly number[]) => late.find(({ numbers }) => numbers.some((number) => cited.includes(number)))
+  const entries = late
+    .map((ruled) => ({ ...ruled, own: given.filter(({ cited }) => lateOf(cited) === ruled).map(({ one }) => one) }))
+    .filter(({ own }) => own.length > 0)
+    .map(({ ruling: { number, question, answer }, own }, index): Amendment => ({
+      ...{ id: `AM-${String(highest + index + 1)}`, at, ruling: number, decidedBy: 'person', specificationLines: [] },
+      changes: own.map(({ id, statement, proof, kind = 'test' }) => ({
+        ...{ requirement: id, planned: null, added: true },
+        built: { statement, proof: `${kind}: ${proof}` },
+      })),
+      ...{ reason: planTexts.addedOn(question, answer), evidence: `ruling ${String(number)}` },
+      costOfReversal: planTexts.nothingBuilt,
+    }))
+  const written = await appendLines($, call, amendmentsFile(folder), entries)
+  if (written.kind === 'written') said.push(...entries.map(planTexts.addedRecorded))
+  return written
 }
 
 /**

@@ -9,16 +9,16 @@ import type {
   TurnStepInput,
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { typeOf } from '../core/jobs.ts'
+import { calledAs, typeOf } from '../core/jobs.ts'
 import { agentCallOf, modelOf } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
-import { type OrderFacts, readFacts } from '../core/order.ts'
+import { briefFile, briefsFolder, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
+import { bodyOf, type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
-import { findStarted, hasStarted, isName, isOwnType, recordFile } from '../io/agents.ts'
+import { findStarted, hasStarted, isName, isOwnType, mayBeCheck, recordFile } from '../io/agents.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live, look } from '../io/holder.ts'
@@ -39,13 +39,16 @@ import {
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
 import { getsOwnTree } from '../ops/brief.ts'
+import { isCheckOf, linesBehind, writeCheckOrder } from '../ops/check-order.ts'
 import { markReportFault } from '../ops/report.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { endTexts } from '../text/report.ts'
-import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
+import { dispatchRefusals, dispatchSteps, dispatchTexts, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
+import { startInTurn } from './isolate.ts'
 import { makeScope, scopeFor } from './session.ts'
+import { watchAgents } from './watch.ts'
 
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
 const tool = 'Agent'
@@ -78,6 +81,8 @@ interface Sending {
   readonly started: Omit<Started, 'type'>
   /** The main checkout, under which Claude Code makes the agent's tree, or `null` where the agent gets none. */
   readonly treeRoot: string | null
+  /** The commit its order names, to which its tree is brought, or `null` for none. */
+  readonly commit: string | null
 }
 
 const sendings = new Map<string, Sending>()
@@ -141,7 +146,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (!isOwnType(type)) return live === null ? run.goOn(e) : goOnUnordered($, e, run, { scope, steps, unsaved: [] })
+  const isCheckCall = mayBeCheck(type, fields.name)
+  const isCheck = live !== null && isCheckCall && (await isCheckOf($, live, String(fields.name)))
+  const given = typeof fields.prompt === 'string' ? fields.prompt : ''
+  // One that names an order's file and is no such call, as where the name was left out, is refused below with what is amiss.
+  const isForeign = !isOwnType(type) && !isCheck && !(live === null ? isCheckCall : given.includes(`${briefsFolder(live.folder)}/CHECK`))
+  if (isForeign) return live === null ? run.goOn(e) : goOnUnordered($, e, run, { scope, steps, unsaved: [] })
   // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
   if (live === null) {
     // A conversation that lost the folder starts no agent of orchestra's until the person takes it back.
@@ -179,10 +189,15 @@ export async function answerAgentCall<E extends ToolCallInput>(
     return goOnUnordered($, e, run, { scope, steps, unsaved })
   }
   if (name === null) return refuseUnordered(dispatchRefusals.noName)
+  const orderLine = dispatchTexts.orderLine(briefFile(live.folder, name))
+  let grown = null as string | null
+  if (isCheck) {
+    grown = await writeCheckOrder($, scope, live, { name, notes: linesBehind(given, orderLine) })
+  }
   const order = await readOrder($, live.folder, name)
   if (order === null) return refuseUnordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))
-  const ordered = `orchestra:${typeOf(order.job)}`
-  if (ordered !== type) return refuseUnordered(dispatchRefusals.otherType(name, ordered, type))
+  const ordered = calledAs(order.job)
+  if (!isCheck && ordered !== type) return refuseUnordered(dispatchRefusals.otherType(name, ordered, type))
 
   const settings = await readSettings($, scope)
   const isPlanSession = isPlanning({ name: live.work, kind: live.kind }, live.session.name)
@@ -201,8 +216,10 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   if (mode === 'auto' || mode === 'plan') {
     const { job, item } = order
-    const given = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
-    const differences = differencesOf(fields, { ...given })
+    const ordered = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
+    // The one harm that a second agent is to make happen stands behind the prompt of whoever checks a work without a plan.
+    const prompt = isCheck && given.startsWith(orderLine) ? orderLine : fields.prompt
+    const differences = differencesOf({ ...fields, prompt }, { ...ordered })
     if (differences.length > 0) return deny(standing(dispatchRefusals.changed(name, differences)))
   } else {
     onward = {
@@ -214,7 +231,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
 
   if (treeRoot !== null) await askSetUp(steps, scope, settings)
-  const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, type, order, treeRoot })
+  const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
@@ -238,7 +255,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     sendings.delete(id)
   }
   const taken = await takeSpawned(id)
-  if (taken !== null) return withContext(result, taken)
+  if (taken !== null) return withContext(result, [...taken, ...(grown === null ? [] : [grown])])
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
@@ -313,7 +330,7 @@ async function treeFor(
   $: EngineInterface,
   scope: Scope,
   folder: string,
-  order: OrderRead,
+  order: Pick<OrderRead, 'job' | 'paths'>,
 ): Promise<{ readonly root: string | null; readonly refusal: string | null }> {
   if (!(await getsOwnTree($, folder, order))) return { root: null, refusal: null }
   const { workspace } = scope.place
@@ -335,10 +352,9 @@ async function claimRecord(
   live: Live,
   {
     name,
-    type,
     order,
     treeRoot,
-  }: { readonly name: string; readonly type: string; readonly order: OrderRead; readonly treeRoot: string | null },
+  }: { readonly name: string; readonly order: OrderRead; readonly treeRoot: string | null },
 ): Promise<{ readonly claimed: Created; readonly sending: Sending; readonly path: string }> {
   const dispatchedAt = timeAt(await $.clock.now())
   const { roots, conversation } = scope.place
@@ -350,7 +366,7 @@ async function claimRecord(
     state: 'dispatched',
     report: null,
     agentId: null,
-    type,
+    type: `orchestra:${typeOf(order.job)}`,
     job: order.job,
     item: order.item,
     tree: null,
@@ -366,7 +382,7 @@ async function claimRecord(
   // The order names it, and a shell's `>` into a folder that does not stand fails.
   if (claimed.kind === 'written') await makeFolder($, scratch)
   const started = { work: live.work, name, session, conversation }
-  return { claimed, sending: { scope, folder: live.folder, started, treeRoot }, path }
+  return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit }, path }
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */
@@ -463,7 +479,12 @@ async function promptFor(
   scope: Scope,
   { order, isPlanSession, path }: { readonly order: OrderRead; readonly isPlanSession: boolean; readonly path: string },
 ): Promise<string> {
-  const files = promptFiles($.plugin.root, scope.place.workspace, { job: order.job, paths: order.paths, isPlanSession })
+  // The pages of a reader go by what it reads, since it changes nothing.
+  const paths = order.reads.length > 0 ? order.reads : order.paths
+  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists }
+  // Their prompt is the order itself, but for the lines the program reads.
+  if (order.job === 'check') return bodyOf(order.text)
+  const files = promptFiles($.plugin.root, scope.place.workspace, read)
   const part = async (file: string) => {
     const found = await readText($, file)
     return found.kind === 'found' ? { path: file, text: found.value } : null
@@ -484,17 +505,22 @@ async function promptFor(
 /**
  * The answer to a spawn. Every start of an agent of orchestra's goes through `start`: a new agent of an ordered dispatch,
  * one whose dispatch handler broke or that a pass let out, and one that a message starts again. Any other agent starts by
- * `goOn` and costs no read, but where its call waits to say what the set-up of its tree came to.
+ * `goOn` and costs no read, but where its call waits to say what the set-up of its tree came to. Each goes on in its turn,
+ * so that the making of its tree can tell whose it is.
  */
 export async function answerSpawn(
   $: EngineInterface,
   e: AgentSpawnInput,
-  run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+  beneath: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   holds: readonly DispatchHold[],
   steps: StartSteps,
 ): Promise<AgentSpawnResult> {
-  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
   const sending = sendings.get(e.tool_use_id)
+  const run: typeof beneath = {
+    ...beneath,
+    goOn: (input) => startInTurn($, beneath.signal, sending?.commit ?? null, () => beneath.goOn(input)),
+  }
+  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
   if (sending === undefined) return answerUnsent($, e, run, { holds, steps })
   // The spawn writes under its own signal: the call's may be aborted while the agent starts all the same.
   const scope = { ...sending.scope, signal: run.signal }
@@ -684,7 +710,7 @@ async function recordUnsent(
   if (found === null) return
   const { live, order } = found
   const { root: treeRoot } = await treeFor($, scope, live.folder, order)
-  const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
+  const { claimed, sending } = await claimRecord($, scope, live, { name, order, treeRoot })
   if (claimed.kind === 'taken') return
   failOn([claimed])
   await noteSpawn($, sending, e, { agentId, model }, steps)
@@ -704,7 +730,8 @@ async function noteSpawn(
   { agentId, model }: { readonly agentId: string; readonly model: string },
   steps: StartSteps,
 ): Promise<void> {
-  const entry = { ...started, type: e.subagentType }
+  // Whoever checks a work without a plan starts as Claude Code's own agent, and is a runner to all that reads this.
+  const entry = { ...started, type: isOwnType(e.subagentType) ? e.subagentType : `orchestra:${typeOf('check')}` }
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   const now = timeAt(await $.clock.now())
   // The record gets the agent's id although its tree could not be found out, since one without an id never started.
@@ -937,6 +964,7 @@ const heard = new Map<string, boolean>()
  */
 async function hear($: EngineInterface, agentId: string, at: string, isFirstDue: boolean): Promise<void> {
   heard.set(agentId, isFirstDue)
+  watchAgents($)
   await $.state.set({ plugin: 'orchestra', key: 'lastEventAt', id: agentId }, at)
 }
 

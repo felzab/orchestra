@@ -1,9 +1,12 @@
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { matchQuestion } from '../mod/core/questions.ts'
+import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { openEntry, readOpen } from '../mod/io/ledger.ts'
+import { changeEntry, openEntry, readOpen } from '../mod/io/ledger.ts'
 import {
   closeByRuling,
   holdForPerson,
@@ -11,8 +14,12 @@ import {
   type PersonQuestion,
   readForPerson,
 } from '../mod/io/questions.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { dialogTexts } from '../mod/text/dialog.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const sketch = '\n\n+------+\n| Blue |\n+------+'
@@ -79,6 +86,53 @@ test('open questions the person answers are closed in one write, each with its r
   )
 })
 
+test('a finding the person leaves as it is stays open as theirs, by the option named for it alone, and by any other answer it closes', async () => {
+  const [question, leaves] = ['The till rounds down.\nShall it be mended?', 'Leave it']
+  const at = timeAt(now)
+  const found = { kind: 'finding', text: 'The sum is off.', class: 'important', harm: 'A sale is lost.', likelihood: 'low' }
+  const ledger = `${data}/shop/ledger/0001.jsonl`
+  const planning = JSON.parse(worked(me, { name: 'shop-plan' }).files?.[`${data}/shop/work.json`] ?? '') as object
+  // What each call of `settle` names in `leaves`, and what the person answers.
+  const cases: readonly (readonly [string, readonly (string | null)[], string, isLeft: boolean])[] = [
+    ['that option', [leaves], leaves, true],
+    ['that option with its mark in the dialog', [leaves], 'Leave it (Recommended)', true],
+    ['that option with its mark in the ledger', ['Leave it (recommended)'], leaves, true],
+    ['the other option', [leaves], 'Mend it', false],
+    ['words of their own', [leaves], 'Leave it until May', false],
+    ['no option was named', [null], leaves, false],
+    ['none was named when it was asked again', [leaves, null], leaves, false],
+  ]
+  for (const [name, asks, answer, isLeft] of cases) {
+    const mine = worked(me)
+    const files = {
+      ...mine.files,
+      [`${data}/shop/work.json`]: JSON.stringify({ ...planning, kind: 'plan' }),
+      [`${data}/shop/request.md`]: '',
+      [ledger]: `${JSON.stringify({ id: 'L-1', at, event: 'open', holder: 'coordinator', ...found })}\n`,
+    }
+    const engine = inProject(makeCaller({ now, files }))
+    engine.state.set('heldWork', 'shop')
+    const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) }, plugin: { name: 'orchestra', root: '/plugin' } } as unknown as EngineInterface
+    const call = (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+    const scope = await makeScope($, run)
+    for (const one of asks) {
+      const options = ['Mend it', one ?? leaves]
+      const ask = { id: 'L-1', text: question, options, recommended: 'Mend it', ...(one === null ? {} : { leaves: one }) }
+      expect([name, (await call('settle', { ask: [ask] })).exitCode]).toEqual([name, 0])
+      // Asked once more it is a finding first, as where a later report names it again.
+      if (one !== asks.at(-1)) await changeEntry($, scope, 'L-1', { kind: 'finding' })
+    }
+    const e = { tool: 'AskUserQuestion', questions: [{ question, options: [{ label: 'Mend it' }, { label: answer }] }] }
+    const goOn = () => Promise.resolve({ result: { answers: { [question]: answer } } } as unknown as ToolCallResult)
+    const { context } = await answerAsk($, e as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
+    expect([name, context]).toEqual([name, [dialogTexts.recorded([1]), ...(isLeft ? [] : [dialogTexts.finding('L-1', 1)])]])
+    const { items } = await readOpen($, scope)
+    expect([name, items]).toMatchObject([name, isLeft ? [{ id: 'L-1', holder: 'person', ruling: 1, ...found }] : []])
+    // Its entry says what came of the answer, so the plan is asked for no more than that.
+    expect([name, (await call('plan-show')).text.includes('ruling 1')]).toEqual([name, !isLeft])
+  }
+})
+
 test('a question left open again keeps its one entry, with every note and with what is offered now', async () => {
   // Made up and put together as the test runs, so that no scanner takes this file for a leak.
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
@@ -132,4 +186,80 @@ test('while the ledger cannot be read, no second entry is opened for a question 
   const shut = { ...$, fs: { ...$.fs, read: readFile } } as EngineInterface
   expect(await holdForPerson(shut, scope, asked('Is it blue?'))).toMatchObject({ kind: 'unreadable' })
   expect([...files]).toEqual(before)
+})
+
+test('a dialog waits once for a report nobody judged, for the reading of the requirements and for an item that can begin, and opens where it is asked again', async () => {
+  const item = (id: string, change: object = {}) => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [], ...change })
+  const report = { [`${data}/shop/reports/S1-BUILD.1.json`]: '{}' }
+  const isOut = agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds: 1 })
+  const plan = (...items: readonly object[]) => ({ [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], items }) })
+  const unjudged = { name: 'S1-BUILD', round: 1 }
+  const both = { ...isOut, ...report, ...plan(item('S1'), item('S2'), item('S3', { after: ['S2'] })) }
+  const stopped = { stoppedAt: timeAt(now) }
+  interface Setting {
+    readonly session?: Partial<Session>
+    readonly isSetUp?: boolean
+    readonly plugin?: string
+    /** How much of the week is used. */
+    readonly percentUsed?: number
+  }
+  const cases: readonly (readonly [string, Readonly<Record<string, string>>, string | null, Setting?])[] = [
+    ['both', both, dialogTexts.notYet([unjudged], ['S2'])],
+    ['a report alone', { ...isOut, ...report }, dialogTexts.notYet([unjudged], [])],
+    ['an item alone', plan(item('S2')), dialogTexts.notYet([], ['S2'])],
+    ['the requirements nobody read', plan(item('S1'), item('S2')), dialogTexts.notYet([], [], [planReadingTexts.due]), { session: { way: 'thorough' } }],
+    ['the same behind the stop of the person', plan(item('S1'), item('S2')), null, { session: { way: 'thorough', ...stopped } }],
+    ['the same while the week holds', plan(item('S1'), item('S2')), null, { session: { way: 'thorough' }, percentUsed: 100 }],
+    ['nothing', plan(item('S2', { dropped: 'Nobody needs it.' })), null],
+    ['an item behind the stop of the person', plan(item('S2')), null, { session: stopped }],
+    ["the set-up's own dialog", both, null, { isSetUp: true }],
+    ['a dialog of another plugin', both, null, { plugin: 'other' }],
+  ]
+  for (const [name, files, first, { session = {}, isSetUp = false, plugin = 'engine', percentUsed } = {}] of cases) {
+    const mine = worked(me, { ...cutAt('0a1b2c3'), ...session })
+    const engine = inProject(makeCaller({ now, ...mine, files: { ...mine.files, ...files } }))
+    engine.state.set('heldWork', 'shop')
+    engine.state.set('setUpOpen', isSetUp)
+    const rateLimits = percentUsed === undefined ? [] : [{ kind: 'seven_day', percentUsed, resetsAt: new Date(now + 3_600_000).toISOString() }]
+    const usage = () => Promise.resolve({ context: {}, rateLimits, promptCache: {} })
+    const $ = {
+      ...engine.$,
+      session: { ...engine.$.session, usage },
+      agent: { list: () => Promise.resolve([]) },
+      plugin: { name: 'orchestra', root: '/plugin' },
+    } as unknown as EngineInterface
+    const ask = async (): Promise<string | null> => {
+      const e = { tool: 'AskUserQuestion', questions: [{ question: 'Is it blue?', options: [{ label: 'Yes' }] }] }
+      const goOn = () => Promise.resolve({ result: { answers: { 'Is it blue?': 'Yes' } } } as unknown as ToolCallResult)
+      return (await answerAsk($, e as unknown as ToolCallInput, { ...run, goOn }, { plugin })).deny ?? null
+    }
+    expect([name, await ask()]).toEqual([name, first])
+    if (first === null) continue
+    expect([name, await ask()]).toEqual([name, null])
+    // What has come since is another state, and so is an item that can begin a second time.
+    const put = (files: Readonly<Record<string, string>>): void => {
+      for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
+    }
+    put(plan(item('S9')))
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+    // A state nothing changed in keeps its order, by which the end of a turn takes back its own note.
+    const told = { plugin: 'orchestra', key: 'toldDue' } as const
+    const before = [...((await $.state.get(told)).value ?? []), 'due ready S9']
+    await $.state.set(told, before)
+    expect([name, await ask(), (await $.state.get(told)).value]).toEqual([name, null, before])
+    put(plan(item('S9', { dropped: 'Nobody needs it.' })))
+    expect([name, await ask()]).toEqual([name, null])
+    put(plan(item('S9')))
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+
+    // The next work of the conversation gives its agents and items the same names.
+    const next = (text: string): string => text.replaceAll('"shop"', '"till"').replaceAll('shop-1', 'till-1')
+    for (const [path, text] of [...engine.files]) {
+      if (path === held) engine.files.set(path, next(text))
+      if (path.startsWith(`${data}/shop/`)) engine.files.set(path.replace(`${data}/shop/`, `${data}/till/`), next(text))
+    }
+    engine.state.set('heldWork', 'till')
+    const left = first.includes(unjudged.name) ? [unjudged] : []
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet(left, ['S9']), null])
+  }
 })

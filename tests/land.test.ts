@@ -4,6 +4,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface } from 'claude-
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, PlannedItem, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
 import type { Answer, LandingCheck, LandingFacts, Phase, Refusal } from '../mod/core/types.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -12,6 +13,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { findOpenLanding } from '../mod/io/land-again.ts'
 import { land, landHold, type LandingSteps } from '../mod/ops/land.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
 import {
   agentFiles,
@@ -42,7 +44,7 @@ const stopped = (text: string): Phase<never> => ({ kind: 'stops', text })
 
 /** A folder with git whose agent S1-BUILD has reported, its tree cut from the session's branch and nothing done in it. */
 function shop() {
-  const made = makeCaller(worked(me, cutAt('0a1b2c3')))
+  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'quick' })))
   const git = makeGit(made.files)
   const { files } = made
   const does = (folder: string, ...args: readonly string[]): string => {
@@ -145,7 +147,7 @@ const landAs = (
 ): Promise<Answer> =>
   answerCall(
     $,
-    { operations: [land($, checks, { ...steps, ...change })], holds: [] },
+    { operations: [land($, checks, { ...steps, ...change })] },
     callOf('land', 'coordinator', { agent }),
     run,
   )
@@ -205,6 +207,19 @@ test('the answer names each path beyond what the item declares, a name that only
     '- src/a.tsx',
   ])
   expect(exitCode).toBe(0)
+})
+
+test('the answer names only what changed since the report was accepted, as the judgement named the rest', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': '', 'other.txt': '' })
+  const at = timeAt(made.git.clock.now + 60_000)
+  const judged = (agent: string, verdict: string, time: string) => JSON.stringify({ at: time, kind: 'judged', session: 'shop-1', conversation: me, agent, round: 1, verdict, reason: null })
+  made.git.clock.now += 120_000
+  made.commit(tree, { 'since.txt': '' })
+  const later = timeAt(made.git.clock.now + 60_000)
+  made.files.set(log, `${[judged('S1-BUILD', 'accepted', at), judged('S1-BUILD', 'sent-back', later), judged('S2-BUILD', 'accepted', later)].join('\n')}\n`)
+  made.state.set('passOnce', 'The person agreed.')
+  expect((await landAs(made)).text).toContain(landTexts.undeclared('S1', ['since.txt']))
 })
 
 test('a file that the steps alone changed is named as theirs and not once more, and the log holds it', async () => {
@@ -295,6 +310,11 @@ test('a name that leads to no agent with a tree lands nothing, and the name in t
   ] as const) {
     await expectNoLanding(made, [words], {}, [], name)
   }
+  // Of drafts in the work's own folder it says what is done with them instead.
+  made.planned({ paths: [`${data}/shop/design/look`] })
+  made.record({ tree: null, branch: null }, 'S1-DRAWS')
+  await expectNoLanding(made, [landTexts.onlyDrafts('S1-DRAWS', 'S1')], {}, [], 'S1-DRAWS')
+  made.planned()
   // As Windows opens the record under other letters.
   made.files.set(recordOf('s1-build'), made.files.get(recordOf('S1-BUILD')) ?? '')
   expect((await landAs(made, {}, [], 's1-build')).exitCode).toBe(0)
@@ -485,7 +505,7 @@ test('behind a squashed merge a file counts only where the agent changed it, wha
   same.does('/shop', 'merge', '--no-ff', '--no-edit', 'shop-0')
   const { text, exitCode } = await landBeside(same)
   expect([exitCode, text]).toEqual([1, expect.stringContaining('earlier.txt')])
-  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes'])
+  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes, whether anybody read this work, whether something in it that matters is still open'])
 })
 
 test("in a linked worktree the landing goes to that checkout's branch, and the main checkout stays", async () => {
@@ -575,6 +595,17 @@ test('one "override" passes what may be passed for the whole landing, and no oth
   expect(logged(made).filter((kind) => kind === 'overridden' || kind === 'landed')).toEqual(['overridden', 'landed'])
 })
 
+test('work of which all was left out while it was built is not merged, unless the person agrees', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test', dropped: { ruling: 1 } }
+  const items = [{ ...item, requirements: ['REQ-1'] }]
+  made.files.set(plan, JSON.stringify({ format: 1, sessions: [], requirements: [requirement], items }))
+  await expectNoLanding(made, [coveredTexts.unwanted('S1', 'S1-BUILD'), 'override'])
+  made.state.set('passOnce', 'The person agreed.')
+  expect((await landAs(made)).exitCode).toBe(0)
+})
+
 test('a phase that stops ends the landing there with its text', async () => {
   const phases = ['findOpenLanding', 'mergeInTree', 'runSteps', 'mergeLast'] as const
   const before = [
@@ -588,7 +619,13 @@ test('a phase that stops ends the landing there with its text', async () => {
     made.commit(tree, { 'src/till.ts': 'till\n' })
     await expectNoLanding(made, ['The planted end.'], { [phase]: () => Promise.resolve(stopped('The planted end.')) })
     expect(made.asked).toEqual(before[index])
+    // By this line a message to the agent about it is told from one for a further round of small things.
+    expect([phase, logged(made)]).toEqual([phase, phase === 'findOpenLanding' ? [] : ['notLanded']])
   }
+  const dirty = shop()
+  dirty.commit(tree, { 'src/till.ts': 'till\n' })
+  await expectNoLanding(dirty, ['src/more.ts'], { changedBeyondSetUp: () => Promise.resolve(['src/more.ts']) })
+  expect(logged(dirty)).toEqual(['notLanded'])
 })
 
 test('a landing that was cut short gets what is missing, once, and says that its steps are not known', async () => {
@@ -881,7 +918,7 @@ test('through the real modules the work lands, what the set-up left stays out, a
   const { landingChecks } = makeRegistry($)
   const answer = await answerCall(
     $,
-    { operations: [land($, landingChecks)], holds: [] },
+    { operations: [land($, landingChecks)] },
     callOf('land', 'coordinator', { agent: 'S1-BUILD' }),
     run,
   )

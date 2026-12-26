@@ -1,5 +1,5 @@
-// Which browser draws a page to a picture, and with which flags. The script that tests the page of questions reads both
-// here too, so nothing in this file needs Claude Code.
+// Which browser draws a page to a picture, and with which flags, and which flags have one compute on the graphics card. The
+// script that tests the page of questions reads the first two here too, so nothing in this file needs Claude Code.
 import type { Surroundings } from './paths.ts'
 
 type System = Surroundings['system']
@@ -44,9 +44,26 @@ export function browserPlaces(system: System, folders: readonly string[]): reado
   return programs[system].flatMap(({ name, path }) => folders.map((folder) => ({ name, path: `${folder}/${path}` })))
 }
 
+/** The two looks a page can have by CSS's `prefers-color-scheme`. */
+export type Scheme = 'light' | 'dark'
+
+/**
+ * Chromium's own numbers for the setting (`PreferredColorScheme`, in its file
+ * `third_party/blink/public/mojom/css/preferred_color_scheme.mojom`). No page of Chrome's documentation holds the flag, and a
+ * browser that does not know it says nothing, so whoever sets it looks at what `probePage` answers.
+ */
+const preferred: Readonly<Record<Scheme, number>> = { dark: 0, light: 1 }
+
+/** A page whose text, printed by `--dump-dom`, holds the look the browser asks a page for. */
+export const probePage =
+  "data:text/html,<script>document.title=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>"
+/** The look that the printed text of `probePage` names, or `null` where it is none. */
+export const schemeIn = (printed: string): string | null => /<title>(light|dark)<\/title>/.exec(printed)?.[1] ?? null
+
 /**
  * The flags of a run without a window, whose page is laid out at exactly this width and height, with `scale` pixels for each
- * of its own. Whoever starts it adds what is to come out, as `--screenshot=<file>`, and the address.
+ * of its own. Whoever starts it adds what is to come out, as `--screenshot=<file>`, and the address. Without a `scheme` a
+ * page gets the look this computer is set to.
  *
  * The browser's virtual screen has the size, and its window fills it. `--window-size` stays out: with it no page is laid
  * out below about 500 pixels, and the picture is cut off without a word (docs/platform.md, D25;
@@ -55,11 +72,18 @@ export function browserPlaces(system: System, folders: readonly string[]): reado
 export function browserFlags(
   system: System,
   profile: string,
-  { width, height, scale }: { readonly width: number; readonly height: number; readonly scale: 1 | 2 },
+  {
+    width,
+    height,
+    scale,
+    scheme,
+  }: { readonly width: number; readonly height: number; readonly scale: 1 | 2; readonly scheme?: Scheme | undefined },
 ): readonly string[] {
   const size = `${String(width * scale)}x${String(height * scale)}`
   return [
     '--headless',
+    // The processor draws, since a fault of the card's driver can bring down the whole computer.
+    '--disable-gpu',
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
@@ -73,5 +97,24 @@ export function browserFlags(
     `--screen-info={${size} devicePixelRatio=${String(scale)}}`,
     '--start-fullscreen',
     `--force-device-scale-factor=${String(scale)}`,
+    ...(scheme === undefined ? [] : [`--blink-settings=preferredColorScheme=${String(preferred[scheme])}`]),
   ]
+}
+
+/** By Chromium's own names. `swiftshader` is its driver that draws by the processor (its `docs/gpu/swiftshader.md`). */
+const cardFlag =
+  /(?<![\w-])--(?:enable-gpu(?![\w-])|use-(?:angle|gl)=(?!["']?swiftshader)[^\s"'`,;)\]]*|enable-features=["']?[^\s"'`;)\]]*vulkan)/gi
+
+/** What a line of a script says to a reader alone, up to the line's end. */
+const comment = /(?:^[^\S\n]*(?:\*|\/\*|rem\s|::)|(?:^|\s)(?:\/\/|#\s)).*$/gim
+
+/**
+ * Each flag in a script or in the words of a command, one to a line, that has a browser compute on the graphics card. ANGLE
+ * takes its driver from `--use-angle`, so `--use-gl=angle` beside `--use-angle=swiftshader` is none.
+ */
+export function cardFlagsIn(text: string): readonly string[] {
+  const code = text.replace(comment, '')
+  const found = Array.from(code.matchAll(cardFlag), ([flag]) => flag.toLowerCase())
+  const isByProcessor = /--use-angle=["']?swiftshader/i.test(code)
+  return found.filter((flag) => !(isByProcessor && flag === '--use-gl=angle'))
 }

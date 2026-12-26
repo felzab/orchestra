@@ -8,6 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { land } from '../mod/ops/land.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { mostLines } from '../mod/text/land-direct.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const plan = `${data}/shop/plan.json`
@@ -24,7 +25,7 @@ type Step = readonly [paths: string, does?: () => number | undefined]
 
 /** The folder /shop on the session's branch, with the items S1 and S2 in the plan and these steps in the project's file. */
 function shop({ steps = {}, answers = ['Run them'] }: { steps?: Record<string, Step>; answers?: string[] } = {}) {
-  const given = worked(me, cutAt('-'))
+  const given = worked(me, cutAt('-', { way: 'quick' }))
   const commands = Object.entries(steps).map(([command, [paths]]) => ({ command, paths: [paths] }))
   const engine = inProject(
     makeCaller({
@@ -128,7 +129,7 @@ test('of two commits the second is recorded, the first is named and then recorde
 
   // A reason for which a writer's landing is refused is not asked.
   const planted: LandingCheck = { name: 'planted', isPassable: false, ask: () => Promise.resolve('planted') }
-  const registry = { operations: [land($, [planted])], holds: [] }
+  const registry = { operations: [land($, [planted])] }
   const call = callOf('land', 'coordinator', { item: 'S1', commit: second.slice(0, 7) })
   const { exitCode, text } = await answerCall($, registry, call, run)
   expect(exitCode).toBe(0)
@@ -151,6 +152,40 @@ test('of two commits the second is recorded, the first is named and then recorde
   expect(landedOf('S1')).toBe(undefined)
   expect((await own(second)).exitCode).toBe(0)
   expect([lines().length, landedOf('S1'), git('log', '-1', '--format=%s')]).toEqual([3, second, 'Till: Close'])
+})
+
+test('a landing names each requirement of its item that was shown to hold before it, whoever made the change', async () => {
+  const { git, made, files, commit, own, land: call } = shop()
+  const requirement = (id: string, evidence: readonly object[], more: object = {}) => ({ id, statement: 'It opens.', source: 'sentence 1', proof: 'A test', kind: 'test', evidence, ...more })
+  const shown = (landing: string, kind = 'test') => ({ at: at('03:00:00'), kind, what: 'pnpm test', result: '0', commit: landing, landing })
+  const proveAll = (landing: string): void => {
+    const old = JSON.parse(files.get(plan) ?? '') as { readonly items: readonly PlannedItem[] }
+    const requirements = [
+      ...[requirement('REQ-1', [shown(landing)]), requirement('REQ-2', []), requirement('REQ-3', [shown(landing), shown(landing)])],
+      // One of another item, one the person gave up, and one that nothing of the planned kind ever showed.
+      ...[requirement('REQ-4', [shown('b2')]), requirement('REQ-5', [shown(landing)], { dropped: { ruling: 1 } }), requirement('REQ-6', [shown(landing, 'reading')])],
+    ]
+    const items = old.items.map((one) => ({ ...one, requirements: one.id === 'S1' ? ['REQ-1', 'REQ-2', 'REQ-3', 'REQ-5', 'REQ-6'] : ['REQ-4'], ...(one.id === 'S2' ? { landed: 'c3' } : {}) }))
+    files.set(plan, JSON.stringify({ ...old, items, requirements }))
+  }
+  const again = 'Once nothing more of S1 is to be mended, prove these again with `prove`, before you call `end`: REQ-1, REQ-3.'
+  const first = commit({ 'src/till.ts': 'till\n' })
+  expect((await own(first)).text).not.toContain('`prove`')
+  proveAll(first)
+  // The same call once more moves no landing.
+  expect((await own(first)).text).not.toContain('`prove`')
+  const second = commit({ 'src/till.ts': 'mended\n' })
+  expect((await own(second)).text).toContain(again)
+
+  // An agent's repair does the same.
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
+  proveAll(second)
+  git('worktree', 'add', '-b', 'worktree-agent-a1', tree)
+  for (const [path, text] of Object.entries(agentFiles('a1', 'S1-BUILD', { state: 'reported' }))) files.set(path, text)
+  files.set(`${tree}/src/till.ts`, 'mended again\n')
+  for (const args of [['add', '-A'], ['commit', '-m', 'Till']]) expect([args, made.run(tree, args).exitCode]).toEqual([args, 0])
+  expect(await call({ agent: 'S1-BUILD' })).toEqual({ exitCode: 0, text: expect.stringContaining(again) })
 })
 
 test('what is no commit of a change made here is refused with what it is, and neither log nor plan changes', async () => {
@@ -237,38 +272,38 @@ test("the project's steps run here on the paths of all its commits, up to one th
   expect(refused.text).toContain('The step `list` of the project\'s `land.steps` was not allowed to run')
 })
 
-test('once the lines of one change pass 200 the answer says so, once, and the lines of writers are none of its', async () => {
+test('once the lines of one change pass the bound the answer says so, once, and the lines of writers are none of its', async () => {
   const lines = (count: number, text = 'line'): string => `${text}\n`.repeat(count)
   const cases: readonly (readonly [string, readonly Files[], readonly boolean[]])[] = [
-    ['200 in a new file', [{ 'new.txt': lines(200) }], [false]],
-    ['201 in a new file', [{ 'new.txt': lines(201) }], [true]],
-    ['201 in one git knows', [{ 'a.txt': `a\n${lines(201)}` }], [true]],
+    ['as many as are allowed in a new file', [{ 'new.txt': lines(mostLines) }], [false]],
+    ['one more in a new file', [{ 'new.txt': lines(mostLines + 1) }], [true]],
+    ['one more in one git knows', [{ 'a.txt': `a\n${lines(mostLines + 1)}` }], [true]],
     [
       'a repair passes them, and the next one is behind them',
-      [{ 'new.txt': lines(150) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
+      [{ 'new.txt': lines(mostLines - 50) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
       [false, true, false],
     ],
   ]
   for (const [name, commits, expected] of cases) {
     const { merge, commit, own, add } = shop()
-    merge({ 'b.txt': lines(900) }, 'S1-BUILD')
+    merge({ 'b.txt': lines(9000) }, 'S1-BUILD')
     // Nor are those of a change made in an earlier session.
-    const earlier = { agent: null, commit: commit({ 'old.txt': lines(900) }), item: 'S1', paths: [], steps: [] }
+    const earlier = { agent: null, commit: commit({ 'old.txt': lines(9000) }), item: 'S1', paths: [], steps: [] }
     add(log, { at: at('02:00:00'), ...about, session: 'shop-0', kind: 'landed', ...earlier })
     const said: boolean[] = []
     for (const changes of commits) {
       const id = commit(changes)
-      said.push((await own(id)).text.includes('more than 200'))
+      said.push((await own(id)).text.includes(`more than ${String(mostLines)}`))
       // The same call again says nothing new.
-      expect((await own(id)).text).not.toContain('more than 200')
+      expect((await own(id)).text).not.toContain(`more than ${String(mostLines)}`)
     }
     expect([name, said]).toEqual([name, expected])
   }
   // It is said by a call that could not write everything too, since the next one finds the commit in the log.
   const { commit, own, holdFile } = shop()
-  const id = commit({ 'new.txt': lines(201) })
+  const id = commit({ 'new.txt': lines(mostLines + 1) })
   holdFile(plan, 'EPERM', 1000)
-  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 200') })
+  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining(`more than ${String(mostLines)}`) })
 })
 
 test('a commit that takes a recorded one back is an undo and no change, and the whole change goes by one undo', async () => {

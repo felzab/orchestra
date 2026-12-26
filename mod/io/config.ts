@@ -100,6 +100,15 @@ export async function readRefused($: EngineInterface, scope: Scope): Promise<rea
   return layers.flatMap(({ refused }) => refused)
 }
 
+/**
+ * `faultReports` in force, out of the person's file and their rulings alone. It is read while a fault is recorded, and git
+ * and the plan, which `readSettings` asks for other entries, may be what broke.
+ */
+export async function readFaultReports($: EngineInterface, scope: Scope): Promise<JsonValue> {
+  const [person, { session, rulings }] = await Promise.all([readLayer($, scope, 'person'), readRulings($, scope, null)])
+  return settingOf('faultReports', { session, rulings, project: {}, person: person.values, defaultBranch: null }).value
+}
+
 const valuesOf = (layers: Layers): Values =>
   Object.fromEntries(entryNames.map((name) => [name, settingOf(name, layers)])) as Values
 

@@ -9,7 +9,6 @@ import {
   asStarted,
   asHelper,
   asIssue,
-  asIssueDraft,
   asLedgerLine,
   asLeftBySetUp,
   asLogLine,
@@ -32,7 +31,6 @@ import type {
   Held,
   Helper,
   Issue,
-  IssueDraft,
   LedgerChange,
   LedgerClose,
   LedgerLine,
@@ -43,6 +41,7 @@ import type {
   Plan,
   Policy,
   Ruling,
+  SessionStage,
   Started,
   UnstructuredReport,
   WaitingEntry,
@@ -76,19 +75,22 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt` and `item`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `leaves`, `class`, `item`, `mendedAs` and `ruling`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
+  about: ['L-3'],
+  calls: ['fix L-3'],
   note: 'It costs nothing.',
-  class: 'minor',
+  classBy: 'S1-CHECK 1',
   harm: 'A bill is too low.',
   likelihood: 'Every cart with taxes.',
   proof: 'grep -n tax src/cart.ts',
-  stage: 'build',
+  stage: 'slice',
   requirement: 'REQ-4',
+  repair: 1,
   from: 'S1-BUILD 1 F3',
 } as const
 const waiting: Required<WaitingEntry> = {
@@ -98,8 +100,12 @@ const waiting: Required<WaitingEntry> = {
   text: 'Publish the page.',
   holder: 'person',
   ...besideEntry,
+  class: 'minor',
   askedAt: at,
+  leaves: 'No',
   item: 'S1',
+  mendedAs: 'One line in the readme.',
+  ruling: 3,
   work: 'shop',
   movedAt: at,
 }
@@ -123,9 +129,21 @@ const issue: Required<Issue> = {
   firstSeen: at,
   lastSeen: at,
   report,
-  filed: 'draft',
+  isShown: true,
+  newer: '1.0.1',
 }
-const draft: Required<IssueDraft> = { kind: 'wish', title: 'wish: a shorter list', sections: {} }
+const stage: Required<SessionStage> = {
+  stage: 'whole',
+  number: 1,
+  item: 'S9',
+  commit: '0123abc',
+  base: '0a1b2c3',
+  tree: 'worktree',
+  readers: ['S9-READ', 'S9-READ-2'],
+  further: [{ name: 'S9-READ-2', of: 'S9-READ' }],
+  fixes: 1,
+  endedAt: at,
+}
 const work: Required<Work> = {
   format: 1,
   name: 'shop',
@@ -154,6 +172,7 @@ const work: Required<Work> = {
       carried: ['src/price.ts'],
       sweptAt: at,
       mayUseCredits: true,
+      stages: [stage],
     },
   ],
   away: { since: at, told: ['waits'] },
@@ -200,6 +219,10 @@ const plan: Required<Plan> = {
       landed: '0123abc',
       after: ['S2'],
       dropped: 'It is in S2 now.',
+      stage: 'whole',
+      tier: 'high',
+      face: true,
+      flows: ['ordering'],
     },
   ],
   context: [1, 'ruling 2'],
@@ -227,6 +250,7 @@ const helper: Required<Helper> = {
   stepsBegan: at,
   landCommits: ['0123abc'],
   keptAt: at,
+  use: 0.42,
 }
 const left: Required<LeftBySetUp> = {
   files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
@@ -257,15 +281,24 @@ const given: Required<GivenReport> = {
   besides: ['The price list is old.'],
   notTested: ['A cart of a thousand items.'],
   riskiestLine: 'src/cart.ts :: total',
+  stage: 'slice',
+  commit: '0123abc',
+  evidenceHolds: [{ id: 'REQ-4', holds: true, reason: 'The test was red without the line.' }],
+  verdicts: [{ entry: 'L-3', verdict: 'corrected', class: 'minor', proof: 'src/cart.ts adds the taxes.' }],
+  reread: [{ entry: 'L-3', state: 'closed', evidence: 'npm test, exit 0' }],
+  checks: [{ check: 'npm test', exitCode: 0 }],
+  unread: [{ what: 'src/price.ts', left: 'All of it.' }],
 }
 const unstructured: Required<UnstructuredReport> = {
   name: 'CART',
   round: 2,
   at,
   unstructured: 'I am done.',
+  stage: 'slice',
+  commit: '0123abc',
 }
-/** Without the two fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
+/** Without the six fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -274,7 +307,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, item: 'S1' }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, leaves: 'No', class: 'minor', item: 'S1', mendedAs: 'One line in the readme.', ruling: 3 }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -294,17 +327,24 @@ const kindFields = {
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
     notRun: ['pnpm e2e'],
   },
+  notLanded: { agent: 'CART' },
   ownEdit: { path: '/shop/src/cart.ts' },
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
   judged: { agent: 'CART', round: 1, verdict: 'sent-back', reason: 'The total is wrong.' },
-  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', replaces: 1 },
+  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', job: 'build', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
+  counted: { minutes: 90, agents: 31, parts: 7 },
+  toldEnd: { end: at },
+  weekFull: { stop: 98, hasExtra: false },
+  savings: { why: 'grown', agents: 31 },
+  waste: { sign: 'dear', job: 'build', parts: 31 },
 } satisfies {
   readonly [
     K in
       | 'treeMade'
       | 'landed'
+      | 'notLanded'
       | 'undone'
       | 'discarded'
       | 'gateRan'
@@ -314,6 +354,11 @@ const kindFields = {
       | 'judged'
       | 'noted'
       | 'ending'
+      | 'counted'
+      | 'toldEnd'
+      | 'weekFull'
+      | 'savings'
+      | 'waste'
   ]: LogFields<K>
 }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
@@ -324,8 +369,9 @@ const emptyInKind = [
   'commands.0.exitCode of gateRan',
   'agent of heldPrompt',
   'reason of judged',
+  'job of waste',
 ]
-const missingInKind = ['notRun of gateRan', 'replaces of noted']
+const missingInKind = ['notRun of gateRan', 'job of noted', 'replaces of noted']
 const ruling: Required<Ruling> = {
   number: 3,
   at,
@@ -370,7 +416,7 @@ const asked = {
   page: 'colours',
   session: 'shop-1',
   link: 'https://example.com/colours',
-  rounds: [{ round: 1, at, state: 'waiting', items: [{}] }],
+  rounds: [{ round: 1, at, state: 'waiting', ruling: null, items: [{}] }],
 }
 
 interface Case {
@@ -404,17 +450,17 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'item'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
-  { file: 'issues/<signature>.json', form: asIssue, value: issue, nullable: ['filed'] },
-  { file: 'issues/<id>.json', form: asIssueDraft, value: draft },
+  { file: 'issues/<signature>.json', form: asIssue, value: issue, optional: ['isShown', 'newer'] },
   {
     file: '<work>/work.json',
     form: asWork,
     value: work,
     nullable: [
+      ...['commit', 'base', 'tree'].map((name) => `sessions.0.stages.0.${name}`),
       'remote',
       'confirmed',
       'end',
@@ -426,9 +472,10 @@ const cases: readonly Case[] = [
       'sessions.0.stoppedAt',
     ],
     optional: [
-      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits'].map(
+      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'].map(
         (name) => `sessions.0.${name}`,
       ),
+      ...['further', 'fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),
       'away',
       'away.told',
     ],
@@ -449,7 +496,7 @@ const cases: readonly Case[] = [
       ...['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
         (name) => `requirements.0.${name}`,
       ),
-      ...['landed', 'after', 'dropped'].map((name) => `items.0.${name}`),
+      ...['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'].map((name) => `items.0.${name}`),
     ],
   },
   {
@@ -457,9 +504,12 @@ const cases: readonly Case[] = [
     form: asReport,
     value: given,
     nullable: ['findings.0.proof'],
-    optional: ['notTested', 'riskiestLine', 'findings.0.unproven'],
+    optional: [
+      ...['notTested', 'riskiestLine', 'findings.0.unproven', 'verdicts.0.class', 'stage', 'commit'],
+      ...['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread'],
+    ],
   },
-  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured },
+  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured, optional: ['stage', 'commit'] },
   {
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
@@ -472,7 +522,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'item'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'] },
   {
     file: ledger,
     form: asLedgerLine,
@@ -502,7 +552,7 @@ const cases: readonly Case[] = [
     nullable: ['ruling', 'changes.0.planned', 'changes.0.built'],
     optional: ['added', 'notBuilt', 'dropped'].map((name) => `changes.0.${name}`),
   },
-  { file: '<work>/asked/<page>.json', form: asAsked, value: asked, nullable: ['link'] },
+  { file: '<work>/asked/<page>.json', form: asAsked, value: asked, nullable: ['link', 'rounds.0.ruling'] },
 ]
 
 const plain = (value: object): JsonObject => JSON.parse(JSON.stringify(value)) as JsonObject
@@ -589,7 +639,7 @@ test('a word outside its list and a number outside its range are refused, and so
     [
       [asIssue, issue, 'count', [1], [0]],
       [asWork, work, 'sessions.0.number', [1], [0, 1.5]],
-      [asWork, work, 'sessions.0.way', ['quick', 'normal', 'thorough'], ['small', 'full']],
+      [asWork, work, 'sessions.0.way', ['quick', 'simple', 'thorough'], ['small', 'full']],
       [asWork, work, 'away.told.0', ['waits', 'week', 'ended'], ['other']],
       [asWrittenThing, written, 'kind', writtenKinds, ['page']],
       [asHelper, helper, 'effort', ['high', 32_000], [true]],

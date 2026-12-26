@@ -21,7 +21,10 @@ export const amendTexts = {
   dropNeedsRuling: (id: string): string =>
     `${id} is given up on the person's word alone: ask them, and give the number of that ruling in "ruling"`,
   needsRuling: (id: string, source: string): string =>
-    `${id} is what the person asked for (${quoted(source)}): ask them first, and give the number of that ruling in "ruling"`,
+    `${id} is what the person asked for (${quoted(source)}): ask them first, and give the number of that ruling in "ruling", which a new proof alone does not need where its kind is the same or a stronger one, in the order test or command, driven or evaluation, reading or look, and the old one is not their own look`,
+  /** Of a line that Claude derived. */
+  ownLook: (id: string): string =>
+    `The person was to judge ${id} by their own look: ask them first, and give the number of that ruling in "ruling"`,
   notStanding: (id: string, ruling: number): string =>
     `ruling ${String(ruling)} is not recorded, was taken back or was replaced, so it permits no change of ${id}`,
   notLater: (id: string, source: string, ruling: number): string =>

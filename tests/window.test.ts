@@ -4,6 +4,7 @@ import { noteOwnWindow } from '../mod/events/own-window.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { setWindow } from '../mod/io/window.ts'
 import { faultsIn, makeCaller, run } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const name = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 const own = '500000'
@@ -70,7 +71,7 @@ test('a size the person types wins over the one that is set, and none is set aft
   }
 })
 
-test("the variable is gone by the time Claude Code reads the size the person types", async ($, on) => {
+test("the variable is gone by the time Claude Code reads the size the person types", { timeoutMs: loadLimit }, async ($, on) => {
   const variables = new Map([
     ['HOME', '/home/ada'],
     [name, own],

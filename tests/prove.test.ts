@@ -1,6 +1,7 @@
 // Which proof counts for a requirement: on which commit it ran, what it rests on, and what a call leaves in the plan.
 import { expect, test } from 'claude-code/testing'
-import type { Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
+import { partsIn } from '../mod/core/likely.ts'
+import type { Helper, Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
 import { tableOf } from '../mod/core/requirement-table.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -79,7 +80,32 @@ function shop(change: Partial<Session> = {}) {
     ...{ answer: `Answer ${String(number)}`, reach: 'question', source: 'chat', withdraws, sets: null },
   })
   files.set(`${folder}/rulings.jsonl`, [ruling(1, null), ruling(2, null), ruling(3, 2)].map((one) => `${JSON.stringify(one)}\n`).join(''))
-  files.set(`${folder}/reports/S1-READ.2.json`, '{}')
+  const report = (name: string, verdict: string | null, more: JsonObject = {}): string => {
+    const [agent, round] = name.split('.')
+    const none = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    const requirements = verdict === null ? [] : [{ id: 'REQ-1', verdict, evidence: 'It needs a printer.' }]
+    return JSON.stringify({ name: agent, round: Number(round), at: recorded.createdAt, status: 'done', summary: 'Read.', requirements, ...none, ...more })
+  }
+  const said = [
+    ...([['S1-READ.2', null], ['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const),
+    ...([['S5-READ.1', 'not-seen'], ['S5-READ.2', null], ['S6-READ.1', 'not-met'], ['S6-READ.2', null], ['S7-READ.1', 'not-met']] as const),
+  ] as const
+  for (const [name, verdict] of said) {
+    files.set(`${folder}/reports/${name}.json`, report(name, verdict))
+  }
+  /** The text of an agent that ended without the call, as the program files it. */
+  const cut = (round: number): string =>
+    JSON.stringify({ name: 'S8-READ', round, at: recorded.createdAt, unstructured: 'REQ-1 is not met.' })
+  /** A round that read the repair of L-1, which says that REQ-1 is not met, and of L-2. */
+  const again = (round: number, state: 'open' | 'closed'): string =>
+    report(`S8-READ.${String(round)}`, null, { reread: [{ entry: 'L-1', state, evidence: 'e' }, { entry: 'L-2', state: 'open', evidence: 'e' }] })
+  const about = { at: recorded.createdAt, event: 'open', kind: 'finding', text: 'Not yet met.', holder: 'coordinator' }
+  /** Files these rounds of one reader's reports. */
+  const fileRounds = (...rounds: readonly string[]): void => {
+    for (const path of [...files.keys()]) if (path.includes('/S8-READ.')) files.delete(path)
+    for (const [place, text] of rounds.entries()) files.set(`${folder}/reports/S8-READ.${String(place + 1)}.json`, text)
+    files.set(`${folder}/ledger/0001.jsonl`, [{ ...about, id: 'L-1', requirement: 'REQ-1' }, { ...about, id: 'L-2' }].map((one) => `${JSON.stringify(one)}\n`).join(''))
+  }
   return {
     files,
     git,
@@ -87,8 +113,9 @@ function shop(change: Partial<Session> = {}) {
     commit,
     land,
     setLanded,
+    rounds: { report, cut, again, fileRounds },
     prove: (...entries: readonly JsonObject[]): Promise<Answer> =>
-      answerCall(engine.$, { operations: [prove(engine.$)], holds: [] }, callOf('prove', 'coordinator', { entries }), run),
+      answerCall(engine.$, { operations: [prove(engine.$)] }, callOf('prove', 'coordinator', { entries }), run),
     evidence: (id: string) => read().requirements?.find((one) => one.id === id)?.evidence ?? [],
     states: () => {
       const work = JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work
@@ -138,6 +165,11 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
     ['not in the plan', tested('REQ-7', later), proveTexts.noRequirement('REQ-7')],
     ['a report that stands', read('S1-READ'), null],
     ['one nobody filed', read('S2-READ'), proveTexts.noReport('S2-READ')],
+    ['one that says nobody could see it', read('S3-READ'), proveTexts.notShown('S3-READ', 'REQ-1', 'not-seen')],
+    ['one that said so and has seen it since', read('S4-READ'), null],
+    ['one that said so and then read a fix', read('S5-READ'), proveTexts.notShown('S5-READ', 'REQ-1', 'not-seen')],
+    ['one that called it unmet and then read the fix', read('S6-READ'), null],
+    ['one that calls it unmet', read('S7-READ'), proveTexts.notShown('S7-READ', 'REQ-1', 'not-met')],
     ['a decision that stands', seen('ruling 1'), null],
     ['one that was taken back', seen('ruling 2'), proveTexts.noRuling('ruling 2')],
     ['one that is not there', seen('ruling 9'), proveTexts.noRuling('ruling 9')],
@@ -155,6 +187,33 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
   const rulings = `${folder}/rulings.jsonl`
   files.set(rulings, `${files.get(rulings) ?? ''}{"number": 4,\n`)
   expect((await prove(seen('ruling 1'))).text).toContain(rulings)
+})
+
+test('a reading that says nothing of a requirement, or that its repair does not hold, proves nothing', async () => {
+  const { land, prove, files, rounds: { report, cut, again, fileRounds } } = shop()
+  land()
+  const unmet = report('S8-READ.1', 'not-met')
+  const path = `${folder}/reports/S8-READ.2.json`
+  const asks = (round: number): string => report(`S8-READ.${String(round)}`, null, { status: 'needs-answer' })
+  const cases: readonly (readonly [string, readonly string[], string | null])[] = [
+    ['it ended without a report', [cut(1)], proveTexts.saysNothing('S8-READ')],
+    ['it waits on a question', [asks(1)], proveTexts.saysNothing('S8-READ')],
+    ['unmet, and then cut off', [unmet, cut(2)], proveTexts.notShown('S8-READ', 'REQ-1', 'not-met')],
+    ['unmet, and then a question', [unmet, asks(2)], proveTexts.notShown('S8-READ', 'REQ-1', 'not-met')],
+    ['unmet, and the repair does not hold', [unmet, again(2, 'open')], proveTexts.notMended('S8-READ', 2, 'REQ-1', 'L-1')],
+    ['unmet, and a damaged report on the repair', [unmet, '{'], path],
+    ['unmet, and the second repair holds', [unmet, again(2, 'open'), again(3, 'closed')], null],
+    ['met, whatever was found besides', [report('S8-READ.1', 'met'), again(2, 'open')], null],
+    ['nothing said of it, as by a reader who held it as text', [report('S8-READ.1', null)], null],
+  ]
+  const plan = files.get(planPath) ?? ''
+  for (const [name, filed, fault] of cases) {
+    files.set(planPath, plan)
+    fileRounds(...filed)
+    const { text, exitCode } = await prove({ requirements: ['REQ-1'], kind: 'reading', what: 'S8-READ', result: 'Nothing found' })
+    expect([name, exitCode, files.get(planPath) === plan]).toEqual([name, fault === null ? 0 : 1, fault !== null])
+    if (fault !== null) expect([name, text]).toEqual([name, expect.stringContaining(fault)])
+  }
 })
 
 test('a call is taken whole or not at all, and what it shows holds until the item lands again', async () => {
@@ -211,6 +270,56 @@ test('a proof of another kind than the plan names stands beside it and proves no
   expect(evidence('REQ-1')[1]?.result).toBe(`It said ${secretStrings.removed}`)
 })
 
+test('a last step that a ruling leaves with the person is entered as theirs, once, and only beside a proof that counts', async () => {
+  const { land, prove, evidence, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const entries = (): readonly object[] => (files.get(ledger) ?? '').split('\n').filter(Boolean).map((one) => JSON.parse(one) as object)
+  const left = { step: 'Open it with a double-click: no question comes.', ruling: 1 }
+  const proof = { ...tested('REQ-1', landing), left }
+
+  for (const [what, entry, fault, code] of [
+    ['of two requirements', { ...proof, requirements: ['REQ-1', 'REQ-2'] }, proveTexts.leftOfOne('entries[0].left'), 2],
+    ['by a ruling that was taken back', { ...proof, left: { ...left, ruling: 2 } }, proveTexts.noRuling('ruling 2'), 1],
+  ] as const) {
+    const { exitCode, text } = await prove(entry)
+    expect([what, exitCode, text.includes(fault), entries(), evidence('REQ-1')]).toEqual([what, code, true, [], []])
+  }
+  // The plan asks for a test, so this proves nothing and leaves nothing to do but the proof.
+  const beside = await prove({ requirements: ['REQ-1'], kind: 'look', what: 'ruling 1', result: 'Fits', left })
+  expect([beside.exitCode, beside.text.includes(proveTexts.notLeft('REQ-1')), entries()]).toEqual([0, true, []])
+
+  const said = { exitCode: 0, text: `${proveTexts.proven(['REQ-1'])}\n\n${proveTexts.leftWith('REQ-1', 'L-1')}` }
+  expect(await prove(proof)).toEqual(said)
+  // The same call once more, as after one that was cut off, enters it no second time.
+  expect(await prove(proof)).toEqual(said)
+  expect(entries()).toMatchObject([{ id: 'L-1', event: 'open', kind: 'step', holder: 'person', requirement: 'REQ-1', text: left.step, note: proveTexts.leftBy(1) }])
+})
+
+test('drafts are proven and done by the word of the person who approved them, and a part whose writer had a tree still has to land', async () => {
+  const { prove, files } = shop()
+  const drafts = `${folder}/design/look`
+  const read = (): Plan => JSON.parse(files.get(planPath) ?? '') as Plan
+  const put = (...paths: readonly string[]): void => {
+    const { requirements = [], items = [], ...plan } = read()
+    const asked = requirements.map((one) => (one.id === 'REQ-3' ? { ...one, kind: 'reading' } : one))
+    files.set(planPath, JSON.stringify({ ...plan, requirements: asked, items: items.map((one) => (one.id === 'S2' ? { ...one, paths } : one)) }))
+  }
+  const writer: Helper = { name: 'S2-BUILD', session: 'shop-1', state: 'reported', report: 'a.md', type: 'orchestra:writer', job: 'build', item: 'S2' }
+  /** Of S1 and S2, which nobody has landed, and S3, on which somebody is still to work. */
+  const open = (): number | undefined =>
+    partsIn({ kind: 'build', plan: read(), session: { name: 'shop-1', way: 'simple', branch: 'shop-1', stages: [] }, helpers: [writer] })?.open
+  const approved = { requirements: ['REQ-3'], kind: 'look', what: 'ruling 1', result: 'The bright one' }
+  // An order that holds a file of the project besides gives its writer a tree.
+  put(drafts, 'src/tax.ts')
+  expect((await prove(approved)).text).toContain(proveTexts.notLanded('REQ-3', 'S2'))
+  put(drafts)
+  expect(open()).toBe(3)
+  expect((await prove({ ...approved, what: 'ruling 2' })).text).toContain(proveTexts.noRuling('ruling 2'))
+  expect(await prove(approved)).toEqual({ exitCode: 0, text: proveTexts.proven(['REQ-3']) })
+  expect(open()).toBe(2)
+})
+
 test('without a branch a command and its exit code are enough, and of an earlier session only the branch is asked', async () => {
   const free = shop({ branch: null, base: null })
   expect((await free.prove(tested('REQ-3'))).exitCode).toBe(0)
@@ -234,6 +343,34 @@ test('without a branch a command and its exit code are enough, and of an earlier
   expect([(await prove(tested('REQ-1', later))).exitCode, states()[0]]).toEqual([0, 'proven'])
   // The branch itself is asked all the same.
   expect((await prove(tested('REQ-1', landing))).text).toContain(proveTexts.notOnBranch(landing, 'shop-1', null))
+})
+
+test('once the session of a review builds, what stands on a part it read is proven without a landing, and what was repaired with one', async () => {
+  const { base, land, commit, git, prove, states, evidence, files } = shop()
+  const { landing } = land()
+  // A repair in an agent's tree that never came in.
+  git('switch', '-c', 'aside')
+  const aside = commit()
+  git('switch', 'shop-1')
+  const plan = JSON.parse(files.get(planPath) ?? '') as Plan
+  const { items = [] } = plan
+  const readAs = (id: string, ...paths: readonly string[]): PlannedItem => ({ id, title: id, stage: 'slice', paths, requirements: [], premises: [] })
+  const onPart = items.map((one): PlannedItem => (one.id === 'S2' ? { ...one, stage: 'slice' } : one))
+  const cases: readonly (readonly [string, readonly PlannedItem[]])[] = [
+    ['on the part itself', onPart],
+    ['on an item named beforehand, which was cut as a part', [...items, readAs('S4', 'src/till.ts', 'src/tax.ts')]],
+  ]
+  for (const [name, now] of cases) {
+    files.set(planPath, JSON.stringify({ ...plan, items: now }))
+    // No landing is asked for, and the commit is, as of anything that ran.
+    expect((await prove(tested('REQ-3'))).text).toContain(proveTexts.noCommit('shop-1'))
+    expect((await prove(tested('REQ-3', aside))).text).toContain(proveTexts.notOnBranch(aside, 'shop-1', null))
+    expect([name, states()[2]]).toEqual([name, 'open'])
+    expect([name, (await prove(tested('REQ-3', base))).exitCode, states()[2]]).toEqual([name, 0, 'proven'])
+    expect(evidence('REQ-3')).toMatchObject([{ commit: base, landing: null }])
+  }
+  // The repair of S1 has landed, so what ran before it shows nothing of it.
+  expect((await prove(tested('REQ-1', base))).text).toContain(proveTexts.beforeLanding(base, 'S1', landing))
 })
 
 test('a proof without what its kind needs is refused by the field', async () => {

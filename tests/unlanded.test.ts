@@ -1,11 +1,14 @@
 // The work of agents that is neither landed nor discarded, and what `status` says of it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper } from '../mod/core/records.ts'
+import { briefFile, reportPage } from '../mod/core/paths.ts'
+import type { Helper, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { keepWork } from '../mod/io/keep-work.ts'
 import { unlandedWork } from '../mod/io/unlanded.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { unlandedTexts } from '../mod/text/unlanded-section.ts'
 import { agentFiles, callOf, data, held, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -79,6 +82,17 @@ const ofEarlierSession = (shop: Shop, id: string): void => {
   rewrite(shop, id, '"session":"shop-1"', '"session":"shop-0"')
 }
 
+/** Brings the tree to a commit on no branch, which the agent's order has it read. */
+const readsApart = (shop: Shop, id: string): void => {
+  shop.git('/shop', 'worktree', 'add', '-b', `of-${id}`, `/mine-${id}`, 'main')
+  const commit = shop.commit(`/mine-${id}`, 'theirs.ts')
+  shop.git(treeOf(id), 'switch', '--detach', commit)
+  shop.git('/shop', 'worktree', 'remove', `/mine-${id}`)
+  shop.git('/shop', 'branch', '-D', `of-${id}`)
+  const order = [briefTexts.agent(id), briefTexts.job('review-proof'), briefTexts.reads(commit)].join('\n')
+  shop.files.set(briefFile(`${data}/shop`, id), `${order}\n`)
+}
+
 /** What becomes of the agent's tree and branch, and what is then listed of it. The agent bears the case's name. */
 const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>> = {
   committed: (shop, id) => {
@@ -104,6 +118,19 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     // The base has moved on since the session began.
     git(treeOf(id), 'switch', '--detach', 'main')
     return null
+  },
+  readsOnNoBranch: (shop, id) => {
+    readsApart(shop, id)
+    return null
+  },
+  readsAndCommits: (shop, id) => {
+    readsApart(shop, id)
+    return { commit: shop.commit(treeOf(id), 'o.ts') }
+  },
+  readsAndChanges: (shop, id) => {
+    readsApart(shop, id)
+    shop.files.set(`${treeOf(id)}/p.ts`, 'one')
+    return { commit: null, at: heardAt, isUncommitted: true }
   },
   onBranchOfItsOwn: ({ git, commit }, id) => {
     git(treeOf(id), 'switch', '-c', 'mine')
@@ -209,6 +236,12 @@ test('each agent that left something neither landed nor discarded is listed with
   expect([...found].sort(byName)).toEqual(expected.sort(byName))
   expect(folders).not.toContain('/mine')
 
+  // Nor does such a tree get a branch as it is given up, which would hold what others did.
+  const id = 'readsOnNoBranch'
+  const tree = { agentId: id, path: treeOf(id), branch: branchOf(id), commit: null }
+  const kept = await keepWork($, await makeScope($, run), tree, { name: id, folder: `${data}/shop` })
+  expect([kept.kind, shop.made.checkouts().find(({ path }) => path === treeOf(id))?.branch]).toEqual(['goes', null])
+
   // Whoever asks would take an empty list for "nothing is left".
   const refused = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: dubious ownership' }) }
   const deaf = { ...shop.$, process: refused } as unknown as EngineInterface
@@ -222,7 +255,7 @@ test('each agent that left something neither landed nor discarded is listed with
 test('status names what is left with its age, but for an agent at work, and says while nothing is deleted', async () => {
   const shop = makeShop()
   const ask = async (caller: 'coordinator' | 'person' = 'coordinator'): Promise<string> =>
-    (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', caller), run)).text
+    (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', caller, caller === 'person' ? { full: true } : {}), run)).text
   shop.add('S1-BUILD')
   shop.add('S2-BUILD', { state: 'running' })
   shop.running.push('S2-BUILD')
@@ -265,4 +298,39 @@ test('status names what is left with its age, but for an agent at work, and says
   // A linked worktree is a folder of its own, whose repository has the same trees.
   shop.files.set(path, JSON.stringify({ ...work, end, workspace: treeOf('S1-BUILD') }))
   expect(await ask()).not.toContain('S1-BUILD')
+})
+
+test('status says that Claude merges what an agent of the open session has reported, and asks about what nobody goes on with', async () => {
+  const shop = makeShop()
+  const reported = (id: string, change: Partial<Helper> = {}): void => {
+    shop.add(id, { state: 'reported', report: reportPage(`${data}/shop`, id, 1), job: 'fix', ...change })
+    shop.commit(treeOf(id), `${id}.ts`)
+  }
+  reported('S1-FIX')
+  // Its second round broke off, so the report of the first says nothing of what lies there now.
+  reported('S2-FIX', { state: 'failed', rounds: 2 })
+  reported('S3-FIX', { keptAt: heardAt })
+  reported('S4-FIX', { session: 'shop-0' })
+  reported('S5-PROOF', { type: 'orchestra:runner', job: 'proof' })
+  shop.add('S6-FIX', { state: 'stopped' })
+  shop.commit(treeOf('S6-FIX'), 'g.ts')
+  // The end of the work clears what this one left, so nobody has to decide on it before.
+  reported('CHECK', { type: 'orchestra:runner', job: 'check' })
+  const listed = async (): Promise<readonly (readonly [string, readonly string[]])[]> => {
+    const blocks = (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', 'coordinator'), run)).text.split('\n\n')
+    const lines = blocks.find((block) => block.includes('S1-FIX: its last Git commit'))?.split('\n') ?? []
+    const headings = [unlandedTexts.heading('shop'), unlandedTexts.goneOnWith('shop')]
+    const at = lines.flatMap((line, index) => (headings.includes(line) ? [index] : []))
+    return at.map((from, index) => [lines[from] ?? '', lines.slice(from + 1, at[index + 1]).map((line) => line.slice(2).split(':')[0] ?? '')])
+  }
+  expect(await listed()).toEqual([
+    [unlandedTexts.heading('shop'), ['S2-FIX', 'S3-FIX', 'S4-FIX', 'S5-PROOF', 'S6-FIX']],
+    [unlandedTexts.goneOnWith('shop'), ['S1-FIX']],
+  ])
+  // Once the session has ended, nobody goes on with it.
+  const path = `${data}/shop/work.json`
+  const work = JSON.parse(shop.files.get(path) ?? '') as Work
+  shop.files.set(path, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, end: heardAt })) }))
+  const over = await listed()
+  expect([over.map(([heading]) => heading), over[0]?.[1].includes('CHECK')]).toEqual([[unlandedTexts.heading('shop')], true])
 })

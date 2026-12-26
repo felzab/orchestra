@@ -52,6 +52,7 @@ function deskOf(rulings: readonly Ruling[], files: Given['files'] = {}, answers:
     ...engine,
     $,
     stuck,
+    call,
     rule: (input: JsonObject, caller?: Caller | 'script') => call('rule', input, caller),
     lineFor,
     stored: () =>
@@ -177,22 +178,65 @@ test('a value for this session or this work is in force for as long, and no file
   }
 })
 
+test('a page that the person answered in the chat waits no more once the ruling names it, and a page nobody has answered still does', async () => {
+  const at = '2026-01-02T03:00:00+00:00'
+  const file = `${data}/shop/asked/428d.json`
+  const items = [{ number: 1, question: 'Which look?' }, { number: 2, question: 'Is this true?' }, { number: 3, question: 'Which size?', entry: 'L-1' }]
+  const rounds = [{ round: 1, at, state: 'replaced', items: [] }, { round: 2, at, state: 'waiting', items }]
+  const entry = { event: 'open', id: 'L-1', at, kind: 'question', text: 'Which size?', holder: 'person' }
+  const deskWithPage = () =>
+    deskOf([], {
+      [file]: JSON.stringify({ format: 1, page: '428d', session: 'shop-1', link: 'https://claude.ai/page', rounds }),
+      [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(entry)}\n`,
+    })
+  const statesIn = (desk: ReturnType<typeof deskOf>): readonly string[] =>
+    (JSON.parse(desk.files.get(file) ?? '') as { rounds: { state: string }[] }).rounds.map(({ state }) => state)
+  const waits = async (desk: ReturnType<typeof deskOf>): Promise<string | undefined> =>
+    /^\d questions? waits? for you(?: on this page)?/m.exec((await desk.call('status', { full: true }, 'person')).text)?.[0]
+  const isOpen = ruleTexts.stillOpen(1, [{ id: 'L-1', text: entry.text }])
+  const words = { words: 'the bright one, and yes, all true', question: 'Page 428d, round 2: 1 and 2', reach: 'work' }
+
+  const desk = deskWithPage()
+  expect(await waits(desk)).toBe('3 questions wait for you on this page')
+  // Which questions words answer that hold several of them nobody can say but Claude, so it is told how it says so.
+  expect(await desk.rule(words)).toEqual({ exitCode: 0, text: [ruleTexts.taken(1, 'work'), isOpen, ruleTexts.stillOnPage(1, '428d', 2)].join('\n\n') })
+  expect([await waits(desk), statesIn(desk)]).toEqual(['3 questions wait for you on this page', ['replaced', 'waiting']])
+  expect(await desk.rule({ number: 1, page: '428d' })).toEqual({ exitCode: 0, text: ruleTexts.pageAnswered('428d') })
+  // What stands in the ledger is still closed by itself.
+  expect([await waits(desk), statesIn(desk), desk.stored().length]).toEqual(['1 question waits for you', ['replaced', 'answered'], 1])
+
+  const named = deskWithPage()
+  // The words are on record once, though the page cannot be written, and the call that is named makes the rest good.
+  named.stuck.add(file)
+  const kept = await named.rule({ ...words, page: '428d' })
+  expect([kept.exitCode === 0, kept.text.includes(ruleTexts.pageWaits(1, '428d')), statesIn(named)]).toEqual([false, true, ['replaced', 'waiting']])
+  named.stuck.clear()
+  expect((await named.rule({ number: 1, reach: 'session', page: '428d' })).text).toBe([ruleTexts.taken(2, 'session'), ruleTexts.pageAnswered('428d')].join('\n\n'))
+  expect([statesIn(named), named.stored().length]).toEqual([['replaced', 'answered'], 2])
+
+  const once = deskWithPage()
+  expect((await once.rule({ ...words, page: '428d' })).text).toBe([ruleTexts.taken(1, 'work'), ruleTexts.pageAnswered('428d'), isOpen].join('\n\n'))
+  for (const page of ['428d', 'ffff']) expect((await once.rule({ ...words, page })).text).toContain(ruleTexts.noPage(page))
+  expect(once.stored()).toHaveLength(1)
+  for (const [input, says] of [[{ page: '428d' }, ruleTexts.toRecord], [{ words: 'No.', withdraw: 1, page: '428d' }, ruleTexts.toWithdraw]] as const) {
+    expect((await once.rule(input)).text).toContain(says)
+  }
+})
+
 test('the level the person names is a ruling, and the answer says how the session gets it', async () => {
-  const quick = { words: 'Quick.', reach: 'work', sets: { thoroughness: 'quick' } }
+  const simple = { words: 'Quick.', reach: 'work', sets: { thoroughness: 'simple' } }
   const back = { words: 'No, check it as usual.', withdraw: 1 }
   const cases = [
-    { stored: 'thorough', isOpen: true, first: ruleTexts.levelToo('quick'), then: ruleTexts.levelToo('thorough') },
-    { stored: 'auto', isOpen: true, first: ruleTexts.levelToo('quick'), then: ruleTexts.levelToChoose },
-    { stored: 'normal', isOpen: false, first: ruleTexts.levelAtOpen('quick'), then: ruleTexts.levelAtOpen('normal') },
+    { stored: 'thorough', first: ruleTexts.levelToo('simple'), then: ruleTexts.levelToo('thorough') },
+    { stored: 'auto', first: ruleTexts.levelToo('simple'), then: ruleTexts.levelToChoose },
   ]
-  for (const { stored, isOpen, first, then } of cases) {
+  for (const { stored, first, then } of cases) {
     const desk = deskOf([], { [mine]: JSON.stringify({ thoroughness: stored }) })
-    if (!isOpen) desk.goOn(false)
-    const answer = await desk.rule(quick)
+    const answer = await desk.rule(simple)
     expect(answer).toMatchObject({ exitCode: 0 })
     expect(answer.text).toEndWith(first)
-    expect(desk.stored()).toMatchObject([{ answer: 'Quick.', reach: 'work', sets: quick.sets }])
-    expect(await desk.lineFor('thoroughness')).toBe('thoroughness: quick (work)')
+    expect(desk.stored()).toMatchObject([{ answer: 'Quick.', reach: 'work', sets: simple.sets }])
+    expect(await desk.lineFor('thoroughness')).toBe('thoroughness: simple (work)')
     expect((await desk.rule(back)).text).toEndWith(then)
   }
 })

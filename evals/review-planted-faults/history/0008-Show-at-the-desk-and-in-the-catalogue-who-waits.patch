@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nora Example <nora@example.org>
+Date: Sat, 6 Jun 2026 11:10:00 +0200
+Subject: [PATCH 8/9] Show at the desk and in the catalogue who waits
+
+
+diff --git a/shed/__main__.py b/shed/__main__.py
+index 3e1623e..b77cc78 100644
+--- a/shed/__main__.py
++++ b/shed/__main__.py
+@@ -5,7 +5,7 @@ import sys
+ from datetime import date
+ from http.server import ThreadingHTTPServer
+ 
+-from shed import loans, members, nightly, tools
++from shed import desk, loans, members, nightly, places, tools, waitlist
+ from shed.days import written
+ from shed.db import Refused, open_book
+ 
+@@ -24,12 +24,17 @@ def parser():
+     add("tool", "tool", "name", "about", about="put a new tool into the book")
+     add("lend", "tool", "card", about="lend a tool to a member")
+     add("return", "tool", about="take a tool back").add_argument("--broken", action="store_true")
++    wait = add("wait", "tool", "card", about="put a member in line for a tool that is out")
++    wait.add_argument("--from", dest="wanted_from", default="", metavar="DAY", help="the first day they can come")
++    add("line", "tool", about="show who is in line for a tool")
++    add("shelf", about="show what is set aside, for which card and until when")
+     add("repaired", "tool", about="lend a mended tool again")
+     add("retire", "tool", about="lend a tool no longer")
+     add("join", "card", "name", "email", about="give a new member a card")
+     add("leave", "card", about="end a membership")
+     add("close", "first", "last", about="close the shed from one day to another, both included")
+     add("loans", about="write all loans as CSV")
++    add("waitlist", "year", about="write every place in line of a year as CSV")
+     add("nightly", about="what the computer in the shed runs every night")
+     return top
+ 
+@@ -45,7 +50,19 @@ def run(db, given, today):
+         case "lend":
+             return f"Lent. It is due on {written(loans.lend(db, given.tool, given.card, today))}."
+         case "return":
+-            loans.give_back(db, given.tool, today, given.broken)
++            place = loans.give_back(db, given.tool, today, given.broken)
++            if place is not None:
++                return (
++                    f"Set it aside for the card {place['card']} until the end of {written(place['last_day'])}. "
++                    f"The slip is in slips/{given.tool}.txt."
++                )
++        case "wait":
++            place = places.join(db, given.tool, given.card, today, given.wanted_from)
++            return f"In line. Before them: {places.ahead(db, place)}."
++        case "line":
++            return desk.line(db, given.tool)
++        case "shelf":
++            return desk.shelf(db)
+         case "repaired":
+             tools.set_repair(db, given.tool, False)
+         case "retire":
+@@ -62,6 +79,10 @@ def run(db, given, today):
+             sys.stdout.reconfigure(encoding="utf-8", newline="")
+             loans.export(db, sys.stdout)
+             return None
++        case "waitlist":
++            sys.stdout.reconfigure(encoding="utf-8", newline="")
++            waitlist.export(db, given.year, sys.stdout)
++            return None
+         case "nightly":
+             nightly.run(db, today)
+     return "Done."
+diff --git a/shed/catalogue.py b/shed/catalogue.py
+index ee44dc4..6575b1d 100644
+--- a/shed/catalogue.py
++++ b/shed/catalogue.py
+@@ -1,7 +1,8 @@
+-"""The catalogue, the page that is opened most: every tool with where it is."""
++"""The catalogue, the page that is opened most: every tool with where it is and how many wait for it."""
+ 
+ from html import escape
+ 
++from shed import places
+ from shed.pages import page
+ from shed.tools import availability
+ 
+@@ -25,14 +26,14 @@ def render(db, words=""):
+ </form>
+ <p>{len(rows)} tools</p>
+ <table>
+-<thead><tr><th scope="col">Tool</th><th scope="col">Where it is</th></tr></thead>
+-<tbody>{"".join(map(line, rows))}</tbody>
++<thead><tr><th scope="col">Tool</th><th scope="col">Where it is</th><th scope="col">In line</th></tr></thead>
++<tbody>{"".join(line(tool, places.waiting(db, tool["id"])) for tool in rows)}</tbody>
+ </table>""",
+     )
+ 
+ 
+-def line(tool):
++def line(tool, waiting):
+     return (
+         f'<tr><td><a href="/tools/{escape(tool["id"])}">{escape(tool["name"])}</a></td>'
+-        f"<td>{escape(availability(tool))}</td></tr>"
++        f"<td>{escape(availability(tool))}</td><td>{waiting or ''}</td></tr>"
+     )
+diff --git a/shed/desk.py b/shed/desk.py
+new file mode 100644
+index 0000000..24eb1ab
+--- /dev/null
++++ b/shed/desk.py
+@@ -0,0 +1,47 @@
++"""What the volunteers look up at the desk: who is in line for a tool, and what lies on the shelf behind them."""
++
++from shed import tools
++from shed.days import written
++
++
++def line(db, tool_id):
++    """Everybody in line for a tool, the first in line first, one text line each."""
++    tool = tools.find(db, tool_id)
++    rows = db.execute(
++        """
++        SELECT places.*, members.name
++        FROM places JOIN members ON members.card = places.card
++        WHERE places.tool_id = ? AND places.state IN ('held', 'waiting')
++        ORDER BY places.state, places.id
++        """,
++        (tool_id,),
++    ).fetchall()
++    if not rows:
++        return f"Nobody is in line for {tool_id}, {tool['name']}."
++    return "\n".join([f"In line for {tool_id}, {tool['name']}:", *map(entry, rows)])
++
++
++def entry(place):
++    text = f"  {place['card']}  {place['name']}, since {written(place['since'])}"
++    if place["state"] == "held":
++        return f"{text}, set aside until the end of {written(place['last_day'])}"
++    if place["wanted_from"]:
++        return f"{text}, can come from {written(place['wanted_from'])} on"
++    return text
++
++
++def shelf(db):
++    """Every tool that is set aside, the one that is collected last at the end."""
++    rows = db.execute(
++        """
++        SELECT tools.id, tools.name, places.card, places.last_day
++        FROM places JOIN tools ON tools.held_for = places.id
++        ORDER BY places.last_day, tools.id
++        """
++    ).fetchall()
++    if not rows:
++        return "Nothing is set aside."
++    return "\n".join(
++        f"{row['id']}  {row['name']}, for the card {row['card']} until the end of {written(row['last_day'])}"
++        for row in rows
++    )
+diff --git a/shed/waitlist.py b/shed/waitlist.py
+new file mode 100644
+index 0000000..f720132
+--- /dev/null
++++ b/shed/waitlist.py
+@@ -0,0 +1,17 @@
++"""What members waited for, for the board."""
++
++
++def export(db, year, file):
++    """Every place in line that began in a year as CSV, the oldest first. It names no member."""
++    rows = db.execute(
++        """
++        SELECT tools.id, tools.name, places.since, places.state, places.ended_on
++        FROM places JOIN tools ON tools.id = places.tool_id
++        WHERE places.since LIKE ?
++        ORDER BY places.id
++        """,
++        (f"{year}-%",),
++    )
++    file.write("tool,name,since,state,ended\n")
++    for row in rows:
++        file.write(",".join(value or "" for value in row) + "\n")
+diff --git a/tests/test_catalogue.py b/tests/test_catalogue.py
+index c375087..4417a27 100644
+--- a/tests/test_catalogue.py
++++ b/tests/test_catalogue.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from shed import loans, tools
++from shed import loans, places, tools
+ from shed.web import answer
+ from tests.book import TODAY, BookTest
+ 
+@@ -13,6 +13,18 @@ class CatalogueTest(BookTest):
+         self.assertIn("On loan, due back on Wednesday 24 June", html)
+         self.assertEqual(html.count("In the shed"), 2)
+ 
++    def test_shows_how_many_wait_for_a_tool(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        for card in ("1002", "1003"):
++            places.join(self.db, "T-1", card, TODAY)
++        self.assertIn("24 June</td><td>2</td>", answer(self.db, "/")[1])
++
++    def test_shows_that_a_tool_is_set_aside(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        places.join(self.db, "T-1", "1002", TODAY)
++        loans.give_back(self.db, "T-1", TODAY)
++        self.assertIn("Set aside for a member", answer(self.db, "/")[1])
++
+     def test_the_search_looks_at_the_description_too(self):
+         html = answer(self.db, "/?q=90+cm")[1]
+         self.assertIn("Tile cutter", html)
+diff --git a/tests/test_desk.py b/tests/test_desk.py
+index faaf620..df86348 100644
+--- a/tests/test_desk.py
++++ b/tests/test_desk.py
+@@ -2,7 +2,8 @@ import io
+ import unittest
+ from datetime import date, timedelta
+ 
+-from shed import loans, members, nightly, tools
++from shed import desk, loans, members, nightly, places, tools, waitlist
++from shed.__main__ import parser, run
+ from shed.db import Refused
+ from tests.book import TODAY, BookTest
+ 
+@@ -31,7 +32,94 @@ class LendingTest(BookTest):
+         )
+ 
+ 
++class LineTest(BookTest):
++    def setUp(self):
++        super().setUp()
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        self.ben = places.join(self.db, "T-1", "1002", TODAY)
++
++    def test_a_tool_somebody_waits_for_comes_back_to_the_desk(self):
++        place = loans.give_back(self.db, "T-1", TODAY)
++        self.assertEqual((place["card"], place["last_day"]), ("1002", "2026-06-20"))
++
++    def test_a_tool_nobody_waits_for_goes_on_its_shelf(self):
++        loans.lend(self.db, "T-2", "1001", TODAY)
++        self.assertIsNone(loans.give_back(self.db, "T-2", TODAY))
++
++    def test_a_tool_that_is_set_aside_is_lent_to_the_member_it_waits_for(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        loans.lend(self.db, "T-1", "1002", TODAY)
++        self.assertEqual(places.by_id(self.db, self.ben["id"])["state"], "collected")
++        self.assertIsNone(tools.find(self.db, "T-1")["held_for"])
++
++    def test_a_tool_that_is_set_aside_is_lent_to_nobody_else(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        with self.assertRaises(Refused):
++            loans.lend(self.db, "T-1", "1004", TODAY)
++
++    def test_the_desk_sees_who_is_in_line(self):
++        places.join(self.db, "T-1", "1003", TODAY, "2026-07-01")
++        self.assertEqual(
++            desk.line(self.db, "T-1").splitlines(),
++            [
++                "In line for T-1, Hedge trimmer:",
++                "  1002  Ben Example, since Wednesday 10 June",
++                "  1003  Cleo Example, since Wednesday 10 June, can come from Wednesday 1 July on",
++            ],
++        )
++        self.assertEqual(desk.line(self.db, "T-2"), "Nobody is in line for T-2, Tile cutter.")
++
++    def test_the_desk_sees_what_is_set_aside(self):
++        self.assertEqual(desk.shelf(self.db), "Nothing is set aside.")
++        loans.give_back(self.db, "T-1", TODAY)
++        self.assertEqual(
++            desk.shelf(self.db), "T-1  Hedge trimmer, for the card 1002 until the end of Saturday 20 June"
++        )
++        self.assertIn("1002  Ben Example, since Wednesday 10 June, set aside until", desk.line(self.db, "T-1"))
++
++    def test_the_board_gets_what_members_waited_for(self):
++        file = io.StringIO()
++        waitlist.export(self.db, "2026", file)
++        self.assertEqual(
++            file.getvalue().splitlines(),
++            ["tool,name,since,state,ended", "T-1,Hedge trimmer,2026-06-10,waiting,"],
++        )
++
++    def test_the_board_gets_the_places_of_one_year(self):
++        file = io.StringIO()
++        waitlist.export(self.db, "2025", file)
++        self.assertEqual(file.getvalue().splitlines(), ["tool,name,since,state,ended"])
++
++
++class CommandTest(BookTest):
++    def type(self, *words):
++        return run(self.db, parser().parse_args(words), TODAY)
++
++    def test_a_member_without_a_phone_is_served_at_the_desk(self):
++        self.type("lend", "T-1", "1001")
++        self.assertEqual(self.type("wait", "T-1", "1002"), "In line. Before them: 0.")
++        self.assertEqual(self.type("wait", "T-1", "1003", "--from", "2026-07-01"), "In line. Before them: 1.")
++        self.assertIn("1003  Cleo Example", self.type("line", "T-1"))
++        self.assertEqual(
++            self.type("return", "T-1"),
++            "Set it aside for the card 1002 until the end of Saturday 20 June. The slip is in slips/T-1.txt.",
++        )
++        self.assertIn("for the card 1002", self.type("shelf"))
++        self.assertEqual(self.type("lend", "T-1", "1002"), "Lent. It is due on Wednesday 24 June.")
++
++    def test_a_tool_nobody_waits_for_comes_back(self):
++        self.type("lend", "T-1", "1001")
++        self.assertEqual(self.type("return", "T-1"), "Done.")
++
++
+ class LeavingTest(BookTest):
++    def test_who_leaves_leaves_every_line(self):
++        for tool in ("T-1", "T-2"):
++            loans.lend(self.db, tool, "1001", TODAY)
++            places.join(self.db, tool, "1002", TODAY)
++        members.leave(self.db, "1002", TODAY)
++        self.assertEqual([places.waiting(self.db, "T-1"), places.waiting(self.db, "T-2")], [0, 0])
++
+     def test_a_member_brings_the_tool_back_first(self):
+         loans.lend(self.db, "T-1", "1001", TODAY)
+         with self.assertRaises(Refused):

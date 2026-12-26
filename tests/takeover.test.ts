@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, JsonObject, Operation } from '../mod/core/types.ts'
+import type { Call, JsonObject, Outcome } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
@@ -18,6 +18,7 @@ import { answerCall, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
+import { planted } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -134,16 +135,6 @@ async function holding(given: Started = {}) {
   await logLine(old.$, old.scope, 'configured', {})
   await old.turn()
   return old
-}
-
-const planted: Operation = {
-  name: 'planted',
-  summary: 'Does nothing',
-  input: { type: 'object', properties: {}, additionalProperties: false },
-  callers: ['coordinator'],
-  changes: 'nothing',
-  handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
-  byHand: ['Do nothing.'],
 }
 
 const goesOn = (where: string): string =>
@@ -275,7 +266,7 @@ test("an agent's report finds the folder taken too: it is refused with what to d
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   old.takeOver('Booking 2')
   const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count' }
+  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count', checks: [] }
   const call = { operation: 'report', input, caller: 'agent', agentId: 'a1', origin: null } as const
   const { text, exitCode } = await answerCall(old.$, makeRegistry(old.$), call, run)
   expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])
@@ -352,15 +343,21 @@ test('what a conversation knows outlives a reload of the mod', async () => {
   expect((await settleFolder(me.$, typedCall(me), { kind: 'new' })).kind).toBe('free')
   expect((await recordFault(me.$, me.scope, error, place)).isFirst).toBe(true)
 
-  const ask = () => Promise.resolve({ reason: 'No.', instead: null, isPassable: true })
-  const registry = { operations: [planted], holds: [{ name: 'planted', ask }] }
+  const refusal = { reason: 'No.', instead: null, isPassable: true } as const
+  const goOn = (): Promise<Outcome> => Promise.resolve({ kind: 'ran', text: 'done' })
+  const registry = { operations: [planted(() => Promise.resolve({ kind: 'refused', refusal, others: [], work: 'shop', goOn }))] }
   const incoming = { operation: 'planted', input: {}, caller: 'coordinator', agentId: null, origin: null } as const
+  /** Whether what `override` gave passes a refusal, for which the conversation has to hold the work. */
+  const passes = async (after: Conversation): Promise<boolean> => {
+    await takeFolder(after.$, after.scope, 'shop')
+    return (await answerCall(after.$, registry, incoming, run)).exitCode === 0
+  }
   const knows = async (after: Conversation) => ({
     offer: await isOffered(after.$),
     start: await countsAsTyped(after.$, null, 'open'),
     yes: (await settleFolder(after.$, typedCall(after), { kind: 'new' })).kind === 'free',
     fault: !(await recordFault(after.$, after.scope, error, place)).isFirst,
-    pass: (await answerCall(after.$, registry, incoming, run)).exitCode === 0,
+    pass: await passes(after),
   })
   const { files, state } = me
   expect(await knows(await started({ conversation: 'me', files, state }))).toEqual({

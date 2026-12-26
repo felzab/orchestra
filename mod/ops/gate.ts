@@ -1,20 +1,20 @@
 // Runs the project's own check on what has landed.
 import type { EngineInterface } from 'claude-code'
-import { isMatched } from '../core/globs.ts'
-import { gateFolder, logFolder, sessionCacheFolder } from '../core/paths.ts'
-import { asLogLine, isOfKind, type LogLine } from '../core/records.ts'
+import { gateFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
+import { asWork } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
-import type { Call, Operation, Outcome } from '../core/types.ts'
+import type { Call, Operation, Outcome, Passable } from '../core/types.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { readSettings } from '../io/config.ts'
 import { ask } from '../io/git.ts'
-import { barOf } from '../io/landing-bars.ts'
+import { barOf, type Unbarred } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { runProject } from '../io/project-command.ts'
-import { readLines } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
 import { endUnwritten, ran, step } from '../io/work.ts'
 import { gateSteps, gateTexts } from '../text/gate.ts'
 import { noteByHand } from '../text/work.ts'
-import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
+import { type Check, findDue } from './gate-stand.ts'
 
 export function gate($: EngineInterface): Operation {
   return {
@@ -29,22 +29,16 @@ export function gate($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runGate($, call),
     byHand: [
-      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed since that command last ended with 0; in doubt run them all.",
-      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below.',
+      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.",
+      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. Run them only where git status lists no file of this work, or none but a change that the person wants left as it is.',
       noteByHand,
     ],
   }
 }
 
-/** An entry of `gate` where it is a list, as its schema has it. */
-interface Check {
-  readonly command: string
-  readonly paths: readonly string[]
-}
-
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
+async function runGate($: EngineInterface, call: Call): Promise<Outcome | Passable> {
   const bar = await step(gateSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
   const settings = await step(gateSteps.readSettings, () => readSettings($, call))
@@ -54,14 +48,32 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const { value } = settings.inForce.gate
   if (value === null) return ran([gateTexts.notSet])
+  const { workspace } = call.place
+  const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
+  const loose = await step(gateSteps.run, () => findLoose($, workspace, bar))
+  if (typeof loose === 'string') return failed(loose)
+  const at = { folder: bar.folder, workspace, commit }
   const commands =
     typeof value === 'string'
       ? [value]
-      : await step(gateSteps.findDue, () => findDue($, bar.folder, value as unknown as readonly Check[]))
+      : await step(gateSteps.findDue, () => findDue($, at, value as unknown as readonly Check[]))
   if (commands.length === 0) return ran([gateTexts.nothingDue])
+  const goOn = (): Promise<Outcome> => runAll($, call, bar, { commit, commands })
+  if (loose.length === 0) return goOn()
+  // The commit lacks what the folder holds besides, so a pass would say nothing of it.
+  const refusal = { reason: gateTexts.uncommitted(loose), instead: null, isPassable: true } as const
+  return { kind: 'refused', refusal, others: [], work: bar.work, goOn }
+}
 
+/** Runs these commands on what stands in the folder, and records what each ended with for this commit. */
+async function runAll(
+  $: EngineInterface,
+  call: Call,
+  bar: Unbarred,
+  { commit, commands }: { readonly commit: string; readonly commands: readonly string[] },
+): Promise<Outcome> {
   const { roots, workspace } = call.place
-  const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
+
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
   const notRun: string[] = []
@@ -100,27 +112,12 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Each command whose patterns match a path that landed or was taken back since the last gate in which that very command
- * passed, in whichever session of the work that was. Where a line cannot be read it may name any path, so every one runs.
+ * The files that are changed or new in the folder and in no commit, or why git does not list them. What the person had left
+ * so before the session is not the work's to commit, and what Git ignores is not listed.
  */
-async function findDue($: EngineInterface, folder: string, checks: readonly Check[]): Promise<readonly string[]> {
-  const { items, unreadable } = await readLines($, logFolder(folder), asLogLine)
-  const changes = items.map((line, at) => pathsOf(line, items.slice(0, at)))
-  const isDue = ({ command, paths }: Check): boolean => {
-    const passed = items.findLastIndex(
-      (line) => isOfKind(line, 'gateRan') && line.commands.some((one) => one.command === command && one.exitCode === 0),
-    )
-    return changes.slice(passed + 1).some((changed) => changed === null || isMatched(paths, changed))
-  }
-  return checks.filter((check) => unreadable.length > 0 || isDue(check)).map(({ command }) => command)
-}
-
-/**
- * The paths that a landing or an undo changed, none for any other line, or `null` where no earlier line says what an undo
- * took back. One that took back another undo leads over that one to each landing it had taken back.
- */
-function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] | null {
-  if (isOfKind(line, 'landed')) return line.paths
-  if (!isOfKind(line, 'undone')) return []
-  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.all.flatMap(({ paths }) => paths) ?? null
+async function findLoose($: EngineInterface, workspace: string, bar: Unbarred): Promise<readonly string[] | string> {
+  const [listed, work] = await Promise.all([listStatus($, workspace), readJson($, workFile(bar.folder), asWork)])
+  if (listed.kind === 'failed') return listed.text
+  const session = work.kind === 'found' ? work.value.sessions.find(({ name }) => name === bar.session) : undefined
+  return listed.changes.map(({ path }) => path).filter((path) => session?.carried?.includes(path) !== true)
 }

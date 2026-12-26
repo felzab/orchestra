@@ -4,14 +4,20 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, UndoPart } from '../mod/core/types.ts'
+import { findSteps } from '../mod/core/due.ts'
 import { answerCommand } from '../mod/events/command.ts'
+import { readDue } from '../mod/events/due.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { roundsHold } from '../mod/ops/fix-rounds.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { itemPart } from '../mod/ops/undo-parts.ts'
 import { undo } from '../mod/ops/undo.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { undoTexts } from '../mod/text/undo.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, held, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { reviewed } from './reviewed.ts'
 
 const plan = `${data}/shop/plan.json`
 const log = `${data}/shop/log/0001.jsonl`
@@ -160,6 +166,63 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   expect(texts()[2]).toBe(undefined)
 })
 
+test('an undo opens again what the landing closed, and what a reading of the landed commits had closed before it', async () => {
+  const { undo, land, own, git, files } = shop()
+  const ledger = `${data}/shop/ledger/0001.jsonl`
+  const at = '2026-01-02T03:04:05+00:00'
+  const finding = (id: string, evidence: string): string =>
+    [
+      { id, at, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
+      { id, at, event: 'close', how: 'fixed', evidence },
+    ]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join('')
+  const before = own({ 'b.txt': 'own\n' }, 'Own')
+  before.record()
+  const landing = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  const read = git('rev-parse', `${landing}^2`)
+  files.set(ledger, [finding('L-1', landing), finding('L-2', read), finding('L-3', read.slice(0, 7)), finding('L-4', before.id)].join(''))
+  const opened = (): readonly string[] =>
+    (files.get(ledger) ?? '')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { event: string; text?: string })
+      .slice(8)
+      .map(({ text = '' }) => text)
+  expect((await undo()).exitCode).toBe(0)
+  expect([...opened()].sort()).toEqual(['L-1', 'L-2', 'L-3'].map((id) => `${workTexts.openAgain(id)}Finding ${id}.`))
+})
+
+test('an item whose work was taken back behind its last round of fixes is called ready and gets its order, and a fix of it still asks', async () => {
+  const made = await reviewed({ files: { '/shop/.claude/orchestra/config.json': '{"reviewFixRounds":1}' } })
+  const { $, scope } = made
+  const canBuild = async (): Promise<readonly unknown[]> => {
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    const { ready } = findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false })
+    const written = await made.call('brief', { item: 'S1', job: 'build' })
+    return [ready.some(({ item }) => item === 'S1'), written.exitCode, await roundsHold($).ask(scope, 'S1-BUILD')]
+  }
+  await made.read(['R1'], await made.change('src/S1.ts'))
+  await made.find('L-1', 'R1')
+  await made.readAgain('R1', await made.change('src/S1.ts', 'S1', 'mended\n'), ['L-1'], 'open')
+  made.give('L-1', { item: 'S1' })
+  expect((await canBuild()).slice(0, 2)).toEqual([false, 1])
+
+  expect((await made.call('undo')).exitCode).toBe(0)
+  expect(await canBuild()).toEqual([true, 0, null])
+  expect((await made.call('brief', { item: 'S1', job: 'fix', findings: ['L-1'] })).text).toContain(coveredTexts.mended('S1'))
+  // Once it is built, a message to its writer is the next fix, and so is whoever takes the work up. Behind an undo the
+  // session's branch still holds the writer's commits, so the message mends them as before.
+  await made.build('S1-BUILD')
+  await made.find('L-9', 'R1')
+  const asks = async (): Promise<unknown> => (await roundsHold($).ask(scope, 'S1-BUILD'))?.trigger
+  expect(await asks()).toBe('rounds')
+  expect((await made.call('brief', { item: 'S1', job: 'build', after: 'S1-BUILD' })).text).toContain(coveredTexts.mended('S1'))
+  made.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-a2')
+  expect(await asks()).toBe('rounds')
+})
+
 test('a landing is named by its commit, its first digits or its agent, whose last one counts', async () => {
   const cases: readonly (readonly [(landings: readonly string[]) => string, number])[] = [
     [([first = '']) => first, 0],
@@ -184,6 +247,8 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
   landed.land('S1-BUILD', { 'a.txt': 'till\n' })
   const own = landed.commit({ 'b.txt': 'mine\n' })
   const empty = shop()
+  empty.files.set(`${data}/shop/plan.json`, '{"format":1,"sessions":[]}')
+  const unplanned = shop()
   const cutOff = shop()
   cutOff.land('S1-BUILD', { 'a.txt': 'till\n' })
   cutOff.land('S2-BUILD', { 'new.txt': 'new\n' })
@@ -192,6 +257,7 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
     [landed, own, 'fits what you gave'],
     [landed, '--abort', 'fits what you gave'],
     [empty, undefined, 'Nothing has landed in the work "shop"'],
+    [unplanned, undefined, 'Claude can take its commits back with Git'],
     [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
     [cutOff, 'S2-BUILD', '/orchestra:do land agent=S2-BUILD finishes it'],
   ]
@@ -417,7 +483,7 @@ test('a part that breaks is one fault and ends the call, the undo stands and the
   const { $, land, landedOf, lines, texts } = made
   const landing = land('S1-BUILD', { 'new.txt': 'new\n' }, { item: 'S1' })
   const broken: UndoPart = { name: 'planted', run: () => Promise.reject(new Error('planted')) }
-  const registry = { operations: [undo($, [broken, itemPart($)])], holds: [] }
+  const registry = { operations: [undo($, [broken, itemPart($)])] }
   const { exitCode, text } = await answerCall($, registry, callOf('undo', 'coordinator'), run)
   expect([exitCode, texts()[2], landedOf('S1')]).toEqual([1, undefined, landing])
   expect(text).toContain('The part "planted" of the undo did not finish.')

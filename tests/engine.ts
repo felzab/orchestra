@@ -3,6 +3,12 @@
 // answers are given beforehand. A test that needs one call more spreads `$` and adds it.
 import type { EngineInterface } from 'claude-code'
 
+/**
+ * The time of a test that calls the `$` it is handed. The first such call loads the whole mod, which on a busy computer
+ * can take longer than the 5 seconds a test has otherwise.
+ */
+export const loadLimit = 30_000
+
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
@@ -191,9 +197,24 @@ export function makeEngine(given: Given = {}): Engine {
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
+      // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
+      every: (milliseconds: number, run: () => void) => {
+        const timer = {
+          at: now + milliseconds,
+          run: () => {
+            timer.at = now + milliseconds
+            timers.add(timer)
+            run()
+          },
+        }
+        timers.add(timer)
+        return { cancel: () => timers.delete(timer) }
+      },
     },
     state: {
-      get: (ref: StateRef) => answer(() => ({ value: state.get(keyOf(ref)), version: 0 })),
+      // Unless a test says otherwise the conversation has had its one whole report of a fault, and tells each by its sentence.
+      get: (ref: StateRef) =>
+        answer(() => ({ value: ref.key === 'reportShown' ? (state.get(ref.key) ?? true) : state.get(keyOf(ref)), version: 0 })),
       set: (ref: StateRef, value: unknown) =>
         answer(() => {
           state.set(keyOf(ref), value)

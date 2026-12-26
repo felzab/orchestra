@@ -3,7 +3,7 @@ import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Landing } from '../mod/core/landing.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
+import type { Answer, Caller, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
@@ -113,13 +113,12 @@ export const callOf = (operation: string, caller: Caller, input: JsonObject = {}
   origin: caller === 'person' ? 'composer' : null,
 })
 
-/** Calls a planted operation, with planted holds, as the coordinator does unless another caller is named. */
+/** Calls a planted operation, as the coordinator does unless another caller is named. */
 export const call = (
   { $ }: Pick<Engine, '$'>,
   operation: Operation,
-  holds: readonly Hold[] = [],
   caller: Caller = 'coordinator',
-): Promise<Answer> => answerCall($, { operations: [operation], holds }, callOf(operation.name, caller), run)
+): Promise<Answer> => answerCall($, { operations: [operation] }, callOf(operation.name, caller), run)
 
 export const faultsIn = ({ files }: Pick<Engine, 'files'>) =>
   [...files.keys()].filter((path) => path.includes('/issues/'))

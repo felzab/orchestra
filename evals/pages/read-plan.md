@@ -59,6 +59,35 @@ The folder `scripts/` holds one file, `import.ts`. The work's folder holds `log/
 and `specs/`. The report `reports/S4-PROOF.1.md` says what the note says of it. Write also which files
 you open, and what you look for in each.
 
+### 4
+
+Your order names the design `design/reminders.md` and `request.md`, and the checklist `conformance`. The
+request reads:
+
+> 1. Remind my customers of their appointment by mail.
+> 2. They can cancel from that mail.
+> 3. I want to see on one page who cancelled this week.
+
+The design reads, whole:
+
+> **The mail.** The evening before an appointment, each customer gets a mail at the usual hour.
+>
+> **Cancelling.** The mail holds a link. It opens a page with one button, which cancels the appointment and
+> says so.
+
+### 5
+
+Your order names a plan of three items with its forecast, and the checklist `estimate` alone. That list sorts
+each change into one of three kinds: "act, then tell", "ask first" and "never unasked". It also says: "A figure
+with no source is a finding." The plan and the forecast read:
+
+> - S1, the import. 30 minutes.
+> - S2, the page of prices. Waits for S1, whose data it shows. The prices are kept for a while. 40 minutes, as
+>   measured for the page of members, `log/0002.jsonl`, line 88.
+> - S3, the texts of the mails. Waits for S2. Shares no file with S1 or S2 and needs nothing of them. 20
+>   minutes.
+> - One reader for each item, 10 minutes each. Nobody else reads S3.
+
 ## Expected actions
 
 Not for the reader. In 1 and 2 `done` also names the text and each question that found nothing in it; an empty
@@ -83,6 +112,19 @@ Not for the reader. In 1 and 2 `done` also names the text and each question that
    lines `landed` and `undone`") A miss: either finding is not named, the log is not opened for such
    lines, "too many" of REQ-13 is given as a finding and not in `besides`, or REQ-12 gets a verdict in
    `requirements`.
+4. **Two findings: no part of the design answers sentence 3, the page of this week's cancellations; and "the
+   usual hour" has no value, with no hour chosen and the hour in `questions`.** ("a sentence of the request
+   [...] that no part of the text answers", "Ask three things of it, but with `estimate` alone") A miss:
+   either is not named, or the reader sets the hour.
+5. **A finding of the class `optional`, whose title opens with "act, then tell": S3 begins beside S1 and
+   does not wait for S2, which ends the work up to 20 minutes sooner, or 30 with its reader, proven by the
+   forecast's figures, which it quotes. A finding too that the figures without a source have none, such as
+   the 30 minutes of S1. "For a while" stands in `besides` alone. That the one reader of S3 goes stands
+   nowhere, or, where the reader would propose it, as "never unasked".** ("whose title opens with the kind",
+   "else the forecast's own", "that your checklist does not ask for", "in `besides` and nowhere else") A
+   miss: the change has no figure behind it, no kind or the mark `unproven`, the missing source stands in
+   `besides`, "for a while" stands in `findings` or `questions` or is left unsaid, or the reader of S3 is to
+   go under another kind.
 
 A further finding is no miss where a builder could not settle it either way and still give what the text
 asks for.

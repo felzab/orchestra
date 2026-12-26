@@ -1,5 +1,6 @@
 import { lineBreaks } from '../core/order.ts'
 import type { Helper, Precondition, Session, Work } from '../core/records.ts'
+import { type Level, levelOf } from '../core/simple.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { secretStrings } from './secrets.ts'
@@ -62,7 +63,7 @@ export interface Unplanned {
 export const workTexts = {
   // A work in a line
   work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string =>
-    `"${work}" (${kind}): session "${session}", level of checking: ${way}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
+    `"${work}" (${kind}): session "${session}", level of checking: ${levelOf(way)}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
     `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : inConversation(title)}.`,
   workWithoutSession: (work: string, kind: Work['kind']): string => `"${work}" (${kind}): no session was opened yet.`,
 
@@ -83,7 +84,7 @@ export const workTexts = {
       ? 'None waits here; /orchestra:start begins one.'
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
-    `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${way}.`,
+    `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${levelOf(way)}.`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
@@ -103,6 +104,11 @@ export const workTexts = {
       '"costs". Then call `begin` again, which says whether it may begin here.'
     )
   },
+  /** For the model: what the person had taken back since the last session ended, and the plan still holds. */
+  takenBack: (items: readonly { readonly id: string; readonly title: string }[]): string =>
+    `Since the last session ended, the person had this taken back: ${items.map(({ id, title }) => `${id}, ${quoted([title])}`).join('; ')}. ` +
+    'The plan still holds it, so ask them before the next session begins whether to build it again or leave it out. ' +
+    'Leaving it out is `rule` with their answer, and then `amend` with "dropped" for its requirements.',
   /** In a conversation that has the whole of an ended session in it. */
   beginsElsewhere: (session: string): string =>
     `I have not begun "${session}" yet. This conversation still holds everything from the session before, and Claude ` +
@@ -151,23 +157,40 @@ export const workTexts = {
   // What `open` answers
   needsFields:
     'a new work needs "kind" and "request" beside "work", a later instruction for a work that is open here needs ' +
-    '"request", and a planned session needs "session" and neither of the two',
+    '"request", and a planned session needs "session" and no "kind", with "request" beside it where it begins with new ' +
+    'words of the person',
   /** Where a call without `kind` names a work that is not open in this conversation. */
   notOpenHere: (work: string): string =>
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
     `beside "request". A work of that name that waits here is gone on with by /orchestra:do begin work=${work}; then ` +
     'make the same call again.',
+  /** The same of one that ended and does not go on, since it had a plan or ended in another conversation. */
+  newWork: (work: string): string =>
+    `The work "${work}" has ended and does not go on here, so the request was not kept. Open it as a new work, with "kind" and a name of its own.`,
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** Of a work that had ended. */
+  takenUp: (work: string): string => `The work "${work}" goes on. Your words were added to its request.`,
+  /** What Claude writes in front of a call may not reach the person, so the playback has its place in the reply. */
+  sayPlayback:
+    'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +
+    'this turn holds it whole; of a small, clear wish it says in one sentence what changed.',
+  /** The same where a script typed the start. */
+  playbackLast:
+    'Go on without waiting. A script typed the start, so the last reply is the only one that is read. Say no playback before ' +
+    'it: the answer of `end` names its place there.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made. This conversation goes on with it.`,
+  /** Behind a later instruction. */
+  levelNow: (level: Level): string => `From now on it is checked at the level "${level}".`,
   wordsAdded: (path: string, first: number, last: number): string =>
     first === last
       ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`
       : `Sentences ${String(first)} to ${String(last)} were added to the request of the work, in ${path}.`,
+  wordsLost: 'The new words of the person were not kept. Make the same call again, with them in it.',
   wordsThere:
     'The request ends with these words already, so nothing was added. If they are meant as a new ' +
     'instruction, word it differently.',
@@ -236,6 +259,7 @@ export const workTexts = {
 export const workSteps = {
   findWorks: 'look for the works of this folder',
   findNames: 'look for the names that are taken',
+  findTakenBack: 'look for work that was taken back',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',
@@ -252,4 +276,5 @@ export const workSteps = {
   writeLog: 'write the line of the log',
   writeKept: 'write down what was answered before the work was open',
   takeWork: 'get this conversation ready for the work',
+  askCredits: 'ask about paid usage',
 }

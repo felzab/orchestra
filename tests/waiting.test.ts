@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { leaveForProject } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
+import { judgeTexts } from '../mod/text/judge.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -94,17 +95,25 @@ test('what a work leaves is one file each, and any conversation of the project c
     open('L-6', 'upstream', 'https://example.org/issues/7'),
     open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
     open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
+    // What a reader of the plan proposed is over with it, and what else it found is not.
+    open('L-9', 'finding', 'coordinator', { class: 'optional', from: 'shop-1-SAVINGS-READ-PLAN 1 F1' }),
+    open('L-10', 'finding', 'coordinator', { text: `${judgeTexts.openAgain('L-2')}A value is open.`, from: 'shop-1-SAVINGS-READ-PLAN 1 B1' }),
   ]
   const { $, call, list, listed, files, holdFile } = await conversationIn('/trees/left', '/kept', {
     ...(await shopIn('/trees/left', entries)),
+    [`${data}/shop/plan.json`]: '{"format":1,"sessions":[]}',
     // Another conversation is at work on another work in the main checkout.
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
     [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
   })
-  const ended = await call('end')
-  expect([ended.exitCode, ended.text.match(/shop-L-\d/g)?.sort()]).toEqual([0, ['shop-L-1', 'shop-L-4', 'shop-L-5', 'shop-L-6']])
+  // The person ends it before what is small was mended.
+  const ended = await call('end', undefined, { endsWork: 'Stop here.' })
+  // The message names no name of the list, which the full version does.
+  expect([ended.exitCode, ended.text.match(/shop-L-\d+/g)]).toEqual([0, null])
+  const whole = files.get(`${data}/shop/handbacks/shop-1.md`) ?? ''
+  expect([...new Set(whole.match(/shop-L-\d+/g))].sort()).toEqual(['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6'])
   // Another work left an entry of the same id before.
-  const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
+  const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-10.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
   expect(listed().sort()).toEqual(all)
   const question = { kind: 'question', work: 'shop', options: ['Red', 'Blue'] }
   expect(JSON.parse(files.get(`${list}/shop-L-4.json`) ?? '')).toMatchObject(question)
@@ -132,6 +141,8 @@ test('what a work leaves is one file each, and any conversation of the project c
   const { text } = await call('status', there)
   expect(text).toContain('- shop-L-5: "The step of person."')
   expect(text).not.toContain('"The finding of coordinator."')
+  // A start words it for the person.
+  expect((await call('begin')).text).toContain('- shop-L-10: "Found again after it had been settled: A value is open."')
 })
 
 test('a second end adds what a first one could not write, and nothing is left where a session comes next', async () => {
@@ -148,12 +159,12 @@ test('a second end adds what a first one could not write, and nothing is left wh
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
   const half = await leave(null)
   expect(half.isWhole).toBe(false)
-  expect(half.text).toContain(endWaitingTexts.left(1))
-  expect(half.text).toContain(endWaitingTexts.notLeft(['shop-L-1']))
+  expect(half.text).toStartWith(endWaitingTexts.notLeft(['shop-L-1']))
   const second = files.get(`${list}/shop-L-2.json`)
   expect(second).toBeDefined()
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
-  expect((await leave(null)).text).toBe(endWaitingTexts.left(2))
+  // The handback of a work with a plan names what is left.
+  expect((await leave(null)).text).toBe(null)
   expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
   expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

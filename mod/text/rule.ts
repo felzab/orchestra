@@ -19,16 +19,20 @@ export const ruleTexts = {
   reach:
     'What it holds for: what was asked alone, this session or this work. What they want from now on is no ruling: a ' +
     "setting goes to config, and anything else into Claude's memory or a CLAUDE.md.",
-  number: 'A ruling that stands, by its number: with "reach" alone it gets that reach, and its words stay.',
+  page:
+    'The id of the page those words answer, such as 428d, where the person answered it in the chat and left no question of it ' +
+    'open. It then waits for them no more.',
+  number:
+    'A ruling that stands, by its number: with "reach" it gets that reach, with "page" it answers that page, and its words stay.',
   sets:
     'The settings those words give a value for this session or this work, by the names and values of "set" in config, such ' +
-    'as {"thoroughness": "quick"}.',
+    'as {"thoroughness": "simple"}.',
   withdraw:
     'What those words take back: a ruling by its number, or the yes to a command by the command as it stands in the settings.',
 
   // What is wrong with them
   toRecord: '"words" and "reach" are given together, with "question" where the words answer one and "sets" where they change a setting',
-  toWiden: '"number" is given with "reach" and nothing else, since the words of that ruling stay',
+  toWiden: '"number" is given with "reach", with "page" or with both, and with nothing else, since the words of that ruling stay',
   toWithdraw: '"withdraw" is given with "words" and nothing else',
   fromNowOn: (names: readonly string[]): string =>
     `"sets" gives a value for the reach session or work alone; from now on ${names.map((name) => `"${name}"`).join(', ')} ` +
@@ -41,6 +45,14 @@ export const ruleTexts = {
   stillOpen: (number: number, entries: readonly Pick<LedgerEntry, 'id' | 'text'>[]): string =>
     `Still open for the person: ${entries.map(({ id, text }) => `${id} ${JSON.stringify(asOneLine(text))}`).join(', ')}. ` +
     `Close with settle, as "ruled" by ruling ${String(number)}, each that these words answer, and leave the others open.`,
+  /** A page some of whose questions stand in no entry, so that nothing else would say that they were answered. */
+  stillOnPage: (number: number, page: string, count: number): string =>
+    `The page ${page} still counts as waiting for the person, with ${count === 1 ? '1 question' : `${String(count)} questions`}. Where these words leave ` +
+    `none of it open, call this again with "number" as ${String(number)} and "page" as "${page}" and nothing else: until then the ` +
+    'person is told that it waits.',
+  pageAnswered: (page: string): string => `The page ${page} counts as answered.`,
+  pageWaits: (number: number, page: string): string =>
+    `The page ${page} still counts as waiting. Call this again with "number" as ${String(number)} and "page" as "${page}" and nothing else.`,
   withdrawn: (number: number, earlier: number): string =>
     `Recorded as ruling ${String(number)}. Ruling ${String(earlier)} counts no more.`,
   yesWithdrawn: (number: number, command: string): string =>
@@ -51,14 +63,12 @@ export const ruleTexts = {
   outranked: (name: string): string =>
     `An answer for this session alone comes first for "${name}", so this one counts from the next session on. To have ` +
     'it count now, take that one back by its number.',
-  /** The level of the open session stands in its record, which `plan` alone changes. */
+  /** The level of the open session stands in its record, which `open` alone changes. */
   levelToo: (level: string): string =>
-    `Now call plan with "way" at "${level}" and the reason in "wayReason": only that changes the level of this session. ` +
+    `Now call open with this work's name, their words in "request" and "way" at "${level}": only that changes the level of this session. ` +
     'Where this lowers the level and a mistake would do harm, the reply that ends the turn says once what harm.',
   levelToChoose:
-    'Now choose the level yourself and call plan with "way" and the reason in "wayReason": only that changes the level of this session.',
-  /** Between two sessions, where `plan` takes no level. */
-  levelAtOpen: (level: string): string => `Give open "way" at "${level}" when it begins the session.`,
+    'Now choose the level yourself and call open with this work\'s name, their words in "request" and "way": only that changes the level of this session.',
 
   // What the person is shown of a value the coordinator gave or took back. The line on it stands behind.
   noted: (reach: Ruling['reach'], line: string): string =>
@@ -69,21 +79,25 @@ export const ruleTexts = {
   // Why it did nothing
   notOpen: 'No work is open here yet, so this was not recorded. Make the same call again right after open.',
   noSession: 'No session of this work is open yet. Make the same call again once open has begun it.',
+  noPage: (page: string): string =>
+    `No page ${page} of this work waits for the person, so nothing was recorded. To record their words, make the call without "page".`,
   notStanding: (number: number): string => `No ruling that still counts has the number ${String(number)}.`,
   noYes: (command: string): string =>
-    `No yes to this command is stored for this folder; /orchestra:status names each one that is: ${command}`,
+    `No yes to this command is stored for this folder; /orchestra:status full names each one that is: ${command}`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */
 export const ruleSteps = {
   record: 'record what the person said',
   askCredits: 'ask about paid usage, once what the person said was recorded',
-  readQuestions: 'look for the open questions, once what the person said was recorded',
+  readQuestions: 'look for the questions that are open for the person',
+  endPage: 'note that the page was answered, once what the person said was recorded',
 }
 
 export const ruleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
   "Quote the person's words in one line of byhand.md, and say there whether they hold for this question, this session or this work.",
+  'Where the words answer all of a page, set the state of its round that waits to "answered" in asked/<page>.json.',
   'To take back the yes to a command, delete the file in policies/ whose "question" is that command.',
   noteByHand,
 ]

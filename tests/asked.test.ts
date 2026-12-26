@@ -63,7 +63,7 @@ function shop(files: Readonly<Record<string, string>> = {}) {
   })
   const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
   const ask = (input: JsonObject) =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', input), run)
+    answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   /** The file of each page but the earlier session's. */
   const kept = () =>
     [...engine.files]
@@ -130,6 +130,7 @@ test('a session has one page, whose rounds follow each other under one link, and
         round: 1,
         at: expect.any(String) as unknown,
         state: 'waiting',
+        ruling: null,
         items: ['L-1', 'L-2', 'L-3'].map((entry, index) => ({
           kind: 'approve',
           question: `Is ${entry} right?`,
@@ -218,7 +219,7 @@ test('while the person is away no page takes the place of theirs, and the same c
   const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
-  expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(2))
+  expect(live && (await dueLine($, scope, live)).line).toContain(dueTexts.unasked(2))
   expect((await folder.ask(page)).exitCode).toBe(0)
   expect(await folder.put()).toEqual(['L-1', 'L-2'])
 })

@@ -90,11 +90,11 @@ async function findTracked(
   const base = await findBase($, scope, null, baseBelow(sessions, await checkedOut($, workspace)))
   if (base === null) return null
   // In a fork the base can be a branch of the project it comes from.
-  const other = /^refs\/remotes\/(?!origin\/)([^/]+)\//.exec(base.ref)?.[1]
-  const remote = other ?? (await remoteName($, workspace))
+  const own = await remoteName($, workspace)
+  const remote = /^refs\/remotes\/([^/]+)\//.exec(base.ref)?.[1] ?? own
   if (remote === null) return null
   const { name } = base
-  return { name, remote, ref: `refs/remotes/${remote}/${name}`, isHere: other === undefined }
+  return { name, remote, ref: `refs/remotes/${remote}/${name}`, isHere: remote === own }
 }
 
 async function levelOf($: EngineInterface, folder: string, { name, remote, ref, isHere }: Tracked): Promise<Level> {

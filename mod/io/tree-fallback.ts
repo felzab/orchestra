@@ -23,6 +23,9 @@ interface NoTree {
   readonly refusal: string
 }
 
+/** What is done in a fresh tree before its set-up. */
+type BeforeSetUp = (tree: AgentTree) => Promise<void>
+
 /** What an agent whose tree was made anew is still to be told, by its id. */
 const notes = new Map<string, string>()
 
@@ -30,13 +33,19 @@ const notes = new Map<string, string>()
  * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log and set up, so its caller
  * calls neither `noteTree` nor `setUpTree` for it.
  */
-export async function makeTree($: EngineInterface, scope: Scope, agentId: string): Promise<AgentTree | NoTree> {
+export async function makeTree(
+  $: EngineInterface,
+  scope: Scope,
+  agentId: string,
+  beforeSetUp?: BeforeSetUp,
+): Promise<AgentTree | NoTree> {
   const planned = await planTree($, scope, agentId)
   await noteTree($, scope, planned.tree)
   const made = await addPlanned($, scope, planned)
   if ('refusal' in made) return made
   const uncopied = await copyIncluded($, scope, made)
   if (uncopied !== null) notes.set(agentId, uncopied)
+  await beforeSetUp?.(made)
   await setUpTree($, scope, made)
   return made
 }
@@ -53,8 +62,13 @@ export async function makePlainTree($: EngineInterface, scope: Scope, agentId: s
  * as after a landing. It too comes back noted in the log and set up, and the agent's next turn begins with a note on it.
  * Where none is made, the coordinator reads why.
  */
-export async function remakeTree($: EngineInterface, scope: Scope, agent: Helper): Promise<AgentTree | NoTree> {
-  const made = await remake($, scope, agent)
+export async function remakeTree(
+  $: EngineInterface,
+  scope: Scope,
+  agent: Helper,
+  beforeSetUp?: BeforeSetUp,
+): Promise<AgentTree | NoTree> {
+  const made = await remake($, scope, agent, beforeSetUp)
   if ('refusal' in made) {
     // Claude Code answers such a message in words of its own, and hands the reason of a `deny` to nobody.
     const text = treeFallbackTexts.notContinued(agent.name, made.refusal)
@@ -63,7 +77,12 @@ export async function remakeTree($: EngineInterface, scope: Scope, agent: Helper
   return made
 }
 
-async function remake($: EngineInterface, scope: Scope, agent: Helper): Promise<AgentTree | NoTree> {
+async function remake(
+  $: EngineInterface,
+  scope: Scope,
+  agent: Helper,
+  beforeSetUp?: BeforeSetUp,
+): Promise<AgentTree | NoTree> {
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
   const branch = agent.branch ?? branchOf(agentId)
@@ -83,6 +102,7 @@ async function remake($: EngineInterface, scope: Scope, agent: Helper): Promise<
   }
   const uncopied = await copyIncluded($, scope, made)
   notes.set(agentId, wordNote([note, uncopied]))
+  await beforeSetUp?.(made)
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
   notes.set(agentId, wordNote([note, uncopied, await setUpNote($, agentId)]))

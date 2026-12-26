@@ -1,15 +1,18 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { findSteps, nameReading } from '../core/due.ts'
 import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isFinding, matchQuestion } from '../core/questions.ts'
 import { asRuling, asWork } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
-import { countsAsTyped, look } from '../io/holder.ts'
+import { countsAsTyped, findLiveSession, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
+  type Answered,
   closeByRuling,
   holdForPerson,
+  isLeaving,
   leaveUnanswered,
   type PersonQuestion,
   readForPerson,
@@ -17,17 +20,20 @@ import {
 } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { readJson, readLines } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { maskWords } from '../io/words.ts'
 import { type Run, withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
 import { holdAsk } from './away.ts'
+import { readDue } from './due.ts'
 import { workToLose } from './holder.ts'
 import { ownPlugin } from './messages.ts'
 import { makeScope } from './session.ts'
 import { askPart } from './turn.ts'
 
 /**
- * The answer to a call of the ask tool: a refusal while the person is away, and otherwise the dialog's own. Beside it
+ * The answer to a call of the ask tool: a refusal while the person is away, one where the coordinator has something to do
+ * first, and otherwise the dialog's own. Beside it
  * stands under which number each answer was recorded, or what could not be written. A dialog that orchestra opens from a
  * handler comes through here too, as `origin` names it. One it opens from a timer reaches no hook at all, so code that
  * would do so asks by itself whether the person is away.
@@ -44,6 +50,9 @@ export async function answerAsk<E extends ToolCallInput>(
     run.know(scope)
     const deny = await holdAsk($, scope, e, ownPlugin.test(origin.plugin))
     if (deny !== null) return { deny }
+    // A look that breaks holds no dialog back. The turn's end makes the same look and reports the fault.
+    const first = origin.plugin === 'engine' ? await holdForDue($, scope).catch(() => null) : null
+    if (first !== null) return { deny: first }
   }
   const result = await run.goOn(e)
   if (origin.plugin !== 'engine') return result
@@ -56,6 +65,35 @@ export async function answerAsk<E extends ToolCallInput>(
     void askPart($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
   })
   return result
+}
+
+const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
+
+/**
+ * Names each finished report nobody judged, what is due before anybody builds and each item that can begin, or gives
+ * `null`: nothing goes out while a dialog waits. Each is named once and stays in `toldDue` for as long as it is due, beside what the text at a turn's end keeps
+ * there under keys of its own. So the call made again opens the dialog, as where the judging needs the answer. The set-up's
+ * own dialog is held by nothing.
+ */
+async function holdForDue($: EngineInterface, scope: Scope): Promise<string | null> {
+  const { value: isSetUp = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpOpen' })
+  const live = isSetUp ? null : await findLiveSession($, scope)
+  if (live === null) return null
+  const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
+  const { value: told = [] } = await $.state.get(toldDue)
+  const now = { ...facts, isWeekHeld: isHeld }
+  const steps = findSteps(now)
+  const reading = nameReading(now, steps.reading)
+  // An agent and an item of the next work may have the same names.
+  const keyOf = ({ key }: { readonly key: string }): string => `ask ${live.work} ${key}`
+  const due = [...steps.reports, ...reading, ...steps.ready].map(keyOf)
+  // In the order it has, by which a text that did not go in at a turn's end finds its own note unchanged.
+  const kept = told.filter((key) => !key.startsWith('ask ') || due.includes(key))
+  await $.state.set(toldDue, [...kept, ...due.filter((key) => !told.includes(key))])
+  const isNew = (one: { readonly key: string }): boolean => !told.includes(keyOf(one))
+  const [reports, unread, ready] = [steps.reports.filter(isNew), reading.filter(isNew), steps.ready.filter(isNew)]
+  if (reports.length + unread.length + ready.length === 0) return null
+  return dialogTexts.notYet(reports, ready.map(({ item }) => item), unread.map(({ sentence }) => sentence))
 }
 
 /**
@@ -95,7 +133,7 @@ interface Dialog {
  * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion". What each answer looks like is recorded in
  * checks/payloads/.
  */
-interface Answered {
+interface AskResult {
   readonly answers?: Readonly<Record<string, string>>
   readonly annotations?: Readonly<Record<string, { readonly notes?: string; readonly unanswered?: string }>>
   /** One reply to the whole dialog, in place of the answers. */
@@ -120,7 +158,7 @@ const refusedUnseen = /^Error: Permission to use AskUserQuestion has been denied
  */
 function readDialog(e: ToolCallInput, { deny, isError, result }: ToolCallResult): Dialog | null {
   if (deny !== undefined || (isError === true && refusedForm.test(String(result)))) return null
-  const { answers = {}, annotations = {}, response, afkTimeoutMs } = isError === true ? {} : (result as Answered)
+  const { answers = {}, annotations = {}, response, afkTimeoutMs } = isError === true ? {} : (result as AskResult)
   const answered: DialogAnswer[] = []
   const open: PersonQuestion[] = []
   for (const { meanings, ...asked } of readQuestions(e) ?? []) {
@@ -158,7 +196,10 @@ async function recordDialog(
       if (recorded.masked.length > 0) told.push(dialogTexts.notKept)
     }
   }
-  const rulings = numbers.map((ruling, place) => ({ question: answered[place]?.question ?? '', ruling }))
+  const rulings = answered.flatMap(({ question, answer }, place) => {
+    const ruling = numbers[place]
+    return ruling === undefined ? [] : [{ question, answer, ruling }]
+  })
   const said = await askPart($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
   return [...told, ...(said ?? [dialogTexts.questions(numbers)])]
 }
@@ -194,13 +235,13 @@ async function takesAnswers($: EngineInterface, scope: Scope): Promise<boolean> 
 }
 
 /**
- * Closes each open question that was answered, with its ruling, and leaves each unanswered one open, as put to the person
+ * Closes each open question that was answered, with its ruling, or keeps the finding it was asked about, and leaves each unanswered one open, as put to the person
  * only where the dialog was drawn.
  */
 async function updateQuestions(
   $: EngineInterface,
   scope: Scope,
-  answered: readonly { readonly question: string; readonly ruling: number }[],
+  answered: readonly { readonly question: string; readonly answer: string; readonly ruling: number }[],
   open: readonly PersonQuestion[],
   wasDrawn: boolean,
 ): Promise<readonly string[]> {
@@ -209,14 +250,15 @@ async function updateQuestions(
   const { items, unreadable } = await readForPerson($, scope)
   // The entry may stand in a file that did not open. One damaged line would raise the sentence at every dialog.
   if (answered.length > 0 && unreadable.some(({ line }) => line === null)) told.push(missed)
-  const closes: { id: string; ruling: number }[] = []
+  const closes: Answered[] = []
   const findings: string[] = []
-  for (const { question, ruling } of answered) {
+  for (const { question, answer, ruling } of answered) {
     // An entry holds its question without the secrets.
     const entry = matchQuestion(items, (await maskWords($, scope, question)).text)
     if (entry === null) continue
-    closes.push({ id: entry.id, ruling })
-    if (isFinding(entry)) findings.push(dialogTexts.finding(entry.id, ruling))
+    const isLeft = isLeaving(entry, answer)
+    closes.push({ id: entry.id, ruling, isLeft })
+    if (isFinding(entry) && !isLeft) findings.push(dialogTexts.finding(entry.id, ruling))
   }
   if (closes.length > 0 && (await closeByRuling($, scope, closes))?.kind !== 'written') told.push(missed)
   told.push(...findings)

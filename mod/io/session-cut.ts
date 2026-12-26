@@ -9,6 +9,7 @@ import { readSettings } from './config.ts'
 import { git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
+import { remoteName } from './remote.ts'
 import { changeJson, readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
 import { endUnwritten, nameFile } from './work.ts'
@@ -155,9 +156,10 @@ export async function findBase(
 ): Promise<Base | null> {
   const { workspace } = scope.place
   const named = given ?? (await readSetBase($, scope))
+  const remote = (await remoteName($, workspace)) ?? 'origin'
   if (named !== null) {
-    const name = withoutRemote(named)
-    const found = await findRef($, workspace, name)
+    const name = withoutRemote(named, remote)
+    const found = await findRef($, workspace, name, remote)
     if (found !== null) return found
     // A branch of another remote, as `upstream/main` in a fork.
     const other = `refs/remotes/${named}`
@@ -165,10 +167,10 @@ export async function findBase(
     return { name, ref: `refs/heads/${name}` }
   }
   // It goes on naming a branch the remote has renamed since, so each name counts only where a commit stands behind it.
-  const head = await git($, workspace, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
-  const ofRemote = head === 'missing' ? '' : withoutRemote(head.stdout.trim())
+  const head = await git($, workspace, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`])
+  const ofRemote = head === 'missing' ? '' : withoutRemote(head.stdout.trim(), remote)
   for (const name of [ofRemote, 'main', 'master', standing]) {
-    const found = name === null || name === '' ? null : await findRef($, workspace, name)
+    const found = name === null || name === '' ? null : await findRef($, workspace, name, remote)
     if (found !== null) return found
   }
   return null
@@ -180,16 +182,19 @@ async function readSetBase($: EngineInterface, scope: Scope): Promise<string | n
   return source !== 'default' && typeof value === 'string' ? value : null
 }
 
-const withoutRemote = (name: string): string => name.replace(/^(?:refs\/remotes\/)?origin\//, '')
+function withoutRemote(name: string, remote: string): string {
+  const short = name.replace(/^refs\/remotes\//, '')
+  return short.startsWith(`${remote}/`) ? short.slice(remote.length + 1) : name
+}
 
 /**
  * Of the local branch of this name and the remote's as last fetched the one that holds the other, and the local one where
  * neither does, so that commits nobody pushed are in the session. `null` where there is neither.
  */
-async function findRef($: EngineInterface, folder: string, name: string): Promise<Base | null> {
-  const [local, remote] = [`refs/heads/${name}`, `refs/remotes/origin/${name}`]
-  const [here, there] = await Promise.all([commitOf($, folder, local), commitOf($, folder, remote)])
-  if (here === null) return there === null ? null : { name, ref: remote }
-  const isBehind = there !== null && (await isIn($, folder, local, remote, 'no'))
-  return { name, ref: isBehind ? remote : local }
+async function findRef($: EngineInterface, folder: string, name: string, remote: string): Promise<Base | null> {
+  const [local, tracked] = [`refs/heads/${name}`, `refs/remotes/${remote}/${name}`]
+  const [here, there] = await Promise.all([commitOf($, folder, local), commitOf($, folder, tracked)])
+  if (here === null) return there === null ? null : { name, ref: tracked }
+  const isBehind = there !== null && (await isIn($, folder, local, tracked, 'no'))
+  return { name, ref: isBehind ? tracked : local }
 }

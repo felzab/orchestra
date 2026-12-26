@@ -2,12 +2,13 @@ import type { EngineInterface, PromptOrigin } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
-import type { Answer, Caller, Hold, JsonObject, Operation } from '../mod/core/types.ts'
+import type { Answer, Caller, JsonObject, Outcome } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { planted } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const me = 'this-conversation'
@@ -58,17 +59,7 @@ function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
   return { ...engine, $ }
 }
 
-const planted: Operation = {
-  name: 'planted',
-  summary: 'Does nothing',
-  input: { type: 'object', properties: {}, additionalProperties: false },
-  callers: ['coordinator'],
-  changes: 'nothing',
-  handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
-  byHand: ['Do nothing.'],
-}
-
-/** Calls an operation where a rule refuses the planted one. */
+/** Calls an operation, or the planted one, which refuses. */
 function call(
   { $ }: Engine,
   operation: string,
@@ -80,13 +71,18 @@ function call(
     because = 'The week is used up.',
   }: { input?: JsonObject; isPassable?: boolean; caller?: Caller; origin?: string | null; because?: string } = {},
 ): Promise<Answer> {
-  const rule: Hold = {
-    name: 'planted rule',
-    ask: ({ name }) => Promise.resolve(name === 'planted' ? { reason: because, instead: null, isPassable } : null),
-  }
+  const refusal = { reason: because, instead: null }
+  const goOn = (): Promise<Outcome> => Promise.resolve({ kind: 'ran', text: 'done' })
+  const refusing = planted(() =>
+    Promise.resolve(
+      isPassable
+        ? { kind: 'refused', refusal: { ...refusal, isPassable }, others: [], work: 'shop', goOn }
+        : { kind: 'refused', refusal: { ...refusal, isPassable } },
+    ),
+  )
   return answerCall(
     $,
-    { operations: [...makeRegistry($).operations, planted], holds: [rule] },
+    { operations: [...makeRegistry($).operations, refusing] },
     { operation, input, caller, agentId: null, origin },
     { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
@@ -255,7 +251,7 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
   expect(exitCode).toBe(1)
   expect(text).toStartWith(statusTexts.unchecked.on('shop-1'))
   expect(text).toContain(log)
-  expect((await call(engine, 'status')).text).toContain(statusTexts.holdsUnchecked)
+  expect((await call(engine, 'status', { input: { full: true } })).text).toContain(statusTexts.holdsUnchecked)
 })
 
 test('where no work stands in the folder override promises no line in the log', async () => {

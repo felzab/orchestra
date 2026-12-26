@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
 import { agentFiles, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -72,6 +73,7 @@ async function projectOf() {
   return {
     ...caller,
     $,
+    scope: { ...scope, place: { ...scope.place, workspace: main } },
     git,
     agents,
     calls,
@@ -204,6 +206,20 @@ test('a tree without work of its own goes, and its branch where the session has 
         one.commit()
         one.inTree('switch', '-c', 'other')
         one.inTree('switch', '--detach', 'HEAD')
+      },
+      false,
+    ],
+    [
+      'on the commit its order told it to read, which no branch holds',
+      'unused',
+      (one) => {
+        one.inMain('switch', '--detach', 'HEAD')
+        one.inMain('commit', '--allow-empty', '-m', 'read')
+        const read = one.git.run(main, ['rev-parse', 'HEAD']).stdout.trim()
+        one.inMain('switch', 'shop-1')
+        one.inTree('switch', '--detach', read)
+        const order = [briefTexts.agent('S1-BUILD'), briefTexts.job('review-intent'), briefTexts.reads(read)]
+        one.files.set(`${data}/shop/briefs/S1-BUILD.md`, `${order.join('\n')}\n`)
       },
       false,
     ],
@@ -492,6 +508,53 @@ test('each link git does not track goes as a link before git is called, and one 
     const stayed = await other.remove('landed')
     expect(stayed).toMatchObject({ kind: 'kept', isBegun: true })
     expect(other.calls.some(({ line }) => line.includes('worktree remove'))).toBe(false)
+    expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
+  }
+})
+
+test("the tree of a stage goes with all in it, but not what a link leads to, and stays where somebody locked it", async () => {
+  const stageTree = 'C:/cache/Läden 1/review/whole-1/tree'
+  const stageOf = async () => {
+    const one = await projectOf()
+    one.inMain('worktree', 'add', '--detach', stageTree)
+    one.files.set(`${stageTree}/a.txt`, 'mine\n')
+    one.files.set(`${stageTree}/node_modules/new.txt`, 'new\n')
+    one.links.set(`${stageTree}/node_modules/link`, 'C:/mine')
+    const below = () => [...one.files.keys(), ...one.links.keys()].filter((path) => path.startsWith(`${stageTree}/`))
+    const isListed = () => one.git.checkouts().some(({ path }) => path === stageTree)
+    const go = () => removeTree(one.$, one.scope, { path: stageTree }, 'read')
+    return { ...one, below, isListed, go }
+  }
+  const one = await stageOf()
+  expect([await one.go(), one.below(), one.isListed()]).toEqual([{ kind: 'removed' }, [], false])
+  // One that the project tracks goes first as well, since a junction may stand in its place.
+  expect(one.steps).toEqual(['kept-link', 'node_modules/link'].map((name) => `remove ${stageTree}/${name}`))
+  expect(one.calls.find(({ line }) => line.includes('worktree remove'))?.removed).toBe(2)
+  expect(one.files.get('C:/mine/keep.txt')).toBe('mine\n')
+  expect(await one.go()).toEqual({ kind: 'removed' })
+  // Git refuses what a removal that was cut short has left.
+  const cut = await stageOf()
+  cut.files.delete(`${stageTree}/.git`)
+  expect([await cut.go(), cut.below(), cut.isListed()]).toEqual([{ kind: 'removed' }, [], false])
+  expect(cut.files.get('C:/mine/keep.txt')).toBe('mine\n')
+
+  for (const [says, isOffList, arrange] of [
+    ['my notes', false, (other) => { other.inMain('worktree', 'lock', '--reason', 'my notes', stageTree); }],
+    // Whose folder that is by now, nobody can tell.
+    [
+      'Git does not know the folder',
+      true,
+      (other) => {
+        other.inMain('worktree', 'remove', '--force', stageTree)
+        other.files.set(`${stageTree}/own.txt`, 'own\n')
+      },
+    ],
+  ] as readonly (readonly [string, boolean, (other: Awaited<ReturnType<typeof stageOf>>) => unknown])[]) {
+    const other = await stageOf()
+    await arrange(other)
+    const before = other.below()
+    const stayed = await other.go()
+    expect([stayed, other.below()]).toMatchObject([{ kind: 'kept', isOffList }, before])
     expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
   }
 })

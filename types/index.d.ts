@@ -28,6 +28,18 @@ export interface KeptAnswer {
   at: string
 }
 
+/** What ended works of the project measured. `work` is the open one it is for, of the `kind` it had then. */
+export interface LastWork {
+  work: string
+  kind: string
+  /** How often it took what it had first counted, each `null` where it left none, and `null` where no ended work measured anything. */
+  factors: { minutes: number | null; agents: number | null } | null
+  /** What one agent of each job took. */
+  minutes: Record<string, number>
+  /** How many points of the week each agent took in the newest work that measured it, `null` where none did. */
+  points: number | null
+}
+
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -38,6 +50,10 @@ declare module 'claude-code' {
       typedStart: TypedStart | null
       /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */
       startOrigin: string
+      /** Whether a turn of this conversation has ended since then, so that the person has read a reply. */
+      hasReplied: boolean
+      /** The same as it stood when this conversation last opened a work, before which a playback that waits for a yes comes. */
+      hadReplied: boolean
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
@@ -80,6 +96,11 @@ declare module 'claude-code' {
        * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
+      /**
+       * What the reports judged in this turn met beside their tasks and nobody has weighed as small yet, by its ids, and the
+       * agent of the last of them, `null` where that one's report brought the person news. `null` where a turn begins.
+       */
+      toWeigh: { readonly agent: string | null; readonly ids: readonly string[] } | null
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
       /**
@@ -94,11 +115,15 @@ declare module 'claude-code' {
        * then, or once the person has written a message since.
        */
       waitsForPerson: number | null
+      /** What the open work is reckoned by where it has measured too little itself, looked up once. */
+      reckonedBy: LastWork
       /**
        * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
        * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).
        */
       hearsClassic: boolean
+      /** Whether this conversation was shown the whole report of a fault. A further fault is told by its sentence alone. */
+      reportShown: boolean
     }
   }
 }

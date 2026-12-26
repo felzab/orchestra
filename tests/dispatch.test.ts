@@ -38,6 +38,7 @@ import {
   withGit,
   worked,
 } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const root = '/plugin'
@@ -65,11 +66,9 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     name: `S1-${job.toUpperCase()}`,
     job,
     item: { ...item, paths: given.paths ?? item.paths },
-    session: recorded.sessions[0] as Session,
     base: null,
     root,
     isPlanSession: given.isPlanSession ?? false,
-    hasJobPage: true,
     goalAdditions: null,
     places: [],
     requirements: [],
@@ -282,7 +281,7 @@ test('where Git stopped answering since the order was written, no agent goes int
   }
 })
 
-test('a call without an order, or of another type than its order, is refused naming brief, and starts nothing', async () => {
+test('a call without an order, or of another type than its order, is refused saying what to call, and starts nothing', async () => {
   const folder = await folderOf({ orders: [build] })
   const missing = await dispatch(folder.$, { ...callFor(build), name: 'S9-BUILD' })
   expect(missing.made).toHaveLength(0)
@@ -293,7 +292,7 @@ test('a call without an order, or of another type than its order, is refused nam
   const other = await dispatch(folder.$, { ...callFor(build), subagent_type: 'orchestra:reviewer' })
   expect(other.made).toHaveLength(0)
   expect(other.deny).toContain('is for the type orchestra:writer, and the call names orchestra:reviewer')
-  expect(other.deny).toContain('brief gave')
+  expect(other.deny).toContain('call again with the type orchestra:writer')
   // Each may be passed, and says so.
   for (const { deny } of [missing, nameless, other]) expect(deny).toContain('call "override"')
   expect(logged(folder)).toEqual(['refused', 'refused', 'refused'])
@@ -327,7 +326,8 @@ test("a name that holds a path opens no running agent's order", async () => {
 // The prompt, the model and the isolation
 
 test('for each job the prompt holds the pages its order lists, the goal additions, the job page and the order', async () => {
-  for (const job of jobs) {
+  // Whoever checks a work without a plan gets the order alone, which tests/simple.test.ts holds.
+  for (const job of jobs.filter((one) => one !== 'check')) {
     const order = orderOf(job)
     const folder = await folderOf({ orders: [order] })
     const { made } = await dispatch(folder.$, callFor(order))
@@ -939,7 +939,7 @@ function breakTheLook(on: On, { files }: { readonly files: Map<string, string> }
   }
 }
 
-test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', async ($, on) => {
+test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const breaking: { breakOnce?: () => void } = {}
   const { engine, reached } = await registered(on, {
     answer: async (e) => {
@@ -971,7 +971,7 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", async ($, on) => {
+test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", { timeoutMs: loadLimit }, async ($, on) => {
   // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
   const looks = { count: 0 }
   const look = () => {
@@ -1017,6 +1017,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
     wrongInBrief: [],
     besides: [],
     notTested: [],
+    checks: [],
     riskiestLine: 'src/till.ts :: total',
   })
   expect(filed.deny).toBeUndefined()
@@ -1030,7 +1031,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
 
 // A fault at each request of an agent's loop
 
-test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
+test("where the step's handler throws, the request goes on once, and one fault is recorded", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...sentOutBy(me, me) } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })

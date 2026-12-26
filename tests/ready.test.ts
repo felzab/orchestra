@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Job } from '../mod/core/jobs.ts'
-import { acceptedOf, idleItems, readyItems } from '../mod/core/ready.ts'
-import type { Helper, LogLine, Plan, PlannedItem } from '../mod/core/records.ts'
+import { acceptedOf, idleItems, isDoneUnlanded, readyItems } from '../mod/core/ready.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findOrdered } from '../mod/io/agents.ts'
 import { unlandedAgents } from '../mod/io/unlanded-agents.ts'
@@ -19,6 +19,8 @@ const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
   ...given,
 })
 
+const none = { helpers: [], log: [] }
+
 test('an item is ready once what it waits for is over, while no agent has it and its paths are free', () => {
   const plan: Plan = {
     format: 1,
@@ -33,13 +35,27 @@ test('an item is ready once what it waits for is over, while no agent has it and
       item('S7'),
       item('S9', { paths: ['./docs/'] }),
       item('S10', { paths: ['doc', 'src/S1'] }),
+      item('S11', { stage: 'whole', paths: [] }),
     ],
   }
   const helpers = [helper('S6-BUILD', { item: 'S6' }), helper('S7-BUILD', { item: 'S7', state: 'reported' })]
-  const ready = (claimed: readonly string[]) => readyItems(plan, helpers, claimed).map(({ id }) => id)
+  const ready = (claimed: readonly string[]) => readyItems(plan, helpers, claimed, none, () => false).map(({ id }) => id)
   expect(ready([])).toEqual(['S3', 'S9', 'S10'])
   expect(ready(['docs/state.md', 'src/S3.ts'])).toEqual(['S10'])
-  expect(readyItems({ format: 1, sessions: [] }, [], [])).toEqual([])
+  expect(readyItems({ format: 1, sessions: [] }, [], [], none, () => false)).toEqual([])
+})
+
+test('an item can begin once the drafts it stands behind were approved, which land nowhere', () => {
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'no command decides taste', kind: 'reading' } as const
+  const look = { at: '2026-01-02T03:04:05+01:00', kind: 'look', what: 'ruling 1', result: 'Fits', commit: null, landing: null } as const
+  const readyWith = (paths: readonly string[], ...evidence: readonly (typeof look)[]) => {
+    const items = [item('S1', { paths, requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
+    const plan: Plan = { format: 1, sessions: [], requirements: [{ ...requirement, evidence }], items }
+    const isDone = (one: PlannedItem): boolean => isDoneUnlanded(one, plan, { begun: [], isToLand: true, rulings: undefined })
+    return readyItems(plan, [helper('S1-BUILD', { item: 'S1' })], [], none, isDone).map(({ id }) => id)
+  }
+  const drafts = ['/data/shop/design/look']
+  expect([readyWith(drafts), readyWith(drafts, look), readyWith(['src/look.ts'], look)]).toEqual([[], ['S2'], []])
 })
 
 test('an item is idle once its study is accepted, but for one with a requirement to build, and a study takes no landing away', () => {
@@ -56,6 +72,13 @@ test('an item is idle once its study is accepted, but for one with a requirement
   // The study was judged after the writer.
   const built = { helpers: [...helpers, writer], log: [judged('S3-BUILD', 'accepted'), ...log] }
   expect(acceptedOf('S3', built)?.agent).toBe(writer)
+})
+
+test('an item of the plan is idle once a review has cut its files as a part, also in the work that repairs what it found', () => {
+  const cut = item('S4', { stage: 'slice', paths: ['src/S2.ts'] })
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3'), cut] }
+  const idleIn = (kind: Work['kind']) => [...idleItems(plan, { work: { kind, sessions: [] }, helpers: [], log: [] })]
+  expect([idleIn('review'), idleIn('build')]).toEqual([['S2'], ['S2', 'S4']])
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {

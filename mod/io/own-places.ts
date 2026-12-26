@@ -8,7 +8,7 @@ import { asWork, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
-import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
+import { canBeOwn, findStarted, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
 import { findRoots, readJson } from './store.ts'
 import { treeOf } from './tree-record.ts'
@@ -40,11 +40,11 @@ interface OwnPlace {
 export async function placesOf($: EngineInterface, scope: Scope, agentId: string): Promise<OwnPlaces | null> {
   // The list's type decides where it names the agent, and the record of its spawn where it does not.
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined && !isOwnType(listed.type)) return null
+  if (listed !== undefined && !canBeOwn(listed.type)) return null
   const started = await findStarted($, agentId)
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
   const entry = started.kind === 'found' ? started.value : null
-  const type = ownTypeOf(listed?.type ?? entry?.type)
+  const type = ownTypeOf(listed?.type) ?? ownTypeOf(entry?.type)
   if (type === null) return null
   const { roots } = scope.place
   const standing = entry === null ? null : await lookFor($, scope, entry.conversation)

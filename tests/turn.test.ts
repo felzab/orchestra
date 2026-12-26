@@ -5,7 +5,9 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
+import { wasteTexts } from '../mod/text/savings.ts'
 import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -26,6 +28,21 @@ test('a page of setting out counts from the turn it begins, where the person typ
     await answerCommand(script.$, typed(page, 'sdk'), run)
     expect([script.state.get('offered'), script.state.get('typedStart')]).toEqual([true, undefined])
   }
+})
+
+test('the person has read a reply once a turn after the start was answered, whether a work is held or not', async () => {
+  const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one' } as const
+  const { $, state } = makeCaller()
+  const typed = { command: 'orchestra:start', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
+  await answerCommand($, typed, run)
+  const seen: unknown[] = [state.get('hasReplied')]
+  const ends = [{ ...ended, reason: 'answer', agentId: 'a0000000000000001' }, { ...ended, reason: 'aborted' }, { ...ended, reason: 'answer' }] as const
+  for (const e of ends) {
+    await noteTurnEnd($, e, run)
+    seen.push(state.get('hasReplied'))
+  }
+  await answerCommand($, typed, run)
+  expect([...seen, state.get('hasReplied')]).toEqual([false, false, false, true, false])
 })
 
 test("the main conversation's next turn ends the set-up, and an agent's does not", async () => {
@@ -50,7 +67,7 @@ test("the person's own prompt alone lets new work go out again, also where no wo
   }
 })
 
-test('one message answers a page and ends being away, and what it answered counts as waiting no more', async ($, on) => {
+test('one message answers a page and ends being away, and what it answered counts as waiting no more', { timeoutMs: loadLimit }, async ($, on) => {
   const at = '2026-01-02T03:04:05+00:00'
   const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
   const { files } = engine
@@ -115,10 +132,18 @@ test("a turn's end looks at the work of a live session alone, and begins no turn
 })
 
 test('what is due is submitted after an answer alone, waits for no answer of its own, and is named again where it was dropped', async () => {
-  const { $: whole, state, files } = makeCaller(worked(me))
+  const { $: whole, state, files } = makeCaller(worked(me, { way: 'simple' }))
   state.set('heldWork', 'shop')
   const asked = { id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Which?' }
   files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'S1-BUILD' })}\n`)
+  // The plan has grown from one part to two, of which each waits for the other.
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test' }
+  const part = (id: string, after: string) => ({ id, title: id, paths: ['a.ts'], requirements: ['REQ-1'], premises: [], after: [after] })
+  const plan = { format: 1, sessions: [], requirements: [requirement], items: [part('S1', 'S2'), part('S2', 'S1')] }
+  files.set(`${data}/shop/plan.json`, JSON.stringify(plan))
+  const logOf = (): string => files.get(`${data}/shop/log/0001.jsonl`) ?? ''
+  const looked = { at: asked.at, kind: 'waste', session: 'shop-1', conversation: me, sign: 'firstLook', job: null, parts: 1 }
+  files.set(`${data}/shop/log/0001.jsonl`, `${JSON.stringify(looked)}\n`)
   const submitted: string[] = []
   const answers: ((answer: { text: string; drop?: string }) => void)[] = []
   const submit = ({ text }: { text: string }) => {
@@ -127,6 +152,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   }
   const $ = {
     ...whole,
+    plugin: { root: '/plugin' },
     agent: { list: () => Promise.resolve([]) },
     prompt: { submit },
     // The context is small, so nothing is compacted.
@@ -138,7 +164,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   } as unknown as EngineInterface
   const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>
     noteTurnEnd($, { answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 'one', reason }, run)
-  const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')}`
+  const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')} ${wasteTexts.grown(1, 2, ['S1', 'S2'])}`
 
   await end('aborted')
   await end('error')
@@ -151,5 +177,10 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   for (let turns = 0; turns < 100; turns += 1) await Promise.resolve()
   await end('answer')
   expect(submitted).toEqual([text, text])
+  // Only what went in is noted, and is then named no more.
+  expect(logOf()).not.toContain('"grown"')
+  answers[1]?.({ text })
+  for (let turns = 0; turns < 100; turns += 1) await Promise.resolve()
+  expect(logOf().split('"grown"')).toHaveLength(2)
   expect(faultsIn({ files })).toEqual([])
 })

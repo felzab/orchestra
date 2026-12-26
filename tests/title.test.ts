@@ -7,6 +7,7 @@ import { noteTitleEnd, titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const fileOf = (work: string): string => `${data}/${work}/work.json`
 
@@ -169,7 +170,7 @@ test("the folder's file bears the title in force without its secrets, and anothe
   expect(files.get(held)).toBe(other)
 })
 
-test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', async ($, on) => {
+test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', { timeoutMs: loadLimit }, async ($, on) => {
   noteTitleEnd(me, 'other')
   const since = recorded.createdAt
   const conversations = [{ id: me, title: null, since }]

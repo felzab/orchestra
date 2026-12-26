@@ -12,6 +12,7 @@ import { git } from './git.ts'
 import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
+import { baseBelow } from './session-cut.ts'
 import { changeJson, reach, readJson, readLines } from './store.ts'
 import { commitOf } from './tree-record.ts'
 import { listTrees } from './unlanded.ts'
@@ -72,18 +73,27 @@ export async function sweep($: EngineInterface, call: Call, isStart = false): Pr
   if (gone.sessions.length + gone.branches.length > 0) await logLine($, call, 'swept', gone)
 
   const from = await $.clock.now()
-  const standing = here
-    .flatMap(({ sessions }) => sessions)
+  const sessions = here.flatMap((work) => work.sessions)
+  const standing = sessions
     .filter(({ branch }) => branch !== null && branches.includes(branch))
     // The one that ended last comes first, so that old ones that stay for good use up no time that it needs.
     .sort((one, other) => Date.parse(other.end ?? never) - Date.parse(one.end ?? never))
   for (const session of standing) {
     call.signal.throwIfAborted()
     if ((await $.clock.now()) - from > longest) break
-    const sentence = await settleBranch($, call, session, isStart)
+    const sentence = await settleBranch($, call, { ...session, base: rootOf(sessions, session.base) }, isStart)
     if (sentence !== null) said.push(sentence)
   }
   return said
+}
+
+/**
+ * The base below the sessions that were cut one from the other, as a later wish is from work that is not merged. Work goes
+ * into that one, and the branch of an earlier session is deleted once it is merged.
+ */
+function rootOf(sessions: readonly Session[], base: string | null): string | null {
+  const below = baseBelow(sessions, base)
+  return below === base ? base : rootOf(sessions, below)
 }
 
 interface Cleared {
@@ -94,7 +104,8 @@ interface Cleared {
 
 /**
  * Deletes the session's folder under the cache root, and notes the date once it is gone. What the set-up left in a tree
- * that git still lists stays, since a landing needs that list.
+ * that git still lists stays, since a landing needs that list, and so does the folder of a stage of the review as long as
+ * its tree stands there and git lists it.
  */
 async function clearSession($: EngineInterface, call: Call, work: Work, session: string): Promise<Cleared> {
   const { roots } = call.place
@@ -132,21 +143,30 @@ async function chooseDoomed(
     return listed.kind === 'found' ? listed.value : []
   }
   const inside = await list(folder)
-  const scratch = `${folder}/scratch`
-  const hasScratch = inside.some(({ name, kind, isLink }) => name === 'scratch' && kind === 'dir' && !isLink)
-  const names = hasScratch ? (await list(scratch)).map(({ name }) => name) : []
+  const below = async (parent: string): Promise<readonly string[]> => {
+    const isThere = inside.some(({ name, kind, isLink }) => name === parent && kind === 'dir' && !isLink)
+    return isThere ? (await list(`${folder}/${parent}`)).map(({ name }) => `${parent}/${name}`) : []
+  }
+  const names = [...(await below('scratch')), ...(await below('review'))]
   if (unread.length > 0) return { doomed: [], isWhole: false, unread }
-  const ofTrees = names.filter((name) => name.startsWith('agent-'))
+  /** How the path of the tree ends that one of them belongs to. */
+  const treeOf = (name: string): string =>
+    name.startsWith('review/') ? `/${name}/tree` : name.slice('scratch'.length)
+  const ofTrees: string[] = []
+  for (const name of names) {
+    if (name.startsWith('scratch/agent-') || (await $.fs.exists(`${folder}/${name}/tree/.git`))) ofTrees.push(name)
+  }
   // Where git cannot say which trees stand, or the project's folder is out of reach, each counts as standing.
   const readTrees = async () => ((await $.fs.exists(workspace)) ? listTrees($, workspace) : null)
   const trees = ofTrees.length === 0 ? [] : await readTrees().catch(() => null)
-  const kept = ofTrees.filter((name) => trees === null || trees.some(({ path }) => path.endsWith(`/${name}`)))
+  const kept = ofTrees.filter((name) => trees === null || trees.some(({ path }) => path.endsWith(treeOf(name))))
   if (kept.length === 0) return { doomed: [folder], isWhole: true, unread }
+  const holdsKept = (parent: string): boolean => kept.some((name) => name.startsWith(`${parent}/`))
   const doomed = [
-    ...inside.filter(({ name }) => name !== 'scratch').map(({ name }) => `${folder}/${name}`),
-    ...names.filter((name) => !kept.includes(name)).map((name) => `${scratch}/${name}`),
+    ...inside.map(({ name }) => name).filter((name) => !holdsKept(name)),
+    ...names.filter((name) => !kept.includes(name) && holdsKept(name.split('/')[0] ?? '')),
   ]
-  return { doomed, isWhole: false, unread }
+  return { doomed: doomed.map((name) => `${folder}/${name}`), isWhole: false, unread }
 }
 
 /** Notes in the session's record, read anew, that its folder is gone. Where that cannot be written the next sweep does it. */

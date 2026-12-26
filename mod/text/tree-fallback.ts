@@ -27,12 +27,11 @@ export const treeFallbackTexts = {
 
   /** What the agent reads at the start of its turn. */
   again: (branch: string): string =>
-    `Your copy of the project was gone, so orchestra made it again from your branch ${branch}. It holds what you ` +
-    'committed there, and nothing that you had not committed.',
+    `Your copy of the project was gone, so orchestra made it again. What you committed is on your Git branch ${branch}, ` +
+    'and what you had not committed is lost: read a file again before you build on what you knew of it.',
   anew: (branch: string): string =>
     'Your copy of the project is new. Your earlier work has landed or was removed, and its copy and its branch went with ' +
-    `it. This copy starts at the commit the session stands on now, on a new branch ${branch}: read a file again before ` +
-    'you build on what you knew of it.',
+    `it. Your new Git branch is ${branch}: read a file again before you build on what you knew of it.`,
   notCopied: (reason: string): string =>
     `Files that .worktreeinclude names may be missing in your copy of the project, since copying them failed: ${reason}`,
 }

@@ -5,10 +5,10 @@ import { momentOf } from './week-stop.ts'
 const counted = (count: number, one: string, many: string): string =>
   count === 1 ? `1 ${one}` : `${String(count)} ${many}`
 
-/** On one line, and no longer than a line of a phone can hold twice. */
+/** On one line, and no longer than a line of a phone can hold twice. What tells two calls apart stands at their end. */
 const short = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > 80 ? `${line.slice(0, 79)}…` : line
+  return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
 const toAuto = 'Switch to auto mode before you go, so that agents can work without you.'
@@ -129,8 +129,8 @@ export const awayTexts = {
       ...(prompts.length === 0 ? [] : [
             `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
           ]),
-      ...(landed.length === 0 ? [] : [`Finished meanwhile, now in the session's Git branch: ${landed.join(', ')}.`]),
-      ...(isCut ? ['Part of what waited could not be read; /orchestra:status names the file.'] : []),
+      ...(landed.length === 0 ? [] : [`Finished meanwhile: ${landed.join(', ')}.`]),
+      ...(isCut ? ['Part of what waited could not be read; /orchestra:status full names the file.'] : []),
     ].join(' ')
   },
   /** The same in front of the person's message, for the model. */

@@ -11,50 +11,62 @@ export interface Span {
 const withDigit = String.raw`(?=[\w-]{0,200}\d)`
 
 /** What each service publishes as the beginning of its keys and tokens. A key that may be public, as `pk_`, is none. */
-const prefixed = [
-  // Anthropic
-  String.raw`sk-ant-${withDigit}[\w-]{20,}`,
-  // GitHub. An app's token is `ghs_<app>_<signed token>` since 2026.
-  String.raw`github_pat_\w{20,}`,
-  String.raw`ghs_\d{1,20}_eyJ[\w-]{1,1000}\.[\w-]{1,1000}\.[\w-]+`,
-  String.raw`gh[opusr]_[A-Za-z0-9]{20,}`,
-  // AWS: an access key, a temporary one, a bearer token, a credential for one context, and the two kinds of Bedrock's
-  String.raw`(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}(?![A-Za-z0-9])`,
-  String.raw`ABSK[A-Za-z0-9+/]{100,}={0,2}`,
-  String.raw`bedrock-api-key-[A-Za-z0-9+/=]{40,}`,
-  // Google: the two kinds of API key, a client's secret, an access token and a refresh token
-  String.raw`AIza[\w-]{35,}`,
-  String.raw`AQ\.[\w-]{30,}`,
-  String.raw`GOCSPX-[\w-]{20,}`,
-  String.raw`ya29\.[\w.-]{20,}[\w-]`,
-  String.raw`1//[\w-]{30,}`,
-  // Slack
-  String.raw`(?:xoxe\.)?(?:xox[a-z]|xapp|xwfp)-(?=[\w%+/=-]{0,200}\d)[\w%+/=-]{10,}`,
-  // Stripe, with the secret that signs its webhooks
-  String.raw`[rs]k_(?:org_)?(?:live|test)_[A-Za-z0-9]{16,}`,
-  String.raw`whsec_[A-Za-z0-9+/=]{16,}`,
-  // OpenAI: a key of a project, of a service account and of an administrator, and the older one of a person
-  String.raw`sk-(?:proj|svcacct|service|admin)-${withDigit}[\w-]{20,}`,
-  String.raw`sk-[A-Za-z0-9]{40,}`,
-  // Hugging Face: a token of a person, the older one of an organisation, and one a sign-in gives
-  String.raw`(?:hf|api_org)_[A-Za-z0-9]{30,}`,
-  String.raw`hf_oauth_[\w.-]{40,}[\w-]`,
-  // GitLab, whose newer tokens end in two parts behind dots
-  String.raw`gl(?:pat|oas|dt|rt|rtr|cbt|jsrt|ptt|ft|imt|agent|wt|soat|ffct)-[\w-]{20,}(?:\.[\w-]{2,})*`,
-  // npm and SendGrid
-  String.raw`npm_[A-Za-z0-9]{36,}`,
-  String.raw`SG\.[\w-]{16,}\.[\w-]{32,}`,
-]
+const prefixed: Readonly<Record<string, readonly string[]>> = {
+  Anthropic: [String.raw`sk-ant-${withDigit}[\w-]{20,}`],
+  // An app's token is `ghs_<app>_<signed token>` since 2026.
+  GitHub: [
+    String.raw`github_pat_\w{20,}`,
+    String.raw`ghs_\d{1,20}_eyJ[\w-]{1,1000}\.[\w-]{1,1000}\.[\w-]+`,
+    String.raw`gh[opusr]_[A-Za-z0-9]{20,}`,
+  ],
+  // An access key, a temporary one, a bearer token, a credential for one context, and the two kinds of Bedrock's
+  AWS: [
+    String.raw`(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}(?![A-Za-z0-9])`,
+    String.raw`ABSK[A-Za-z0-9+/]{100,}={0,2}`,
+    String.raw`bedrock-api-key-[A-Za-z0-9+/=]{40,}`,
+  ],
+  // The two kinds of API key, a client's secret, an access token and a refresh token
+  Google: [
+    String.raw`AIza[\w-]{35,}`,
+    String.raw`AQ\.[\w-]{30,}`,
+    String.raw`GOCSPX-[\w-]{20,}`,
+    String.raw`ya29\.[\w.-]{20,}[\w-]`,
+    String.raw`1//[\w-]{30,}`,
+  ],
+  Slack: [String.raw`(?:xoxe\.)?(?:xox[a-z]|xapp|xwfp)-(?=[\w%+/=-]{0,200}\d)[\w%+/=-]{10,}`],
+  // With the secret that signs its webhooks
+  Stripe: [
+    String.raw`[rs]k_(?:org_)?(?:live|test)_[A-Za-z0-9]{16,}`,
+    String.raw`whsec_[A-Za-z0-9+/=]{16,}`,
+  ],
+  // A key of a project, of a service account and of an administrator, and the older one of a person
+  OpenAI: [
+    String.raw`sk-(?:proj|svcacct|service|admin)-${withDigit}[\w-]{20,}`,
+    String.raw`sk-[A-Za-z0-9]{40,}`,
+  ],
+  // A token of a person, the older one of an organisation, and one a sign-in gives
+  'Hugging Face': [String.raw`(?:hf|api_org)_[A-Za-z0-9]{30,}`, String.raw`hf_oauth_[\w.-]{40,}[\w-]`],
+  // The newer tokens end in two parts behind dots.
+  GitLab: [
+    String.raw`gl(?:pat|oas|dt|rt|rtr|cbt|jsrt|ptt|ft|imt|agent|wt|soat|ffct)-[\w-]{20,}(?:\.[\w-]{2,})*`,
+  ],
+  npm: [String.raw`npm_[A-Za-z0-9]{36,}`],
+  SendGrid: [String.raw`SG\.[\w-]{16,}\.[\w-]{32,}`],
+}
+const services = Object.keys(prefixed)
 
 // A key begins where no word runs on into it. The `n` of a line end written out as `\n` is no word, nor is a quote
-// that JSON wrote as `\u0027`.
+// that JSON wrote as `\u0027`, nor a sign that an address wrote as `%3D`. Each service has a group of its own,
+// in the order of `services`.
 const prefixShape = new RegExp(
-  String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))(?:${prefixed.join('|')})`,
+  String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}|%[0-9a-fA-F]{2}))(?:${Object.values(prefixed)
+    .map((shapes) => `(${shapes.join('|')})`)
+    .join('|')})`,
   'g',
 )
 
 /** `eyJ` is how `{"` begins in the writing of a signed token (RFC 7515). */
-const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
+const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}|%[0-9a-fA-F]{2}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
 
 /**
  * The secret half of a key of AWS's has no beginning, and it is mostly given together with the id, behind it. A commit
@@ -75,15 +87,36 @@ const bodyShape =
   /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
 
 /** Where a text holds a secret by its shape: in order, none touching another. */
-export function findSecrets(text: string): readonly Span[] {
-  const spans: Span[] = []
-  for (const shape of [prefixShape, signedShape])
-    for (const match of text.matchAll(shape)) spans.push({ start: match.index, end: match.index + match[0].length })
+export const findSecrets = (text: string): readonly Span[] => merge(findKeys(text))
+
+/** A key or a token in a text, `kind` being the service it belongs to, or its shape where that is of no one service. */
+export interface FoundKey extends Span {
+  readonly kind: string
+}
+
+/** Each key and token a text holds by its shape, in order. One that lies within another, or is it, is left out. */
+export function findKeys(text: string): readonly FoundKey[] {
+  const found: FoundKey[] = []
+  for (const match of text.matchAll(prefixShape)) {
+    const kind = services[match.slice(1).findIndex((group) => (group as string | undefined) !== undefined)] ?? ''
+    found.push({ start: match.index, end: match.index + match[0].length, kind })
+  }
   for (const { indices } of text.matchAll(awsHalfShape)) {
     const [start, end] = indices?.[1] ?? [0, 0]
-    spans.push({ start, end })
+    found.push({ start, end, kind: 'AWS' })
   }
-  return merge([...spans, ...findPrivateKeys(text)])
+  for (const match of text.matchAll(signedShape)) {
+    found.push({ start: match.index, end: match.index + match[0].length, kind: 'sign-in token' })
+  }
+  found.push(...findPrivateKeys(text).map((span) => ({ ...span, kind: 'private key' })))
+  let end = 0
+  return found
+    .sort((one, other) => one.start - other.start || other.end - one.end)
+    .filter((one) => {
+      const isNew = one.end > end
+      end = Math.max(end, one.end)
+      return isNew
+    })
 }
 
 /** A header that no part of a key follows stands in code that reads such a file, or in a sentence on one. */

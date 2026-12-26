@@ -1,9 +1,14 @@
 // Prints the plan: its items, the state of each requirement, and what the plan leaves out. `status` prints the first two,
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
+import { findSteps } from '../core/due.ts'
+import { readFacts } from '../core/order.ts'
 import {
+  agentsFolder,
   amendmentsFile,
   ledgerFolder,
+  logFolder,
   planFile,
   requestFile,
   rulingsFile,
@@ -11,10 +16,13 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import { findGaps } from '../core/plan-gaps.ts'
+import { isStage } from '../core/readers.ts'
 import {
   type Amendment,
   asAmendment,
+  asHelper,
   asLedgerLine,
+  asLogLine,
   asPlan,
   asRuling,
   asWork,
@@ -24,14 +32,24 @@ import {
   type Work,
 } from '../core/records.ts'
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
+import { savingsDue, unanswered } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { readHeld } from '../io/holder.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { findWaste } from '../core/waste.ts'
+import { readDue } from '../events/due.ts'
+import { readOrders } from '../io/agents.ts'
+import { look, readHeld } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
+import { logLine } from '../io/log.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, nameFile, step } from '../io/work.ts'
 import { gapLines } from '../text/plan-gaps.ts'
+import { planReadingTexts } from '../text/plan-reading.ts'
 import { planShowByHand, planShowStep, planShowTexts } from '../text/plan-show.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { statusTexts } from '../text/status.ts'
+import { requirementsReader } from './brief-requirements.ts'
+import { giveReading, savingsReader } from './brief-savings.ts'
 import { readSentences } from './plan.ts'
 
 export function planShow($: EngineInterface): Operation {
@@ -58,16 +76,71 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   if (found.kind === 'missing') return { kind: 'failed', text: statusTexts.noWork }
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
-  const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
+  const gaps = await step(planShowStep, () => nameGaps($, folder, judged, true))
+  const readings = await lookForReadings($, call, { folder, work, plan, hasGaps: gaps.length > 0 })
   const parts = [
     describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
+    ...readings.map((one) => [one]),
   ]
   const text = parts
     .filter((lines) => lines.length > 0)
     .map((lines) => lines.join('\n'))
     .join('\n\n')
   return { kind: gaps.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * Each sign that the session takes more than it needs, a sentence each, what a reader proposed that nobody answered, and
+ * where the plan is due to be read, the call that sends its reader out: the one of the requirements first, and once
+ * nothing waits for that one, the one who looks for savings.
+ * What the look found is noted in the log. Where the log, the ledger, a record or an order cannot be read, that file alone is named,
+ * since what was noted or read already is then not known.
+ */
+async function lookForReadings(
+  $: EngineInterface,
+  call: Call,
+  { folder, work, plan, hasGaps }: { readonly folder: string; readonly work: Work; readonly plan: Plan; readonly hasGaps: boolean },
+): Promise<readonly string[]> {
+  const session = findOpenSession(work)
+  // Another conversation can neither send the reader out nor note that it was asked for.
+  if (session === null || (await look($, call)).kind !== 'holds') return []
+  const [agents, orders, log, ledger] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readOrders($, folder),
+    readLines($, logFolder(folder), asLogLine),
+    readOpen($, call, work.name),
+  ])
+  // The gaps name the ledger already. A single line that is broken stays so, and costs itself alone.
+  const shut = [agents, orders, log].flatMap(({ unreadable }) => unreadable)
+  const named = shut.map(nameFile)
+  if ([...shut, ...ledger.unreadable].some(({ line }) => line === null)) return named
+  const helpers = agents.items.map(({ value }) => value)
+  const read = orders.items.flatMap(({ name, text }) => {
+    const facts = readFacts(text, name)
+    return facts === null ? [] : [{ ...facts, name }]
+  })
+  const facts = { work, session, plan, helpers, orders: read, log: log.items }
+  const signs = findWaste(facts)
+  for (const { sign, job, parts } of signs) await logLine($, call, 'waste', { sign, job, parts }, work.name)
+  const proposed = unanswered(ledger.items).map(({ id }) => id)
+  const said = [...named, ...signs.flatMap(({ sentence }) => sentence ?? [])]
+  if (proposed.length > 0) said.push(savingsTexts.unanswered(proposed))
+  const at = { folder, work, session }
+  // At every other level nothing is to be read before the first agent builds.
+  const { reading } = session.way === 'thorough' ? findSteps({ ...(await readDue($, call, { ...at, work: work.name, kind: work.kind })), isWeekHeld: false }) : { reading: null }
+  if (reading !== null) {
+    if (session.stoppedAt !== null) return said
+    if (!reading.isOrderDue) return [...said, ...(reading.sentence === null ? [] : [reading.sentence])]
+    const given = await giveReading($, call, at, orders.items, helpers, requirementsReader($, session))
+    return [...said, hasGaps ? `${planReadingTexts.gapsFirst} ${given}` : given]
+  }
+  const due = savingsDue(facts)
+  if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)
+  // Nothing starts while the person's stop stands, and the reading is still due after it.
+  if (due === null || due.sentence === null || session.stoppedAt !== null) return said
+  const given = await giveReading($, call, at, orders.items, helpers, savingsReader($, session))
+  return [...said, due.why === 'typed' ? `${given}\n\n${savingsTexts.typedForIt}` : given]
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */
@@ -83,7 +156,7 @@ export function tableSection($: EngineInterface): Section {
   }
 }
 
-/** The plan of the work this folder names, whichever conversation works there: nothing here is written. */
+/** The plan of the work this folder names, whichever conversation works there. */
 async function readStanding(
   $: EngineInterface,
   scope: Scope,
@@ -134,11 +207,12 @@ export async function readTable(
 }
 
 /**
- * The items and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
+ * The items of work and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
  * for the person who typed the command, `describePlainly` gives the requirements, and no line has an id or a commit.
  */
 function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain'): readonly string[] {
-  const { items = [] } = plan
+  const items = (plan.items ?? []).filter((item) => !isStage(item))
+  const isPlain = which === 'plain'
   // Of an item whose requirements were all left out or passed on nothing is to be done, and nobody did it. By these states
   // `hasNothingLeft` in `mod/core/ready.ts` judges too.
   const progressOf = (item: PlannedItem): 'done' | 'open' | 'empty' => {
@@ -149,8 +223,8 @@ function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due
   }
   return [
     ...(items.length === 0 ? [] : [statusTexts.itemsHeading]),
-    ...items.map((item) => statusTexts.item(item, progressOf(item), which === 'plain')),
-    ...(which === 'plain'
+    ...items.map((item) => statusTexts.item(item, progressOf(item), isPlain)),
+    ...(isPlain
       ? describePlainly(plan, rows)
       : [
           ...(rows.length === 0 ? [] : [tableTexts.counts(countStates(rows))]),
@@ -190,8 +264,17 @@ function describePlainly({ sessions }: Plan, rows: readonly TableRow[]): readonl
   ]
 }
 
-/** What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. */
-export async function nameGaps($: EngineInterface, folder: string, judged: Judged): Promise<readonly string[]> {
+/**
+ * What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. With `isShown` also the
+ * answers no requirement cites and the marks nobody said: `end` asks without them, since the answer by which the person
+ * approves the plan would bar it, and a mark is of use only before the readers go out.
+ */
+export async function nameGaps(
+  $: EngineInterface,
+  folder: string,
+  judged: Judged,
+  isShown = false,
+): Promise<readonly string[]> {
   const { rulings, amendments } = judged
   const [sentences, ledger] = await Promise.all([
     readSentences($, folder),
@@ -206,5 +289,5 @@ export async function nameGaps($: EngineInterface, folder: string, judged: Judge
     amendments: amendments.items,
   })
   const shut = [...rulings.unreadable, ...amendments.unreadable, ...ledger.unreadable].map(nameFile)
-  return [...gapLines(gaps), ...(request === null ? [] : [request]), ...shut]
+  return [...gapLines(isShown ? gaps : { ...gaps, answers: [], unsaid: [] }), ...(request === null ? [] : [request]), ...shut]
 }

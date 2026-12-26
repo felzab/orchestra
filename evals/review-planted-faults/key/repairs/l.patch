@@ -1,0 +1,14 @@
+diff --git a/shed/slips.py b/shed/slips.py
+index c26b232..7855501 100644
+--- a/shed/slips.py
++++ b/shed/slips.py
+@@ -13,7 +13,8 @@ def write(tool, member, last_day):
+     slip.write_text(
+         f"{tool['id']}  {tool['name']}\n\n"
+         f"Set aside for {member['name']}, card {member['card']},\n"
+-        f"until the end of {written(last_day)}.\n"
++        f"until the end of {written(last_day)}.\n",
++        encoding="utf-8",
+     )
+ 
+ 

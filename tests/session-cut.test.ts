@@ -84,6 +84,7 @@ const remote = 'remote add origin https://example.com/shop.git'
 /** The remote's default branch is `trunk`, which holds a commit more there than here. */
 const behind = [remote, more, 'push origin trunk', 'remote set-head origin trunk', 'switch --detach HEAD~1']
 const back = ['branch -D trunk', 'switch -c trunk']
+const ofHub = (steps: Steps): Steps => steps.map((step) => step.replace('origin', 'hub'))
 
 test('a session begins at the branch that was given, else at the one that is set, else at the default one', async () => {
   const cases: readonly {
@@ -133,6 +134,10 @@ test('a session begins at the branch that was given, else at the one that is set
       base: 'main',
       at: 'upstream/main',
     },
+    // The project's only remote has another name.
+    { first: 'trunk', steps: ofHub([...behind, ...back]), base: 'trunk', at: 'hub/trunk' },
+    { first: 'trunk', steps: ofHub([...behind, ...back]), set: 'hub/trunk', base: 'trunk', at: 'hub/trunk' },
+    { first: 'trunk', steps: ofHub([...behind, 'branch -D trunk']), base: 'trunk', at: 'hub/trunk' },
     // The branch stands on the remote alone.
     { first: 'trunk', steps: [...behind, 'branch -D trunk'], base: 'trunk', at: 'origin/trunk' },
   ]

@@ -1,0 +1,21 @@
+diff --git a/shed/place_pages.py b/shed/place_pages.py
+index eb06e9c..1a4d15e 100644
+--- a/shed/place_pages.py
++++ b/shed/place_pages.py
+@@ -76,7 +76,7 @@ def give_up_form(place):
+     if place["ended_on"]:
+         return ""
+     return f"""<form action="/places/give-up" method="post">
+-<input type="hidden" name="place" value="{place["id"]}">
++<input type="hidden" name="place" value="{place["key"]}">
+ <p>You no longer need it? Then the next in line gets it sooner.
+ <a class="quiet" onclick="this.closest('form').submit()">Give up my place</a></p>
+ </form>"""
+@@ -84,6 +84,6 @@ def give_up_form(place):
+ 
+ def give_up(db, form, today):
+     """Ends a place at its member's wish and gives the address of its page."""
+-    place = places.by_id(db, form.get("place", ""))
++    place = places.by_key(db, form.get("place", ""))
+     holds.give_up(db, place, today)
+     return address(place)

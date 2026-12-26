@@ -1,4 +1,5 @@
-// Runs git. Every call of the program's goes through here, or through `gitWithHooks` where a commit hook has to run.
+// Runs git. Every call of the program's goes through here, or through `gitWithHooks` where a commit hook has to run, or
+// through `hitsInPush` in mod/io/push-check.ts, which reads more than one call gives back.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { workTexts } from '../text/work.ts'
 

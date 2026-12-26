@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { guardShell } from '../mod/events/shell-guards.ts'
+import { guardTexts } from '../mod/text/shell-guards.ts'
 import { agentFiles, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -23,12 +24,14 @@ interface Setting {
 /** What tells each guard's sentence from the others: how to write it right, or what would be lost. */
 const signs = {
   python: 'give it a script file, or the code behind -c',
+  cat: 'name the file, or hand it its text by a pipe or a heredoc',
   backtick: "literal text in single quotes or through a file, and a command's output as $(...)",
   environment: 'read the one you need by its name',
   reset: 'every change to the files that is in no Git commit yet',
   restore: 'the changes to the files here that are in no Git commit yet',
   clean: 'the files Git does not track',
   push: 'what stands on the remote',
+  stash: 'shares one Git stash',
 }
 
 async function judge(
@@ -85,6 +88,31 @@ test('on Windows a Python with nothing to run is refused in Bash, and every othe
   for (const platform of ['wsl', 'macos'] as const) await holds([], waiting, { platform })
 })
 
+test('on Windows a Python with options or arguments beside its empty input is refused, and one with a program runs', async () => {
+  const windows = { platform: 'windows', cwd: 'C:\\shop' } as const
+  const options = ['python -I -', 'python3 -u', 'python -X utf8 -', 'python -W ignore', 'py -3.10 -', 'python -Iu - a']
+  const given = ['python - "$PWD"', 'python - a b', "python -I - a <<'E'\nE", 'timeout 9 python - a']
+  await holds(['python'], [...options, ...given], windows)
+  const fed = ["python -I - a <<'E'\nprint(1)\nE", 'echo 1 | python - a', 'python -u - < a.py', 'python - a 0< a.py']
+  const called = ["check() { python -I - a; }\ncheck <<'E'\nprint(1)\nE"]
+  const named = ["python -Ic 'print(1)'", 'python -m http', 'python -um json.tool a', 'python -X utf8 a.py', 'python a.py -']
+  const ending = ['python -V', 'python -h', 'py -0p', 'py --list', 'python -W ignore a.py -', 'python "$FILE"']
+  await holds([], [...fed, ...called, ...named, ...ending], windows)
+  await holds([], [...options, ...given], { platform: 'wsl' })
+})
+
+test('on Windows a `cat` with no file and no input is refused, and one that has either runs', async () => {
+  const windows = { platform: 'windows', cwd: 'C:\\shop' } as const
+  const waiting = ['cat', 'cat > /dev/null', 'cat -', 'cat -n > a', 'a; cat | head', 'timeout 9 cat', 'x=$(cat)']
+  await holds(['cat'], waiting, windows)
+  const fed = ['a | cat', 'cat < a', "cat <<'E' > a\nx\nE", "cat <<'E' > a\nE", "cat <<< 'x'", 'cat < /dev/null']
+  const around = ['a | { cat; }', 'a | while read l; do cat; done', '{ cat; } < a', "keep() { cat > b; }\na | keep"]
+  const inText = "git commit -m \"$(cat <<'E'\nx\nE\n)\""
+  await holds([], [...fed, ...around, inText, 'cat a', 'cat -n a', 'cat "$FILE"', 'cat --help'], windows)
+  await holds([], waiting, { platform: 'wsl' })
+  await holds([], ['cat'], { ...windows, tool: 'PowerShell' })
+})
+
 test('a backtick that the shell would run as part of a text is refused, and in PowerShell it is an escape', async () => {
   await holds(['backtick'], ['git commit -m "the `start` page"'])
   await holds([], ["git commit -m 'the `start` page'"])
@@ -113,7 +141,7 @@ test("the coordinator's git throws no work away in any checkout, in either shell
     })
   }
   await holds([], ['git clean -n', 'git clean -nd', 'git clean -fdn', 'git clean -fd --dry-run'])
-  await holds([], ['git reset', 'git reset --soft HEAD~1', 'git stash show -p'])
+  await holds([], ['git reset', 'git reset --soft HEAD~1'])
   await holds([], ['echo "git reset --hard"', 'git commit -m "git clean"'])
 })
 
@@ -169,13 +197,24 @@ test("a forced push is refused everywhere, an agent's own tree among it, and eve
   await holds(['push'], forced, { agentId: 'a1', cwd: tree })
   await holds(['push'], forced, { tool: 'PowerShell' })
   const plain = ['git push origin main', 'git push --follow-tags', 'git push -u origin a']
-  await holds([], [...plain, 'git fetch origin +a:b', 'git branch -f a', 'git stash push -f a'])
+  await holds([], [...plain, 'git fetch origin +a:b', 'git branch -f a'])
+})
+
+test("the stash, which every worktree shares, is refused everywhere, an agent's own tree among it, and looking at it runs", async () => {
+  const words = ['', ' -u', ' push -m a', ' save a', ' pop', ' apply', ' branch a', ' drop', ' clear']
+  const all = [...words.map((word) => `git stash${word}`), 'git -C /x stash pop']
+  await holds(['stash'], all)
+  await holds(['stash'], all, { agentId: 'a1', cwd: tree })
+  await holds(['stash'], all, { tool: 'PowerShell' })
+  await holds([], ['git stash list', 'git stash show -p', 'git commit -m "git stash"'])
 })
 
 test('a program is judged behind each word that only starts it', async () => {
   const starters = ['timeout 20', 'timeout -k 5 20', 'nohup', 'nice -n 5', 'stdbuf -o0', 'command', 'builtin']
-  const behind = starters.map((starter) => `${starter} git clean -fd`)
+  const others = ['exec', 'env', 'env -i -u HOME A=1', 'sudo -n', 'sudo -u ada A=1']
+  const behind = [...starters, ...others].map((starter) => `${starter} git clean -fd`)
   await holds(['clean'], [...behind, 'nohup nice timeout --signal=KILL 9 git clean -fd'])
+  await holds([], [...others.map((starter) => `${starter} git clean -nd`), 'exec 3>&1', 'sudo -v'])
   await holds(['push'], ['timeout 60 git push -f'])
   await holds(['environment'], ['timeout 3 printenv'])
   await holds(['python'], ['timeout 3 python'], { platform: 'windows', cwd: 'C:\\shop' })
@@ -236,4 +275,17 @@ test('a command that two guards refuse is told both, and one that cannot be read
     isPassable: true,
   })
   await holds(['environment'], ['env\nb )'])
+})
+
+test('a guard sees what stands behind each form of Bash, and behind one that is not known what the rest names', async () => {
+  const forms = ['npm test |& tail -5', 'npm test > >(tee log)', 'function f { npm test; }']
+  await holds(['reset'], forms.map((form) => `${form}; git reset --hard`))
+  await holds(['clean'], ['function f { git clean -fd; }; f'])
+  await holds([], [...forms, ...forms.map((form) => `${form}; git status`)])
+  // The program behind the arrow is handed its input.
+  await holds([], ['npm test > >(cat)'], { platform: 'windows' })
+  await holds(['reset'], ['coproc npm test; git reset --hard', 'npm test 3<> log && git reset --hard'])
+  await holds(['stash'], ['select a in b; do git stash; done'])
+  expect((await judge('coproc npm test; git reset --hard'))?.reason).toStartWith(guardTexts.unread)
+  await holds([], ['coproc npm test; git status', 'coproc cat; git reset HEAD a.ts'], { platform: 'windows' })
 })

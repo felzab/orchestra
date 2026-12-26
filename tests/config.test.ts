@@ -135,7 +135,7 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
   faultReports: { fit: ['show-first', 'never'], misfit: ['ask', 'automatic'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
-  thoroughness: { fit: ['auto', 'quick', 'normal', 'thorough'], misfit: ['full'] },
+  thoroughness: { fit: ['auto', 'simple', 'thorough'], misfit: ['quick', 'normal'] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },

@@ -34,7 +34,7 @@ const damage = 'and that can damage what Git keeps there.'
 const copying = [
   '  After a yes to the copy look first whether something stands at that place. Where it does, call `begin` again for a ' +
     'free one. Then copy the whole folder in your own shell:',
-  '  - Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An exit ' +
+  '  - Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2 /NFL /NDL /NP`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An exit ' +
     'code of 8 or more means that something failed; a lower one is no failure.',
   '  - Elsewhere: `mkdir -p "<the folder above to>" && cp -Rp "<from>" "<to>"`. Any exit code but 0 means that ' +
     'something failed.',

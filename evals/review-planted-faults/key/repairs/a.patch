@@ -1,0 +1,13 @@
+diff --git a/shed/place_pages.py b/shed/place_pages.py
+index eb06e9c..33c64a5 100644
+--- a/shed/place_pages.py
++++ b/shed/place_pages.py
+@@ -46,6 +46,8 @@ def render(db, key):
+ 
+ def standing(db, place, tool):
+     """Where a place stands and what happens next."""
++    if tool["retired_on"] and not place["ended_on"]:
++        return f"The {tool['name']} is no longer lent out, so nothing comes of this place any more."
+     match place["state"]:
+         case "waiting":
+             count = places.ahead(db, place)

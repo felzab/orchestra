@@ -1,10 +1,23 @@
 // The making of a tree, before the agent that works in it takes its first turn.
-import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
+import type {
+  AgentSpawnInput,
+  AgentSpawnResult,
+  EngineInterface,
+  ToolCallInput,
+  ToolCallResult,
+  VcsIsolateInput,
+  VcsIsolateResult,
+} from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { keyOf } from '../mod/core/paths.ts'
+import { briefFile, keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import type { AgentTree } from '../mod/core/types.ts'
-import { answerIsolate, type TreeSteps } from '../mod/events/isolate.ts'
+import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolate.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { changedBeyondSetUp } from '../mod/io/tree-setup.ts'
+import { startSteps } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { agentFiles, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -167,6 +180,169 @@ test('a step that breaks because Claude Code has given up on the handler is no f
   const $ = { ...one.$, process } as unknown as EngineInterface
   const thrown = await one.isolate($, AbortSignal.abort()).catch(String)
   expect([thrown, one.calls, faultsIn(one)]).toEqual(['Error: the call was stopped', [], []])
+})
+
+test('each of several agents that start at once is set up at the commit its own order names, or where its tree began', async () => {
+  const one = project({ given: { files: { ...worked(me).files, ...agentFiles('a5', 'S1-EXERCISE') } } })
+  const frozen = one.git.commitOf('main')
+  one.files.set('/shop/landed.txt', 'later')
+  one.git.run('/shop', ['add', '--', 'landed.txt'])
+  one.git.run('/shop', ['commit', '-m', 'landed'])
+  const began = one.git.commitOf('main')
+  one.files.set('/shop/.claude/orchestra/config.json', '{"tree.setup":"pnpm install"}')
+  const nowhere = '1234567890123456789012345678901234567890'
+  const order = (name: string, job: string, commit: string | null) => {
+    const lines = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item('S1', 'The till')]
+    const text = [...lines, ...(commit === null ? [] : [briefTexts.reads(commit)])].join('\n')
+    one.files.set(briefFile(`${data}/shop`, name), `${text}\n`)
+  }
+  const folderOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
+  /** By the agent's id: the commit its tree stands on as its set-up runs, and whether the later file is there. */
+  const setUpAt: Record<string, unknown> = {}
+  const write = (file: string, text: string) => {
+    const [, id] = /agent-(\w+)\/set-up\.txt/.exec(file) ?? []
+    if (id !== undefined) {
+      const head = one.git.run(folderOf(id), ['rev-parse', 'HEAD']).stdout.trim()
+      setUpAt[id] = [head, one.files.has(`${folderOf(id)}/landed.txt`)]
+    }
+    return one.$.fs.write(file, text)
+  }
+  // The clock of these tests is over a wait at once, and here each turn comes in time.
+  const clock = { ...one.$.clock, sleep: () => new Promise(() => undefined) }
+  const engine = { clock, fs: { ...one.$.fs, write }, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } }
+  const $ = { ...one.$, ...engine } as unknown as EngineInterface
+  const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
+  const isolate = (id: string, beneath?: VcsIsolateResult) => {
+    const goOn = () => {
+      const made = { path: folderOf(id), vcs: 'git', branch: `worktree-agent-${id}` }
+      if (beneath === undefined) one.git.run('/shop', ['worktree', 'add', '-b', made.branch, made.path])
+      return Promise.resolve(beneath ?? made)
+    }
+    return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, going(goOn))
+  }
+  const calls = [
+    ['a1', 'orchestra:runner', 'S1-PROOF'],
+    ['a2', 'orchestra:writer', 'S1-BUILD'],
+    // Claude Code can make it none.
+    ['a3', 'orchestra:runner', 'S2-PROOF', refusal],
+    ['a4', 'general-purpose', 'looker'],
+    ['a6', 'orchestra:runner', 'S3-PROOF'],
+  ] as const
+  let arrived = 0
+  let begin = (): void => undefined
+  const together = new Promise<void>((resolve) => {
+    begin = resolve
+  })
+  /** An `Agent` call as Claude Code answers it. The spawns begin together. */
+  const start = async ([id, type, name, beneath]: (typeof calls)[number]) => {
+    const spawned = async (): Promise<AgentSpawnResult> => {
+      // The first is the last whose tree would be asked for, and the one without an order comes while that is on its way.
+      const wait = id === 'a1' ? 1000 : id === 'a4' ? 300 : 0
+      for (let turn = 0; turn < wait; turn += 1) await Promise.resolve()
+      const { deny } = await isolate(id, beneath)
+      return deny === undefined ? { model: 'claude-opus-5-5', agentId: id } : { deny }
+    }
+    const call = { tool: 'Agent', tool_use_id: `u-${id}`, subagent_type: type, name, isolation: 'worktree' }
+    const spawn = { ...call, subagentType: type, prompt: '', description: '' } as unknown as AgentSpawnInput
+    const goOn = async (): Promise<ToolCallResult> => {
+      arrived += 1
+      if (arrived === calls.length) begin()
+      await together
+      const { agentId } = await answerSpawn($, spawn, going(spawned), [], startSteps($))
+      return { result: agentId ?? 'none' }
+    }
+    return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [], startSteps($))
+  }
+  order('S1-PROOF', 'review-proof', frozen)
+  order('S1-BUILD', 'build', null)
+  order('S2-PROOF', 'review-proof', frozen)
+  order('S3-PROOF', 'review-proof', nowhere)
+  const started = await Promise.all(calls.map(start))
+  expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))
+  // One whose tree is gone is started again by a message.
+  order('S1-EXERCISE', 'exercise', frozen)
+  await isolate('a5')
+  const [read, base] = [
+    [frozen, false],
+    [began, true],
+  ]
+  expect(setUpAt).toEqual({ a1: read, a2: base, a3: read, a4: base, a5: read, a6: base })
+  // The commit that does not exist, which that agent finds out by its own comparison.
+  expect(faultsIn(one)).toHaveLength(1)
+})
+
+/** A project with two commits on `main`, and the making of the tree of the agent of an id at the later one. */
+function twoCommits() {
+  const one = project()
+  const began = one.git.commitOf('main')
+  one.git.run('/shop', ['commit', '--allow-empty', '-m', 'two'])
+  const later = one.git.commitOf('main')
+  /** Gives the commit the tree then stands on. */
+  const isolate = async (id: string): Promise<string> => {
+    const folder = `/shop/.claude/worktrees/agent-${id}`
+    const goOn = () => {
+      one.git.run('/shop', ['worktree', 'add', '-b', `of-${id}`, folder])
+      return Promise.resolve({ path: folder, vcs: 'git', branch: `of-${id}` })
+    }
+    await answerIsolate(one.$, { ...event, name: `agent-${id}`, agentId: id }, { ...run, goOn })
+    return one.git.run(folder, ['rev-parse', 'HEAD']).stdout.trim()
+  }
+  return { one, began, later, isolate }
+}
+
+test('behind a start that hangs the next ones go on without a commit, until the line is empty', async () => {
+  const { one, began, later, isolate } = twoCommits()
+  let answer = (): void => undefined
+  const hanging = startInTurn(one.$, run.signal, began, () => new Promise<void>((resolve) => (answer = resolve)))
+  const start = (id: string, signal = run.signal) => startInTurn(one.$, signal, began, () => isolate(id))
+  // The person stopped this one as it waited.
+  expect(await start('a1', AbortSignal.abort()).catch(() => 'stopped')).toBe('stopped')
+  expect([await start('a2'), await start('a3')]).toEqual([later, later])
+  answer()
+  await hanging
+  expect(await start('a4')).toBe(began)
+})
+
+test('a start that is stopped as it waits lets no later one go on before the start ahead of both', async () => {
+  const { one, began, later, isolate } = twoCommits()
+  /** The clock of a handler whose wait ends so. */
+  const waiting = (sleep: () => Promise<void>) => ({ ...one.$, clock: { ...one.$.clock, sleep } }) as EngineInterface
+  const long = waiting(() => new Promise(() => undefined))
+  let ask = (): void => undefined
+  const asked = new Promise<void>((resolve) => (ask = resolve))
+  const slow = startInTurn(long, run.signal, null, () => asked.then(() => isolate('a1')))
+  const stopped = startInTurn(
+    waiting(() => Promise.reject(new Error('stopped'))),
+    run.signal,
+    null,
+    () => isolate('a2'),
+  )
+  await expect(stopped).rejects.toThrow('stopped')
+  // Had it gone on by now, the slow one's tree would be asked for first and get its commit.
+  const last = startInTurn(long, run.signal, began, () => asked.then(() => isolate('a3')))
+  for (let turn = 0; turn < 100; turn += 1) await Promise.resolve()
+  ask()
+  expect([await slow, await last]).toEqual([later, began])
+})
+
+test('a private file copied into a tree is not taken for the work of the agent whose commit does not ignore it', async () => {
+  // With a set-up nobody has said yes to, and without one.
+  for (const config of ['{"tree.setup":"pnpm install"}', '{}']) {
+    const one = project()
+    const frozen = one.git.commitOf('main')
+    one.files.set('/shop/.gitignore', '.env\n')
+    one.git.run('/shop', ['add', '--', '.gitignore'])
+    one.git.run('/shop', ['commit', '-m', 'ignore'])
+    one.files.set('/shop/.claude/orchestra/config.json', config)
+    const goOn = () => {
+      one.git.run('/shop', ['worktree', 'add', '-b', branch, path])
+      one.files.set(`${path}/.env`, 'private')
+      return Promise.resolve({ path, vcs: 'git', branch })
+    }
+    await startInTurn(one.$, run.signal, frozen, () => answerIsolate(one.$, event, { ...run, goOn }))
+    expect(one.git.run(path, ['status', '--porcelain', '-uall']).stdout).toBe('?? .env\n')
+    expect(await changedBeyondSetUp(one.$, await makeScope(one.$, run), own)).toEqual([])
+  }
 })
 
 test("Claude Code's own spelling of a path is answered, and the log holds orchestra's", async () => {

@@ -3,16 +3,19 @@
 import type { EngineInterface } from 'claude-code'
 import { countsIn, isEntry } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asPolicy, asRuling, asWork, type Ruling } from '../core/records.ts'
+import { planFile, policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
+import { asPlan, asPolicy, asRuling, asWork, type Ruling, type Work } from '../core/records.ts'
+import { isSimple } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
+import { endRound, findWaiting, stillOpen } from '../io/asked.ts'
 import { forgetYes } from '../io/command-approval.ts'
 import { findWrongIn, isSame, readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { look } from '../io/holder.ts'
-import { readForPerson } from '../io/questions.ts'
+import { readOpen } from '../io/ledger.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -24,11 +27,12 @@ import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 
-/** The fields of a call, of which `findMisfit` lets three sets through. */
+/** The fields of a call, of which `findMisfit` lets four sets through. */
 interface Given {
   readonly words?: string
   readonly question?: string
   readonly reach?: Ruling['reach']
+  readonly page?: string
   readonly number?: number
   readonly sets?: JsonObject
   readonly withdraw?: number | string
@@ -47,6 +51,7 @@ export function rule($: EngineInterface): Operation {
         words: { ...text, description: ruleTexts.words },
         question: { ...text, description: ruleTexts.question },
         reach: { enum: ['question', 'session', 'work'], description: ruleTexts.reach },
+        page: { type: 'string', pattern: '^[a-z0-9]{4}$', description: ruleTexts.page },
         sets: { type: 'object', description: ruleTexts.sets },
         number: { ...ordinal, description: ruleTexts.number },
         withdraw: { anyOf: [ordinal, text], description: ruleTexts.withdraw },
@@ -61,12 +66,14 @@ export function rule($: EngineInterface): Operation {
   }
 }
 
-function findWrong({ words, question, reach, number, sets, withdraw }: Given): string | null {
+function findWrong({ words, question, reach, page, number, sets, withdraw }: Given): string | null {
   const isAlone = (...others: readonly unknown[]): boolean => others.every((other) => other === undefined)
   if (withdraw !== undefined) {
-    return words !== undefined && isAlone(question, reach, number, sets) ? null : ruleTexts.toWithdraw
+    return words !== undefined && isAlone(question, reach, page, number, sets) ? null : ruleTexts.toWithdraw
   }
-  if (number !== undefined) return reach !== undefined && isAlone(words, question, sets) ? null : ruleTexts.toWiden
+  if (number !== undefined) {
+    return (reach !== undefined || page !== undefined) && isAlone(words, question, sets) ? null : ruleTexts.toWiden
+  }
   if (sets !== undefined && !canSet(reach)) return ruleTexts.fromNowOn(Object.keys(sets))
   return words !== undefined && reach !== undefined ? null : ruleTexts.toRecord
 }
@@ -96,23 +103,28 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
-  const { words = '', question = null, reach = 'question', number, sets = null, withdraw } = call.input as Given
+  const { words = '', question = null, reach = 'question', page, number, sets = null, withdraw } = call.input as Given
   const isOpen = findOpenSession(work.value) !== null
+  // A work with a plan has one level, whatever is said.
+  const hasLevel = isOpen && isSimple(work.value, null) && (await readJson($, planFile(folder), asPlan)).kind === 'missing'
   // It would bear the name of the session that has ended, and hold in none.
   if (reach === 'session' && !isOpen) return refuse(ruleTexts.noSession)
   if (typeof withdraw === 'string') return withdrawYes($, call, words, withdraw)
+  if (page !== undefined) {
+    // Before the words are recorded, so that the call without it records them once.
+    const asked = await step(ruleSteps.readQuestions, () => findWaiting($, folder, sessionsOf(work.value)))
+    if (!asked.items.some((one) => one.page === page)) return asked.unreadable[0] ? endUnreadable(asked.unreadable[0]) : refuse(ruleTexts.noPage(page))
+  }
   const known = number ?? withdraw
   if (known === undefined) {
     const given = question === null ? null : await maskWords($, call, question)
     const replaces =
       given === null ? null : unmarkedFor(given.text, (await readLines($, rulingsFile(folder), asRuling)).items)
-    const done = await record($, call, { ...inChat, question, answer: words, reach, sets, replaces }, sets, isOpen)
+    const done = await record($, call, { ...inChat, question, answer: words, reach, sets, replaces }, sets, hasLevel)
     if ('kind' in done) return done
-    const { items } = await step(ruleSteps.readQuestions, () => readForPerson($, call))
-    // Which of them the words answer is Claude's to say, since a guess could close one the person never answered. One that
-    // was never put is named too: it may have stood in a reply, as while they were away.
-    const stillOpen = items.length === 0 ? null : ruleTexts.stillOpen(done.number, items)
-    return ran([ruleTexts.taken(done.number, reach), ...done.said, stillOpen])
+    const taken = [ruleTexts.taken(done.number, reach), ...done.said]
+    const left = await step(ruleSteps.readQuestions, () => findLeft($, call, folder, work.value, done.number, page))
+    return page === undefined ? ran([...taken, ...left]) : endPage($, call, folder, page, done.number, taken, left)
   }
 
   const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)
@@ -121,12 +133,62 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   // The number of the line that counts now and not the one given, since a line both widened before ends with it.
   if (withdraw !== undefined) {
     const taken: NewRuling = { ...inChat, answer: words, reach: 'question', withdraws: earlier.number }
-    const done = await record($, call, taken, earlier.sets, isOpen)
+    const done = await record($, call, taken, earlier.sets, hasLevel)
     return 'kind' in done ? done : ran([ruleTexts.withdrawn(done.number, earlier.number), ...done.said])
   }
+  if (page !== undefined && call.input.reach === undefined) return endPage($, call, folder, page, earlier.number, [])
   if (earlier.sets !== null && !canSet(reach)) return refuse(`${ruleTexts.fromNowOn(Object.keys(earlier.sets))}.`)
-  const done = await record($, call, { ...earlier, reach, replaces: earlier.number }, earlier.sets, isOpen)
-  return 'kind' in done ? done : ran([ruleTexts.taken(done.number, reach), ...done.said])
+  const done = await record($, call, { ...earlier, reach, replaces: earlier.number }, earlier.sets, hasLevel)
+  if ('kind' in done) return done
+  const taken = [ruleTexts.taken(done.number, reach), ...done.said]
+  return page === undefined ? ran(taken) : endPage($, call, folder, page, done.number, taken)
+}
+
+/** The sessions of the work, the newest first. */
+const sessionsOf = ({ sessions }: Work): readonly string[] => sessions.toReversed().map(({ name }) => name)
+
+/**
+ * What the person may still have to answer once this ruling is recorded: each open question of the ledger, and each page
+ * but `named` with questions that stand in no entry. Which of them the words answer is Claude's to say, since a guess could
+ * close one the person never answered. A question that was never put is named too: it may have stood in a reply, as while
+ * they were away.
+ */
+async function findLeft(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  work: Work,
+  number: number,
+  named: string | undefined,
+): Promise<readonly string[]> {
+  const [open, asked] = await Promise.all([readOpen($, call), findWaiting($, folder, sessionsOf(work))])
+  const questions = open.items.filter(isForPerson)
+  const pages = await Promise.all(
+    asked.items
+      .filter(({ page }) => page !== named)
+      .map(async (one) => ({ page: one.page, count: (await stillOpen($, folder, one, open)).filter(({ entry }) => typeof entry !== 'string').length })),
+  )
+  return [
+    ...(questions.length === 0 ? [] : [ruleTexts.stillOpen(number, questions)]),
+    ...pages.flatMap(({ page, count }) => (count === 0 ? [] : [ruleTexts.stillOnPage(number, page, count)])),
+  ]
+}
+
+/** Lets the page count as answered by this ruling. `taken` is what is said of the ruling, and `left` what stands behind all. */
+async function endPage(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  page: string,
+  number: number,
+  taken: readonly (string | null)[],
+  left: readonly string[] = [],
+): Promise<Outcome> {
+  const written = await step(ruleSteps.endPage, () => endRound($, call, folder, page, number))
+  // Somebody else can have closed it since.
+  const fault = written.kind === 'missing' ? null : endUnwritten(written)
+  if (fault === null) return ran([...taken, ruleTexts.pageAnswered(page), ...left])
+  return { ...fault, text: ran([...taken, ruleTexts.pageWaits(number, page), fault.text, ...left]).text }
 }
 
 interface Done {
@@ -136,15 +198,15 @@ interface Done {
 }
 
 /**
- * Records one ruling, and says of each setting in `touched` which value is in force now. `isOpen` says whether a session
- * of the work is open.
+ * Records one ruling, and says of each setting in `touched` which value is in force now. `hasLevel` says whether a
+ * session is open whose level can change.
  */
 async function record(
   $: EngineInterface,
   call: Call,
   ruling: NewRuling,
   touched: JsonObject | null,
-  isOpen: boolean,
+  hasLevel: boolean,
 ): Promise<Done | Outcome> {
   const names = Object.keys(touched ?? {}).filter(isEntry)
   // As with `config`: a model can start a script, so this one may not lower a guard of the person's.
@@ -168,16 +230,13 @@ async function record(
       if (call.caller === 'coordinator' && !(isSame(old.value, now.value) && old.source === now.source))
         $.ui.log(sets === null ? ruleTexts.takenBack(line) : ruleTexts.noted(reach, line))
     }
-    if (names.includes('thoroughness')) said.push(sayLevel(after.inForce.thoroughness.value as string, isOpen))
+    if (hasLevel && names.includes('thoroughness')) said.push(sayLevel(after.inForce.thoroughness.value as string))
   }
   return { number: recorded.numbers[0] ?? 0, said }
 }
 
-/** How the level in force reaches the session. `open` takes it from the settings where it is given none. */
-function sayLevel(level: string, isOpen: boolean): string | null {
-  if (level === 'auto') return isOpen ? ruleTexts.levelToChoose : null
-  return isOpen ? ruleTexts.levelToo(level) : ruleTexts.levelAtOpen(level)
-}
+/** How the level in force reaches the session that is open. A later one takes it from the settings by itself. */
+const sayLevel = (level: string): string => (level === 'auto' ? ruleTexts.levelToChoose : ruleTexts.levelToo(level))
 
 /** Takes back the yes to a command: its files go, so that `mayRun` finds none and asks. */
 async function withdrawYes($: EngineInterface, call: Call, words: string, command: string): Promise<Outcome> {

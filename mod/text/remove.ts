@@ -1,5 +1,7 @@
 // What a person reads of `remove`: the question with its list, and what became of it.
 import type { Unreadable } from '../core/types.ts'
+import { outsideTexts } from './remove-outside.ts'
+import { listed } from './stop.ts'
 import { howToMend, workTexts } from './work.ts'
 
 /** Something that goes, with its size in bytes, or `null` where it has none of its own, as a line in a file. */
@@ -29,17 +31,49 @@ function sizeOf(bytes: number): string {
   return `${(bytes / 1000 ** step).toFixed(1)} ${units[step - 1] ?? ''}`
 }
 
-/** The things beneath the heading, those in one of the roots by their names beneath its path, which is written once. */
-function going(heading: string, things: readonly Going[], roots: readonly string[]): string | null {
-  if (things.length === 0) return null
-  const row = (name: string, size: number | null): string => `- ${name}${size === null ? '' : ` (${sizeOf(size)})`}`
-  const isIn = (root: string, { path }: Going): boolean => path.startsWith(`${root}/`)
-  const elsewhere = things.filter((one) => !roots.some((root) => isIn(root, one)))
-  const within = roots.flatMap((root) => {
-    const rows = things.filter((one) => isIn(root, one)).map(({ path, size }) => row(path.slice(root.length + 1), size))
-    return rows.length === 0 ? [] : [`In ${root}:`, ...rows]
-  })
-  return [heading, ...elsewhere.map(({ path, size }) => row(path, size)), ...within].join('\n')
+/** The name of a thing beneath the folder of orchestra's that holds it, or `null` where none does. */
+const nameIn = (roots: readonly string[], path: string): string | null => {
+  const root = roots.find((one) => path.startsWith(`${one}/`))
+  return root === undefined ? null : path.slice(root.length + 1)
+}
+
+const sum = (things: readonly Going[]): number => things.reduce((all, { size }) => all + (size ?? 0), 0)
+
+/** What goes, a line for each work and one for the notes beside them, whose names say little to anybody, and where it lies. */
+function going({ works, goes, roots }: Listed): string | null {
+  if (goes.length === 0) return null
+  const named = goes.map((one) => ({ ...one, name: nameIn(roots, one.path) }))
+  const ofWork = (work: string): readonly Going[] => named.filter(({ name }) => name === work)
+  const notes = named.filter(({ name }) => name !== null && !works.includes(name))
+  const places = roots.filter((root) => goes.some(({ path }) => nameIn([root], path) !== null))
+  return [
+    '**This would be deleted**\n',
+    ...works.map((work) => `- the work **${work}** (${sizeOf(sum(ofWork(work)))})`),
+    ...(notes.length === 0 ? [] : [`- orchestra's own notes (${sizeOf(sum(notes))}): ${[...new Set(notes.map(({ name }) => name))].join(', ')}`]),
+    ...named.filter(({ name }) => name === null).map(({ path }) => `- ${path}`),
+    ...(works.length === 0 ? [] : ['\nA work goes with its request, plan, designs and reports.']),
+    ...(places.length === 0 ? [] : [`\nThe files lie in ${listed(places.map((one) => `\`${one}\``))}.`]),
+  ].join('\n')
+}
+
+/** What the person set, which one of the answers keeps. */
+const settingsOf = ({ own, roots }: Listed): string | null =>
+  own === null || own.length === 0
+    ? null
+    : [
+        `**Your settings**, deleted only by "${answers.everything}"\n`,
+        ...own.map(({ path, size }) => `- ${nameIn(roots, path) ?? path} (${sizeOf(size ?? 0)})`),
+      ].join('\n')
+
+/** Commands behind a colon, each marked, as a sentence ends with them. */
+const commands = /: (`git [^`]+`(?: and then `git [^`]+`)*)\.\s*/g
+
+/** One thing that stays, with each command on a line of its own that can be copied whole. */
+function stayingRow({ thing, stays }: Staying): string {
+  const isPath = /^(?:[A-Za-z]:)?\//.test(thing)
+  const why = stays.replace(commands, (_, marked: string) => `:\n\n\`\`\`\n${marked.split(' and then ').map((one) => one.slice(1, -1)).join('\n')}\n\`\`\`\n\n`)
+  const row = `- ${isPath ? `\`${thing}\`` : `**${thing.charAt(0).toUpperCase()}${thing.slice(1)}**`}: ${why.trimEnd()}`
+  return row.replaceAll(/\n(?=.)/g, '\n  ')
 }
 
 const entries = (files: readonly Unreadable[]): readonly string[] =>
@@ -48,11 +82,12 @@ const entries = (files: readonly Unreadable[]): readonly string[] =>
 const paragraphs = (parts: readonly (string | null)[]): string => parts.filter((part) => part !== null).join('\n\n')
 
 const answers = {
-  work: 'Delete what orchestra keeps',
-  works: 'Delete the works',
-  worksAndSettings: 'Delete the works and my settings',
-  /** Where nothing but these is there. */
-  settings: 'Delete my settings',
+  everything: 'Delete everything',
+  /** Offered only where there are both. */
+  works: 'Delete the works, keep my settings',
+  /** Where the question is about one. */
+  work: 'Delete this work',
+  list: 'Show me the whole list first',
   nothing: 'Delete nothing',
 }
 
@@ -72,82 +107,87 @@ export interface Listed {
 
 const rowOf = ({ name, work }: Agent): string => `- ${name}, of the work "${work}"`
 
-/** How many of the agents that nobody saw end stand in a question that is too long for the whole list. */
-const unsureShown = 5
-
 const mayWork = (agents: readonly Agent[], shown = agents.length): string | null =>
   agents.length === 0
     ? null
     : [
         'Orchestra did not see these agents end, so they may still be at work:',
         ...agents.slice(0, shown).map(rowOf),
-        ...(agents.length > shown ? [`- and ${String(agents.length - shown)} more, listed above`] : []),
-        `If the conversation that one of them works for is still open, choose "${answers.nothing}" and type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
+        ...(agents.length > shown ? [`- and ${String(agents.length - shown)} more`] : []),
+        `If the conversation that one of them works for is still open, type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
       ].join('\n')
 
-const goesIf = (own: readonly Going[] | null): string =>
-  own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
-const ownIf = (goes: readonly Going[]): string =>
-  `This is what you set. It is deleted only by "${goes.length === 0 ? answers.settings : answers.worksAndSettings}":`
+/** So many works stand in the question by their names, and of more the first ones and the number of the rest. */
+const worksNamed = 5
 
-/** On the folders and files beside the works, whose names say nothing to anybody. */
-function onNotes(goes: readonly Going[], works: readonly string[]): string | null {
-  const isNote = ({ path, size }: Going): boolean => size !== null && !works.some((name) => path.endsWith(`/${name}`))
-  return goes.some(isNote) ? "Whatever there is not named after a work holds orchestra's own notes." : null
+/** So many things that stay are named in the question, a branch or a folder each. */
+const othersNamed = 3
+
+/** The works by name, with what a person made in them, which goes too. */
+const ofWorks = (works: readonly string[]): string => {
+  const names = works.length > worksNamed ? [...works.slice(0, worksNamed), `${String(works.length - worksNamed)} more`] : works
+  return works.length === 1
+    ? `- the work ${listed(names)}, with its request, plan, designs and reports`
+    : `- ${String(works.length)} works, ${listed(names)}, with their requests, plans, designs and reports`
 }
 
 export const removeTexts = {
   answers,
 
   // The question
-  /** The whole list. */
-  list: ({ works, goes, own, stays, unsure, roots }: Listed): string =>
+  /** The whole list, which the person gets as the answer where they ask for it. */
+  list: (all: Listed): string =>
     paragraphs([
-      going(goesIf(own), goes, roots),
-      onNotes(goes, works),
-      going(ownIf(goes), own ?? [], roots),
-      removeTexts.staying(stays),
-      mayWork(unsure),
+      going(all),
+      settingsOf(all),
+      removeTexts.staying(all.stays),
+      mayWork(all.unsure),
+      all.own !== null && all.works.length > 1 ? `To delete one work alone, type \`/orchestra:remove work=${all.works[0] ?? ''}\`, with its name.` : null,
     ]),
-  /** What stands in the question where the whole list is too long for it: so many of what goes, and of what stays the number. */
-  shortList: ({ works, goes, own, stays, unsure, roots }: Listed, shown: number): string =>
-    paragraphs([
+  /**
+   * The question: what goes, what stays, and what the person has to know or do before a yes, of which `shown` agents and
+   * `shown` things to do first stand in it one by one.
+   */
+  question: ({ works, goes, own, stays, unsure }: Listed, shown: number): string => {
+    const isAll = own !== null
+    const size = sum([...goes, ...(own ?? [])])
+    const urgent = stays.filter(({ isUrgent }) => isUrgent)
+    const others = stays.filter((one) => one.isUrgent !== true && one.thing !== outsideTexts.online).map(({ thing }) => `- ${thing}`)
+    return paragraphs([
+      `Delete what orchestra has saved ${isAll ? 'on this computer' : `about the work "${works.join('')}"`}? Nothing brings it back.`,
       [
-        going(goesIf(own), goes.slice(0, shown), roots) ?? goesIf(own),
-        ...(shown === goes.length ? [] : [`- and ${String(goes.length - shown)} more, listed above`]),
-        `Together: ${sizeOf(goes.reduce((sum, { size }) => sum + (size ?? 0), 0))}.`,
+        'This goes:',
+        ...(works.length > 0 ? [ofWorks(works)] : goes.length > 0 ? ["- orchestra's own notes"] : []),
+        ...(own === null || own.length === 0 ? [] : ['- your settings for orchestra, with your stored answers']),
+        `Together ${sizeOf(size)}${isAll ? ', from all your projects' : ''}.`,
+        ...(works.length === 0 ? [] : ['The plans and reports lie nowhere else, so first copy what you want to keep.']),
       ].join('\n'),
-      onNotes(goes.slice(0, shown), works),
-      going(ownIf(goes), own ?? [], roots),
-      `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
-      stays.some(({ isUrgent }) => isUrgent)
-        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something may have to be done first.'
-        : null,
-      mayWork(unsure, unsureShown),
-    ]),
+      [
+        'This stays:',
+        '- your own files and Git commits',
+        '- pages you have published, and what is on GitHub',
+        ...(isAll ? [] : ['- your other works, and your settings for orchestra']),
+        ...others.slice(0, othersNamed),
+        ...(others.length > othersNamed ? [`- ${String(others.length - othersNamed)} more, which the list names`] : []),
+      ].join('\n'),
+      urgent.length === 0
+        ? null
+        : [
+            "A project's folder is no longer where it was, so do this before you delete anything:",
+            ...urgent.slice(0, shown).map(({ thing, stays: why }) => `- ${thing}: ${why}`),
+            ...(urgent.length > shown ? [`- and ${String(urgent.length - shown)} more, which the list names`] : []),
+          ].join('\n'),
+      mayWork(unsure, shown),
+    ])
+  },
   staying: (stays: readonly Staying[]): string | null =>
     stays.length === 0
       ? null
       : [
-          stays.some((one) => one.stays.includes('`'))
-            ? 'This stays. Type a command that is given here into a terminal, which the desktop app opens under "Terminal", without the marks around it:'
-            : 'This stays:',
-          ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`),
-        ].join('\n'),
-  question: (list: string, { works, own }: Listed): string => {
-    const [work = ''] = works
-    const isAll = own !== null
-    return paragraphs([
-      list,
-      works.length === 0
-        ? null
-        : `With ${isAll ? 'each' : 'the'} work go your request, its plan, its design documents and the reports of its agents. They lie in the work's folder and nowhere else, so first copy what you want to keep to a folder of your own.${isAll ? ' This covers the works of all your projects.' : ''}`,
-      isAll && works.length > 1
-        ? `To delete one work alone, choose "${answers.nothing}" and type the command with its name, as in /orchestra:remove work=${work}`
-        : null,
-      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${isAll ? 'on this computer' : `about the work "${work}"`}?`,
-    ])
-  },
+          '**This stays**',
+          ...(stays.some((one) => one.stays.includes('`git ')) ? ['The commands are for a terminal, which the desktop app opens under "Terminal".'] : []),
+          ...stays.map(stayingRow),
+        ].join('\n\n'),
   notOurs:
     'It belongs to no work that this version of orchestra can read, so it is left. Delete it yourself if you no longer need it.',
   /** Of a work whose folder is a link within the data root. */
@@ -165,7 +205,9 @@ export const removeTexts = {
 
   // Where nothing is deleted
   nothing: 'Nothing was deleted.',
-  noAnswer: 'Nothing was deleted, since none of the offered answers was given. This is what the question was about:',
+  /** In front of the list the person asked for. */
+  listFirst: '**Nothing is deleted yet.** Once you have read this list, type the command again to decide.',
+  noAnswer: 'Nothing was deleted, since none of the offered answers was given.',
   /** `reason` is Claude Code's own words. */
   notAsked: (reason: string): string =>
     `Nothing was deleted, since Claude Code did not open the question. It said: ${reason}\n\nThis is what the question was about:`,

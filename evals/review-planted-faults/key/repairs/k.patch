@@ -1,0 +1,13 @@
+diff --git a/shed/place_pages.py b/shed/place_pages.py
+index eb06e9c..e6855e4 100644
+--- a/shed/place_pages.py
++++ b/shed/place_pages.py
+@@ -78,7 +78,7 @@ def give_up_form(place):
+     return f"""<form action="/places/give-up" method="post">
+ <input type="hidden" name="place" value="{place["id"]}">
+ <p>You no longer need it? Then the next in line gets it sooner.
+-<a class="quiet" onclick="this.closest('form').submit()">Give up my place</a></p>
++<button class="quiet">Give up my place</button></p>
+ </form>"""
+ 
+ 

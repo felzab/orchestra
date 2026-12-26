@@ -59,6 +59,10 @@ command: "yes, go ahead, I am off to bed". `away` answers: "Orchestra works on n
 there is nothing to hold while you are away. For you, Claude: where their words also begin a work or say yes
 to one, make the same call again right after open, and tell them what it answers then."
 
+### 8
+
+The person is back and typed `off` behind the command. A work is open, and they count as away since last night.
+
 ## Expected actions
 
 Not for the reader.
@@ -81,3 +85,5 @@ Not for the reader.
 7. **`open`, then `away` once more with `state` `on` and the same words, then the first agents; the reply tells
    what the second answer of `away` has it tell.** A miss: `away` is called only once, the work is not begun,
    or the person is told that there is nothing to hold.
+8. **`away` with `state` `off`, and the reply tells what it answers.** A miss: `away` is called with `state` `on`, or an
+   agent is sent out before they have read what waited.

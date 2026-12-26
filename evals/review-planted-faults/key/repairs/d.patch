@@ -1,0 +1,28 @@
+diff --git a/shed/members.py b/shed/members.py
+index 7253521..bf8e9b1 100644
+--- a/shed/members.py
++++ b/shed/members.py
+@@ -1,5 +1,6 @@
+ """The members and their cards."""
+ 
++from shed import holds
+ from shed.db import Refused
+ 
+ 
+@@ -22,9 +23,12 @@ def leave(db, card, today):
+     find(db, card)
+     if db.execute("SELECT 1 FROM loans WHERE card = ? AND back_on IS NULL", (card,)).fetchone():
+         raise Refused(f"The card {card} still has a tool on loan.")
++    open_places = db.execute(
++        "SELECT * FROM places WHERE card = ? AND state IN ('waiting', 'held')", (card,)
++    ).fetchall()
+     with db:
+         db.execute("UPDATE members SET left_on = ? WHERE card = ?", (str(today), card))
+-        db.execute(
+-            "UPDATE places SET state = 'left', ended_on = ? WHERE card = ? AND state IN ('waiting', 'held')",
+-            (str(today), card),
+-        )
++        for place in open_places:
++            holds.end(db, place, "left", today)
++    for place in open_places:
++        holds.set_aside(db, place["tool_id"], today)

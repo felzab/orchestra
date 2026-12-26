@@ -25,7 +25,7 @@ type Asked =
 export async function askWhole(
   $: EngineInterface,
   { whole, list, count, short }: LongQuestion,
-  options: string[],
+  options: string[] | { readonly options: readonly string[]; readonly header: string },
 ): Promise<Asked> {
   let question = whole
   if (whole.length > longest) {

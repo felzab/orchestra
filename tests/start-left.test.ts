@@ -44,13 +44,39 @@ test('a start lists what ended works left open in the project, in a linked workt
     const [, block = ''] = text.split(`${startLeftTexts.waits}\n`)
     expect([folder, block.split('\n\n')[0]?.split('\n')]).toEqual([
       folder,
-      [step, fault].map(statusTexts.leftEntry),
+      [...[step, fault].map(statusTexts.leftEntry), statusTexts.isShort, statusTexts.forPerson],
     ])
     expect([folder, text]).toEqual([folder, expect.stringContaining(`- ${list}/cut.json`)])
 
     for (const path of [...standing.keys()]) if (path.startsWith(list)) standing.delete(path)
     expect((await call(input)).text).not.toContain(startLeftTexts.waits)
   }
+})
+
+test('what a work left as it is stands apart from what waits, for Claude alone, and many as a number', async () => {
+  const list = `${data}/waiting/${await keyOf('/left')}`
+  const blocksWith = async (count: number, isWaiting = true): Promise<readonly (readonly string[])[]> => {
+    const all = Array.from({ length: count + 1 }, (_, index) => {
+      const entry = { id: `L-${String(index + 1)}`, at: recorded.createdAt, work: 'old', movedAt: recorded.createdAt }
+      const found = { ...entry, kind: 'finding', text: `Fault ${String(index)}` }
+      if (index === 0) return { ...entry, kind: 'step', text: 'Ask for the logo', holder: 'person' }
+      return index === 1 ? { ...found, holder: 'nobody', from: 'S1-BUILD 1 B1' } : { ...found, holder: 'person', ruling: 2 }
+    })
+    const entries = isWaiting ? all : all.slice(1)
+    const files = Object.fromEntries(entries.map((one) => [`${list}/old-${one.id}.json`, JSON.stringify(one)]))
+    const { $ } = inProject(makeCaller({ root: '/left', files: { '/left/a.txt': '', ...files } }), '/left')
+    const { text } = await begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)()
+    return text.split('\n\n').filter((block) => /Fault|logo|things as they are/.test(block)).map((block) => block.split('\n'))
+  }
+  const waits = [startLeftTexts.waits, '- old-L-1: "Ask for the logo" (step, waits for you, left by the work old)', statusTexts.isShort, statusTexts.forPerson]
+  const left = [
+    startLeftTexts.letStand,
+    '- old-L-2: "Fault 1" (finding, left as it is by Claude, since it lies outside what you asked for, left by the work old)',
+    '- old-L-3: "Fault 2" (finding, left as it is, as you decided, left by the work old)',
+  ]
+  expect(await blocksWith(2)).toEqual([waits, left])
+  expect(await blocksWith(2, false)).toEqual([left])
+  expect(await blocksWith(6)).toEqual([waits, [startLeftTexts.manyLetStand(6)]])
 })
 
 const [first] = recorded.sessions

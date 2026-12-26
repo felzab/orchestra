@@ -7,30 +7,27 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports`: it is kept and shown. Claude goes by `reviewFixRounds`, and the others act in the
-program.
-
 ## The settings
 
 ### The week
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. What is left of a session still goes out where it should end at most 2 points above. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. What is left of a session still goes out where it should end at most 2 points above. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it, and asks again as each later session begins. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
 | `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. It does where the reset is at most 24 hours away, this computer is on and the conversation still open then. `false`: it waits for you | `true`, `false` | `false` | `person` |
 
 ### What leaves this computer
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes public on GitHub, under your name, only if you send it. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
 
 ### How the work is done
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. The others name the level | `auto`, `quick`, `normal`, `thorough` | `auto` | `person` |
+| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen. A work that goes by a plan is always checked thoroughly | `auto`, `simple`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
@@ -53,15 +50,16 @@ program.
 ## Changing a value of yours
 
 `/orchestra:setup` asks you up to six questions: when to stop for the week, whether work that was held goes on by itself
-after the weekly reset, how thoroughly work is checked, which model the agents run on, whether reports of faults go out,
-and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you close the
-first, nothing is changed and the second does not come. Your answers to the first are saved before the second opens.
+after the weekly reset, how thoroughly work is checked, which model the agents run on, whether you are shown reports of
+faults, and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you
+close the first, nothing is changed and the second does not come. Your answers to the first are saved before the second
+opens.
 
 Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
 orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
-where it cannot apply: the first two where your account shows no weekly limit, the one on faults without GitHub's program
-`gh`, and the one on pages where this conversation can publish no page. Behind the command you can also say what you
-want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
+where it cannot apply: the first two where your account shows no weekly limit, and the one on pages where this
+conversation can publish no page. Behind the command you can also say what you want, as in
+`/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
@@ -103,13 +101,14 @@ and `*` for a folder whose name holds such a character.
 
 ### How the project's commands run
 
-None of these commands runs before you have said yes to it. There are two ways:
+None of these commands runs before you have said yes to it. There are three ways:
 
-- **With your yes to the work.** Where the project's file leaves out `gate` or `tree.setup`, Claude names the command it
-  found for each in its first reply, or in the approval of a plan, and beside them each command the file holds that you
-  have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them in
-  `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it is
-  written and not committed.
+- **With your own words.** Where your request names a command as it stands and says yes to it, that yes counts.
+- **With your yes to a work that goes by a plan.** Where the project's file leaves out `gate` or `tree.setup`, Claude names
+  the command it found for each before the work begins or in the approval of the plan, and beside them each command the file
+  holds that you have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them
+  in `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it
+  is written and not committed.
 - **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
   file that has none.
 
@@ -124,14 +123,17 @@ Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in
   it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
   husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
   command adds to Git's index, as `git add` does, goes into the agent's next commit and lands with its work.
-- `land.steps` run in the agent's copy at a landing, each where one of its patterns matches a changed file. What they
+- `land.steps` run where a change is entered by `land`, so in a work that goes by a plan: in the agent's copy at a
+  landing, each where one of its patterns matches a changed file. What they
   change lands with the work. Where one ends with another exit code than 0, nothing lands. For a small change that
   Claude makes itself they run in your own folder, with your uncommitted changes in it, once the change is in a Git
   commit. That commit stays where one of them fails. Claude is told which files a command changed and commits those that
   belong to the change. A file in which you had a change of your own before is not named to it, though a command may
   have changed that file too.
-- `gate` runs in your folder, with your uncommitted changes in it. One command alone runs at each call. Of a list, each
-  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0.
+- `gate` runs in your folder, with the changes in it that were in no Git commit before the work began. While other files
+  are in no commit it does not run, unless you agree. One command alone runs at each call. Of a list, each
+  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0. In a
+  work without a plan nothing lands, and the files changed since the session began count in their place.
 
 `land.steps` and `gate` have no time limit. For an agent's work, what `tree.setup` and `land.steps` install
 stands in the agent's copy alone. So an install that your check needs belongs in `gate` as well.
@@ -204,12 +206,27 @@ These refusals can be passed:
 
 - an agent sent out without its order, or as another type than its order says;
 - an order for a file the agent may not change, or for one that another agent's order names and whose work has not landed;
+- an order to build while a reader still goes through the requirements, or while you are asked about one of them that the
+  part has to meet;
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
-  `git checkout -f`, `git clean` and a forced push do;
+  `git checkout -f`, `git clean` and a forced push do, or that sets them aside with `git stash`, whose one list your folder
+  and every agent's copy of the project share;
+- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open, of which
+  nothing is wanted any more, or whose newest report Claude sent back;
+- a message to an agent that built a part, on small findings alone, once it has made its first repair;
+- sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
+  read a change that Claude made itself and has not tried out yet;
+- the reading of a repair of Claude's own while somebody still has to read the repair before it;
+- the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
+
+One refusal is passed by neither of the two: that of a command, or of a script Claude writes, that has a browser compute on
+the graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
+computer. Where your project needs the card, as a game does, Claude asks you in a dialog, and your yes there holds for this
+work.
 
 Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
 that publishes, and of a landing over changes of yours that are in no Git commit.
@@ -252,6 +269,6 @@ The first of these that holds one:
 
 The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
 you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
-not know change nothing, and `/orchestra:status` names them. Where a value is not allowed, it alone does
-not count and the next of these does; where a whole file cannot be read, none of its values counts.
+not know change nothing, and `/orchestra:status full` names them. Where a value is not allowed, it alone
+does not count and the next of these does; where a whole file cannot be read, none of its values counts.
 Orchestra names both in its next reply.

@@ -3,8 +3,8 @@ import { mostNamed } from './land-steps.ts'
 
 const nothing = 'Nothing was recorded.'
 
-/** How many changed lines a change of the coordinator's holds at most before it asks again whether one reader can hold it. */
-export const mostLines = 200
+/** How many changed lines a change of the coordinator's holds at most before it asks itself whether one conversation can still hold it. */
+export const mostLines = 7000
 
 interface ShownCommit {
   readonly id: string
@@ -58,10 +58,13 @@ export const landDirectTexts = {
   // What was recorded
   recorded: (commit: string, item: string, branch: string): string =>
     `The commit ${commit} on the Git branch "${branch}" is recorded as your own change for ${item}.`,
+  /** Of requirements that were shown to hold before this landing. For an agent's work too. */
+  proveAgain: (ids: readonly string[], item: string): string =>
+    `A proof counts for the landing it was made on alone. Once nothing more of ${item} is to be mended, prove ${ids.length === 1 ? 'this' : 'these'} again with \`prove\`, before you call \`end\`: ${ids.join(', ')}.`,
   callAgain: 'So this is not recorded in full, and no step of the project was run. Make the same call again.',
   hasGrown: (lines: number): string =>
-    `Your change holds ${String(lines)} changed lines by now, more than ${String(mostLines)}. Ask again, before you change ` +
-    'anything else, whether one reader can still hold it. Where that is no longer so, writers build the rest.',
+    `Your change holds ${String(lines)} changed lines by now, more than ${String(mostLines)}. Ask yourself, before you ` +
+    'change anything else, whether this conversation can still hold it with all that is left to build. Where it cannot, writers build the rest.',
   unrecorded: (commits: readonly ShownCommit[], item: string): string =>
     [
       'These commits came onto the branch since the session began, and the log holds none of them:',

@@ -17,10 +17,6 @@ A plan session has no branch and changes nothing in the project. Its documents l
 - `brief` needs an item of the plan: enter one for each document and study, without a requirement, as its
   step begins. A reader goes out from its document's item, or from one of its own.
 
-**The session's level says who reads.** At `quick` nobody does. At `normal` one reader reads the design
-once, at step 5, and one each specification, at step 10; no other step has a reader, and you check the
-fixes yourself. At `thorough` every reader named below goes out. All other checks stay at each level.
-
 ## The twelve steps
 
 Begin a step only once the one before is done and its findings are closed, each with `settle` once its
@@ -35,31 +31,30 @@ repair stands in place, since nothing lands here.
    decides: the request, research, the person or the design. Add the rows no request names: what the
    platform and its official guidance already provide, tests, how a person recovers, the systems it runs
    on, privacy and security, cost, what it creates and when that goes, documentation, release. *Check:*
-   each sentence has a row. At `thorough` a runner who has not seen the inventory lists such a thing's
-   aspects from documented practice; what only it names goes in as the gap list. *The person* may look:
+   each sentence has a row. A runner who has not seen the inventory lists such a thing's aspects
+   from documented practice; what only it names goes in as the gap list. *The person* may look:
    "What would you expect that is not here?"
 3. **Research.** *From* the rows marked research. *Makes* a study for each group: facts with sources,
    options with their cost, a recommendation, and what only the person can answer. *Check:* judge each
    report and look up what it rests on.
 4. **Directions.** *From* the studies. *Makes* the few choices all else rests on, with their evidence.
-   *Check* at `thorough`: a reader says whether each is the person's, has real options and is still open.
+   *Check:* a reader says whether each is the person's, has real options and is still open.
    *The person* decides them.
 5. **The design.** *From* steps 1 to 4. *Makes*, for each row, the chosen design, what was rejected and
    the evidence; for each choice of step 4 at least two options with their cost, the one that needs
    nothing new first. It starts from the needs, and marks each part of what exists as kept, changed or
-   dropped, with the reason. *Check:* each row has its part and each ruling is cited. Then the reader; at
-   `thorough` two at once, one for what is wrong and one for what is missing, and both read the fixes. If
-   findings stay open after `reviewFixRounds` rounds, ask the person.
+   dropped, with the reason. *Check:* each row has its part and each ruling is cited. Then two
+   readers at once, one for what is wrong and one for what is missing, and both read the fixes. If findings
+   stay open after `reviewFixRounds` rounds, ask the person.
 6. **The person's decisions.** *From* the design's open choices. *Makes* rulings, in batches by subject.
-   Widen each that shapes the work, from step 1 on, to `work` with `rule`, or step 7 does not see it.
+   Widen each that shapes the work, from step 1 on, to `work` with `rule`.
    *Check:* a pick goes into the design. An answer that rejects what a part rests on sends that part back
-   to step 5, to a new writer who gets the needs and not the old part; only it is read again, above
-   `quick` by a reader.
+   to step 5, to a new writer who gets the needs and not the old part; only it is read again.
 7. **The requirements.** *From* the design. *Makes* `design/requirements.md`, in the form below. *Check:*
    `plan-show` names no sentence and no ruling, each row has a requirement or a reason for none, and each
    proof can fail. Requirements it names as in no session wait for step 9.
-8. **The design is final.** *From* steps 5 to 7. *Makes* a design with no open question. *Check* at
-   `thorough`: two new readers, as in step 5, read the whole against the request and every ruling. *The
+8. **The design is final.** *From* steps 5 to 7. *Makes* a design with no open question. *Check:*
+   two new readers, as in step 5, read the whole against the request and every ruling. *The
    person* gets the second playback as the reply that ends the turn: what will be built, under their own
    sentences, ending "what is wrong or missing?". Step 9 waits for their yes: record it with `rule`, for
    the session.
@@ -69,8 +64,8 @@ repair stands in place, since nothing lands here.
     the form below; give the session its path with `plan`. *Check:* its reader.
 11. **The plan in plain words.** *From* steps 9 and 10. *Makes* the text of the approval: the cut, the
     forecast, whose times are those of `estimate` and never your own, the cases added since step 8, and the
-    person's own steps with their time. *Check* at
-    `thorough`: the first specification's reader reads it too.
+    person's own steps with their time. *Check:*
+    the first specification's reader reads it too.
 12. **Approval.** First give up this session's items with `plan`, saying where each result stands;
     `plan-show` then ends with 0. *The person* decides once, through the ask tool, on the text of step 11
     and what the first build session would else ask:

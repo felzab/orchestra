@@ -1,7 +1,7 @@
 // Runs one call of an operation, a typed one and a tool's alike, and gives its answer.
 //
-// The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
-// fields are wrong, but by an operation that names each field at fault itself.
+// The order is: the fields, who calls, the folder, the handler. Nothing is read or changed for a call whose fields are
+// wrong, but by an operation that names each field at fault itself.
 import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
@@ -56,10 +56,10 @@ export async function answerTyped(
       return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
     case 'fields': {
       const operation = findOperation(registry, typed.operation)
-      return operation === null ? unknown : { text: describe(operation), exitCode: exitCodes.ran }
+      return operation === null ? unknown() : { text: describe(operation), exitCode: exitCodes.ran }
     }
     case 'unknown':
-      return unknown
+      return unknown()
     case 'malformed':
       return malformed($, typed.operation, typed.reason, 'person')
     case 'call':
@@ -81,7 +81,7 @@ export async function answerCall(
   const { input, caller, agentId, origin } = incoming
   const { signal, know } = run
   const operation = findOperation(registry, incoming.operation)
-  if (operation === null) return unknown
+  if (operation === null) return unknown()
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
@@ -104,28 +104,16 @@ export async function answerCall(
     const ended = await settle($, operation, call, unsaved)
     if (ended !== null) return finish(ended)
 
-    const refusals: Refusal[] = []
-    for (const { name, ask } of registry.holds) {
-      try {
-        const refusal = await ask(operation, call)
-        if (refusal !== null) refusals.push(refusal)
-      } catch (error) {
-        if (signal.aborted) throw error
-        notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
-      }
-    }
     /**
-     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one a handler judged, which
-     * decides the pass and holds its line; `null` reads the work held now.
+     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one the handler judged, which
+     * decides the pass and holds its line.
      */
-    const standing = async (found: readonly Refusal[], work: string | null): Promise<Answer | null> => {
+    const standing = async (found: readonly Refusal[], work: string): Promise<Answer | null> => {
       const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
       if (refusal === undefined) return null
       if (refusal.isPassable && (await passes($, operation.name, call, found, unsaved, work))) return null
       return finish(await refuse($, operation.name, call, refusal, unsaved, work))
     }
-    const held = await standing(refusals, null)
-    if (held !== null) return held
     const handled = await operation.handler(call)
     // A refusal of the handler's own was judged from the read its rest writes from. Where the conversation has gone to
     // another work since, nothing of that work decides it: the call is made again, and what `override` gave is used up.
@@ -161,7 +149,8 @@ export function breakOff($: EngineInterface, operation: string | null, told: str
   return found && commandStrings.broke(found.name, told, null, found.byHand)
 }
 
-const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
+// A function, since this module and the registry load each other: `exitCodes` may not stand yet while this one loads.
+const unknown = (): Answer => ({ text: commandStrings.unknownOperation, exitCode: exitCodes.malformed })
 
 /**
  * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret

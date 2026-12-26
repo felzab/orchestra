@@ -10,6 +10,7 @@ import { type BranchStand, isOnlyMissing, runGit, standOf, tipOf } from './remov
 import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
+import { commitToRead } from './unlanded.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
@@ -34,10 +35,9 @@ interface Owner {
  * none in one that does not bear the agent's id, as where the record was changed to name the person's own checkout.
  */
 export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree, owner: Owner): Promise<Phase<Kept>> {
-  const apart = `${branchOf(tree.agentId)}-detached`
   const isItsOwn = tree.path.endsWith(`/.claude/worktrees/agent-${tree.agentId}`)
   if (isItsOwn && (await $.fs.exists(`${tree.path}/.git`))) {
-    const why = await commitRest($, scope, tree, owner, apart)
+    const why = await commitRest($, scope, tree, owner)
     if (why !== null) return { kind: 'stops', text: why }
   }
   const kept = await findKept($, scope, tree)
@@ -48,15 +48,27 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
   return { kind: 'goes', said: [], ...kept }
 }
 
+const apartOf = (tree: AgentTree): string => `${branchOf(tree.agentId)}-detached`
+
+/**
+ * The branches made for what stood on none, and the name the next one gets: whoever is woken once the first was kept can
+ * leave something again.
+ */
+async function findApart($: EngineInterface, { place }: Scope, tree: AgentTree): Promise<{ readonly made: Kept['branches']; readonly next: string }> {
+  const made: { branch: string; tip: string }[] = []
+  for (;;) {
+    const branch = made.length === 0 ? apartOf(tree) : `${apartOf(tree)}-${String(made.length + 1)}`
+    const tip = await tipOf($, place.workspace, branch)
+    if (tip === null) return { made, next: branch }
+    made.push({ branch, tip })
+  }
+}
+
 /** What stays of the agent's work as its branches stand now. */
 async function findKept($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Kept> {
-  const apart = `${branchOf(tree.agentId)}-detached`
   const stand = await standOf($, scope, tree)
-  const second = await tipOf($, scope.place.workspace, apart)
-  const branches: { branch: string; tip: string }[] = []
-  if (stand.tip !== null && !stand.isLanded) branches.push({ branch: tree.branch, tip: stand.tip })
-  if (second !== null) branches.push({ branch: apart, tip: second })
-  return { branches, stand }
+  const { made } = await findApart($, scope, tree)
+  return { branches: [...(stand.tip !== null && !stand.isLanded ? [{ branch: tree.branch, tip: stand.tip }] : []), ...made], stand }
 }
 
 /**
@@ -86,7 +98,6 @@ async function commitRest(
   scope: Scope,
   tree: AgentTree,
   { name, folder }: Owner,
-  apart: string,
 ): Promise<string | null> {
   const { path } = tree
   // The agent may have staged what the set-up left, or a deletion, whose path `add` finds nowhere any more.
@@ -96,10 +107,11 @@ async function commitRest(
   const inside = changed.find((one) => one.endsWith('/'))
   if (inside !== undefined) return keepWorkTexts.holdsRepository(name, path, inside.slice(0, -1))
   const [at = ''] = await linesOf($, path, ['branch', '--show-current'])
-  // On `apart` a call that was cut short had begun.
-  const isElsewhere = at !== tree.branch && at !== apart
-  if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, folder)))) {
-    const cut = await runGit($, path, ['switch', '-c', apart])
+  // On one made for it a call that was cut short had begun.
+  const isElsewhere = at !== tree.branch && !at.startsWith(apartOf(tree))
+  if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, { name, folder })))) {
+    const { next } = await findApart($, scope, tree)
+    const cut = await runGit($, path, ['switch', '-c', next])
     if (hasFailed(cut)) return keepWorkTexts.notKept(name, path, wordsOf(cut))
   }
   if (changed.length === 0) return null
@@ -134,9 +146,12 @@ async function findChanged(
 
 /**
  * Whether a branch that orchestra knows, a session's or an agent's, holds the commit the tree stands on. One an agent made
- * for itself does not count: nothing lists it, so the work would stand where nobody looks.
+ * for itself does not count: nothing lists it, so the work would stand where nobody looks. The commit its order had it
+ * read is not its work, whatever holds it.
  */
-async function isHeld($: EngineInterface, tree: string, folder: string): Promise<boolean> {
+async function isHeld($: EngineInterface, tree: string, { name, folder }: Owner): Promise<boolean> {
+  const [head] = await linesOf($, tree, ['rev-parse', 'HEAD'])
+  if (head === (await commitToRead($, folder, name))) return true
   const work = await readJson($, workFile(folder), asWork)
   const sessions = work.kind === 'found' ? work.value.sessions.map(({ branch }) => branch) : []
   const refs = await linesOf($, tree, ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD', 'refs/heads'])

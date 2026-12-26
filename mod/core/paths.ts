@@ -1,6 +1,7 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
+import type { Stage } from './records.ts'
 import { toHex } from './time.ts'
 
 /** What decides the two roots, each `null` where it is not set. */
@@ -87,6 +88,8 @@ export const reportPage = (folder: string, name: string, round: number): string 
 export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
 /** What a session leaves for the next one. */
 export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
+/** The closing message of a session with nothing left out, as it stood when the session ended. */
+export const handbackFile = (folder: string, session: string): string => `${folder}/handbacks/${session}.md`
 export const askedFolder = (folder: string): string => `${folder}/asked`
 /** What a page put to the person, in each of its rounds. */
 export const askedFile = (folder: string, page: string): string => `${askedFolder(folder)}/${page}.json`
@@ -104,6 +107,13 @@ export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
 /** What the project's own commands printed at `gate` and `land`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
+/**
+ * What the readers of one stage of the review read: `tree/`, `change.diff` and `messages.txt`, for each fix a
+ * `fix-<n>.diff` and a `fix-<n>.md` with what its reader is asked, and for each reader a `so-far-<NAME>.md` with what was
+ * found and decided.
+ */
+export const reviewFolder = (sessionFolder: string, stage: Stage, number: number): string =>
+  `${sessionFolder}/review/${stage}-${String(number)}`
 /** Pictures of what is built. */
 export const capturesFolder = (sessionFolder: string): string => `${sessionFolder}/captures`
 /** The pages the person decides on. */

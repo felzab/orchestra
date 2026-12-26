@@ -21,15 +21,12 @@ import {
   asAsked,
   asHelper,
   asIssue,
-  asIssueDraft,
   asLedgerLine,
   asPlan,
   asPolicy,
   asReport,
   asWaitingEntry,
   asWrittenThing,
-  type Issue,
-  type IssueDraft,
   type Work,
 } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
@@ -100,8 +97,8 @@ async function describeRefusals($: EngineInterface): Promise<readonly string[]> 
 }
 
 async function describeFaults($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
-  const { items } = await readEntries($, issuesFolder(place.roots), asAnyIssue)
-  const faults = countFaults(items.flatMap(({ value }) => ('signature' in value ? [value] : [])))
+  const { items } = await readEntries($, issuesFolder(place.roots), asIssue)
+  const faults = countFaults(items.map(({ value }) => value))
   return faults === null ? [] : [statusTexts.faults(faults)]
 }
 
@@ -125,9 +122,6 @@ async function describeSettings($: EngineInterface): Promise<readonly string[]> 
 
 // The files
 
-/** `issues/` holds entries of two forms, and only a fault has a signature. */
-const asAnyIssue: Form<Issue | IssueDraft> = (value) =>
-  typeof value === 'object' && value !== null && 'signature' in value ? asIssue(value) : asIssueDraft(value)
 /** For the log, where only a line that is no valid JSON is named: to check the form of each took seconds in a year's log. */
 const asIs: Form<unknown> = (value) => ({ kind: 'fits', value })
 
@@ -150,7 +144,7 @@ export async function findUnreadable(
     readEntries($, policiesFolder(roots), asPolicy),
     readEntries($, writtenFolder(roots), asWrittenThing),
     readWaitingList($, scope),
-    readEntries($, issuesFolder(roots), asAnyIssue),
+    readEntries($, issuesFolder(roots), asIssue),
     ...(standing === null ? [] : readWorkFiles($, workFolder(roots, standing))),
   ])
   return [...(held.kind === 'unreadable' ? [held.file] : []), ...gathered.flatMap(({ unreadable }) => unreadable)]

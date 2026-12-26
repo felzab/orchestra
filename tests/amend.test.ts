@@ -1,12 +1,14 @@
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Amendment, Plan, PlannedRequirement } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { amend } from '../mod/ops/amend.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { amendTexts } from '../mod/text/amend.ts'
 import { planTexts } from '../mod/text/plan.ts'
-import { agentFiles, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -44,6 +46,7 @@ const requirements: readonly PlannedRequirement[] = [
   row(5, { needs: ['REQ-4'] }),
   row(6, { dropped: { ruling: 2 } }),
   row(7, { notBuilt: 'AM-9' }),
+  row(13, { source: 'sentence 2', notBuilt: 'AM-9' }),
   row(12),
 ]
 const session = { state: 'planned', preconditions: [] }
@@ -83,7 +86,7 @@ function folderOf(change: Readonly<Record<string, string | null>> = {}): Engine 
 
 const why = { reason: 'The till has no drawer.', evidence: 'docs/till.md', costOfReversal: 'A day.' }
 const callAmend = ({ $ }: Pick<Engine, '$'>, changes: readonly JsonObject[], over: JsonObject = {}): Promise<Answer> =>
-  answerCall($, { operations: [amend($)], holds: [] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
+  answerCall($, { operations: [amend($)] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
 
 const planned = ({ files }: Engine, number: number): PlannedRequirement | undefined =>
   (JSON.parse(files.get(planPath) ?? '') as Plan).requirements?.find(({ id }) => id === `REQ-${String(number)}`)
@@ -130,6 +133,51 @@ test('new words stand in the plan and in the one line of the specification, and 
       specificationLines: [lineOf(1)],
     },
   ])
+})
+
+test("a line from the person's words takes a new proof without their ruling, and the order of who builds it holds that one alone", async () => {
+  const items = [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-2'], premises: [] }]
+  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items }) }))
+  const $ = { ...folder.$, plugin: { name: 'orchestra', root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  folder.files.set('/plugin/checklists/logic.md', '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n')
+  const proof = 'pnpm test names each sale'
+  const answer = await callAmend(folder, [{ requirement: 'REQ-2', statement: 'It does 2.', proof, kind: 'test' }])
+  expect([answer.exitCode, answer.text]).toEqual([0, amendTexts.recorded('AM-1', ['REQ-2']) + '\n\n' + amendTexts.lines([own])])
+  expect(planned(folder, 2)).toEqual(row(2, { source: 'sentence 1', proof }))
+  expect(entriesIn(folder)).toMatchObject([{ decidedBy: 'coordinator', ruling: null }])
+  const { exitCode, text } = await answerCall($, makeRegistry($), callOf('brief', 'coordinator', { item: 'S1', job: 'build' }), run)
+  expect([exitCode, text]).toEqual([0, text])
+  const order = folder.files.get(`${shop}/briefs/S1-BUILD.md`) ?? ''
+  expect([order.includes(`proof: test: ${proof}`), order.includes('it did 2')]).toEqual([true, false])
+})
+
+test("a new proof of a line from the person's words goes without their ruling only where it shows no less than the old one, and never in place of their own look", async () => {
+  const kinds = [['test', 'command'], ['driven', 'evaluation'], ['reading', 'look']] as const
+  const proof = 'no command can tell'
+  for (const [was, olds] of kinds.entries()) {
+    for (const [is, news] of kinds.entries()) {
+      for (const old of olds) {
+        for (const kind of news) {
+          const folder = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: old })] }) })
+          const { exitCode, text } = await callAmend(folder, [{ requirement: 'REQ-2', proof, kind }])
+          const isWeaker = is > was || (old === 'look' && kind !== 'look')
+          expect([old, kind, exitCode, text.includes(amendTexts.needsRuling('REQ-2', 'sentence 1'))]).toEqual([old, kind, isWeaker ? 1 : 0, isWeaker])
+          expect([old, kind, planned(folder, 2)?.kind, entriesIn(folder).length]).toEqual([old, kind, isWeaker ? old : kind, isWeaker ? 0 : 1])
+        }
+      }
+    }
+  }
+  // Of a line that Claude derived, their own look alone is theirs.
+  const derived = (kind: 'look' | 'test') => folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'derived: the till', kind })] }) })
+  const looked = await callAmend(derived('look'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])
+  expect([looked.exitCode, looked.text.includes(amendTexts.ownLook('REQ-2'))]).toEqual([1, true])
+  expect((await callAmend(derived('look'), [{ requirement: 'REQ-2', proof: 'they say so', kind: 'look' }])).text).not.toContain(amendTexts.ownLook('REQ-2'))
+  expect((await callAmend(derived('test'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])).exitCode).toBe(0)
+  // With their ruling a weaker one goes, and a proof whose kind nobody wrote down may have been a test.
+  expect((await callAmend(folderOf(), [{ requirement: 'REQ-2', proof, kind: 'look' }], { ruling: 4 })).exitCode).toBe(0)
+  const bare = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: undefined })] }) })
+  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'driven' }])).exitCode).toBe(1)
+  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'test' }])).exitCode).toBe(0)
 })
 
 test('one entry holds each requirement a decision of the person adds, alters and drops', async () => {
@@ -238,6 +286,8 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
     [one(2), {}, amendTexts.needsRuling('REQ-2', 'sentence 1')],
     [one(3), {}, amendTexts.needsRuling('REQ-3', requirements[2]?.source ?? '')],
     [one(2, { notBuilt: true }), {}, amendTexts.needsRuling('REQ-2', 'sentence 1')],
+    [one(2, { statement, proof: 'it did it twice', kind: 'test' }), {}, amendTexts.needsRuling('REQ-2', 'sentence 1')],
+    [one(13, { proof: 'it did it', kind: 'test' }), {}, amendTexts.needsRuling('REQ-13', 'sentence 2')],
     [one(3), { ruling: 1 }, amendTexts.notLater('REQ-3', requirements[2]?.source ?? '', 1)],
     // The same ruling by the number it got when it was widened
     [one(3), { ruling: 5 }, amendTexts.notLater('REQ-3', requirements[2]?.source ?? '', 5)],
@@ -272,7 +322,7 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
 
   const { $ } = folderOf()
   const bare = callOf('amend', 'coordinator', { changes: one(1), evidence: why.evidence, costOfReversal: 'A day.' })
-  const answer = await answerCall($, { operations: [amend($)], holds: [] }, bare, run)
+  const answer = await answerCall($, { operations: [amend($)] }, bare, run)
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(amendTexts.missing('reason'))
 

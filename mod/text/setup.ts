@@ -1,4 +1,4 @@
-// The set-up: the questions of its dialogs, what the reply after them says, and the list of the values in force. The person
+// The set-up: the questions of its dialogs, what is said after them, and the list of the values in force. The person
 // reads all of it but the sentences under "For the coordinator".
 import type { EntryName } from '../core/config.ts'
 import { asOneLine } from '../core/order.ts'
@@ -57,12 +57,11 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   thoroughness: said({
     auto: 'Claude chooses how thoroughly each piece of work is checked',
     thorough: 'work is checked thoroughly',
-    normal: 'work is checked normally',
-    quick: 'work is checked quickly',
+    simple: 'one other agent checks each piece of work',
   }),
   agentModel: (value) => `agents run on ${raised(plain(value))}`,
   faultReports: said({
-    'show-first': 'faults are shown to you before anything is sent',
+    'show-first': 'reports of faults go out only if you send them',
     never: 'reports of faults stay on this computer',
   }),
   publishPages: said({
@@ -80,7 +79,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
     false: 'Work held at the weekly stop: waits for you after the weekly reset',
   }),
   faultReports: said({
-    'show-first': 'Reports of faults in orchestra: shown to you before anything is sent',
+    'show-first': 'Reports of faults in orchestra: shown to you, and only you can send them',
     never: 'Reports of faults in orchestra: stay on this computer',
   }),
   publishPages: said({
@@ -173,23 +172,16 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
         {
           label: 'Thorough',
           description:
-            'An agent reads each part, and two read a risky or long one. Several agents then read the whole and try out ' +
-            'what was made. It takes the longest and uses the most of your week.',
+            'A second agent also tries to make the worst mistake happen. Large work goes by a plan, and several agents ' +
+            'read each part and the whole. It takes the longest and uses the most of your week.',
           value: 'thorough',
         },
         {
-          label: 'Normal',
+          label: 'Simple',
           description:
-            'One agent reads each part, and one the whole where there are several. It takes longer than quick and uses ' +
-            'more of your week.',
-          value: 'normal',
-        },
-        {
-          label: 'Quick',
-          description:
-            "Only the project's own tests run, and no other agent reads the work. It is the fastest and uses the least " +
-            'of your week, but you may find a mistake yourself.',
-          value: 'quick',
+            'One agent that built none of it checks all of it once, and once more what was mended. It is faster and uses ' +
+            'less of your week.',
+          value: 'simple',
         },
       ],
       own,
@@ -234,17 +226,21 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
     header: 'Faults',
     question:
       'Fault reports. Sometimes a part of orchestra breaks, mostly after an update of Claude Code. May orchestra then ' +
-      'report the fault on GitHub, so that it gets fixed? Such a report is public and stands under your GitHub name. It ' +
-      "holds version numbers, your operating system, the place of the fault in orchestra's own code and what kinds of " +
-      'steps came just before it. It holds no file, no project name and nothing you wrote.',
+      'show you a finished report with a link, so that you can send it on GitHub and the fault gets fixed? Such a report ' +
+      'is public and stands under your GitHub name. It holds version numbers, your operating system and the place of the ' +
+      "fault in orchestra's own code. It holds no file, no project name and nothing you wrote.",
     options: marked(
       [
         {
           label: 'Show me each one first (recommended)',
-          description: 'You read it and say yes or no. Nothing is sent before that.',
+          description: 'You read it, and it is published only if you send it yourself.',
           value: 'show-first',
         },
-        { label: 'Never', description: 'The report stays on this computer.', value: 'never' },
+        {
+          label: 'Never',
+          description: 'You are told of the fault alone, and the report stays on this computer.',
+          value: 'never',
+        },
       ],
       own,
     ),
@@ -278,6 +274,13 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
 const marked = (options: SetUpQuestion['options'], own: JsonValue): SetUpQuestion['options'] =>
   options.map((option) => (option.value === own ? { ...option, label: `${option.label}${now}` } : option))
 
+const changesThat = '`/orchestra:setup` changes that.'
+
+/** Behind a set-up in a start, whose next words to the person mostly stand in a dialog. */
+const inNext =
+  'What you write before a dialog may not reach the person. So open the first question of your next dialog with this, ' +
+  'or your next message to them where that comes first:'
+
 /** What holds, as one sentence, or nothing where nothing was asked. */
 const sentence = (opening: string, parts: readonly string[]): string => {
   return parts.length === 0 ? '' : raised(`${opening}${listed(parts)}.`)
@@ -286,7 +289,7 @@ const sentence = (opening: string, parts: readonly string[]): string => {
 export const setUpTexts = {
   questions,
 
-  // The reply after the dialogs
+  // What is said after the dialogs
   holds,
   noLimit: 'I cannot read a limit on this account, so nothing stops by itself.',
   isSetUp: 'Orchestra is set up.',
@@ -297,8 +300,8 @@ export const setUpTexts = {
   /** The person sees it beside the reply, since the model need not tell what it saved. */
   saved: (parts: readonly string[]): string => `Saved from the set-up: ${listed(parts)}.`,
   closed: (parts: readonly string[], isChosen: boolean): string =>
-    `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
-    '`/orchestra:setup` changes that.',
+    `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ${changesThat}`,
+  changesThat,
 
   // The list, under the headings of mod/text/config-setup.ts
   lines,
@@ -328,10 +331,13 @@ export const setUpTexts = {
     'it saves these answers and gives you a second dialog with the other questions.',
   isSecond: 'The answers of the first dialog are saved. The other questions follow at once, before anything else.',
   /** For what the person has to hear of the first dialog's answers, whatever comes of the second. */
-  sayLater: (words: string): string => `Say this too in your reply after the second dialog, answered or closed: ${words}`,
-  ifClosed:
-    'Where they close the window, call nothing and do not put it again. Say this in your next reply, the list with it:',
-  say: 'Say this in your reply, the list with it:',
+  sayLater: (words: string): string =>
+    `After the second dialog, answered or closed, say this too beside what you have to say then: ${words}`,
+  /** `isInStart` is of a set-up that a start put first, and not of one the person typed. */
+  ifClosed: (isInStart: boolean): string =>
+    'Where they close the window, call nothing and do not put it again. ' +
+    (isInStart ? inNext : 'Say this in your next reply, the list with it:'),
+  say: (isInStart: boolean): string => (isInStart ? inNext : 'Say this in your reply, the list with it:'),
   ifFound:
     'Leave this part out, unless you found a command in this conversation that checks this project or prepares a fresh ' +
     'copy of it. Where you did, put the part into the list, before its last line, with the command you found in place of ' +

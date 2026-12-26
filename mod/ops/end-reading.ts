@@ -3,12 +3,15 @@
 // `end` writes the order itself, since no item of the plan is about it. The order's name tells a later call that the
 // reading went out, so what is corrected for its findings sends out no second one.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.ts'
 import { asAmendment, asHelper, type Helper, isOfKind, type PlannedItem, type PlannedSession } from '../core/records.ts'
+import { isSavingsOrder } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
+import { appliesRule } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -46,7 +49,10 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
     (one): Ordered => ({ ...one, agent: agents.items.find(({ id }) => id === one.name)?.value ?? null }),
   )
   const first = `${session.name}-${job.toUpperCase()}`
-  const mine = orders.findLast(({ name }) => name === first || name.startsWith(`${first}-`))
+  // One that was taken back is no order any more, and nobody goes out with it.
+  const mine = orders.findLast(
+    ({ name, text }) => (name === first || name.startsWith(`${first}-`)) && readFacts(text, name) !== null,
+  )
   if (mine === undefined) return giveOut($, facts, next, orders)
   const { name, path, agent } = mine
   if (agent === null) {
@@ -64,7 +70,7 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   const ledger = await readOpen($, call, work.name)
   const [unread] = ledger.unreadable
   if (unread !== undefined) return nameFile(unread)
-  const open = ledger.items.filter(({ kind, from }) => kind === 'finding' && from?.startsWith(`${name} `))
+  const open = ledger.items.filter((one) => one.kind === 'finding' && !isLetStand(one) && one.from?.startsWith(`${name} `))
   return open.length === 0 ? null : readingTexts.openFindings(open)
 }
 
@@ -105,7 +111,7 @@ async function giveOut(
       earlier: null,
       handedOn: [],
     },
-    { parts: [], refusals: [], rules: [] },
+    { parts: [], refusals: [], rules: [appliesRule($)] },
   )
   if (outcome.kind === 'refused') return outcome.refusal.reason
   return outcome.kind === 'ran' ? `${readingTexts.goesOut}\n\n${outcome.text}` : outcome.text
@@ -123,11 +129,13 @@ async function findChanged(
   orders: readonly Ordered[],
 ): Promise<Gathered<string>> {
   const { items: amendments, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
-  const readings = orders.flatMap(({ name, text, agent }) =>
-    agent !== null && hasReportOfRound(folder, agent) && readFacts(text, name)?.job === job
-      ? [{ ids: [...text.matchAll(/\bREQ-\d+\b/g)].map(([id]) => id), at: Date.parse(agent.dispatchedAt ?? '') }]
-      : [],
-  )
+  const readings = orders.flatMap(({ name, text, agent }) => {
+    const order = readFacts(text, name)
+    // A reader of the plan for savings holds the lines and is not asked whether one can build from them.
+    const isReading = order?.job === job && !isSavingsOrder(order.checklists)
+    if (agent === null || !isReading || !hasReportOfRound(folder, agent)) return []
+    return [{ ids: [...text.matchAll(/\bREQ-\d+\b/g)].map(([id]) => id), at: Date.parse(agent.dispatchedAt ?? '') }]
+  })
   const isUnread = (id: string): boolean => {
     const last = amendments.findLast(({ changes }) => changes.some(({ requirement }) => requirement === id))
     return last !== undefined && !readings.some(({ ids, at }) => ids.includes(id) && at >= Date.parse(last.at))

@@ -1,6 +1,6 @@
 ---
 name: status
-description: Shows where the work stands and what waits on you.
+description: Shows where the work stands and what waits on you. Type full behind it for everything in detail. While Claude is working it answers only after that turn; to know sooner, just ask.
 disable-model-invocation: true
 ---
 

@@ -1,0 +1,15 @@
+diff --git a/docs/desk.md b/docs/desk.md
+index 0ed79fa..8fb09d1 100644
+--- a/docs/desk.md
++++ b/docs/desk.md
+@@ -38,8 +38,8 @@ The answer to `return` then names a card and a last day. The member has a mail a
+ 
+ 1. Print the slip, which lies in `slips/` under the number of the tool.
+ 2. Tie it to the tool and put both on the shelf behind the desk.
+-3. The tool stays there for three days, counted from the day it came back, closed days included. After that take the slip
+-   off and put the tool back on its own shelf for whoever asks.
++3. The tool stays there until the end of the last day on the slip. In the night after it the book passes the tool on: the
++   next morning print the new slip, or put the tool on its own shelf where `slips/` holds none for it.
+ 
+ What lies on that shelf, for which card and until when, says
+ 

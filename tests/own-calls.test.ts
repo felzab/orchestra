@@ -46,7 +46,7 @@ async function make(
   const list = () =>
     Promise.resolve([
       { id: 'a2', type: 'orchestra:runner' },
-      { id: 'a3', type: 'general-purpose' },
+      { id: 'a3', type: 'Explore' },
     ])
   let startedRead = 0
   let filesRead = 0

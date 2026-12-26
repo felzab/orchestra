@@ -18,8 +18,15 @@ export const landTexts = {
   recordUnread: (told: string): string => `${told} So the agent counts as running, and nothing was landed.`,
   noTree: (name: string): string =>
     `${name} worked without a tree and a branch of its own, so it has nothing that could land.`,
+  onlyDrafts: (name: string, item: string): string =>
+    `${name} made drafts in the work's folder, which go into no Git commit, so nothing lands. ${item} is done once the person has ` +
+    `approved them: prove each of its requirements with \`prove\`, as a proof of the kind "look" that names their ruling.`,
   runs: (name: string): string =>
     `${name} still runs, so its work was not landed and its tree stays as it is. Land it once it has reported.`,
+  /** `reason` is what the report was sent back for. */
+  sentBack: (name: string, reason: string | null): string =>
+    `The last report of ${name} was sent back${reason === null ? '' : `, for this reason: ${JSON.stringify(reason)}`}. Nothing landed. Have it go ` +
+    'on by a message that says what is missing, or judge the report anew with `judge` where the work is right after all, and make the same call.',
   noWriter: (name: string): string =>
     `${name} is no writer, and only a writer's work lands. Nothing landed. Give up what it left with the operation "discard".`,
   /** `told` is the sentence on a file that could not be read. */
@@ -87,6 +94,11 @@ export const landTexts = {
     "The log did not hold this landing yet and was completed now. Which of the project's steps ran, and how they ended, was not kept.",
   undeclared: (item: string, paths: readonly string[]): string =>
     `It also changed these files, which the plan does not name for ${item}:\n${listedPaths(paths)}`,
+  /** For an item with flows that somebody was sent to try out before the change was made. */
+  tryAgain: (item: string): string =>
+    `Whoever was sent to try ${item} out had a state without this change before them. Where it touches a flow of ${item}, ` +
+    `call \`review\` with the stage \`exercise\`, the item ${item} and that flow as "flow", once their report is accepted. ` +
+    `Whoever tried ${item} out and reads this repair by \`review\` with "fix" has tried it again, so then send nobody else.`,
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }

@@ -4,6 +4,7 @@ import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -47,7 +48,7 @@ const indexOf = (agentId: string, type: string, name: string, work = 'shop') => 
   conversation: me,
   dispatchedAt: '2026-01-02T03:04:05+00:00',
 })
-const helper = agentOf('a2', 'general-purpose', 'S7-EXERCISE')
+const helper = agentOf('a2', 'Explore', 'S7-EXERCISE')
 
 interface Checked {
   readonly verdict: ToolCheckResult
@@ -393,11 +394,15 @@ test('an agent the list does not name reads and writes its own places by what it
   expect((await check('Read', brief, unlisted)).verdict).toEqual(allowed)
   expect((await check('Write', { file_path: `${scratch}/notes.md` }, unlisted)).verdict).toEqual(allowed)
   // The list's type decides where it names the id.
-  const other = { agents: [agentOf('a1', 'general-purpose', 'S7-EXERCISE')], index: unlisted.index }
+  const other = { agents: [agentOf('a1', 'Explore', 'S7-EXERCISE')], index: unlisted.index }
   expect((await check('Read', brief, other)).verdict).toEqual(asked)
+  // Whoever checks a work without a plan is one of Claude Code's own by the list, and orchestra's by what its spawn noted.
+  const plain = { agents: [agentOf('a1', 'general-purpose', 'S7-EXERCISE')] }
+  expect((await check('Read', brief, { ...plain, index: unlisted.index })).verdict).toEqual(allowed)
+  expect((await check('Read', brief, { ...plain, index: {} })).verdict).toEqual(asked)
 })
 
-test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', async ($, on) => {
+test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...placed, [`${data}/started/a1.json`]: '{' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })

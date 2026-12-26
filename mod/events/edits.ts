@@ -1,5 +1,5 @@
-// A call of a tool for files before it runs: the fence, then the person's own rules, then the claim on the path, then the
-// call itself. The coordinator's own change of the project is a line of the log first.
+// A call of a tool for files before it runs: the fence, then the person's own rules, then the graphics card, then the claim
+// on the path, then the call itself. The coordinator's own change of the project is a line of the log first.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { workFolder } from '../core/paths.ts'
@@ -17,6 +17,7 @@ import { fenceEdit, wholePath } from './edit-fence.ts'
 import { judgeFile } from './file-rules.ts'
 import { stepBack, workToLose } from './holder.ts'
 import { makeScope } from './session.ts'
+import { fenceScript } from './shell-fence.ts'
 import { holdsSession } from './shell.ts'
 
 /**
@@ -56,6 +57,7 @@ export async function answerFileCall<E extends ToolCallInput>(
       const rule = agentId === null ? null : await judgeFile($, scope, call)
       return settle(rule?.decision === 'deny' ? { reason: rule.reason, instead: null, isPassable: false } : null)
     },
+    async () => (isWrite ? settle(await fenceScript($, scope, call, e)) : null),
     async () => {
       if (!isWrite) return null
       return settle(agentId === null ? await noteOwnEdit($, scope, call) : await claimPath($, scope, call))

@@ -4,6 +4,7 @@ import { findBlock } from '../mod/core/block.ts'
 import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { changeEntry, readOpen } from '../mod/io/ledger.ts'
 import { readForPerson } from '../mod/io/questions.ts'
 import { leaveOpen, waitingPlace } from '../mod/io/waiting.ts'
 import { recordAnswers } from '../mod/ops/answers.ts'
@@ -197,7 +198,7 @@ test('a later block adds only what it changes, and never outweighs what the pers
     ['the note once more', ['3 note: why?'], []],
     ['a further note', ['7 note: and?'], [[7, 'Round', true, 'because\nand?', 3]]],
     ['another answer', ['3 A'], [[3, 'Round', true, null, 8]]],
-    ['a question that was settled', ['6 as recommended'], [], answersTexts.settled],
+    ['a question that was settled', ['6 as recommended'], [], answersTexts.settledBy('The mail is fine.')],
     ['a mark on it, which takes the place of the word in the chat', ['6 change: shorter'], [[6, 'change', true, 'shorter', 1]]],
     ['a note that was changed', ['7 A: because it is'], [[7, 'Round', true, 'because it is', 9]]],
     ['a note that was taken away', ['7 A'], [[7, 'Round', true, null, 12]]],
@@ -212,6 +213,113 @@ test('a later block adds only what it changes, and never outweighs what the pers
     expect(desk.files.get(rulings), name).toStartWith(before)
     if (says !== undefined) expect(text, name).toContain(says)
     expect([name, (await desk.open()).map((one) => [one.text, one.note])]).toEqual([name, waiting])
+  }
+})
+
+test('an answer given in the chat behind the page stands when the page is sent again, and a new mark takes its place', async () => {
+  const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose, choose)], ['L-1'])
+  await desk.send(1, '1 B', '2 B', '3 note: why?')
+  const words = 'No, leave it as it was.'
+  await desk.call('rule', { question: 'Question 2?', words, reach: 'question' })
+  // The page goes on naming what nobody marked as recommended.
+  await desk.call('rule', { question: 'Question 3?', words, reach: 'question' })
+  const { text } = await desk.send(1, '1 B', '2 B', '3 as recommended')
+  expect(desk.stored().map(({ item, answer }) => [item, answer])).toEqual([[1, 'Square'], [2, 'Square'], [undefined, words], [undefined, words]])
+  const item = (number: number, ruling: number | null) => ({ number, question: `Question ${String(number)}?`, ruling })
+  expect(linesOf(text)).toEqual([
+    answersTexts.item(item(1, 1), answersTexts.answered('Square', true), null, false),
+    answersTexts.item(item(2, 3), answersTexts.outdated('Square', words), null, false),
+    answersTexts.item(item(3, 4), answersTexts.settledBy(words), null, false),
+  ])
+  // Its note had left it open.
+  expect(await desk.open()).toEqual([])
+  await desk.send(1, '1 B', '2 A', '3 as recommended')
+  expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Round', true, null, 3]])
+})
+
+test('a page that is sent after the person answered it in the chat records nothing against their words', async () => {
+  const items = asks(approve, choose)
+  const item = (number: number, ruling: number | null) => ({ number, question: `Question ${String(number)}?`, ruling })
+  const quoted = 'Page k3f2: 1. Question 1?'
+  const no = 'No: change the mail, and take the square one.'
+  const unclear = (number: number, ruling: number, words: string) => answersTexts.item(item(number, null), answersTexts.unclear(ruling, words), null, false)
+
+  // Quoted with the page's name, the question is still the item's.
+  const named = deskOf([items])
+  await named.call('rule', { question: quoted, words: 'change', reach: 'question' })
+  const first = await named.send(1, '1 to 2 as recommended')
+  expect(named.stored().map(brief)).toEqual([[undefined, 'change', undefined, null, null], [2, 'Round', false, null, null]])
+  expect(linesOf(first.text)[0]).toBe(answersTexts.item(item(1, 1), answersTexts.settledBy('change'), null, false))
+
+  // Words that ended the page and say of no item that they mean it, in one call or two.
+  for (const way of ['one', 'two']) {
+    const whole = deskOf([items])
+    if (way === 'one') await whole.call('rule', { words: no, page: 'k3f2', reach: 'question' })
+    else for (const input of [{ words: no, reach: 'question' }, { number: 1, page: 'k3f2' }] as readonly JsonObject[]) await whole.call('rule', input)
+    expect([way, whole.states()]).toEqual([way, ['answered']])
+    const { text } = await whole.send(1, '1 to 2 as recommended')
+    expect([way, whole.stored().length, linesOf(text)]).toEqual([way, 1, [unclear(1, 1, no), unclear(2, 1, no)]])
+    // What they marked is an answer of its own, and says nothing of the other item, also when it comes twice.
+    for (const time of ['once', 'twice']) {
+      const marked = await whole.send(1, '1 as recommended', '2 B')
+      expect([way, time, whole.stored().slice(1).map(brief)]).toEqual([way, time, [[2, 'Square', true, null, null]]])
+      expect(linesOf(marked.text)).toEqual([unclear(1, 1, no), answersTexts.item(item(2, 2), answersTexts.answered('Square', true), null, false)])
+    }
+  }
+
+  // Two items quoted at once, and an answer that came behind the page's own.
+  const both = deskOf([items])
+  await both.call('rule', { question: 'Page k3f2: 1. Question 1? 2. Question 2?', words: no, reach: 'question' })
+  expect(linesOf((await both.send(1, '1 to 2 as recommended')).text)).toEqual([unclear(1, 1, no), unclear(2, 1, no)])
+  const after = deskOf([items])
+  await after.send(1, '1 as recommended', '2 B')
+  const words = 'Round after all.'
+  await after.call('rule', { question: 'Page k3f2: 2. Question 2?', words, reach: 'question' })
+  const again = await after.send(1, '1 as recommended', '2 B')
+  expect(after.stored()).toHaveLength(3)
+  expect(linesOf(again.text)[1]).toBe(answersTexts.item(item(2, 3), answersTexts.outdated('Square', words), null, false))
+
+  // Words about the work that no page is named for, while the page waits, keep no answer of it back.
+  const other = deskOf([items])
+  await other.call('rule', { words: 'Go on.', reach: 'question' })
+  await other.send(1, '1 as recommended')
+  await other.send(1, '1 to 2 as recommended')
+  expect(other.stored()).toHaveLength(3)
+  // Nor where the first block asked back on a question that stood in the ledger before the page.
+  const back = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  await back.call('rule', { words: 'Use euros everywhere.', reach: 'work' })
+  await back.send(1, '1 note: Does it cost more?')
+  await back.send(1, '1 as recommended')
+  expect(back.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
+  // Nor where they said it between the two.
+  const between = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  await between.send(1, '1 note: Does it cost more?')
+  await between.call('rule', { words: 'Use euros everywhere.', reach: 'work' })
+  await between.send(1, '1 as recommended')
+  expect(between.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
+
+  // The words that ended the page hold for the rest of it too where they closed one of its questions, before or after.
+  type Calls = readonly { readonly name: string; readonly input: JsonObject }[]
+  const closing: Calls = [
+    { name: 'rule', input: { words: no, page: 'k3f2', reach: 'question' } },
+    { name: 'settle', input: { close: [{ id: 'L-1', how: 'ruled', evidence: 'ruling 1' }] } },
+  ]
+  const pageLast: Calls = [{ name: 'rule', input: { words: no, reach: 'question' } }, ...closing.slice(1), { name: 'rule', input: { number: 1, page: 'k3f2' } }]
+  for (const calls of [closing, pageLast]) {
+    const partly = deskOf([asks({ ...approve, entry: 'L-1' }, choose)], ['L-1'])
+    for (const { name, input } of calls) expect([name, (await partly.call(name, input)).exitCode]).toEqual([name, 0])
+    // What they add once the page has ended stands in no way of that.
+    await partly.call('rule', { words: 'And be quick.', reach: 'question' })
+    const { text } = await partly.send(1, '1 to 2 as recommended')
+    expect([partly.stored().length, linesOf(text)[1]]).toEqual([2, unclear(2, 1, no)])
+  }
+  // Words that ended the page hold for a question they asked back on afterwards, whether it stood in the ledger or not.
+  for (const first of [{ ...choose, entry: 'L-1' }, choose]) {
+    const ended = deskOf([asks(first, choose)], ['L-1'])
+    await ended.call('rule', { words: no, page: 'k3f2', reach: 'question' })
+    await ended.send(1, '1 note: Does it cost more?', '2 as recommended')
+    const { text } = await ended.send(1, '1 to 2 as recommended')
+    expect([first, ended.stored().length, linesOf(text)]).toEqual([first, 1, [unclear(1, 1, no), unclear(2, 1, no)]])
   }
 })
 
@@ -278,22 +386,99 @@ test('an answered question is closed by its ruling, and one with a note alone st
   await desk.settleInChat('L-3', 'No, it does not.')
   await desk.settleInChat('L-4', 'Round it is.')
   const { text } = await desk.send(1, ...lines)
-  expect(linesOf(text).slice(2).map((line) => line.includes(answersTexts.settled))).toEqual([true, true])
+  const said = ['No, it does not.', 'Round it is.'].map(answersTexts.settledBy)
+  expect(linesOf(text).slice(2).map((line, place) => line.includes(said[place] ?? 'none'))).toEqual([true, true])
   expect([await desk.open(), desk.stored().length]).toEqual([[], 4])
 })
 
-test('two items in the same words share a question, which is closed once both are answered', async () => {
-  const same = { ...approve, question: 'Does it fit?' }
-  const desk = deskOf([asks(same, same)])
+/** The question L-1 of a page's first item, asked about a finding that "Square" leaves as it is. */
+const leaving = () => {
+  const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose)])
+  // Whoever shows the plan asks who is at work.
+  Object.assign(desk.$, { agent: { list: () => Promise.resolve([]) } })
+  const found = { event: 'open', kind: 'finding', text: 'The sum is off.', holder: 'coordinator', class: 'important', harm: 'Loss.', likelihood: 'low' }
+  const question = { event: 'change', kind: 'question', text: 'Which shape?', holder: 'person', options: ['Round', 'Square'], recommended: 'Round', leaves: 'Square' }
+  desk.files.set(ledger, [found, question].map((line) => `${JSON.stringify({ id: 'L-1', at, ...line })}\n`).join(''))
+  const entries = async () => (await readOpen(desk.$, await makeScope(desk.$, run))).items.filter(({ id }) => id === 'L-1')
+  return { ...desk, entries, left: (ruling: number) => ({ id: 'L-1', kind: 'finding', text: 'The sum is off.', holder: 'person', ruling }) }
+}
+
+test('a finding that an answer on a page leaves as it is stays open by that ruling, and closes once a later block answers otherwise', async () => {
+  const { send, entries, left, files, call } = leaving()
+  files.set(`${data}/shop/request.md`, '')
+  const asksFor = async (ruling: number) => (await call('plan-show', {})).text.includes(`ruling ${String(ruling)}`)
+  for (const time of ['once', 'once more']) {
+    const { text, exitCode } = await send(1, '1 B', '2 A')
+    expect([time, exitCode, await entries()]).toMatchObject([time, 0, [left(1)]])
+    expect(text).not.toContain('was a finding')
+  }
+  expect(await asksFor(1)).toBe(false)
+  // The same option with a note is another ruling, and what the note asks for stands in no entry.
+  await send(1, '1 B: but say so in the readme', '2 A')
+  expect([await entries(), await asksFor(3)]).toMatchObject([[left(3)], true])
+  const { text } = await send(1, '1 A', '2 A')
+  expect([await entries(), text.includes(dialogTexts.finding('L-1', 4))]).toEqual([[], true])
+  // Behind the answer that took the place of the first, the plan is asked for what is to be built.
+  expect(await asksFor(4)).toBe(true)
+})
+
+test('a finding that was given to an item after the person had left it is not taken from it by the old block', async () => {
+  const { send, entries, $ } = leaving()
+  await send(1, '1 B', '2 A')
+  await changeEntry($, await makeScope($, run), 'L-1', { item: 'S1', holder: 'coordinator', ruling: null })
+  for (const line of ['1 B', '1 A']) {
+    await send(1, line, '2 A')
+    expect(await entries()).toMatchObject([{ kind: 'finding', item: 'S1', holder: 'coordinator' }])
+  }
+})
+
+test("a finding left as it is once its work has ended stands in the project's list as that", async () => {
+  const { send, entries, left, files, $ } = leaving()
+  const scope = await makeScope($, run)
+  await leaveOpen($, scope, 'shop', await entries())
+  const record = `${data}/shop/work.json`
+  files.set(record, (files.get(record) ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`))
+  const path = `${await waitingPlace($, scope.place)}/shop-L-1.json`
+  // The second time as where the call was cut off before it came to the list.
+  for (const time of ['once', 'once more']) {
+    expect([time, (await send(1, '1 B', '2 A')).exitCode]).toEqual([time, 0])
+    expect([time, await entries(), JSON.parse(files.get(path) ?? '{}')]).toMatchObject([time, [left(1)], left(1)])
+    files.delete(path)
+  }
+})
+
+test('of several items in the same words each has a question of its own, and a later round asks only the one it shows again', async () => {
+  const fits = (more: JsonObject): JsonObject => ({ ...approve, question: 'Does it fit?', ...more })
+  const [mail, bill, sign] = ['The mail', 'The bill', 'The sign'].map((short) => fits({ short, line: 'As it is sent.' }))
+  if (mail === undefined || bill === undefined || sign === undefined) throw new Error('no item')
+  const desk = deskOf([asks(mail, bill)])
   await desk.send(1, '1 note: why?', '2 note: how?')
+  const words = (number: number, short: string) => answersTexts.ofItem({ page: 'k3f2', round: 1, number, short }, 'Does it fit?')
+  const open = [{ id: 'L-1', text: words(1, 'The mail'), note: 'why?' }, { id: 'L-2', text: words(2, 'The bill'), note: 'how?' }]
+  expect(await desk.open()).toMatchObject(open)
   await desk.send(1, '1 fits')
-  expect(desk.stored()).toHaveLength(1)
-  expect(await desk.open()).toMatchObject([{ id: 'L-1', note: 'why?\nhow?' }])
+  expect(await desk.open()).toMatchObject(open.slice(1))
   await desk.send(1, '1 fits', '2 as recommended')
   expect([desk.stored().map(brief), await desk.open()]).toEqual([
     [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],
     [],
   ])
+
+  // By all but its entry it is the mail.
+  const named = { ...mail, entry: 'L-1' }
+  const rounds: readonly (readonly [string, readonly JsonObject[], readonly JsonObject[], readonly number[]])[] = [
+    ['the second, with a new line below it', [mail, bill, sign], [{ ...bill, line: 'It is shorter now.' }], [1, 3]],
+    ['the second, by its entry alone', [mail, { ...bill, entry: 'L-1' }, sign], [named], [1, 3]],
+    ['two of the three', [mail, bill, sign], [sign, mail], [2]],
+    ['all of them in new words below', [mail, bill], [{ ...named, entry: undefined as unknown as string }, fits({ line: 'It is new.' })], []],
+    // Nothing says which it is.
+    ['one that is like each', [fits({}), fits({})], [fits({})], [1, 2]],
+  ]
+  for (const [name, first, second, recorded] of rounds) {
+    const twice = deskOf([asks(...first), asks(...second)], ['L-1'])
+    await twice.send(1, ...first.map((_, index) => `${String(index + 1)} change`))
+    expect([name, twice.stored().map(({ item }) => item)]).toEqual([name, recorded])
+  }
 })
 
 test("once the work has ended, an answered question leaves the project's list too, and a note alone stands in it", async () => {

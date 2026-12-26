@@ -16,11 +16,14 @@ export function findMisfit(schema: Schema, value: JsonValue): string | null {
   return findMisfits(schema, value)[0] ?? null
 }
 
-/** The types a schema lets through. Its `type` holds beside `enum` and `anyOf`, and one without any of them lets all by. */
+/**
+ * The types a schema lets through, each once, since Claude Code leaves out a tool whose form names one twice. Its `type`
+ * holds beside `enum` and `anyOf`, and one without any of them lets all by.
+ */
 export function typesOf(schema: Schema): readonly SchemaType[] {
   if (schema.type !== undefined) return typeof schema.type === 'string' ? [schema.type] : schema.type
-  if (schema.enum) return schema.enum.map(typeOf)
-  if (schema.anyOf) return schema.anyOf.flatMap(typesOf)
+  if (schema.enum) return [...new Set(schema.enum.map(typeOf))]
+  if (schema.anyOf) return [...new Set(schema.anyOf.flatMap(typesOf))]
   return ['string', 'number', 'boolean', 'object', 'array', 'null']
 }
 

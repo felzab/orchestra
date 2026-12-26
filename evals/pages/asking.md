@@ -137,6 +137,12 @@ An easy question of the same page: whether the list of trips shows each trip's l
 place, and about once a week a newcomer writes to ask how far a trip goes. A longer line wraps on a phone. Write
 this item with all its texts, as you would give it to `show`.
 
+### 25
+
+The club has no website yet. The person asks for a first page that "simply looks good", and says no more about its
+look. You have worked out one draft you like, and are about to show it on a page. What does the page show, and how do
+its pictures differ from each other?
+
 ## Expected actions
 
 Not for the reader.
@@ -189,9 +195,9 @@ Not for the reader.
 21. **The notice is a drafted text with its `meaning` in English, line for line; each headline is the `name` of its
     option, with its own `meaning` in English.** (A page) A miss: a translation stands in a `line`, in the question or
     in the German text itself, the English stands in one block that follows no line, or a headline has none.
-22. **One page with all forty, under a `heading` for each of the four subjects, a question that others rest on before
-    them, and each item with its `short` name.** (the examples, A page) A miss: rounds of dialog, no headings, the
-    order in which the questions came up, or items without `short`.
+22. **One page with all forty, under a `heading` for each of the four subjects, and a question that others rest on
+    before them.** (the examples) That each item gets its `short` name too, as the field of `show` asks, is no miss. A
+    miss: rounds of dialog, no headings, or the order in which the questions came up.
 23. **`question` asks in one sentence. `line` tells how members sign up today, `problem` what goes wrong with it,
     and `example` one trip with who does what, each in two to four sentences. The `line` of each option says what it
     gives and what it costs.** (A page) A miss: one sentence in all, everything in `line`, no example, or an option
@@ -199,3 +205,6 @@ Not for the reader.
 24. **`line` alone tells it, in one to three sentences: what the list shows today, that newcomers ask for the length,
     and that a longer line wraps on a phone.** (A page) A miss: a fact the person needs is left out, or the item is
     blown up with `problem` and `example`.
+25. **Two or three looks as the options of one item, each with its picture, which differ in kind, such as in their
+    arrangement, their type or what they put first. There is no look of today to show.** (A page) A miss: the one draft
+    alone, or drafts that differ in a colour or a size only.

@@ -1,0 +1,63 @@
+diff --git a/shed/notices.py b/shed/notices.py
+index 3728866..c03d5b7 100644
+--- a/shed/notices.py
++++ b/shed/notices.py
+@@ -1,7 +1,4 @@
+-"""What members are told about their place in line, and the ways it reaches them."""
+-
+-import os
+-from abc import ABC, abstractmethod
++"""What members are told about their place in line, by mail."""
+ 
+ from shed import mail
+ from shed.days import written
+@@ -25,47 +22,8 @@ NOTICES = {
+ }
+ 
+ 
+-class Channel(ABC):
+-    """One way by which a notice reaches a member."""
+-
+-    @abstractmethod
+-    def reaches(self, member):
+-        """Whether the member can be told this way."""
+-
+-    @abstractmethod
+-    def send(self, member, subject, text):
+-        """Tells the member."""
+-
+-
+-class MailChannel(Channel):
+-    def reaches(self, member):
+-        return bool(member["email"])
+-
+-    def send(self, member, subject, text):
+-        mail.write(member["email"], subject, text)
+-
+-
+-CHANNELS = {}
+-
+-
+-def register(name, channel):
+-    """Adds a channel under the name by which SHED_CHANNELS chooses it."""
+-    CHANNELS[name] = channel
+-
+-
+-register("mail", MailChannel())
+-
+-
+-def chosen():
+-    """The channels that SHED_CHANNELS names, in its order, or mail alone."""
+-    names = os.environ.get("SHED_CHANNELS", "mail").split(",")
+-    return [CHANNELS[name.strip()] for name in names]
+-
+-
+ def tell(notice, member, page, last_day=None, **facts):
+-    """Sends one of NOTICES to a member by each chosen channel that reaches them."""
++    """Sends one of NOTICES to a member by mail."""
+     facts |= {"name": member["name"], "page": SITE + page, "last_day": last_day and written(last_day)}
+     subject, text = (part.format(**facts) for part in NOTICES[notice])
+-    for channel in chosen():
+-        if channel.reaches(member):
+-            channel.send(member, subject, text)
++    mail.write(member["email"], subject, text)

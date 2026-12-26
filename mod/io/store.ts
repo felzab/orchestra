@@ -329,10 +329,7 @@ export function removeFile($: EngineInterface, scope: Scope, path: string): Prom
   return save($, scope, path, () => tryEdit($, scope, path, () => ({ kind: 'text', text: null }), false))
 }
 
-/**
- * Reads each `.json` file of a folder. A folder that is missing holds none. The form has to take every sort of entry the
- * folder holds, as `issues/` holds two, or those of the other sort are named as broken.
- */
+/** Reads each `.json` file of a folder. A folder that is missing holds none. */
 export async function readEntries<T>($: EngineInterface, folder: string, form: Form<T>): Promise<Gathered<Entry<T>>> {
   const listed = await reach($, folder, $.fs.list(folder))
   if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }

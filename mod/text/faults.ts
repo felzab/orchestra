@@ -1,14 +1,18 @@
 // What a person reads of a fault of orchestra's own. None of it holds the text of an error: that may be anybody's, and a
 // model would read it as well.
 
-const broke = (operation: string | null, isAnswered: boolean): string => {
-  if (operation !== null) return `Orchestra had a fault of its own in "${operation}".`
+const broke = (operation: string | null, isAnswered = false): string => {
+  if (operation !== null) {
+    return `Orchestra had a fault of its own in "${operation}". Your project is not the cause, and you need do nothing unless Claude asks you.`
+  }
   return isAnswered
     ? 'Orchestra had a fault of its own and could not answer this command.'
     : 'Orchestra had a fault of its own and left one step out; your work goes on.'
 }
 
 export const faultTexts = {
+  /** Alone it stands above the whole report. */
+  broke,
   /** `isAnswered` says that the sentence is the answer to a typed command. */
   recorded: (operation: string | null, signature: string, isAnswered = false) =>
     `${broke(operation, isAnswered)} To report it, type /orchestra:issue (fault ${signature}).`,

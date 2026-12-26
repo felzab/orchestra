@@ -7,6 +7,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
+import { fullParts } from '../mod/ops/handback.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
@@ -40,16 +41,17 @@ const record = `${folder}/agents/${name}.json`
 const started = `${data}/started/a7.json`
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const setUp = `${cache}/scratch/agent-a7/set-up.json`
-const ended = endTexts.ended('shop-1')
+const unplanned = JSON.stringify({ format: 1, sessions: [] })
+const ended = endTexts.workEnded('shop')
 
-/** `end` with what it asks about the agents that run, and of its handback what is left. The rest has tests of its own. */
+/** `end` with what it asks about the agents that run, and of its full handback what is left. The rest has tests of its own. */
 const alone = ($: EngineInterface) => {
-  const parts = endParts($).filter(({ kind, name: part }) => kind === 'question' || part === handbackSteps.left)
-  return { operations: [end($, parts)], holds: [] }
+  const parts = [...endParts($).filter(({ kind }) => kind === 'question'), ...fullParts($).filter(({ name: part }) => part === handbackSteps.left)]
+  return { operations: [end($, parts)] }
 }
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */
 const answerOf = (said: readonly string[] = [], left: string = handbackTexts.nothingLeft): string =>
-  [ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
+  [left === second ? endTexts.ended('shop-1') : ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
 /** The same where `shop-2` is planned next. */
 const second = handbackTexts.nothingBeside
 
@@ -70,6 +72,8 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
   }
   does('/shop', 'init', '-b', 'main')
   files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
+  // Agents of its own build a work that goes by a plan.
+  files.set(plan, unplanned)
   does('/shop', 'add', '-A')
   does('/shop', 'commit', '-m', 'first')
   does('/shop', 'switch', '-c', 'shop-1')
@@ -550,12 +554,12 @@ test('the end is recorded in the work and in its plan, then branch and working f
 })
 
 test('a session that nobody planned leaves the plan as it is, and without Git it ends too', async () => {
-  for (const text of [undefined, planFileOf(planned('planned', 'shop-2'))]) {
+  for (const text of [unplanned, planFileOf(planned('planned', 'shop-2'))]) {
     const { $, files } = makeCaller(session())
-    if (text !== undefined) files.set(plan, text)
+    files.set(plan, text)
     const engine = { ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
     const answer = await answerCall(engine, alone(engine), callOf('end', 'coordinator', {}), run)
-    expect([answer, files.get(plan)]).toEqual([{ text: answerOf([], text === undefined ? undefined : second), exitCode: 0 }, text])
+    expect([answer, files.get(plan)]).toEqual([{ text: answerOf([], text === unplanned ? undefined : second), exitCode: 0 }, text])
   }
 })
 

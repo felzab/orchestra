@@ -41,6 +41,7 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
   const $ = {
     ...engine.$,
     agent: { list: () => Promise.resolve([]) },
+    plugin: { name: 'orchestra', root: '/plugin' },
     process: {
       run: (argv: readonly string[], init: { readonly timeoutMs?: number }) => {
         if (!argv.includes('/usage')) return Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
@@ -120,6 +121,23 @@ test('the Claude Code that runs is asked for its report without a model, and eac
   // Nothing of the report but the person's answer is kept.
   const kept = [...folder.files.values(), ...folder.logged.map(({ text }) => text)].join('\n')
   expect(kept).not.toContain('is_enabled')
+})
+
+test('a session that begins with a stop of 100 asks for itself, since the yes to an earlier one is over', async () => {
+  const sessions = recorded.sessions.map((session) => ({ ...session, end: recorded.createdAt }))
+  const lamp = { work: 'lamp', kind: 'research', request: ['Which lamp fits us?'] }
+  for (const [usageStopPercent, count] of [[100, 1], [99, 0]] as const) {
+    const folder = folderOf({ answers: [goOn, goOn], work: { end: { at: recorded.createdAt, how: 'done' }, sessions } })
+    folder.files.set('/plugin/.claude-plugin/plugin.json', '{"version":"1.0.0"}')
+    // Nobody could be asked while no session was open.
+    await folder.call('config', { set: { usageStopPercent } })
+    expect(folder.asked).toEqual([])
+    const text = await folder.call('open', lamp)
+    expect([usageStopPercent, folder.asked.length, text.includes(extraUsageTexts.goesOn), await folder.isHeld()]).toEqual([usageStopPercent, count, count === 1, count === 0])
+    // The same session is asked once.
+    await folder.call('open', { work: 'lamp', request: ['And which table?'] })
+    expect([usageStopPercent, folder.asked.length]).toEqual([usageStopPercent, count])
+  }
 })
 
 test("a stop of 100 set in the person's settings asks as their word does, and any other stop or a work without a session does not", async () => {

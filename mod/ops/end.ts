@@ -27,6 +27,7 @@ import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
+import { clearStages } from './end-stages.ts'
 import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 
@@ -42,7 +43,7 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
           type: 'string',
           minLength: 1,
           description:
-            "The person's own words that the whole work ends here, though something of it is not done. Only where they said so.",
+            "The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, \"good enough\" says so too. Only where they said so.",
         },
       },
       additionalProperties: false,
@@ -149,7 +150,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   // A tree that such a file names may stand unseen.
   said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
   const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
-  const { stays } = cleared
+  const stays = [...cleared.stays, ...(await clearStages($, call, name, session))]
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
@@ -190,7 +191,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   if (why !== null) said.push(endTexts.notInPlan(why))
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  const ended = isStopped ? endTexts.workEnded(name) : endTexts.ended(session.name)
+  const ended = isStopped || next === null ? endTexts.workEnded(name) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
     return []
@@ -217,7 +218,8 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
     await takeWindowBack($)
     return []
   }
-  handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
+  // At a later call the week has gone on without the session.
+  if (session.end === null) handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
   handback.push(...(await tried($, call, endSteps.unsetWindow, unset)))
   return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }

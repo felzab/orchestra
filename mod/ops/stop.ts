@@ -5,22 +5,27 @@
 // It changes no part of the work a conversation must take the folder for: called where another conversation holds the
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type LedgerEntry, type Session } from '../core/records.ts'
+import { findOpenSession, hasNotReported } from '../core/holder.ts'
+import { succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asWork, type LedgerEntry, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
-import { findRunning, isOwnType, stopRunning } from '../io/agents.ts'
+import { findRunning, isOwnType, mayBeCheck, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, readJson } from '../io/store.ts'
+import { changeJson, readEntries, readJson, readText } from '../io/store.ts'
+import { unlandedWork } from '../io/unlanded.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { isClosedByStart } from '../text/dispatch.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
+import { workTexts } from '../text/work.ts'
 import type { Run } from './do.ts'
+import { endBeside } from './estimate.ts'
+import { tellFault } from './sections.ts'
 import { weekHold } from './week-hold.ts'
 
 /** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
@@ -136,16 +141,52 @@ async function runStop($: EngineInterface, call: Call, words: StopWords): Promis
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
       if (!goOn) return hold($, call, found.live, { finish, words })
-      return goOnHere($, call, found.live.folder)
+      return goOnHere($, call, found.live)
   }
 }
 
-/** Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. */
-async function goOnHere($: EngineInterface, call: Call, folder: string): Promise<Outcome> {
-  const lifted = await lift($, call, folder)
+/**
+ * Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. Whoever
+ * goes on so reads whether the end they were told still holds, as a typed start says it.
+ */
+async function goOnHere($: EngineInterface, call: Call, live: Live): Promise<Outcome> {
+  const lifted = await lift($, call, live.folder)
   if (lifted === null) return ran([stopTexts.noStop])
   if (lifted.isLifted && call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
-  return lifted.outcome
+  if (!lifted.isLifted) return lifted.outcome
+  const left = await step(stopSteps.left, () => nameLeft($, call, live)).catch((error: unknown) => {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'stop')
+  })
+  return { ...lifted.outcome, text: ran([lifted.outcome.text, left, await endBeside($, call, 'stop')]).text }
+}
+
+/**
+ * The agents of the session that ended before they reported and left work in Git, in the words of `begin`, or `null` where
+ * there is none. One that a waiting message or order takes up already is named by that entry of the ledger.
+ */
+async function nameLeft($: EngineInterface, call: Call, { work, folder, session }: Live): Promise<string | null> {
+  const [{ items: agents }, { items: entries }, unlanded] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readOpen($, call),
+    unlandedWork($, call, work),
+  ])
+  const taken = entries.flatMap(({ kind, agent }) => (kind === 'message' && agent !== undefined ? [agent] : []))
+  for (const { kind, agent } of entries) {
+    if (kind !== 'dispatch' || agent === undefined) continue
+    const order = await readText($, briefFile(folder, agent))
+    if (order.kind === 'found') taken.push(succeedsIn(order.value) ?? '')
+  }
+  const helpers = agents.map(({ value }) => value)
+  const left = helpers.filter(
+    (one) =>
+      one.session === session.name &&
+      hasNotReported(one) &&
+      unlanded.some(({ agent, isRunning }) => agent === one.name && !isRunning) &&
+      !taken.includes(one.name) &&
+      !helpers.some(({ succeeds }) => succeeds === one.name),
+  )
+  return left.length === 0 ? null : workTexts.helpers(work, left)
 }
 
 /**
@@ -290,11 +331,11 @@ export function stopHold($: EngineInterface): DispatchHold {
  */
 export async function refusalWhileStopped(
   $: EngineInterface,
-  type: unknown,
+  { type, name }: { readonly type: unknown; readonly name: unknown },
   run: Pick<Run, 'signal' | 'budget'>,
   refusal: string,
 ): Promise<string | null> {
-  if (!isOwnType(type)) return null
+  if (!isOwnType(type) && !mayBeCheck(type, name)) return null
   try {
     const scope = await makeScope($, run)
     return (await readStoppedAt($, scope)) === null ? null : refusal

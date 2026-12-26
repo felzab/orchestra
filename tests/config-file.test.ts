@@ -163,10 +163,10 @@ test('a ruling of a work that has ended gives no value, and a refused one is nam
   expect((files[path] ?? '').includes('"how":"done"')).toBe(true)
   expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 2, source: 'default' })
 
-  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'quick' })]))
+  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'simple' })]))
   const { inForce: values, refused } = await desk.settings()
   expect(values.reviewFixRounds).toEqual({ value: 2, source: 'default' })
-  expect(values.thoroughness).toEqual({ value: 'quick', source: 'session' })
+  expect(values.thoroughness).toEqual({ value: 'simple', source: 'session' })
   expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'reviewFixRounds']])
 })
 
@@ -480,7 +480,7 @@ async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: 
   const caller = origin === null ? 'coordinator' : 'person'
   const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
   const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
-  const { text, exitCode } = await answerCall($, { operations: [config($)], holds: [] }, incoming, run)
+  const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, run)
   const holder = (parsed(desk, heldByAnother) as JsonObject | null)?.conversation
   const { steps, logged } = desk.engine
   const shown = logged.map((line) => line.text)

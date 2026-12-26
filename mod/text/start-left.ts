@@ -14,6 +14,14 @@ export const startLeftTexts = {
     'Still open in this project, left by works that have ended. Once one is done or answered, close it with `settle` by ' +
     'its name:',
 
+  /** For the model, before what ended works left as it is. No program knows by then what the new wish is about. */
+  letStand:
+    'Ended works left these as they are, so nobody has to do anything about them. Say nothing of them to the person, but for one ' +
+    'that names a file the new wish is about. "You" in these lines is the person:',
+  manyLetStand: (count: number): string =>
+    `Ended works left ${String(count)} things as they are, so nobody has to do anything about them. Say nothing of them to the person, but for one ` +
+    'that names a file the new wish is about: `status` lists them all.',
+
   /** For the model, before the lines of `asked`. */
   ask:
     'Nobody merged or discarded what these agents left in sessions that have ended. Ask the person once through ' +

@@ -1,8 +1,10 @@
-// The operation `gate`: which commands run, and what becomes of their results.
+// The operation `gate`: which commands run, what becomes of their results, and what they say of a commit.
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Answer, JsonObject, JsonValue } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { gateStand } from '../mod/ops/gate-stand.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { callOf, cutAt, data, held, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
@@ -81,10 +83,18 @@ function shop({ gate, file, lines = [], prints, codes = {}, answers = ['Run them
   return {
     ...made,
     git,
+    /** Gives the project another check, by a commit. */
+    set: (value: JsonValue): void => {
+      made.files.set(settings, JSON.stringify({ gate: value }))
+      for (const args of [['add', '-A'], ['commit', '-m', 'settings']]) git.run('/shop', args)
+    },
     started,
     during,
     commands: () => started.map(({ command }) => command),
+    stand: async (commit = 'c0', kind: 'build' | 'plan' = 'build') =>
+      gateStand(engine, await makeScope(engine, run), { folder: `${data}/shop`, kind, commit }),
     call: (): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('gate', 'coordinator'), run),
+    override: (reason: string): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('override', 'coordinator', { reason }), run),
     /** The last line of the log, where a gate wrote it. */
     line: (): JsonObject | null => {
       const last = JSON.parse((made.files.get(log) ?? 'null').trim().split('\n').at(-1) ?? 'null') as JsonObject | null
@@ -147,6 +157,82 @@ test('of a list each command runs whose paths cover what landed or was taken bac
   }
 })
 
+test('the check has passed on a commit where its newest run there did, or where nothing of a list is due or failed', async () => {
+  const landing = landed('c0', 'till/a.ts')
+  const elsewhere = gated({ [till]: 1 }, 'shop-1', 'c9')
+  const due = { kind: 'due', commands: [till] }
+  const failed = { kind: 'failed', command: till, exitCode: 1 }
+  const cases: readonly (readonly [string, JsonValue, readonly string[], object])[] = [
+    ['one that never ran', till, [], due],
+    ['one that passed on another commit', till, [gated({ [till]: 0 }, 'shop-1', 'c9')], due],
+    ['one that passed here and failed on another commit', till, [gated({ [till]: 0 }), elsewhere], { kind: 'passed' }],
+    ['one that failed and then passed', till, [gated({ [till]: 1 }), gated({ [till]: 0 })], { kind: 'passed' }],
+    ['one that passed and then failed', till, [gated({ [till]: 0 }), gated({ [till]: 1 })], failed],
+    ['another command that passed', till, [gated({ [books]: 0 })], due],
+    ['a list of which one is due', twoProjects, [gated({ [till]: 0, [books]: 0 }), landing], due],
+    ['a list of which one failed here', twoProjects, [landing, gated({ [till]: 1 })], failed],
+    ['a list of which one failed on another commit', twoProjects, [elsewhere, landing], due],
+    [
+      'a list that names the failed one no longer',
+      twoProjects.filter(({ command }) => command === books),
+      [landing, gated({ [till]: 1 })],
+      { kind: 'passed' },
+    ],
+    ['a list of which nothing is due', twoProjects, [landing, gated({ [till]: 0 })], { kind: 'passed' }],
+    ['a log that cannot be read', till, [gated({ [till]: 0 }), '{'], { kind: 'unsure', told: [expect.stringContaining(log)] }],
+  ]
+  for (const [name, gate, lines, stand] of cases) expect([name, await shop({ gate, lines }).stand()]).toEqual([name, stand])
+  expect(await shop({ file: '{"gate": 7}' }).stand()).toEqual({ kind: 'unsure', told: [expect.stringContaining(settings)] })
+  expect(await shop({}).stand()).toEqual({ kind: 'notAsked' })
+  expect(await shop({ gate: till }).stand('c0', 'plan')).toEqual({ kind: 'notAsked' })
+})
+
+test('in a work without a plan, where nothing lands, each command of a list runs whose paths cover what the session changed', async () => {
+  const made = shop({ gate: twoProjects })
+  const change = (path: string): string => {
+    made.files.set(`/shop/${path}`, 'one\n')
+    for (const args of [['add', path], ['commit', '-m', path]]) made.git.run('/shop', args)
+    return made.git.commitOf('shop-1') ?? ''
+  }
+  const record = `${data}/shop/work.json`
+  made.files.set(record, (made.files.get(record) ?? '').replace('0a1b2c3', change('books/before.ts')))
+  expect(await made.call()).toEqual({ text: gateTexts.nothingDue, exitCode: 0 })
+  expect(await made.stand(change('till/a.ts'))).toEqual({ kind: 'due', commands: [till] })
+  expect([(await made.call()).exitCode, made.commands()]).toEqual([0, [till]])
+  expect(await made.stand(change('books/b.ts'))).toEqual({ kind: 'due', commands: [books] })
+  expect([(await made.call()).exitCode, made.commands()]).toEqual([0, [till, books]])
+  expect(await made.stand(made.git.commitOf('shop-1') ?? '')).toEqual({ kind: 'passed' })
+
+  // Where it has a plan each change of its own is recorded, which a commit alone is not.
+  const commit = change('till/c.ts')
+  made.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [] }))
+  expect(await made.stand(commit)).toEqual({ kind: 'passed' })
+})
+
+test('nothing runs while files of the work are in no commit, unless the person leaves a change of theirs as it is', async () => {
+  const made = shop({ gate: till, answers: ['Run it'] })
+  const record = `${data}/shop/work.json`
+  made.files.set(record, (made.files.get(record) ?? '').replace('"carried":[]', '"carried":["note.txt"]'))
+  const commit = made.git.commitOf('shop-1') ?? ''
+  for (const path of ['note.txt', 'till.ts']) made.files.set(`/shop/${path}`, 'one\n')
+  const { text, exitCode } = await made.call()
+  expect([exitCode, made.commands(), made.line()]).toEqual([1, [], null])
+  expect(text).toContain(gateTexts.uncommitted(['till.ts']))
+  expect(await made.stand(commit)).toEqual({ kind: 'due', commands: [till] })
+
+  // What the person had left in no commit before the session keeps nothing.
+  made.files.delete('/shop/till.ts')
+  expect([(await made.call()).exitCode, await made.stand(commit)]).toEqual([0, { kind: 'passed' }])
+
+  // A tracked file cannot be ignored, so the way past it is theirs to give.
+  const kept = shop({ gate: till, answers: ['Run it'] })
+  kept.files.set('/shop/till.ts', 'one\n')
+  expect((await kept.call()).exitCode).toBe(1)
+  await kept.override('The person said that their change stays as it is.')
+  const passed = await kept.call()
+  expect([passed.exitCode, await kept.stand(kept.git.commitOf('shop-1') ?? '')]).toEqual([0, { kind: 'passed' }])
+})
+
 test('a project without a check is told so, and one whose check cannot be read never passes for one without', async () => {
   const none = shop({})
   expect(await none.call()).toEqual({ text: gateTexts.notSet, exitCode: 0 })
@@ -189,7 +275,7 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   // One that was allowed before runs all the same.
   const half = shop({ gate: till, lines, answers: ['Run it'] })
   await half.call()
-  half.files.set(settings, JSON.stringify({ gate: [...twoProjects].reverse() }))
+  half.set([...twoProjects].reverse())
   half.files.set(log, `${lines.join('\n')}\n`)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
@@ -198,10 +284,14 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   // A no from before opens no dialog, so the person is still asked about the command behind it.
   const refused = shop({ gate: till, lines, answers: ['Do not run it', 'Run it'] })
   await refused.call()
-  refused.files.set(settings, JSON.stringify({ gate: twoProjects }))
+  refused.set(twoProjects)
   const later = await refused.call()
   expect(later.text).toContain(gateTexts.notRun(till, 'refused'))
   expect([later.exitCode, refused.commands()]).toEqual([1, [books]])
+  // Nothing waits for one the person said no to, and one beside it stays due.
+  expect(await refused.stand()).toEqual({ kind: 'notAsked', refused: [till] })
+  refused.files.set(log, `${lines.join('\n')}\n`)
+  expect(await refused.stand()).toEqual({ kind: 'due', commands: [books] })
 })
 
 test('nothing runs on another branch or without an open session, and the answer says why', async () => {

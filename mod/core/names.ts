@@ -1,7 +1,7 @@
 // Which names a work and its sessions may have.
 import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
-import type { Work } from './records.ts'
+import type { Plan, Session, Work } from './records.ts'
 
 /** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
 export interface NamedFolder {
@@ -34,3 +34,17 @@ export const isSessionName = (work: string, session: string): boolean =>
  */
 export const isPlanning = ({ name, kind }: Pick<Work, 'name' | 'kind'>, session: string): boolean =>
   kind === 'plan' && session === `${name}-plan`
+
+/**
+ * Whether a session of the work only planned, which the kind no longer says once the first of the others began. One that
+ * built after all has a branch.
+ */
+export const onlyPlanned = (work: Pick<Work, 'name'>, { name, branch }: Pick<Session, 'name' | 'branch'>): boolean =>
+  isPlanning({ ...work, kind: 'plan' }, name) && branch === null
+
+/**
+ * Whether a plan session prepared this session, and not a wish that came later: only what it prepared has a specification.
+ */
+export const isPrepared = (work: Pick<Work, 'name' | 'sessions'>, plan: Pick<Plan, 'sessions'>, session: string): boolean =>
+  work.sessions.some((one) => onlyPlanned(work, one)) &&
+  plan.sessions.some(({ name, specification }) => name === session && specification !== null)

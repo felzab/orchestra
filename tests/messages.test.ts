@@ -2,6 +2,7 @@
 // that lets the message through.
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { fixMessage } from '../mod/core/review-message.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
@@ -152,7 +153,7 @@ test("an agent's question to main stands in its file and opens an entry, which t
   const asked = beneath(undefined, () => standing.push(engine.files.get(fileOf('CART')), openIn(engine.files).at(-1)))
   const asking = send('main', question, 'a1')
   expect(await answerMessage(engine.$, asking, asked.run, engineOrigin)).toEqual({ result: 'queued' })
-  expect(asked.passed).toEqual([asking])
+  expect(asked.passed).toEqual([{ ...asking, message: `${question}\n\n${messageTexts.entered('L-3', 'CART')}` }])
   const opened = {
     id: 'L-3',
     at,
@@ -185,6 +186,35 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(headingsOf(text)).toEqual([heading, `## ${at} · round 2 · the coordinator to CART`])
   expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-4'])
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
+})
+
+test('a message that says a question stays open closes only the others', async () => {
+  const lines = ['L-1', 'L-11', 'L-2'].map((id) => openLine(id, 'question', 'CART')).join('')
+  for (const [text, open] of [
+    [`${messageTexts.staysOpen('L-1')}: they have not replied. Go on with the rest.`, ['L-1']],
+    ['L-1 is blue.', []],
+  ] as const) {
+    const engine = shop([listed('a1')], { [ledger]: lines })
+    await answerMessage(engine.$, send('CART', text), beneath().run, engineOrigin)
+    expect([text, openIn(engine.files).map(({ id }) => id)]).toEqual([text, [...open]])
+  }
+})
+
+test('the message that asks for the reading of a fix answers no question of the reader', async () => {
+  const engine = shop([listed('a1')], { [ledger]: openLine('L-1', 'question', 'CART') })
+  const message = fixMessage({ commit: 'a1b2c3', tree: '/shop/tree', diff: '/shop/diff.txt', entries: ['L-9'] })
+  await answerMessage(engine.$, send('CART', message), beneath().run, engineOrigin)
+  expect(engine.files.get(fileOf('CART'))).toContain(message)
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
+})
+
+test('a message to an agent answers none of its questions that went to the person', async () => {
+  const change = { id: 'L-1', at, event: 'change', holder: 'person', from: 'CART', options: ['Blue', 'Red'], recommended: 'Blue' }
+  const engine = shop([listed('a1')], {
+    [ledger]: `${openLine('L-1', 'question', 'CART')}${JSON.stringify(change)}\n${openLine('L-2', 'question', 'CART')}`,
+  })
+  await answerMessage(engine.$, send('CART', 'File your report.'), beneath().run, engineOrigin)
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
 /** The agent CART as the conversation before a clear sent it out, and the folder's file naming a third one. */

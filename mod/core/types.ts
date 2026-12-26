@@ -6,7 +6,8 @@
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
 import type { History } from './folder.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
+import type { ReaderPlan } from './readers.ts'
+import type { Helper, LedgerEntry, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -160,7 +161,7 @@ export type Outcome =
 export interface Passable {
   readonly kind: 'refused'
   readonly refusal: Refusal & { readonly isPassable: true }
-  /** The other refusals of the same read that may be passed, which a pass passes with it. */
+  /** The other refusals of the same read, which a pass passes with it. One that nobody can pass counts before them all. */
   readonly others: readonly Refusal[]
   /** The name of the work whose state was judged, which decides the pass and holds its line. */
   readonly work: string
@@ -250,23 +251,38 @@ export interface Section {
   readonly lines: (call: Call) => Promise<readonly string[]>
 }
 
-/**
- * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
- * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
- * list. A hold judges nothing the handler reads again, since that may change before the handler writes: a reason drawn
- * from the operation's own state comes from its handler, as a `Passable` refusal.
- */
-export interface Hold {
-  readonly name: string
-  readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
-}
-
-/** What an order is rendered from. */
-interface OrderFacts {
+/** What a part of an order is asked with. */
+export interface OrderFacts {
   readonly item: PlannedItem
   /** The name of the job's page, such as `build`. */
   readonly job: string
   readonly session: Session
+  /** What a stage of the review adds. Missing in every order that `review` did not write. */
+  readonly reading?: ReadingFacts
+  /**
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
+   * absolute path spelled.
+   */
+  readonly input: JsonObject
+  /** The work's folder. */
+  readonly folder: string
+  /** The call's, by which an entry reads a setting or the project's folder. */
+  readonly scope: Scope
+  /** The open findings the order is for. */
+  readonly findings?: readonly LedgerEntry[]
+}
+
+/** What `review` knows of the reading an order is for. */
+export interface ReadingFacts {
+  readonly stage: Stage
+  readonly number: number
+  readonly commit: string | null
+  /** The stage's folder, and the tree to read: the stage's own or the writer's. */
+  readonly folder: string
+  readonly tree: string | null
+  /** The paths that are read, by which its checklists and its guide pages are chosen. */
+  readonly paths: readonly string[]
+  readonly reader: ReaderPlan
 }
 
 /** Lines that every order meeting its condition holds. */
@@ -290,15 +306,6 @@ export interface BriefRefusal {
 
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
-  /**
-   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
-   * absolute path spelled.
-   */
-  readonly input: JsonObject
-  /** The work's folder. */
-  readonly folder: string
-  /** The call's, by which an entry reads a setting or the project's folder. */
-  readonly scope: Scope
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
   /** Whether the project's folder has git. It is asked at the first need, and once for the whole call. */
@@ -324,6 +331,13 @@ export interface ChecklistRule {
     readonly item: PlannedItem
     readonly job: string
     readonly work: Work
+    /** Whose lists a reader's plan gives. Without them they are those of its job. */
+    readonly perspectives?: ReaderPlan['perspectives']
+    /** What is read, in place of the item's paths. */
+    readonly paths?: readonly string[]
+    /** The names a call or a reader's plan gives, among which `applies` still chooses. */
+    readonly checklists?: readonly string[]
+    readonly isFace?: boolean
   }) => Promise<Gathered<string>>
 }
 

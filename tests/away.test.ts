@@ -63,7 +63,7 @@ function shopWith(setting: Setting = {}) {
     open: (): readonly LedgerEntry[] =>
       openEntries(parseLines(ledger, engine.files.get(ledger) ?? '', asLedgerLine, Infinity).items),
     call: (input: JsonObject, caller: Caller = 'coordinator', operation = away) =>
-      answerCall($, { operations: [operation($)], holds: [] }, callOf(operation.name, caller, input), run),
+      answerCall($, { operations: [operation($)] }, callOf(operation.name, caller, input), run),
     type: (text: string, origin: PromptOrigin = { kind: 'composer' }, command?: { name: string; args: string }) =>
       takePrompt($, { text, wait: false, origin, ...(command === undefined ? {} : { command }) }, run),
   }
@@ -329,7 +329,7 @@ test('the person hears what waits, what was refused and what landed while they w
     context: [
       awayTexts.forClaude(
         'You count as back. 2 questions wait for you. These needed your permission and were not run: Bash (git tag new). ' +
-          "Tell Claude which of them may run. Finished meanwhile, now in the session's Git branch: The price list (S1).",
+          "Tell Claude which of them may run. Finished meanwhile: The price list (S1).",
       ),
     ],
   })
@@ -345,9 +345,17 @@ test('of many refused prompts ten are named, each once with how often it came', 
   )
 })
 
+test('of two refused edits in one agent\'s copy each keeps the name of its file', async () => {
+  const copy = 'C:/Users/ada/projects/shop/.claude/worktrees/agent-a0123456789abcdef/src'
+  const paths = [`${copy}/payments/refund.ts`, `${copy}/payments/receipt.ts`]
+  const folder = shopWith({ files: { [log]: lines(...paths.map((one) => inLog('heldPrompt', prompt(one)))) } })
+  const [said = ''] = (await folder.type('Hello'))?.context ?? []
+  for (const name of ['payments/refund.ts)', 'payments/receipt.ts)']) expect(said).toContain(name)
+})
+
 test('where what waited or the record cannot be read, the person hears of it', async () => {
   const cut = awayTexts.forClaude(
-    'You count as back. Part of what waited could not be read; /orchestra:status names the file.',
+    'You count as back. Part of what waited could not be read; /orchestra:status full names the file.',
   )
   for (const file of [ledger, log]) {
     const folder = shopWith({ files: { [file]: '{\n' } })
