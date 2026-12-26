@@ -5,7 +5,7 @@ import { asOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
 import { listed } from './stop.ts'
 
-/** The entries the set-up asks about, in the order of its questions: first how the work goes, then the rest. */
+/** The entries a typed set-up asks about, in the order of its questions: first how the work goes, then the rest. */
 export const askable = [
   'usageStopPercent',
   'continueAfterReset',

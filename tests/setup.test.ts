@@ -268,6 +268,16 @@ test('the value in force is marked, and a question that does not apply is left o
   }
 })
 
+test('a set-up that a start puts first is one dialog where no page can be published, and a typed one still asks for the model', async () => {
+  const headers = async (page: 'start' | 'setup') => {
+    const desk = sit({ pages: false })
+    desk.state.set('typedStart', typed(page))
+    return (await askAll(desk)).map((answer) => dialogIn(answer).map(({ header }) => header))
+  }
+  expect(await headers('start')).toEqual([['Week', 'Reset', 'Checking', 'Reports']])
+  expect(await headers('setup')).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports']])
+})
+
 test('the first dialog is saved before the second is given out, and the reply comes once, for both', async () => {
   const first = { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'simple', agentModel: 'sonnet' }
   const second = { faultReports: 'never', publishPages: 'ask' }
@@ -553,6 +563,8 @@ test('a start the person typed says that the set-up is due while their file is m
     }
     const given = await ask(desk)
     expect([name, dialogIn(given).length, listsIn(given)]).toEqual([name, has.isUntyped === true ? 0 : 4, has.isUntyped === true])
+    // The model holds as recommended here, so the question on reports stands in its place.
+    if (has.isUntyped !== true) expect([name, dialogIn(given).map(({ header }) => header)]).toEqual([name, ['Week', 'Reset', 'Checking', 'Reports']])
     // The person came with a work, so the first question says first what these are.
     expect([name, dialogIn(given).map(({ question }) => question.startsWith(texts.opening))]).toEqual([
       name,
@@ -561,6 +573,8 @@ test('a start the person typed says that the set-up is due while their file is m
     if (isDue) {
       // What was saved opens the dialog or the message that comes next, short, and the whole list is for who typed the set-up.
       const closed = await save(desk, { usageStopPercent: 90 })
+      expect([name, dialogIn(closed).map(({ header }) => header)]).toEqual([name, ['Pages']])
+      expect([name, closed.text.includes('agents use Opus')]).toEqual([name, true])
       const last = await save(desk, { publishPages: 'always' })
       const stop = 'no new work begins once 90 % of your weekly limit is used, '
       // It stands in the next question, and the person reads no line of the program's beside it.
