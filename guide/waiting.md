@@ -27,8 +27,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
     alone failed, the answers are to begin all the same and to wait. Where the session
     before is not merged, two of the answers are to wait, which opens nothing and sets nothing up, and
     you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
-    branch in `base`. Where `begin` offers to merge it now in place of waiting, that is the first answer: on
-    it merge as `begin` says, and then call `begin` again.
+    branch in `base`. Where a check fails besides, the same question holds it. Where `begin` offers to merge it now
+    in place of waiting, that is the first answer: on it merge as `begin` says, and then call `begin` again.
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then, in a work with a plan, give each of those that runs no more, and whose work is still needed,
