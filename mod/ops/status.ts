@@ -1,4 +1,5 @@
 import type { EngineInterface } from 'claude-code'
+import { nobody } from '../core/covered.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { partsIn } from '../core/likely.ts'
@@ -345,21 +346,25 @@ function sayInShort(
     ...listEntries(here.waiting.filter(isWanted), nameHere),
     ...listEntries(over.waiting.filter(isWanted), statusTexts.plainLeftEntry, { isOver: true }),
   ]
-  const stand = [...here.letStand.map(nameHere), ...over.letStand.map(statusTexts.plainLeftEntry)]
+  /** The lines on what was left as it is, or their number where they are many: by Claude, or by the person's word. */
+  const listStand = (isByClaude: boolean, count: (many: number) => string): readonly string[] => {
+    const isOf = ({ holder }: LedgerEntry): boolean => (holder === nobody) === isByClaude
+    const lines = [...here.letStand.filter(isOf).map(nameHere), ...over.letStand.filter(isOf).map(statusTexts.plainLeftEntry)]
+    return lines.length > namedAtMost ? [count(lines.length)] : lines
+  }
   return [
     ...listBoth(isTheirs),
     ...works,
     ...listBoth(isOutside),
-    ...sayRest(stand, here.ownFaults.length + over.ownFaults.length),
+    ...listStand(false, (many) => handbackTexts.letStand(many, [])),
+    ...listStand(true, statusTexts.leftOutside),
+    ...sayOwnFaults(here.ownFaults.length + over.ownFaults.length),
     ...statusTexts.ofClaude(here.waiting.filter(isOfClaude).length, over.waiting.filter(isOfClaude).length),
   ]
 }
 
-/** What waits for nobody here: what the person let stand, by its lines where they are few, and the notes on orchestra. */
-const sayRest = (stand: readonly string[], ownFaults: number): readonly string[] => [
-  ...(stand.length > namedAtMost ? [handbackTexts.letStand(stand.length, [])] : stand),
-  ...(ownFaults === 0 ? [] : [handbackTexts.ownFaults(ownFaults, [])]),
-]
+/** The notes on orchestra, which wait for nobody here. */
+const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [handbackTexts.ownFaults(count, [])])
 
 /** What ended works left, sorted as the closing message does, each work by itself, since each counts its entries anew. */
 function sortLeft(items: readonly WaitingEntry[]) {
@@ -391,7 +396,8 @@ export async function listLeft($: EngineInterface, scope: Scope): Promise<readon
   const { waiting, letStand, ownFaults } = sortLeft(items.map(inPlainText))
   return [
     ...listEntries(waiting, statusTexts.leftEntry, { isOver: true }),
-    ...sayRest(letStand.map(statusTexts.leftEntry), ownFaults.length),
+    ...(letStand.length > namedAtMost ? [handbackTexts.letStand(letStand.length, [])] : letStand.map(statusTexts.leftEntry)),
+    ...sayOwnFaults(ownFaults.length),
     ...faults,
     ...(items.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson]),
   ]

@@ -1,6 +1,7 @@
 // The parts of the handback, the reply that closes a session: five that stand together, what follows them where it has
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
+import { nobody } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, handbackFile, ledgerFolder, reportFile, reportPage } from '../core/paths.ts'
@@ -412,10 +413,13 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
     { isFull, isOver: next === null },
   )
   const nameOf = ({ id, text }: LedgerEntry): string => (next === null ? handbackTexts.listed(text, null, leftName(work.name, id)) : line(text))
+  const byPerson = letStand.filter(({ holder }) => holder !== nobody)
+  const byClaude = letStand.filter(({ holder }) => holder === nobody)
   const kept = [
-    ...(letStand.length === 0
+    ...(byPerson.length === 0
       ? []
-      : [handbackTexts.letStand(letStand.length, isFull || letStand.length <= namedAtMost ? letStand.map(nameOf) : [])]),
+      : [handbackTexts.letStand(byPerson.length, isFull || byPerson.length <= namedAtMost ? byPerson.map(nameOf) : [])]),
+    ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(nameOf), next === null)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, isFull ? ownFaults.map(nameOf) : [])]),
   ]
   // What the person or somebody outside took over is left for as long as its step in the ledger is open.

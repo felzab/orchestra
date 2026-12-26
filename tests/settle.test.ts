@@ -1,6 +1,7 @@
 // The operation `settle`: what it opens, what becomes of an entry, and who gets a requirement this session ends without.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { isLetStand } from '../mod/core/covered.ts'
 import { keyOf, logFolder, reportFile, waitingFolder } from '../mod/core/paths.ts'
 import { asLedgerLine, type GivenReport, type LedgerEntry, type Plan, type Report } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -557,6 +558,34 @@ test('what the person lets stay is left open with them by the number of a ruling
     expect((await one.open())[0]?.ruling).toBe(2)
     expect((await one.settle(input)).exitCode).toBe(0)
     expect([input, 'ruling' in ((await one.open())[0] ?? {})]).toEqual([input, false])
+  }
+})
+
+test('what an agent met beside its task is left to nobody without a ruling, and nothing else is', async () => {
+  const beside = { kind: 'finding', holder: 'coordinator', text: 'The list of rides spells one name in two ways.', from: 'S1-REVIEW-CODE 1 B1' }
+  const leave = { leave: [{ id: 'L-1', holder: 'nobody' }] }
+  const one = shopWith([{ ...beside, item: 'S1' }])
+  expect(await one.settle(leave)).toEqual({ text: settleTexts.leftToNobody(['L-1']), exitCode: 0 })
+  const [left] = await one.open()
+  expect([left?.holder, left?.item, left !== undefined && isLetStand(left)]).toEqual(['nobody', undefined, true])
+  expect(await one.status()).toContain('(finding, left as it is by Claude, since it lies outside what you asked for)')
+
+  // What it turns out to matter after all counts again.
+  expect((await one.settle({ weigh: [{ id: 'L-1', class: 'important' }] })).exitCode).toBe(0)
+  expect((await one.open()).filter(isLetStand)).toEqual([])
+
+  const others: readonly (readonly [string, object, JsonObject])[] = [
+    ['with a class', { ...beside, class: 'optional' }, {}],
+    ['weighed in the same call', beside, { weigh: [{ id: 'L-1', class: 'minor' }] }],
+    ['on a requirement', { ...beside, requirement: 'REQ-1' }, {}],
+    ['a finding of its task', { ...beside, from: 'S1-REVIEW-CODE 1 F1' }, {}],
+    ["the coordinator's own", { ...beside, from: undefined }, {}],
+    ['a step', { ...beside, kind: 'step' }, {}],
+  ]
+  for (const [name, entry, more] of others) {
+    const other = shopWith([entry])
+    expect([name, await other.settle({ ...leave, ...more })]).toEqual([name, refusedFor(settleTexts.notToNobody('L-1'))])
+    expect([name, (await other.open())[0]?.holder]).toEqual([name, 'coordinator'])
   }
 })
 

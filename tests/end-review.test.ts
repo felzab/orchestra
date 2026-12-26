@@ -558,6 +558,24 @@ test('what is small is mended together, what its reading brings a second time, a
   await real.find('L-97', 'S1-BUILD', { ...beside, stage: undefined, text: "A member's name is in Git." })
   const said = (await ask(real)) ?? ''
   expect([said, said.includes('small')]).toEqual([stays(texts.together([{ item: null, ids: ['L-43', 'L-97'], unweighed: ['L-43', 'L-97'] }], true)), false])
+
+  // What lies outside the request goes to nobody, and neither the end nor the end of a turn names it again.
+  expect(said).toContain('But ask nothing about any of L-43 and L-97 that lies outside the request and harms nothing the request touches')
+  expect(said).toContain("What touches the wish, somebody's data, money, access or a secret is never left so.")
+  const aside = await reviewed()
+  await done(aside)
+  await add(aside, 'S2', 'R2')
+  await aside.read(['W2'], tip(aside), whole)
+  await aside.find('L-1', 'W2', { ...beside, stage: 'whole', text: 'The list of rides spells one name in two ways.', from: 'W2 1 B1' })
+  const line = async (): Promise<string> => {
+    const live = await findLiveSession(aside.$, aside.scope)
+    if (live === null) throw new Error('no session is open')
+    aside.state.set('toldDue', [])
+    return (await dueLine(aside.$, aside.scope, live)).line ?? ''
+  }
+  expect([(await ask(aside))?.includes('L-1'), (await line()).includes('L-1')]).toEqual([true, true])
+  expect(await aside.call('settle', { leave: [{ id: 'L-1', holder: 'nobody' }] })).toMatchObject({ exitCode: 0 })
+  expect([(await line()).includes('L-1'), await ask(aside)]).toEqual([false, null])
 })
 
 /** W1 found it, and it is mended in this one of the repairs before the end. */

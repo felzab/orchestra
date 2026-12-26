@@ -4,7 +4,7 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isAccepted } from '../core/covered.ts'
+import { commitsIn, isAccepted, isMetBeside, nobody } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import {
@@ -170,7 +170,7 @@ const input: InputSchema = {
       settleFields.leave,
       {
         id: entryId,
-        holder: text(settleFields.holder),
+        holder: text(settleFields.leftTo),
         ruling: { type: 'integer', minimum: 1, description: settleFields.stays },
       },
       ['ruling'],
@@ -522,6 +522,11 @@ function judge(given: Given, standing: Standing): readonly string[] {
     ...leave.flatMap(({ id, ruling }) =>
       ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
     ),
+    ...leave.flatMap(({ id, holder }) => {
+      const entry = entries.get(id)
+      const isAllowed = entry === undefined || (isMetBeside(entry) && !weigh.some((one) => one.id === id))
+      return holder !== nobody || isAllowed ? [] : [settleTexts.notToNobody(id)]
+    }),
     ...standing.strangers.map(settleTexts.noAgent),
     ...weigh.flatMap(({ id, class: weight }) => {
       const least = standing.given.find((one) => one.id === id)?.class
@@ -646,6 +651,8 @@ async function write(
     if (holder !== 'person' || ruling !== undefined || standing.work.kind === 'review' || entry?.kind !== 'finding') return false
     return (entry.class === 'important' || entry.from !== undefined) && !isSavingsProposal(entry) && !isPlanPoint(entry)
   }
+  const toNobody = leave.filter(({ holder }) => holder === nobody).map(({ id }) => id)
+  const toSomebody = leave.filter(({ id }) => !toNobody.includes(id))
   const unasked = leave.filter(needsWord).map(({ id }) => id)
   const entered = await step(settleSteps.writeLedger, () => enter($, call, lines))
   if (entered?.kind !== 'entered') return endUnwritten(entered) ?? failed(statusTexts.noWork)
@@ -661,7 +668,8 @@ async function write(
     fix.length > 0 ? settleTexts.toBeFixed(fix) : null,
     weigh.length > 0 ? settleTexts.weighed(weigh) : null,
     ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
-    leave.length > 0 ? settleTexts.left(leave) : null,
+    toSomebody.length > 0 ? settleTexts.left(toSomebody) : null,
+    toNobody.length > 0 ? settleTexts.leftToNobody(toNobody) : null,
     theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,

@@ -114,7 +114,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   const open = findOpenSession(record.kind === 'found' ? record.value : state.work)
   // The paths that agents hold wait for nobody.
   const waiting = entries.filter(({ kind }) => kind !== 'claim')
-  const others = waiting.filter(({ holder }) => holder !== 'person')
+  const others = waiting.filter((one) => one.holder !== 'person' && !isLetStand(one))
   const list = (heading: string, items: readonly LedgerEntry[]): ViewPart => ({
     lines: items.length === 0 ? [] : [heading, ...items.map(startViewTexts.entry)],
     count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),

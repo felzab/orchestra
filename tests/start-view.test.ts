@@ -182,6 +182,13 @@ test('before a planned session the view names what it needs, what waits and what
   })
   expect(viewIn((await begin(settled)).text)).toBe(`Next session: "shop-2".\n${statusTexts.letStand} 6, named in ${shop}/ledger.`)
 
+  // What Claude left as it is stands there too, and not with what the next session inherits.
+  const aside = engineOf({
+    ...{ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([planned()]) },
+    [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'finding', text: 'The sign is grey', holder: 'nobody', from: 'S1-BUILD 1 B1' }]),
+  })
+  expect(viewIn((await begin(aside)).text)).toBe(`Next session: "shop-2".\n${statusTexts.letStand}\n- L-1 (finding, with: nobody): "The sign is grey"`)
+
   // The plan's sentence stands in where no specification says what the session builds.
   const builds = 'The back office of the shop.'
   for (const [plan, said] of [

@@ -1,7 +1,7 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
-import { isLetStand } from '../core/covered.ts'
+import { isLetStand, nobody } from '../core/covered.ts'
 import type { LedgerEntry, PlannedItem, PlannedRequirement, Policy, WaitingEntry } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Unreadable } from '../core/types.ts'
@@ -104,7 +104,7 @@ const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
 
 /** Who has an entry, or that the person let it stand and it waits for nobody. */
 const whoHas = (entry: LedgerEntry, ofClaude: string): string => {
-  if (isLetStand(entry)) return 'left as it is, as you decided'
+  if (isLetStand(entry)) return entry.holder === nobody ? 'left as it is by Claude, since it lies outside what you asked for' : 'left as it is, as you decided'
   return entry.holder === 'coordinator' ? ofClaude : entry.holder === 'person' ? 'waits for you' : `with: ${entry.holder}`
 }
 
@@ -239,6 +239,8 @@ export const statusTexts = {
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
   plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
+  /** In place of a line for each, where there are many. The closing message names each. */
+  leftOutside: (count: number): string => `- Claude left ${String(count)} things as they are, since they lie outside what you asked for.`,
   /**
    * What is Claude's alone, for the person who typed the command: `here` in the work at hand, and `left` by works that have
    * ended, on which nobody goes on.
@@ -251,7 +253,8 @@ export const statusTexts = {
     ]
   },
   /** The heading of the same in the view of a start, which Claude reads. */
-  letStand: 'The person decided to leave these as they are, so nobody has to do anything about them:',
+  letStand:
+    'Left as they are, by the decision of the person or, with the holder nobody, by Claude since they lie outside the request, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /**
    * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the

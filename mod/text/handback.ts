@@ -254,6 +254,17 @@ export const handbackTexts = {
     lines.length === 0
       ? `- You decided to leave ${String(count)} things as they are.`
       : [`- You decided to leave ${count === 1 ? 'this as it is' : 'these as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
+  /**
+   * What Claude left by itself of what agents met beside their task. Each stands by itself however many they are, since the
+   * person was not asked and can still say otherwise.
+   */
+  leftOutside: (lines: readonly string[], isOver: boolean): string => {
+    const [one, them, lie] = lines.length === 1 ? ['it', 'this as it is', 'it lies'] : ['one', 'these as they are', 'they lie']
+    return [
+      `- Claude left ${them}, since ${lie} outside what you asked for. If you want ${one} mended, ${isOver ? 'type `/orchestra:start` and say so' : 'tell Claude'}:`,
+      ...lines.map((line) => `  ${line}`),
+    ].join('\n')
+  },
   /** What a work noted of orchestra itself, which is nothing to do in this project. */
   ownFaults: (count: number, lines: readonly string[]): string =>
     [
