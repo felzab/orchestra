@@ -6,8 +6,9 @@ import { moment } from './holder.ts'
 const block = (text: string): string => `---\n${text.trim()}\n---`
 
 /**
- * The order of whoever checks. Its words were tried against a page of steps, a shorter page and one harm to look for, and
- * this plain one named the most of the faults that were known, so nothing is added that merely sounds sensible.
+ * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
+ * and one harm to look for, and named the most of the faults that were known, though from few readings. So nothing is added
+ * that merely sounds sensible.
  */
 export const checkOrderTexts = {
   title: 'all that was made',
