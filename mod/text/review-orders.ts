@@ -8,7 +8,9 @@ const inBackticks = (paths: readonly string[]): string => paths.map((path) => `\
 /** What a reader is asked beside its checklists, one place for the orders and for the message that has a fix read. */
 export const questionTexts = {
   statements: '"Does the change do each statement?"',
-  evidence: '"Would the named evidence fail without the change?"',
+  evidence:
+    '"Would the named evidence fail without the change? Break it so that it also loses or changes what nobody asked it to ' +
+    'touch: which test fails?"',
   spareTest:
     '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
     'File one finding of the class `minor` for each such test, and name in it what holds the same thing.',
@@ -18,7 +20,8 @@ export const questionTexts = {
   misuse:
     '"Use it wrongly: what stands if it is left half-way and taken up again, if it is called or pressed twice or from two ' +
     'places at once, if something it reads is missing, half written or from an earlier version, if what it depends on is ' +
-    'slow or fails, or on another system than this one?"',
+    'slow or fails, or on another system than this one, or if what it reads was sorted, renamed or saved anew by another ' +
+    'program?"',
   ways:
     '"Which things does somebody do with the result that run through two or more parts? Follow each from its first step to ' +
     'its last, also stopped half-way and taken up again, and begun in another state than the usual one."',
