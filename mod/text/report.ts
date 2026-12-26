@@ -146,9 +146,10 @@ export const reportTexts = {
   noChecks: (ids: readonly string[]) =>
     `"checks" is empty, and the proof of ${ids.join(', ')} is a test or a command; name each such check with the exit code of its last run`,
 
-  // The page of an agent that ended with no report filed
-  unstructured: '## Its last text',
-  noReport: 'It ended with no report filed, so its last text stands here as it gave it.',
+  // The page of an agent that ended with no report filed. Whoever checks a work without a plan is asked for none, so nothing
+  // here calls that a lack.
+  unstructured: '## Its answer',
+  noReport: 'It answered in its own words and not in the parts of a report. They stand here as it gave them.',
 }
 
 /** The counts of a report's findings by class, as the coordinator reads them. */
