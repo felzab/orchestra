@@ -48,6 +48,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
   dropped: 'given up on your word',
 }
 
+/** Behind the number of requirements whose last step the person makes. */
+const waitsForLook = (count: number): string => `${count === 1 ? 'waits' : 'wait'} for your own look`
+
 /** Who has an entry that no session and not Claude holds: somebody by name, or the address of a report. */
 const hasIt = (who: string): string =>
   who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
@@ -138,8 +141,12 @@ export const handbackTexts = {
   // What came of it
   ended: (session: string, builds: string | null): string =>
     `The session \`${session}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
-  states: (states: readonly (readonly [RequirementState, number])[]): string =>
-    `What it had to meet: ${counted(states.map(([state, count]) => [became[state], count]))}.`,
+  /** `forLook` is how many of them were shown but for a last step of the person's, which `states` does not count. */
+  states: (states: readonly (readonly [RequirementState, number])[], forLook: number): string =>
+    `What it had to meet: ${counted([
+      ...states.map(([state, count]) => [became[state], count] as const),
+      ...(forLook === 0 ? [] : [[waitsForLook(forLook), forLook] as const]),
+    ])}.`,
   workDone: (work: string): string => `With it the work \`${work}\` has ended. ${toChange}`,
   workStopped: (work: string): string => `The work \`${work}\` has ended here, as you said.`,
   unmet: 'Not finished:',
@@ -169,6 +176,8 @@ export const handbackTexts = {
   /** The same in the paragraph of a small work. */
   shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
+  /** Behind it nothing, or a line for each. The step itself stands with what is the person's to do. */
+  forLook: (count: number): string => `${String(count)} ${count === 1 ? 'point' : 'points'} ${waitsForLook(count)}`,
   /** In a session that only plans. */
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
   planRead: 'The plan was read by another agent, and what it found is settled or stands below as still open.',

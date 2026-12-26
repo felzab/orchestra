@@ -259,6 +259,12 @@ test('where a report brings nothing the person has to hear, the answer holds the
       { [ledgerPath]: open('question'), [askedPath]: page },
       `3 of 5 parts are done, the end is around 13:00.\n1 question waits for you on this page: ${link}`,
     ],
+    [
+      'a page of theirs whose question stands in no entry, so that nobody knows whether they answered it in the chat',
+      quiet,
+      { [askedPath]: page.replace(',"entry":"L-1"', '') },
+      `3 of 5 parts are done, the end is around 13:00.\n1 question waits for you on this page, unless you have already answered it in the chat: ${link}`,
+    ],
   ]
   const said: Record<string, string | null> = {}
   for (const [what, fields, files] of lines) said[what] = await answerOf(fields, files)

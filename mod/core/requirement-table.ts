@@ -1,8 +1,10 @@
 // The state of each requirement, worked out from the plan each time it is asked for and stored nowhere.
+import { goesIntoGit } from './declared.ts'
 import { findOpenSession } from './holder.ts'
 import { isPlanning } from './names.ts'
 import { partsOf } from './readers.ts'
-import type { Amendment, Plan, PlannedItem, Ruling, Work } from './records.ts'
+import { showsIt } from './ready.ts'
+import type { Amendment, LedgerEntry, Plan, PlannedItem, Ruling, Work } from './records.ts'
 import { standingRulings } from './sources.ts'
 
 /** The first four close a requirement. `built` is one whose item has landed and that nothing has shown to hold since. */
@@ -10,6 +12,12 @@ export type RequirementState = 'dropped' | 'amended' | 'carried' | 'proven' | 'b
 
 type Requirement = NonNullable<Plan['requirements']>[number]
 type Evidence = NonNullable<Requirement['evidence']>[number]
+
+/**
+ * The open step of the person's that is the last one of this requirement. Where it is proven, all but that step was shown.
+ */
+export const stepOfPerson = (id: string, open: readonly LedgerEntry[]): LedgerEntry | undefined =>
+  open.find(({ kind, holder, requirement }) => kind === 'step' && holder === 'person' && requirement === id)
 
 /** Everything a state is judged by. */
 export interface TableFacts {
@@ -39,11 +47,11 @@ const landingOf = (id: string, plan: Plan): string | null => itemOf(id, plan)?.l
 type Planned = Pick<TableFacts, 'plan' | 'work'>
 
 /**
- * Whether anything of the item lands where the session has a branch: it changes files, and it has landed or is a part of the
+ * Whether anything of the item lands where the session has a branch: it goes into Git, and it has landed or is a part of the
  * work. What a review read is none any more once its session goes on to repair what it found.
  */
 export const isBuilt = (item: PlannedItem, { plan, work }: Planned): boolean =>
-  item.paths.length > 0 && (item.landed !== undefined || partsOf(plan, work.kind).includes(item))
+  goesIntoGit(item) && (item.landed !== undefined || partsOf(plan, work.kind).includes(item))
 
 /** Whether its item has to land before anything shows that it holds. */
 export function hasToLand(requirement: Requirement, item: PlannedItem | undefined, facts: Planned): boolean {
@@ -58,20 +66,21 @@ const isSuccess = ({ kind, result }: Evidence): boolean => kind !== 'reading' &&
 /**
  * The newest evidence that proves it, and of what ran the newest that ended with 0, since a wrong use that was refused as it
  * should be can stand behind it. Evidence counts for its own landing alone, and one of another kind than the plan names
- * proves nothing by itself. A look counts for as long as the person's word it names does.
+ * proves nothing by itself, but for a look at drafts. A look counts for as long as the person's word it names does.
  */
 function proofOf(requirement: Requirement, facts: TableFacts): Evidence | undefined {
   const { plan, amendments, rulings } = facts
-  const { id, statement, kind, evidence = [] } = requirement
+  const { id, statement, evidence = [] } = requirement
   // `amend` was cut off before the plan had the new words, so what stands there showed the old ones.
   if ((newWords(id, amendments) ?? statement) !== statement) return undefined
   const landing = landingOf(id, plan)
-  if (landing === null && hasToLand(requirement, itemOf(id, plan), facts)) return undefined
+  const item = itemOf(id, plan)
+  if (landing === null && hasToLand(requirement, item, facts)) return undefined
   const looks = standingRulings(rulings).flatMap(({ numbers }) => numbers.map((number) => `ruling ${String(number)}`))
   const counting = evidence.filter(
     (one) =>
       one.landing === landing &&
-      (kind === undefined || one.kind === kind) &&
+      showsIt(one.kind, requirement, item) &&
       (one.kind !== 'look' || looks.includes(one.what)),
   )
   return counting.findLast(isSuccess) ?? counting.at(-1)

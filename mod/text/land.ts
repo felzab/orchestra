@@ -18,6 +18,9 @@ export const landTexts = {
   recordUnread: (told: string): string => `${told} So the agent counts as running, and nothing was landed.`,
   noTree: (name: string): string =>
     `${name} worked without a tree and a branch of its own, so it has nothing that could land.`,
+  onlyDrafts: (name: string, item: string): string =>
+    `${name} made drafts in the work's folder, which go into no Git commit, so nothing lands. ${item} is done once the person has ` +
+    `approved them: prove each of its requirements with \`prove\`, as a proof of the kind "look" that names their ruling.`,
   runs: (name: string): string =>
     `${name} still runs, so its work was not landed and its tree stays as it is. Land it once it has reported.`,
   noWriter: (name: string): string =>

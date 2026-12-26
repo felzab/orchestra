@@ -143,6 +143,20 @@ const startsOf = (text: string, page: string, isOfPage: boolean): readonly numbe
 const isWholeAt = (text: string, question: string, start: number): boolean =>
   text.startsWith(question, start) && (/[.?!]$/.test(question) ? /^(?:\s|$)/ : /^\s*(?:\n|$)/).test(text.slice(start + question.length))
 
+/**
+ * Lets the round of a page that waits count as answered, for a person who answered it in the chat. `missing` where the work
+ * has no such page or no round of it waits, and then nothing is written.
+ */
+export async function endRound($: EngineInterface, scope: Scope, folder: string, page: string): Promise<Written | { readonly kind: 'missing' }> {
+  const path = askedFile(folder, page)
+  const found = await readJson($, path, asAsked)
+  if (found.kind === 'unreadable') return found
+  if (found.kind === 'missing' || found.value.rounds.every(({ state }) => state !== 'waiting')) return { kind: 'missing' }
+  return changeJson($, scope, path, asAsked, (old) =>
+    old === null ? null : { rounds: old.rounds.map((one) => (one.state === 'waiting' ? { ...one, state: 'answered' as const } : one)) },
+  )
+}
+
 /** What is said of the session's page that waits for the person's answers, or `null` where none does. */
 export async function tellWaiting(
   $: EngineInterface,

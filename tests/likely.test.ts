@@ -200,4 +200,18 @@ test('the parts are counted over the whole plan of the session, and one is done 
   // The two who read the whole work once more are planned as well, and come last.
   expect(of(built, 'quick', { hasProofs: false })).toMatchObject({ planned: 5, isBegun: true })
   expect(of([built[0] ?? helper('A', 'now', -90)])?.open).toBe(2)
+
+  // Drafts land nowhere and have no reader, so they are done once their writer has reported and the person has approved them.
+  const evidence = [{ at: '2026-01-02T03:04:05+00:00', kind: 'look', what: 'ruling 1', result: 'Fits', commit: null, landing: null }] as const
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'no command decides taste', kind: 'reading' } as const
+  const drafts = item('S6', { paths: ['C:/data/orchestra/shop/design/look'], requirements: ['REQ-1'] })
+  const drawn = (agents: readonly Helper[], isApproved: boolean) =>
+    partsIn({
+      ...{ kind: 'build', helpers: agents, session: { name: 'now', way: 'thorough', branch: 'now', stages: [] } },
+      plan: { format: 1, sessions: [], requirements: [isApproved ? { ...requirement, evidence } : requirement], items: [drafts, item('S7')] },
+    })
+  const writer = helper('S6-BUILD', 'now', -90, { item: 'S6' })
+  expect([drawn([], false), drawn([writer], false), drawn([writer], true)].map((parts) => parts?.open)).toEqual([2, 2, 1])
+  // A repair of them is under way.
+  expect(drawn([{ ...writer, state: 'running' }], true)?.open).toBe(2)
 })

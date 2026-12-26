@@ -308,6 +308,11 @@ test('a name that leads to no agent with a tree lands nothing, and the name in t
   ] as const) {
     await expectNoLanding(made, [words], {}, [], name)
   }
+  // Of drafts in the work's own folder it says what is done with them instead.
+  made.planned({ paths: [`${data}/shop/design/look`] })
+  made.record({ tree: null, branch: null }, 'S1-DRAWS')
+  await expectNoLanding(made, [landTexts.onlyDrafts('S1-DRAWS', 'S1')], {}, [], 'S1-DRAWS')
+  made.planned()
   // As Windows opens the record under other letters.
   made.files.set(recordOf('s1-build'), made.files.get(recordOf('S1-BUILD')) ?? '')
   expect((await landAs(made, {}, [], 's1-build')).exitCode).toBe(0)
