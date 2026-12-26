@@ -647,6 +647,34 @@ test('what the person ends without a check is named so, and so are files in no c
   expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
 })
 
+test('a file in no commit counts as looked at by nobody only where no order and no message names it', async () => {
+  const cases: readonly (readonly [behind: string, message: string | null, told: readonly string[], unseen: readonly string[]])[] = [
+    ['It stands in `/shop/Letters.docx`.', null, ['Letters.docx'], ['lists/Dues.xlsx']],
+    ['It stands in C:\\shop\\letters.docx, and in OldDues.xlsx.', null, ['Letters.docx'], ['lists/Dues.xlsx']],
+    ['It stands in /shop/lists.', null, ['lists/Dues.xlsx'], ['Letters.docx']],
+    ['It stands in /shop.', null, ['Letters.docx', 'lists/Dues.xlsx'], []],
+    ['', 'Dues.xlsx is mended.', ['lists/Dues.xlsx'], ['Letters.docx']],
+    ['Look at the lists and at /shop/till.ts too.', null, [], ['Letters.docx', 'lists/Dues.xlsx']],
+  ]
+  for (const [behind, message, told, unseen] of cases) {
+    const folder = folderOf()
+    // The person named both, which tells nobody that a result stands there.
+    const { text: opened } = await folder.call('open', { ...wish, request: ['Fill in Letters.docx from lists/Dues.xlsx.'], way: 'simple' })
+    folder.change('till.ts', lines(3))
+    for (const path of ['Letters.docx', 'lists/Dues.xlsx']) folder.files.set(`/shop/${path}`, 'new\n')
+    await folder.send(opened, behind)
+    await folder.answer('CHECK', 'It adds up.')
+    if (message !== null) {
+      await folder.wake('CHECK', message)
+      await folder.answer('CHECK', 'It adds up.')
+    }
+    const { text } = await folder.call('end')
+    const said = [...(told.length === 0 ? [] : [texts.toldOf(told)]), ...(unseen.length === 0 ? [] : [texts.inNoCommit(unseen)])]
+    expect([behind, message, text]).toEqual([behind, message, expect.stringContaining(`${texts.nothingSince} ${said.join(' ')} `)])
+    expect([behind, text.includes('looked at by nobody')]).toEqual([behind, unseen.length > 0])
+  }
+})
+
 test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })

@@ -15,7 +15,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { callOfCheck, harmOf, withoutHarm } from './check-order.ts'
+import { callOfCheck, findTold, harmOf, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 
@@ -178,7 +178,9 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const refused = gate?.kind === 'notAsked' ? (gate.refused ?? []) : []
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
-  const count = new Set(looks.map(({ name }) => name)).size
+  const names = [...new Set(looks.map(({ name }) => name))]
+  const told = await findTold($, call, folder, names, loose)
+  const unseen = loose.filter((path) => !told.includes(path))
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'
   const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
@@ -186,11 +188,11 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
       : [
-          texts.checked(count, from, to, laterOf(looks, last.commit)),
+          texts.checked(names.length, from, to, laterOf(looks, last.commit)),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
   const facts = [
-    ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
+    ...[texts.ended(work.name), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]

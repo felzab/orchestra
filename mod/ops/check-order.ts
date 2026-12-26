@@ -45,6 +45,31 @@ export async function harmOf($: EngineInterface, folder: string, name: string): 
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
 }
 
+/**
+ * Which of these paths, seen from the folder, one of these agents was told of, by name or by a folder it lies in: in the
+ * lines of its order on where the result is, or in a message. The person's own words tell nobody where to look.
+ */
+export async function findTold($: EngineInterface, { place: { workspace } }: Pick<Scope, 'place'>, folder: string, names: readonly string[], paths: readonly string[]): Promise<readonly string[]> {
+  if (paths.length === 0) return []
+  const told = await Promise.all(
+    names.map(async (name) => {
+      const [order, messages] = await Promise.all([readText($, briefFile(folder, name)), readText($, messagesFile(folder, name))])
+      return [...(order.kind === 'found' ? [texts.whereIn(order.value)] : []), ...(messages.kind === 'found' ? messagesOf(messages.value).map(({ text }) => text) : [])]
+    }),
+  )
+  const said = told.flat().join('\n').replaceAll('\\', '/')
+  return paths.filter((path) => {
+    const parts = path.split('/')
+    const above = parts.slice(1).map((_part, index) => parts.slice(0, index + 1).join('/'))
+    // A folder's name alone may be a word like any other, so one counts with its `/` or with the whole path.
+    return [parts.at(-1) ?? path, workspace, ...above.flatMap((one) => [`${one}/`, `${workspace}/${one}`])].some((one) => isNamed(said, one))
+  })
+}
+
+/** Whether the text names it as a whole, and not a longer path or name that holds it. */
+const isNamed = (text: string, name: string): boolean =>
+  new RegExp(`(?:^|[\\s/"'\`(*])${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}/?(?=[.,;:]?(?:[\\s"'\`)*]|$))`, 'i').test(text)
+
 /** Those of these agents that did not go out for one harm alone, so that they know all of the work. */
 export async function withoutHarm<T extends { readonly name: string }>($: EngineInterface, folder: string, helpers: readonly T[]): Promise<readonly T[]> {
   const harms = await Promise.all(helpers.map(({ name }) => harmOf($, folder, name)))
