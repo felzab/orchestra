@@ -963,6 +963,14 @@ test('what a reader left holds no stage once nothing of it is left, and a report
   const { exitCode, text } = await again.call('review', closing)
   expect([exitCode, text]).toEqual([1, expect.stringContaining('(R2)')])
   expect(text).not.toContain('(R3)')
+  // Whoever answers for a fix since has read that alone, also once the stage is closed.
+  await again.find('L-1', 'R3', { class: 'minor' })
+  await again.readAgain('R3', await again.change('src/S1.ts', 'S1', 'two\n'), ['L-1'])
+  again.log('judged', { agent: 'R3', round: 2, verdict: 'accepted' })
+  for (const isClosed of [false, true]) {
+    if (isClosed) again.raise(({ stages = [] }) => ({ stages: stages.map((one) => (one.readers.includes('R3') ? { ...one, endedAt: again.now() } : one)) }))
+    expect([isClosed, (await describeUnread(again.$, factsOf(again)))?.includes('Its errors')]).toEqual([isClosed, true])
+  }
   expect(await again.call('review', { stage: 'slice', item: 'S2' })).toMatchObject({ exitCode: 0, text: expect.stringContaining('one order') as unknown })
 })
 

@@ -161,19 +161,33 @@ const stagesBefore = ({ stages = [] }: Live['session'], { stage, number }: Sessi
 
 /**
  * Whether one of the stage's readers is none: the last word on what they said is that it is no reading, and nobody goes on
- * with it, or the stage was closed before anybody had reported in their place, as where they broke off.
+ * with it, or the stage was closed before anybody had reported in their place, as where they broke off. Who answered for a fix
+ * since has read that fix alone.
  */
 async function isNoReading($: EngineInterface, { folder }: Live, { readers, endedAt }: SessionStage): Promise<boolean> {
   const [{ items: orders }, { items: log }] = await Promise.all([readOrders($, folder), readLines($, logFolder(folder), asLogLine)])
   for (const reader of readers) {
     const name = orders.findLast((one) => lineOf(orders, one.name).includes(reader))?.name ?? reader
-    const record = await readJson($, recordFile(folder, name), asHelper)
-    const line = lineOf(orders, name)
-    const isRead = log.some((one) => isOfKind(one, 'judged') && one.verdict === 'accepted' && line.includes(one.agent))
-    if (endedAt !== undefined && !isRead) return true
-    if (record.kind === 'found' && isRefused(name, record.value.rounds ?? 1, log)) return true
+    const rounds = await roundsOnAll($, folder, lineOf(orders, name))
+    if (endedAt !== undefined && !rounds.some((one) => isAccepted(one.name, one.round, log))) return true
+    const [newest] = rounds
+    if (newest !== undefined && isRefused(newest.name, newest.round, log)) return true
   }
   return false
+}
+
+/** The rounds of these agents, the newest first, but for each that answered for a fix alone. Whoever has not gone out has the first before it. */
+async function roundsOnAll($: EngineInterface, folder: string, names: readonly string[]): Promise<readonly { readonly name: string; readonly round: number }[]> {
+  const found: { name: string; round: number }[] = []
+  for (const name of names) {
+    const record = await readJson($, recordFile(folder, name), asHelper)
+    for (let round = record.kind === 'found' ? (record.value.rounds ?? 1) : 1; round > 0; round -= 1) {
+      const report = await readJson($, reportFile(folder, name, round), asReport)
+      const isOnFix = report.kind === 'found' && !('unstructured' in report.value) && report.value.reread !== undefined
+      if (!isOnFix) found.push({ name, round })
+    }
+  }
+  return found
 }
 
 /** Whether this round was judged, and is no reading. */
