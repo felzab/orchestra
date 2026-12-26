@@ -108,8 +108,8 @@ const whoHas = (entry: LedgerEntry, ofClaude: string): string => {
   return entry.holder === 'coordinator' ? ofClaude : entry.holder === 'person' ? 'waits for you' : `with: ${entry.holder}`
 }
 
-const leftWords = (entry: WaitingEntry): string => {
-  const { kind, text, work, note } = entry
+const leftWords = (entry: WaitingEntry, isPlain = false): string => {
+  const { kind, text, work, note } = isPlain ? inPlainWords(entry) : entry
   const has = whoHas(entry, 'for Claude, once you say so')
   return `${quoted(text)} (${kind}, ${has}, left by the work ${work})${note === undefined ? '' : `, with the note ${quoted(note)}`}`
 }
@@ -238,7 +238,7 @@ export const statusTexts = {
   },
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
-  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
+  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(entry, true)}`,
   /** In place of a line for each, where there are many. The closing message names each. */
   leftOutside: (count: number): string => `- Claude left ${String(count)} things as they are, since they lie outside what you asked for.`,
   /**

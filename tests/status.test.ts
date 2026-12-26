@@ -775,6 +775,9 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
   const theirsOf = (entries: readonly Partial<LedgerOpen>[], work: string): Files =>
     Object.fromEntries(entries.map((one) => [`${data}/waiting/${key}/${work}-${one.id ?? ''}.json`, JSON.stringify({ ...left, ...one, work })]))
   expect((await waits([], theirsOf(found(1, 6, { holder: 'person' }), 'old')))[0]).toStartWith(`${many}Nobody works on them now: `)
+  expect(await waits([], theirsOf(aside(1), 'old'))).toEqual([
+    '- "Fault 50" (something found, left as it is by Claude, since it lies outside what you asked for, left by the work old)',
+  ])
   // A note on orchestra is nothing Claude sees to here. Each work counts its entries anew, so its ids mean its own alone.
   const note = { id: 'L-3', kind: 'finding', holder: 'coordinator', text: "One to report, a fault of orchestra's own: it is grey (L-1)" }
   const slow = found(1, 1, { holder: 'coordinator' })
