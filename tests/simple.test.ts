@@ -273,6 +273,53 @@ test('the repair goes to whoever checked all of it, though the one with a single
   expect((await folder.call('end')).text).toContain('send `CHECK`, who knows the work')
 })
 
+test('whoever has one harm alone has looked at no repair and checked nothing whole', async () => {
+  // Each opens at `thorough` and sends out both, unless only the first goes out for now.
+  const begin = async (isBoth: boolean) => {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+    folder.change('till.ts', lines(3))
+    await folder.send(text, '')
+    const second = () => folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+    if (isBoth) await second()
+    return { folder, second }
+  }
+  const late = await begin(false)
+  await late.folder.answer('CHECK', 'A sum is 2 cents short.')
+  const mended = late.folder.change('till.ts', lines(900))
+  await late.folder.wait()
+  await late.second()
+  await late.folder.answer('CHECK-2', 'It adds up.')
+  expect(await late.folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 897, mended) })
+  await late.folder.wake('CHECK', `Mended at ${mended}.`)
+  await late.folder.answer('CHECK', 'It adds up.')
+  expect(await late.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.nothingSince) })
+
+  // The one with the harm answers last, of what stood before the repair that the other one has looked at.
+  const slow = await begin(true)
+  await slow.folder.answer('CHECK', 'A sum is 2 cents short.')
+  const repaired = slow.folder.change('till.ts', lines(200))
+  await slow.folder.wake('CHECK', `Mended at ${repaired}.`)
+  await slow.folder.answer('CHECK', 'It adds up.')
+  await slow.folder.wait()
+  await slow.folder.answer('CHECK-2', 'It adds up.')
+  expect(await slow.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.nothingSince) })
+
+  const cut = await begin(true)
+  await cut.folder.answer('CHECK-2', 'It adds up.')
+  for (const said of await cut.folder.stand()) expect(said).toContain(texts.uncheckedYet)
+  expect((await cut.folder.call('end')).text).toContain('Nobody who did not build it has checked it yet.')
+})
+
+test('two who checked all of it are no look for the harm', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.', { way: 'thorough' })
+  const { text } = await folderOf().call('open', { ...wish, way: 'thorough' })
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-3') })
+})
+
 test('a second agent that had to wait keeps its harm, and its entry names a call that goes out', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'thorough' })

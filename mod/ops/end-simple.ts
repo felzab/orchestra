@@ -32,7 +32,7 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
 interface Asked extends Look {
   /** When the order or the message went out. What came after that they were not asked about. */
   readonly askedAt: string
-  /** Whether they were to make one harm happen and to leave all else to somebody else. */
+  /** Whether they were to make one harm happen and to leave all else to somebody else, so that a repair or a wish is no matter of theirs. */
   readonly isOneHarm: boolean
 }
 
@@ -100,7 +100,8 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const { looks, wishAt, all, isByNew, unreadable } = await readLooks($, facts)
   const [shut] = unreadable
   if (shut !== undefined) return nameFile(shut)
-  const last = looks.at(-1)
+  const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
+  const last = whole.at(-1)
   const names = all.map(({ name }) => name)
   /** The message on a wish built on `base` for whoever knows the work, or the call of somebody fresh. */
   const askLook = async (known: string | null, base: string | null): Promise<string> => {
@@ -111,7 +112,6 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
   if (last === undefined) return askLook(knownChecker(all, session), session.beganAt ?? null)
-  const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const { name: first } = whole[0] ?? last
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
@@ -120,10 +120,10 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built === null || built.paths.length > 0) return askLook(first, before.commit)
   }
   const isHarmful = session.way === 'thorough' && isByNew
-  if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(await nextCheckName($, folder, names))
+  if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
   // The first build gets one further look at its repairs, and a later wish the one look.
   const isWish = work.sessions.length > 1 || before !== undefined
-  if (isWish || looks.length > (isHarmful ? 2 : 1)) return null
+  if (isWish || whole.length > 1) return null
   const since = await changesSince($, facts, last.commit)
   if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
   return texts.lookAgain(first, since.hasUncounted ? null : since.changedLines, since.tip)
@@ -140,7 +140,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
     readLooks($, { folder, session }),
   ])
   if (built === null) return null
-  const last = looks.at(-1)
+  const last = looks.findLast(({ isOneHarm }) => !isOneHarm)
   const [listed, running, since] = await Promise.all([
     ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
     Promise.all(checkers.map((one) => runs($, one))),
@@ -158,7 +158,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
 async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
   const { looks } = await readLooks($, ending)
-  const last = looks.at(-1)
+  const last = looks.findLast(({ isOneHarm }) => !isOneHarm) ?? looks.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
   const [since, listed, gate] = await Promise.all([
     changesSince($, ending, last?.commit ?? null),
