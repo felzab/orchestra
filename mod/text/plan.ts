@@ -192,6 +192,10 @@ export const planTexts = {
       `call \`review\` with the stage \`slice\` and the item ${item}, which orders a new reader of all of it.`
     )
   },
+  /** `count` are the agents still to go out in the open session, by the plan as it stands. */
+  callsFor: (count: number): string =>
+    `The plan now calls for ${count === 1 ? '1 more agent' : `${String(count)} more agents`} in this session, besides repairs. Once it is whole, ` +
+    'that is the number for the person, also in place of one you guessed. Of their week say only what `estimate` says.',
   nothing: 'Nothing in the plan changed.',
   /** Behind the sentence that something looked like a secret: the fields it was taken out of. */
   maskedIn: (fields: readonly string[]): string =>
@@ -222,5 +226,6 @@ export const planSteps = {
   writeIds: 'write the ids into the file of requirements',
   writeAdded: 'record what was added after the first writer went out to build',
   writeWay: 'write the level of the session',
+  countAgents: 'count the agents the plan calls for',
   findOrders: 'look for orders that are older than the plan now',
 }
