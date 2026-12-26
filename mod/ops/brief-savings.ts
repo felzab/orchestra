@@ -27,11 +27,11 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsItem, savingsReaders } from '../core/savings.ts'
+import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsItem } from '../core/savings.ts'
 import { timeAt } from '../core/time.ts'
 import type { BriefPart, Call, OrderFacts } from '../core/types.ts'
 import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
-import { type Filed, readOrders } from '../io/agents.ts'
+import type { Filed } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
 import { type Outlook, readAtOnce, readOutlook } from '../io/likely.ts'
@@ -116,12 +116,11 @@ export async function giveReading(
 
 /** What the reader reads: the open parts whole, the forecast, the runs nobody planned, and what was proposed before. */
 async function describe($: EngineInterface, { session, folder, scope }: OrderFacts): Promise<string> {
-  const [record, planned, agents, log, orders, ledger, rulings, week, limit] = await Promise.all([
+  const [record, planned, agents, log, ledger, rulings, week, limit] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
-    readOrders($, folder),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, rulingsFile(folder), asRuling),
     readStand($, scope),
@@ -141,9 +140,6 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     .map(({ id }) => id)
     .filter((id) => open.some(({ requirements }) => requirements.includes(id)))
 
-  const held = orders.items.map(({ name, text }) => ({ name, checklists: readFacts(text, name)?.checklists ?? [] }))
-  const earlier = sessionBefore(work, session)
-  const readers = [...(earlier === null ? [] : [earlier]), session].flatMap((one) => savingsReaders({ session: one, helpers, orders: held }))
   /** The person's own words, where a ruling closed it. */
   const answerOf = ({ how, evidence }: { readonly how: string; readonly evidence: string }): string | null => {
     if (how !== 'answered' && how !== 'ruled') return null
@@ -156,7 +152,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     if (stands?.item !== undefined) return texts.given(stands.item)
     return stands?.holder === 'coordinator' ? texts.unanswered : texts.asked
   }
-  const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
+  const before = proposalsIn(ledger.items).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
