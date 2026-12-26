@@ -16,21 +16,20 @@ words to a finished result, which a second Claude has checked.
 ## What it does for you
 
 Claude Code is Claude at work on the files in a folder of yours. Give orchestra a whole task there: a
-report, research, a design, a table of data, a plan, a program, files to put in order, or a review of
-something you have. Open the folder in Claude Code and type:
+report, research, a design, data, a plan, a program, files to put in order or a review. Open the folder
+in Claude Code and type:
 
 ```text
 /orchestra:start Turn the interview notes in this folder into a five-page report
 ```
 
-Claude asks what your words leave open, and whether to begin. After your yes it does the work. Then a
-second Claude, which did none of it, looks for mistakes, and the first corrects them; only a mere
-change of wording or looks goes without. A very large task gets a plan first and is shared among
-several. The last message says what you have, what is left for you to do and what nobody checked.
+Claude asks what your words leave open, and whether to begin. After your yes it does the work. A
+second Claude that did none of it then looks for mistakes, which the first corrects; only a change of
+wording or looks goes without. A very large task gets a plan first and is shared among several. The last
+message says what you have, what is left for you to do and what nobody checked.
 
 You need a [paid Claude account](https://code.claude.com/docs/en/setup#authenticate) and Git, a free
-program that keeps earlier versions of your files. You need not know it: orchestra uses it for you, and
-says how to install it.
+program that keeps earlier versions of your files. Orchestra uses it for you, and says how to install it.
 
 ## Install
 
@@ -42,6 +41,8 @@ says how to install it.
 /orchestra:setup
 ```
 
+If pasted lines ask where to install, choose the first answer, **Install for you (user scope)**.
+
 **In the desktop app,** open the **Code** tab and say this to Claude:
 
 ```text
@@ -49,9 +50,10 @@ In my own settings, ~/.claude/settings.json, add this under "extraKnownMarketpla
 "orchestra": { "source": { "source": "github", "repo": "felzab/orchestra" }, "autoUpdate": true }
 ```
 
-Then start a new session, click **+** beside the prompt box, then **Plugins** and **Browse plugins**
-([**Add plugins**](https://code.claude.com/docs/en/plugins/install#install-a-plugin) in some versions).
-Choose `orchestra` and your user account, and type `/orchestra:setup`.
+[Quit the app and open it again](https://code.claude.com/docs/en/plugins/troubleshooting#a-plugin-doesnt-update-in-the-desktop-app).
+Click **+** beside the prompt box, then
+[**Add plugins**](https://code.claude.com/docs/en/plugins/install#install-a-plugin), or **Plugins** and
+then **Browse plugins**. Choose `orchestra` and your user account, and type `/orchestra:setup`.
 
 Orchestra then works
 [in every folder](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope).
@@ -69,19 +71,21 @@ terminal `claude update` [updates it](https://code.claude.com/docs/en/setup#upda
 
 Orchestra runs on Windows, macOS and Linux, in a terminal and in the **Code** tab of the desktop app. It
 does not run in a cloud session of Claude Code, nor as a plugin synced from claude.ai into Cowork or a
-Projects thread. In the app it does not run in
-[a WSL session](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) either, nor in one
-over SSH where it is installed on your own computer alone.
+Projects thread. In the app it also does not run in
+[a WSL session](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run), nor in one over
+SSH where only your own computer has it.
 
 ## On your computer
 
 Claude reads the files a work needs, personal data in them included, so leave out of the folder what it
 should not see.
 
-To remove orchestra, first type `/orchestra:remove`, which shows what it would delete and asks. Then
-uninstall it with `/plugin` in a terminal, or in the app under **+**, **Plugins**,
-[**Manage plugins**](https://code.claude.com/docs/en/desktop#install-plugins). Your files, their Git
-history, published pages and what is on GitHub stay.
+To remove orchestra, first type `/orchestra:remove`, which shows what goes and asks first. Then run
+`claude plugin marketplace remove orchestra`
+[in a terminal](https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-remove), or
+uninstall it in the app under **+**, **Plugins**,
+[**Manage plugins**](https://code.claude.com/docs/en/desktop#install-plugins). Your files, the Git
+branches of your tasks, published pages, what is on GitHub and an unused copy of orchestra stay.
 
 ## What orchestra guards, and what it does not
 
@@ -89,10 +93,10 @@ Orchestra keeps Claude from many mistakes, but it is no protection against someb
 
 ## Documentation
 
-- [Your first task](docs/start.md): how a task goes, from start to end.
+- [Your first task](docs/start.md): how a task goes.
 - [Commands](docs/commands.md): what you can type.
 - [Settings](docs/configuration.md): what you can change.
-- [Files](docs/state.md): what orchestra saves, where, and how to repair it.
+- [Files](docs/state.md): what orchestra saves, and how to repair it.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem or change orchestra. The licence is
+To report a problem or change orchestra, see [CONTRIBUTING.md](CONTRIBUTING.md). Licence:
 [MIT](LICENSE).
