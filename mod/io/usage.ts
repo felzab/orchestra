@@ -1,4 +1,4 @@
-// How much of the week's allowance is used, as Claude Code itself says it in the session.
+// How much of the weekly limit is used, as Claude Code itself says it in the session.
 import type { EngineInterface, SessionUsage } from 'claude-code'
 
 export type Week =

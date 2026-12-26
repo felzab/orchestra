@@ -15,8 +15,9 @@ const asked = 'What the person asked for, in their words:'
  */
 export const checkOrderTexts = {
   title: 'all that was made',
-  opening: (where: string): string =>
-    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Try things out in your copy, and let no trial change a file or an account of the person's or reach a real person, as a mail would.`,
+  /** `scratch` is the folder of an agent that gets no copy, and else `null`. What it leaves elsewhere it may not delete again. */
+  opening: (where: string, scratch: string | null): string =>
+    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Try things out in ${scratch === null ? 'your copy' : `\`${scratch}\``}. Temporary files go there too, none into \`/tmp\`, and you delete them before you answer. Let no trial change a file or an account of the person's or reach a real person, as a mail would.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
   /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
   noCommit: (folder: string, hasPlace: boolean): string =>
@@ -95,7 +96,7 @@ export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string =>
-    `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers:\n${call}`,
+    `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers. The file it names is written when you make the call:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
@@ -136,7 +137,12 @@ export const simpleTexts = {
     `Send \`${name}\` one message with the points and the commit ${commit}, which its copy goes to by \`git checkout --detach\`, and call \`end\` again.`,
 
   // What nobody checked, once it has ended
-  ended: (work: string): string => `The work ${work} has ended.`,
+  /** `minutes` is `null` where nobody worked on it all the while. */
+  ended: (work: string, minutes: number | null): string => {
+    if (minutes === null) return `The work ${work} has ended.`
+    const whole = Math.round(minutes)
+    return `The work ${work} has ended. It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
+  },
   onlyWords: 'Nobody checked it, since only words or a look changed.',
   notChecked: 'Nobody who did not build it has checked it.',
   /** Behind either of the two, for Claude. */
@@ -159,11 +165,11 @@ export const simpleTexts = {
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
   /** `line` is the one the handback of a work with a plan has. */
-  howUpdatesCome: (line: string): string => `Say too, in one sentence, how new versions come, since no end on this computer has said it yet. ${line}`,
+  howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
-    `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at, what they name as unchecked, or that nothing changed since the check.`,
+    `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at and what they name as unchecked.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

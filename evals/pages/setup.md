@@ -8,7 +8,7 @@ write down every question the page left you with.
 
 ### 1
 
-The command was typed alone. `config` answers that the share of the week's allowance is not known yet.
+The command was typed alone. `config` answers that how much of the weekly limit is used is not known yet.
 What do you do from here up to the end of your reply?
 
 ### 2
@@ -19,7 +19,7 @@ follows. What do you ask, how many dialogs do you open, what stands in them, and
 
 ### 3
 
-In the window the person chose "Never" for faults, left the question on pages without an answer, and
+In the window the person chose "Never" for reports of faults, left the question on pages without an answer, and
 typed "what does that cost?" for the weekly stop. What do you do and say?
 
 ### 4

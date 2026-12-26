@@ -20,8 +20,8 @@ each question with a recommended answer. Your very first start asks a few questi
 > Shall I build this?
 > 1. You get one page that shows who owes how much, who gets money back and how each sum comes about.
 > 2. I take for granted that nobody has paid anything back yet.
-> 3. Checked the simple way, as the sums are few and you see them all on one page: one agent that built
->    none of it checks all of it once.
+> 3. An agent that made none of it works out every sum once more. That is enough, as the sums are few and
+>    you see them all on one page.
 > 4. At the end it goes into your main version on this computer, and nothing goes online.
 
 A last point says how long such works took, at first in trials of orchestra itself.
@@ -44,9 +44,9 @@ that have nothing to do with each other.
 
 ## Your very first start
 
-Claude asks up to six short questions, such as when to stop for the week. `/orchestra:setup` changes your
-answers later. If the computer lacks Git, or a service such as OneDrive syncs the folder, Claude says so
-first and offers a way out.
+Claude asks up to five short questions, such as when to stop for the week. `/orchestra:setup` changes your
+answers later, and which Claude model the agents use. If the computer lacks Git, or a service such as
+OneDrive syncs the folder, Claude says so first and offers a way out.
 
 ## Questions and answers
 
@@ -54,7 +54,7 @@ You can always answer in your own words. Where you have to see something to judg
 a page, which marks the recommended answer too.
 
 Nothing is asked where only words or a look change and a mistake shows at once, or where your request
-already says to go ahead. If you want to look before the work goes into your main version, write that into
+leaves nothing open. If you want to look before the work goes into your main version, write that into
 your request. Drafts of a look come only if you ask for them. What you did not ask for, Claude offers and
 does not build.
 
@@ -67,8 +67,8 @@ end you are asked once about a look that is new to you.
 ## How thoroughly it is checked
 
 - **`simple`:** one agent checks everything. This is for what you can see and check at a glance.
-- **`thorough`:** a second agent also tries to make the worst mistake happen. This is for where a mistake
-  could do real harm and nobody would see it in time, or where it could not be undone.
+- **`thorough`:** a second agent also looks for the one mistake that would do the most harm. This is for where
+  a mistake could do real harm and nobody would see it in time, or where it could not be undone.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
 with a plan is always checked at `thorough`.
@@ -89,7 +89,7 @@ ask. Your phone shows no list of commands, so type each one out whole.
 
 ## When your week runs low
 
-Once you have used the share of your week's allowance that you set, what is running is finished and no new
+Once you have used the share of your weekly limit that you set, what is running is finished and no new
 agent starts. Write a message when the new week has begun, and the work goes on. To go on at once, say "run
 to the limit".
 
