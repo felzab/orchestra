@@ -161,6 +161,8 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** Of a work that had ended. */
+  takenUp: (work: string): string => `The work "${work}" goes on. Your words were added to its request.`,
   /** What Claude writes in front of a call may not reach the person, so the playback has its place in the reply. */
   sayPlayback:
     'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +

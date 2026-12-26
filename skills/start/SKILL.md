@@ -83,11 +83,11 @@ Once all of it is committed, make the call that `open` gave, and wait for it. Ad
 most: where a mistake would hurt most, what can be worked out without reading how you did it, and what you could not
 see here. Do not say what you think is right.
 
-At `thorough` make a second call beside it, the same with `CHECK-2` in place of `CHECK` in its name and its path, and
-with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
+At `thorough` make a second call beside it, the same with the next number in its name and its path, as `CHECK-2`
+behind `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. What only the person can say
-you ask in one dialog. Then commit, and send `CHECK` one message: the commit, the points it is to try again, and that
+you ask in one dialog. Then commit, and send the first of them one message: the commit, the points it is to try again, and that
 it looks for what your repair broke. Mend what that brings. Nobody looks a third time.
 
 ## 6. The end
@@ -104,7 +104,7 @@ Then write the closing message, in their language and in fifteen lines at most:
 - what `end` says that nobody checked, and what of the check you left as it is, with the reason;
 - that they can simply write here what should be different.
 
-When they do, call `open` for a new work with their words, and go on at section 4.
+When they do, call `open` with the work's name and their words, and go on at section 4.
 
 Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
 you would have recommended, and name it at the end.

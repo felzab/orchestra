@@ -9,8 +9,8 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
-import { logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
-import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
+import { agentsFolder, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
 import { freeCheckName, isSimple, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
@@ -19,7 +19,7 @@ import { readSettings } from '../io/config.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { logLine } from '../io/log.ts'
-import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
+import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
@@ -55,7 +55,7 @@ export function open($: EngineInterface): Operation {
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           description:
-            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
+            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
         way: {
           enum: levels,
@@ -165,13 +165,14 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
   const known = record.kind === 'found' ? record.value : null
-  const kind = given.kind ?? (isAgain ? record.value.kind : null)
+  const earlier = await endedHere($, call, known, given)
+  const kind = given.kind ?? (isAgain ? record.value.kind : (earlier?.work.kind ?? null))
   if (kind === null) return refuse(workTexts.notOpenHere(name))
-  const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
+  const session = kind === 'plan' ? `${name}-plan` : `${name}-${String((earlier?.work.sessions.length ?? 0) + 1)}`
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
   if (isAgain) return goOn($, call, { work: name, kind }, given, await mask(), settled.note)
-  const bar = await step(workSteps.findNames, () => findBar($, call, given, known))
+  const bar = earlier === null ? await step(workSteps.findNames, () => findBar($, call, given, known)) : null
   if (bar !== null) return bar
   const judged = await judge($, call, { work: name, kind })
   if (judged.kind !== 'judged') return judged
@@ -185,25 +186,22 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (again.kind !== 'free') return endUnsettled(again)
   // Another folder's conversation may have made a work of this name since the names were read, and taking the folder
   // would enter this one there. It is looked for once more behind that, so that its record is never written over.
-  const isFree = async (): Promise<boolean> => (await readJson($, workFile(folder), asWork)).kind === 'missing'
+  const isFree = async (): Promise<boolean> => earlier !== null || (await readJson($, workFile(folder), asWork)).kind === 'missing'
   if (!(await isFree())) return refuse(nameTexts.work(name))
   // A playback that waited for a yes ended its turn before this call. Every turn that ends later says nothing of one.
   const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
   await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
-  const made: Work = {
-    format: 1,
-    name,
-    kind,
-    workspace: call.place.workspace,
-    remote: null,
-    pluginVersion,
-    createdAt: at,
-    confirmed: at,
-    end: null,
-    sessions: [sessionOf(call, session, 1, at, { way, wayReason: reason.text })],
-  }
+  const wayNow = earlier === null ? way : await levelFrom($, folder, { work: name, kind }, earlier.last, given.isLevelGiven || way === 'quick' ? way : null)
+  const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way: wayNow, wayReason: reason.text })
+  const made: Work =
+    earlier === null
+      ? {
+          ...{ format: 1, name, kind, workspace: call.place.workspace, remote: null, pluginVersion },
+          ...{ createdAt: at, confirmed: at, end: null, sessions: [added] },
+        }
+      : { ...earlier.work, kind, end: null, sessions: [...earlier.work.sessions, added] }
   const unsaved =
     taken ??
     ((await isFree()) ? null : refuse(nameTexts.work(name))) ??
@@ -214,7 +212,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
       }),
     )) ??
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
-    (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
+    (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way: wayNow })))
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved)
   const followed = unsaved === null ? await followOpened($, call) : []
@@ -222,7 +220,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
-    unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
+    unsaved === null ? (earlier === null ? workTexts.opened(session, name, folder) : workTexts.takenUp(name)) : unsaved.text,
     ...followed,
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
@@ -234,9 +232,23 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
 
 /** What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. */
 async function sayNext($: EngineInterface, call: Call, folder: string, work: Work, playback: string): Promise<string | null> {
-  const [session] = work.sessions
+  const session = work.sessions.at(-1)
   if (!isSimple(work, null) || session === undefined) return playback
-  return session.way === 'quick' ? null : simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName([])))
+  if (session.way === 'quick') return null
+  const { items } = await readEntries($, agentsFolder(folder), asHelper)
+  return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName(items.map(({ value }) => value.name))))
+}
+
+/**
+ * The work of this name that ended in this conversation and had no plan, with its last session, or `null`. A later wish
+ * goes on with it by a further session. In another conversation the name is taken, since nobody there has seen the work.
+ */
+async function endedHere($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
+  const last = work?.sessions.at(-1)
+  if (work === null || last === undefined || work.end === null || !isSimple({ kind: kind ?? work.kind }, null)) return null
+  const isMine = last.conversations.some(({ id }) => id === call.place.conversation)
+  if (!isMine || !isSimple(work, null) || !(await isOfHere($, call, work, name))) return null
+  return (await readJson($, planFile(workFolder(call.place.roots, name)), asPlan)).kind === 'missing' ? { work, last } : null
 }
 
 /**

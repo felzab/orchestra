@@ -172,6 +172,30 @@ test('where a mistake does harm a second agent is asked for, and where only word
   expect((await more.call('end')).exitCode).toBe(1)
 })
 
+test('a later wish goes on with a work that ended here, whose next check looks at that wish alone, and no other conversation takes the name', async () => {
+  const folder = folderOf()
+  await checked(folder, 'SERIOUS: 0')
+  await folder.call('end')
+  const tip = folder.git('rev-parse', 'HEAD')
+  const later = await folder.call('open', { work: 'shop', request: ['And coffee.'], base: 'shop-1' })
+  expect([later.exitCode, later.text]).toEqual([0, expect.stringContaining('The work "shop" goes on. Your words were added to its request.')])
+  expect(folder.work()).toMatchObject({ kind: 'build', end: null, sessions: [{ name: 'shop-1', way: 'simple' }, { name: 'shop-2', way: 'simple', end: null }] })
+  expect(folder.files.get(`${shop}/request.md`)).toMatch(/^1\. A till that adds up tea\.[^]*^2\. And coffee\.$/m)
+
+  const built = folder.change('till.ts', lines(4))
+  expect((await folder.call('end')).text).toContain('Nobody who did not build it has checked it yet.')
+  const sent = await folder.send(later.text, 'Coffee costs more.')
+  expect(sent.order).toContain(`git diff ${tip} ${built}`)
+  await folder.answer('CHECK-2', 'SERIOUS: 0')
+  const ended = await folder.call('end')
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.nothingSince}`)])
+
+  // Another conversation has not seen the work, so its wish is a new one under a name of its own.
+  const kept = folder.files.get(`${shop}/work.json`) ?? ''
+  folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
+  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
+})
+
 test('what the person ends without a check is named so, and so are files in no commit', async () => {
   const folder = folderOf()
   await folder.call('open', { ...wish, way: 'simple' })
