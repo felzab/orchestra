@@ -91,6 +91,9 @@ const ownIf = `This is what you set. It is deleted only by "${answers.everything
 /** So many works stand in the question by their names, and of more the first ones and the number of the rest. */
 const worksNamed = 5
 
+/** So many things that stay are named in the question, a branch or a folder each. */
+const othersNamed = 3
+
 /** The works by name, with what a person made in them, which goes too. */
 const ofWorks = (works: readonly string[]): string => {
   const names = works.length > worksNamed ? [...works.slice(0, worksNamed), `${String(works.length - worksNamed)} more`] : works
@@ -129,7 +132,7 @@ export const removeTexts = {
     const isAll = own !== null
     const size = [...goes, ...(own ?? [])].reduce((sum, one) => sum + (one.size ?? 0), 0)
     const urgent = stays.filter(({ isUrgent }) => isUrgent)
-    const others = stays.filter((one) => one.isUrgent !== true && one.thing !== outsideTexts.online).length
+    const others = stays.filter((one) => one.isUrgent !== true && one.thing !== outsideTexts.online).map(({ thing }) => `- ${thing}`)
     return paragraphs([
       `Delete what orchestra has saved ${isAll ? 'on this computer' : `about the work "${works.join('')}"`}? Nothing brings it back.`,
       [
@@ -144,7 +147,8 @@ export const removeTexts = {
         '- your own files and Git commits',
         '- pages you have published, and what is on GitHub',
         ...(isAll ? [] : ['- your other works, and your settings for orchestra']),
-        ...(others === 0 ? [] : [`- ${others === 1 ? '1 thing' : `${String(others)} things`} more, which the reply names again, with the command that deletes it where there is one`]),
+        ...others.slice(0, othersNamed),
+        ...(others.length > othersNamed ? [`- ${String(others.length - othersNamed)} more, listed above`] : []),
       ].join('\n'),
       urgent.length === 0
         ? null
@@ -154,7 +158,7 @@ export const removeTexts = {
             ...(urgent.length > shown ? [`- and ${String(urgent.length - shown)} more, listed above`] : []),
           ].join('\n'),
       mayWork(unsure, shown),
-      'The whole list, with its folders, stands in the conversation above.',
+      'The whole list stands in the conversation above, with its folders and how to delete what stays.',
     ])
   },
   staying: (stays: readonly Staying[]): string | null =>

@@ -201,7 +201,7 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
         'The plans and reports lie nowhere else, so first copy what you want to keep.',
       ].join('\n'),
       ['This stays:', '- your own files and Git commits', '- pages you have published, and what is on GitHub', ...(isAll ? [] : ['- your other works, and your settings for orchestra'])].join('\n'),
-      'The whole list, with its folders, stands in the conversation above.',
+      'The whole list stands in the conversation above, with its folders and how to delete what stays.',
     ])
 
     const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
@@ -320,7 +320,7 @@ test('the note that orchestra set up Git in a folder stays while that repository
   const { text, exitCode } = await remove({ $ })
   expect([exitCode, [here, gone, noted].map((path) => made.files.has(path))]).toEqual([0, [true, false, false]])
   for (const said of [shownIn(made).join('\n'), text]) expect(said).toContain(`${here}: ${removeTexts.setUpHere('/shop/.git')}`)
-  expect(asked[0]).toContain('\n- 2 things more, which the reply names again, ')
+  expect(asked[0]).toContain(`\n- ${here}\n`)
   expect(await isHomeBranch($, await makeScope($, run))).toBe(true)
 
   // A work that cannot be read may need each of the others too.
