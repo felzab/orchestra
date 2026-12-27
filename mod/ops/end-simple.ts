@@ -80,21 +80,22 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   }
   const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
-  // The first build gets one further look at its repairs, and a later wish the one look.
+  // Each check gets one further look at its repairs, and a later wish the one look.
   const isWish = work.sessions.length > 1 || before !== undefined
   const since = await changesSince($, facts, last.commit)
   if (since === null || last.commit === null) return null
   // Several who go out at once are one check, and the first of them looks at its repairs.
-  const isOneCheck = whole.every(({ round, commit }) => round === 1 && commit === last.commit)
-  if (isWish || !isOneCheck) {
-    // More than a repair was built since, such as another part. What the check of that brings gets none of its own, or each
-    // long repair would send out the next one.
-    if (since.changedLines <= linesOfOwnSize || (await isFurtherCheck($, folder, last.name))) return null
+  const newest = whole.filter(({ commit }) => commit === last.commit)
+  const isLookedAt = newest.some(({ round }) => round > 1)
+  // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
+  // out nobody fresh, or each long repair would send out the next one.
+  const isLater = isWish || isLookedAt || newest.length < whole.length
+  if (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name))) {
     const name = await nextCheckName($, folder, names)
     return texts.unchecked(await callOfCheck($, call, { folder, session }, name, checkOrderTexts.further(last.commit)), 'further')
   }
-  if (!since.hasUncounted && since.changedLines <= linesToLookAt) return null
-  return texts.lookAgain(first, since.hasUncounted ? null : since.changedLines, since.tip)
+  if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  return texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */

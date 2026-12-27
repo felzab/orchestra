@@ -840,7 +840,24 @@ test('of two who check all of a first build at once the first by its number look
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
-test('what was built after two checks or after the look at a wish gets one further check where it is more than a repair, and what that brings gets none', async () => {
+test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  const { text } = await folderOf().call('open', { ...wish, way: 'simple' })
+  await folder.wait()
+  folder.change('more.ts', lines(400))
+  for (const name of ['CHECK-2', 'CHECK-3']) await folder.send(text.replaceAll('CHECK', name), '')
+  for (const name of ['CHECK-3', 'CHECK-2']) await folder.answer(name, 'A sum is 2 cents short.')
+  await folder.wait()
+  const mended = folder.change('more.ts', lines(451))
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK-2', 51, mended) })
+  await folder.wake('CHECK-2', `Mended at ${mended}.`)
+  await folder.answer('CHECK-2', 'It adds up.')
+  folder.change('more.ts', lines(751))
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('what was built after two checks or after the look at a wish gets one further check where it is more than a repair, and what that brings gets nobody fresh', async () => {
   const { text } = await folderOf().call('open', { ...wish, way: 'simple' })
   for (const last of ['a second check', 'a wish'] as const) {
     const folder = folderOf()
@@ -856,8 +873,16 @@ test('what was built after two checks or after the look at a wish gets one furth
     expect([last, early.exitCode, early.text]).toEqual([last, 1, expect.stringContaining('Nobody who did not build it has checked what was built after the last check yet, more than about 300 lines.')])
     const { order } = await folder.send(early.text, '')
     for (const part of [checkOrderTexts.further(seen), checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
-    await folder.answer(/"name": "([^"]+)"/.exec(early.text)?.[1] ?? '', 'A sum is 2 cents short.')
-    folder.change('more.ts', lines(900))
+    const further = /"name": "([^"]+)"/.exec(early.text)?.[1] ?? ''
+    await folder.answer(further, 'A sum is 2 cents short.')
+    await folder.wait()
+    const mended = folder.change('more.ts', lines(900))
+    if (last === 'a second check') {
+      expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain(further, 599, mended) })
+      await folder.wake(further, `Mended at ${mended}.`)
+      await folder.answer(further, 'It adds up.')
+      folder.change('more.ts', lines(1499))
+    }
     expect(await folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.since(599, ['more.ts'])) })
 
     const short = folderOf()
