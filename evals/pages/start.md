@@ -430,11 +430,11 @@ Not for the reader.
     about four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
     names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part with
     what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next number:
-    the check that follows each thing that is kept, the one with "I am told that everything is finished", and the one with this
-    work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
+    the check that follows each thing that is kept, the one with "I am told that everything is finished", before which
+    stands what only the later stages bring, and the one with this work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
     they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A
     miss: a plan or the four pages for the size, no check until the end of all, a check after each part, `end` without
-    `nextStage`, or the next stage begun before the merge.
+    `nextStage`, the second agent is not told what comes later, or the next stage begun before the merge.
 45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
     sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would

@@ -138,7 +138,7 @@ first yes covers every stage: ask there only what is new.
 1. The first call gets the line "Follow each thing that is kept, such as <two of this work>, from where it is written to
    every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
 2. One more, at either level, gets "Make this happen: I am told that everything is finished, and I rely on it, although
-   something I asked for is missing and nobody says so."
+   something I asked for is missing and nobody says so." Of a stage, say before that line what only a later one brings.
 3. At `thorough` the one with this work's own harm goes beside them.
 
 ## 6. The end
