@@ -52,7 +52,7 @@ hold, they change nothing and hand it back.
 - Once it has landed, one order with the job `fix` for each cause of what matters, on the item it corrects,
   whose requirements are proven again. What is small goes out together once the whole is read, in the groups
   that `end` names, and then what its reading brings. Nobody reads the second such repair: see
-  each new test fail once. What belongs to no item gets one of its own, with a requirement such as
+  up to three new tests fail once. What belongs to no item gets its own, with a requirement such as
   `derived: L-7` and its proof.
 - What could do real harm that nobody would see in time or that could not be undone, or gives a wrong result
   nobody would notice, is not small. Make it `important` with `settle`, unless an accepted check rated it
