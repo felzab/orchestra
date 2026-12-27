@@ -549,7 +549,7 @@ Ends the session, and with the last one the work, and says what came of it and w
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `endsWork` | a text that is not empty | no | The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, "good enough" says so too. Only where they said so. |
+| `endsWork` | a text that is not empty | no | The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, "good enough" says so too. Between two stages it takes the next one away. Only where they said so. |
 | `nextStage` | a text that is not empty | no | Of a work without a plan that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name. |
 
 By hand:
@@ -562,7 +562,7 @@ By hand:
 6. In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.
 7. Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".
 8. Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.
-9. Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json.
+9. Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json. Where the person no longer wants it, take that field out.
 10. Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.
 11. Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.
 12. [Write it down](#writing-down-what-was-done-by-hand).

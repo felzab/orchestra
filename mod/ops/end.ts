@@ -20,14 +20,16 @@ import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
 import { takeWindowBack } from '../io/window.ts'
-import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
+import { endUntaken, endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { findBothWorks } from '../io/works.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { noteByHand } from '../text/work.ts'
+import { noteByHand, workSteps } from '../text/work.ts'
+import { stagesOf } from './begin.ts'
 import { clearStages } from './end-stages.ts'
 import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
@@ -44,7 +46,7 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
           type: 'string',
           minLength: 1,
           description:
-            "The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, \"good enough\" says so too. Only where they said so.",
+            "The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, \"good enough\" says so too. Between two stages it takes the next one away. Only where they said so.",
         },
         nextStage: {
           type: 'string',
@@ -67,7 +69,7 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
       "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
       'Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".',
       'Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.',
-      "Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json.",
+      "Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json. Where the person no longer wants it, take that field out.",
       "Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.",
       "Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.",
       noteByHand,
@@ -78,8 +80,15 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
 async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[]): Promise<Outcome> {
+  const { endsWork: given, nextStage } = call.input as { readonly endsWork?: string; readonly nextStage?: string }
   const standing = await look($, call)
-  const name = standing.kind === 'holds' ? standing.held.work : await takeFinished($, call)
+  const atHand = standing.kind === 'holds' ? standing.held.work : null
+  // Of a work at hand that has not ended the words end that one.
+  if (given !== undefined && nextStage === undefined && (atHand === null || (await isOver($, call, atHand)))) {
+    const dropped = await dropStage($, call, given)
+    if (dropped !== null) return dropped
+  }
+  const name = atHand ?? (await takeFinished($, call))
   if (name === null) return failed(endTexts.noSession)
   const folder = workFolder(call.place.roots, name)
   const record = await readJson($, workFile(folder), asWork)
@@ -96,7 +105,6 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, name, folder),
   ])
-  const { endsWork: given, nextStage } = call.input as { readonly endsWork?: string; readonly nextStage?: string }
   // A work that has ended keeps the end it has.
   const words =
     given === undefined || work.end !== null ? null : await step(endSteps.maskWords, () => maskWords($, call, given))
@@ -254,9 +262,39 @@ async function takeFinished($: EngineInterface, call: Call): Promise<string | nu
   const held = await readHeld($, call)
   if (held.kind !== 'found') return null
   const { work } = held.value
-  const record = await readJson($, workFile(workFolder(call.place.roots, work)), asWork)
-  if (record.kind !== 'found' || record.value.end === null) return null
+  if (!(await isOver($, call, work))) return null
   return (await takeFolder($, call, work)).kind === 'written' ? work : null
+}
+
+/** Whether the record of this work says that it has ended. */
+async function isOver($: EngineInterface, { place }: Call, work: string): Promise<boolean> {
+  const record = await readJson($, workFile(workFolder(place.roots, work)), asWork)
+  return record.kind === 'found' && record.value.end !== null
+}
+
+/**
+ * Takes away the stage that is still to be built in this folder, whichever conversation named it, and keeps the person's
+ * words in the log of its work. `null` where there is none.
+ */
+async function dropStage($: EngineInterface, call: Call, given: string): Promise<Outcome | null> {
+  const { all } = await step(workSteps.findWorks, () => findBothWorks($, call))
+  const stages = stagesOf(all.items, call.place.workspace)
+  const [first] = stages
+  if (first === undefined) return null
+  if (stages.length > 1) return failed(endTexts.whichStage(stages.map(({ name }) => name)))
+  const { name, last, stage } = first
+  const words = await step(endSteps.maskWords, () => maskWords($, call, given))
+  const untaken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  if (untaken !== null) return untaken
+  const unlogged = endUnwritten(await step(endSteps.note, () => logLine($, call, 'ending', { step: endSteps.endsWork, words: words.text }, name)))
+  const kept = endUnwritten(
+    await changeJson($, call, workFile(workFolder(call.place.roots, name)), asWork, (old) =>
+      // JSON leaves out a field that is `undefined`.
+      old === null || old.end === null ? null : { sessions: old.sessions.map((one) => (one.name === last.name ? { ...one, nextStage: undefined } : one)) },
+    ),
+  )
+  const beside = [words.isMasked ? secretStrings.notKept : null, words.fault, unlogged?.text ?? null]
+  return kept === null ? ran([endTexts.stageDropped(name, stage), ...beside]) : failed(ran([endTexts.stageNotDropped(name, kept.text), ...beside]).text)
 }
 
 /**

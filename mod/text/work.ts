@@ -24,7 +24,7 @@ const quoted = (names: readonly string[]): string => names.map((name) => `"${nam
 const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
 
 /** A text of somebody else's, each line behind a sign that marks it as quoted. */
-const quote = (text: string): string =>
+export const quote = (text: string): string =>
   text
     .split(lineBreak)
     .map((line) => `> ${line}`)
@@ -91,11 +91,13 @@ export const workTexts = {
   /**
    * Of a work without a plan that ended with a further stage to build. `stage` is in the person's words or Claude's, so it
    * stands quoted. `pages` are the sentences on the request and the rulings, and `call` holds the fields of `open`.
+   * `isAlone` is whether no work waits in the folder: `end` would end that one.
    */
-  nextStage: (work: string, stage: string, pages: readonly string[], call: string): string =>
+  nextStage: (work: string, stage: string, pages: readonly string[], call: string, isAlone: boolean): string =>
     `The work "${work}" goes in stages, and the last one has ended. What the next one builds, as it was written down then:\n${quote(stage)}\n${pages.join('\n')}\n` +
     `Read that before you ask or build. Where the person wants this stage, begin it by \`open\` with these fields, and where they said more than yes, with their own words behind the text in "request":\n${call}\n` +
-    'Where they want something else, that is a new work with a name of its own.',
+    'Where they want something else, that is a new work with a name of its own, and where they no longer want this stage, `end` with their words in "endsWork" takes it away' +
+    `${isAlone ? '' : ', but only once no other work waits here, since until then it may end that one'}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const goesOn = `This conversation goes on with the work "${work}".`

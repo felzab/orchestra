@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, logFolder, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isUnwanted } from '../core/ready.ts'
-import { asLogLine, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { asLogLine, asPlan, asWork, readByHand, type Session, type Work } from '../core/records.ts'
 import { isSimple, levelOf } from '../core/simple.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
@@ -114,7 +114,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const standing = await look($, call)
   const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
-  const stages = await step(workSteps.findStages, () => nameStages($, call, ended))
+  const stages = await step(workSteps.findStages, () => nameStages($, call, both.all.items, waiting.length === 0))
   const found: Findings = { ...both, ended, isUntyped }
 
   /** The answer where no work is gone on with. `first` stand before the other sections. */
@@ -171,20 +171,31 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
 
-/** The works of this folder that ended with a further stage to build, each with the call that begins it. */
-async function nameStages($: EngineInterface, call: Call, ended: readonly Work[]): Promise<readonly string[]> {
-  const works = ended.filter((work) => isSimple(work, null))
-  const named = await Promise.all(
-    works.map(async ({ name, sessions }) => {
-      const last = sessions.at(-1)
-      if (last?.nextStage === undefined) return []
+/** A stage that is still to be built, of the work of this name, whose `last` session named it as it ended. */
+export interface NextStage {
+  readonly name: string
+  readonly last: Session
+  readonly stage: string
+}
+
+/** The stages still to be built of those among these works that belong to the folder and have ended. */
+export const stagesOf = (works: readonly Work[], workspace: string): readonly NextStage[] =>
+  works.flatMap((work) => {
+    const last = work.sessions.at(-1)
+    const isMeant = work.workspace === workspace && work.end !== null && isSimple(work, null)
+    return isMeant && last?.nextStage !== undefined ? [{ name: work.name, last, stage: last.nextStage }] : []
+  })
+
+/** Each stage still to be built in this folder with the call that begins it. `isAlone` is whether no work waits here. */
+async function nameStages($: EngineInterface, call: Call, works: readonly Work[], isAlone: boolean): Promise<readonly string[]> {
+  return Promise.all(
+    stagesOf(works, call.place.workspace).map(async ({ name, last, stage }) => {
       const set = (await readSettings($, call, name)).inForce.thoroughness.value
       const way = set === 'simple' || set === 'thorough' ? set : levelOf(last.way)
-      const fields = JSON.stringify({ work: name, way, request: [last.nextStage] }, null, 2)
-      return [workTexts.nextStage(name, last.nextStage, await namePages($, workFolder(call.place.roots, name)), fields)]
+      const fields = JSON.stringify({ work: name, way, request: [stage] }, null, 2)
+      return workTexts.nextStage(name, stage, await namePages($, workFolder(call.place.roots, name)), fields, isAlone)
     }),
   )
-  return named.flat()
 }
 
 /** Where the person's words on a work without a plan stand, in sentences. */

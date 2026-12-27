@@ -13,7 +13,7 @@ import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
-import { statePage, workTexts } from './work.ts'
+import { quote, statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
 
@@ -301,6 +301,16 @@ export const statusTexts = {
   /** In place of it, where the folder's last work is over. */
   workEnded: (work: string, at: string): string =>
     `The work "${work}" ended ${moment(at)}. Type /orchestra:start for something new.`,
+  /** The same where it goes on with a further stage, of which `nextStage` tells. */
+  stageEnded: (work: string, at: string): string => `A stage of the work "${work}" ended ${moment(at)}.`,
+  /**
+   * Of a work without a plan whose next stage is still to be built. `stage` is in the person's words or Claude's, so it stands
+   * quoted. `isAlone` is whether no other work waits in the folder, since a start goes on with that one.
+   */
+  nextStage: (work: string, stage: string, isAlone: boolean): string =>
+    `The work "${work}" has a next stage. ` +
+    `${isAlone ? 'To begin it, type `/orchestra:start`. If you no longer want it, say so then.' : 'Once no other work waits in this folder, `/orchestra:start` names it, and you say whether it begins.'} ` +
+    `What it builds, as it was written down:\n${quote(stage)}`,
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
