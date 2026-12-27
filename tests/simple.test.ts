@@ -689,6 +689,18 @@ test('what the person ends without a check is named so, and so are files in no c
   expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop', 0), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
 })
 
+test('a page that still waits for the person is named at the end, and one they answered is not', async () => {
+  for (const state of ['waiting', 'answered'] as const) {
+    const folder = folderOf()
+    await checked(folder, 'Nothing is wrong.')
+    const items = [{ number: 1, kind: 'approve', question: 'Is the header right?' }]
+    const rounds = [{ round: 1, at: '2026-01-05T03:04:05+00:00', state, items, ruling: null }]
+    folder.files.set(`${shop}/asked/aaaa.json`, JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-1', link: 'https://claude.ai/header', rounds }))
+    const { exitCode, text } = await folder.call('end')
+    expect([state, exitCode, text.includes('https://claude.ai/header'), text.includes('Is the header right?')]).toEqual([state, 0, state === 'waiting', state === 'waiting'])
+  }
+})
+
 test('a file in no commit counts as looked at by nobody only where no order and no message names it', async () => {
   const cases: readonly (readonly [behind: string, message: string | null, told: readonly string[], unseen: readonly string[]])[] = [
     ['It stands in `/shop/Letters.docx`.', null, ['Letters.docx'], ['lists/Dues.xlsx']],

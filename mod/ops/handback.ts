@@ -527,7 +527,7 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
 }
 
 /** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
-async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
+export async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
   const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
   const pages = await Promise.all(
     items.map(async (page) => {

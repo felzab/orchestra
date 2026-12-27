@@ -18,7 +18,7 @@ import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { callOfCheck, findTold, harmOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
-import { findUpdates } from './handback.ts'
+import { findUpdates, sayPages } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
 
@@ -26,6 +26,7 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   return [
     { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
     { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+    { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
     { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
 }
