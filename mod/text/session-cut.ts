@@ -24,8 +24,10 @@ export const sessionCutTexts = {
   /** The next call finds the branch checked out and says nothing, so the way back stands here. */
   filesHeld: (words: string): string =>
     'Git checked out the branch, but could not replace these files, since another program holds them open:\n' +
-    `${workTexts.quote(words)}\n\nThey still hold the version of the branch before. Close that program, then bring each ` +
-    'file back by git checkout -- <its path>.',
+    `${workTexts.quote(words)}\n\nThey still hold the version of the branch before, and what the ` +
+    'person changed or saved since. Close that program, then look at each file with git diff -- <its path>, which shows ' +
+    'that beside what the two branches differ in. Only where nothing in it is the person\'s, bring the file back by ' +
+    'git checkout -- <its path>. Else leave it as it is and ask them.',
   onNoBranch:
     'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
     `Keep them first by git switch -c <a new name>. ${spareMerge}`,

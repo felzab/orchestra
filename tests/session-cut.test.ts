@@ -285,6 +285,8 @@ test('a file another program holds is named with the way back, and the branch st
     sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument"),
   ].join('\n\n')
   expect(await shop.cut()).toEqual({ kind: 'stops', text })
+  // What the person saved as they closed the program would go with a checkout that nobody looked before.
+  expect(text).toMatch(/look at each file with git diff -- <its path>[^]*Only where nothing in it is the person's, bring the file back by git checkout -- <its path>/)
   expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
 })
 
