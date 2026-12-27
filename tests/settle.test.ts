@@ -355,6 +355,17 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
+test('a step that is closed as its requirement is carried on leaves whoever has it now a step of their own', async () => {
+  const text = settleTexts.notShown('REQ-2', 'REQ-2 holds.')
+  for (const holder of ['person', 'the bank']) {
+    const one = shopWith([{ kind: 'step', text, holder: 'the club', requirement: 'REQ-2' }])
+    const close = [{ id: 'L-1', how: 'moot', evidence: 'The club has closed.' }]
+    expect((await one.settle({ close, carry: [{ requirement: 'REQ-2', holder, ruling: 2 }] })).exitCode).toBe(0)
+    expect(one.closes()).toEqual([['L-1', 'moot', 'The club has closed.']])
+    expect(await one.open()).toMatchObject([{ id: 'L-2', kind: 'step', text, holder, requirement: 'REQ-2' }])
+  }
+})
+
 test('what is carried says that it is built, and still to be tried, once every item that builds it has landed', async () => {
   const [landed, waits] = [item('S1', { landed: '0a1b2c3', requirements: ['REQ-2'] }), item('S3', { requirements: ['REQ-2'] })]
   const left = item('S2', { requirements: ['REQ-2'], dropped: 'Nobody needs it.' })

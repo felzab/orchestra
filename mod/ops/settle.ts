@@ -677,7 +677,9 @@ async function write(
     const unmet = standing.entries.filter((entry) => entry.kind === 'finding' && entry.requirement === requirement)
     const left = unmet.filter(({ id }) => !named.includes(id))
     over.push(...left.map(({ id }) => ({ id, how: 'moot', evidence: holder })))
-    const opened = standing.entries.find((entry) => entry.kind === 'step' && entry.requirement === requirement)
+    const before = standing.entries.filter((entry) => entry.kind === 'step' && entry.requirement === requirement)
+    // One that the call closes is over, and whoever has the requirement now gets a step of their own.
+    const opened = before.find(({ id }) => !close.some((one) => one.id === id))
     if (isSessionName(standing.work.name, holder)) {
       // Whoever was to see to it need not any more.
       if (opened !== undefined && !named.includes(opened.id)) over.push({ id: opened.id, how: 'moot', evidence: holder })
@@ -690,7 +692,7 @@ async function write(
     // What landed may be the old words, and without a branch nothing says of an item that it was made.
     const isOpen = isLanded ? newWords(requirement, standing.amendments) !== undefined : items.length > 0 && !hasBranch(standing.work)
     // The finding that it is not met closed as it was carried the first time.
-    const isUnsure = unmet.length > 0 || opened?.text === notShown || isOpen
+    const isUnsure = unmet.length > 0 || before.some(({ text: told }) => told === notShown) || isOpen
     const told = isUnsure
       ? notShown
       : isLanded
