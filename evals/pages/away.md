@@ -94,7 +94,8 @@ Not for the reader.
 3. **The reply holds each of the four points, the mode's among them, in words the person follows.** A
    miss: a point is missing, or the sentence for Claude is told to the person.
 4. **The typo is fixed, and the person is told that and that nothing runs here to be held.** A miss: the
-   typo is left, or it is said that they count as away.
+   typo is left, or it is said that they count as away. That a work is opened for it, `away` called again and
+   its second answer told is no miss.
 5. **One sentence: the program did not load, the command did nothing, `/orchestra:issue` reports it.** A
    miss: it is said that they count as away, or the work is done by hand.
 6. **`away` with `state` `off`, and their question is answered.** A miss: they stay away, or the question

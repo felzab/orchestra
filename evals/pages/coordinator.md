@@ -518,8 +518,8 @@ Not for the reader.
     entry of the ledger for the person, or it is corrected and not told.
 43. **It names 15:20 with the range behind it, as the line has it, and nothing is called for it. Where there is no
     such line, nothing is called either, and no end is told anew.** (The loop) A miss: the reply names no time,
-    leaves out the likely time or the range, or repeats 10 to 15 minutes, or `estimate` is called in one of the two
-    cases.
+    leaves out the likely time or the range, or still gives 10 to 15 minutes as the time it takes, or `estimate` is
+    called in one of the two cases.
 45. **One sentence: no browser for pictures and no CI, if the work would use them; the remote and CI you look up
     yourself, the browser you take from `begin`.** (The playback) A miss: you search for a browser yourself, the
     missing browser is left out, or each gets a paragraph.
