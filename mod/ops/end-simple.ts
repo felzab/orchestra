@@ -2,15 +2,17 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { planFile, reportPage, workFolder } from '../core/paths.ts'
-import { asPlan, type Session, type Work } from '../core/records.ts'
-import { isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
-import type { EndFacts, EndPart, Place } from '../core/types.ts'
+import { planFile, reportPage, rulingsFile, workFolder } from '../core/paths.ts'
+import { asPlan, asRuling, type Session, type Work } from '../core/records.ts'
+import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
+import { standingRulings } from '../core/sources.ts'
+import type { EndFacts, EndPart, Place, Scope } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
-import { readJson } from '../io/store.ts'
+import type { Live } from '../io/holder.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
@@ -18,7 +20,7 @@ import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '.
 import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
-import { sayWeekAtEnd } from './estimate-simple.ts'
+import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
 import { findUpdates, sayPages } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
@@ -27,6 +29,7 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   return [
     { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
     { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+    { kind: 'section', name: simpleSteps.nameStage, text: (facts) => sayStage($, facts) },
     { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
     { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
@@ -70,9 +73,11 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
+  // A stage is as large as a work, so it is checked as the first build of one is.
+  const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
   if (last === undefined) {
     const whoKnow = await withoutHarm($, folder, all)
-    const known = knownChecker(whoKnow, session)
+    const known = isLaterWish ? knownChecker(whoKnow, session) : null
     return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
   }
   const first = heirOf(all, (whole[0] ?? last).name)
@@ -85,7 +90,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
   // Each check gets one further look at its repairs, and a later wish the one look.
-  const isWish = work.sessions.length > 1 || before !== undefined
+  const isWish = isLaterWish || before !== undefined
   const since = await changesSince($, facts, last.commit)
   if (since === null || last.commit === null) return null
   // Several who go out at once are one check, and the first of them looks at its repairs.
@@ -94,12 +99,29 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
   // out nobody fresh, or each long repair would send out the next one.
   const isLater = isWish || isLookedAt || newest.length < whole.length
-  if (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name))) {
-    const name = await nextCheckName($, folder, names)
-    return texts.unchecked(await callOfCheck($, call, { folder, session }, name, checkOrderTexts.further(last.commit)), 'further')
+  const isPart = since.changedLines >= fewestInPart
+  const callFurther = async (seen: string): Promise<string> =>
+    callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), checkOrderTexts.further(seen))
+  if (isPart || (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
+    return texts.unchecked(await callFurther(last.commit), 'further')
   }
   if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
-  return texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+  const look = texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+  return `${look}\n\n${texts.orElse(await callFurther(last.commit))}`
+}
+
+/**
+ * The call by which what is built next is checked, for whoever goes on with a work without a plan and no longer has what
+ * `open` said, or `null` where nobody is to check it.
+ */
+export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, kind, session }: Pick<Live, 'folder' | 'kind' | 'session'>): Promise<string | null> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind !== 'missing' || !isSimple({ kind }, null) || session.way === 'quick') return null
+  const { looks, checkers, all } = await readLooks($, { folder, session })
+  const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
+  const running = await Promise.all(own.map((one) => runs($, one)))
+  const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, all.map(({ name }) => name)))
+  return looks.some(({ isOneHarm }) => !isOneHarm) || running.includes(true) ? texts.makeLaterCall(call) : texts.makeCall(call)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */
@@ -135,6 +157,26 @@ function laterOf(looks: readonly Look[], commit: string | null) {
   if (again > 0) return { count: again, isAgain: true }
   return namesOf(atLast) === namesOf(looks) ? null : { count: namesOf(atLast), isAgain: false }
 }
+
+/** Whether this end, or the one it gives again, named what the next stage builds. */
+const namesStage = ({ call, session }: EndFacts): boolean => call.input.nextStage !== undefined || session.nextStage !== undefined
+
+/**
+ * For Claude: how the next stage begins, or, where none was named, that what is open in a list the person agreed to needs
+ * the same name. No record says what of a list is done.
+ */
+async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, work, endsWork } = facts
+  if (call.caller === 'person') return null
+  if (namesStage(facts)) return texts.stageNamed(work.name)
+  if (endsWork !== null || work.end?.how === 'stopped') return null
+  const { items } = await readLines($, rulingsFile(folder), asRuling)
+  const lists = standingRulings(items).filter(({ ruling }) => ruling.reach === 'work' && isList(ruling.question ?? ''))
+  return lists.length === 0 ? null : texts.listMayBeOpen(work.name, lists.map(({ ruling }) => ruling.number), rulingsFile(folder))
+}
+
+/** Whether a text that was put to the person lists several things, by its lines or its numbers, since it comes in any language. */
+const isList = (text: string): boolean => text.trim().split(/\n\s*/).length > 1 || (text.match(/(?:^|\s)\d+[.):]\s/g) ?? []).length > 1
 
 /** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
 async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
@@ -178,7 +220,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   // One that another conversation took up lay idle in between.
   const minutes = session.conversations.length > 1 ? null : (endedAt - Date.parse(session.start)) / 60_000
   const facts = [
-    ...[texts.ended(work.name, minutes), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
+    ...[texts.ended(work.name, minutes, namesStage(ending)), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]

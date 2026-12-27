@@ -1,10 +1,10 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
+import { byHandFile, logFolder, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isUnwanted } from '../core/ready.ts'
 import { asLogLine, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
-import { isSimple } from '../core/simple.ts'
+import { isSimple, levelOf } from '../core/simple.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
 import { readSettings } from '../io/config.ts'
@@ -33,9 +33,10 @@ import { awayTexts } from '../text/away.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { startViewTexts } from '../text/start-view.ts'
+import { simpleSteps } from '../text/simple.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
-import { sayStand } from './end-simple.ts'
+import { sayNextCheck, sayStand } from './end-simple.ts'
 import { pastSection } from './estimate-simple.ts'
 import { endInOneLine } from './estimate.ts'
 import { browserSection } from './render.ts'
@@ -78,6 +79,7 @@ export function begin($: EngineInterface): Operation {
       'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
       "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
       'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
+      'Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.',
       'Run the precondition commands of the next session and say what was found.',
       'Where no session of the work is open and the project has a remote, run git fetch origin <base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.',
       noteByHand,
@@ -112,10 +114,11 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const standing = await look($, call)
   const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
+  const stages = await step(workSteps.findStages, () => nameStages($, call, ended))
   const found: Findings = { ...both, ended, isUntyped }
 
   /** The answer where no work is gone on with. `first` stand before the other sections. */
-  const show = async (before: readonly string[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
+  const show = async (before: readonly (string | null)[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
     // Side by side, so that a file that does not come back costs the wait of one.
     const [states, files] = await Promise.all([
       Promise.all(waiting.map((work) => readState($, call, work))),
@@ -123,7 +126,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     ])
     const view: View = { states, ended, goesOn: false, isUntyped, byHand: null, unreadable: files }
     const sections = [...first, ...parts($, view), ...startParts($, view)]
-    return ran([...before, await printSections($, call, 'begin', sections)])
+    return ran([...before, ...stages, await printSections($, call, 'begin', sections)])
   }
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
@@ -160,12 +163,34 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       standingShut !== null
         ? statusTexts.workNotKnown(standingShut)
         : first === undefined
-          ? workTexts.noneWaits
+          ? stages.length === 0 ? workTexts.noneWaits : null
           : workTexts.severalWait,
     ],
     standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($), levelSection($), pastSection($)] : [],
   )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
+}
+
+/** The works of this folder that ended with a further stage to build, each with the call that begins it. */
+async function nameStages($: EngineInterface, call: Call, ended: readonly Work[]): Promise<readonly string[]> {
+  const works = ended.filter((work) => isSimple(work, null))
+  const named = await Promise.all(
+    works.map(async ({ name, sessions }) => {
+      const last = sessions.at(-1)
+      if (last?.nextStage === undefined) return []
+      const set = (await readSettings($, call, name)).inForce.thoroughness.value
+      const way = set === 'simple' || set === 'thorough' ? set : levelOf(last.way)
+      const fields = JSON.stringify({ work: name, way, request: [last.nextStage] }, null, 2)
+      return [workTexts.nextStage(name, last.nextStage, await namePages($, workFolder(call.place.roots, name)), fields)]
+    }),
+  )
+  return named.flat()
+}
+
+/** Where the person's words on a work without a plan stand, in sentences. */
+async function namePages($: EngineInterface, folder: string): Promise<readonly string[]> {
+  const path = rulingsFile(folder)
+  return [workTexts.request(requestFile(folder)), ...((await $.fs.exists(path)) ? [workTexts.rulings(path)] : [])]
 }
 
 /** The level the person set, before Claude chooses one. `auto` leaves it the choice. */
@@ -312,13 +337,17 @@ async function goOn(
   const takenBack = open === null ? await follow($, call, workSteps.findTakenBack, () => listTakenBack($, call, state)) : []
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, call.place, work.value).catch(() => null)
+  const isBySelf = open !== null && isSimple(work.value, state.plan)
+  const nextCheck = isBySelf
+    ? await follow($, call, simpleSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, kind: work.value.kind, session: open })) ?? ''])
+    : []
   const said = ran([
     [
       open === null
         ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
         : workTexts.goesOnInSession(name, open.name, open.way),
       ...(stand === null ? [] : [stand]),
-      workTexts.request(requestFile(folder)),
+      ...(isBySelf ? await namePages($, folder) : [workTexts.request(requestFile(folder))]),
     ].join('\n'),
     ...takenBack,
     await printSections($, call, 'begin', [
@@ -327,6 +356,7 @@ async function goOn(
       ...(open === null ? [browserSection($)] : []),
       ...(isSimple(work.value, state.plan) ? [levelSection($, name)] : []),
     ]),
+    ...nextCheck.filter((text) => text !== ''),
     others.length === 0
       ? null
       : [

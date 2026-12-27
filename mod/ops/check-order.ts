@@ -172,6 +172,19 @@ export async function withoutHarm<T extends { readonly name: string }>($: Engine
   return helpers.filter((_one, index) => harms[index] === null)
 }
 
+/**
+ * The commit that whoever checked the work last had seen, in whichever session, or `null` where nobody did or no commit held
+ * the result. One who had a harm alone has checked nothing whole, so each of the two kinds counts for its own.
+ */
+async function seenBefore($: EngineInterface, folder: string, isOneHarm: boolean): Promise<string | null> {
+  const [helpers, reports] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readEntries($, reportsFolder(folder), asReport)])
+  const checkers = helpers.items.map(({ value }) => value).filter(isChecker)
+  const whole = (await withoutHarm($, folder, checkers)).map(({ name }) => name)
+  const names = checkers.map(({ name }) => name).filter((name) => whole.includes(name) !== isOneHarm)
+  const looks = reports.items.flatMap(({ value }) => ('unstructured' in value && names.includes(value.name) ? [lookOf(value)] : []))
+  return looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)).findLast(({ commit }) => commit !== null)?.commit ?? null
+}
+
 /** What in this file of settings does not count, each in one sentence. */
 async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise<readonly string[]> {
   const { refused, ignored } = await readSettings($, scope)
@@ -229,6 +242,8 @@ export function writeCheckOrder(
     // The program reads the file as it lies in the folder, so its word counts for the commit only where the two are one.
     const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, '--', ownFile) : null
     const isRead = listed?.kind === 'done' && listed.changes.length === 0
+    const last = isInCommit && left === null ? await seenBefore($, folder, harm !== null) : null
+    const seen = last === commit ? null : last
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -245,7 +260,9 @@ export function writeCheckOrder(
       ...(answers.length === 0 ? [] : [texts.answers(answers)]),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       ...(left === null || commit === null
-        ? [harm === null ? texts.all : texts.oneHarm(harm, span?.paths.some(isTest) === true)]
+        ? harm === null
+          ? [seen === null || commit === null ? texts.all : texts.allSince(seen, commit)]
+          : [texts.oneHarm(harm, span?.paths.some(isTest) === true), ...(seen === null || commit === null ? [] : [texts.harmSince(seen, commit)])]
         : harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]),
       texts.answer,
     ]

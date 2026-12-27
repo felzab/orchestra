@@ -14,6 +14,11 @@ export const endTexts = {
   notEnded: (session: string, told: string): string =>
     `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
 
+  /** Where `nextStage` was given for a work that goes by a plan. */
+  stageOfPlan: `This work goes by a plan, which holds its further sessions: \`plan\` takes the next one, and \`nextStage\` is not for it. ${unchanged} Call \`end\` again without that field.`,
+  /** `told` is the sentence on why `work.json` was not written, once the session had ended. */
+  stageNotKept: (told: string): string => `${told} So the next stage is not written down. Make the same call again.`,
+
   // What became of it
   ended: (session: string): string => `The session ${session} has ended.`,
   workEnded: (work: string): string => `The work ${work} has ended.`,

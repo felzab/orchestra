@@ -9,6 +9,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
+import { isSimple } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, EndFacts, EndPart, Operation, Outcome } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
@@ -45,6 +46,12 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
           description:
             "The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, \"good enough\" says so too. Only where they said so.",
         },
+        nextStage: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Of a work without a plan that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name.',
+        },
       },
       additionalProperties: false,
     },
@@ -60,6 +67,7 @@ export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
       "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
       'Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".',
       'Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.',
+      "Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json.",
       "Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.",
       "Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.",
       noteByHand,
@@ -88,10 +96,11 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, name, folder),
   ])
-  const { endsWork: given } = call.input as { readonly endsWork?: string }
+  const { endsWork: given, nextStage } = call.input as { readonly endsWork?: string; readonly nextStage?: string }
   // A work that has ended keeps the end it has.
   const words =
     given === undefined || work.end !== null ? null : await step(endSteps.maskWords, () => maskWords($, call, given))
+  const stage = nextStage === undefined ? null : await step(endSteps.maskWords, () => maskWords($, call, nextStage))
   const next = words !== null || work.end !== null ? null : state.next
   const facts: EndFacts = {
     call,
@@ -108,7 +117,8 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   const { isAgain } = facts
 
   /** What stands in front of the handback. */
-  const said: (string | null)[] = [words?.isMasked === true ? secretStrings.notKept : null, words?.fault ?? null]
+  const isMasked = words?.isMasked === true || stage?.isMasked === true
+  const said: (string | null)[] = [isMasked ? secretStrings.notKept : null, words?.fault ?? stage?.fault ?? null]
   const unlogged: string[] = []
   /** Writes down what the person said. */
   const note = async (name: string, words: string): Promise<void> => {
@@ -130,6 +140,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   // Where only the look for the next session failed, the work would end with one still planned.
   const shut = plan.kind === 'unreadable' ? plan.file : state.unreadable.find(({ path }) => path === planFile(folder))
   if (shut !== undefined) bars.push(nameFile(shut))
+  if (stage !== null && !isSimple(work, facts.plan)) bars.push(endTexts.stageOfPlan)
   if (bars.length === 0 && words !== null) await note(endSteps.endsWork, words.text)
   // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
   // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
@@ -170,6 +181,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
       said.push(endTexts.listStillNotWhole)
     }
   }
+  const named = stage === null ? {} : { nextStage: stage.text }
   if (!isAgain) {
     const at = timeAt(await $.clock.now())
     const ending = { at, how: words === null ? ('done' as const) : ('stopped' as const) }
@@ -178,12 +190,19 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
         old === null
           ? null
           : {
-              sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, end: one.end ?? at } : one)),
+              sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, ...named, end: one.end ?? at } : one)),
               end: old.end ?? (next === null ? ending : null),
             },
       ),
     )
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
+  } else if (stage !== null) {
+    const unnamed = endUnwritten(
+      await changeJson($, call, workFile(folder), asWork, (old) =>
+        old === null ? null : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, ...named } : one)) },
+      ),
+    )
+    if (unnamed !== null) return stop(endTexts.stageNotKept(unnamed.text))
   }
 
   const isStopped = words !== null || work.end?.how === 'stopped'
@@ -191,7 +210,8 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   if (why !== null) said.push(endTexts.notInPlan(why))
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  const ended = isStopped || next === null ? endTexts.workEnded(name) : endTexts.ended(session.name)
+  const hasNext = next !== null || stage !== null
+  const ended = isStopped || !hasNext ? endTexts.workEnded(name) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
     return []

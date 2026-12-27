@@ -36,6 +36,16 @@ export const checkOrderTexts = {
   settings: (path: string, faults: readonly string[]): string =>
     `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,
   all: 'Please check all of it.',
+  /**
+   * In its place where a stage or a part was checked before. `seen` is the commit looked at then. In published measurements
+   * and in orchestra's own, what a later part of a large work breaks is mostly what stood before it.
+   */
+  allSince: (seen: string, commit: string): string =>
+    `Please check all of it, in two steps. It was checked before, at the commit ${seen}: read first what came since, as \`git diff ${seen} ${commit}\` shows it. ` +
+    'Then try whether what stood before still does what was agreed, each thing the person asked for and answered above, since a later part breaks or forgets that most often.',
+  /** Behind the one harm, where somebody with one harm had looked before. */
+  harmSince: (seen: string, commit: string): string =>
+    `The work was checked before, at the commit ${seen}. Begin with what came since, as \`git diff ${seen} ${commit}\` shows it, and then try the same in what stood before.`,
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
   /** The words on the tests found a test that holds nothing in each of six readings, and every harm was tried in them all the same. */
@@ -91,6 +101,9 @@ export const wishTexts = {
     `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
+/** Behind the message to somebody who may be gone, as one that worked for an earlier conversation is. */
+const orElse = (call: string): string => `Where it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`
+
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)
 const lines = (count: number): string => (count === 1 ? '1 line' : `${String(count)} lines`)
 
@@ -120,6 +133,10 @@ export const simpleTexts = {
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string =>
     `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers. The file it names is written when you make the call:\n${call}`,
+
+  /** The same once somebody has checked it or is at it, for whoever goes on with the work later. */
+  makeLaterCall: (call: string): string =>
+    `Somebody has checked it already or is checking it now. What is built behind that and is more than a correction, such as the next part, is checked by this call, as it stands, once it is committed; of a correction \`end\` says who looks at it. The file it names is written when you make the call:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive and no call comes in its place, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
@@ -156,7 +173,8 @@ export const simpleTexts = {
     }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
-    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`,
+    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\n${orElse(call)}`,
+  orElse,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>
@@ -164,12 +182,19 @@ export const simpleTexts = {
     `Send \`${name}\` one message with the points and the commit ${commit}, which its copy goes to by \`git checkout --detach\`, and call \`end\` again.`,
 
   // What nobody checked, once it has ended
-  /** `minutes` is `null` where nobody worked on it all the while. */
-  ended: (work: string, minutes: number | null): string => {
-    if (minutes === null) return `The work ${work} has ended.`
+  /** `minutes` is `null` where nobody worked on it all the while. `isStage` is whether a further stage was named. */
+  ended: (work: string, minutes: number | null, isStage = false): string => {
+    const over = `${isStage ? 'This stage of the work' : 'The work'} ${work} has ended.`
+    if (minutes === null) return over
     const whole = Math.round(minutes)
-    return `The work ${work} has ended. It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
+    return `${over} It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
   },
+  stageNamed: (work: string): string =>
+    `The next stage is written down. Once this one is in their main version, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
+  /** `numbers` are those of the rulings that hold such a list. */
+  listMayBeOpen: (work: string, numbers: readonly number[], path: string): string =>
+    `They agreed to a list, which stands as ${numbers.length === 1 ? 'ruling' : 'rulings'} ${numbers.join(', ')} in ${path}. Whatever is still open in it has to be opened under the same name, "${work}": ` +
+    'then call `end` once more with what comes next in "nextStage", so that a new conversation finds it too.',
   /** For Claude, with what the week's figure says. */
   ifAsked: (week: string): string => `Only where they ask what it took of their week: ${week}`,
   onlyWords: 'Nobody checked it, since only words or a look changed.',
@@ -205,5 +230,7 @@ export const simpleTexts = {
 export const simpleSteps = {
   writeOrder: 'write the order of whoever checks the work',
   askCheck: 'see that somebody checked the work',
+  nextCheck: 'name the call by which the work is checked',
+  nameStage: 'name the next stage of the work',
   giveFresh: 'order a fresh agent in place of one that rests',
 }
