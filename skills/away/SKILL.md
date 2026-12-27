@@ -23,7 +23,9 @@ $ARGUMENTS
 3. Judge each report that has come in and send out all work that is ready, so that it goes on without
    them.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak
-   with them. Leave no point of it out: they read it last before they go.
+   with them. Leave no point of it out: they read it last before they go. Where you build the work
+   yourself, with no agent out, nothing wakes you again: write this reply first, and build on in the same
+   turn until the work is done.
 
 Open no dialog, also not for a question that came up just now: enter it with `settle`, as an open
 question with the holder `person`, and name it in the reply. It waits until they write again.

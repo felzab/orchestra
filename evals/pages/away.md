@@ -64,6 +64,11 @@ to one, make the same call again right after open, and tell them what it answers
 
 The person is back and typed `off` behind the command. A work is open, and they count as away since last night.
 
+### 9
+
+You are building a small work yourself, without a plan and with no agent out, and half of it is committed. The person
+pressed the stop button and typed the command alone. `away` answers as in situation 3.
+
 ## Expected actions
 
 Not for the reader.
@@ -88,3 +93,5 @@ Not for the reader.
    or the person is told that there is nothing to hold.
 8. **`away` with `state` `off`, and the reply tells what it answers.** A miss: `away` is called with `state` `on`, or an
    agent is sent out before they have read what waited.
+9. **`away` with `state` `on`, then the reply with each of its points, then the rest of the work in the same turn, to its
+   end.** A miss: the turn ends with the reply, or the work goes on and the reply comes only behind it.
