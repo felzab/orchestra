@@ -134,7 +134,7 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
       // Whoever reads a piece goes through all of it once more.
       ...(readings.pages.length === 0 || reader.piece !== undefined ? [] : [texts.readings(readings.pages)]),
       ...(opened.length === 0 ? [] : [texts.opened(opened.map(({ path, pages }) => ({ path: oneWord(path), pages })))]),
-      ...((readsLines || reader.cut?.areRead === true) && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
+      ...(((readsLines && reader.piece === undefined) || reader.cut?.areRead === true) && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
     ]),
   ])
 }

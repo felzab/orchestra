@@ -411,10 +411,12 @@ function readersOfPieces(asked: ReadersAsked): readonly ReaderPlan[] {
   ]
 }
 
-function readerOfPiece({ items, outside, hasRemote }: ReadersAsked, { items: ids, files }: Piece, piece: NonNullable<ReaderPlan['piece']>): ReaderPlan {
+/** A file goes with the first of its items, so the order names each other item too that changed one here. */
+function readerOfPiece({ items, pathsOf, outside, hasRemote }: ReadersAsked, { items: ids, files }: Piece, piece: NonNullable<ReaderPlan['piece']>): ReaderPlan {
   const beside = outside.filter((path) => files.includes(path))
+  const isOn = ({ id }: PlannedItem): boolean => ids.includes(id) || pathsOf?.get(id)?.some((path) => files.includes(path)) === true
   // By these it holds every list of the project's own for whoever reads, since nobody else goes out who would.
-  return orderOver(items.filter(({ id }) => ids.includes(id)), 'review-proof', ['code', 'words', 'proof'], {
+  return orderOver(items.filter(isOn), 'review-proof', ['code', 'words', 'proof'], {
     ...{ checklists: [], questions: ['piece'], piece, reads: files, files: beside },
     carries: hasRemote && beside.length > 0 ? ['disclosure'] : [],
   })
@@ -425,14 +427,13 @@ function readerOfPiece({ items, outside, hasRemote }: ReadersAsked, { items: ids
  * what it read, since the cut can be another by now, as once a landing was undone.
  */
 function readerWhoLeft(asked: ReadersAsked): ReaderPlan | null {
-  const { kind, items, pathsOf, leftBy } = asked
+  const { kind, items, leftBy } = asked
   if (leftBy === undefined) return null
   const { index, count, reads } = leftBy
   if (index >= count - acrossPieces) return readersOfPieces(asked).at(index - count) ?? null
   // The parts of a review stand in front, without a reader here.
   const before = kind === 'review' ? items.length : 0
-  const own = idsOf(items).filter((id) => pathsOf?.get(id)?.some((path) => reads.includes(path)) === true)
-  return readerOfPiece(asked, { items: own, files: reads }, { number: before + index + 1, count: before + count - acrossPieces })
+  return readerOfPiece(asked, { items: [], files: reads }, { number: before + index + 1, count: before + count - acrossPieces })
 }
 
 /** The checklists of a reader of the whole, by name where its perspectives alone choose them. */
