@@ -7,14 +7,14 @@ import { type LedgerEntry, type LedgerLine, openEntries, type Ruling } from './r
 import { standingRulings } from './sources.ts'
 import type { JsonObject } from './types.ts'
 
-/** Each entry that was closed, with when, and the number of the ruling that its closing line names, or `null`. */
+/** Each entry that was closed, with when and how, and the number of the ruling that its closing line names, or `null`. */
 export function endedEntries(lines: readonly LedgerLine[]) {
   const ends = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line] as const] : [])))
   return openEntries(lines.filter(({ event }) => event !== 'close')).flatMap((entry) => {
     const end = ends.get(entry.id)
     if (end === undefined) return []
     const [, by] = /\bruling ([1-9]\d*)\b/i.exec(end.evidence) ?? []
-    return [{ entry, at: end.at, by: by === undefined ? null : Number(by) }]
+    return [{ entry, at: end.at, how: end.how, by: by === undefined ? null : Number(by) }]
   })
 }
 

@@ -14,11 +14,11 @@ export const planShowStep = 'compare the plan with the request and the decisions
 
 export const planShowByHand: readonly string[] = [
   "Read request.md, rulings.jsonl, amendments.jsonl and plan.json in the work's folder.",
-  'Name each sentence, and each ruling whose reach is "work", that no requirement and no amendment cites and that ' +
-    '"context" does not hold. ' +
+  'Name each sentence that no requirement and no amendment cites and that "context" does not hold, and each such ruling whose ' +
+    'reach is "work", that closed a finding, or that asks on a page for something else than was recommended there. ' +
     'Leave out a ruling that a later one withdraws or replaces, and one that sets a value.',
   'Name each requirement on no item, each item without a requirement, each requirement in no session, each requirement ' +
-    'whose source names only such rulings, and each that needs one of a later session. Leave out what was dropped, ' +
-    'carried or amended as not built, and what belongs to a session that has not begun.',
+    'whose source names a withdrawn or replaced ruling and not the one that counts now, and each that needs one of a later ' +
+    'session. Leave out what was dropped, carried or amended as not built, and what belongs to a session that has not begun.',
   noteByHand,
 ]

@@ -10,7 +10,7 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     `No requirement cites these sentences of the request: ${listed(numbers)}. Give each a requirement with \`plan\`, or ` +
     'name it there in "context" where it asks for nothing.',
   rulings: (numbers) =>
-    `No requirement and no amendment cites these decisions of the person, for the whole work or on a finding: ` +
+    `No requirement and no amendment cites these decisions of the person, for the whole work, on a finding or on a page: ` +
     `${listed(numbers.map((number) => `ruling ${String(number)}`))}. Give each a requirement with \`plan\`, or name it ` +
     'there in "context", such as "ruling 2", where nothing is built for it.',
   answers: (numbers) =>
@@ -24,6 +24,10 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
   baseless: (ids) =>
     `These requirements rest on decisions alone that the person has taken back or replaced: ${listed(ids)}. Change or drop each ` +
     'with `amend`, by the decision that counts now.',
+  outdated: (changed) =>
+    `These requirements still go by a decision that the person has taken back or replaced: ` +
+    `${listed(changed.map(([id, ruling]) => `${id} (now ruling ${String(ruling)})`))}. Change or drop each with \`amend\` by that ruling, ` +
+    'or name the ruling with `plan` in "context", such as "ruling 2", where nothing changes.',
   unplaced: (ids) =>
     `These requirements are on no item, so nobody builds them: ${listed(ids)}. Place each on one with \`plan\`. ` +
     'Where a review read it and it holds already, show that with `prove` instead.',
@@ -44,13 +48,14 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
 
 /** A sentence for each sort of gap the plan has. */
 export function gapLines(gaps: PlanGaps): readonly string[] {
-  const { sentences, rulings, answers, again, baseless, unplaced, unowned, bare, early, unsaid } = gaps
+  const { sentences, rulings, answers, again, baseless, outdated, unplaced, unowned, bare, early, unsaid } = gaps
   return [
     ...(sentences.length === 0 ? [] : [texts.sentences(sentences)]),
     ...(rulings.length === 0 ? [] : [texts.rulings(rulings)]),
     ...(answers.length === 0 ? [] : [texts.answers(answers)]),
     ...(again.length === 0 ? [] : [texts.again(again)]),
     ...(baseless.length === 0 ? [] : [texts.baseless(baseless)]),
+    ...(outdated.length === 0 ? [] : [texts.outdated(outdated)]),
     ...(unplaced.length === 0 ? [] : [texts.unplaced(unplaced)]),
     ...(unowned.length === 0 ? [] : [texts.unowned(unowned)]),
     ...(bare.length === 0 ? [] : [texts.bare(bare)]),

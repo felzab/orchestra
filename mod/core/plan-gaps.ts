@@ -22,8 +22,9 @@ export interface PlanGaps {
   /** The sentences no requirement cites and nobody marked as context. */
   readonly sentences: readonly number[]
   /**
-   * The same of the rulings that hold for the whole work or answer a finding, each by its newest number, but for one of the
-   * whole work that an entry of the ledger ended with or was left by.
+   * The same of the rulings that hold for the whole work, answer a finding or, in a session that builds, ask on a page for
+   * something else than was recommended there, each by its newest number, but for one of the whole work that an entry of the
+   * ledger ended with or was left by.
    */
   readonly rulings: readonly number[]
   /** In a session that plans, the same of what the person answered in a dialog or on a page, which holds for its question alone. */
@@ -35,6 +36,11 @@ export interface PlanGaps {
   readonly again: readonly (readonly [id: string, ruling: number])[]
   /** The requirements whose source names rulings alone, none of which stands any more. */
   readonly baseless: readonly string[]
+  /**
+   * The requirements that a sentence asks for too and whose source names a ruling that counts no more, each with the ruling
+   * that said the last word on it, while neither the source nor the context names that one.
+   */
+  readonly outdated: readonly (readonly [id: string, ruling: number])[]
   /** Those of a session that has begun which are on no item. */
   readonly unplaced: readonly string[]
   /** Those that belong to no session. */
@@ -53,12 +59,12 @@ export interface PlanGaps {
 const marks = ['tier', 'face', 'flows'] as const
 
 /**
- * The rulings that ended a finding the person was asked about, and those that took their place. The answer closed the
- * finding's entry, so nothing else holds what a yes asks for.
+ * The rulings that ended a finding, whether or not the program had asked the person about it, and those that took their
+ * place. The answer closed the finding's entry, so nothing else holds what a yes asks for.
  */
 function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): ReadonlySet<number> {
   // One that an earlier answer left was a finding again.
-  const asked = endedEntries(ledger).filter(({ entry }) => isFinding(entry) && (entry.kind === 'question' || entry.leaves !== undefined))
+  const asked = endedEntries(ledger).filter(({ entry, how }) => isFinding(entry) && (entry.kind === 'question' || entry.leaves !== undefined || how === 'ruled'))
   const numbers = new Set(asked.flatMap(({ by }) => by ?? []))
   for (const { number, replaces } of rulings) if (replaces !== null && numbers.has(replaces)) numbers.add(number)
   return numbers
@@ -112,7 +118,10 @@ export function findGaps(facts: GapFacts): PlanGaps {
     .filter(({ ruling, numbers }) => !(holding.has(ruling.number) && ruling.note === null) && !numbers.some(isCited))
     .filter(({ ruling: { number, reach }, numbers }) => reach !== 'work' || ofFindings.has(number) || holding.has(number) || !numbers.some((one) => settling.has(one)))
     .map(({ ruling }) => ruling)
-  const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
+  // At its end a session that plans would be barred by the very answer that approves the plan.
+  const isWish = ({ source, answer, recommended, note }: Ruling): boolean =>
+    !isPlanSession && source === 'page' && (answer !== recommended || note !== null)
+  const isAsked = (one: Ruling): boolean => one.reach === 'work' || ofFindings.has(one.number) || holding.has(one.number) || isWish(one)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
   const isThorough = open?.way === 'thorough'
   // At simple the one reader looks only at what a person sees. The parts of a review are given out with their mark.
@@ -138,8 +147,16 @@ export function findGaps(facts: GapFacts): PlanGaps {
     const last = lastWordOn(ruling, rulings)
     return isCited(last) ? [] : [[requirement.id, last] as const]
   })
+  const outdated = left.flatMap(({ requirement: { id, source } }) => {
+    const { sentences: asked = [], rulings: cited = [] } = readSource(source) ?? {}
+    const last = cited.filter((number) => asked.length > 0 && !stands(number)).map((number) => lastWordOn(number, rulings))
+    return last
+      .filter((number, at) => last.indexOf(number) === at && !cited.includes(number) && !context.includes(`ruling ${String(number)}`))
+      .map((number) => [id, number] as const)
+  })
   return {
     again,
+    outdated,
     sentences: sentences.filter((number) => !citedSentences.has(number)),
     rulings: uncited.filter(isAsked).map(({ number }) => number),
     // In chat the coordinator gives the reach itself.
