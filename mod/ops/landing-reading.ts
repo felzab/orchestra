@@ -7,6 +7,7 @@ import {
   findingsOn,
   findLeftOpen,
   type Gap,
+  ideasIn,
   isLastRepair,
   isNamedIn,
   isOfFindings,
@@ -94,7 +95,9 @@ interface Work {
 /** The small findings that hold an item, with the parts that build on what they are about, or `null` where there are none. */
 function builtOn(holding: readonly Holding[]): BuiltOn | null {
   const small = holding.filter(({ parts }) => parts.length > 0)
-  return small.length === 0 ? null : { ids: small.map(({ entry }) => entry.id), parts: [...new Set(small.flatMap(({ parts }) => parts))] }
+  if (small.length === 0) return null
+  const optional = ideasIn(small.map(({ entry }) => entry))
+  return { ids: small.map(({ entry }) => entry.id), parts: [...new Set(small.flatMap(({ parts }) => parts))], ...(optional.length === 0 ? {} : { optional }) }
 }
 
 /**
