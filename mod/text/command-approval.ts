@@ -1,4 +1,5 @@
 // The dialog that shows the person the commands of the project's file before the first of them runs.
+import { asOneLine } from '../core/order.ts'
 
 /**
  * A command as it stands, but for the signs a dialog may hide or obey, such as a terminal's code for hidden text or a mark
@@ -20,6 +21,10 @@ export const approvalTexts = {
       below: `\n\nIf you say yes, orchestra runs ${isOne ? 'it' : 'each of them'} whenever the work in this folder needs it. It asks again only about a command whose text has changed. ${isOne ? 'Run it?' : 'Run them?'}`,
     }
   },
+  /** Behind a no to what Claude itself has just set, for Claude. */
+  refused: (commands: readonly string[]): string =>
+    `The person said no to this, so it does not run in this conversation, though it stands in the project's file: ` +
+    `${commands.map((command) => `\`${asOneLine(shownAs(command))}\``).join(', ')}. The next conversation asks again, and so does this one once the command is changed.`,
   /** `reason` is Claude Code's own words. */
   notAsked: (count: number, reason: string): string => {
     const isOne = count === 1

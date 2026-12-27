@@ -319,7 +319,7 @@ async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds
   const all = findingsOn(id, stand)
   const fresh = all.filter((entry) => !wasHad(entry))
   const holding = (await findHolding($, stand, fresh)).map(({ entry }) => entry)
-  const isOf = (entry: LedgerEntry): boolean => roundsOf(id, entry, stand.helpers) === of
+  const isOf = (entry: LedgerEntry): boolean => roundsOf(entry, stand.helpers, stand.plan) === of
   const unweighed = fresh.filter((entry) => entry.class === undefined && !holding.includes(entry)).map((entry) => entry.id)
   return { open: holding.filter(isOf), rest: all.length - holding.length, unweighed }
 }

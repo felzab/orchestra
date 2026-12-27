@@ -5,12 +5,13 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, LedgerLine, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { countRounds } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
-import type { EndFacts, EndPart, JsonObject } from '../mod/core/types.ts'
+import type { EndFacts, EndPart, JsonObject, RefusalFacts } from '../mod/core/types.ts'
 import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
+import { fixRefusal } from '../mod/ops/fix-rounds.ts'
 import { findUnreadItems, lookAhead } from '../mod/ops/landing-reading.ts'
 import { review } from '../mod/ops/review.ts'
 import { readerParts } from '../mod/ops/review-parts.ts'
@@ -630,6 +631,24 @@ test('whoever read an item answers by a message for what it was given since, and
   const { exitCode, text } = await made.call('review', { stage: 'slice', item: 'S1' })
   const [, name = ''] = /"name": "([^"]+)"/.exec(text) ?? []
   expect([exitCode, made.files.get(`${shop}/briefs/${name}.md`)?.includes(later.statement)]).toEqual([0, true])
+})
+
+test('what somebody found who tried out another part stands in the one question on the part it lies in', async () => {
+  const made = await reviewed({ answers: [coveredTexts.accept] })
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1')
+  await made.read(['X2'], made.git('/shop', 'rev-parse', 'HEAD'), { stage: 'exercise', item: 'S2', job: 'exercise' })
+  await made.find('L-2', 'X2', { stage: 'exercise' })
+  // Each of the two finders read one of the two repairs.
+  await made.readAgain('R1', made.further('S1-BUILD', 'once'), ['L-1'], 'open')
+  await made.readAgain('X2', made.further('S1-BUILD', 'twice'), ['L-2'], 'open')
+  const facts = { job: 'fix', item: planned('S1', 'The till'), folder: shopFolder, scope: made.scope, input: { job: 'fix', item: 'S1' } }
+  const refuses = () => fixRefusal(made.$).ask(facts as unknown as RefusalFacts)
+  const lines = ['L-1', 'L-2'].map((id) => coveredTexts.left(`The sum is off (${id})`, id))
+  const question = { head: coveredTexts.asks('S1', 'The till', 2), lines, rest: null, unweighed: [] }
+  expect(await refuses()).toBe(coveredTexts.toWord('S1', 'L-3', question))
+  expect([await refuses(), await refuses()]).toEqual([coveredTexts.accepted('S1', 1), null])
+  expect(made.asked).toEqual([[question.head, coveredTexts.still, ...lines, coveredTexts.means].join('\n')])
 })
 
 test('a file that cannot be read stops the call, and no tree goes or moves on', async () => {

@@ -16,8 +16,8 @@ export const configTexts = {
   words:
     'With project, the yes they gave after each command was named to them, or in the request where they named the command ' +
     'themselves as it stands, in their own words. Any other yes given before that covers no command: write the commands ' +
-    'with "set" instead, and orchestra shows each to the person before it first runs. Once they have said yes there, make ' +
-    'this call without "words", which commits them. Leave it out too where they said yes in an earlier session.',
+    'with "set" instead, and orchestra shows each to the person at once, and commits them after a yes. Where the person is ' +
+    'away it shows them before the first one runs; once they have said yes there, make this call without "words", which commits them. Leave it out too where they said yes in an earlier session.',
 
   oneAlone: 'only one of "set", "setup" and "project" is taken in one call',
   answersAlone: '"answers" is taken only with "setup" at done',
