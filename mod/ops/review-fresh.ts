@@ -172,8 +172,8 @@ async function closeHeld($: EngineInterface, scope: Scope, { folder, entries, wo
 /**
  * Orders a new writer in place of this one, where a message asks it to mend what is open on its item before that lands and
  * waking it costs more. It gives what the coordinator reads in place of the delivery, or `null` where the message goes out: also
- * where `brief` gives no order, since the writer that rests can mend it all the same. Where another has the work by now, it
- * gives that in place of an order.
+ * where `brief` gives no order, since the writer that rests can mend it all the same. Where another has the work by now, or
+ * nothing of it is left to mend, it gives that in place of an order.
  */
 export async function orderFreshWriter($: EngineInterface, scope: Scope, folder: string, name: string): Promise<string | null> {
   const stand = await readStand($, folder).catch((error: unknown) => {
@@ -189,8 +189,8 @@ export async function orderFreshWriter($: EngineInterface, scope: Scope, folder:
   if (findings.length === 0) return null
   const heir = await findHeir($, stand, record)
   if (heir === null && !(await isDearToWake($, stand, name, mostToWakeWriter))) return null
-  if (heir !== null) {
-    const reason = restedWriterTexts.takenUp(name, heir.name)
+  if (heir !== null || (await isGone($, record))) {
+    const reason = heir === null ? restedWriterTexts.nothingLeft(name, item.id) : restedWriterTexts.takenUp(name, heir.name)
     const { deny } = await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })
     if (deny !== null) await closeHeld($, scope, stand, name, message, reason)
     return deny

@@ -9,6 +9,10 @@ export const restedWriterTexts = {
   takenUp: (writer: string, heir: string): string =>
     `${heir} has taken up the work of ${writer}, so the message was not sent to ${writer}: two writers would mend one part at ` +
     `once. Send it to ${heir} by that name`,
+  /** The same where the copy it worked in is gone, as after an undo. */
+  nothingLeft: (writer: string, item: string): string =>
+    `The copy of the project that ${writer} worked in is gone, so the message was not sent: have ${item} built anew by calling ` +
+    'brief with the job build',
   /** Behind `rests`, in front of the order and the call that starts the new one. */
   startNew: (writer: string): string =>
     `Start the new writer by the call below. Its order holds your message already and leads to all that ${writer} left, so write ` +

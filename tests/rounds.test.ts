@@ -418,6 +418,21 @@ test('once the new writer has gone out, a further finding for the one before doe
   expect(await sendTo(made, 'S1-BUILD', further)).toBeNull()
 })
 
+test('nobody is ordered to mend a part that was taken back, which is built anew', async () => {
+  const made = await foundOnce()
+  await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'])
+  for (const operation of ['land', 'undo']) {
+    await made.pass()
+    expect([operation, (await made.call(operation, operation === 'land' ? { agent: 'S1-BUILD' } : {})).exitCode]).toEqual([operation, 0])
+  }
+  await made.find('L-2', 'R1')
+  await made.pass()
+  await letRest(made)
+  expect(await sendTo(made, 'S1-BUILD', 'Mend L-2, and the part goes in again.')).toContain(restedWriterTexts.nothingLeft('S1-BUILD', 'S1'))
+  expect(ordersIn(made)).toEqual([])
+  expect(await made.call('brief', { item: 'S1', job: 'build' })).toMatchObject({ exitCode: 0 })
+})
+
 test('the rounds of a part go on under the new writer, which gets the next repair too, and its landing takes in the work of the one before', async () => {
   const made = await foundOnce()
   await letRest(made)
