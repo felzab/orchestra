@@ -4,15 +4,15 @@ import { sortEntries } from '../core/covered.ts'
 import { findUnjudged } from '../core/due.ts'
 import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
-import { asHelper, asLogLine, type LedgerEntry } from '../core/records.ts'
+import { asHelper, asLogLine, asWaitingEntry, type LedgerEntry } from '../core/records.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { isSimple } from '../core/simple.ts'
-import type { EndFacts, Gathered } from '../core/types.ts'
+import type { Call, EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { reach, readEntries, readLines } from '../io/store.ts'
-import { leaveOpen, leftName } from '../io/waiting.ts'
+import { reach, readEntries, readLines, removeFile } from '../io/store.ts'
+import { leaveOpen, leftName, waitingPlace } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
 import { handbackTexts } from '../text/handback.ts'
@@ -43,6 +43,8 @@ export async function leaveForProject($: EngineInterface, { call, work, next, pl
   const { items, unreadable } = await readOpen($, call, work.name)
   const outliving = items.filter(outlives)
   const left = await leaveOpen($, call, work.name, outliving)
+  // Where a part of the ledger cannot be read, what stands there may be open still.
+  const unremoved = unreadable.length > 0 ? [] : await dropClosed($, call, work.name, outliving)
   const waiting = sortEntries(outliving).waiting.map(({ id }) => leftName(work.name, id))
   const told = left.map(({ name, written }) => ({ name, why: endUnwritten(written)?.text ?? null }))
   // What the person let stand and what is wrong with orchestra stand in the list too, and are nothing to be done here.
@@ -55,8 +57,25 @@ export async function leaveForProject($: EngineInterface, { call, work, next, pl
     lines.length === 0 ? null : endWaitingTexts.left(lines),
     missing.length === 0 ? null : endWaitingTexts.notLeft(missing.map(({ name }) => name)),
     ...missing.map(({ why }) => why),
+    ...unremoved,
   ])
-  return { text: text || null, isWhole: unreadable.length === 0 && missing.length === 0 }
+  return { text: text || null, isWhole: unreadable.length === 0 && missing.length === 0 && unremoved.length === 0 }
+}
+
+/**
+ * Takes off the list what an `end` that broke off had put there and that was closed since. It gives a sentence on each file
+ * that stands there still.
+ */
+async function dropClosed($: EngineInterface, call: Call, work: string, open: readonly LedgerEntry[]): Promise<readonly string[]> {
+  const place = await waitingPlace($, call.place)
+  const { items: listed } = await readEntries($, place, asWaitingEntry)
+  const said: string[] = []
+  for (const { id: name, value } of listed) {
+    if (value.work !== work || open.some(({ id }) => id === value.id)) continue
+    const unwritten = endUnwritten(await removeFile($, call, `${place}/${name}.json`))
+    if (unwritten !== null) said.push(unwritten.text)
+  }
+  return said
 }
 
 /**

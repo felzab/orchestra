@@ -171,6 +171,9 @@ test('a finding that was made a question closes by the rules of a finding, and a
   expect(await close('L-1', 'ruled', 'They said so.')).toEqual(refusedFor(settleTexts.namesNoRuling('L-1')))
   expect((await one.settle({ weigh: [{ id: 'L-1', class: 'minor' }] })).text).toContain(settleTexts.tooLow('L-1', 'minor', 'important'))
   expect((await one.settle({ weigh: [{ id: 'L-2', class: 'minor' }] })).exitCode).toBe(0)
+  // By the bare number nobody finds which ruling ended it, and ruling 3 was taken back.
+  expect(await close('L-4', 'ruled', '5')).toEqual(refusedFor(settleTexts.namesNoRuling('L-4')))
+  expect(await close('L-4', 'ruled', 'ruling 3')).toEqual(refusedFor(settleTexts.noRuling('L-4', 3)))
   for (const [id, how, evidence] of [['L-1', 'ruled', 'ruling 5'], ['L-2'], ['L-3'], ['L-4']] as const) {
     expect([id, (await close(id, how, evidence)).exitCode]).toEqual([id, 0])
   }
@@ -237,7 +240,7 @@ test('each kind is opened with its holder, listed by status and closed, and what
   expect((await one.open()).find(({ id }) => id === 'L-5')).toMatchObject({ kind: 'step', ...moved })
 
   const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'moot', 'ruled', ...triggers.map(() => 'moot')]
-  const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: 'Seen.' }))
+  const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: how === 'ruled' ? 'ruling 5' : 'Seen.' }))
   one.steps.length = 0
   expect((await one.settle({ close })).exitCode).toBe(0)
   // In one write, so that a kill leaves all of them open or none.
@@ -353,6 +356,17 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(back.exitCode).toBe(0)
   expect(one.closes()).toEqual([['L-1', 'moot', 'shop-2']])
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
+})
+
+test('a step that is closed as its requirement is carried on leaves whoever has it now a step of their own', async () => {
+  const text = settleTexts.notShown('REQ-2', 'REQ-2 holds.')
+  for (const holder of ['person', 'the bank']) {
+    const one = shopWith([{ kind: 'step', text, holder: 'the club', requirement: 'REQ-2' }])
+    const close = [{ id: 'L-1', how: 'moot', evidence: 'The club has closed.' }]
+    expect((await one.settle({ close, carry: [{ requirement: 'REQ-2', holder, ruling: 2 }] })).exitCode).toBe(0)
+    expect(one.closes()).toEqual([['L-1', 'moot', 'The club has closed.']])
+    expect(await one.open()).toMatchObject([{ id: 'L-2', kind: 'step', text, holder, requirement: 'REQ-2' }])
+  }
 })
 
 test('what is carried says that it is built, and still to be tried, once every item that builds it has landed', async () => {
@@ -730,6 +744,39 @@ test('a requirement that is carried ends the finding that it is not met, to whom
     ['L-3', 'finding'],
     ['L-5', 'step'],
   ])
+})
+
+test('what a session takes over as not met is open there until its item lands again', async () => {
+  const one = shopWith([{ ...finding, text: 'REQ-1 is not met.', requirement: 'REQ-1' }])
+  const change = (file: string, to: (old: Plan & typeof recorded) => object) =>
+    one.files.set(file, JSON.stringify(to(JSON.parse(one.files.get(file) ?? '') as Plan & typeof recorded)))
+  const landedAs = (landed: string) =>
+    change(plan, (old) => ({ ...old, items: [item('S1', { landed, requirements: ['REQ-1'] })], requirements: old.requirements?.slice(0, 1) }))
+  landedAs('0a1b2c3')
+  expect((await one.settle({ carry: [{ requirement: 'REQ-1', holder: 'shop-2' }] })).exitCode).toBe(0)
+  change(`${shop}/work.json`, (old) => {
+    const [first] = old.sessions
+    return { ...old, sessions: [{ ...first, end: at }, { ...first, number: 2, name: 'shop-2' }] }
+  })
+  expect(await one.status()).toContain('The requirements: 1 still open.')
+  landedAs('4d5e6f7')
+  expect(await one.status()).toContain('The requirements: 1 built and not shown to hold.')
+})
+
+test('what a call says of an entry itself holds, also where it carries the requirement of that entry', async () => {
+  const unmet = { ...finding, text: 'REQ-1 is not met.', requirement: 'REQ-1' }
+  const step = { kind: 'step', text: 'REQ-1 is still to do.', holder: 'person', requirement: 'REQ-1' }
+  const question = { text: 'Shall the till print?', options: ['Yes', 'No'], recommended: 'No' }
+  for (const [entry, input, now] of [
+    [unmet, { ask: [{ id: 'L-1', ...question }] }, { kind: 'question', ...question }],
+    [unmet, { leave: [{ id: 'L-1', holder: 'the bank' }] }, { kind: 'finding', holder: 'the bank' }],
+    [unmet, { fix: [{ id: 'L-1', item: 'S1' }] }, { kind: 'finding', item: 'S1' }],
+    [step, { leave: [{ id: 'L-1', holder: 'the bank' }] }, { kind: 'step', holder: 'the bank' }],
+  ] as readonly (readonly [object, JsonObject, object])[]) {
+    const one = shopWith([entry])
+    const { exitCode } = await one.settle({ ...input, carry: [{ requirement: 'REQ-1', holder: 'shop-2' }] })
+    expect([input, exitCode, one.closes(), await one.open()]).toMatchObject([input, 0, [], [{ id: 'L-1', ...now }]])
+  }
 })
 
 test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {

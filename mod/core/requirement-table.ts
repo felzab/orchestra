@@ -27,7 +27,10 @@ export interface TableFacts {
   readonly rulings: readonly Ruling[]
 }
 
-/** What an amendment changed the words of may have landed by the old ones, so it is open until it is shown to hold. */
+/**
+ * What an amendment changed the words of may have landed by the old ones, so it is open until it is shown to hold. What was
+ * handed on as not met is open until its item lands again.
+ */
 function stateOf(requirement: Requirement, facts: TableFacts): RequirementState {
   const { id, carried, dropped, notBuilt } = requirement
   const { plan, work, amendments } = facts
@@ -36,13 +39,14 @@ function stateOf(requirement: Requirement, facts: TableFacts): RequirementState 
   // A session that has begun owes what was carried to it.
   if (carried !== undefined && !work.sessions.some(({ name }) => name === carried.holder)) return 'carried'
   if (proofOf(requirement, facts) !== undefined) return 'proven'
-  return landingOf(id, plan) === null || newWords(id, amendments) !== undefined ? 'open' : 'built'
+  const landing = landingOf(id, plan)
+  return landing === null || landing === carried?.unmet || newWords(id, amendments) !== undefined ? 'open' : 'built'
 }
 
 const itemOf = (id: string, { items = [] }: Plan): PlannedItem | undefined =>
   items.find(({ requirements }) => requirements.includes(id))
 
-const landingOf = (id: string, plan: Plan): string | null => itemOf(id, plan)?.landed ?? null
+export const landingOf = (id: string, plan: Plan): string | null => itemOf(id, plan)?.landed ?? null
 
 type Planned = Pick<TableFacts, 'plan' | 'work'>
 

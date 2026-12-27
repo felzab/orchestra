@@ -125,9 +125,9 @@ interface Standing {
   readonly last: number | null
   /**
    * Set where the question was closed or answered since, in the dialog or by the person's words in the chat, with the ruling
-   * that did it, where one is named that still counts.
+   * that did it, where one is named that still counts, and whether that one says more than the answer to this item.
    */
-  readonly settled: { readonly by: Ruling | null } | null
+  readonly settled: { readonly by: Ruling | null; readonly saysMore: boolean } | null
   /** What the person said in the chat of this page and not of which item, where nothing newer answers this one, or `null`. */
   readonly unclear: Ruling | null
   /** What counts of an earlier block of the same round, or `null`. */
@@ -170,12 +170,18 @@ export function standingOf(
   const isOfPage = (one: Ruling): boolean =>
     one.question !== null && headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question))
   const vague = counts.map(({ ruling: one }) => one).findLast((one) => one === ending || (inChat.includes(one) && isOfPage(one)))
+  const settledBy = (one: Ruling | null) => {
+    const numbers = counts.find(({ ruling: each }) => each === one)?.numbers ?? []
+    const isForOther = ended.some((other) => other !== end && numbers.some((number) => number === other.by))
+    const isForPage = itemsOf(own).length > 1 && (one === ending || (one !== null && isOfPage(one)))
+    return { by: one, saysMore: one !== null && (one.sets !== null || isForOther || isForPage) }
+  }
   const standing = {
     page,
     round,
     anew: later.findLast((one) => isAnew(item, itemsOf(own), itemsOf(one)))?.round ?? null,
     last: later.at(-1)?.round ?? null,
-    settled: isSaid ? { by: said } : isLater ? { by } : null,
+    settled: isSaid ? settledBy(said) : isLater ? settledBy(by) : null,
     unclear: vague !== undefined && vague.number > Math.max(known, said?.number ?? 0) ? vague : null,
     earlier,
     chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
@@ -235,7 +241,9 @@ export function decide(
     const former = settled === null ? earlier : settled.by
     const isChanged = (settled ?? earlier) !== null && former?.answer !== answer
     const said = answersTexts.answered(answer, true) + (last !== null && isChanged ? answersTexts.builtAfter(last) : '')
-    return { ...none, said, add: { ...own, answer, marked: true, replaces: former?.number ?? null } }
+    // A word that says more goes on counting for the rest of it, and the newer answer is the one of this item.
+    const replaces = settled?.saysMore === true ? null : (former?.number ?? null)
+    return { ...none, said, add: { ...own, answer, marked: true, replaces } }
   }
   if (settled !== null) {
     const { by } = settled

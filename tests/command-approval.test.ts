@@ -4,9 +4,11 @@ import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { mayRun } from '../mod/io/command-approval.ts'
+import { keepYes, mayRun } from '../mod/io/command-approval.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { partTexts } from '../mod/text/long-question.ts'
-import { data, held, makeCaller, me, run, worked } from './caller.ts'
+import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 const install = 'pnpm install'
@@ -164,6 +166,17 @@ test('a no holds for each command that was shown until its text changes, and is 
   // A yes stored since then is the newer word.
   folder.files.set(`${data}/policies/y.json`, yesTo({}))
   expect(await folder.ask(install)).toEqual('allowed')
+})
+
+test('a yes that is taken back brings the question again, also where a no came before it', async () => {
+  const folder = folderOf({ 'tree.setup': install }, saying('Do not run it'))
+  expect(await folder.ask(install)).toEqual('refused')
+  await keepYes(folder.$, await makeScope(folder.$, run), [install], 'Yes, run it.')
+  expect(await folder.ask(install)).toEqual('allowed')
+  const call = callOf('rule', 'coordinator', { words: 'Ask me again first.', withdraw: install })
+  expect((await answerCall(folder.$, makeRegistry(folder.$), call, run)).exitCode).toBe(0)
+  await folder.ask(install)
+  expect(folder.shown.length).toEqual(2)
 })
 
 test('no answer and words of the person count neither as a yes nor as a no', async () => {
