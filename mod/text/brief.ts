@@ -1,3 +1,7 @@
+/** Claude Code refuses Git there with the whole call it stands in, which can hold the first look at the order too. */
+const lookInto =
+  'Claude Code lets you run Git in your own tree alone, so look into this one with `ls`, with `diff -rq --exclude=.git` or by reading its files'
+
 /** The fixed words of an agent's order. A value given in backticks is a path or a name the agent types as it stands. */
 export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
@@ -31,13 +35,13 @@ export const briefTexts = {
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
   earlierTree: (path: string) =>
-    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
+    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\`. ${lookInto}`,
   earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
   /** `name` is an agent whose work the earlier agent took up, or one before that, and `successor` the agent that took it up. */
   forerunnerBranch: (name: string, successor: string, branch: string) =>
     `The branch of ${name}, whose work ${successor} took up: \`${branch}\``,
   forerunnerTree: (name: string, successor: string, path: string) =>
-    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\``,
+    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\`. ${lookInto}`,
   reportedQuestions: (round: number) =>
     `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
   earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
