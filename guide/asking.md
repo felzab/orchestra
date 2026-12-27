@@ -3,8 +3,8 @@
 - "Three suggestions would add something new. Build which?" is form 1, several may be picked. On a page each
   is a `choose` item, yes or no.
 - "Filters above the table or beside it?" is form 2, drawn below.
-- "Fourteen decisions of a review, none with a picture" is form 3, under a `heading` for each category, in
-  the best order to answer.
+- "Fourteen decisions of a review, none with a picture" is form 3, one page, a `heading` for each category,
+  first what others rest on.
 
 An answer that decides a second thing names it, or that is its own question.
 
@@ -14,7 +14,7 @@ An answer that decides a second thing names it, or that is its own question.
   long, at most 34 characters.
 - The options are drawn alike, a double line marking the part in question, or the parts that move where the
   whole order is. Labels only; a short text stands as it is.
-- It stands in the option's `preview`. Where the ask tool lacks that field, put it in the question's text, a
+- It stands in the option's `preview`. Where the tool lacks that field, put it in the question's text, a
   fenced block under each option's label.
 - Each description says the arrangement in words too, since a phone shows no drawing, and "rough layout,
   not the look".
@@ -44,7 +44,7 @@ An answer that decides a second thing names it, or that is its own question.
 - `question` only asks. `line` says what is so today, `problem` why to decide it, `example` who does what
   in one case, two to four sentences each. An easy item has `line` alone, with all it takes to decide. An
   option's `line` says what it gives and costs.
-- Today's look is an option too, with its picture. Show a look left open in two or three ways that differ in
+- Today's look is an option too, with its picture. Drafts of a look they ask for: two or three that differ in
   kind, not shade.
 - A text in a language the person partly reads, an option's `name` too, gets its `meaning` in theirs, line
   for line. List no translation in `line`.
@@ -55,7 +55,7 @@ An answer that decides a second thing names it, or that is its own question.
   in one line what was left as recommended. Ask an item with a note alone again unless the note settles it,
   one with a pick only where your answer could change it, and for "Change" with no note what is to change.
 - Their own words in place of its answers are one ruling: mark no item, `settle` what they
-  cover by its number. What they object to, as in "Done, but the header is too big", or pass over stays
+  cover by its number. What they object to, as in "Done, but the header is too big", or do not cover stays
   open; if nothing does, name the `page` in `rule`.
 - The next page leaves out what is settled; a changed item bears their note word for word, and the earlier
   picture captioned "Before".

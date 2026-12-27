@@ -4,7 +4,8 @@ import { type Job, jobs, typeOf } from './jobs.ts'
 import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
 import { hasNothingLeft, isOfSession } from './ready.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, SessionStage, Stage, Work } from './records.ts'
+import { isCheckName } from './simple.ts'
 
 /** An agent the level of a session calls for. */
 export interface CalledFor {
@@ -24,6 +25,11 @@ export interface Stand {
    * before it. Whoever does not look leaves its agents out.
    */
   readonly final?: { readonly hasProofs: boolean } | null
+  /**
+   * The stages over all of the session whose readers did not have each part, as `findOutdated` gives them, so that others read
+   * and try it out anew. Whoever does not look counts each stage as it was ordered.
+   */
+  readonly outdated?: readonly SessionStage[]
   /** Whether a finding is open that somebody still has to mend. Whoever does not look forecasts none of its repair. */
   readonly hasFindings?: boolean
 }
@@ -57,6 +63,8 @@ interface Row {
 type Follow = 'repair' | 'look' | 'retry'
 
 interface Places {
+  /** Whoever goes out before any item begins. */
+  readonly first: readonly Place[]
   readonly rows: readonly Row[]
   /** Those who take the result as a whole, once every item is done. */
   readonly whole: readonly Place[]
@@ -71,6 +79,12 @@ const isLater = ({ agent }: Place): boolean => (agent?.rounds ?? 1) > 1
 const hasLooked = (readers: readonly Place[]): boolean => readers.some(isLater)
 const isReading = (readers: readonly Place[]): boolean => readers.some(({ agent }) => agent === null || isUnderWay(agent))
 const sentAt = ({ agent }: Pick<Place, 'agent'>): number => Date.parse(agent?.dispatchedAt ?? '') || 0
+
+/**
+ * The changed lines of an item that is not built yet, by which the readers of a large work are counted before `review` has
+ * written their orders. Three measured works took 683, 594 and 413 for each agent that wrote.
+ */
+const linesOfItem = 600
 
 /** The jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
 const oneOf: readonly string[] = ['review-code', 'review-words', 'review-proof']
@@ -93,10 +107,31 @@ function placesOf(stand: Stand): Places | null {
   const { name } = session
   const parts = partsOf(plan, stand.kind).filter((item) => isOfSession(plan, item, name))
   const own = parts.filter((item) => !hasNothingLeft(item, plan, [name]))
-  if (own.length === 0) return parts.length > 0 ? { rows: [], whole: [], final: [], follow: [] } : null
+  if (own.length === 0) return parts.length > 0 ? { first: [], rows: [], whole: [], final: [], follow: [] } : null
   // The kind of a work is `plan` for as long as its one session only plans, as `isPlanning` has it.
-  if (stand.kind === 'plan') return { rows: rowsOfPlanning(stand, own), whole: [], final: [], follow: [] }
+  if (stand.kind === 'plan') return { first: [], rows: rowsOfPlanning(stand, own), whole: [], final: [], follow: [] }
   return placesOfBuilding(stand, plan, own)
+}
+
+/** The item in the order of whoever reads the requirements of a session, which stands in no plan. */
+export const requirementsItem = (session: string): string => `${session}-REQUIREMENTS`
+
+/** The items of the plan whose document this session's specification is, given up or not. One written as the session began has none. */
+export function itemsOfSpecification({ sessions, items = [] }: Plan, session: string): readonly PlannedItem[] {
+  const path = sessions.find(({ name }) => name === session)?.specification ?? null
+  return path === null ? [] : items.filter(({ paths }) => paths.some((one) => one === path || one.endsWith(`/${path}`)))
+}
+
+/**
+ * Who reads the specification that the coordinator wrote as the session began, by the order of `plan-show`, until the first
+ * part is under way. One that a plan session made was read there.
+ */
+function readersOfSpecification({ session: { name, way }, helpers }: Stand, plan: Plan, own: readonly PlannedItem[]): readonly Place[] {
+  const isWritten = plan.sessions.some((one) => one.name === name && one.specification !== null)
+  if (way !== 'thorough' || !isWritten || itemsOfSpecification(plan, name).length > 0) return []
+  const mine = helpers.filter(({ session }) => session === name)
+  if (own.some(({ landed }) => landed !== undefined) || mine.some(({ job }) => job === 'build')) return []
+  return [{ item: null, job: 'read-plan', agent: doerOf(mine.filter(({ item }) => item === requirementsItem(name))) }]
 }
 
 /**
@@ -104,7 +139,8 @@ function placesOf(stand: Stand): Places | null {
  * landed without one. In a review of something that exists nothing is built. How many lines change, and whether a path is
  * one the project declares for its data, is not known here, so only the plan's own mark gives an item a second reader.
  */
-function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
+function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
+  const { kind, session, helpers, final, hasFindings = false, outdated = [] } = stand
   const isBuilt = kind !== 'review'
   const isCommitted = (item: PlannedItem): boolean => !isBuilt || (kind === 'build' && session.branch !== null && goesIntoGit(item))
   const committed = own.filter(isCommitted)
@@ -135,7 +171,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const singles = new Set((plan.items ?? []).filter((one) => !isStage(one) || one.stage === 'slice').map(({ id }) => id))
   const line = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
   /** The item of the newest such stage, with a place for each order it holds, whoever took that agent's work up. */
-  const standingAt = (stage: Stage, isOn: (item: string) => boolean): { item: string; places: readonly Place[] } | null => {
+  const standingAt = (stage: Stage, isOn: (item: string) => boolean): { item: string; places: readonly Place[]; isOutdated: boolean } | null => {
     const standing = session.stages?.findLast((one) => one.stage === stage && isOn(one.item))
     if (standing === undefined) return null
     const { item, readers } = standing
@@ -146,7 +182,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
       if (agent !== null) taken.add(agent)
       return [{ item, job, agent }]
     })
-    return { item, places }
+    return { item, places, isOutdated: outdated.includes(standing) }
   }
   /** What the orders of a stage say once it has any, and before that whom its level calls for. */
   const readersAt = (stage: Stage, id: string, agents: readonly Helper[], orders: readonly ReaderPlan[]): readonly Place[] => {
@@ -184,8 +220,12 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const ofSession = helpers.filter((one) => one.session === session.name && !singles.has(one.item ?? ''))
   const ofWhole = ofSession.filter((one) => !finals.has(one.item ?? ''))
   const placesAt = (stage: Stage): readonly Place[] => {
-    const orders = planReaders({ ...asked, stage })
+    // Each item stands for the files it will change.
+    const ids = asked.items.map(({ id }) => id)
+    const sizes = { pathsOf: new Map(ids.map((id) => [id, [id]])), linesOf: new Map(ids.map((id) => [id, linesOfItem])) }
+    const orders = planReaders({ ...asked, ...sizes, stage })
     const standing = standingAt(stage, (one) => !singles.has(one))
+    if (standing?.isOutdated === true) return placesFor(null, [], orders)
     const holdsIntent = (some: readonly { readonly job: Job }[]): boolean => some.some(({ job }) => job === 'review-intent')
     // What was read before the level was raised is read anew.
     const isLow = standing !== null && holdsIntent(orders) && !holdsIntent(standing.places)
@@ -194,8 +234,10 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   }
   /** One who runs the proofs of earlier sessions again, where there are any, and the two readers of the whole request. */
   const lastPlaces = (hasProofs: boolean): readonly (readonly Place[])[] => {
-    const agents = ofSession.filter((one) => finals.has(one.item ?? ''))
-    const ordered = standingAt('final', () => true)?.places ?? []
+    const standing = standingAt('final', () => true)
+    const isOutdated = standing?.isOutdated === true
+    const agents = isOutdated ? [] : ofSession.filter((one) => finals.has(one.item ?? ''))
+    const ordered = isOutdated ? [] : (standing?.places ?? [])
     const readers = ordered.length > 0 ? ordered : (['review-intent', 'review-intent'] as const).map((job) => placeOf(null, job, agents))
     return [...(hasProofs ? [[placeOf(null, 'proof', agents)]] : []), readers]
   }
@@ -207,7 +249,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const isTried = tried.length < stages.length && tried.some((one) => one.stage === 'exercise' && singles.has(one.item))
   const fixes = helpers.filter((one) => one.session === session.name && one.job === 'fix' && (isUnderWay(one) || one.report !== null))
   const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried: isTried || session.way !== 'thorough' }) : []
-  return { rows, whole, final: last, follow }
+  return { first: kind === 'build' ? readersOfSpecification(stand, plan, own) : [], rows, whole, final: last, follow }
 }
 
 /** What follows the readers of the whole. `fixes` are the agents of the session that repair what has landed. */
@@ -275,7 +317,8 @@ function rowsOfPlanning({ session, helpers }: Stand, own: readonly PlannedItem[]
   })
 }
 
-const allOf = ({ rows, whole, final }: Places): readonly Place[] => [
+const allOf = ({ first, rows, whole, final }: Places): readonly Place[] => [
+  ...first,
   ...rows.flatMap(({ build, readers }) => [...build, ...readers.flat()]),
   ...whole,
   ...final.flat(),
@@ -429,7 +472,7 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   }
   const final = places.final.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
   const chain = longest(places.rows.map(endOf))
-  const called = Math.max(chain, inTurn / atOnce) + longest([...places.whole.map(left), final])
+  const called = longest(places.first.map(left)) + Math.max(chain, inTurn / atOnce) + longest([...places.whole.map(left), final])
   // Whoever repairs is read again too, but at the level that sends no reader, where that is not counted behind the whole.
   const isRead = stand.session.way !== 'quick' && !places.follow.includes('look')
   const lookAt = ({ job }: Helper): number => (job === 'fix' && isRead ? lookOf([{ job: 'review-code' }]) : 0)
@@ -485,10 +528,19 @@ function pointsBetween(start: Reading, end: Reading, agents: number): number | n
   return isOneWeek && end.percent - start.percent > 1 && agents > 0 ? (end.percent - start.percent) / agents : null
 }
 
-/** The points for each agent of every session with both lines, the oldest first. */
+/**
+ * The line of the start of a session that can measure its agents. One in which somebody checked a work without a plan cannot:
+ * the conversation built it, and all that the session took would count as that one agent's.
+ */
+const startIn = (lines: readonly LogLine[], session: string): WeekLine | null =>
+  lines.some((line) => line.session === session && typeof line.agent === 'string' && isCheckName(line.agent))
+    ? null
+    : readingsIn(lines, session, 'start')
+
+/** The points for each agent of every such session with both lines, the oldest first. */
 function measuredPoints(lines: readonly LogLine[]): readonly number[] {
   return [...new Set(lines.map(({ session }) => session))].flatMap((session) => {
-    const start = readingsIn(lines, session, 'start')
+    const start = startIn(lines, session)
     const end = readingsIn(lines, session, 'end')
     return start === null || end === null ? [] : (pointsBetween(start, end, end.agents - start.agents) ?? [])
   })
@@ -508,7 +560,7 @@ export function dearestRate(
   session: string,
   now: Reading | null,
 ): number | null {
-  const start = readingsIn(lines, session, 'start')
+  const start = startIn(lines, session)
   const ended = helpers.filter(
     (one) =>
       start !== null &&

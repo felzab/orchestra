@@ -220,6 +220,13 @@ test('nothing runs while files of the work are in no commit, unless the person l
   expect(text).toContain(gateTexts.uncommitted(['till.ts']))
   expect(await made.stand(commit)).toEqual({ kind: 'due', commands: [till] })
 
+  // Of a list nothing is due before they are committed, which the answer says.
+  const listed = shop({ gate: twoProjects })
+  listed.files.set('/shop/till/a.ts', 'one\n')
+  const said = await listed.call()
+  expect([said.exitCode, listed.commands()]).toEqual([0, []])
+  expect(said.text).toBe(`${gateTexts.nothingDue}\n\nThese files are in no Git commit, so that says nothing of them: \`till/a.ts\`. Commit what belongs to this work, and call "gate" again.`)
+
   // What the person had left in no commit before the session keeps nothing.
   made.files.delete('/shop/till.ts')
   expect([(await made.call()).exitCode, await made.stand(commit)]).toEqual([0, { kind: 'passed' }])

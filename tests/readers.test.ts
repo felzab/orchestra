@@ -1,6 +1,7 @@
 // Who reads what at each level and stage of the review, each order written down whole.
 import { expect, test } from 'claude-code/testing'
 import { isOneOfOnePart, isUsedAlone, planReaders, type ReaderPlan, type ReadersAsked } from '../mod/core/readers.ts'
+import { jointsOf } from '../mod/core/pieces.ts'
 import type { Plan, PlannedItem, PlannedRequirement, Work } from '../mod/core/records.ts'
 
 /** The item `S<n>`, which holds the requirement `REQ-<n>` and one path of code. */
@@ -38,15 +39,14 @@ const pair: readonly ReaderPlan[] = [
   { ...slice, questions: ['statements', 'evidence', 'spareTest', 'unmentioned'] },
   { ...slice, asks: [], holds: requirements(1), questions: ['shown', 'misuse', 'unmentioned'] },
 ]
-/** The second reader of a work of one part. */
-const proofOfOne = order({
-  ...{ job: 'review-proof', perspectives: ['intent', 'proof'], items: ids(1), asks: requirements(1) },
-  ...{ questions: ['statements', 'evidence', 'misuse', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
-  checklists: [
-    ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
-    ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
-  ],
-})
+/** The two of a work of one part at `thorough`: one checks all of it, and one makes one harm happen. */
+const twoOfOne: readonly ReaderPlan[] = [
+  order({
+    ...{ job: 'review-proof', perspectives: ['code', 'words', 'intent', 'proof', 'exercise'], checklists: [], items: ids(1), asks: requirements(1) },
+    ...{ questions: ['all'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+  }),
+  order({ job: 'review-proof', perspectives: [], checklists: [], items: ids(1), holds: requirements(1), questions: ['harm'], carries: ['intent'], harm: 'a wrong sum' }),
+]
 const exercise = order({ job: 'exercise', perspectives: ['exercise'], carries: ['exercise'] })
 const intent = order({
   ...{ job: 'review-intent', perspectives: ['intent'], questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
@@ -209,27 +209,13 @@ test('each stage at each level gives the orders written down beforehand', () => 
     ['a long part of a review', { kind: 'review', item: item(1), changedLines: 1001 }, pair],
     [
       'thorough, the only part',
-      { ...single, item: { ...both, tier: 'high' }, changedLines: 1001 },
-      [
-        {
-          ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
-          checklists: ['logic', 'contract', 'data', 'security', 'words'],
-          questions: ['statements', 'evidence', 'spareTest', 'shown', 'unmentioned'],
-        },
-        { ...proofOfOne, flows: ['Buy'] },
-      ],
+      { ...single, item: { ...both, tier: 'high' }, changedLines: 1001, harm: 'a wrong sum' },
+      twoOfOne.map((one) => ({ ...one, flows: ['Buy'] })),
     ],
-    [
-      'thorough, the only part, of texts',
-      { ...single, item: words },
-      [
-        { ...ofWords, perspectives: ['code', 'words'], checklists: ['logic', 'contract', 'data', 'security', 'words'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
-        { ...proofOfOne, questions: ofWords.questions },
-      ],
-    ],
-    ['the exercise of it', { ...single, ...used, item: both }, [{ ...exercise, items: ids(1), flows: ['Buy'], holds: requirements(1) }]],
-    ['no other exercise of it at the end', { ...single, ...used, items: [both] }, []],
+    ['thorough, the only part, of texts', { ...single, item: words, harm: 'a wrong sum' }, twoOfOne],
+    ['thorough, the one part of a review', { ...single, kind: 'review', item: item(1), harm: 'a wrong sum' }, twoOfOne],
+    ['no exercise of it', { ...single, ...used, item: both }, []],
+    ['no exercise of it at the end', { ...single, ...used, items: [both] }, []],
 
     ['three on one flow', { ...whole, items: onOne }, [{ ...intent, ...askThree, flows: ['A'] }, ...allOf({ ...ofThree, flows: ['A'] })]],
     [
@@ -348,20 +334,98 @@ test('each stage at each level gives the orders written down beforehand', () => 
   for (const [name, given, orders] of cases) expect([name, ask(given)]).toEqual([name, orders])
 })
 
-test('an item is used by itself at the high tier and as the only part, and not for its length', () => {
+test('from 6,500 lines on a work of several parts at thorough is read in pieces, and a line below that as before', () => {
+  const items = [item(1, { flows: ['A'] }), item(2, { after: ['S1'] }), item(3, { flows: ['A', 'B'] }), item(4, { flows: ['B'], after: ['S2'] })]
+  const changed = [...items.flatMap(({ paths }) => paths), 'setup.sh']
+  const pathsOf = new Map(items.map(({ id, paths }) => [id, paths]))
+  const linesOf = new Map([...items.flatMap(({ paths }) => paths).map((path) => [path, 1600] as const), ['setup.sh', 100] as const])
+  const uncounted: Partial<ReadersAsked> = { stage: 'whole', items, changed, outside: ['setup.sh'], hasRemote: true, pathsOf, changedLines: 6500 }
+  const large = { ...uncounted, linesOf }
+  const pieces = [
+    { items: ids(1, 3), files: ['src/1.ts', 'src/3.ts'] },
+    { items: ids(4, 2), files: ['src/4.ts', 'src/2.ts', 'setup.sh'] },
+  ]
+  const of = (number: number, given: Partial<ReaderPlan>) =>
+    order({ job: 'review-proof', perspectives: ['code', 'words', 'proof'], checklists: [], questions: ['piece'], piece: { number, count: 2 }, ...given })
+  const first = of(1, { items: ids(1, 3), flows: ['A', 'B'], holds: requirements(1, 3), reads: pieces[0]?.files ?? [] })
+  const beside = { files: ['setup.sh'], carries: ['disclosure'] } as const
+  const second = of(2, { items: ids(2, 4), flows: ['B'], holds: requirements(2, 4), reads: pieces[1]?.files ?? [], ...beside })
+  const all = { items: ids(1, 2, 3, 4), flows: ['A', 'B'], holds: requirements(1, 2, 3, 4), reads: changed, checklists: [] }
+  const across = (given: Partial<ReaderPlan>) => order({ job: 'review-proof', perspectives: [], ...all, ...given })
+  const flowsMet = [{ kind: 'flow', name: 'B', items: ids(3, 4) }] as const
+  const joints = across({ questions: ['joints'], cut: { pieces, areRead: false, joints: [...flowsMet, { kind: 'wait', name: 'S2', items: ids(1) }] } })
+  const request = order({
+    ...{ job: 'review-intent', perspectives: ['intent'], ...all, asks: requirements(1, 2, 3, 4), holds: [] },
+    ...{ questions: ['request'], carries: ['projectRules', 'intent', 'messages'] },
+  })
+  const followers = [across({ questions: ['record'] }), across({ questions: ['path'], flows: ['A'] }), request]
+  expect(ask(large)).toEqual([first, second, joints, ...followers])
+
+  const today = ask({ ...large, linesOf: new Map([...linesOf, ['setup.sh', 99]]) })
+  expect(today.map(({ job }) => job)).toEqual(['review-intent', 'review-intent', 'review-intent', 'review-code', 'review-words', 'review-proof'])
+  // The end asks without the lines of each file.
+  expect(ask(uncounted)).toEqual(today)
+  // One item that alone changed lines gives no two pieces, and neither `simple` nor a result in no commit is cut.
+  expect(ask({ ...large, linesOf: new Map([...linesOf.keys()].map((path) => [path, path === 'src/1.ts' ? 9000 : 0])) })).toEqual(today)
+  for (const given of [{ way: 'simple' }, { isInCommit: false }] as const) expect(ask({ ...large, ...given })).toEqual(ask({ ...uncounted, ...given }))
+  // What another branch brought is in no order.
+  expect(ask({ ...large, changed: [...changed, 'theirs.ts'] })).toEqual(ask(large))
+
+  // The parts of a review are pieces that somebody has read, and what none of them holds makes pieces for readers of their own.
+  const parts = items.map(({ id, paths }) => ({ items: [id], files: paths }))
+  const joined = { areRead: true, joints: jointsOf(parts, { items, pathsOf }) }
+  expect(ask({ ...large, kind: 'review', outside: [] })).toEqual([across({ questions: ['joints'], cut: { pieces: parts, ...joined } }), ...followers])
+  const fifth = of(5, { piece: { number: 5, count: 5 }, reads: ['setup.sh'], ...beside })
+  const five = [...parts, { items: [], files: ['setup.sh'] }]
+  expect(ask({ ...large, kind: 'review' })).toEqual([fifth, across({ questions: ['joints'], cut: { pieces: five, ...joined } }), ...followers])
+
+  // What one left goes to one more of the same, of a piece by what its order held, whatever the cut is by now.
+  const rest = (index: number, reads: readonly string[], left: ReadersAsked['left'], more: Partial<ReadersAsked> = {}) =>
+    ask({ ...large, left, leftBy: { index, count: 6, reads }, ...more })
+  const byProof = (one: string | null, what: string) => [{ job: 'review-proof', item: one, what }] as const
+  const ofFour = { items: ids(4), holds: requirements(4), files: [] }
+  expect(rest(1, second.reads ?? [], byProof('S4', 'S4'))).toEqual([{ ...second, ...ofFour }])
+  const undone = { pathsOf: new Map([...pathsOf].filter(([id]) => id !== 'S1')) }
+  expect(rest(1, second.reads ?? [], byProof('S4', 'S4'), undone)).toEqual([{ ...second, ...ofFour }])
+  expect(rest(2, changed, byProof('S4', 'S4'))).toEqual([{ ...joints, ...ofFour }])
+  const ofReview = { kind: 'review', leftBy: { index: 0, count: 5, reads: ['setup.sh'] } } as const
+  expect(rest(0, [], byProof(null, 'setup.sh'), ofReview)).toEqual([{ ...fifth, items: [], holds: [] }])
+  // Its order says that it read a piece, though by now one item alone is left. One that went out while the work was small
+  // had none of a large one.
+  const single = { ...undone, linesOf: new Map([['src/4.ts', 9000]]) }
+  expect(rest(1, ['src/4.ts'], byProof('S4', 'S4'), single)).toEqual([{ ...second, ...ofFour, flows: ['B'], reads: ['src/4.ts'], carries: [] }])
+  const older = ask({ ...large, left: byProof('S4', 'S4') })
+  expect(older).toEqual(ask({ ...uncounted, left: byProof('S4', 'S4') }))
+  expect(older.map(({ job, checklists, questions }) => [job, checklists, questions])).toEqual([['review-proof', null, []]])
+  expect(rest(5, changed, [{ job: 'review-intent', item: 'S2', what: 'S2' }])).toEqual([
+    { ...request, items: ids(2), asks: requirements(2), carries: ['projectRules', 'intent'] },
+  ])
+})
+
+test('a piece whose files a first item made empty names each later item that filled one, with its flows and requirements', () => {
+  const forms = ['src/form-2.ts', 'src/form-3.ts']
+  const items = [item(1, { paths: forms }), item(2, { flows: ['Buy'] }), item(3, { flows: ['Send back'] }), item(4)]
+  const pathsOf = new Map([['S1', forms], ['S2', ['src/2.ts', 'src/form-2.ts']], ['S3', ['src/3.ts', 'src/form-3.ts']], ['S4', ['src/4.ts']]])
+  const linesOf = new Map([['src/form-2.ts', 3000], ['src/form-3.ts', 3000], ['src/2.ts', 2000], ['src/3.ts', 2000], ['src/4.ts', 2000]])
+  const [first, ...others] = ask({ stage: 'whole', items, changed: [...linesOf.keys()], pathsOf, linesOf }).filter(({ piece }) => piece !== undefined)
+  expect(first).toMatchObject({ reads: forms, items: ids(1, 2, 3), flows: ['Buy', 'Send back'], holds: requirements(1, 2, 3) })
+  expect(others.map((one) => one.items)).toEqual([ids(2, 3, 4)])
+})
+
+test('an item is used by itself at the high tier, and not as the only part or for its length', () => {
   const cases: readonly (readonly [Partial<ReadersAsked>, boolean])[] = [
     [{ item: item(1, { tier: 'high' }) }, true],
     [{ item: item(1), isHighByPath: true }, true],
-    [{ item: item(1), isOnePart: true }, true],
+    [{ item: item(1, { tier: 'high' }), isOnePart: true }, false],
     [{ item: item(1), changedLines: 1001 }, false],
-    [{ item: item(1, { tier: 'high' }), way: 'simple', isOnePart: true }, false],
+    [{ item: item(1, { tier: 'high' }), way: 'simple' }, false],
   ]
   for (const [given, isUsed] of cases) expect([given, isUsedAlone(askedOf(given))]).toEqual([given, isUsed])
 })
 
 test('a work is one of one part whatever stages, repairs and things handed over its plan holds besides', () => {
   const row = (number: number, given: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
-    ...{ id: `REQ-${String(number)}`, statement: 'It holds.', source: 'sentence 1', proof: 'a test' },
+    ...{ id: `REQ-${String(number)}`, statement: 'It holds.', source: 'sentence 1', proof: 'a test', kind: 'test' },
     ...given,
   })
   const later = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] } as const

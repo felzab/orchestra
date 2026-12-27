@@ -98,6 +98,8 @@ const freezing: readonly Step[] = [
     ...(index === 0 ? [] : [call(shop, 'switch', '-c', 'made'), call(shop, ...mergeSide), call(shop, 'switch', 'main')]),
     call(shop, 'log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
   ]),
+  // A range of commits, and one that holds none.
+  ...['side~1..made', 'main..main'].map((range) => call(shop, 'log', '--format=commit %H', kept, range)),
   // Two of one name, which git tells apart in its own folder.
   call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),
   call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),

@@ -351,6 +351,16 @@ test('for each job the prompt holds the pages its order lists, the goal addition
   }
 })
 
+test('whoever reads a large work gets the page that its order names, in place of the page of its job', async () => {
+  const reads = ['src/till.ts']
+  const order: Order = { ...orderOf('review-proof'), reading: { stage: 'whole', number: 1, commit: null, paths: reads, reader: { asks: [], holds: [], reads } } }
+  const large = `${root}/jobs/review-large.md`
+  const folder = await folderOf({ orders: [order], files: { [large]: '# A large work\n' } })
+  const [call] = (await dispatch(folder.$, callFor(order))).made
+  const isOfJob = (source = '') => source.startsWith(`${root}/jobs/`)
+  expect([documentsOf(call?.prompt).map(({ source }) => source), listedIn(folder.files.get(briefFile(shop, order.name)) ?? '')].map((all) => all.filter(isOfJob))).toEqual([[large], [large]])
+})
+
 test("a plan session's build gets the goals, an order's own paths choose its pages, and a page not there is left out", async () => {
   const plan = orderOf('build', { isPlanSession: true })
   const planning = (kind: 'plan' | 'build') => {

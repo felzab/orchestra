@@ -18,7 +18,7 @@ $ARGUMENTS
 1. Call `config` with `setup` at `questions`. Where it says to call it once more, do so at once.
 2. Put the questions it gives into one dialog of the ask tool, unchanged and alone: no question of yours
    goes into the same dialog, since its answer would be recorded nowhere. In a chat held in another
-   language translate them.
+   language translate them. Where nobody has written here yet, go by the language of the files in this folder.
 3. Call `config` with `setup` at `done` and the answers right after the dialog, before anything else. An
    answer in their own words counts where it says one of the values. Where it says none, such as "what does
    that cost?", save the others, answer it in your reply, and ask for that value once more there, in one

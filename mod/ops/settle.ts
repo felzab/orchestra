@@ -42,7 +42,7 @@ import {
   stages,
   type Work,
 } from '../core/records.ts'
-import { newWords } from '../core/requirement-table.ts'
+import { landingOf, newWords } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
@@ -296,13 +296,19 @@ async function findHeld($: EngineInterface, { place }: Call, closes: readonly Cl
   return held
 }
 
-/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
+/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word, and `ruled` a ruling for every kind. */
 function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, commits }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
     const finding = entry !== undefined && isWeighed(entry) ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
+    // Whoever reads later which ruling ended an entry finds it by these words alone, whatever its kind.
+    if (how === 'ruled') {
+      const number = rulingIn(evidence)
+      if (number === null) return [settleTexts.namesNoRuling(id)]
+      return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+    }
     if (finding === null) return []
     // What nobody has weighed may matter.
     if (how === 'not a defect' && finding.class === undefined && !turnedDown.includes(id)) return [settleTexts.notWeighed(id, stands !== null)]
@@ -314,10 +320,7 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
       if (named.length === 0) return [settleTexts.namesNoCommit(id)]
       if (!named.some((one) => commits.includes(one))) return [settleTexts.unknownCommit(id, named, stands !== null)]
     }
-    if (how !== 'ruled') return []
-    const number = rulingIn(evidence)
-    if (number === null) return [settleTexts.namesNoRuling(id)]
-    return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+    return []
   })
 }
 
@@ -381,7 +384,7 @@ export function foundAs(lines: readonly LedgerLine[], ids: readonly string[]): {
     if (line.event === 'close' || !ids.includes(line.id) || line.class === undefined) continue
     // What is opened again at the class it had says nothing new.
     if (line.classBy === byCoordinator || /^\S+ \d+$/.test(line.classBy ?? '') || (line.event === 'open' && line.class === last.class)) continue
-    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? (line.event === 'open' ? (line.from ?? '') : '') }
+    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? line.from ?? '' }
   }
   return last
 }
@@ -670,15 +673,22 @@ async function write(
   const over: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
   const statementOf = (requirement: string): string =>
     standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
+  /** What the call says of an entry itself holds, whoever has its requirement from now on. */
+  const named = [...fix, ...ask, ...leave, ...close].map(({ id }) => id)
+  /** The carried ones that are known not to be met. */
+  const notMet: string[] = []
   for (const { requirement, holder } of carry) {
     // That it is not met is its holder's from now on.
     const unmet = standing.entries.filter((entry) => entry.kind === 'finding' && entry.requirement === requirement)
-    const left = unmet.filter(({ id }) => !close.some((one) => one.id === id))
+    const left = unmet.filter(({ id }) => !named.includes(id))
     over.push(...left.map(({ id }) => ({ id, how: 'moot', evidence: holder })))
-    const opened = standing.entries.find((entry) => entry.kind === 'step' && entry.requirement === requirement)
+    if (unmet.some(({ id }) => !close.some((one) => one.id === id))) notMet.push(requirement)
+    const before = standing.entries.filter((entry) => entry.kind === 'step' && entry.requirement === requirement)
+    // One that the call closes is over, and whoever has the requirement now gets a step of their own.
+    const opened = before.find(({ id }) => !close.some((one) => one.id === id))
     if (isSessionName(standing.work.name, holder)) {
       // Whoever was to see to it need not any more.
-      if (opened !== undefined) over.push({ id: opened.id, how: 'moot', evidence: holder })
+      if (opened !== undefined && !named.includes(opened.id)) over.push({ id: opened.id, how: 'moot', evidence: holder })
       continue
     }
     const items = (standing.plan?.items ?? []).filter((one) => one.dropped === undefined && one.requirements.includes(requirement))
@@ -688,7 +698,7 @@ async function write(
     // What landed may be the old words, and without a branch nothing says of an item that it was made.
     const isOpen = isLanded ? newWords(requirement, standing.amendments) !== undefined : items.length > 0 && !hasBranch(standing.work)
     // The finding that it is not met closed as it was carried the first time.
-    const isUnsure = unmet.length > 0 || opened?.text === notShown || isOpen
+    const isUnsure = unmet.length > 0 || before.some(({ text: told }) => told === notShown) || isOpen
     const told = isUnsure
       ? notShown
       : isLanded
@@ -781,7 +791,13 @@ async function write(
         const to = carry.find(({ requirement }) => requirement === one.id)
         if (to === undefined) return one
         const session = isSessionName(standing.work.name, to.holder) ? { session: to.holder } : {}
-        return { ...one, ...session, carried: { holder: to.holder, ruling: to.ruling ?? null } }
+        // Its finding closes here, so the plan alone says so to whoever has it next.
+        const isUnmet = old !== null && notMet.includes(one.id)
+        const landing = isUnmet ? landingOf(one.id, old) : one.carried?.unmet
+        const unmet = landing == null ? {} : { unmet: landing }
+        // What showed it to hold on that landing was wrong.
+        const evidence = isUnmet && one.evidence ? { evidence: one.evidence.filter((each) => each.landing !== landing) } : {}
+        return { ...one, ...session, ...evidence, carried: { holder: to.holder, ruling: to.ruling ?? null, ...unmet } }
       }),
     })),
   )

@@ -138,6 +138,48 @@ test('the line names each thing that is due in one order, and what is held back 
   for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
 })
 
+test('a work without a plan that lies still while the person is away is taken up again, once for each time they leave', () => {
+  const left = line('away', { isOn: true })
+  const facts: Partial<DueFacts> = { isAway: true, log: [left] }
+  const first = nameIn(facts)
+  expect(first.line).toBe(said([dueTexts.alone]))
+  expect(nameIn(facts, first.told).line).toBeNull()
+  expect(nameIn({ ...facts, log: [left, left] }, first.told).line).toBe(first.line)
+  const silent: readonly (readonly [string, Partial<DueFacts>])[] = [
+    ['they are here', { isAway: false }],
+    ['an agent runs', { running: ['CHECK'] }],
+    ['it has ended', { session: { ...session, end: at } }],
+    ['the stop stands', { session: { ...session, stoppedAt: at } }],
+    ['the week holds', { isWeekHeld: true }],
+  ]
+  for (const [what, given] of silent) expect([what, nameIn({ ...facts, ...given }).line]).toEqual([what, null])
+})
+
+test('a part that Claude may build itself is taken up again each time the person leaves, and not where an agent is at work', () => {
+  const left = line('away', { isOn: true })
+  const facts: Partial<DueFacts> = { isAway: true, log: [left], plan: planOf(item('S1'), item('S2')), session: { ...session, way: 'quick' } }
+  const first = nameIn(facts)
+  expect(first.line).toBe(said([dueTexts.ready(['S1', 'S2'])]))
+  expect(nameIn(facts, first.told).line).toBeNull()
+  const again: Partial<DueFacts> = { ...facts, log: [left, left] }
+  expect(nameIn(again, first.told).line).toBe(said([dueTexts.alone]))
+  const builder = helper('S1-BUILD', { state: 'running' })
+  const atWork = { ...again, helpers: [builder], unlanded: [builder], running: ['S1-BUILD'] }
+  expect(nameIn(atWork, first.told).line).toBeNull()
+})
+
+test('a work whose parts have all landed is taken to its end each time the person leaves', () => {
+  const left = line('away', { isOn: true })
+  const built: Partial<DueFacts> = { isAway: true, log: [left], plan: planOf(item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'no need' })), session: { ...session, way: 'quick' } }
+  const first = nameIn(built)
+  expect(first.line).toBe(said([dueTexts.alone]))
+  expect(nameIn(built, first.told).line).toBeNull()
+  expect(nameIn({ ...built, log: [left, left] }, first.told).line).toBe(said([dueTexts.alone]))
+  expect(nameIn({ ...built, isAway: false }).line).toBeNull()
+  const waits = item('S3', { after: ['S4'] })
+  expect(nameIn({ ...built, plan: planOf(item('S1', { landed: '0a1b2c3' }), waits, item('S4', { after: ['S3'] })) }).line).toBeNull()
+})
+
 test('a dispatch that waits for a free place keeps every item back, and is named where no agent is left to end', () => {
   const waits = entry('L-1', 'dispatch', { trigger: 'slot', agent: 'S9-BUILD' })
   const facts = { plan: planOf(item('S1')), entries: [waits] }
@@ -153,7 +195,7 @@ test('a dispatch that waits for a free place keeps every item back, and is named
 /** A plan whose item S1 is to meet a requirement for each of these. */
 const holding = (...given: readonly Partial<PlannedRequirement>[]): DueFacts['plan'] => {
   const requirements = given.map((one, index) => ({
-    ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', ...one },
+    ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'command' as const, ...one },
   }))
   return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
 }
@@ -312,9 +354,16 @@ test('drafts whose approval the person took back hold up what stands behind them
   const lines = (...all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
   const ready = dueTexts.ready(['S2'])
   expect(await endWith(lines(ruling(1)))).toContain(ready)
-  expect((await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 }))))?.includes(ready) ?? false).toBe(false)
+  // The drafts themselves are named as open work then, or the work would stand still without a word.
+  expect(await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 })))).toBe(said([dueTexts.reopened('S1')]))
   // The same decision for longer is still that one.
-  expect(await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))).toContain(ready)
+  const longer = await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))
+  expect([longer?.includes(ready), longer?.includes(dueTexts.reopened('S1'))]).toEqual([true, false])
+  // Nor are they named while somebody is at them or is about to be, or while the person's stop stands.
+  const open = { plan: { ...planOf(drafts), sessions: [], requirements: [requirement] } as unknown as DueFacts['plan'], helpers: [helper('S1-BUILD', { report: 'a.md' })], log: [judged('S1-BUILD', 'accepted')], rulings: [] }
+  const waits = [entry('L-1', 'message', { agent: 'S1-BUILD' })]
+  const isNamed = (facts: Partial<DueFacts>): boolean => nameIn({ ...open, ...facts }).line?.includes(dueTexts.reopened('S1')) === true
+  expect([isNamed({}), isNamed({ running: ['S1-BUILD'] }), isNamed({ entries: waits }), isNamed({ session: { ...session, stoppedAt: at } })]).toEqual([true, false, false, false])
 })
 
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
@@ -736,7 +785,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   )
 
   // The ends before looked at five parts, and the log says so.
-  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test' }
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test', kind: 'test' }
   const grown = ['S6', 'S7', 'S8'].map((id) => item(id, { requirements: ['REQ-1'], after: ['S3'] }))
   const plan = JSON.parse(folder.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly PlannedItem[] }
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))

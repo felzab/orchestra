@@ -22,6 +22,10 @@ export function freeCheckName(taken: readonly string[]): string {
   return name()
 }
 
+/** Whether this session builds a stage that the end of the one before it named. Any other later session builds a wish. */
+export const isNextStage = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick<Session, 'name'>): boolean =>
+  sessions[sessions.findIndex((one) => one.name === name) - 1]?.nextStage !== undefined
+
 export const isChecker = ({ job }: Pick<Helper, 'job'>): boolean => job === 'check'
 
 /** The number in the name of whoever checks. The first bears none. */

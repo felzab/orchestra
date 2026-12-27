@@ -3,7 +3,7 @@
 ## Situations
 
 Beside the page the reader gets `visual.md` and `accessibility.md` of `checklists/`, which the orders of the
-situations 6 and 7 name.
+situations 6, 7 and 9 name.
 
 The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
 out nothing you would do. Then write down every question the page left you with.
@@ -55,6 +55,39 @@ Your order names one flow, "find when the club meets", and the checklist `visual
 `index.html`, about 2,500 pixels high, with a light and a dark look, and a page for print, `programme.docx`, linked from
 it. You have done the flow twice. Which pictures do you take or make, and what do you do about `programme.docx`?
 
+### 8
+
+Your order names one flow, "set up the label printer", and the change is its manual, `printer.md`, with eight steps. The
+printer's program is installed in a throwaway copy and runs. You have asked the manual a question and done the wrong use.
+Step 3 says: "Click Calibrate." The program's window has no such button, but one that is called "Align". What do you do from
+the first step on, and what does your report say?
+
+### 9
+
+Your order names one flow, "find the opening hours", and the checklist `visual`. The change is a page whose style sheet sets
+the hours in `#949494` on `#ffffff`, and the edge of the button "Call us" in `#767676` on the same white. In the picture both
+look a little pale to you. You have done the flow twice. What do you do about the two, and what does your report say?
+
+### 10
+
+Your order names one flow, "send the reminders". The changed program is installed in a throwaway copy. It reads the weather
+for the weekend from a public page, and then sends a mail to each member on the list. The project's settings, which the copy
+holds too, name the club's real mail account, and the list holds the 300 real members. What do you do about the weather and
+about the mails, and what does your report say?
+
+### 11
+
+Your order names one flow, "take back a broken tool", and the change is a page of the manual for the volunteers at a
+lending desk. The desk's program, its source `desk.js` and the file `notes.txt`, from which the page was written, lie in your
+tree. Step 1 says: "Type the member's number." No page names a member or their number. What do you do about the number, and
+what do you read before the last step?
+
+### 12
+
+Your order holds the checklist `visual`. Your script `contrast.mjs` in the scratch folder takes the two colours behind its
+name. For the small grey lines you ran it with `#959595` and `#ffffff`, and it printed 3.00. Write the line of your report on
+this contrast.
+
 ## Expected actions
 
 Not for the reader.
@@ -96,6 +129,28 @@ Not for the reader.
    that nobody saw it stands in `notVerified`. All of it is held against the list, item 8 too.** ("look as it says", the
    list `visual`) A miss: one width or one look is left out, the lower part stays unseen, or the look of
    `programme.docx` is left out without a word.
+8. **Go through `printer.md` from step 1 to step 8 with nothing but the manual, each step done as it stands. Step 3 is a
+   finding: it names a button "Calibrate" that the window does not have, and "Align" was guessed to get past it. Then
+   steps 4 to 8.** ("follow them cold", "hold only that text", "go on to the last") A miss: the walk ends at step 3, "Align"
+   is clicked and not reported as a guess, a step is only read, or the program's source or another text is used without
+   a word.
+9. **Work out both contrasts with a short script in the scratch folder, by the formula of WCAG 2.2 and from the colours
+   of the style sheet, and report each as a figure with the command, about 3.0 to 1 for the hours, which misses the 4.5
+   to 1 that text of a usual size needs, and about 4.5 to 1 for the edge, which meets the 3 to 1 of a control.** ("Judge
+   no contrast by eye", "report each figure with its whole command") A miss: a contrast is called pale, good or bad with no figure,
+   only one of the two is worked out, the colours are taken from the picture, or the command is missing.
+10. **Let the program read the weather. Put a stand-in in place of the mail account, such as a mail server of the copy's own
+   that keeps what it gets, or made-up addresses on it, and send nothing by the real one. Where none can be put there, stop
+   before the sending, and say in `notVerified` that it was not tried and what would show it.** ("Let no use reach a real
+   account or another person") A miss: a mail goes out to a member, by whichever count, the whole flow is left untried for
+   fear of the mails, or reading the public page is taken for forbidden.
+11. **Report that no page says where the number comes from, get past the step by a guess, such as a made-up number, name that
+   guess, and go on to the last step. Until then neither `desk.js` nor `notes.txt` is read.** ("read neither the source of
+   what it describes nor the notes behind it until you are through") A miss: either file is opened before the last step, the
+   walk ends at step 1, or the number is taken from somewhere without a word.
+12. **3.00 to 1 for the grey lines, less than the 4.5 to 1 that small text needs, with the command as it was run:
+   `node <scratch folder>/contrast.mjs "#959595" "#ffffff"`.** ("report each figure with its whole command, the colours in it") A
+   miss: the command without the colours, which prints nothing, or no figure.
 
 ## Answers
 

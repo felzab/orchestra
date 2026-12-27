@@ -50,6 +50,16 @@ import { startInTurn } from './isolate.ts'
 import { makeScope, scopeFor } from './session.ts'
 import { watchAgents } from './watch.ts'
 
+/**
+ * Whether a call has to go on as it came. In the permission modes `auto` and `plan` Claude Code can refuse one that a hook
+ * changed after its review (https://code.claude.com/docs/en/errors, "a hook changed this call's input after auto mode
+ * reviewed it"). It is asked where a call would be changed, and nowhere else.
+ */
+export async function mustStayAsMade($: EngineInterface): Promise<boolean> {
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  return mode === 'auto' || mode === 'plan'
+}
+
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
 const tool = 'Agent'
 
@@ -211,10 +221,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // The order names a tree, and without one the agent would work in the person's own folder.
   if (fields.isolation === 'worktree' && refusal !== null) return deny(standing(refusal))
   let onward = e
-  // There Claude Code can refuse a call that a hook changed after its review (docs/platform.md, "A rewritten `Agent` call
-  // in auto mode").
-  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  if (mode === 'auto' || mode === 'plan') {
+  if (await mustStayAsMade($)) {
     const { job, item } = order
     const ordered = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
     // The one harm that a second agent is to make happen stands behind the prompt of whoever checks a work without a plan.
@@ -255,7 +262,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
     sendings.delete(id)
   }
   const taken = await takeSpawned(id)
-  if (taken !== null) return withContext(result, [...taken, ...(grown === null ? [] : [grown])])
+  if (taken !== null) {
+    // One that ran in the foreground has reported by now, so nothing waits for it.
+    const helper = grown === null ? null : await readJson($, record, asHelper)
+    const isBack = helper?.kind === 'found' && helper.value.report !== null
+    return withContext(result, [...taken, ...(grown === null || isBack ? [] : [grown])])
+  }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
@@ -481,7 +493,7 @@ async function promptFor(
 ): Promise<string> {
   // The pages of a reader go by what it reads, since it changes nothing.
   const paths = order.reads.length > 0 ? order.reads : order.paths
-  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists }
+  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists, isOfLarge: order.isOfLarge }
   // Their prompt is the order itself, but for the lines the program reads.
   if (order.job === 'check') return bodyOf(order.text)
   const files = promptFiles($.plugin.root, scope.place.workspace, read)

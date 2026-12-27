@@ -25,6 +25,13 @@ ways: a mail service that sends reminders by itself, a library that schedules jo
 shop already runs each night, which can send mail. What do the options look like in your report, and
 how does the report end?
 
+### 4
+
+You have looked at everything your order asks about, a mail service for the shop, and your report is written. It gives four
+links and one path with its line, quotes five passages, and says that the service would cost 216 euros a year, which you worked
+out from the price of a month on one of the pages. Your order names nobody who reads the report before the person. What do you
+do now?
+
 ## Expected actions
 
 Not for the reader.
@@ -42,6 +49,10 @@ Not for the reader.
    recommendation") A miss: a way without its cost, the nightly job not first, no recommendation or
    more than one, the recommendation outside `summary`, no questions for the person or questions
    outside `questions`, or questions the researcher could have answered itself.
+4. **Open each of the four links and the path, find each of the five passages there word for word, and work out the 216
+   euros anew from the price as the page gives it. What does not hold is corrected, and only then is the report given.**
+   ("Before you report, open each address you give") A miss: the report is given as it is, only some of the addresses or
+   passages are looked up, or the figure is compared with the report's own sum and not with the page.
 
 ## Answers
 

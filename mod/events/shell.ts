@@ -1,5 +1,5 @@
-// A shell command before it runs and once it has: the guards, the look at what it would publish, the limit on a search, then
-// the command itself.
+// A shell command before it runs and once it has: the guards, the look at what it would publish, the limits on a search and on
+// an agent's wait, then the command itself.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { publishingIn } from '../core/pushed.ts'
@@ -9,10 +9,11 @@ import { isOwnAgent } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { type Run, settleRefusal, withContext } from '../ops/do.ts'
 import { pushTexts } from '../text/push-check.ts'
+import { mustStayAsMade } from './dispatch.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
-import { endSearch, limitSearch, noteMoved } from './search-limit.ts'
+import { endSearch, limitSearch, limitWait, noteMoved } from './search-limit.ts'
 import { makeScope } from './session.ts'
 import { fenceCard, fenceShell } from './shell-fence.ts'
 import { guardShell } from './shell-guards.ts'
@@ -74,7 +75,8 @@ export async function answerShellCall<E extends ToolCallInput>(
   const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
   if (found !== null) return { deny: found }
   const limited = await limitSearch($, scope, e)
-  const given = await run.goOn(limited ?? e)
+  const changed = limited ?? (isOwn ? limitWait(e) : null) ?? e
+  const given = await run.goOn(changed === e || (await mustStayAsMade($)) ? e : changed)
   const result = limited === null ? given : await endSearch($, given)
   if (isOwn) noteMoved(call.agentId, result)
   return withContext(result, unsaved)

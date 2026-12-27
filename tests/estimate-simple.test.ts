@@ -4,12 +4,15 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
+import type { LastWork } from '../types/index.d.ts'
 import { answerCommand } from '../mod/events/command.ts'
+import { readTier } from '../mod/io/plan-tier.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { simpleEndTexts as texts } from '../mod/text/estimate-simple.ts'
+import { simpleTexts } from '../mod/text/simple.ts'
 import { callOf, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const now = Date.parse('2026-01-02T14:02:00Z')
@@ -25,23 +28,26 @@ interface Made {
   readonly asked?: number
   readonly end?: number
   readonly week?: readonly [number, number]
+  /** How many agents its session had sent out by its end. */
+  readonly sent?: number
+  readonly workspace?: string
   readonly session?: Partial<Work['sessions'][0]>
   readonly plan?: JsonObject
 }
 
-function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], session, plan }: Made): Record<string, string> {
+function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], sent = 0, workspace = '/shop', session, plan }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z', agents: 0 }
   const [first] = recorded.sessions
   const own = { ...first, name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), conversations: [{ id: me, title: null, since: at(start) }], ...session }
-  const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1] }])]
+  const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1], agents: sent }])]
   const line = { session: `${name}-1`, conversation: me }
   const later = [
     ...(wish === undefined ? [] : [{ ...line, at: at(wish), kind: 'wentOn', operation: 'open' }]),
     ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
   ]
   return {
-    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
+    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
     ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, job: 'check', rounds: 1, dispatchedAt: at(check) }) }),
     ...(plan === undefined ? {} : { [`${folder}/plan.json`]: JSON.stringify(plan) }),
@@ -56,21 +62,23 @@ const own: readonly Made[] = [
 ]
 const plan = { format: 1, sessions: [] }
 
-function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {} }: { readonly share?: number; readonly holder?: string; readonly files?: Record<string, string> } = {}) {
+function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {}, kept }: { readonly share?: number | 'none'; readonly holder?: string; readonly files?: Record<string, string>; readonly kept?: LastWork } = {}) {
   const works = past.map((one, index) => filesOf(`old-${String(index)}`, one))
   const standing = open === null ? {} : { ...filesOf('shop', open), [held]: JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }) }
   const engine = inProject(makeCaller({ now, files: Object.assign({ '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }, ...works, standing, files) as Record<string, string> }))
   if (open !== null) engine.state.set('heldWork', 'shop')
+  if (kept !== undefined) engine.state.set('reckonedBy', kept)
   const submitted: string[] = []
+  const running: string[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }] }) },
+    agent: { list: () => Promise.resolve(running.map((name) => ({ id: `a-${name}`, name, status: 'running' }))) },
+    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: share === 'none' ? [] : [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }], promptCache: {} }) },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
   } as unknown as EngineInterface
   return {
-    submitted,
+    ...{ submitted, running, files: engine.files, git: (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim() },
     call: async (operation: string, input: JsonObject = {}) => (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text,
     async type(): Promise<string> {
       const typed = { command: 'orchestra:estimate', args: '', origin: { kind: 'composer' } } as const
@@ -95,8 +103,10 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['one of two in which the computer slept', [...own.slice(0, 1), slept], building, 'Your last 2 such works mostly took about 12 minutes in all'],
     ['two that both count', own.slice(0, 2), building, 'Your last 2 such works mostly took 12 to 20 minutes in all'],
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
-    ['too few', own.slice(0, 1), building, 'Such works mostly took 6 to 43 minutes in all'],
-    ['too few, being checked', [], { start: -30, check: 0 }, `Probably done around ${clock(8)}, between ${clock(3)} and ${clock(18)}. That goes by trials of orchestra itself`],
+    ['too few, one checks', own.slice(0, 1), { start: -10, session: { way: 'simple' } }, `Such works took 1 to 23 minutes in all, mostly under 10, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 1 to 10 minutes more. That goes by trials, until two`],
+    ['too few, two check', own.slice(0, 1), { start: -10, session: { way: 'thorough' } }, `Such works took 3 to 29 minutes in all, mostly under 20, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 3 to 20 minutes more. That goes by trials, until two`],
+    ['too few, one is checking', [], { start: -30, check: 0, session: { way: 'simple' } }, `Probably done around ${clock(3)}, by ${clock(13)} if it goes as usual. That goes by trials, until two`],
+    ['too few, two are checking', [], { start: -30, check: 0, session: { way: 'thorough' } }, `Probably done around ${clock(13)}, between ${clock(3)} and ${clock(23)}. That goes by trials, until two`],
     ['taken up by another conversation', own, { start: -900, session: { conversations: [{ id: 'other', title: null, since: at(-900) }, { id: me, title: null, since: at(-1) }] } }, 'Your last 3 such works mostly took 12 to 47 minutes in all. Once it is built'],
     ['nobody checks it', own, { start: -3, session: { way: 'quick' } }, texts.quick],
     ['stopped', own, { ...sent, session: { stoppedAt: at(-1) } }, estimateTexts.noEndNow({ kind: 'stopped' })],
@@ -106,6 +116,68 @@ test('the typed estimate names the end of a work without a plan by the ended one
     expect([name, await folder.type()]).toEqual([name, expect.stringContaining(says)])
     expect([name, folder.submitted]).toEqual([name, name === 'stopped' ? [] : [`${opening} ${texts.look}`]])
   }
+})
+
+/** At this minute against now: so many lines were built, this agent was sent out, or answered, or a wish came. */
+type Step = readonly [number, 'built', number] | readonly [number, 'sent' | 'answered' | 'wished', string]
+
+/** A work in Git of which this much was built and checked. An agent that has not answered is still at it. */
+function inParts(steps: readonly Step[], share = 41) {
+  const folder = folderOf(own, { start: -200 }, { share })
+  const { files, running, git } = folder
+  const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
+  const sessions = work.sessions.map((one) => ({ ...one, branch: 'main', isBranchOurs: false, beganAt: git('rev-parse', 'HEAD') }))
+  files.set(`${data}/shop/work.json`, JSON.stringify({ ...work, sessions }))
+  for (const [index, [minutes, what, which]] of steps.entries()) {
+    if (what === 'built') {
+      files.set(`/shop/${String(index)}.ts`, `line of ${String(index)}\n`.repeat(which))
+      git('add', '-A')
+      git('commit', '-m', 'more')
+    } else if (what === 'sent') {
+      running.push(which)
+      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, job: 'check', rounds: 1, dispatchedAt: at(minutes) }))
+    } else if (what === 'wished') {
+      const log = `${data}/shop/log/0001.jsonl`
+      files.set(log, `${files.get(log) ?? ''}${JSON.stringify({ session: 'shop-1', conversation: me, at: at(minutes), kind: 'wentOn', operation: 'open' })}\n`)
+    } else {
+      running.splice(running.indexOf(which), 1)
+      files.set(`${data}/shop/reports/${which}.1.json`, JSON.stringify({ name: which, round: 1, at: at(minutes), commit: git('rev-parse', 'HEAD'), unstructured: 'A sum is 2 cents short.' }))
+    }
+  }
+  return folder
+}
+
+test('a work built in parts names no end that is only that of the part checked last, and a large one none by the times of small ones', async () => {
+  const usual = `robably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`
+  const soFar = `The check of what stands so far, with what it brings, is p${usual} I cannot tell whether more is built after it.`
+  const noEnd = `It began at ${clock(-200)}. I cannot tell how much is still to be built, so I name no end.`
+  const building = `Your last 3 such works mostly took 12 to 47 minutes in all, and this one began at ${clock(-200)}. It takes longer than they did, so I name no end. Once it is built, the check and what it brings mostly take 5 to 9 minutes more.`
+  const first: readonly Step[] = [[-150, 'built', 900], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK']]
+  const second: readonly Step[] = [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 301]]
+  /** What `estimate` says, and whether `status` says it too, which is silent on the end while more is being built. */
+  const cases: readonly (readonly [string, readonly Step[], string, boolean])[] = [
+    ['one part, its repair under way', [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], `P${usual}`, true],
+    ['the second part is being built', second, noEnd, false],
+    ['the check of the second part is out', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2']], soFar, true],
+    ['that one has answered', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 20]], soFar, true],
+    ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], noEnd, true],
+    // Of so many lines the times of small works say nothing, whether a check is out or not.
+    ['many lines are built and nobody checks them yet', [[-9, 'built', 2500]], noEnd, false],
+    ['one line fewer is', [[-9, 'built', 2499]], building, false],
+    ['the check of many lines is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], noEnd, true],
+    ['that of one line fewer is', [[-9, 'built', 2499], [-4, 'sent', 'CHECK']], `P${usual}`, true],
+    ['the check of a part is out behind which many lines stand', [...first, [-9, 'built', 1600], [-4, 'sent', 'CHECK-2']], noEnd, true],
+    ['that of one line fewer in all is', [...first, [-9, 'built', 1599], [-4, 'sent', 'CHECK-2']], soFar, true],
+    // What a check saw before the last wish is no part of what that one brought.
+    ['a small wish came into a large work', [[-150, 'built', 2500], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK'], [-20, 'wished', 'a colour'], [-9, 'built', 400]], building, false],
+  ]
+  for (const [name, steps, says, isInStatus] of cases) {
+    const folder = inParts(steps)
+    expect([name, (await folder.call('estimate')).split('\n\n')[1]]).toEqual([name, says])
+    expect([name, (await folder.call('status')).includes(`\n- ${says}\n`)]).toEqual([name, isInStatus])
+  }
+  // The check of the second part is still to go out, so the weekly stop holds it back.
+  expect(await inParts(second, 94).call('estimate')).toContain('There is no end to tell now')
 })
 
 test('the typed estimate says that nobody looks over a plan of which nothing is left to build', async () => {
@@ -141,6 +213,14 @@ test('it says what the work and the last ones took of the week, in the whole poi
   for (const [share, past, says] of cases) expect(await folderOf(past, { start: -10 }, { share }).type()).toContain(says)
 })
 
+test('the end tells Claude what the work took of the week, for a person who asks', async () => {
+  const asked = simpleTexts.ifAsked(texts.ofWeek(3))
+  for (const [share, isSaid] of [[43, true], ['none', false]] as const) {
+    const said = await folderOf([], { start: -10, session: { way: 'quick' } }, { share }).call('end')
+    expect([share, said.includes(simpleTexts.onlyWords), said.includes(asked)]).toEqual([share, true, isSaid])
+  }
+})
+
 test('Claude reads the same end by a call and in status, and a start says beforehand what such works took', async () => {
   const folder = folderOf(own, { start: -30, check: -4 })
   for (const operation of ['estimate', 'status']) expect([operation, await folder.call(operation)]).toEqual([operation, expect.stringContaining('Probably done around')])
@@ -150,7 +230,80 @@ test('Claude reads the same end by a call and in status, and a start says before
   const elsewhere = folderOf(own, { start: -30, check: -4 }, { holder: 'other' })
   expect([await elsewhere.type(), elsewhere.submitted]).toEqual([expect.stringContaining(estimateTexts.notFromHere), []])
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
-    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. The last 3 took about 1 % of the week together.')
-    expect(await folderOf([], null).call('begin', input)).toContain('Trials of orchestra itself took 6 to 43 minutes')
+    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. For a far larger work name instead')
+    expect(await folderOf([], null).call('begin', input)).toContain(
+      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.',
+    )
   }
+})
+
+/** Has Claude Code name this plan of the account, `null` for none. */
+async function setPlan(planTier: string | null): Promise<void> {
+  const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
+  await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
+}
+
+test('a start says for a work without a plan how long it takes and how much of the week by their own, and by two large works and their plan where these are too few or too small', async () => {
+  const opening = 'Reckoned from two works, one of about 6,400 to 8,400 changed lines with one agent that checks takes about 0.5 to 1.5 % of a week on Ultra.'
+  const order = (share: string): string =>
+    ` A smaller one takes less and a larger one more, in proportion to its size: 50,000 changed lines would take about ${share} % of a week on their plan. ` +
+    'Tell them, as a rough guess from two works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
+  const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
+  const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
+  const large =
+    'For a far larger work name instead, as a rough guess from two works, the 47 to 152 minutes that plain Claude Code with one agent that checked took for about 6,400 to 8,400 changed lines. ' +
+    'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.'
+  const forLarger = (share: string, ofLarger: string): string =>
+    'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from two works: about 6,400 to 8,400 changed lines with one agent that checks take ' +
+    `about ${share} % of a week on their plan, and 50,000 would take about ${ofLarger} %.`
+  // Without a reading of the week they say how long such a work takes alone.
+  const unread = Object.fromEntries(own.map((_, index) => [`${data}/old-${String(index)}/log/0001.jsonl`, '']))
+  const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string, Record<string, string>?])[] = [
+    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${opening}${order('4 to 9')}`],
+    ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.1 to 3 %.${order('9 to 18')}`],
+    ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 5.4 to 15 %.${order('43 to 88')}`],
+    ['no plan known', null, [], 41, `${trials} ${large} ${nobody}`],
+    ['no weekly limit', 'pro', [], 'none', `${trials} ${large}`],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${large} ${opening}${order('4 to 9')}`, unread],
+    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${large} The last 2 took about 1 % of the week together. ${forLarger('0.5 to 1.5', '4 to 9')}`],
+    ['their own say it, on Pro', 'pro', own, 41, `The last 3 took about 1 % of the week together. ${forLarger('5.4 to 15', '43 to 88')}`],
+    ['their own say it, with no plan known', null, own, 41, `${large} The last 3 took about 1 % of the week together.`],
+    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${large}`],
+  ]
+  for (const [name, planTier, past, share, says, files] of cases) {
+    await setPlan(planTier)
+    const said = (await folderOf(past, null, { share, files }).call('begin')).split('\n').find((line) => line.startsWith(texts.beforeYes))
+    expect([name, said?.slice(-says.length)]).toEqual([name, says])
+  }
+})
+
+test('a start says for a work with a plan what an agent takes of the week, by the project itself or by the trials on each plan', async () => {
+  const opening = 'For the playback of a work that goes by a plan:'
+  const staysOn = 'Say in the playback of a work that goes by a plan that it goes on only while this window is open and the computer awake.'
+  const order = 'Name in it, as a rough guess, what the agents you expect would take of their week by that, and that it can be more. Where that is above 100 %, say that it is more than one whole week.'
+  const trials = `${opening} How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included.`
+  const nobody = `${opening} Say of the week only that nobody can tell yet whether it holds the work, since nobody has measured what an agent takes of it.`
+  const half = `${opening} In an earlier work of this project each agent took about 0.5 % of the week, with all else they used Claude for. ${order}`
+  const measured = { start: -900, end: -800, week: [40, 44], sent: 8, plan } as const
+  const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string | null])[] = [
+    ['Ultra', 'max_20x', own, 41, `${trials} ${order}`],
+    ['Max', 'max_5x', own, 41, `${trials} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan an agent takes about 0.32 to 0.36 %. ${order}`],
+    ['Pro', 'pro', [], 41, `${trials} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan an agent takes about 1.6 to 1.8 %. ${order}`],
+    ["an organisation's plan", 'other', own, 41, nobody],
+    ['no plan known', null, [], 41, nobody],
+    ['measured by the last work', 'pro', [{ ...measured, start: -990, end: -950, week: [40, 60] }, measured], 41, half],
+    ['measured by one before the last', 'pro', [measured, ...own], 41, half],
+    ['measured in another project alone', null, [{ ...measured, workspace: '/till' }], 41, nobody],
+    ['no weekly limit', 'pro', [measured], 'none', null],
+  ]
+  for (const [name, planTier, past, share, says] of cases) {
+    await setPlan(planTier)
+    for (const input of [{}, { new: true }] as readonly JsonObject[]) {
+      const said = (await folderOf(past, null, { share }).call('begin', input)).split('\n').filter((line) => line.endsWith(staysOn))
+      expect([name, said]).toEqual([name, [says === null ? staysOn : `${says} ${staysOn}`]])
+    }
+  }
+  // While the last work was open this conversation kept what the one before it had taken.
+  const kept = { work: 'old-0', kind: 'build', factors: null, minutes: {}, points: 2 } as const
+  expect(await folderOf([measured], null, { kept }).call('begin')).toContain(half)
 })

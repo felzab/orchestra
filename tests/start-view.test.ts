@@ -324,6 +324,8 @@ test('what Claude left half made is named as its own, and what the person change
   for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
   const { text } = await begin(project)
   expect(text).toContain(folderTexts.halfMade(['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
+  // Without `HEAD` it would hide what the person has staged, which a commit by the file's path takes along.
+  expect(text).toContain('Look with `git diff HEAD`, ')
   expect(text).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
   expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
 

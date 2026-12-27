@@ -85,6 +85,9 @@ export const proveTexts = {
 
   // What it answers
   proven: (ids: readonly string[]): string => `Proven: ${listed(ids)}.`,
+  /** The findings that are younger than the proof the plan held already. */
+  sameProof: (ids: readonly string[]): string =>
+    `Still open: ${listed(ids)}, found after this very proof was given. Mend it and prove it on the commit that holds the repair, or close it with \`settle\`.`,
   /** `asked` is the kind the plan names. */
   beside: (id: string, given: Kind, asked: Kind): string =>
     `The proof of the kind ${given} stands beside ${id} and does not prove it alone: the plan asks for one of the kind ${asked}.`,

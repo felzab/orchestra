@@ -39,7 +39,7 @@ function thrownAt(place: 'here' | 'there', message = 'x'): Error {
 
 /**
  * The made-up `$` with what a fault asks for beside the files and the state, and the lines it showed. The person wants to be
- * told of a fault alone: tests/issue.test.ts holds the report they are shown otherwise.
+ * told of a fault alone: tests/issue.test.ts holds the report they are offered otherwise.
  */
 function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
   const own = {

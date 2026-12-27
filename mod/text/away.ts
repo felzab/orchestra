@@ -17,6 +17,9 @@ const asksForAll = `In this mode agents can change no file and run almost no com
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
 const toHear =
   'To hear on your phone when nothing goes on without you takes two steps. First type `/remote-control`, unless this conversation is on your phone already.'
+/** Else they find out only once they are back that nothing went on. */
+const needs =
+  'Keep this computer on and awake, and this conversation open: otherwise Claude and its agents stop, and nothing goes on until you are back.'
 const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
 /** This message ends being away, so it says itself that they stay. */
 const byClaude =
@@ -44,11 +47,9 @@ export const awayTexts = {
 
   // The reply to a call with `on`, written for the person but for the two sentences to Claude
   tell: 'Tell the person this in your reply:',
-  goesOn:
-    "You count as away now. The approved plan goes on: agents keep working, and what they finish goes into this session's Git branch.",
+  goesOn: `You count as away now. The work goes on, and what is finished is kept in Git. ${needs}`,
   /** In a session without a Git branch, such as one that plans or researches. */
-  goesOnKept:
-    'You count as away now. The approved plan goes on: agents keep working, and what they finish is kept for you.',
+  goesOnKept: `You count as away now. The work goes on, and what is finished is kept for you. ${needs}`,
   goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
   /** At the weekly stop. `isByItself` says that the session goes on after the reset without a message of theirs. */
   goesOnHeld: (resetsAt: string | null, isByItself: boolean): string => {
@@ -56,13 +57,13 @@ export const awayTexts = {
     const follows = isByItself
       ? `It goes on by itself ${once}, if this computer is on and this conversation still open then.`
       : `It waits for a message of yours ${once}.`
-    return `You count as away now. What runs now is finished, and your weekly stop holds the rest back. ${follows}`
+    return `You count as away now. Agents at work now finish, and your weekly stop holds the rest back. ${follows}`
   },
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
   /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
   heldQuestions:
-    "Every question to you is kept until you are back. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
-  held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you.',
+    "Every question to you is kept until you are back, and where it can be undone Claude builds on by what it recommends. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
+  held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.',
   endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
   /** By the permission mode, for each in which Claude Code asks about what an agent does all the time. */
   modes: {
@@ -70,7 +71,7 @@ export const awayTexts = {
     plan: asksForAll,
     acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
   } as Readonly<Partial<Record<string, string>>>,
-  /** By where the person can change a setting of Claude Code's, since only a terminal opens `/config`. */
+  /** By where the person changes that setting of Claude Code's, since nothing says that the app's `/config` holds it. */
   phone: {
     terminal: `${toHear} Second, ${inTerminal}.`,
     app: `${toHear} Second, ${byClaude}`,
@@ -90,7 +91,7 @@ export const awayTexts = {
   noDialog: 'The person is away, so this dialog did not open.',
   /** A question Claude asked with the ask tool. `ids` names the entries. */
   kept: (ids: readonly string[]): string =>
-    `It is kept as an open question for them in the ledger: ${ids.join(', ')}. Go on with what does not wait for it, and ask once they are back.`,
+    `It is kept as an open question for them in the ledger: ${ids.join(', ')}. Go on with what does not wait for it, or by what you recommend where that can be undone, and ask once they are back.`,
   notKept: (questions: readonly string[]): string =>
     `This could not be written into the ledger, so ask it yourself once they are back: ${questions.map((one) => JSON.stringify(one)).join(', ')}.`,
   noPrompt: (isListed: boolean): string =>

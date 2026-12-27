@@ -1,7 +1,7 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
 import { isLetStand } from '../core/covered.ts'
-import { findOpenSession } from '../core/holder.ts'
+import { findOpenSession, isTakenUp } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
@@ -289,7 +289,7 @@ async function readAgents($: EngineInterface, scope: Scope, work: Work): Promise
 
 /** Those of the agents in `names`, which have not reported, whose work no other one has taken up. */
 const silentAmong = (records: readonly Helper[], names: readonly string[]): readonly Helper[] =>
-  records.filter(({ name }) => names.includes(name) && !records.some(({ succeeds }) => succeeds === name))
+  records.filter((one) => names.includes(one.name) && !isTakenUp(one, records))
 
 /**
  * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their

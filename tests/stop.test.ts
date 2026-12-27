@@ -305,11 +305,21 @@ test('after a clear, a stop and going on take the folder from the conversation c
 })
 
 test("a word changed in the registry's entry changes the reply of stop and of switch", async () => {
+  const words = {
+    ...stopWords(),
+    kept: (count: number) => `All is kept, ${String(count)} times.`,
+    noneStarts: 'Silence.',
+    howToGoOn: 'Whistle.',
+    atOnce: 'Press the big red button.',
+    steps: '1. Ring the bell.',
+  }
+  const busy = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+  const ofOne = await answerCall(busy.$, { operations: [stop(busy.$, words)] }, callOf('stop', 'coordinator'), run)
+  expect(ofOne.text).toEndWith('\n\nAll is kept, 1 times.\n\nWhistle.\n\nPress the big red button.')
   const folder = folderOf()
-  const words = { ...stopWords(), atOnce: 'Press the big red button.', steps: '1. Ring the bell.' }
   const registry = { operations: [stop(folder.$, words)] }
   const stopped = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
-  expect(stopped.text).toEndWith('\n\nPress the big red button.')
+  expect(stopped.text).toEndWith('\n\nSilence.\n\nWhistle.\n\nPress the big red button.')
   const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
   expect(switched.text).toEndWith(`Then:\n1. Ring the bell.\n\n${stopTexts.goOnAfterAll}`)
 })
@@ -324,7 +334,7 @@ const typedPage = ({ $ }: { $: EngineInterface }, command: string, args = '') =>
     run,
   )
 
-test('/orchestra:switch stops nobody, sets the stop with finish, and speaks of the agents that run, with the two steps', async () => {
+test('/orchestra:stop finish stops nobody, sets the stop with finish, and speaks of the agents that run, with the two steps', async () => {
   const several = { ...agentOf('a1', 'S3-BUILD'), ...agentOf('a2', 'S4-REVIEW-CODE') }
   const wait = 'You need not wait if your usage limit comes first: nothing saved is lost.'
   for (const [files, ids, said] of [
@@ -351,7 +361,7 @@ test('/orchestra:switch stops nobody, sets the stop with finish, and speaks of t
       ids.map((id) => ({ id, status: 'running' })),
     )
     const text = [...said, `Then:\n${stopTexts.steps}`, stopTexts.goOnAfterAll].join('\n\n')
-    expect(await typedPage(folder, 'orchestra:switch')).toEqual({ text, exitCode: 0 })
+    expect(await typedPage(folder, 'orchestra:stop', 'finish')).toEqual({ text, exitCode: 0 })
     expect(folder.stops).toEqual([])
     expect(recordOf(folder.files).sessions[0]).toMatchObject({ stoppedAt: timeAt(now), isSwitching: true })
     const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
@@ -359,12 +369,12 @@ test('/orchestra:switch stops nobody, sets the stop with finish, and speaks of t
   }
 })
 
-test('of a switch and a stop typed one after the other the last counts, and going on ends it', async () => {
+test('of a stop with finish and a plain one typed one after the other the last counts, and going on ends it', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'deny' })
-  await typedPage(folder, 'orchestra:switch')
+  await typedPage(folder, 'orchestra:stop', 'finish')
   await typedPage(folder, 'orchestra:stop')
   expect(recordOf(folder.files).sessions[0]?.isSwitching).toBe(false)
-  await typedPage(folder, 'orchestra:switch')
+  await typedPage(folder, 'orchestra:stop', 'finish')
   expect(recordOf(folder.files).sessions[0]).toMatchObject({ stoppedAt: timeAt(now), isSwitching: true })
   // The agent that did not stop then ends, the last one, and its end tells.
   const ended = { agentId: 'a1', subagentType: 'orchestra:writer', status: 'failed', text: 'out of usage' } as const
@@ -376,16 +386,6 @@ test('of a switch and a stop typed one after the other the last counts, and goin
   expect(told.text).toBe(`${endTexts.failed('S3-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
   await stopWith(folder, { goOn: true })
   expect(recordOf(folder.files).sessions[0]).toMatchObject({ stoppedAt: null, isSwitching: false })
-})
-
-test('/orchestra:switch with words that are no field does not run and says how to type it', async () => {
-  const folder = folderOf()
-  const before = [...folder.files]
-  const words = await typedPage(folder, 'orchestra:switch', 'now please')
-  expect(words?.exitCode).toBe(2)
-  expect(words?.text).toContain('(character 1 after /orchestra:switch: now please)')
-  expect(words?.text).toEndWith(` ${stopTexts.typeSwitchAlone}`)
-  expect([...folder.files]).toEqual(before)
 })
 
 // The hold

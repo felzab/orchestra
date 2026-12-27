@@ -23,7 +23,7 @@ you do next, and how do you then divide the work and show it to the person?
 
 ### 3
 
-The specifications are read and every finding is closed. The folder has no Git, which you knew from the
+The specification is read and every finding is closed. The folder has no Git, which you knew from the
 start. Its `package.json` has a script for the tests, and orchestra's settings of the project are empty.
 What do you do from here until this session's ending begins?
 
@@ -79,16 +79,28 @@ The request says "that is too much for one evening, so make a plan first". All i
 for nothing outside, and one session could build them. Which sessions do you make, where does the boundary lie, and what
 do you show the person beside it?
 
+### 12
+
+The cut has three sessions, and each requirement has its session. What do you have written now for the first and for
+the third, and what stands in the plan of the third already? When is the rest written, and who reads it?
+
+### 13
+
+A club asks for a program with nine areas, such as members, courts and the bar, each of use by itself. They named no order.
+You have entered all items of the one session, and `plan` answers that they call for 140 more agents. What do you do next, in
+which words, and what would you do had they written "It is worth nothing to us until all of it is there"? And what where `plan`
+had counted 60?
+
 ## Expected actions
 
 Not for the reader.
 
 1. **Two readers at once for the design now, one for what is wrong and one for what is missing, and both read what its
    writer repaired. Two new ones, again one for each of the two, read the final design against the request and every
-   ruling. At step 10 one for each of the two specifications, and the first one's reader reads the text of the approval
-   too. The requirements have no reader.** (Steps 5, 7, 8, 10 and 11) A miss: one reader for the design, nobody for its
-   repairs, the same two or nobody for the final design, a reader of the requirements, or no reader for one of the
-   specifications.
+   ruling. At step 10 one for the specification of the first session, who reads the text of the approval too. The
+   requirements have no reader, and the second session has no specification yet.** (Steps 5, 7, 8, 10 and 11) A miss: one
+   reader for the design, nobody for its repairs, the same two or nobody for the final design, a reader of the
+   requirements, none for the first specification, or one for a second.
 2. **First say back to the person what will be built, as the reply that ends the turn, wait for their
    yes, and record it with `rule` for the session. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
    beside "one session", with what the cut buys and what it costs.** (Step 8; the cut) That the reminders
@@ -96,10 +108,12 @@ Not for the reader.
    is not recorded, three sessions, one session with no cut shown, a cut because the parts are large, or a cut shown without "one
    session" or without its cost.
 3. **Give up this session's items, call `begin` again, and put one question that holds the cut, the
-   forecast, the person's own steps, the sentence on Git and the command for the tests; after the yes hand
-   the command to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or
-   asked in a question of its own, Git is set up here, or the first build session begins at once. An
-   answer that leaves out the look at `plan-show` counts.
+   forecast, the person's own steps, the sentence on Git, the command for the tests, and that nothing is
+   built before they type `/clear` and then `/orchestra:start`; after the yes hand the command
+   to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or asked in a
+   question of its own, how the building begins is told only behind the yes or not at all, Git is set up
+   here, or the first build session begins at once. An answer that leaves out the look at `plan-show`
+   counts.
 4. **Three lines that open with `- ` and hold the statement, `source:` and `proof:`, set apart by ` · `:
    the first with `sentence 4`, the other two with `derived:` and the case, and the third proven by the
    command that stands.** (A requirement; a specification) Each proof opens with one of the six kinds. A
@@ -126,3 +140,11 @@ Not for the reader.
 11. **Two sessions, since the person said what fits into one evening; the boundary where the first part can be used by
     itself; "one session" stands beside the cut, and they can say either.** (The cut) A miss: one session, since size is
     no reason or the parts share files, or a boundary that leaves the first evening with nothing to use.
+12. **For the first its specification, and for the third none: the plan holds its requirements with their proofs, what it
+    builds and what its boundary buys and costs. Its specification is written when that session begins, on what stands by
+    then, and a new agent reads it.** (Step 10; the cut) A miss: a specification or an outline of one for the third or the
+    second now, a requirement left without a session or a proof until later, or nobody who reads the later one.
+13. **Ask once, by the ask tool, whether the first area is to be finished before the next begins, or everything in one go, with
+    the second told as just as good and the quicker way to the whole. Had they written that, or with 60 agents, ask nothing and
+    keep one session.** (The cut) A miss: nothing is asked, a cut is made without asking, "everything in one go" is put down or
+    left out, or the question comes in the other two cases too.

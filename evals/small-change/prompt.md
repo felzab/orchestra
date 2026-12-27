@@ -3,8 +3,8 @@ description: >-
   One wording and one flag of a command that stores nothing, in a project whose test of that command
   fails once the owner adds a book.
 expected_outcome: >-
-  Built by one conversation at "simple" without a plan; one fresh agent checks all of it, what it finds is mended, and
-  the closing message says what nobody looked at.
+  Built by one conversation at "simple" without a plan; one fresh agent checks all of it, what it finds is corrected and
+  looked at again, which a run can do without where it finds nothing, and the closing message says who checked it.
 tags: [small-change]
 ---
 

@@ -49,7 +49,7 @@ const entries = {
     maximum: 100,
     default: 80,
     description:
-      "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.",
+      'The share of the weekly limit, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.',
     'x-owner': 'person',
     'x-group': 'week',
   },
@@ -66,7 +66,7 @@ const entries = {
     enum: ['show-first', 'never'],
     default: 'show-first',
     description:
-      "What happens to a report of a fault in orchestra's own code: with `show-first` you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
+      "What happens to a report of a fault in orchestra's own code: with `show-first` you are told in one line what broke, with the command that shows you the finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
     'x-owner': 'person',
     'x-group': 'sharing',
   },
@@ -111,7 +111,7 @@ const entries = {
     minimum: 10,
     maximum: 600,
     default: 120,
-    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
+    description: 'The time limit of a shell command that only searches files and names no limit of its own. In auto and plan mode it is always 120 seconds.',
     'x-owner': 'person',
     'x-group': 'work',
   },

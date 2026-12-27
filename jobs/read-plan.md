@@ -42,7 +42,7 @@ only read. A text in which you find nothing is a full result, and no matter of t
 ## Where you look for savings
 
 You read the plan with its forecast and look for what would end the work sooner, take less of the person's
-allowance or raise its quality, with all they asked for still in it. Each change you propose is a finding of
+weekly limit or raise its quality, with all they asked for still in it. Each change you propose is a finding of
 the class `optional`, whose title opens with the kind your checklist sorts it into. Dropping a check, a
 reading or a proof that nothing else in the plan makes is always of the last kind, never unasked, and is a
 finding only where you would propose it. The finding names the item, what the change saves, and as its proof

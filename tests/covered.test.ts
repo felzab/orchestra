@@ -2,6 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import { findGap, type Gap, type Group, groupFindings, type ItemAsked, type Reading } from '../mod/core/covered.ts'
 import type { SessionStage } from '../mod/core/records.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { planned } from './reviewed.ts'
 
 test('an item that nobody has to read lacks nothing, and of two readers the one without a report is named', () => {
@@ -42,7 +43,7 @@ test('what is mended together goes out in as few groups as its files allow, each
   }
 
   // An item gets none by a file alone where the repair would mark it as built, or where `brief` refuses the order.
-  const wish = { id: 'REQ-1', statement: 'The sum is right.', source: 'sentence 1', proof: 'node --test' }
+  const wish = { id: 'REQ-1', statement: 'The sum is right.', source: 'sentence 1', proof: 'node --test', kind: 'test' as const }
   const states: readonly (readonly [string, object, object, string])[] = [
     ['still to be built', {}, {}, 'S1'],
     ['of a session to come', {}, { session: 'shop-3' }, 'S1'],
@@ -63,4 +64,14 @@ test('what is mended together goes out in as few groups as its files allow, each
   const plan = { format: 1 as const, sessions: [], items: [planned('S1', 'The till')] }
   const given = groupFindings([{ path: 'readme.md', entry: { id: 'L-1', item: 'S1', class: 'minor' } }], { plan, sessions: [session], session: { ...session, branch: 'shop-2' } })
   expect(given).toEqual([{ item: 'S1', ids: ['L-1'] }])
+})
+
+test('the repair of what is small opens with what the person is asked first, only where an idea nobody asked for may be among it', () => {
+  const plan = { format: 1 as const, sessions: [], items: [planned('S1', 'The till')] }
+  const session = { name: 'shop-2', branch: null }
+  const said = (...all: readonly object[]): string =>
+    coveredTexts.together(groupFindings(all.map((one, at) => ({ path: 'src/S1.ts', entry: { id: `L-${String(at + 1)}`, ...one } })), { plan, sessions: [session], session }), true)
+  const [fault, idea] = [{ class: 'minor' }, { class: 'optional' }]
+  expect(said(fault, idea)).toMatch(/^Where L-2 would add something nobody asked for, give it to nobody before the person's yes: .* What is small .*: L-1 and L-2\. /)
+  for (const all of [[fault, fault], [fault, {}], [fault, { ...idea, holder: 'person' }]]) expect(said(...all)).not.toContain('nobody asked for, give it to nobody')
 })

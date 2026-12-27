@@ -5,16 +5,19 @@ import type { Plan } from '../mod/core/records.ts'
 import type { EndFacts, EndPart } from '../mod/core/types.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
+import { readOwn } from '../mod/io/likely.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
-import { lastRepair } from '../mod/core/covered.ts'
-import { fixReadingOf } from '../mod/core/review-message.ts'
+import { type Group, lastRepair } from '../mod/core/covered.ts'
+import { fixMessage, fixReadingOf } from '../mod/core/review-message.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
-import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { pieceTexts, readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -63,6 +66,44 @@ async function done(made: Reviewed): Promise<void> {
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
   await readAll(made, 'W1')
 }
+
+test('a part that comes in behind the reading of the whole has all of it read and tried out anew in the count too', async () => {
+  const made = await reviewed()
+  await add(made, 'S1', 'R1')
+  await add(made, 'S2', 'R2')
+  await readAll(made, 'W1')
+  const count = async (): Promise<number> => {
+    // Each of them has reported, which the count reads in its record.
+    for (const [path, text] of made.files) if (path.startsWith(`${shop}/agents/`)) made.files.set(path, text.replace('"report":null', '"report":"a.md"'))
+    return (await readOwn(made.$, made.scope))?.outlook.forecast.toCome.length ?? -1
+  }
+  expect(await count()).toBe(0)
+  const wish = { items: [{ title: 'The order', paths: ['src/S3.ts'], requirements: [], premises: [] }] }
+  // Its builder, its reader, one who reads the whole and one who tries it out.
+  expect((await made.call('plan', wish)).text).toContain(planTexts.callsFor(4))
+  await add(made, 'S3', 'R3')
+  expect([await count(), await ask(made)]).toEqual([2, unreadAt('whole', 'exercise')])
+  await readAll(made, 'W2')
+  expect([await count(), await ask(made)]).toEqual([0, null])
+})
+
+test('a change is not named as due while the reader of the whole that was sent it is at work', async () => {
+  const made = await reviewed()
+  await done(made)
+  await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
+  const commit = await mendOwn(made)
+  const live = await findLiveSession(made.$, made.scope)
+  if (live === null) throw new Error('no session is open')
+  const { agentId } = JSON.parse(made.files.get(`${shop}/agents/W1.json`) ?? '') as { readonly agentId: string }
+  Object.assign(made.$, { agent: { list: () => Promise.resolve([{ id: agentId, type: 'orchestra:reviewer', status: 'running' }]) } })
+  const isDue = async (sent: string): Promise<boolean> => {
+    made.state.set('toldDue', [])
+    const message = fixMessage({ commit: sent, tree: '/tree', diff: '/diff', entries: ['L-1'] })
+    made.files.set(`${shop}/messages/W1.md`, `${messageTexts.heading(made.now(), 2, 'W1', false)}\n\n\`\`\`\n${message}\n\`\`\`\n`)
+    return (await dueLine(made.$, made.scope, live)).line?.includes(gapOf('changed', commit)) === true
+  }
+  expect([await isDue(made.began), await isDue(commit)]).toEqual([true, false])
+})
 
 /** An item was built, read by a reader of its own and landed. */
 async function add(made: Reviewed, item: string, reader: string): Promise<void> {
@@ -150,7 +191,7 @@ test('a session ends once each of the four conditions holds, and names the one t
         await made.find('L-2', 'W1', { stage: 'whole', class: 'optional', item: undefined })
         await made.find('L-3', 'S1-BUILD', { stage: undefined, class: undefined, item: 'S2' })
       },
-      () => stays(texts.together([{ item: 'S2', ids: ['L-3'], unweighed: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'] }], true)),
+      () => stays(texts.together([{ item: 'S2', ids: ['L-3'], unweighed: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'], optional: ['L-2'] }], true)),
     ],
     // Whoever was asked and did not answer holds nothing.
     ...[false, true].map((isAsked): Case => [
@@ -263,7 +304,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
         await made.read(['R1'], isOwn ? await made.change('src/S1.ts') : await made.build('S1-BUILD'))
         if (!isOwn) expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
         const { items } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly object[] }
-        const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
+        const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' }
         made.write('plan.json', { format: 1, sessions: [], items: items.map((one) => ({ ...one, requirements: ['REQ-2'] })), requirements: [wish] })
       },
       (made) => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-2'] }, { by: tip(made) })),
@@ -283,16 +324,16 @@ test("a change of the coordinator's own is read up to its last commit, and what 
       () => stays(gapOf('unread')),
     ],
     [
-      'the one part of a thorough work was read by one and used by nobody',
+      'the one part of a thorough work was read by one',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1'], await made.change('src/S1.ts')),
       () => stays(gapOf('unread')),
     ],
     [
-      'it was read by two and used by nobody',
+      'it was read by two, and nobody else has to use it',
       { plan: onePart, session: { way: 'thorough' } },
       async (made) => made.read(['R1', 'R2'], await made.change('src/S1.ts')),
-      () => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'exercise' }, { by: '' })),
+      () => null,
     ],
   ])
 
@@ -488,7 +529,7 @@ test('what is small is mended together, and what its reading brings a last time 
     made.state.clear()
     return ask(made)
   }
-  const named = (ids: readonly string[], isLast = false): string => stays(texts.together([{ item: 'S1', ids, ...(isLast ? { isLast } : {}) }], true))
+  const named = (ids: readonly string[], isLast = false, more: Partial<Group> = {}): string => stays(texts.together([{ item: 'S1', ids, ...(isLast ? { isLast } : {}), ...more }], true))
   /** The coordinator puts these together as one finding of its own, which no agent found. */
   const join = async (made: Reviewed, ids: readonly string[], id: string): Promise<void> => {
     await made.pass()
@@ -512,7 +553,7 @@ test('what is small is mended together, and what its reading brings a last time 
     await made.readAgain('W1', matters, ['L-4'])
     await landFix(made, 'S1-FIX-2')
 
-    expect(await askAnew(made)).toBe(named(['L-2', 'L-3'], true))
+    expect(await askAnew(made)).toBe(named(['L-2', 'L-3'], true, { optional: ['L-3'] }))
     if (isJoined) {
       await join(made, ['L-2', 'L-3'], 'L-7')
       expect(await askAnew(made)).toBe(named(['L-7'], true))
@@ -578,7 +619,7 @@ test('what is small is mended together, and what its reading brings a last time 
 
   // What lies outside the request goes to nobody, and neither the end nor the end of a turn names it again.
   expect(said).toContain('But ask nothing about any of L-43 and L-97 that lies outside the request and harms nothing the request touches')
-  expect(said).toContain("What touches the wish, somebody's data, money, access or a secret is never left so.")
+  expect(said).toContain('What touches the wish or could do anybody real harm is never left so.')
   const aside = await reviewed()
   await done(aside)
   await add(aside, 'S2', 'R2')
@@ -682,7 +723,7 @@ test('what was read by nobody before is mended in no last repair, and nor is wha
 function wish(made: Reviewed, source = 'sentence 1'): void {
   const { requirements = [], items = [], ...plan } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as Plan
   const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...one.requirements, 'REQ-9'] } : one))
-  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
+  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test', kind: 'test' }] })
 }
 
 test("nobody reads what the coordinator repaired in a few lines of small faults, at `simple` in a work of one part", async () => {
@@ -744,7 +785,7 @@ test("a commit of the coordinator's own is no last repair where the person asked
 /** The words of `wish` stand in the order of this reader. */
 function hold(made: Reviewed, reader: string): void {
   const path = `${shop}/briefs/${reader}.md`
-  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')}\n\n`)
+  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')}\n\n`)
 }
 /** The messages that an answer of `review` gives, each with the page it names. */
 const messagesIn = (made: Reviewed, text: string) =>
@@ -766,7 +807,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     await made.read(['W2', 'W3'], tip(made), whole)
     await made.read(['U1'], tip(made), { stage: 'exercise', item: 'S9', job: 'exercise' })
     const path = `${shop}/briefs/W3.md`
-    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-7', 'It is a till.', 'sentence 1', 'x')}\n\n`)
+    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-7', 'It is a till.', 'sentence 1', 'test: x')}\n\n`)
     return made
   }
   const asks = async (made: Reviewed, fix: string, stage: string) => messagesIn(made, (await made.call('review', { stage, fix })).text)
@@ -781,7 +822,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     const messages = await asks(made, fix, 'whole')
     // One of the two is enough.
     expect([name, messages.map(({ to, fix: read }) => [to, read?.requirements])]).toEqual([name, [['W2', undefined], ['W3', isWished ? ['REQ-9'] : undefined]]])
-    expect([name, messages.map(({ page }) => page?.includes(briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')))]).toEqual([name, [false, isWished]])
+    expect([name, messages.map(({ page }) => page?.includes(briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')))]).toEqual([name, [false, isWished]])
     await made.readAgain('W2', fix, ['L-1'])
     await made.readAgain('W3', fix, ['L-2'])
     if (isAnswered) answers(made, 'W3')
@@ -793,7 +834,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     made.state.set('passOnce', 'It was used.')
     expect(await made.call('review', { stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 0, text: expect.stringContaining('one order') as unknown })
     const [order = ''] = [...made.files].flatMap(([path, text]) => (/\/briefs\/S1-REVIEW-.*\.md$/.test(path) ? [text] : []))
-    for (const part of ['- `src/S1.ts`', briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')]) expect(order).toContain(part)
+    for (const part of ['- `src/S1.ts`', briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')]) expect(order).toContain(part)
   }
 
   // Whoever is still to read the whole gets it, and whoever read it with the requirement had it.
@@ -810,8 +851,10 @@ test('what the person asks for once the whole was read goes to whoever reads the
   early.write('plan.json', { ...plan, items: plan.items?.map((one) => ({ ...one, requirements: [] })) })
   const more = { statement: 'It prints a bill.', source: 'derived: a shop owes one', proof: 'node --test ends with 0', kind: 'test' }
   const tell = async (made: Reviewed): Promise<string> => (await made.call('plan', { items: [{ id: 'S1', requirements: [more] }] })).text
-  expect(await tell(early)).not.toContain(planTexts.toBeRead('S1', ['REQ-1']))
-  expect(await tell(await begin())).toContain(planTexts.toBeRead('S1', ['REQ-1']))
+  expect(await tell(early)).not.toContain('still has to be read')
+  const late = await begin()
+  const { items: [{ landed = '' } = {}] = [] } = JSON.parse(late.files.get(`${shop}/plan.json`) ?? '') as { readonly items?: readonly { readonly landed?: string }[] }
+  expect(await tell(late)).toContain(planTexts.toBeRead('S1', ['REQ-1'], landed))
 
   // Drafts, which go into no commit, are no part that is still to land.
   const drawn = await begin()
@@ -846,8 +889,8 @@ test('whoever used the work uses what a repair touches once more, and nobody els
   }
   expect(pages).toEqual([['W1', ['REQ-9'], false], ['U1', undefined, true]])
 
-  // So does whoever read a work of one part and used it first, as its order asked.
-  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', '']] as const) {
+  // So does whoever read a work of one part and used it, as its order asked.
+  for (const [reader, asks] of [['R1', readerTexts.useFirst], ['R2', ''], ['R3', checkOrderTexts.all], ['R4', checkOrderTexts.oneHarm('a wrong sum', true)]] as const) {
     const one = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
     await one.read([reader], await one.change('src/S1.ts', 'S1', `${reader}\n`), { job: 'review-proof' })
     one.files.set(`${shop}/briefs/${reader}.md`, `${one.files.get(`${shop}/briefs/${reader}.md`) ?? ''}${asks}\n`)
@@ -902,6 +945,25 @@ test('the closing message says that nobody has read the last small repairs only 
       made.files.set(`${shop}/briefs/W2.md`, `${order}- ${readerTexts.files([path])}\n`)
       expect([path, await isSaid(made)]).toEqual([path, isUnread])
     }
+  }
+
+  // In a large work whoever reads a piece goes through all of it once more, and who follows something through all pieces does not.
+  for (const [files, isUnread] of [[['src/S1.ts'], false], [['src/S1.ts', 'src/S3.ts'], false], [['src/S1.ts', 'src/S4.ts'], true]] as const) {
+    const made = await begin()
+    await small(made, 'L-2', lastRepair)
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
+    for (const path of files.slice(1)) made.files.set(`/shop/${path}`, 'mended\n')
+    if (files.length > 1) made.git('/shop', 'add', '--', ...files.slice(1))
+    ranOn(made, await made.change('src/S1.ts', 'S1', 'mended\n'), 0)
+    const given = { P1: ['src/S1.ts', 'src/S2.ts'], P2: ['src/S3.ts'], P3: ['src/S1.ts', 'src/S2.ts', 'src/S3.ts', 'src/S4.ts'] }
+    await made.read(Object.keys(given), tip(made), { ...whole, job: 'review-proof' })
+    for (const [index, [name, paths]] of Object.entries(given).entries()) {
+      const path = `${shop}/briefs/${name}.md`
+      const asks = name === 'P3' ? pieceTexts.record : pieceTexts.piece({ number: index + 1, count: 2 })
+      made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.readPaths}\n\n${paths.map((one) => `- \`${one}\``).join('\n')}\n\n## ${readerTexts.questions}\n\n${asks}\n\n`)
+    }
+    expect([files, await isSaid(made)]).toEqual([files, isUnread])
   }
 
   const later = await begin()
@@ -1046,7 +1108,7 @@ test('the handback names what nobody read, in words without an id', async () => 
   const more = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
   await more.read(['R1'], await more.build('S1-BUILD'))
   expect(await more.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
-  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused', source: 'sentence 1', proof: 'node --test ends with 0' }
+  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused', source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' }
   more.write('plan.json', { format: 1, sessions: [], items: [planned('S1', 'The till', { requirements: ['REQ-2'] })], requirements: [wish] })
   expect(await describeUnread(more.$, factsOf(more))).toBe(
     [`## ${texts.heading}`, '', '- The till. This was added or changed later, and nobody but whoever made it has looked at it yet: A sum below nothing is refused.'].join('\n'),

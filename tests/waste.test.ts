@@ -44,7 +44,7 @@ const planOf = (count: number, { paths = ['src/a.ts'], derived = [], repairs = [
     format: 1,
     sessions: [],
     requirements: numbers.map((number) => ({
-      ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', proof: 'pnpm test', session: number > count ? 'shop-1' : 'shop-2' },
+      ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', proof: 'pnpm test', kind: 'test' as const, session: number > count ? 'shop-1' : 'shop-2' },
       source: derived.includes(number) ? 'derived: the till' : repairs.includes(number) ? 'derived: L-1' : 'sentence 1, derived: the till',
     })),
     items: numbers.map((number): PlannedItem => ({

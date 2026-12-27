@@ -1,18 +1,14 @@
 """speed.py: the wall time a plugin adds to each tool call of one fixed scripted session, with it on and off in turn.
 
-    python speed.py <claude program> <plugin folder> <new folder> [--pairs 5] [--rounds 10] [--open]
+    python speed.py <claude program> <plugin folder> <new folder> [--pairs 5] [--rounds 10]
 
 A local server takes the model's place and asks for the same tool calls in the same order in every run: a round is
 Read, Edit, Write, Bash (reads only) and Bash (writes). It uses no account, no network and no usage. A call's time
 runs from the end of the answer that asks for it to the arrival of the request that carries its result, so it holds
 the tool, its hooks and Claude Code's own work, and no model time. The plugin's share is "on" less "off".
---open gives each run's repository an open orchestra 0.5.3 session whose coordinator is the run itself.
 The first pair warms the caches and is not counted. Exit 1 where a call failed or a run held the wrong plugins.
 Needs Python 3.11 and git; the folder must not exist yet and must lie outside every checkout.
 """
-
-# It runs alone, also beside a plugin that has no `orchestra.process`, so it starts its programs itself.
-# ruff: noqa: TID251
 
 import argparse
 import contextlib
@@ -147,13 +143,6 @@ def run(given, name, plugin, port):
         ["switch", "-q", "-c", "work"],
     ):
         subprocess.run([*git, *words], cwd=work, env=env, check=True)
-    if given.open:
-        owner = {**env, "CLAUDE_CODE_SESSION_ID": ident, "PYTHONPATH": str(given.plugin / "lib")}
-        opened = [sys.executable, "-P", "-m", "orchestra", "init", "speed", "--base", "main"]
-        # `init` exits 1 where its `doctor` finds no signed-in account, so the branch's pointer is what is checked.
-        subprocess.run(opened, cwd=work, env=owner, stdout=subprocess.DEVNULL, check=False)
-        if not (work / ".git" / "orchestra" / "work").is_file():
-            sys.exit(f"{name}: no orchestra session was opened")
     Model.steps, Model.sent, Model.came, Model.failed = list(script(work, given.rounds)), {}, {}, []
     words = [given.claude, "-p", "Run the script.", "--model", "claude-sonnet-4-5", "--session-id", ident]
     words += ["--permission-mode", "acceptEdits", "--allowedTools", "Read,Edit,Write,Bash"]
@@ -190,17 +179,13 @@ def main():
     say.add_argument("folder", type=lambda p: pathlib.Path(p).resolve())
     say.add_argument("--pairs", type=int, default=5)
     say.add_argument("--rounds", type=int, default=10)
-    say.add_argument("--open", action="store_true")
     given = say.parse_args()
     # Asked before the folder is made, so that a wrong program leaves none behind.
     version = subprocess.run([given.claude, "--version"], capture_output=True, check=True).stdout.decode().strip()
     given.folder.mkdir(parents=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(
-        f"{version}; {sys.platform}; Python {sys.version.split()[0]};"
-        f" {5 * given.rounds} calls a run; open: {given.open}"
-    )
+    print(f"{version}; {sys.platform}; Python {sys.version.split()[0]}; {5 * given.rounds} calls a run")
     pairs = []
     with (given.folder / "pairs.jsonl").open("w", newline="\n", encoding="utf-8") as kept:
         for n in range(given.pairs + 1):

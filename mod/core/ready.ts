@@ -109,7 +109,7 @@ export const isElsewhere = (
 
 /** Whether evidence of this kind shows a requirement on this item: of the kind the plan names, or on drafts the person's look too. */
 export const showsIt = (given: ProofKind, { kind }: PlannedRequirement, item: PlannedItem | undefined): boolean =>
-  kind === undefined || given === kind || (given === 'look' && item !== undefined && isDrafts(item))
+  given === kind || (given === 'look' && item !== undefined && isDrafts(item))
 
 type Evidence = NonNullable<PlannedRequirement['evidence']>[number]
 
@@ -150,7 +150,7 @@ export function isDoneUnlanded(item: PlannedItem, plan: Plan, { begun, isToLand,
 
 /** Whether evidence without a landing shows the requirement, by the kind the plan names alone. */
 export const isShownUnlanded = ({ kind: asked, evidence = [] }: PlannedRequirement, rulings: readonly Ruling[] | undefined): boolean =>
-  evidence.some((one) => one.landing === null && (asked === undefined || one.kind === asked) && counts(one, rulings))
+  evidence.some((one) => one.landing === null && one.kind === asked && counts(one, rulings))
 
 /**
  * The writer of this item whose report is accepted, or another agent that `isMeant` names, with that report's round. `null`

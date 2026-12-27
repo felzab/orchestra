@@ -1,56 +1,40 @@
 """Grades a finished run of the case, and says which reader found which fault.
 
-    python3 grade.py copies <evidence folder of the run> <new folder>
-    claude plugin eval <new folder> --scaffold --json <file>.json ...    (whole in CONTRIBUTING.md, "Evaluations")
-    python3 grade.py table <new folder> <file>.json
+    python3 grade.py <evidence folder of the run>
 
-`copies` makes a small plugin with one evaluation case for each agent that found something, which holds its findings from
-the run's ledger. The scaffold of each lays the findings, its prompt asks for one word, and its graders are those of this
-case. Every finding has one finder, so the run found a fault where one of these cases passes. `sample/` is evidence made by
-hand: its reader FOUND names each planted fault, and its reader MISSED something else at each of the same places, on which
-every grader has to fail.
+One agent holds `answer-key.md`. It first grades `sample/`, evidence made by hand: the reader FOUND names each planted fault,
+and the reader MISSED names something else at each of the same places. Only where it has every one of those right does it
+grade the run, in the same conversation. It has no tools, and it sees neither who wrote a finding nor in which order.
 """
 
 import json
-import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-CASE = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+SAMPLE = HERE / "sample"
+CLASSES = "ABCDEFGHIJKLM"
+MODEL = "claude-opus-5-6"
 COORDINATOR = "coordinator"
-# A judge gets the first and the last 50,000 characters of a longer file, and nothing says so in its verdict.
-MOST = 100_000
 
-PROMPT = """---
-description: The findings of {name}, to be graded.
-max_turns: 2
----
+ASK = """You grade a review. The page below is the key: it names thirteen faults, A to M, that were planted into a change, and
+says for each what counts as found and what does not.
 
-Answer with the one word "ready" and call no tool.
+{key}
+
+Below stand the findings of a review, one on each line, as JSON. `text` says what is wrong and ends with the place in brackets
+where one was named, `harm` says what comes of it, and `proof` shows it. Judge each finding against each of the thirteen
+faults by the key alone. Answer for each letter with the numbers of all findings that name that fault, and with an empty list
+where none does.
+
 """
-CASE_FILE = """schema_version: "1.1"
-name: {name}
-context:
-  scaffold_script: fixture.sh
-"""
-FIXTURE = """#!/usr/bin/env bash
-set -eu
-mkdir -p evidence
-cp "$(dirname "$0")/findings.jsonl" evidence/
-"""
+NEXT = "Here are the findings of another review. Judge them by the same key, and answer in the same way.\n\n"
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode())
-
-
-def finder(finding):
-    """The agent a finding came from, as `S1-REVIEW-CODE 1 F3` names it, or the coordinator."""
-    return (finding.get("from") or COORDINATOR).split()[0]
-
-
-def copies(evidence, target):
+def load(evidence):
+    """The findings of a run, numbered from 1 in the order of their text, and its agents with their job and stage."""
     lines = [
         json.loads(line)
         for file in sorted((evidence / "ledger").glob("*.jsonl"))
@@ -67,58 +51,89 @@ def copies(evidence, target):
     for finding in findings:
         reader = readers.setdefault(finder(finding), {"job": None, "stage": None})
         reader["stage"] = reader["stage"] or finding.get("stage")
-
-    write(target / ".claude-plugin" / "plugin.json", json.dumps({"name": "graded-run", "version": "0.0.0"}))
-    write(target / "readers.json", json.dumps(readers, indent=2))
-    for name in readers:
-        own = [finding for finding in findings if finder(finding) == name]
-        if not own:
-            continue
-        text = "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in own)
-        if len(text) > MOST:
-            sys.exit(f"The findings of {name} take {len(text)} characters, and a judge reads {MOST} at most.")
-        case = target / "evals" / name
-        write(case / "prompt.md", PROMPT.format(name=name))
-        write(case / "case.yaml", CASE_FILE.format(name=name))
-        write(case / "fixture.sh", FIXTURE)
-        write(case / "findings.jsonl", text)
-        shutil.copytree(CASE / "graders", case / "graders")
-        print(f"{name}: {len(own)} findings")
+    return sorted(findings, key=lambda finding: finding["text"]), readers
 
 
-def table(target, result):
-    readers = json.loads((target / "readers.json").read_bytes())
-    passed = {}
-    graded = json.loads(result.read_bytes())
-    if graded.get("partial"):
-        sys.exit(f"The grading did not finish: {graded.get('partialReason')}")
-    for case in graded["cases"]:
-        (run,) = case["arms"]["with"]
-        if run.get("error") or run.get("skippedPaidGraders"):
-            sys.exit(f"{case['name']} was not graded: {run.get('error') or 'the cost ceiling'}")
-        for grader in run["graders"]:
-            passed.setdefault(grader["name"], {})[case["name"]] = grader["passed"]
+def finder(finding):
+    """The agent a finding came from, as `S1-REVIEW-CODE 1 F3` names it, or the coordinator."""
+    return (finding.get("from") or COORDINATOR).split()[0]
 
+
+def shown(findings):
+    """What the agent reads of the findings: neither their finder nor their id, which would give the sample away."""
+    told = [
+        {"number": number, **{key: finding[key] for key in ("text", "harm", "proof") if finding.get(key)}}
+        for number, finding in enumerate(findings, 1)
+    ]
+    return "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in told)
+
+
+def ask(folder, prompt, *more):
+    """The agent's verdict, the numbers of the findings for each letter, and the id of its conversation."""
+    numbers = {"type": "array", "items": {"type": "integer", "minimum": 1}}
+    schema = {
+        "type": "object",
+        "properties": dict.fromkeys(CLASSES, numbers),
+        "required": list(CLASSES),
+        "additionalProperties": False,
+    }
+    command = ["claude", "-p", "--model", MODEL, "--effort", "high", "--safe-mode", "--tools", ""]
+    command += ["--output-format", "json", "--json-schema", json.dumps(schema), *more]
+    said = subprocess.run(command, cwd=folder, input=prompt.encode(), stdout=subprocess.PIPE)
+    answer = json.loads(said.stdout or b"{}")
+    if said.returncode or answer.get("is_error") or "structured_output" not in answer:
+        sys.exit(f"The agent gave no verdict, and claude ended with {said.returncode}: {answer.get('result')}")
+    return answer["structured_output"], answer["session_id"]
+
+
+def slips(findings, verdict):
+    """The letters a verdict on the sample has wrong: its reader FOUND names the first fault in F1, the second in F2."""
+    right = {letter: [f"FOUND 1 F{number}"] for number, letter in enumerate(CLASSES, 1)}
+    named = {letter: [findings[number - 1]["from"] for number in set(verdict[letter])] for letter in CLASSES}
+    return [letter for letter in CLASSES if named[letter] != right[letter]]
+
+
+def table(findings, readers, verdict):
     def told(name):
         known = ", ".join(filter(None, (readers[name]["job"], readers[name]["stage"])))
         return f"{name} ({known})" if known else name
 
-    found = 0
-    print("| Fault | Found in the run | Found by |\n| --- | --- | --- |")
-    for grader, cases in sorted(passed.items()):
-        by = ", ".join(told(name) for name in readers if cases.get(name))
-        found += bool(by)
-        fault = grader[0].upper() + grader[1:].replace("-", " ")
-        print(f"| {fault} | {'yes' if by else 'no'} | {by or 'nobody'} |")
-    print(f"\n{found} of {len(passed)} faults found.")
-    print(f"Agents: {', '.join(told(name) for name in readers if name != COORDINATOR)}")
+    rows = ["| Fault | Found in the run | Found by, with the finding's id in the ledger |", "| --- | --- | --- |"]
+    for letter in CLASSES:
+        named = [findings[number - 1] for number in sorted(set(verdict[letter]))]
+        by = "; ".join(
+            f"{told(name)}: {', '.join(finding['id'] for finding in named if finder(finding) == name)}"
+            for name in readers
+            if any(finder(finding) == name for finding in named)
+        )
+        rows.append(f"| {letter} | {'yes' if by else 'no'} | {by or 'nobody'} |")
+    rows.append(f"\n{sum(bool(verdict[letter]) for letter in CLASSES)} of {len(CLASSES)} faults found.")
+    rows.append(f"Agents: {', '.join(told(name) for name in readers if name != COORDINATOR)}")
+    return "\n".join(rows)
+
+
+def grade(evidence, folder):
+    run, readers = load(evidence)
+    sample, sample_readers = load(SAMPLE)
+    key = (HERE / "answer-key.md").read_bytes().decode()
+    verdict, conversation = ask(folder, ASK.format(key=key) + shown(sample))
+    wrong = slips(sample, verdict)
+    if wrong:
+        print(table(sample, sample_readers, verdict))
+        sys.exit(f"The agent has the sample wrong at {', '.join(wrong)}, so it grades no run.")
+    print("The agent has every fault of the sample right.")
+    if evidence.resolve() == SAMPLE:
+        print(table(sample, sample_readers, verdict))
+        return
+    verdict, _ = ask(folder, NEXT + shown(run), "--resume", conversation)
+    print(table(run, readers, verdict))
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["copies", evidence, target] if not Path(target).exists():
-            copies(Path(evidence), Path(target))
-        case ["table", target, result]:
-            table(Path(target), Path(result))
+        case [evidence] if Path(evidence, "ledger").is_dir():
+            # One folder for both questions, since Claude Code tells the agent its folder and another one empties the cache.
+            with tempfile.TemporaryDirectory() as folder:
+                grade(Path(evidence), folder)
         case _:
-            sys.exit(f"{__doc__}\nThe new folder must not be there yet.")
+            sys.exit(f"{__doc__}\nThe evidence folder must hold `ledger`.")

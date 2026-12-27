@@ -56,8 +56,9 @@ the main version now, or why not. Where a pull request of this work is open, put
 ready and merging it are theirs. Give the handback as the reply that ends the turn, with all it names and in
 its order: what is true now, what they need to do, what is good to know. Add no question and no offer, and
 begin nothing: the person opens the next session.
-Where they answer an open question after it, record the answer with `rule` and close the question with
-`settle`, or with `settle` alone where the work has ended, and begin nothing else.
+Where they answer an open question after it, record the answer with `rule`, close the question with `settle`
+and begin nothing else. Where the work has ended, use `settle` alone, and say that `/orchestra:start` with
+their words begins what they want.
 
 To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then

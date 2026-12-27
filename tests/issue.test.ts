@@ -7,7 +7,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { guard } from '../mod/io/fault.ts'
 import { askPart } from '../mod/events/turn.ts'
 import { step } from '../mod/io/work.ts'
-import { answerCall } from '../mod/ops/do.ts'
+import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { issueTexts } from '../mod/text/issue.ts'
@@ -47,14 +47,9 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
   beginAnew(engine)
   /** The calls of `gh`. */
   const calls: string[] = []
-  /** How many reports count as shown as each of them begins. */
-  const shownBefore: number[] = []
   const start = (argv: readonly string[]) => {
     if (argv[0] === 'cmd.exe') return Promise.resolve({ exitCode: 0, stdout: '[Version 10.0.26100]\r\n', stderr: '' })
-    if (argv[0] === 'gh') {
-      calls.push(argv.join(' '))
-      shownBefore.push(issues().filter(({ isShown }) => isShown).length)
-    }
+    if (argv[0] === 'gh') calls.push(argv.join(' '))
     if (argv[0] !== 'gh' || tags === null) return Promise.reject(new Error('failed to start: ENOENT'))
     const stdout = tags.map((tag) => `refs/tags/orchestra--v${tag}\n`).join('')
     return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
@@ -72,7 +67,7 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
   } as unknown as EngineInterface
   const issues = () =>
     [...engine.files].filter(([path]) => path.includes('/issues/')).map(([, text]) => JSON.parse(text) as Issue)
-  return { ...engine, $, calls, shownBefore, issues }
+  return { ...engine, $, calls, issues }
 }
 type Desk = ReturnType<typeof sit>
 
@@ -94,7 +89,7 @@ async function meet(desk: Desk, error: () => unknown, at: Partial<FaultPlace> = 
   return shownIn(desk).slice(before)
 }
 
-const linkIn = (lines: readonly string[]): string => lines.find((line) => line.startsWith('https://')) ?? ''
+const linkIn = (text: string): string => text.split('\n').find((line) => line.startsWith('https://')) ?? ''
 /** The fields a link fills in, decoded. */
 function decoded(link: string): Readonly<Record<string, string>> {
   const fields: Record<string, string> = {}
@@ -107,18 +102,31 @@ function decoded(link: string): Readonly<Record<string, string>> {
 const issue = ({ $ }: Desk, input: JsonObject, caller: 'coordinator' | 'person' = 'coordinator'): Promise<Answer> =>
   answerCall($, makeRegistry($), callOf('issue', caller, input), run)
 
+/** What the command answers that the line on a fault names, typed as it stands there. */
+async function readReport(desk: Desk, line = shownIn(desk).at(-1) ?? ''): Promise<string> {
+  const [, typed = ''] = / type: \/orchestra:do (.*)$/.exec(line) ?? []
+  const { text, exitCode } = await answerTyped(desk.$, makeRegistry(desk.$), typed, 'composer', run, { command: 'orchestra:do', words: '' })
+  expect([typed, exitCode]).toEqual([typed, 0])
+  return text
+}
+
 // A fault
 
-test('the first fault of its sort shows the whole report with its link, and with never the sentence alone', async () => {
+test('the first fault of its sort is one line that names the command for its report, and with never the sentence alone', async () => {
   const error = () => thrownIn(['readShare:88', '<anonymous>:41'])
   for (const faultReports of [undefined, 'show-first']) {
     const desk = sit(faultReports === undefined ? {} : { faultReports })
     const lines = await meet(desk, error)
     const signature = desk.issues()[0]?.signature ?? ''
     expect(lines).toEqual([
-      'Orchestra had a fault of its own and left one step out; your work goes on.',
-      'You can report it, so that it gets repaired. This link opens the report below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.',
+      `Orchestra had a fault of its own and left one step out; your work goes on. You can report it, so that it gets repaired. To read the finished report, with the link to send it by, type: /orchestra:do issue kind=fault signature=${signature}`,
+    ])
+    const report = [
+      'This link opens the report below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.',
+      '',
       `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&kind=fault&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+anonymous%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}&filed-by=a+person%2C+through+orchestra`,
+      '',
+      '```text',
       'Title: fault: TypeError at readShare:88',
       'Kind: fault',
       'Versions: orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
@@ -127,15 +135,18 @@ test('the first fault of its sort shows the whole report with its link, and with
       'Expected: The handler ends without an error.',
       `Signature: ${signature}`,
       'Filed by: a person, through orchestra',
+      '```',
+      '',
       'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra". It works from your next conversation on.',
-    ])
-    // The answer to the coordinator later is the same text, above which another sentence stands.
+    ]
+    expect((await readReport(desk)).split('\n')).toEqual(report)
+    // Claude, asked for it, gets the same with the order to hand it on, and nothing of it stands beside the answers.
     const { text, exitCode } = await issue(desk, { kind: 'fault', signature })
-    expect([exitCode, text.endsWith(lines.slice(2).join('\n'))]).toEqual([0, true])
-    // An answer keeps its own sentence and never holds the report, so the report is shown beside it.
-    beginAnew(desk)
-    const [first] = await meet(desk, error, { event: 'command.run', isAnswered: true })
-    expect(first).toBe('Orchestra had a fault of its own and could not answer this command.')
+    expect([exitCode, text]).toEqual([0, [issueTexts.handOn, '', ...report].join('\n')])
+    expect(shownIn(desk)).toEqual(lines)
+    // The answer to a typed command names the way itself.
+    const typed = sit(faultReports === undefined ? {} : { faultReports })
+    expect(await meet(typed, error, { event: 'command.run', isAnswered: true })).toEqual([])
   }
 
   const quiet = sit({ faultReports: 'never', tags: ['1.0.3'] })
@@ -149,7 +160,7 @@ test('the first fault of its sort shows the whole report with its link, and with
   expect(asked).toContain('orchestra 1.0.3 is out, and you have 1.0.2.')
 })
 
-test('ten throws show one report and leave the count 10, and it holds no path and no name of anybody', async () => {
+test('ten throws offer one report and leave the count 10, and it holds no path and no name of anybody', async () => {
   const desk = sit()
   const planted = ['C:/Users/anna/secret-bakery', "anna's clerk", 'annas-ledger']
   const at = { tool: 'mcp__annas-ledger__pay', agentId: 'a1' }
@@ -160,10 +171,13 @@ test('ten throws show one report and leave the count 10, and it holds no path an
   }
   const [{ count, signature } = { count: 0, signature: '' }] = desk.issues()
   expect(count).toBe(10)
-  expect(shown.filter((line) => line.startsWith('https://'))).toHaveLength(1)
-  expect(shown.at(-1)).toBe(faultTexts.recorded(null, signature))
-  expect(shown).toContain('Where: event turn.complete, another tool, another agent, permission mode acceptEdits')
-  const all = [...shown, JSON.stringify(decoded(linkIn(shown)))].join('\n')
+  expect(shown).toEqual(Array.from({ length: 2 }, () => `${faultTexts.broke(null)} ${issueTexts.offer(signature)}`))
+  const report = await readReport(desk)
+  expect(report).toContain('\nWhere: event turn.complete, another tool, another agent, permission mode acceptEdits\n')
+  // Once it was read, a later conversation tells of the fault alone.
+  beginAnew(desk)
+  expect(await meet(desk, () => thrownIn(['readShare:88'], planted.join(' ')), at)).toEqual([faultTexts.recorded(null, signature)])
+  const all = [...shown, report, JSON.stringify(decoded(linkIn(report)))].join('\n')
   for (const value of [...planted, 'anna']) expect([value, all.includes(value)]).toEqual([value, false])
 })
 
@@ -173,6 +187,8 @@ test('a failed call is named in the title by the operation and the call, and not
     Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: ENOSPC'), { name: 'HooksError', stack: '' })
   const inStep = (name: string, error = failed()): Promise<unknown> =>
     step(name, () => Promise.reject(Object.assign(error, { stack: '' }))).catch((caught: unknown) => caught)
+  const titleOf = async (of: Desk): Promise<string> =>
+    (await readReport(of)).split('\n').find((line) => line.startsWith('Title: ')) ?? ''
   const titles: string[] = []
   for (const [operation, error] of [
     ['open', await inStep('write the request')],
@@ -181,16 +197,15 @@ test('a failed call is named in the title by the operation and the call, and not
     ['start', await inStep('make the tree', new Error('a message nobody knows'))],
   ] as const) {
     beginAnew(desk)
-    const lines = await meet(desk, () => error, { operation })
-    titles.push(lines.find((line) => line.startsWith('Title: ')) ?? '')
+    await meet(desk, () => error, { operation })
+    titles.push(await titleOf(desk))
   }
   // The helper's frame is what is passed over, so it has to be there.
   expect(desk.issues().some(({ report }) => JSON.stringify(report.what.frames).startsWith('["step:'))).toBe(true)
   // A part of a handler is wrapped by another helper, which records the fault itself.
   beginAnew(desk)
-  const before = shownIn(desk).length
   await askPart(desk.$, { event: 'turn.start', signal: run.signal }, 'say what is due', () => Promise.reject(failed()))
-  titles.push(shownIn(desk).slice(before).find((line) => line.startsWith('Title: ')) ?? '')
+  titles.push(await titleOf(desk))
   expect(titles).toEqual([
     'Title: fault: HooksError in open at $.fs.write',
     'Title: fault: HooksError in plan at $.fs.write',
@@ -207,7 +222,7 @@ test('the last line names a newer release once on this computer, and else says t
   ]
   const cases: readonly (readonly [Has, readonly string[]])[] = [
     [{ surfaces: ['terminal'], tags: null }, [inTerminal, inTerminal]],
-    [{ surfaces: ['desktop'], tags: ['0.5.3', '1.0.1'] }, [inApp, inApp]],
+    [{ surfaces: ['desktop'], tags: ['1.0.0', '1.0.1'] }, [inApp, inApp]],
     [
       { surfaces: ['desktop'], tags: ['1.0.0', '1.0.2', '1.0.1'] },
       [
@@ -218,7 +233,7 @@ test('the last line names a newer release once on this computer, and else says t
     [
       { surfaces: ['terminal'], tags: ['1.10.0', '1.9.0'], version: '1.9.0' },
       [
-        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. It works from your next conversation on. If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. It works from your next conversation on. Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
         inTerminal,
       ],
     ],
@@ -228,22 +243,21 @@ test('the last line names a newer release once on this computer, and else says t
     const told: unknown[] = []
     for (const frame of ['one:1', 'two:2']) {
       beginAnew(desk)
-      told.push((await meet(desk, () => thrownIn([frame]))).at(-1))
+      await meet(desk, () => thrownIn([frame]))
+      told.push((await readReport(desk)).split('\n').at(-1))
     }
     expect([has, told]).toEqual([has, last])
     // It only reads, once for each report.
     const read =
       'gh api --hostname github.com repos/felzab/orchestra/git/matching-refs/tags/orchestra--v --jq .[].ref'
     expect(desk.calls).toEqual([read, read])
-    // Where the conversation ends in this wait, the person has seen no report.
-    expect(desk.shownBefore).toEqual([0, 1])
   }
 })
 
-test('a conversation shows one whole report, also of two faults at once, and a later one shows what was held back', async () => {
+test('a conversation offers one report, also of two faults at once, and a later one offers what nobody has read', async () => {
   const desk = sit()
   const errors = ['one:1', 'two:2', 'three:3'].map((frame) => () => thrownIn([frame]))
-  // Both read that no report was shown before either can write that it shows one.
+  // Both read that no report was offered before either can write that it offers one.
   let asked = 0
   let release = (): void => undefined
   const haveBothAsked = new Promise<void>((resolve) => {
@@ -260,34 +274,30 @@ test('a conversation shows one whole report, also of two faults at once, and a l
   const slow = { ...desk, $: { ...desk.$, state: { ...desk.$.state, get } } as unknown as EngineInterface }
   await Promise.all(errors.slice(0, 2).map((error) => meet(slow, error)))
   for (const error of errors) await meet(desk, error)
-  const isLink = (line: string): boolean => line.startsWith('https://')
+  const offers = (lines: readonly string[]) => lines.filter((line) => line.includes('type: /orchestra:do issue '))
   const sentences = (lines: readonly string[]) => lines.filter((line) => line.includes('type /orchestra:issue (fault '))
-  const first = shownIn(desk)
-  expect([first.filter(isLink).length, sentences(first).length]).toEqual([1, 2])
+  expect([offers(shownIn(desk)).length, sentences(shownIn(desk)).length]).toEqual([1, 2])
 
-  // The person asks for one of the two that were held back, and so has seen it.
-  const [, signature = ''] = /fault ([0-9a-f]{12})/.exec(sentences(first)[0] ?? '') ?? []
-  await issue(desk, { kind: 'fault', signature })
-  // Each later conversation meets all three.
-  for (const reports of [1, 0]) {
+  // Each later conversation meets all three, and the person reads what it offers.
+  await readReport(desk, offers(shownIn(desk))[0])
+  for (const count of [1, 1, 0]) {
     beginAnew(desk)
     const before = shownIn(desk).length
     for (const error of errors) await meet(desk, error)
     const lines = shownIn(desk).slice(before)
-    expect([lines.filter(isLink).length, sentences(lines).length]).toEqual([reports, 3 - reports])
+    expect([offers(lines).length, sentences(lines).length]).toEqual([count, 3 - count])
+    if (count === 1) await readReport(desk, offers(lines)[0])
   }
-  expect(new Set(shownIn(desk).filter(isLink)).size).toBe(3)
+  expect(new Set(offers(shownIn(desk))).size).toBe(3)
 })
 
-test('the report is shown where git, the plan and what the conversation is drawn on cannot be asked', async () => {
+test('the report is there where git, the plan and what the conversation is drawn on cannot be asked', async () => {
   const desk = sit()
   const no = () => Promise.reject(new Error('planted'))
   const deaf = { ...desk.$, vcs: { detect: no }, session: { ...desk.$.session, surfaces: no } } as unknown as EngineInterface
-  const lines = await meet({ ...desk, $: deaf }, () => thrownIn(['readShare:88']))
-  expect([linkIn(lines) === '', lines.at(-1)]).toEqual([false, issueTexts.look(false)])
-  // The sentence on each further fault sends the person here.
-  const { text, exitCode } = await issue({ ...desk, $: deaf }, { kind: 'fault', signature: desk.issues()[0]?.signature ?? '' })
-  expect([exitCode, text.endsWith(lines.slice(2).join('\n'))]).toEqual([0, true])
+  await meet({ ...desk, $: deaf }, () => thrownIn(['readShare:88']))
+  const report = await readReport({ ...desk, $: deaf })
+  expect([linkIn(report) === '', report.split('\n').at(-1)]).toEqual([false, issueTexts.look(false)])
 })
 
 // What the person asks for
@@ -304,29 +314,33 @@ test('a report, a question and a wish each give the seven sections and a link of
     const desk = sit({ tags: ['1.0.2'] })
     const { text, exitCode } = await issue(desk, { kind, ...asked })
     const versions = 'orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100'
-    expect([kind, exitCode, text.split('\n').slice(0, 3)]).toEqual([
+    // The person sees no result of a call of Claude's, so it is told to hand the text on, and no loose line holds any of it.
+    expect([kind, exitCode, text.split('\n').slice(0, 4), shownIn(desk)]).toEqual([
       kind,
       0,
-      [issueTexts.isShown, '', issueTexts.opens(kind as 'wish', true)],
+      [issueTexts.handOn, '', issueTexts.opens(kind as 'wish', true), ''],
+      [],
     ])
     const lines = [
+      '',
+      '```text',
       `Title: ${kind}: ${asked.line}`,
       `Kind: ${kind}`,
       `Versions: ${versions}`,
       `Where: ${asked.where}`,
       'What happened or what is asked: We both open the folder.',
-      // An empty line is shown too, so that pasted paragraphs do not run together.
-      ' ',
+      '',
       'What happens then?',
       `Expected: ${asked.expected}`,
       'Signature: none',
       'Filed by: a person, through orchestra',
+      '```',
+      '',
       `Before you send it, look for an update of orchestra, which may ${kind === 'report' ? 'hold the repair' : 'already bring what you ask for'}: say to Claude "Update orchestra". It works from your next conversation on.`,
     ]
-    expect(text.split('\n').slice(4)).toEqual(lines)
-    expect(shownIn(desk)).toEqual(text.split('\n').slice(2))
+    expect(text.split('\n').slice(5)).toEqual(lines)
     const { line, ...words } = asked
-    expect(decoded(linkIn(shownIn(desk)))).toEqual({
+    expect(decoded(linkIn(text))).toEqual({
       template: `${kind}.yml`,
       title: `${kind}: ${line}`,
       kind,
@@ -345,23 +359,21 @@ test('a report, a question and a wish each give the seven sections and a link of
 })
 
 test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
-  // One that just fits is a link in one line, where a text of its length is cut.
   const fits = sit()
-  await issue(fits, { kind: 'wish', ...asked, what: 'x'.repeat(1200) })
-  expect(decoded(linkIn(shownIn(fits)))).toMatchObject({ what: 'x'.repeat(1200), 'filed-by': 'a person, through orchestra' })
+  const short = await issue(fits, { kind: 'wish', ...asked, what: 'x'.repeat(1200) })
+  expect(decoded(linkIn(short.text))).toMatchObject({ what: 'x'.repeat(1200), 'filed-by': 'a person, through orchestra' })
 
   const desk = sit()
-  const what = 'Слово '.repeat(450).trim()
+  // The block around the text holds one of its own.
+  const what = `${'Слово '.repeat(450)}\n\`\`\`\nls\n\`\`\``
   const { text, exitCode } = await issue(desk, { kind: 'wish', ...asked, what })
-  expect([exitCode, text.includes(`: ${what}\n`), decoded(linkIn(shownIn(desk)))]).toEqual([
+  expect([exitCode, text.includes(`: ${what}\n`), decoded(linkIn(text))]).toEqual([
     0,
     true,
     { template: 'wish.yml', title: `wish: ${asked.line}` },
   ])
-  // A terminal draws no more of one line, and the person pastes what they see.
-  const shown = shownIn(desk)
-  expect([shown.filter((line) => line.length > 2000), shown.join('').includes(what)]).toEqual([[], true])
-  expect(shown[0]).toBe(
+  expect(text.split('\n').filter((line) => line.startsWith('````'))).toEqual(['````text', '````'])
+  expect(text.split('\n')[2]).toBe(
     'This link opens a new wish on GitHub with its title alone, since the rest is too long for a link: paste each part below into the field of its name. It is published only if you send it there, under your GitHub name.',
   )
 })
@@ -388,7 +400,7 @@ test("the person's home folder reads as ~ in the title and in each part of the t
   const desk = sit()
   const at = String.raw`It failed at C:\Users\anna\a.ts`
   const { text } = await issue(desk, { kind: 'report', line: at, where: at, what: at, expected: at })
-  const all = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
+  const all = [text, JSON.stringify(decoded(linkIn(text)))].join('\n')
   expect([all.includes('anna'), all.split('It failed at ~').length - 1]).toEqual([false, 8])
 })
 
@@ -398,11 +410,9 @@ test('a key stands in neither the text nor the link, a problem of security gets 
   const all = { line: key, where: key, what: `It said ${key}.`, expected: key }
   const desk = sit()
   const { text } = await issue(desk, { kind: 'report', ...all })
-  const said = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
+  const said = [text, JSON.stringify(decoded(linkIn(text)))].join('\n')
   expect([said.includes(key), said.includes(`It said ${secretStrings.removed}.`)]).toEqual([false, true])
-  expect(text).toContain(secretStrings.notKept)
-  // The answer has Claude repeat nothing, so they hear of it from the program.
-  expect(shownIn(desk).at(-1)).toBe(secretStrings.notKept)
+  expect(text.split('\n').at(-1)).toBe(secretStrings.notKept)
 
   const safe = await issue(desk, { kind: 'security' })
   expect(safe.exitCode).toBe(0)

@@ -38,18 +38,21 @@ interface Setting {
   readonly cwd?: string
   readonly isReadOnly?: true
   readonly isWindows?: boolean
+  readonly links?: Readonly<Record<string, string>>
+  /** The earlier commands of each agent by its id, each with what it printed. */
+  readonly calls?: Readonly<Record<string, readonly (readonly [command: string, printed: string])[]>>
 }
 
 /** What the agent reads where the command is refused, or `null` where it goes on. */
 async function refusalOf(command: string, setting: Setting = {}) {
   const { tool = 'Bash', agentId = 'a1', cwd = `/shop/.claude/worktrees/agent-${agentId}`, isReadOnly } = setting
-  const { isWindows = false } = setting
+  const { isWindows = false, calls = {} } = setting
   // On Windows every folder stands on the drive C:.
   const drive = isWindows ? 'C:' : ''
   const given = Object.entries({ ...files, [`${data}/held/${await keyOf(`${drive}/shop`)}.json`]: files[held] ?? '' })
   const { $ } = makeCaller({
     files: Object.fromEntries(given.map(([path, text]) => [`${drive}${path}`, text])),
-    links: isWindows ? {} : links,
+    links: isWindows ? {} : { ...links, ...setting.links },
     cwd: isWindows ? `C:${cwd}`.replaceAll('/', '\\') : cwd,
     env: isWindows ? { USERPROFILE: String.raw`C:\home\ada` } : { HOME: '/home/ada' },
   })
@@ -57,6 +60,10 @@ async function refusalOf(command: string, setting: Setting = {}) {
   const info = { transcriptPath: '', platform: isWindows ? 'windows' : 'linux', scratchpadDir: `${drive}${pad}` }
   const root = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: `${drive}/` }
   // A drive's letter answers to either case, as on Windows.
+  const messages = ({ agentId: id = '' }: { readonly agentId?: string }) => {
+    const toolUses = (calls[id] ?? []).map(([ran, text]) => ({ tool_use_id: 'u0', tool: 'Bash', input: { command: ran }, text }))
+    return Promise.resolve(calls[id] === undefined ? { deny: `no agent ${id}` } : [{ role: 'assistant', text: '', toolUses }])
+  }
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (letter) => letter.toUpperCase())
   const own = {
     ...$,
@@ -67,7 +74,7 @@ async function refusalOf(command: string, setting: Setting = {}) {
       stat: (path: string) => (path === '/' ? Promise.resolve(root) : $.fs.stat(onDisk(path))),
       list: (path: string) => $.fs.list(onDisk(path)),
     },
-    session: { ...$.session, info: () => Promise.resolve(info), root: () => Promise.resolve(`${drive}/shop`) },
+    session: { ...$.session, messages, info: () => Promise.resolve(info), root: () => Promise.resolve(`${drive}/shop`) },
   } as unknown as EngineInterface
   const e = { tool, input: { command }, agentId, ...(isReadOnly === undefined ? {} : { isReadOnly }) }
   const verdict = await answerCheck(own, e, {
@@ -258,6 +265,151 @@ test('what the command does not tell passes: a folder or a name set elsewhere or
       'git -C /other checkout .',
     ]),
   )
+})
+
+const mine = '/tmp/tmp.h6J6f90Xow'
+const theirs = '/tmp/tmp.oRLfRt9QwR'
+/** An agent that has run one command, which printed this. */
+const having = (command: string, printed: string): Setting => ({ calls: { a1: [[command, printed]] } })
+const made = having('mktemp -d', mine)
+
+test('an agent deletes what its own mktemp made, and changes nothing else there', async () => {
+  await compare([
+    ...passing([`rm -rf ${mine}`, `rm -rf ${mine}/`, `rm -r ${mine}/copy ${mine}/a.txt`, `rm -rf ${mine}/*`, `cd "$W"; D=${mine}; rm -rf "$D"`], made),
+    [`rm -rf ${mine}`, mine],
+    [`rm -rf ${mine} ${theirs}`, theirs, made],
+    ...[`echo x > ${mine}/a`, `mv ${mine}/a ${tree}/`, `cp a ${mine}/a`, `sed -i s/a/b/ ${mine}/a`].map((command): Case => [command, `${mine}/a`, made]),
+    // Beside it, above it, and a name that only begins like it.
+    ['rm -rf /tmp', '/tmp', made],
+    [`rm -rf ${mine}2`, `${mine}2`, made],
+    [`rm -rf ${mine}*`, '/tmp', made],
+    ['rm -rf /tmp/tmp.*', '/tmp', made],
+    // What may lead elsewhere, and a folder that the command only tells by its `cd`, which can fail.
+    [`rm -rf ${mine}/../tmp.oRLfRt9QwR`, theirs, made],
+    [`rm -rf ${mine}/a/..`, mine, made],
+    [`rm -rf ${mine}/*/a`, mine, made],
+    [`cd ${mine}; rm -rf a`, `${mine}/a`, made],
+  ])
+  const linked = { ...made, links: { [`${mine}/link`]: '/other', [theirs]: '/other' } }
+  await compare([
+    [`rm -rf ${mine}/link`, null, linked],
+    [`rm -rf ${mine}/link/a`, '/other/a', linked],
+    [`rm -rf ${theirs}/a`, '/other/a', { ...having('mktemp -d', theirs), links: linked.links }],
+  ])
+})
+
+test("another agent's folder stays, and so does one where nothing says who made it", async () => {
+  await compare([
+    [`rm -rf ${mine}`, mine, { calls: { a1: [], a2: [['mktemp -d', mine]] } }],
+    [`rm -rf ${mine}`, mine, { calls: { a2: [['mktemp -d', mine]] } }],
+    [`rm -rf ${mine}`, mine, having('ls -d /tmp/*', mine)],
+    [`rm -rf ${mine}`, mine, having('cat mktemp.log', mine)],
+  ])
+})
+
+test('only the first line counts, of a command that is known up to there, and only a name as mktemp gives one', async () => {
+  const known: readonly (readonly [command: string, printed: string, made: string])[] = [
+    ['mktemp', mine, mine],
+    ['mktemp -d -p /tmp', `${mine}\r\n`, mine],
+    ['mktemp -d; for f in *; do ls; done; false', `Exit code 1\n${mine}\na`, mine],
+    ['T=$(mktemp -d) && echo "$T" && cd "$T" && cat > a <<\'E\'\n$x\nE', mine, mine],
+    ['W=/shop/a\nexport X=1; T="$(mktemp -d)"; cp -r $W/b "$W/my list" $T/; mkdir -p "$T/x"; cd $T; echo "${T}"\nls', `${mine}\na.txt`, mine],
+    ['cd "/shop/my docs" && D=$(mktemp -d "$TMPDIR/check.XXXXXX") && echo $D', '/tmp/a b/check.x1Y2z3', '/tmp/a b/check.x1Y2z3'],
+  ]
+  for (const [command, printed, path] of known) expect([command, await judge(`rm -rf "${path}"`, having(command, printed))]).toEqual([command, null])
+
+  // Each with a folder of the person's, and with another agent's, whose name has the same form.
+  const passed: string[] = []
+  for (const it of ['/home/ada/docs', theirs]) {
+    const both = `${it}\n${mine}`
+    const unknown: readonly (readonly [command: string, printed: string])[] = [
+      // Another program printed it, or may have.
+      ['ls -d /tmp/*; mktemp -d', both],
+      ['mktemp -d > a; ls -d /tmp/*', it],
+      ['D=$(mktemp -d); ls -d /tmp/*', it],
+      ['D=$(mktemp -d); cat a; echo "$D"', both],
+      ['mktemp -d | cat a', it],
+      ['ls -d /tmp/* & mktemp -d', both],
+      [`cd ${it}; cd /shop; cd -; mktemp -d`, both],
+      ['export CDPATH=/home/ada:/tmp; cd docs; mktemp -d', both],
+      [`D=$(ls -d ${it} >&2); mktemp -d`, both],
+      ['cp list.txt >(cat); mktemp -d', both],
+      ['./bin/cp; mktemp -d', both],
+      ['cp -v a b; mktemp -d', both],
+      ['W=$(mktemp -d); cp a.txt /dev/stdout; echo "$W"', both],
+      [`mktemp() { echo ${it}; }; mktemp -d`, it],
+      // The variable holds something else there, or may.
+      ['echo "$HOME"; export HOME=$(mktemp -d); echo "$HOME"', both],
+      ['HOME=$(mktemp -d) echo "$HOME"', it],
+      ['HOME=$(mktemp -d) cp a.txt b.txt; echo "$HOME"', it],
+      ['TMPDIR=$(mktemp -d) mktemp -d; echo "$TMPDIR"', `${mine}/tmp.pX2t9eg52O\n${it}`],
+      ['OUT=$(HOME=$(mktemp -d) git config --global -l 2>&1); echo "$HOME"', it],
+      ['OUT=$(HOME=$(mktemp -d); ls "$HOME"); echo "$HOME"', it],
+      ['(export HOME=$(mktemp -d); cp a.txt "$HOME"); echo "$HOME"', it],
+      ['f() { HOME=$(mktemp -d); }; echo "$HOME"', it],
+      ['cd /shop || HOME=$(mktemp -d); echo "$HOME"', it],
+      [`W=$(mktemp -d); export "W=${it}"; echo "$W"`, it],
+      [`W=$(mktemp -d); W=${it}; echo "$W"`, it],
+      ['W=$(mktemp -d); read -r W < a; echo "$W"', it],
+      [`PWD=$(mktemp -d); cd ${it}; echo "$PWD"`, it],
+      [`cd ${it}; cd /shop; OLDPWD=$(mktemp -d); echo "$OLDPWD"`, it],
+      ['W=$(mktemp -d; cat a); echo "$W"', it],
+      ['W=$(mktemp -d); echo "$W$E"', it],
+      ["W=$(mktemp -d); echo '$W'", it],
+      // Nothing was made, or the line was passed over without a word.
+      ['mktemp -u', it],
+      [`mktemp -dq /none/x.XXXXXX; ls -d ${it}`, it],
+      [`mktemp -d -p /none; ls -d ${it}`, `mktemp: failed to create directory via template '/none/tmp.XXXXXXXXXX': No such file or directory\n${it}`],
+      [`W=$(mktemp -d); cp none a && echo "$W"; ls -d ${it}`, `cp: cannot stat 'none': No such file or directory\n${it}`],
+      [`N=$(grep -c zzz a.txt) && mktemp -d; ls -d ${it}`, it],
+      [`W=$(mktemp -d); N=$(grep -c zzz a.txt) && echo "$W"; ls -d ${it}`, it],
+      [`! true && mktemp -d; ls -d ${it}`, it],
+      [`(exit 1) && mktemp -d; ls -d ${it}`, it],
+      [`W=$(mktemp -d); [[ -f a ]] && echo "$W"; ls -d ${it}`, it],
+      [`true || mktemp -d; ls -d ${it}`, it],
+    ]
+    for (const [command, printed] of unknown) if ((await judge(`rm -rf ${it}`, having(command, printed))) !== it) passed.push(command)
+  }
+  // What the form of the name alone keeps out: a folder in front of a second one, or of a line break in a name.
+  for (const [command, printed, path] of [
+    ['A=$(mktemp -d); B=$(mktemp -d); echo "$A$B"', `${mine}${theirs}`, '/tmp'],
+    ['mktemp -d "/home/ada/docs\nx/t.XXXXXX"', '/home/ada/docs\nx/t.a1b2c3', '/home/ada/docs'],
+    ['mktemp -d', '/home/ada/docs', '/home/ada/docs'],
+    ['mktemp -d /home/ada/check.XXXXXX', '/home/ada/checks.a1b2c3', '/home/ada/checks.a1b2c3'],
+  ] as const) {
+    if ((await judge(`rm -rf ${path}`, having(command, printed))) !== path) passed.push(command)
+  }
+  expect(passed).toEqual([])
+})
+
+test('a variable that holds several paths is judged by each, in the made folder and in the own tree', async () => {
+  for (const own of [mine, tree]) {
+    await compare([
+      [`F="${own}/a /other/b"; rm -rf $F`, '/other/b', made],
+      [`F="${own}/a\n/other/b"; rm -rf $F`, '/other/b', made],
+      [`A=/other/b; F="${own}/a $A"; rm -rf $F`, '/other/b', made],
+      [`L="${own}/a /other/b"; for f in $L; do rm -rf "$f"; done`, '/other/b', made],
+      ...passing([`F="${own}/a ${own}/b"; rm -rf $F`, `F="${own}/a\n${own}/b\n"; rm -rf $F`, `D=${own}; rm -rf "$D/my list"`], made),
+    ])
+  }
+  // The line breaks around a list name nothing, and so not the folder the shell stands in.
+  await compare(passing([`F="\n${tree}/a\n${tree}/b\n"; rm -rf $F`], { cwd: '/shop' }))
+  // A blank within a path, as in the name of a person's own folder, parts nothing.
+  const named = '/home/Ada Lane/tmp.h6J6f90Xow'
+  await compare([
+    [`D="${named}"; rm -rf "$D/a"`, null, having('mktemp -d', named)],
+    ['D="/other docs/x"; rm -rf "$D/a.md"', '/other docs/x/a.md'],
+  ])
+})
+
+test('on Windows a folder of mktemp is known by either way to write its drive', async () => {
+  const spelled = 'C:/Users/ada/AppData/Local/Temp/tmp.h6J6f90Xow'
+  const setting = { ...having('mktemp -d', '/c/Users/ada/AppData/Local/Temp/tmp.h6J6f90Xow'), isWindows: true }
+  await compare([
+    ...passing([`rm -rf ${spelled}`, 'rm -rf /c/Users/ada/AppData/Local/Temp/tmp.h6J6f90Xow', `rm -rf '${spelled.replaceAll('/', '\\')}'`], setting),
+    [`rm -rf ${mine}`, null, { ...made, isWindows: true }],
+    ['rm -rf /c/Users/ada/AppData/Local/Temp', 'C:/Users/ada/AppData/Local/Temp', setting],
+  ])
 })
 
 test('a path is judged where it lands, and a link that is removed as the link', async () => {

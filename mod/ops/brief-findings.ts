@@ -27,7 +27,7 @@ export type Due =
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 
 /**
- * For a fix and for the successor of a writer, the open findings the ledger gives to the item: those the call names, and
+ * For a writer the open findings the ledger gives to the item, since its landing closes them: those the call names, and
  * else those the order `before` of the agent whose work it takes up named, and where none of these is open there, all. For the successor of any other
  * agent those that agent found, or one before it in the line, since it has to read their repair.
  */
@@ -37,7 +37,7 @@ export async function findDue(
   before: OrderRead | null,
 ): Promise<Due> {
   const { after, findings: named } = input as { readonly after?: string; readonly findings?: readonly string[] }
-  if (job !== 'fix' && after === undefined) return { kind: 'due', findings: [], leftOut: [], shared: [] }
+  if (!isWriter(job) && after === undefined) return { kind: 'due', findings: [], leftOut: [], shared: [] }
   // The work's folder bears its name.
   const { items, unreadable } = await readOpen($, scope, folder.slice(folder.lastIndexOf('/') + 1))
   // It may hold a finding, which the order would then leave out without a word.

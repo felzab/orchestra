@@ -189,14 +189,17 @@ test("a rule of the person's bars a file by each of its paths and an address els
     ['ask', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'person', true],
     ['deny', 'https://shop.example/', 'https://shop.example/', 'coordinator', false],
-    ['ask', 'https://shop.example/', 'https://shop.example/', 'coordinator', true],
+    ['ask', 'https://shop.example/', 'https://shop.example/', 'coordinator', false],
+    ['ask', 'https://shop.example/', 'https://shop.example/', 'person', true],
+    // Claude Code asks for each address by itself, and names no rule then.
+    ['ask', 'https://shop.example/', 'https://till.example/', 'coordinator', true],
     ['deny', 'http://localhost:3000/', 'http://localhost:3000/', 'coordinator', true],
   ] as const) {
     const shop = computer({ files, links })
     shop.state.set('rules', { rules: [{ behavior: decision, rule: 'Read(./closed.html)' }], directories: [] })
     Object.assign(shop.$.tool, {
       check: ({ input }: { readonly input: { readonly file_path?: string; readonly url?: string } }) =>
-        Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'allow' }),
+        Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'ask' }),
     })
     const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
     const row = [decision, ruled, view, caller]

@@ -8,6 +8,8 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { amendTexts } from '../mod/text/amend.ts'
 import { planTexts } from '../mod/text/plan.ts'
+import { proveTexts } from '../mod/text/prove.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -137,7 +139,8 @@ test('new words stand in the plan and in the one line of the specification, and 
 
 test("a line from the person's words takes a new proof without their ruling, and the order of who builds it holds that one alone", async () => {
   const items = [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-2'], premises: [] }]
-  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items }) }))
+  const sessions = plan.sessions.map((one) => ({ ...one, specification: null }))
+  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items, sessions }) }))
   const $ = { ...folder.$, plugin: { name: 'orchestra', root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   folder.files.set('/plugin/checklists/logic.md', '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n')
   const proof = 'pnpm test names each sale'
@@ -173,11 +176,8 @@ test("a new proof of a line from the person's words goes without their ruling on
   expect([looked.exitCode, looked.text.includes(amendTexts.ownLook('REQ-2'))]).toEqual([1, true])
   expect((await callAmend(derived('look'), [{ requirement: 'REQ-2', proof: 'they say so', kind: 'look' }])).text).not.toContain(amendTexts.ownLook('REQ-2'))
   expect((await callAmend(derived('test'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])).exitCode).toBe(0)
-  // With their ruling a weaker one goes, and a proof whose kind nobody wrote down may have been a test.
+  // With their ruling a weaker one goes.
   expect((await callAmend(folderOf(), [{ requirement: 'REQ-2', proof, kind: 'look' }], { ruling: 4 })).exitCode).toBe(0)
-  const bare = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: undefined })] }) })
-  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'driven' }])).exitCode).toBe(1)
-  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'test' }])).exitCode).toBe(0)
 })
 
 test('one entry holds each requirement a decision of the person adds, alters and drops', async () => {
@@ -240,6 +240,28 @@ test('the last amendment of a requirement decides, and new words take back that 
     { id: 'L-1', event: 'close', how: 'moot', evidence: 'AM-1' },
     { id: 'L-2', event: 'close', how: 'moot', evidence: 'AM-4' },
   ])
+})
+
+test('what somebody was to do or to look at for a requirement ends once it is not built or left out, and stays under new words', async () => {
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const steps = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It does 1.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: settleTexts.step('REQ-12', 'It does 12.'), requirement: 'REQ-12' },
+    { ...step, id: 'L-4', text: 'Renew the certificate.' },
+  ]
+  for (const [name, change, over, closed] of [
+    ['not built', { notBuilt: true }, {}, ['L-1', 'L-2']],
+    ['left out', { dropped: true }, { ruling: 2 }, ['L-1', 'L-2']],
+    ['new words', { statement: 'It does 1 twice.' }, {}, []],
+  ] as const) {
+    const folder = folderOf({ [ledger]: steps.map((one) => `${JSON.stringify(one)}\n`).join('') })
+    const { exitCode, text } = await callAmend(folder, [{ requirement: 'REQ-1', ...change }], over)
+    const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(steps.length).map((one) => JSON.parse(one) as object)
+    expect([name, exitCode, closes]).toMatchObject([name, 0, closed.map((id) => ({ id, event: 'close', how: 'moot', evidence: 'AM-1' }))])
+    expect([name, text.includes(settleTexts.closed(closed.map((id) => ({ id, how: 'moot' }))))]).toEqual([name, closed.length > 0])
+  }
 })
 
 test('a specification that is missing, or whose line is missing or says something else, stops nothing', async () => {

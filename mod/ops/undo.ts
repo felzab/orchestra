@@ -5,6 +5,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type PlannedItem } from '../core/records.ts'
 import type { Call, Operation, Outcome, Phase, UndoPart } from '../core/types.ts'
+import { readSettings } from '../io/config.ts'
 import { commitAt, git, whatHolds } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
@@ -72,6 +73,7 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
   const first = { agent: named.agent, commits: isLanding ? taken : await newestFirst($, call.place.workspace, lead) }
   const not = back ? undoTexts.notBroughtBack(named) : undoTexts.notTakenBack(first)
 
+  const { inForce, unsure } = await step(undoSteps.find, () => readSettings($, call))
   const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, found, taken)))
   if (reverted.kind === 'conflict') {
     const later = laterLandings(found, landing, reverted.paths)
@@ -93,6 +95,8 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
     return failed([...said, not, ...first, reverted.text, undoTexts.claudeCan(back)])
   }
   said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
+  const hasCheck = inForce.gate.value !== null || unsure.includes('gate')
+  said.push(undoTexts.untried({ isBack: back, isPerson: call.caller === 'person', hasCheck }))
   const isWhole = await note($, call, parts, found, taken, reverted.commit, said)
   const left = back ? null : undoTexts.unrecorded(found.unrecorded)
   if (left !== null) said.push(left)

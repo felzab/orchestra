@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { dearestRate, forecastOf, pointsForEach, type Stand, toCome } from '../mod/core/forecast.ts'
+import { planReaders } from '../mod/core/readers.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, SessionStage, Stage, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -125,7 +126,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
   // A plan session that the person has build keeps its name.
   expect(jobsOf(one, [], 'simple', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-proof'])
-  expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
+  expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-proof', 'S1 review-proof'])
+  // Whoever read it before the update stands for one of the two.
+  expect(jobsOf(one, [built, agent('S1', 'review-code')], 'thorough')).toEqual(['S1 review-proof'])
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
   expect(jobsOf(landed)).toEqual(['S1 review-proof'])
@@ -133,7 +136,7 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(landed, [built])).toEqual(['S1 review-proof'])
   expect(jobsOf(landed, [built, agent('S1', 'review-code')], 'thorough')).toEqual([])
 
-  const requirement = { statement: 'It holds.', proof: 'a test' }
+  const requirement = { statement: 'It holds.', proof: 'a test', kind: 'test' as const }
   const two = {
     items: [
       item('S1', { paths: ['docs/a.md'] }),
@@ -222,6 +225,32 @@ test('at thorough each flow through several items counts a reader and a runner, 
   expect(jobsOf(high)?.slice(0, own.length)).toEqual(own)
 })
 
+test('a plan of eleven parts is counted in pieces and one of ten as before, and once its orders stand they are counted', () => {
+  const planOf = (count: number) => Array.from({ length: count }, (_, index) => item(`S${String(index + 1)}`, { landed: 'a1b2c3d' }))
+  const wholeOf = (items: readonly PlannedItem[], stages: readonly SessionStage[] = []) =>
+    toCome({
+      ...{ kind: 'build', plan: { format: 1, sessions: [], items: [...items, item('S90', { stage: 'whole', paths: [] })] }, helpers: [] },
+      session: { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages },
+    })?.flatMap((one) => (/^review-(?:intent|proof|words|code)$/.test(one.job) && (one.item === null || one.item === 'S90') ? [one.job] : []))
+  expect(wholeOf(planOf(10))).toEqual(['review-intent', 'review-code', 'review-words', 'review-proof'])
+  const proofs = (count: number) => [...Array<string>(count).fill('review-proof'), 'review-intent']
+  // Two pieces, and beside them those who read where they meet, the records and a path.
+  expect(wholeOf(planOf(11))).toEqual(proofs(5))
+
+  // Built, its files hold more than was counted, and the orders `review` writes for them count.
+  const built = planOf(11)
+  const pathsOf = new Map(built.map(({ id, paths }) => [id, paths]))
+  const changed = built.flatMap(({ paths }) => paths)
+  const read = { items: built, item: null, changed, pathsOf, linesOf: new Map(changed.map((path) => [path, 1500])), changedLines: 16_500 }
+  const orders = planReaders({
+    ...{ ...read, stage: 'whole', way: 'thorough', kind: 'build', outside: [], left: [] },
+    ...{ isHighByPath: false, isInCommit: true, hasRemote: true, isOnePart: false },
+  })
+  const names = orders.map(({ job }, index) => `S90-${job.toUpperCase()}${index === 0 ? '' : `-${String(index + 1)}`}`)
+  expect(orders.map(({ job }) => job)).toEqual(proofs(6))
+  expect(wholeOf(built, [{ ...stageOf('whole', 'S90'), readers: names }])).toEqual(proofs(6))
+})
+
 test('a later round counts half of what a first one takes', () => {
   const plan = { format: 1, sessions: [], items: [item('S1')] } as const
   const left = (rounds: number) =>
@@ -301,14 +330,14 @@ test('a job nobody measured goes by similar ones, a build by none, and each is n
     const found = forecastOf({ ...stand, helpers: [agent('S1', 'build'), agent('S1', 'review-proof', { ...running, dispatchedAt: at(0) })] }, new Map(measured), now)
     return found === null ? null : { minutes: found.minutes, guessed: found.guessed, unmeasured: found.unmeasured }
   }
-  // The proofs are checked now and the result is used beside it, for as long as the one of the two that was measured. A
+  // One of its two readers is at work and the other to come, each for as long as a job of their type that was measured. A
   // repair and the second look follow.
-  expect(of(['build', 20], ['exercise', 30], ['review-code', 8])).toEqual({ minutes: 30 + 10 + 15, guessed: ['review-proof'], unmeasured: [] })
+  expect(of(['build', 20], ['exercise', 30], ['review-code', 8])).toEqual({ minutes: 30 + 10 + 15, guessed: ['review-proof', 'review-proof'], unmeasured: [] })
   // With no such agent measured either, the mean of all is the best there is.
-  expect(of(['build', 20], ['review-code', 10])).toEqual({ minutes: 15 + 10 + 7.5, guessed: ['review-proof', 'exercise'], unmeasured: [] })
-  expect(of()).toEqual({ minutes: null, guessed: [], unmeasured: ['review-code', 'review-proof', 'exercise'] })
+  expect(of(['build', 20], ['review-code', 10])).toEqual({ minutes: 15 + 10 + 7.5, guessed: ['review-proof', 'review-proof'], unmeasured: [] })
+  expect(of()).toEqual({ minutes: null, guessed: [], unmeasured: ['review-proof', 'review-proof'] })
   const unbuilt = forecastOf({ ...stand, helpers: [] }, new Map([['review-code', 10]]), now)
-  expect(unbuilt).toMatchObject({ unmeasured: ['build'], guessed: ['review-proof', 'exercise'] })
+  expect(unbuilt).toMatchObject({ unmeasured: ['build'], guessed: ['review-proof', 'review-proof'] })
 })
 
 test('the last session of a work read at thorough counts the run of the earlier proofs and the two last readers', async () => {
@@ -463,6 +492,12 @@ test('the points for each agent come from two readings of one week, and the dear
     [reading('shop-2', 'start', 12, 4), reading('shop-2', 'end', 20, 4)],
   ]) {
     expect([later, pointsForEach([...good, ...later]), pointsForEach(later)]).toEqual([later, 0.5, null])
+  }
+
+  // The conversation built it, and one agent checked it.
+  for (const [from, to] of [[8, 10], [9, 11]] as const) {
+    const checked = [...week('till-1', from, to, 1), line('reported', { agent: 'CHECK', round: 1 }, 'till-1')]
+    expect([pointsForEach(checked), pointsForEach([...good, ...checked]), dearestRate(checked, [], 'shop-3', null)]).toEqual([null, 0.5, null])
   }
 
   const share = (percent: number) => ({ percent, resetsAt })

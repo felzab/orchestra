@@ -419,15 +419,21 @@ export interface Group {
   readonly ids: readonly string[]
   /** Those of them that nobody has weighed, where there are any. */
   readonly unweighed?: readonly string[]
+  /** Those of them that may be an idea nobody asked for, by `ideasIn`, where there are any. */
+  readonly optional?: readonly string[]
   /** Whether nobody reads what mends them. */
   readonly isLast?: true
   /** Whether nobody reads it where the coordinator mends them itself in fewer lines than `linesToRead`. */
   readonly isOwnUnread?: true
 }
 
+/** The findings of the class `optional`, which claim no fault and may be an idea nobody asked for, but those that the person holds already. */
+export const ideasIn = (entries: readonly (Pick<LedgerEntry, 'id' | 'class'> & Partial<Pick<LedgerEntry, 'holder'>>)[]): readonly string[] =>
+  entries.filter((entry) => entry.class === 'optional' && entry.holder !== 'person').map(({ id }) => id)
+
 /** A finding with the file it is about, `null` where it names none. */
 interface Placed {
-  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'>
+  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'> & Partial<Pick<LedgerEntry, 'holder'>>
   readonly path: string | null
 }
 
@@ -461,21 +467,27 @@ export function groupFindings(
   const all = left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
   return all.map((group) => {
     const unweighed = open.flatMap(({ entry }) => (entry.class === undefined && group.ids.includes(entry.id) ? [entry.id] : []))
-    return unweighed.length === 0 ? group : { ...group, unweighed }
+    const optional = ideasIn(open.map(({ entry }) => entry).filter(({ id }) => group.ids.includes(id)))
+    return { ...group, ...(unweighed.length === 0 ? {} : { unweighed }), ...(optional.length === 0 ? {} : { optional }) }
   })
 }
 
 /** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */
 export type Rounds = 'part' | 'whole'
 
-/** Which rounds count against a finding on an item: whoever had more than the item before them found it in the whole. */
-export const roundsOf = (item: string, { stage, from }: LedgerEntry, helpers: readonly Helper[]): Rounds =>
-  stage === undefined || stage === 'slice' || helpers.some((one) => one.name === from?.split(' ')[0] && one.item === item)
-    ? 'part'
-    : 'whole'
+/** Whether who was sent out for this item had one part before them. An item that stands for a stage of the whole is none. */
+const isPart = (id: string | null | undefined, { items = [] }: Pick<Plan, 'items'>): boolean =>
+  items.some((one) => one.id === id && (!isStage(one) || one.stage === 'slice'))
+
+/** Which rounds count against a finding: whoever had one part before them, also another than it lies in, found none of the whole. */
+export const roundsOf = ({ stage, from }: LedgerEntry, helpers: readonly Helper[], plan: Pick<Plan, 'items'>): Rounds =>
+  stage === undefined || stage === 'slice' || isPart(helpers.find(({ name }) => name === from?.split(' ')[0])?.item, plan) ? 'part' : 'whole'
+
+/** Whether a reading answers for what a reader found. One that answers for later requirements alone looks at no repair. */
+export const isOfFindings = ({ isReread, open, closed = [] }: Reading): boolean => isReread && open.length + closed.length > 0
 
 /** How many of these rounds an item has had: each is one fix and its reading, whoever and however many read it. */
-export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>, of: Rounds): number => {
-  const isOf = ({ stage }: Reading): boolean => (stage.stage === 'slice' || stage.item === item) === (of === 'part')
-  return new Set(readings.filter((one) => one.isReread && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
+export const countRounds = (item: string, { readings, plan }: Pick<Readings, 'readings'> & { readonly plan: Pick<Plan, 'items'> }, of: Rounds): number => {
+  const isOf = ({ stage }: Reading): boolean => (stage.stage === 'slice' || isPart(stage.item, plan)) === (of === 'part')
+  return new Set(readings.filter((one) => isOfFindings(one) && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
 }

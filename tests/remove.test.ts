@@ -192,7 +192,7 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
       [
         'This goes:',
         ...(isAll
-          ? ['- 2 works, shop and till, with their requests, plans, designs and reports', '- your settings for orchestra, with your stored answers']
+          ? ['- 2 works, shop and till, with their requests, plans, designs and reports', '- your settings for orchestra, with your yeses to project commands']
           : ['- the work shop, with its request, plan, designs and reports']),
         `Together 1 B${isAll ? ', from all your projects' : ''}.`,
         // No other place holds these.

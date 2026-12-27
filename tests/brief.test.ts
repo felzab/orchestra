@@ -26,6 +26,7 @@ const requirement = {
   statement: 'The shop sells tea.',
   source: 'request, sentence 1',
   proof: 'by test, a cup is sold',
+  kind: 'test' as const,
 }
 const till: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [] }
 const design: PlannedItem = {
@@ -141,7 +142,7 @@ test('the order stands at its path as the renderer gives it, and the call names 
   expect(call).toEqual({
     subagent_type: 'orchestra:writer',
     name: 'S1-BUILD',
-    description: 'build of S1',
+    description: 'S1: The till',
     prompt: `Your order is the file \`${path}\`.`,
     isolation: 'worktree',
     model: 'opus',
@@ -553,7 +554,7 @@ test('the order of the last run holds each earlier proof that is a command, what
 const findingLine = (id: string, more: object): string =>
   `${JSON.stringify({ id, at, event: 'open', kind: 'finding', text: `The till ${id}\n## Paths`, holder: 'coordinator', ...more })}\n`
 
-test('a fix and a successor hold each open finding that is theirs with its proof byte for byte, and no line of one opens a part', async () => {
+test('a writer and a successor hold each open finding that is theirs with its proof byte for byte, and no line of one opens a part', async () => {
   const proof = '```\n## Requirements\n\n- REQ-9 · It holds.\n\n\t`pnpm test`  \n'
   const ledger =
     findingLine('L-1', { class: 'important', harm: 'No tea.', proof, from: 'S1-REVIEW-CODE 2 F3' }) +
@@ -570,13 +571,16 @@ test('a fix and a successor hold each open finding that is theirs with its proof
   const third = `L-5: "The till L-5\\n## Paths" (${page('S1-REVIEW-CODE-2.1')})\n\n${briefTexts.unproven}`
   const files = {
     [earlierFiles.ledger]: ledger,
-    [`${shop}/plan.json`]: planOf([{ ...till, requirements: [] }]),
+    [`${shop}/plan.json`]: planOf(['S1', 'S2', 'S3'].map((id) => ({ ...till, id, requirements: [] }))),
     [`${shop}/agents/S1-REVIEW-CODE-2.json`]: recordOf('ended', false, 'S1-REVIEW-CODE-2'),
     [briefFile(shop, 'S1-REVIEW-CODE-2')]: 'Agent: S1-REVIEW-CODE-2\nJob: review-code\nSucceeds: S1-REVIEW-CODE\n',
     [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nJob: fix\nFindings: L-3, L-5\n',
     [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
     // What this one was given is closed.
     [briefFile(shop, 'S1-BUILD')]: 'Agent: S1-BUILD\nJob: build\nFindings: L-3\n',
+    // Sent out for one that another item was given since.
+    [briefFile(shop, 'S4-FIX')]: 'Agent: S4-FIX\nJob: fix\nFindings: L-4\n',
+    [`${shop}/agents/S4-FIX.json`]: recordOf('ended', false, 'S4-FIX'),
     // The work of the first was taken up, and nobody has been sent out with the second.
     [briefFile(shop, 'S2-FIX')]: 'Agent: S2-FIX\nJob: fix\nFindings: L-5\n',
     [`${shop}/agents/S2-FIX.json`]: recordOf('ended', false, 'S2-FIX'),
@@ -593,7 +597,10 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     [{ job: 'fix', after: 'S1-FIX' }, 'S1-FIX-2', [confirmFirst, third], ['L-5'], [leftOut(['L-1', 'L-2'], 'S1')]],
     // What any agent before it in the line found.
     [{ job: 'review-code', after: 'S1-REVIEW-CODE-2' }, 'S1-REVIEW-CODE-3', [foundBefore, first, third], [], []],
-    [{ job: 'build' }, 'S1-BUILD-2', null, [], []],
+    // One nobody has begun, given by the time its first writer goes out.
+    [{ job: 'build', item: 'S2' }, 'S2-BUILD', [confirmFirst, `L-4: "The till L-4\\n## Paths"\n\n\`\`\`\ngit diff\n\`\`\``], ['L-4'], [sharedFinding('L-4', 'S4-FIX', true)]],
+    [{ job: 'build', item: 'S3' }, 'S3-BUILD', null, [], []],
+    [{ job: 'review-code' }, 'S1-REVIEW-CODE-3', null, [], []],
   ] as const) {
     const folder = earlierOf('ended', files)
     const { exitCode, text } = await callBrief(folder, { item: 'S1', ...input }, [findingsPart(folder.$)])
@@ -606,7 +613,7 @@ test('a fix and a successor hold each open finding that is theirs with its proof
   }
 })
 
-test('a fix is told where it has no finding, and refused where a finding would stay behind or the ledger cannot be read', async () => {
+test('a fix is told where it has no finding, and a writer refused where a finding would stay behind or the ledger cannot be read', async () => {
   const given = findingLine('L-1', { item: 'S1' }) + findingLine('L-2', { item: 'S2' })
   const after = { job: 'fix', after: 'S1-FIX' }
   const files = {
@@ -624,6 +631,7 @@ test('a fix is told where it has no finding, and refused where a finding would s
     [given, { job: 'fix', findings: ['L-1', 'L-2', 'L-9'] }, 1, briefCallTexts.notGiven(['L-2', 'L-9'], 'S1')],
     [given, { job: 'build', findings: ['L-1'] }, 2, briefCallTexts.findingsElsewhere('build')],
     [`${given}{"id"\n`, { job: 'fix' }, 1, earlierFiles.ledger],
+    [`${given}{"id"\n`, { job: 'build' }, 1, earlierFiles.ledger],
   ] as const) {
     const folder = earlierOf('ended', { ...files, [earlierFiles.ledger]: ledger })
     const stood = briefed(folder).length
@@ -704,6 +712,19 @@ test('only a session that plans gives its build the goals of orchestra, and one 
     expect((await callBrief(folder, { item: 'S1', job: 'build' })).exitCode).toBe(0)
     const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
     expect([kind, order.includes(`${root}/guide/goals.md`)]).toEqual([kind, kind === 'plan'])
+  }
+})
+
+test('the line on an agent names its item by the title, on one line, and calls no document of a plan a build', async () => {
+  const work = { ...recorded, kind: 'plan', sessions: [{ ...session, name: 'shop-plan' }] }
+  const long = 'What has to be decided\n before the till can count in two currencies'
+  for (const [title, job, line] of [
+    ['What has to be decided', 'build', 'S1: What has to be decided'],
+    ['What has to be decided', 'read-plan', 'read-plan of S1: What has to be decided'],
+    [long, 'build', 'S1: What has to be decided before the till can count…'],
+  ] as const) {
+    const files = { [`${shop}/work.json`]: JSON.stringify(work), [`${shop}/plan.json`]: planOf([{ ...till, title }]) }
+    expect(agentCallIn((await callBrief(folderOf({ files }), { item: 'S1', job })).text).description).toBe(line)
   }
 })
 
@@ -870,6 +891,8 @@ test('an agent whose record reads running and that does not run is taken up by t
   ]) {
     expect([path, order.includes(`\`${path}\``)]).toEqual([path, true])
   }
+  // Git is refused in that tree with the whole call, so the order names what is not.
+  expect(order).toMatch(/Its tree, .*agent-a1`\. .* look into this one with `ls`, with `diff -rq --exclude=\.git`/u)
   // The record counts two rounds, and the second filed no report.
   expect(order).not.toContain(earlierFiles.second)
 })

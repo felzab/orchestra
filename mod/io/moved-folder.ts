@@ -72,8 +72,8 @@ export async function bringHere(
   // The agents' copies and what orchestra made in Git are the main checkout's, also for a work in a linked worktree.
   const main = await mainCheckoutOf($, here)
   const [project = ''] = work.workspace.split(`${treesFolder}/`)
-  // A worktree can be gone by itself, and its project stands where it stood.
-  const isInside = project !== work.workspace && (await isGone($, project, main))
+  // A worktree can be gone by itself. Its project then stands where it stood, and what lies there for it is not moved onto itself.
+  const isInside = project !== work.workspace && project !== main && (await isGone($, project, main))
   const from = isInside ? project : work.workspace
   const own = isInside ? placeIn(work.workspace, from, main) : null
   const stands = own === null ? null : await reach($, own, $.fs.exists(`${own}/.git`))

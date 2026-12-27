@@ -31,7 +31,10 @@ export const dispatchRefusals = {
   otherType: (name: string, ordered: string, given: string): string =>
     `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the same Agent call again with the type ${ordered}.`,
   started: (name: string): string =>
-    `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
+    `The agent "${name}" has started already: send it more work with SendMessage, or, where it was stopped or does not answer, ` +
+    (isCheckName(name)
+      ? 'make the same Agent call with the next free number in its name and its path, such as CHECK-2.'
+      : `call brief with after="${name}" for a successor that takes its work up.`),
   /** For the modes `auto` and `plan`: each field that differs, with the value `brief` gives, `undefined` for none. */
   changed: (name: string, fields: readonly (readonly [field: string, value: unknown])[]): string => {
     const right = fields.map(([field, value]) =>

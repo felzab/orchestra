@@ -5,7 +5,7 @@
 // It changes no part of the work a conversation must take the folder for: called where another conversation holds the
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession, hasNotReported } from '../core/holder.ts'
+import { findOpenSession, hasNotReported, isTakenUp } from '../core/holder.ts'
 import { succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type LedgerEntry, type Session } from '../core/records.ts'
@@ -32,7 +32,16 @@ import { weekHold } from './week-hold.ts'
 export interface StopWords {
   /** The reply's last sentence. */
   readonly atOnce: string
-  /** The two steps of a change of account, for `/orchestra:switch` and the end of the last agent after it. */
+  /** What becomes of the work of the agents that were stopped, by their number. */
+  readonly kept: (count: number) => string
+  /** In place of `kept` where no agent was stopped. */
+  readonly noneStarts: string
+  readonly howToGoOn: string
+  /** What the stop button does and what the command does. The page alone says it, as it does `afterTurn`. */
+  readonly button: string
+  /** When a command counts that is typed while a turn runs. */
+  readonly afterTurn: string
+  /** The two steps of a change of account, for `/orchestra:stop finish` and the end of the last agent after it. */
   readonly steps: string
 }
 
@@ -184,21 +193,21 @@ async function nameLeft($: EngineInterface, call: Call, { work, folder, session 
       hasNotReported(one) &&
       unlanded.some(({ agent, isRunning }) => agent === one.name && !isRunning) &&
       !taken.includes(one.name) &&
-      !helpers.some(({ succeeds }) => succeeds === one.name),
+      !isTakenUp(one, helpers),
   )
   return left.length === 0 ? null : workTexts.helpers(work, left)
 }
 
 /**
  * Sets the stop, and stops the agents that run, but with `finish`, which lets them end by themselves before a change of
- * account. Whether the stop is such a switch stands beside it as `isSwitching`, which each call sets anew, so that the
+ * account. Whether the stop is such a one stands beside it as `isSwitching`, which each call sets anew, so that the
  * end of the last agent tells the person.
  */
 async function hold(
   $: EngineInterface,
   call: Call,
   { work, folder }: Live,
-  { finish, words: { atOnce, steps } }: { readonly finish: boolean; readonly words: StopWords },
+  { finish, words }: { readonly finish: boolean; readonly words: StopWords },
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
   const written = await step(stopSteps.write, () =>
@@ -231,7 +240,7 @@ async function hold(
             names.length > 0 ? stopTexts.untilLast(names.length) : null,
           ]
     // Staying with this account comes after the steps, so that "Then" follows the change it leads to.
-    const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`, stopTexts.goOnAfterAll])
+    const answer = ran([...said, ...faults, `${stopTexts.then}\n${words.steps}`, stopTexts.goOnAfterAll])
     return !isAllRead || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
   const stopped = await step(stopSteps.agents, () => stopRunning($, work, folder))
@@ -243,9 +252,9 @@ async function hold(
   const said = [
     ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
-    ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
+    ended.length === 0 ? words.noneStarts : words.kept(ended.length),
   ]
-  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, atOnce])
+  const answer = ran([...said, words.howToGoOn, ...unread(unreadable), ...faults, words.atOnce])
   return isWhole && faults.every((one) => one === null) ? answer : { ...answer, kind: 'failed' }
 }
 

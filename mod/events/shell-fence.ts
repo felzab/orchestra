@@ -1,7 +1,9 @@
 // The fence over the shell commands of orchestra's agents, and the one that keeps programs off the graphics card, which
 // holds for the coordinator and for a written script too. Each is a reminder at the moment of a common mistake and no
 // security boundary: the first knows five forms that change a file, and a path or a folder only where the command writes it
-// out, and the second knows the flags of a browser, and not a script that had them before.
+// out, and the second knows the flags of a browser, and not a script that had them before. The first does not see a `..` or
+// a link that a path meets only as the command runs: one written as `$'\x2e'`, or made earlier in the same command. And a
+// name that `mktemp` gave an agent stays that agent's, though somebody else makes one of the same name later.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { cardFlagsIn } from '../core/browser.ts'
 import { rulingsFile, workFolder } from '../core/paths.ts'
@@ -30,6 +32,8 @@ interface Changed {
   readonly path: string
   /** Whether the name itself is taken away, as by `rm`, so that a link there is not followed. */
   readonly isEntry: boolean
+  /** Whether `rm` deletes it and it is written in full, so that nothing but its own path says what goes. */
+  readonly isDeleted?: boolean
 }
 
 /** The sentence with which an agent's command is refused before it runs, or `null`. Nothing passes it. */
@@ -53,9 +57,14 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
   const places = await placesOf($, scope, agentId)
   if (places === null) return null
   const changes = await places.changes()
+  let made: readonly string[] | null = null
   for (const each of changed) {
     const path = await landingOf($, each)
     if (changes.some((place) => liesIn(path, place.path))) continue
+    if (each.isDeleted === true) {
+      made ??= await madeBy($, agentId)
+      if (made.some((own) => liesIn(path, own))) continue
+    }
     const copy = await copyFor($, scope, path, changes)
     if (copy !== null) return refuse(editFenceTexts.original(path, copy))
     const reason = editFenceTexts.outside(path, changes)
@@ -65,7 +74,7 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
 }
 
 /** Where the change takes place, spelled as the agent's places are. */
-async function landingOf($: EngineInterface, { path, isEntry }: Changed): Promise<string> {
+async function landingOf($: EngineInterface, { path, isEntry }: Pick<Changed, 'path' | 'isEntry'>): Promise<string> {
   // Git Bash takes its home folder from `HOME`, and from the profile where that is not set.
   const home = async () => (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
   const whole = path.startsWith('~') ? `${await home()}${path.slice(1)}` : path
@@ -127,7 +136,7 @@ function changedBy({ program, options, operands }: ProgramCall): readonly Change
   const has = (names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   switch (program) {
     case 'rm':
-      return removed(operands)
+      return removed(operands).map((each) => ({ ...each, isDeleted: true }))
     case 'mv':
     case 'cp': {
       const into = options.filter(({ name }) => ['-t', '--target-directory'].includes(name)).map(({ value }) => value)
@@ -161,13 +170,15 @@ const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+|(?:tcp|udp)\/.+)$/
 function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variables'>, isWindows: boolean): readonly Changed[] {
   const full = isWindows ? /^(?:[\\/]|(?:~|[A-Za-z]:)(?:[\\/]|$))/ : /^(?:\/|~(?:\/|$))/
   return parts.flatMap((part) =>
-    writtenBy(part).flatMap(({ path: written, isEntry }) =>
+    writtenBy(part).flatMap(({ path: written, isEntry, isDeleted = false }) =>
       valuesOf(written, variables).flatMap((value) => {
         const pattern = value.search(/[*?[{]/)
         // A pattern is judged by the folder in front of it.
         const path = pattern < 0 ? value : value.slice(0, pattern).replace(/[^\\/]*$/, '')
         const whole = full.test(path) ? path : part.folder === null ? null : below(part.folder, path)
-        return whole === null || device.test(whole) ? [] : [{ path: whole, isEntry }]
+        // A `..` and a pattern in the middle can both lead through a link to somewhere else.
+        const isPlain = full.test(path) && !/\.\.|[*?[{].*[\\/]/.test(value)
+        return whole === null || device.test(whole) ? [] : [{ path: whole, isEntry, isDeleted: isDeleted && isPlain }]
       }),
     ),
   )
@@ -176,7 +187,13 @@ function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variab
 /** The most steps in which the values of a word are worked out, so that `a=$b; b=$a` ends. */
 const mostSteps = 1000
 
-/** The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. */
+/** Where a value ends one path and begins the next. A blank ahead of anything else may belong to a name, as in `Ada Lane`. */
+const between = /\s*\n\s*|\s+(?=[/~]|[A-Za-z]:[\\/])/
+
+/**
+ * The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. A value
+ * that holds several paths gives each, since Bash may split it.
+ */
 function valuesOf(word: string, variables: ShellCommand['variables']): readonly string[] {
   const values: string[] = []
   const open = [word]
@@ -185,7 +202,7 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
     if (text === undefined) break
     const [written, plain, braced] = /\$(?:(\w+)|\{(\w+)\})/.exec(text) ?? []
     if (written === undefined) {
-      if (!/\$[^\w\s/.]|`|[<>]\(/.test(text)) values.push(text)
+      if (!/\$[^\w\s/.]|`|[<>]\(/.test(text)) values.push(...text.split(between).filter((path) => path !== ''))
       continue
     }
     const name = plain ?? braced ?? ''
@@ -195,6 +212,55 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
     open.push(...known.map((value) => text.replace(written, () => value)))
   }
   return values
+}
+
+// What the agent made itself
+
+/**
+ * The folders and files that `mktemp` made for this agent in its earlier commands, spelled as `landingOf` does. Claude Code
+ * keeps each call of the agent's with what it printed, so nothing is noted here. What it cannot give back was made by nobody.
+ */
+async function madeBy($: EngineInterface, agentId: string): Promise<readonly string[]> {
+  const rows = await $.session.messages({ agentId }).catch(() => [])
+  const calls = Array.isArray(rows) ? rows.flatMap(({ toolUses }) => toolUses) : []
+  const printed = calls.flatMap(({ tool, input: { command }, text }) =>
+    tool === 'Bash' && typeof command === 'string' && text !== undefined ? (madeIn(command, text) ?? []) : [],
+  )
+  const spelled = await Promise.all(printed.map((path) => landingOf($, { path, isEntry: true }).catch(() => null)))
+  return spelled.filter((path) => path !== null)
+}
+
+/** A word as it is written, in which the shell runs nothing. A `\x60` is a backtick. */
+const word = String.raw`(?:[^\s;&|<>()\\#'"\x60]|"[^"()\\\n\x60]*"|'[^'\n]*')+`
+/** What stands behind a command that lets the next one follow. */
+const then = String.raw`[ \t]*(?:;|&&|\n)\s*`
+/** A word that is no option and no device, by which `cp` and `mktemp` could print something else, or nothing. */
+const operand = String.raw`[ \t]+(?!["']?-|\S*/dev/)${word}`
+/** `mktemp` with the options by which it makes something and names what fails. A bare variable may hold others. */
+const maker = String.raw`mktemp(?:[ \t]+(?:-[dtp]+|--directory)(?=[ \t]|[;)&\n]|$)|(?![ \t]+\$)${operand})*`
+/** What sets variables, or goes to a folder in full: a `cd` to any other may print where it went. */
+const ahead = String.raw`(?:(?:export[ \t]+)?\w+=(?:${word})?|cd[ \t]+(?=["']?(?:/|[A-Za-z]:))${word})`
+const named = String.raw`"?\$(?:\k<name>|\{\k<name>\})"?`
+const filling = String.raw`(?:cp(?:[ \t]+-[Rapr]+)?(?:${operand})+|mkdir(?:[ \t]+-p)?(?:${operand})+|cd[ \t]+${named})`
+/**
+ * A command whose first line is the path of what `mktemp` made: up to there nothing stands in it that could print a line of
+ * its own, or be passed over without one. Bash sets the two names itself.
+ */
+const making = new RegExp(
+  String.raw`^\s*(?:${ahead}${then})*(?:(?<direct>${maker})|(?<name>(?!OLDPWD|DIRSTACK)[A-Za-z]\w*)=(?<quote>"?)\$\([ \t]*(?<set>${maker})[ \t]*\)\k<quote>${then}(?:${filling}${then})*echo[ \t]+${named})[ \t]*(?:;|&&|\n|$)`,
+)
+
+/**
+ * The path that `mktemp` made in a command, which printed this, or `null`. Its last name has to be of the form `mktemp`
+ * gives, `tmp.` and ten signs or as the template says, which no folder has that a person named.
+ */
+function madeIn(command: string, printed: string): string | null {
+  const { direct, set } = making.exec(command)?.groups ?? {}
+  const given = direct ?? set
+  if (given === undefined) return null
+  const [, before = 'tmp.', signs = 'X'.repeat(10), behind = ''] = /([\w.-]*?)(X{6,})([\w.-]*)/.exec(given) ?? []
+  const name = `${before.replaceAll('.', '\\.')}\\w{${String(signs.length)}}${behind.replaceAll('.', '\\.')}`
+  return new RegExp(`^(?:Exit code \\d+\\n)?((?:[A-Za-z]:)?/(?:[^\\n]*/)?${name})\\r?(?:\\n|$)`).exec(printed)?.[1] ?? null
 }
 
 // What would compute on the graphics card

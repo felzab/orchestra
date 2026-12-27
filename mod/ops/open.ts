@@ -35,7 +35,7 @@ import { sessionCutTexts } from '../text/session-cut.ts'
 import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
-import { callOfCheck, withoutHarm } from './check-order.ts'
+import { callOfCheck, heirOf, withoutHarm } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
@@ -57,14 +57,14 @@ export function open($: EngineInterface): Operation {
         kind: {
           enum: ['build', 'research', 'question', 'review', 'plan'],
           description:
-            'The sort of result asked for. A new work needs it. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds.',
+            'The sort of result asked for. A new work needs it. `review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing as it stands, such as a manual or a page, is `question`. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds.',
         },
         request: {
           type: 'array',
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           description:
-            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
+            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here or whose next stage `begin` names, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
         way: {
           enum: levels,
@@ -74,7 +74,7 @@ export function open($: EngineInterface): Operation {
         unchecked: {
           type: 'boolean',
           description:
-            'True where only words or a look change, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
+            'True where only words or a look change and a mistake shows at once, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
@@ -176,7 +176,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
   const known = record.kind === 'found' ? record.value : null
-  const earlier = await endedHere($, call, known, given)
+  const earlier = await findEnded($, call, known, given)
+  const isStage = earlier?.last.nextStage !== undefined
   const kind = given.kind ?? (isAgain ? record.value.kind : (earlier?.work.kind ?? null))
   if (kind === null) return refuse(known !== null && known.end !== null ? workTexts.newWork(name) : workTexts.notOpenHere(name))
   const session = kind === 'plan' ? `${name}-plan` : `${name}-${String((earlier?.work.sessions.length ?? 0) + 1)}`
@@ -196,9 +197,14 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const again = await settleFolder($, call, { kind: 'new' })
   if (again.kind !== 'free') return endUnsettled(again)
   // Another folder's conversation may have made a work of this name since the names were read, and taking the folder
-  // would enter this one there. It is looked for once more behind that, so that its record is never written over.
-  const isFree = async (): Promise<boolean> => earlier !== null || (await readJson($, workFile(folder), asWork)).kind === 'missing'
-  if (!(await isFree())) return refuse(nameTexts.work(name))
+  // would enter this one there. It is looked for once more behind that, so that its record is never written over. The same
+  // holds for a work that ended with a next stage, which any conversation of this folder may begin.
+  const isFree = async (): Promise<boolean> => {
+    const now = await readJson($, workFile(folder), asWork)
+    return earlier === null ? now.kind === 'missing' : now.kind === 'found' && now.value.end !== null
+  }
+  const notFree = refuse(earlier === null ? nameTexts.work(name) : workTexts.madeAlready(name))
+  if (!(await isFree())) return notFree
   // A playback that waited for a yes ended its turn before this call. Every turn that ends later says nothing of one.
   const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
   await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
@@ -214,7 +220,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
       : { ...earlier.work, kind, end: null, sessions: [...earlier.work.sessions, added] }
   const unsaved =
     taken ??
-    ((await isFree()) ? null : refuse(nameTexts.work(name))) ??
+    ((await isFree()) ? null : notFree) ??
     (await save(workSteps.writeRequest, () =>
       // A call that was cut short may have left the request here, so what stands there stays.
       changeText($, call, requestFile(folder), (old) => {
@@ -235,14 +241,15 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, { work: made, wish: earlier === null ? null : request.sentences.join('\n'), playback }) : null,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, { work: made, wish: earlier === null || isStage ? null : request.sentences.join('\n'), playback }) : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
 /**
  * What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. `wish` is what the person
- * wished for once it had ended, which goes to whoever checked the work, since they know it.
+ * wished for once it had ended, which goes to whoever checked the work, since they know it. A next stage is none: it is as
+ * large as a work, and whoever checked the last one may have worked for another conversation.
  */
 async function sayNext(
   $: EngineInterface,
@@ -254,25 +261,27 @@ async function sayNext(
   if (!isSimple(work, null) || session === undefined) return playback
   if (session.way === 'quick') return null
   const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
-  const known = wish === null ? null : knownChecker(await withoutHarm($, folder, helpers), session)
+  const whoKnow = wish === null ? [] : await withoutHarm($, folder, helpers)
+  const known = knownChecker(whoKnow, session)
   if (wish !== null && known !== null) {
     // The commit it begins at was written as the workspace was set up.
     const standing = await readJson($, workFile(folder), asWork)
     const beganAt = standing.kind === 'found' ? standing.value.sessions.at(-1)?.beganAt : undefined
-    if (beganAt !== undefined) return simpleTexts.sendWish(known, wishTexts.message(wish, beganAt, null))
+    if (beganAt !== undefined) return simpleTexts.sendWish(heirOf(whoKnow, known), wishTexts.message(wish, beganAt, null))
   }
   return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, helpers.map(({ name }) => name))))
 }
 
 /**
- * The work of this name that ended in this conversation and had no plan, with its last session, or `null`. A later wish
- * goes on with it by a further session, at a level of its own. In another conversation the name is taken, since nobody there has seen the work.
+ * The work of this name that ended and had no plan, with its last session, or `null`. A later wish goes on with it by a
+ * further session, at a level of its own. In another conversation the name is taken, since nobody there has seen the work,
+ * unless its end named a next stage, of which `begin` tells there.
  */
-async function endedHere($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
+async function findEnded($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
   const last = work?.sessions.at(-1)
   if (work === null || last === undefined || work.end === null || !isSimple({ kind: kind ?? work.kind }, null)) return null
   const isMine = last.conversations.some(({ id }) => id === call.place.conversation)
-  if (!isMine || !isSimple(work, null) || !(await isOfHere($, call, work, name))) return null
+  if (!(isMine || last.nextStage !== undefined) || !isSimple(work, null) || !(await isOfHere($, call, work, name))) return null
   return (await readJson($, planFile(workFolder(call.place.roots, name)), asPlan)).kind === 'missing' ? { work, last } : null
 }
 
@@ -376,19 +385,22 @@ async function goOn(
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return refuse(workTexts.noWork(name))
-  // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
-  // person has answered for this folder by now though the set-up may stop.
+  // A session that only read builds from here on, and nothing turns it back. A review of which no range was given out was a
+  // look through a thing as it stands. It is written before git is touched, since the person has answered for this folder
+  // by now though the set-up may stop.
   const reason = await step(workSteps.maskReason, () => maskReason($, call, wayReason))
-  const isTurned = wanted.kind === 'build' && work.kind === 'found' && work.value.kind !== 'build'
+  const former = work.kind === 'found' ? work.value.kind : null
+  const isLook = wanted.kind === 'question' && former === 'review' && (session.stages ?? []).length === 0
+  const turned = (wanted.kind === 'build' && former !== 'build') || isLook ? wanted.kind : null
   const way = await levelFrom($, folder, wanted, session, isLevelGiven || given === 'quick' ? given : null)
   const unturned =
-    isTurned || way !== session.way
+    turned !== null || way !== session.way
       ? await save(workSteps.writeWork, () =>
           changeJson($, call, workFile(folder), asWork, (old) =>
             old === null
               ? null
               : {
-                  ...(isTurned ? { kind: 'build' as const } : {}),
+                  ...(turned === null ? {} : { kind: turned }),
                   sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, way, wayReason: reason.text } : one)),
                 },
           ),

@@ -1,7 +1,7 @@
 // A made-up git for the tests of what works with branches, trees and merges. It holds one repository in the files of the
 // made-up disk, so that a test writes a file and git sees it. A command, an option or a word it does not know throws, and so
-// does a call whose answer it would have to guess, so that no test stands on a guess. checks/git.check.ts compares it with
-// the real one.
+// does a call whose answer it would have to guess, so that no test stands on a guess. The five files `checks/git-*.check.ts`
+// compare it with the real one.
 //
 // It is simpler than git in three ways. A file's change on one side of a merge is one stretch of lines, from the first that
 // differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
@@ -164,7 +164,10 @@ const isBinary = (...texts: readonly string[]): boolean => texts.some((text) => 
 
 /** The lines the change from one text to the other deletes and adds, each behind its sign, the deleted ones first. */
 function changedLines(was: string, now: string): readonly string[] {
-  const [old, young] = [linesOf(was), linesOf(now)]
+  // Only the stretch that differs is compared, since that takes time by the product of both sides' lines.
+  const whole = linesOf(was)
+  const { start, end, lines: young } = stretchOf(whole, linesOf(now))
+  const old = whole.slice(start, end)
   // How many lines both hold in one order from the two places on.
   const rows: number[][] = Array.from({ length: old.length + 1 }, () => new Array<number>(young.length + 1).fill(0))
   const at = (one: number, other: number): number => rows[one]?.[other] ?? 0
@@ -1470,7 +1473,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const form = args.find((arg) => arg.startsWith('--format='))
       const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing], 1)
+      const output = args.find((arg) => arg.startsWith('--output='))
+      allow('log', args, [form ?? '', words ?? '', most ?? '', output ?? '', '-z', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
@@ -1512,7 +1516,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       }
       const end = args.includes('-z') ? '\0' : '\n'
       const shown = most === undefined ? found : found.slice(0, Number(most.slice(1)))
-      return ok(shown.map((id) => `${say(id)}${end}`).join(''))
+      const said = shown.map((id) => `${say(id)}${end}`).join('')
+      if (output === undefined) return ok(said)
+      const file = output.slice('--output='.length)
+      if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) throw new Error('The made-up git logs into a folder that is there.')
+      files.set(file, said)
+      return ok()
     },
     // With "--output=<whole path>" it writes what differs between the index and the disk into that file, here a line for each
     // path in place of the change, or what differs between two commits: here the line that names each file and the lines that

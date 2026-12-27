@@ -1,5 +1,6 @@
 // What `begin` says of the project's folder. The coordinator reads it. What stands behind a `>` goes to the person.
 import { type FolderLook, largeFrom } from '../core/folder.ts'
+import { namedAtMost } from './end-waiting.ts'
 import { openWorkspaceTexts } from './open-workspace.ts'
 
 type Note = FolderLook['notes'][number]
@@ -16,6 +17,12 @@ const amount = (isCut: boolean): string => (isCut ? 'at least' : 'about')
 
 /** Each path in quotes, so that a line break in a name words no line of its own. */
 const listed = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
+
+/** The same, and of many the first few with the number of the rest. */
+function listedInGit(paths: readonly string[]): string {
+  const rest = paths.length - namedAtMost
+  return rest <= 0 ? listed(paths) : `${listed(paths.slice(0, namedAtMost))} and ${String(rest)} more, which \`git status\` shows`
+}
 
 const install = (how: string): string =>
   `Building here needs Git, which this computer lacks. ${how}\n` +
@@ -43,7 +50,7 @@ const copying = [
     '`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but digits ' +
     'and the letters a to f between `_` and `.db`.',
   '  Open no work here. Where the copy went through, the reply is this:',
-  '> Your copy is ready. Open the folder `<to>` in a new session and send this: `/orchestra:start <the request, word for ' +
+  '> Your copy is ready. Open the folder `<to>` in a new conversation and send this: `/orchestra:start <the request, word for ' +
     'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
   '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
     'or once the person says that it does not matter.',
@@ -118,11 +125,11 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
       )
     case 'uncommitted':
       return (
-        `- These files hold changes of the person that are in no Git commit yet: ${listed(found.paths)}. The playback ` +
+        `- These files hold changes of the person that are in no Git commit yet: ${listedInGit(found.paths)}. The playback ` +
         'says in one sentence that they come along uncommitted, and that agents do not see them, since each starts from ' +
-        'the last commit. Before an order goes out that would change one of them, commit that file alone by its path in ' +
-        'your own shell. One that Git does not know yet you move or rename instead, and one that `open` names as fit ' +
-        'for no commit you never commit.'
+        'the last commit. Before an order goes out that would change one of them, or without a plan ' +
+        'before you change one yourself, commit that file alone by its path in your own shell. One that Git does not know ' +
+        'yet you move or rename instead, and one that `open` names as fit for no commit you never commit.'
       )
   }
 }
@@ -132,14 +139,16 @@ export const folderTexts = {
   halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
     `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
     (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
-    'The person can have changed them since as well. Where a change there does not plainly belong to an item of the plan, ' +
-    'ask them whose it is before you commit it. Look with `git diff`, and into each new file, at what was done, and finish ' +
-    'it by guide/own-change.md before anything goes out for that item.',
+    'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
+    'ask them whose it is before you commit it. Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
+    'it by guide/own-change.md before anything else goes out for it.',
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
     'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
-    'in a synced folder, ask the question on that folder.',
+    'in a synced folder, ask the question on that folder. A work without a plan has no playback: what the playback is to ' +
+    'hold then stands whole in the question "Shall I build this?", above its five lines, and where nothing is asked, in ' +
+    'the closing message.',
   git: (git: FolderLook['git']): string =>
     ({
       yes: '- This folder has Git.',
@@ -149,23 +158,22 @@ export const folderTexts = {
     })[git],
 
   // How a folder gets Git, behind the sentence that it has no commit
-  /** `size` is the figure of the walk, or `null` where it broke. */
-  setUp: (size: string | null): string =>
-    [
-      '  The playback holds this word for word, and puts no question of its own about it:',
-      '> This folder has no version history yet. With your yes I set one up, with Git, a free program that is already ' +
-        `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
-        'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
-        'back each part with "undo".',
-      '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
-        'place of "With your yes I set one up", and at the end of the turn that it is done. For a planned session look in ' +
-        "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
-        'not, the typed start is no yes to Git: ask for it before you call `open`.',
-      '  After a no to that playback the reply is this:',
-      '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
-        "without getting in each other's way and each part can be undone. Claude itself works here as before: just " +
-        'write what you want, without `/orchestra:start`.',
-    ].join('\n'),
+  setUp: [
+    '  The playback holds this word for word, and puts no question of its own about it:',
+    '> So that I can bring back an earlier state of your files, I set up a version history here with your yes. It is made ' +
+      'with Git, a free program that is already on your computer. Setting it up changes none of your files and uploads ' +
+      'nothing. Git keeps it in a hidden folder named `.git` here, which you leave alone. Files that Git leaves out, ' +
+      'such as one that may hold a password, I name to you afterwards.',
+    '  The option for a no says this:',
+    '> I set nothing up and stop. Claude can do it without orchestra: write your wish without `/orchestra:start`.',
+    '  Where their yes to Git stands already, in the request itself or in the approval of the plan, leave out "with your ' +
+      'yes", and say at the end of the turn that it is done. A wish that needs no other question still needs this yes. For ' +
+      "a planned session look in the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. " +
+      'Where it does not, the typed start is no yes to Git: ask for it before you call `open`.',
+    '  After a no the reply is this:',
+    '> Then I stop here; nothing in your folder was changed. Orchestra works only where an earlier state of your files can ' +
+      'be brought back. Claude can do it without orchestra: just write your wish, without `/orchestra:start`.',
+  ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
     'playback says so in one sentence, and asks the person for no commit.',

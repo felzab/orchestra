@@ -1,4 +1,4 @@
-// What is said of git where orchestra sets it up in a folder.
+// What is said of git where orchestra sets it up in a folder. Claude reads it, and tells the person of it.
 
 export const gitSetUpTexts = {
   /** The message of the first commit. */

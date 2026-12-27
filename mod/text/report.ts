@@ -51,7 +51,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   verdicts:
     'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class or the finding names none, also class, the one it should have. Any other agent leaves it out.',
   reread:
-    'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Give closed only where the change, a run or a look shows you that the fault is gone. Where nothing you can open or run here shows it, give open and begin the evidence with "Not seen:", with what would show it. Any other agent leaves it out.',
+    'Given alone where a message asked you to read a fix, by a page `fix-<n>.md` or, where your order names a stage and no commit, in its own words: for each ledger id the message names, closed or open, with the evidence. Give closed only where the change, a run or a look shows you that the fault is gone. Where nothing you can open or run here shows it, give open and begin the evidence with "Not seen:", with what would show it. Any other agent leaves it out, one on the job read-plan too, which says under done what is mended.',
   checks:
     "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
   unread:
@@ -146,9 +146,10 @@ export const reportTexts = {
   noChecks: (ids: readonly string[]) =>
     `"checks" is empty, and the proof of ${ids.join(', ')} is a test or a command; name each such check with the exit code of its last run`,
 
-  // The page of an agent that ended with no report filed
-  unstructured: '## Its last text',
-  noReport: 'It ended with no report filed, so its last text stands here as it gave it.',
+  // The page of an agent that ended with no report filed. Whoever checks a work without a plan is asked for none, so nothing
+  // here calls that a lack.
+  unstructured: '## Its answer',
+  noReport: 'It answered in its own words and not in the parts of a report. They stand here as it gave them.',
 }
 
 /** The counts of a report's findings by class, as the coordinator reads them. */
@@ -207,12 +208,12 @@ export const endTexts = {
   notSentBack: (name: string) =>
     `${name} has ended without filing its report, and it was not sent back, so it no longer runs.`,
 
-  // What an end adds after `/orchestra:switch`
+  // What an end adds after `/orchestra:stop finish`
   /** Where nobody can tell whether it is the last end, after the file that could not be read. */
   notCounted:
     "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
   /**
-   * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
+   * The last end after `/orchestra:stop finish`, whoever stopped the agent: what the coordinator does, and what it tells the
    * person, whom the program notifies itself. `steps` are the registry's.
    */
   lastEnded: (steps: string) =>
@@ -223,7 +224,7 @@ export const endTexts = {
       endTexts.canChangeNow,
       steps,
     ].join('\n'),
-  /** What the person is told at the last end after `/orchestra:switch`, by the reply and by a notification. */
+  /** What the person is told at the last end after `/orchestra:stop finish`, by the reply and by a notification. */
   canChangeNow: 'The last agent has ended, so you can change the account now.',
   /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
   sentBack: (name: string) =>

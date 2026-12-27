@@ -1,5 +1,6 @@
 // The made-up git of the tests throws where it would have to guess, so that no test passes on an answer git never gives.
-// checks/git.check.ts compares each answer it does give with the real one, but for a file that cannot be read or replaced.
+// The five files `checks/git-*.check.ts` compare each answer it does give with the real one, but for a file that cannot be
+// read or replaced.
 import { expect, test } from 'claude-code/testing'
 import { git } from '../mod/io/git.ts'
 import { inProject, makeCaller } from './caller.ts'

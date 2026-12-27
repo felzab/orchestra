@@ -77,20 +77,25 @@ async function replyBehind($: EngineInterface, call: Call, at: At, agent: string
   const isEndNews = (wasTold && (move !== 'same' || pause.move !== null)) || since.some(({ kind }) => kind === 'toldEnd' || kind === 'weekFull')
   // A part of which nothing lands is done with the last report on it, so it was open while this agent was at work.
   const helpers = records.helpers.map((one) => (one.name === agent ? { ...one, state: 'running' as const } : one))
-  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers })
+  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers }, [], records.rulings)
   if (parts.all === 0 || isEndNews || (before?.open ?? 0) > parts.open) return []
   const { page, isWhole, ...counts } = await findForPerson($, call, records.work, true)
   if (!isWhole) return []
-  const isAny = page !== null || Object.values(counts).some((count) => count > 0)
-  const others = isAny ? statusTexts.waitsForYou({ ...counts, isWhole, isBesidePage: page !== null, work: null }) : null
+  const running = (await findRunning($, records.work.name, at.folder)).agents
+  // No step of theirs holds up what goes on, so beside an agent at work it does not read as waiting for them.
+  const later = running.length > 0 ? counts.steps : 0
+  const waiting = { ...counts, steps: counts.steps - later }
+  const isAny = Object.values(waiting).some((count) => count > 0)
+  const waits = isAny ? statusTexts.waitsForYou({ ...waiting, isWhole, isBesidePage: page !== null, work: null }) : null
+  const noted = later === 0 ? null : statusTexts.noted(later, !isAny && page === null)
+  const others = [waits, noted].filter((one) => one !== null).join(' ')
   const told = wasTold && likely !== null && end !== null ? estimateTexts.lastTold(endIn(likely), end, now, pause) : null
-  const running = parts.open === 0 ? (await findRunning($, records.work.name, at.folder)).agents : []
   // With no part open an end still to come would contradict that all are done, and what is left is the last check.
-  const isLast = running.length > 0 || (parts.open === 0 && told !== null)
+  const isLast = parts.open === 0 && (running.length > 0 || told !== null)
   const isReading = running.every(({ name }) => !isWriter(records.helpers.find((one) => one.name === name)?.job ?? 'build'))
   const begun = records.work.sessions.map(({ name }) => name)
   const hasLater = records.plan?.sessions.some(({ name, state }) => state === 'planned' && !begun.includes(name)) === true
   const left = running.length === 0 ? 'check to come' : isReading ? 'check' : 'repairs'
   const stand = isLast ? texts.allBuilt(left, hasLater) : statusTexts.partsIn(parts.all - parts.open, parts.all)
-  return [texts.wholeReply(stand, [page, others].filter((one) => one !== null), told, isLast)]
+  return [texts.wholeReply(stand, [page ?? '', others].filter((one) => one !== ''), told, isLast)]
 }

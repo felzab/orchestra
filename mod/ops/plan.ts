@@ -23,16 +23,20 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
+import { readOwn } from '../io/likely.ts'
+import { asWritten, enter, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { FileShut, givenSince, readStand } from '../io/readings.ts'
+import { FileShut, givenSince, readStand, type Stand } from '../io/readings.ts'
 import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { planFields, planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { awaitedBy } from './judge.ts'
 import { owedOf } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 
@@ -218,7 +222,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   const { from, ...given } = placed.given
   const file = from === undefined ? null : await step(planSteps.readFile, () => readNewLines($, call, from))
   if (file !== null && 'kind' in file) return file
-  const { lines = [], met = [] } = file ?? {}
+  const { lines = [], met = [], others = [] } = file ?? {}
   const fields = [...masked.fields, ...(file?.fields ?? [])]
   const told = [
     fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`,
@@ -256,10 +260,13 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     else {
       const ids = new Map(lines.map(({ raw }, index) => [raw, change.lineIds[index] ?? '']))
       const fault = await findFault($, call, () => step(planSteps.writeIds, () => writeIds($, call, from, ids)))
-      if (fault === null) said.push(planTexts.idsWritten(from))
-      else unsaved.push(fault, planTexts.idsNotWritten(from))
+      if (fault !== null) unsaved.push(fault, planTexts.idsNotWritten(from))
+      else if (others.length === 0) said.push(planTexts.idsWritten(from))
     }
+    if (others.length > 0) said.push(planTexts.otherForm(from, others))
   }
+  const unfollowed = await findFault($, call, () => step(planSteps.writeLedger, () => followInLedger($, call, given, change, said)))
+  if (unfollowed !== null) unsaved.push(unfollowed, planTexts.ledgerBehind)
   // From here on each part is read by itself, and a work that goes by a plan has one level.
   const open = findOpenSession(work.value)
   if (isFirst && open !== null && open.way !== 'thorough') {
@@ -291,6 +298,15 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     return null
   })
   if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
+  // Counted by hand, twice as many were once told to a person. This is the number that `estimate` gives.
+  const uncounted = await findFault($, call, async () => {
+    if (given.items === undefined || said.length === 0 || call.caller !== 'coordinator') return null
+    const own = await step(planSteps.countAgents, () => readOwn($, call))
+    const count = own?.outlook.forecast.toCome.length ?? 0
+    if (count > 0) said.push(planTexts.callsFor(count))
+    return null
+  })
+  if (uncounted !== null) unsaved.push(uncounted)
   const { text } = ran([
     ...(said.length === 0 ? [planTexts.nothing] : said),
     agents.length === 0 ? null : planTexts.oldOrders(agents),
@@ -317,10 +333,13 @@ async function sayUnread($: EngineInterface, scope: Scope, folder: string, items
     if (!items.includes(item.id)) continue
     const isRead = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === item.id)
     const ids = item.landed !== undefined ? await owedOf($, scope, stand, item) : isRead ? givenSince(stand, item) : []
-    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids))
+    if (ids.length > 0) said.push(planTexts.toBeRead(item.id, ids, item.landed ?? builderOf(stand, item.id)))
   }
   return said
 }
+
+const builderOf = ({ helpers }: Stand, id: string): string =>
+  helpers.findLast(({ item, type }) => item === id && type === 'orchestra:writer')?.name ?? ''
 
 /**
  * Records each requirement of the call that rests on a ruling given after the first writer went out and that no amendment
@@ -371,7 +390,7 @@ async function recordAdded(
     .filter(({ own }) => own.length > 0)
     .map(({ ruling: { number, question, answer }, own }, index): Amendment => ({
       ...{ id: `AM-${String(highest + index + 1)}`, at, ruling: number, decidedBy: 'person', specificationLines: [] },
-      changes: own.map(({ id, statement, proof, kind = 'test' }) => ({
+      changes: own.map(({ id, statement, proof, kind }) => ({
         ...{ requirement: id, planned: null, added: true },
         built: { statement, proof: `${kind}: ${proof}` },
       })),
@@ -380,6 +399,31 @@ async function recordAdded(
     }))
   const written = await appendLines($, call, amendmentsFile(folder), entries)
   if (written.kind === 'written') said.push(...entries.map(planTexts.addedRecorded))
+  return written
+}
+
+/**
+ * Has the ledger follow the call: a finding loses the item that was to mend it and is given up, so that it counts again on the
+ * one it was found in, and the steps of whoever had a requirement in hand that the call gives to a session are closed, as
+ * `settle` does where it carries one to a session. What was done goes into `said`.
+ */
+async function followInLedger($: EngineInterface, call: Call, { items = [], sessions = [] }: Given, { fields }: PlanChange, said: string[]): Promise<Written | null> {
+  const givenUp = items.flatMap(({ id, dropped }) => (id === undefined || dropped === undefined ? [] : [id]))
+  const moved = sessions.flatMap(({ requirements = [] }) => requirements)
+  if (givenUp.length + moved.length === 0) return null
+  const ownerOf = (id: string): string => fields.requirements?.find((one) => one.id === id)?.session ?? ''
+  const { items: open } = await readOpen($, call)
+  const freed = open.filter(({ kind, item = '' }) => kind === 'finding' && givenUp.includes(item)).map(({ id }) => id)
+  const close = open.flatMap((entry) => {
+    const { id, requirement = '' } = entry
+    return awaitedBy(entry) === 'carried' && moved.includes(requirement) ? [{ id, how: 'moot', evidence: ownerOf(requirement) }] : []
+  })
+  if (freed.length + close.length === 0) return null
+  const change = freed.map((id) => ({ id, fields: { item: null } }))
+  const written = asWritten(await enter($, call, { change, close })) ?? { kind: 'stopped' }
+  if (written.kind !== 'written') return written
+  if (freed.length > 0) said.push(planTexts.freed(freed))
+  if (close.length > 0) said.push(settleTexts.closed(close))
   return written
 }
 
@@ -432,10 +476,16 @@ interface ReadFile {
   readonly lines: readonly ReadLine[]
   /** The ids of the others. */
   readonly met: readonly MetId[]
+  /** The numbers of the lines that name a source or a proof and are read as no requirement. */
+  readonly others: readonly number[]
   /** The places a secret was taken out of. */
   readonly fields: readonly string[]
   readonly fault: string | null
 }
+
+/** Whether a line that is read as no requirement names a source or a proof all the same, such as behind a comma or on a line of its own. */
+const isInOtherForm = (line: string): boolean =>
+  /\bsource:\W*(?:sentence|ruling|derived)\b/i.test(line) || new RegExp(`\\bproof:\\W*(?:${proofKinds.join('|')})\\b`, 'i').test(line)
 
 /** Reads the file `from`, or gives how the call ends without it. */
 async function readNewLines($: EngineInterface, call: Call, path: string): Promise<ReadFile | Outcome> {
@@ -444,12 +494,16 @@ async function readNewLines($: EngineInterface, call: Call, path: string): Promi
   if (found.kind === 'missing') return refuse(planTexts.noFile(path))
   const lines: ReadLine[] = []
   const met: MetId[] = []
+  const others: number[] = []
   const fields: string[] = []
   let fault: string | null = null
   for (const [index, raw] of found.value.split(lineEnd).entries()) {
     const read = readRequirementLine(raw)
     const number = index + 1
-    if (read === null) continue
+    if (read === null) {
+      if (isInOtherForm(raw)) others.push(number)
+      continue
+    }
     if (read.id !== null) {
       met.push({ id: read.id, line: number })
       continue
@@ -460,7 +514,7 @@ async function readNewLines($: EngineInterface, call: Call, path: string): Promi
     fault ??= masked.fault
     lines.push({ ...read, ...(masked.value as unknown as Pick<ReadLine, 'statement' | 'source' | 'proof'>), number, raw })
   }
-  return { lines, met, fields, fault }
+  return { lines, met, others, fields, fault }
 }
 
 const lineEnd = /\r?\n/

@@ -123,7 +123,7 @@ export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): rea
   })
 }
 
-/** What each took. The record of one of an earlier orchestra holds none. */
+/** What each took. A record holds none where Claude Code named no figure. */
 export const usesOf = (some: readonly Helper[]): readonly number[] => some.flatMap(({ use }) => use ?? [])
 
 /** The middle one, or of an even number the mean of the two there, or `undefined` where there are fewer than `fewest`. */

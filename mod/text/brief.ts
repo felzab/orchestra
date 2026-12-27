@@ -1,3 +1,7 @@
+/** Claude Code refuses Git there with the whole call it stands in, which can hold the first look at the order too. */
+const lookInto =
+  'Claude Code lets you run Git in your own tree alone, so look into this one with `ls`, with `diff -rq --exclude=.git` or by reading its files'
+
 /** The fixed words of an agent's order. A value given in backticks is a path or a name the agent types as it stands. */
 export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
@@ -19,6 +23,10 @@ export const briefTexts = {
   /** Each later merge, of a forerunner's branch after a newer one's. */
   mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  /** For whoever reads a fix in place of the one who found the faults. Its reports follow. */
+  readFor: (name: string): string =>
+    `You read a repair in place of the agent ${name}, and nothing else of its work is yours. The coordinator's words below ` +
+    'say what to read and what to answer. To look things up in, not to read whole:',
   /** Behind what a reader left, for whoever reads the same in its place. */
   sameReading:
     'You make the same reading. Its order names the tree and the files to read and asks questions that this one does not ' +
@@ -27,13 +35,13 @@ export const briefTexts = {
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
   earlierTree: (path: string) =>
-    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
+    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\`. ${lookInto}`,
   earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
   /** `name` is an agent whose work the earlier agent took up, or one before that, and `successor` the agent that took it up. */
   forerunnerBranch: (name: string, successor: string, branch: string) =>
     `The branch of ${name}, whose work ${successor} took up: \`${branch}\``,
   forerunnerTree: (name: string, successor: string, path: string) =>
-    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\``,
+    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\`. ${lookInto}`,
   reportedQuestions: (round: number) =>
     `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
   earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
@@ -53,8 +61,9 @@ export const briefTexts = {
   setUp: 'Read `set-up.txt` in the folder beside your scratch folder that is named like the folder you work in.',
 
   requirements: 'Requirements',
+  /** `proof` opens with its kind. Where the plan's own words open with it too, it stands once. */
   requirement: (id: string, statement: string, source: string, proof: string) =>
-    `${id} · ${statement} · source: ${source} · proof: ${proof}`,
+    `${id} · ${statement} · source: ${source} · proof: ${proof.replace(/^([a-z]+: )\1/, '$1')}`,
   premises: 'Premises',
   premise: (claim: string, source: string) => `${claim} · source: ${source}`,
   paths: 'Paths',
@@ -102,6 +111,9 @@ export const briefTexts = {
 
 /** A text of the caller's, on one line in quotes, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
+
+/** How much of a title the line on an agent holds, in letters. A longer one ends with its last whole word. */
+const longestTitle = 50
 
 /** What the coordinator or the person reads where `brief` is called. */
 export const briefCallTexts = {
@@ -195,8 +207,16 @@ export const briefCallTexts = {
     `The order leads back to ${names.length === 1 ? 'that' : 'those'} of ${names.join(' and ')}, whose notes hold on: do not give them again.`,
   /** How an open question of an earlier agent was closed, in its line of the ledger. */
   handedOn: "carried by the successor's order",
-  /** The call's `description`, which Claude Code shows while the agent works. */
-  description: (job: string, item: string): string => `${job} of ${item}`,
+  /**
+   * The call's `description`, which Claude Code shows the person on one line while the agent works. A document of a plan is a
+   * `build` too, right after the promise that nothing is built yet, so that job is not named. `title` is the item's.
+   */
+  description: (job: string, item: string, title?: string): string => {
+    const what = job === 'build' ? item : `${job} of ${item}`
+    if (title === undefined) return what
+    const line = title.replace(/\s+/g, ' ').trim()
+    return `${what}: ${line.length > longestTitle ? `${line.slice(0, longestTitle).replace(/ \S*$/, '')}…` : line}`
+  },
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

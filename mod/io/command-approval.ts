@@ -7,7 +7,7 @@ import type { Approval, JsonValue, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
 import { look } from './holder.ts'
-import { askWhole, showLines } from './long-question.ts'
+import { askInParts } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
 import { maskWords } from './words.ts'
 
@@ -69,14 +69,8 @@ async function ask($: EngineInterface, scope: Scope, command: string): Promise<v
   if (answers.get(command) !== 'unasked') return
   const shown = [...answers].filter(([, answer]) => answer === 'unasked').map(([one]) => one)
   const [yes, no] = [approvalTexts.yes(shown.length), approvalTexts.no(shown.length)]
-  const question = {
-    whole: approvalTexts.question(shown),
-    list: approvalTexts.list(shown),
-    count: shown.length,
-    short: (count: number) => approvalTexts.shortQuestion(shown, count),
-  }
-  const asked = await askWhole($, question, [yes, no])
-  if (asked.kind === 'notOpened') showLines($, approvalTexts.notAsked(shown.length, asked.reason))
+  const asked = await askInParts($, { ...approvalTexts.question(shown), options: [yes, no], no })
+  if (asked.kind === 'notOpened') $.ui.log(approvalTexts.notAsked(shown.length, asked.reason))
   if (asked.kind !== 'answered') return
   const { words } = asked
   if (words !== yes && words !== no) return
@@ -124,9 +118,9 @@ export async function keepYes(
   const unstored: string[] = []
   for (const command of commands) {
     const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
-    if (isStored) continue
-    unstored.push(command)
-    await noteAnswer($, scope, command, false)
+    if (!isStored) unstored.push(command)
+    // An older no would count again once the stored yes is taken back.
+    await noteAnswer($, scope, command, isStored ? null : false)
   }
   return { unstored, isMasked }
 }
@@ -143,7 +137,7 @@ async function storeYes(
   const id = entryId(now)
   const { text: question } = await maskWords($, scope, shownAs(command))
   const digest = await digestOf(command)
-  const policy: Policy = { id, words, question, argument: null, work, at: timeAt(now), workspace, digest }
+  const policy: Policy = { id, words, question, work, at: timeAt(now), workspace, digest }
   // It throws where the disk is full.
   const written = await writeJson($, scope, `${policiesFolder(roots)}/${id}.json`, policy).catch(() => null)
   return written?.kind === 'written'

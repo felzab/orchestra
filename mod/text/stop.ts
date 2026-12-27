@@ -13,34 +13,39 @@ const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(c
 const faultWhileStopped = 'Nothing new starts until the person goes on, and orchestra had a fault of its own'
 
 export const stopTexts = {
-  /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */
+  // The words of the registry's entry of `stop`, which the reply and the page of commands take from there
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
-  /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
-  steps: [
-    '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',
-    '2. Type /orchestra:start; in the app, in a new session in this folder.',
-  ].join('\n'),
-
-  // The reply
-  stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
-  noneRan: "No agent of orchestra's was running, so none was stopped.",
   /** The words for several agents, and their form for one. */
   kept: (count: number): string =>
     count === 1
       ? 'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.'
       : 'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
   noneStarts: 'Nothing new starts until you go on.',
+  howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
+  /** On the page alone, as is the next one. */
+  button:
+    'The stop button, or Esc in a terminal, ends the turn that is running, and in some places its agents too. ' +
+    "/orchestra:stop stops every agent of orchestra's.",
+  afterTurn: 'Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal.',
+  /** The two steps of a change of account, which every reply and every text of `/orchestra:stop finish` takes from there. */
+  steps: [
+    '1. Change the account: in the desktop app, choose "Log out" in the app menu and log in with the other account; in a terminal, type /login.',
+    '2. Type /orchestra:start; in the app, in a new conversation in this folder.',
+  ].join('\n'),
+
+  // The reply
+  stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
+  noneRan: "No agent of orchestra's was running, so none was stopped.",
   /** With `finish`, where a file could not be read, so that nobody knows whether an agent runs. */
   startsNone: 'Nothing new starts now.',
   /** After the files that could not be read. */
   mayWork:
     "An agent of orchestra's whose file could not be read may still be at work: look for it in Claude Code's list of background tasks.",
-  howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
     `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,
 
-  // The reply of `/orchestra:switch`, with the form for one agent beside that for several
+  // The reply of `/orchestra:stop finish`, with the form for one agent beside that for several
   /** The agents that run, which end by themselves. */
   finishing: (names: readonly string[]): string =>
     names.length === 1
@@ -60,7 +65,7 @@ export const stopTexts = {
   canChange: "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.",
   /** Before the two steps. */
   then: 'Then:',
-  /** After the two steps, in each reply of `/orchestra:switch`. */
+  /** After the two steps, in each reply of `/orchestra:stop finish`. */
   goOnAfterAll: 'To go on with this account after all, type /orchestra:start.',
 
   // Going on
@@ -86,17 +91,18 @@ export const stopTexts = {
     `'${work}' is worked on in ${inConversation(title)}, so nothing was stopped or changed here: type the command there.`,
 
   // The call
-  summary: "Stops orchestra's agents and keeps their work, and starts none until the person goes on",
+  summary:
+    "Stops orchestra's agents and keeps their work, or lets them finish before a change of account, and starts none until the person goes on",
   finish: 'True to let the agents that run finish by themselves, as before a change of account, and stop none.',
   goOn: 'True where the person said to go on: lifts the stop.',
   notByScript: "A script may not lift the person's stop: the person types /orchestra:start, or tells Claude to go on.",
   /** What ends the answer to words typed after the command that could not be read. */
-  typeStopAlone: 'Type /orchestra:stop alone to stop the agents.',
-  typeSwitchAlone: 'Type /orchestra:switch alone to let the agents finish before you change the account.',
+  howToType:
+    'Type /orchestra:stop alone to stop the agents, or /orchestra:stop finish to let them finish before you change the account.',
 
   /**
    * A dispatch, or a message that would start an ended agent again, that waits while the stop stands, a plain one or
-   * `/orchestra:switch`.
+   * one with `finish`.
    */
   held: (agent: string): string =>
     `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then. ` +

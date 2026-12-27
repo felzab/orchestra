@@ -23,7 +23,7 @@ export interface After {
   readonly continueAfterReset: boolean
 }
 
-const used = (share: number): string => `${String(share)} % of this week's Claude allowance is used`
+const used = (share: number): string => `${String(share)} % of your weekly limit is used`
 
 /**
  * What happens at the reset, in the words the person reads. A message here is the one way on, as every other sentence on the
@@ -66,14 +66,22 @@ export const weekStopTexts = {
     if (share < stop) return weekStopTexts.waits
     const nothing = `Nothing new starts in "${work}"`
     if (isByItself && resetsAt !== null) {
-      const why = share < 100 ? `your weekly stop of ${String(stop)} % is reached` : "this week's Claude allowance is used up"
+      const why = share < 100 ? `your weekly stop of ${String(stop)} % is reached` : 'your weekly limit is reached'
       return `${nothing}: ${why}. It goes on by itself on ${momentOf(resetsAt, ' at ')}, if this computer is on and the conversation open.`
     }
     if (share < 100) return `${nothing}: your weekly stop of ${String(stop)} % is reached. Open the conversation to say how it goes on.`
-    return `${nothing}: this week's Claude allowance is used up. ${onceAnew(resetsAt)}, a message of yours lets it go on.`
+    return `${nothing}: your weekly limit is reached. ${onceAnew(resetsAt)}, a message of yours lets it go on.`
   },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
+  /**
+   * For a conversation that builds by itself, while its turn runs. Where the reply that brought the figure was the turn's
+   * last, it is read in the next one, which may begin with their word or after the reset.
+   */
+  stopBuilding: (message: string): string =>
+    `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
+  /** For the same conversation after the reset, where nothing else waited. */
+  goOn: 'This work has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.',
   /** After the reset, where the session goes on by itself, with what waited for it. */
   begun: ({ entries, items, others }: Waiting): string =>
     [

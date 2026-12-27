@@ -57,6 +57,8 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     }),
   )
   if (hadReplied !== null) engine.state.set('hadReplied', hadReplied)
+  // As the set-up of Git leaves it.
+  engine.files.set('/shop/.git/info/exclude', '.claude/worktrees/\n')
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
   const { process } = engine.$
   const $ = {
@@ -131,11 +133,24 @@ test('a commit nobody recorded is named as a change, with its branch and the mer
   }
 })
 
+test('files that are in no commit are named, but for those the person had changed before', async () => {
+  for (const log of [[], [landing('S1', 'b1', 'src/a.ts')]]) {
+    const one = project({ session: { carried: ['theirs.txt'] }, plan: { items: [item('S1', 'The till', [], 'b1')] }, log })
+    for (const path of ['theirs.txt', 'new.txt']) one.files.set(`/shop/${path}`, 'new\n')
+    const says = handbackTexts.inNoCommit(['new.txt'])
+    const { text } = await one.end()
+    expect(shortOf(text).get('')).toEndWith(log.length === 0 ? `${short.workEnded('shop', null)}\n\n${says}` : `\n\n- The till.\n\n${says}`)
+    const done = partsOf(fullOf(one)).get(headings.done)
+    expect(done).toStartWith(log.length === 0 ? `${says}\n\n` : `- The till: \`src/a.ts\`\n\n${handbackTexts.onBranch('shop-1')}\n\n${says}\n\n`)
+  }
+})
+
 const requirement = (id: string, statement: string, more: object = {}) => ({
   id,
   statement,
   source: 'sentence 1',
   proof: 'A test',
+  kind: 'test' as const,
   session: 'shop-1',
   ...more,
 })
@@ -648,6 +663,57 @@ test('what an ended work leaves is named once, with who has it, where it stands 
   }
 })
 
+test("what was closed since an end that broke off leaves the project's list with the next one", async () => {
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const open = jsonLines([entry('L-1', 'step', 'Call the bank', 'person'), entry('L-2', 'step', 'Paint the sign', 'person')])
+  const one = project({ files: { [ledger]: open } })
+  const listed = () => [...one.files.keys()].filter((path) => path.includes('/waiting/')).map((path) => path.split('/').at(-1))
+  one.holdFile(`${shop}/work.json`, 'EBUSY', Infinity)
+  expect([(await one.end()).exitCode, listed()]).toEqual([1, ['shop-L-1.json', 'shop-L-2.json']])
+  one.holdFile(`${shop}/work.json`, 'EBUSY', 0)
+  one.files.set(ledger, open + jsonLines([{ id: 'L-1', at, event: 'close', how: 'moot', evidence: 'They called.' }]))
+  expect([(await one.end()).exitCode, listed()]).toEqual([0, ['shop-L-2.json']])
+})
+
+test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
+  const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
+    ...{ round: number, at, state, ruling: null },
+    items: [{ number: 1, kind: 'approve', question: `Is header ${String(number)} right?` }, { number: 2, kind: 'choose', question: 'Blue or red?', entry: 'L-1' }],
+  })
+  const askedOn = (link: string | null, ...rounds: readonly ReturnType<typeof round>[]) => ({
+    [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-1', link, rounds }),
+  })
+  const question = entry('L-1', 'question', 'Blue or red?', 'person')
+  const link = 'https://claude.ai/header'
+  const file = '/home/ada/.cache/orchestra/shop/shop-1/pages/aaaa-2.html'
+  const unless = 'unless you have already answered it in the chat'
+  const said = { ...{ number: 1, at: '2026-01-05T03:04:05+00:00', session: 'shop-1', question: 'Is header 1 right?', options: [], recommended: null }, ...{ answer: 'Yes', reach: 'question', source: 'chat', withdraws: null, sets: null } }
+  for (const [name, files, waits] of [
+    ['published', askedOn(link, round('waiting')), [`- 1 question waits for you on this page, ${unless}: ${link}`]],
+    ['a file alone', { ...askedOn(null, round('replaced'), round('waiting', 2)), [file]: 'A page' }, [`- 1 question waits for you on this page, ${unless}: ${file}`]],
+    ['a file that is gone', askedOn(null, round('waiting')), [`- 1 question waits for you on a page, ${unless}. If you no longer find it, ask Claude for it.`]],
+    ['answered', askedOn(link, round('answered')), null],
+    ['answered in the chat', { ...askedOn(link, round('waiting')), [`${shop}/rulings.jsonl`]: jsonLines([said]) }, null],
+  ] as const) {
+    for (const isOver of [false, true]) {
+      const one = project({
+        plan: { sessions: isOver ? [] : [next] },
+        files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines([question]), ...files },
+        session: { branch: null, base: null },
+      })
+      const text = isOver ? await one.stop() : (await one.end()).text
+      const asked = `  - Is header ${name === 'a file alone' ? '2' : '1'} right?`
+      const expected = waits === null ? [] : [...waits, ...(isOver ? [`  ${endWaitingTexts.answer}`] : []), asked]
+      for (const [version, part] of [['short', shortOf(text).get(short.needs)], ['full', partsOf(fullOf(one)).get(headings.yours)]] as const) {
+        const lines = part?.split('\n') ?? []
+        expect([name, isOver, version, lines.slice(1, 1 + expected.length)]).toEqual([name, isOver, version, expected])
+        // The question that is an entry stands in the list of those, and nowhere twice.
+        expect([name, version, part?.split('Blue or red?').length, part?.includes('right?')]).toEqual([name, version, 2, waits !== null])
+      }
+    }
+  }
+})
+
 test('of a long list the person gets what is theirs to do, the first important findings and the way to the rest', async () => {
   const place = '(src/a.ts :: total)'
   const found = (id: number, holder: string, more: object = {}) =>
@@ -1103,6 +1169,19 @@ test('where the person ends the work, each requirement nobody closed is named in
   expect(parts.get(headings.left)).toContain(`- The agent S1-BUILD left work that is not merged (Git commit ${commit}, ${tree}). `)
   expect(parts.get(headings.left)).not.toContain('shop-2')
   expect(parts.has(headings.next)).toBe(false)
+})
+
+test('a person who ends a work of one session early is told each wish that was never begun, and the end it comes to itself needs no such list', async () => {
+  const state: State = {
+    plan: { requirements: [requirement('REQ-1', 'It adds up.', shown('b1'))], items: [item('S1', 'The till', ['REQ-1'], 'b1')] },
+    files: { [`${shop}/request.md`]: '1. It adds up.\n2. It mails me.\n' },
+  }
+  const one = project(state)
+  expect(shortOf(await one.stop()).get(short.know)).toContain(short.wish('It mails me.', [finalTexts.unbuilt]))
+  expect(partsOf(fullOf(one)).get(finalTexts.wishes)).toContain(finalTexts.wish(2, 'It mails me.', [finalTexts.unbuilt]))
+  const done = project(state)
+  await done.end()
+  expect(partsOf(fullOf(done)).has(finalTexts.wishes)).toBe(false)
 })
 
 test('the first handback on a computer alone says how updates come by themselves, in the words of where it is read', async () => {

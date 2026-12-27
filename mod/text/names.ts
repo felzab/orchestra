@@ -10,7 +10,7 @@ export const nameTexts = {
   workOf: (name: string, folder: string) =>
     `There is already a work named "${name}", of the folder ${folder}, so this one needs another name. If that folder was moved or renamed and is now this one, ${statePage}#the-projects-folder-was-moved-or-renamed says how the work comes along.`,
   other: (name: string) =>
-    `Orchestra's data folder already holds a folder "${name}" that is not a work of this version, so the work needs another name. That folder stays as it is.`,
+    `Orchestra's data folder already holds a folder "${name}" that is no work, so the work needs another name. That folder stays as it is.`,
   // Each of these stands behind "<path> cannot be read:".
   copy: (work: string) =>
     `it holds the work "${work}", and only a folder of that name can; a copy belongs outside orchestra's data folder`,

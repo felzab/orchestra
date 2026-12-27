@@ -34,7 +34,9 @@ export const issueTexts = {
 
   // Around the text
   title: (title: string): string => `Title: ${title}`,
-  canReport: 'You can report it, so that it gets repaired.',
+  /** Behind the sentence on a fault. The command gives the report as its own answer. */
+  offer: (signature: string): string =>
+    `You can report it, so that it gets repaired. To read the finished report, with the link to send it by, type: /orchestra:do issue kind=fault signature=${signature}`,
   /** `isFilled` is false where the text is too long for a link. */
   opens: (kind: 'report' | 'question' | 'wish', isFilled: boolean): string =>
     (isFilled
@@ -48,7 +50,7 @@ export const issueTexts = {
     `Before you send it: orchestra ${newest} is out, and you have ${installed}. The new one may hold the repair, so ${howToUpdate(isApp)}` +
     (isApp
       ? ''
-      : " If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update."),
+      : " Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update."),
 
   // The fields of `issue`
   kind:
@@ -65,10 +67,12 @@ export const issueTexts = {
   foreign: (kind: string, field: string): string => `"${field}" is no field of the kind "${kind}"`,
 
   // What it answers
-  isShown:
-    'The person has all of this before them in the conversation. Nothing was sent. In one or two sentences, ask them to read ' +
-    'it there and to open the link and send it on GitHub if it fits. Do not repeat it, unless they say that they do not see ' +
-    'it: then give it to them unchanged, the link with it.',
+  /** Above the text, which stands below it to the end. */
+  handOn:
+    'Nothing was sent, and the person does not see this answer. Give them all that stands below in your reply and in this order: ' +
+    'the link with every character and the report word for word, since they read it before they send it, and the sentences around ' +
+    'them in the language you speak with them. Behind it ask them in one sentence to ' +
+    'open the link and send it on GitHub if it fits.',
   noFault: (signature: string): string =>
     `No fault ${signature} is recorded on this computer. What happened can still be told in words, with the kind report.`,
   security:

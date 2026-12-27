@@ -41,39 +41,44 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   if (!call.isTyped) return ran([texts.nobodyTyped, ...listOf(await readSettings($, call), [], null)])
   const week = await readUsage($)
   if (week.kind === 'notReadYet') return ran([texts.onceMore])
-  const asked = await findAsked($, week)
+  const inStart = await isInStart($)
+  const told = await findTold($, week)
+  const asked = askedOf(told, inStart)
   const settings = await readAnew($, call)
   const unmade = endUnwritten(await changeSettings($, call, 'person', {}, { isAnswered: true }))
   if (unmade !== null) return unmade
 
-  const isChosen = asked.some((name) => settings.inForce[name].source !== 'default')
+  const isChosen = told.some((name) => settings.inForce[name].source !== 'default')
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
   const rest = asked.slice(inOneDialog)
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, rest)
-  const inStart = await isInStart($)
   return ran([
-    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
+    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week, inStart ? texts.opening : '')),
     rest.length > 0 ? texts.isFirst : null,
     texts.ifClosed(inStart),
-    [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
-    ...(inStart ? [] : listOf(settings, asked, week)),
+    [...noLimit, texts.closed(holdsOf(settings, told), isChosen)].join(' '),
+    ...(inStart ? [] : listOf(settings, told, week)),
   ])
 }
 
-/** What has the model put these questions into one dialog and hand the answers back. */
+/**
+ * What has the model put these questions into one dialog and hand the answers back. The `opening` stands in the first
+ * question itself, since what is written before a dialog may not reach the person.
+ */
 async function putDialog(
   $: EngineInterface,
   { byFile }: Settings,
   names: readonly AskedName[],
   week: Week,
+  opening: string,
 ): Promise<readonly string[]> {
   // The question on the stop, which alone names the share, is asked only where the week was read.
   const used = week.kind === 'read' ? week.percent : 0
   // The set-up changes what the person set, and a word for this session or work alone is none of that.
   const questions = names.map((name) => ({ name, ...texts.questions[name](byFile.person[name].value, used) }))
-  const forTool = questions.map(({ header, question, options }) => ({
+  const forTool = questions.map(({ header, question, options }, index) => ({
     header,
-    question,
+    question: index === 0 ? `${opening}${question}` : question,
     multiSelect: false,
     options: options.map(({ label, description }) => ({ label, description })),
   }))
@@ -99,8 +104,9 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
 
   const chosen = entryNames.filter((name): name is AskedName => name in answers)
   const chosenIs = (name: AskedName): string => texts.holds[name](answers[name] ?? null)
-  // Right behind the write, before anything else can break or be stopped.
-  if (chosen.length > 0 && call.caller === 'coordinator') $.ui.log(texts.saved(chosen.map(chosenIs)))
+  const inStart = await isInStart($)
+  // Right behind the write, before anything else can break or be stopped. In a start the next question opens with it.
+  if (chosen.length > 0 && call.caller === 'coordinator' && !inStart) $.ui.log(texts.saved(chosen.map(chosenIs)))
 
   const after = await readSettings($, call)
   // It writes nothing where another conversation holds the folder.
@@ -108,9 +114,9 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
     Object.keys(answers).length === 0 ? null : endUnwritten(await logLine($, call, 'configured', { set: answers }))
 
   const week = await readUsage($)
-  const asked = await findAsked($, week)
+  const told = await findTold($, week)
   // Of the answers to an earlier dialog too, since what is said of them comes once.
-  const outranked = asked.flatMap((name) => {
+  const outranked = told.flatMap((name) => {
     const [own, { value, source }] = [after.byFile.person[name], after.inForce[name]]
     if (own.source === 'default' || (source !== 'session' && source !== 'work') || isSame(value, own.value)) return []
     return [texts.outranked(texts.holds[name](own.value), source, texts.holds[name](value))]
@@ -120,34 +126,33 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, [])
   const rest = askable.filter((name) => kept.includes(name))
-  const inStart = await isInStart($)
   const opening =
     rest.length === 0
       ? [texts.say(inStart)]
       : [
           texts.isSecond,
-          ...(await putDialog($, after, rest, week)),
+          ...(await putDialog($, after, rest, week, texts.lastOnes(rest.length))),
           credits === null ? null : texts.sayLater(credits),
-          texts.ifClosed(inStart),
+          // A start has no second dialog.
+          texts.ifClosed(false),
         ]
   const { text } = ran([
     ...opening,
     [
-      texts.isSetUp,
       ...(week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []),
-      texts.answered(holdsOf(after, asked)),
+      texts.answered(holdsOf(after, told)),
       ...(inStart ? [texts.changesThat] : []),
     ].join(' '),
     ...outranked,
     rest.length === 0 ? credits : null,
-    ...(inStart ? [] : listOf(after, asked, week)),
+    ...(inStart ? [] : listOf(after, told, week)),
     unlogged?.text ?? null,
   ])
   return { kind: unlogged === null ? 'ran' : 'failed', text }
 }
 
-/** The questions that apply, in their order. */
-async function findAsked($: EngineInterface, week: Week): Promise<readonly AskedName[]> {
+/** The entries that a set-up tells of, in the order of its questions: those that apply to this account and conversation. */
+async function findTold($: EngineInterface, week: Week): Promise<readonly AskedName[]> {
   const tools = await $.tool.list()
   const applies: Readonly<Record<AskedName, boolean>> = {
     usageStopPercent: week.kind === 'read',
@@ -159,6 +164,13 @@ async function findAsked($: EngineInterface, week: Week): Promise<readonly Asked
   }
   return askable.filter((name) => applies[name])
 }
+
+/** What a start does not ask, since a person who came with a work cannot judge it yet. What is told behind the answers names both. */
+const notInStart: readonly AskedName[] = ['continueAfterReset', 'agentModel']
+
+/** Those it asks about. In a start they fit into one dialog. */
+const askedOf = (told: readonly AskedName[], inStart: boolean): readonly AskedName[] =>
+  told.filter((name) => !inStart || !notInStart.includes(name))
 
 /** The settings, with the plan asked for anew where the person stored no weekly stop: the account may be another by now. */
 async function readAnew($: EngineInterface, call: Call): Promise<Settings> {

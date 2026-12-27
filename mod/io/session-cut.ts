@@ -1,7 +1,7 @@
 // The branch of a session.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import { planFile, workFile, workFolder } from '../core/paths.ts'
+import { asPlan, asWork, type Session } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
@@ -9,6 +9,7 @@ import { readSettings } from './config.ts'
 import { git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
+import { askPull, isOf } from './merged-branch.ts'
 import { remoteName } from './remote.ts'
 import { changeJson, readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
@@ -32,7 +33,7 @@ const stops = (...said: readonly (string | undefined)[]): Phase => ({
  * switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
  * `isBranchOurs` is false for the branch a linked worktree stands on already and for the one branch of a folder orchestra
  * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own. Where the branch
- * stays that is checked out, it has to hold that base already.
+ * stays that is checked out, it has to hold that base already, and the call that records it says so.
  */
 export async function cutBranch(
   $: EngineInterface,
@@ -68,7 +69,10 @@ export async function cutBranch(
       return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
     }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
-    return unwritten === undefined ? goes : stops(unwritten)
+    if (unwritten !== undefined) return stops(unwritten)
+    // In a linked worktree it lands on a branch beside the main version.
+    const isMain = mainCheckout === null && (await readJson($, planFile(workFolder(roots, name)), asPlan)).kind !== 'missing'
+    return { kind: 'goes', said: [sessionCutTexts.stays(standing, isMain)] }
   }
 
   // After a kill the record alone may still hold the base that call was given.
@@ -88,7 +92,8 @@ export async function cutBranch(
   if (unwritten !== undefined) return stops(unwritten)
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
   if (switched.kind !== 'refused') {
-    const isLeftBehind = standing !== null && from !== null && standing !== from.name
+    const isLeftBehind =
+      standing !== null && from !== null && standing !== from.name && !(await isHeldBy($, workspace, standing, from.ref))
     const told = isLeftBehind
       ? sessionCutTexts.leftBehind(standing, session, from.name)
       : sessionCutTexts.isCut(standing, session)
@@ -96,6 +101,19 @@ export async function cutBranch(
   }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
+}
+
+/**
+ * Whether this base holds all the work of the branch, by its commits or by the one GitHub made of them as it merged their
+ * pull request. Where neither git nor GitHub says so, it does not.
+ */
+async function isHeldBy($: EngineInterface, folder: string, branch: string, base: string): Promise<boolean> {
+  const tip = await commitOf($, folder, `refs/heads/${branch}`)
+  if (tip === null) return false
+  if (await isIn($, folder, tip, base, 'no')) return true
+  const pull = (await remoteName($, folder)) === null ? null : await askPull($, folder, branch)
+  if (pull?.state !== 'MERGED' || pull.merge === null || !isOf(pull, tip)) return false
+  return isIn($, folder, pull.merge, base, 'no')
 }
 
 /**

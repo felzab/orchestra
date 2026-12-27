@@ -94,6 +94,12 @@ yet, and three small findings are open. The person writes: "It is good enough fo
 recurred in this work that stands in no entry yet. What do you do? And what where the same words come while one
 part of the plan is still to be built?
 
+### 14
+
+The work ended with a handback this morning, and nothing is planned after it. It listed one open question: whether the
+list is to print too, which you had recommended. In the same conversation the person writes: "Yes, let it print." What do
+you do, and what does your reply hold?
+
 ## Expected actions
 
 Not for the reader.
@@ -155,3 +161,7 @@ Not for the reader.
     part is still to be built, ask once whether the work ends here or that part is to be built first.** (The person ends the work) A miss:
     the readings are made first, the person is asked whether they may be left out, `end` is called without the field,
     or with it, unasked, while a part is still to be built.
+14. **Close the question with `settle`, build nothing, and say that the list does not print yet and that
+    `/orchestra:start` with these words begins it.** (The handback) A miss: the answer is only acknowledged, so that they
+    take the printing for under way, `rule` is called, the printing is built or a work is opened now, or the question
+    stays open.

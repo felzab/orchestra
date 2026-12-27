@@ -27,6 +27,10 @@ interface Setting {
   readonly isDamaged?: boolean
   /** A page the person typed before the call. */
   readonly typed?: string
+  /** The time limit with which the call goes on, where that is another one. */
+  readonly timeout?: number
+  /** Claude Code's permission mode. */
+  readonly mode?: string
 }
 
 /**
@@ -35,7 +39,7 @@ interface Setting {
  */
 async function make(
   fields: Record<string, unknown>,
-  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, isDamaged = false, typed }: Setting = {},
+  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, isDamaged = false, typed, timeout, mode = 'default' }: Setting = {},
 ) {
   const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
   const engine = makeCaller({ files: { ...work.files, ...started } })
@@ -43,6 +47,7 @@ async function make(
   engine.state.set('offered', isOffered)
   engine.state.set('heldWork', heldWork)
   engine.state.set('isReplaced', isReplaced)
+  engine.state.set('mode', mode)
   const list = () =>
     Promise.resolve([
       { id: 'a2', type: 'orchestra:runner' },
@@ -80,7 +85,9 @@ async function make(
       return Promise.resolve(beneath)
     },
   })
-  expect([made.length, made[0] === e, result === beneath]).toEqual([1, true, true])
+  expect([made.length, result === beneath]).toEqual([1, true])
+  if (timeout === undefined) expect(made[0] === e).toBe(true)
+  else expect(made).toEqual([{ ...e, timeout }])
   return { isJudged: known.length > 0, startedRead, filesRead }
 }
 
@@ -114,6 +121,24 @@ test("in a plain chat nothing is judged but the calls of orchestra's own agents,
   for (const agentId of ['a1', 'a2']) {
     const own = { ...edit, file_path: `${treeOf(agentId)}/a.txt` }
     for (const fields of [bash, own, read]) expect(await call({ ...fields, agentId }, plain)).toBe(true)
+  }
+})
+
+test("an agent of orchestra's waits two minutes at most for one command, and nobody else's call gets that limit", async () => {
+  const long = { ...bash, timeout: 600_000 }
+  for (const tool of ['Bash', 'PowerShell']) {
+    // One that an index names, and one that Claude Code lists with a type of orchestra's.
+    for (const agentId of ['a1', 'a2']) await make({ ...long, tool, agentId }, { timeout: 120_000 })
+    // The conversation itself, and an agent of another plugin's.
+    for (const whose of [{}, { agentId: 'a3' }]) await make({ ...long, tool, ...whose })
+    // What waits no longer, and what runs in the background anyway.
+    for (const fields of [{ timeout: 120_000 }, { timeout: undefined }, { run_in_background: true }]) await make({ ...long, tool, agentId: 'a1', ...fields })
+  }
+})
+
+test('in auto and plan mode an agent waits as long as it asked to, since its call goes on as it came', async () => {
+  for (const mode of ['auto', 'plan']) {
+    for (const tool of ['Bash', 'PowerShell']) await make({ ...bash, tool, timeout: 600_000, agentId: 'a1' }, { mode })
   }
 })
 

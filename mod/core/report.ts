@@ -31,7 +31,8 @@ const isReadingAt = ({ order }: Filer, ...stages: readonly string[]): boolean | 
 const askedOf: Readonly<Partial<Record<string, (filer: Filer) => boolean | null>>> = {
   notTested: isWriting,
   riskiestLine: isWriting,
-  checks: isWriting,
+  // One whose order names nothing that a test or a command proves, as for a document, has no check to give.
+  checks: (filer) => (isWriting(filer) && filer.plan !== null && unchecked(filer.order, filer.plan).length === 0 ? null : isWriting(filer)),
   evidenceHolds: (filer) => {
     // A requirement that came with the fix has nobody else who looks at its evidence.
     if (isReadingAt(filer, 'slice', 'whole', 'final') === true && filer.fix?.requirements !== undefined) return true

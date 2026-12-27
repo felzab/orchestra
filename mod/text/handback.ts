@@ -233,6 +233,7 @@ export const handbackTexts = {
   takenBack: (title: string | null, paths: readonly string[]): string => `- Taken back: ${changed(title, paths)}`,
   /** What was committed in Git without `land`, so that nothing says which part of the plan it was for. */
   unrecorded: (paths: readonly string[]): string => `- A change that is in Git but was never entered in the plan: ${firstOf(paths)}`,
+  inNoCommit: (paths: readonly string[]): string => `Changed, but in no Git commit, so on no branch: ${firstOf(paths)}.`,
   /** A planned session. `specification` is the path of its specification, where that is to be named. */
   session: (name: string, builds: string | undefined, specification: string | null): string =>
     `- The session \`${name}\`.` +
@@ -285,6 +286,13 @@ export const handbackTexts = {
 
   // What is the person's, and what is left
   nothingYours: 'Nothing waits for you.',
+  /** A page that waits for their answers. `waits` says so and where it is, on one line or several, and `isOver` is as for `listEntries`. */
+  page: (waits: string, questions: readonly string[], isOver: boolean): string =>
+    [
+      `- ${waits.replaceAll('\n', '\n  ')}`,
+      ...(isOver ? [`  ${endWaitingTexts.answer}`] : []),
+      ...questions.map((one) => `  - ${sentence(one)}`),
+    ].join('\n'),
   /** Nobody knows here whether it is merged, since a branch can stay for another reason. */
   toMerge: (branch: string, base: string, next: string | null): string =>
     `- If the work on the Git branch \`${branch}\` is not in \`${base}\` yet, tell Claude to merge it ` +
@@ -431,15 +439,15 @@ export const handbackTexts = {
   // Automatic updates
   updates: {
     terminal:
-      "- If you want new versions of orchestra to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
     app:
-      '- If you want new versions of orchestra to come by themselves, say to Claude: "Turn on automatic updates for ' +
+      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
       'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
       'your Claude Code settings.',
     /** Where Claude Code does not say which of the two it is. */
     either:
-      '- If you want new versions of orchestra to come by themselves: in a terminal, type `/plugin`, open Marketplaces, ' +
-      'choose orchestra\'s and turn on auto-update; in the desktop app, say to Claude: "Turn on automatic updates for ' +
+      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
+      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
       'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
       'your Claude Code settings.',
   },

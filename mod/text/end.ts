@@ -1,4 +1,5 @@
 // What `end` answers.
+import { quote } from './work.ts'
 
 const unchanged = 'Nothing was changed.'
 
@@ -13,6 +14,23 @@ export const endTexts = {
   /** `told` is the sentence on why `work.json` was not written. */
   notEnded: (session: string, told: string): string =>
     `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
+
+  /** Where `nextStage` was given for a work that goes by a plan. */
+  stageOfPlan: `This work goes by a plan, which holds its further sessions: \`plan\` takes the next one, and \`nextStage\` is not for it. ${unchanged} Call \`end\` again without that field.`,
+  /** `told` is the sentence on why `work.json` was not written, once the session had ended. */
+  stageNotKept: (told: string): string => `${told} So the next stage is not written down. Make the same call again.`,
+
+  // A next stage that is no longer wanted
+  /** `stage` is in the person's words or Claude's, so it stands quoted. */
+  stageDropped: (work: string, stage: string): string =>
+    `The next stage of the work ${work} is taken away, and no later start names it. What was built before stays. It was to build:\n${quote(stage)}`,
+  /** `told` is the sentence on why `work.json` was not written. */
+  stageNotDropped: (work: string, told: string): string =>
+    `${told} So the next stage of the work ${work} still stands. Make the same call again.`,
+  /** Where several works of the folder have one. */
+  whichStage: (works: readonly string[]): string =>
+    `These works of this folder each have a next stage: ${works.join(', ')}. This call cannot say which one is meant. ${unchanged} ` +
+    'Begin the one the person no longer wants by `open`, with the fields that `begin` gives, and then make this call again: it ends that work.',
 
   // What became of it
   ended: (session: string): string => `The session ${session} has ended.`,

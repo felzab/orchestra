@@ -3,7 +3,7 @@
 // At the end of an agent of orchestra's the coordinator receives the program's own account and never the agent's closing
 // text: what its stored report says, or how it ended. An agent that ends without a report is sent back once to file it,
 // but under a plain stop; where it is not sent back, its last text is filed as it stands. One that ends with an error is
-// recorded as failed with no word of the error. After `/orchestra:switch` the last end tells the person, by the
+// recorded as failed with no word of the error. After `/orchestra:stop finish` the last end tells the person, by the
 // coordinator's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
@@ -143,8 +143,8 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
  * nothing where another conversation took the folder. That is first how many of the agent's commands were stopped, which
  * are none where it may wait for one: that goes on and starts it again, and a later report stops what then runs. Where a
  * session is open and no stop of the person's stands, it is that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
- * `/orchestra:switch`, what `whileStopped` gives; which end of the session is to be named; and last what changed outside the agents' places while they worked. The
- * last end after a switch notifies the person too. It throws nothing.
+ * `/orchestra:stop finish`, what `whileStopped` gives; which end of the session is to be named; and last what changed outside the agents' places while they worked. The
+ * last end after such a stop notifies the person too. It throws nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
   const { text, isContinued = false } = said
@@ -194,7 +194,7 @@ interface WhileStopped {
 
 /**
  * What the end of an agent adds while the person's stop stands in its work: nothing under a plain one, and at the last end
- * after `/orchestra:switch`, whoever stopped the agent, what the coordinator does and tells the person. Where `work.json`
+ * after `/orchestra:stop finish`, whoever stopped the agent, what the coordinator does and tells the person. Where `work.json`
  * cannot be read, it names the file and claims no stop. It throws nothing, since `readJson` answers every failure: where
  * the look for other agents breaks, that is one fault, and the end says that nobody can tell whether one still works.
  */
@@ -315,11 +315,11 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
   const { scope, folder, name, round, agentId, place } = ending
   const isTaken = await orFault($, ending, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
-    const { use } = await useOf($, agentId)
+    const { use, ...size } = await useOf($, agentId)
     // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
     const usedBy = ({ use: before = 0 }: Helper) => (use === undefined ? {} : { use: use < before ? before + use : use })
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...usedBy(old) },
+      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...size, ...usedBy(old) },
     )
     await markReportFault($, agentId, false)
     if (written.kind === 'stopped') return true

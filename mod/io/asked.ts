@@ -1,6 +1,6 @@
 // What a session's page asked, in `asked/`: one file for each page, with all its rounds.
 import type { EngineInterface } from 'claude-code'
-import { askedFile, askedFolder, ledgerFolder, rulingsFile } from '../core/paths.ts'
+import { askedFile, askedFolder, ledgerFolder, rulingsFile, sessionCacheFolder } from '../core/paths.ts'
 import { asAsked, asLedgerLine, asRuling, type LedgerEntry } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { quotesQuestion } from '../core/standing-answers.ts'
@@ -9,6 +9,7 @@ import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/t
 import { answersTexts } from '../text/answers.ts'
 import type { Live } from './holder.ts'
 import { readOpen } from './ledger.ts'
+import { findPagesFolder } from './page-file.ts'
 import { changeJson, readEntries, readJson, readLines } from './store.ts'
 
 /** The session's one page, as its next round finds it. */
@@ -149,6 +150,12 @@ export async function endRound(
   return changeJson($, scope, path, asAsked, (old) =>
     old === null ? null : { rounds: old.rounds.map((one) => (one.state === 'waiting' ? { ...one, state: 'answered' as const, ruling } : one)) },
   )
+}
+
+/** The file of a page, or `null` where it is gone or another conversation built it in a folder of its own. */
+export async function findPageFile($: EngineInterface, { roots }: Scope['place'], work: string, { page, session, round }: WaitingPage): Promise<string | null> {
+  const path = `${await findPagesFolder($, sessionCacheFolder(roots, work, session))}/${page}-${String(round)}.html`
+  return (await $.fs.exists(path)) ? path : null
 }
 
 /** What is said of the session's page that waits for the person's answers, or `null` where none does. */

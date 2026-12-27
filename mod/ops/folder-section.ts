@@ -36,7 +36,7 @@ export function folderSection($: EngineInterface, work?: Work): Section {
       const lines = [folderTexts.git(git)]
       if (isTooLarge) lines.push(folderTexts.tooLarge(folderTexts.size(size, isCut)))
       else if (git === 'no' && !isBarred) {
-        lines.push(needsCommit ? folderTexts.firstCommit : hasRepository ? folderTexts.begun : folderTexts.setUp(figure))
+        lines.push(needsCommit ? folderTexts.firstCommit : hasRepository ? folderTexts.begun : folderTexts.setUp)
         if (!needsCommit && size !== null && size >= largeFrom) lines.push(folderTexts.large(size, isCut))
       }
       // The copy of a synced folder takes the projects further down along, which the figure leaves out.

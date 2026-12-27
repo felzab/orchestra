@@ -1,6 +1,10 @@
 /** The message by which a reader is asked to read the fix of what it found. */
 import { questionTexts } from './review-orders.ts'
 
+/** Said on the page, since the program reads the line `Tree:` of the message back as a path alone. */
+const lookInto =
+  'Where you have a tree of your own, Claude Code lets you run Git in that one alone: look into the tree your message names with `ls`, with `diff` or by reading its files.'
+
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 export const fixMessageTexts = {
@@ -17,9 +21,19 @@ export const fixMessageTexts = {
   /** The page. */
   asks: [
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
+    lookInto,
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote or what it breaks elsewhere.',
   ].join('\n'),
-  /** Behind it, for whoever tried the work out, of whom nothing else asks that and in whose place nobody else is sent. */
+  /** In its place where the message names requirements alone. */
+  asksGiven: (isSeen: boolean): string =>
+    [
+      isSeen
+        ? 'You have read all of this, and none of it has changed since. The diff your message names shows it once more, and the tree holds the project at that commit. What is new stands below.'
+        : 'What you have read was changed since, for no finding of yours. Read the diff your message names, which holds what was changed and nothing else, and what that touches in the tree at that commit.',
+      lookInto,
+      `Then call report, with an empty list as \`reread\`. File as a finding only what ${isSeen ? 'does not meet what stands below' : 'is wrong in what was changed or what it breaks elsewhere'}.`,
+    ].join('\n'),
+  /** Behind it, for whoever tried the work out, of whom nothing else asks that. A new agent in that one's place has it in its order. */
   useAgain:
     'You tried the work out, so use it here too: go through each flow that the fix touches once more, from its first step to its last, as your order says and with the project as it stands at that commit. Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
   /**
@@ -36,7 +50,7 @@ export const fixMessageTexts = {
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
   /** Behind it, those of them that the reader did not find, each with `shownBy`. */
   handed: (findings: readonly string[]): string =>
-    ['Your message names these too, which others found. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
+    ['Others found these, which your message names. You alone are asked about them, so look at the place of each, try its proof where you can, and answer for it like one of your own:', listed(findings)].join('\n'),
   /** Behind the words of one of these. The ledger holds no harm of some, and no proof of what was only read. */
   shownBy: (harm: string, proof: string): string => `${harm === '' ? '' : ` Harm: ${harm}`}${proof === '' ? '' : ` Proof: ${proof}`}`,
   /** Below the words of one that is mended in another way than whoever found it asked for. The coordinator's sentence stands in it. */

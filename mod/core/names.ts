@@ -3,7 +3,7 @@ import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
 import type { Plan, Session, Work } from './records.ts'
 
-/** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
+/** A folder in the data root, and whether it holds a work or other files. */
 export interface NamedFolder {
   readonly name: string
   readonly value: 'work' | 'other'
@@ -43,7 +43,8 @@ export const onlyPlanned = (work: Pick<Work, 'name'>, { name, branch }: Pick<Ses
   isPlanning({ ...work, kind: 'plan' }, name) && branch === null
 
 /**
- * Whether a plan session prepared this session, and not a wish that came later: only what it prepared has a specification.
+ * Whether a plan session prepared this session, by its specification: a wish that came later has none, and neither has a
+ * session behind the first before the coordinator writes it, right before that session is opened.
  */
 export const isPrepared = (work: Pick<Work, 'name' | 'sessions'>, plan: Pick<Plan, 'sessions'>, session: string): boolean =>
   work.sessions.some((one) => onlyPlanned(work, one)) &&

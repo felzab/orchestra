@@ -44,6 +44,11 @@ export const landStepsTexts = {
   changedHere: (paths: readonly string[]): string =>
     `Since it began, Git reports these files as changed too: ${listed(paths)}. If they belong to your change, commit them ` +
     'by their paths and call "land" with that commit.',
+  /** Of files that held a change in no commit before a step ran, which is mostly the person's. */
+  overwrittenHere: (paths: readonly string[]): string =>
+    `These files held changes that are in no Git commit, and since the project's steps ran they hold something else or are gone: ${listed(paths)}. ` +
+    'Unless the person changed them meanwhile, a step did, and what they held may be lost. Tell the person now and name the files: ' +
+    'a program that still has one open may bring it back.',
   leftHere: (paths: readonly string[]): string =>
     `Changes that are in no Git commit yet stand in these files of your change: ${listed(paths)}. If they belong to it, ` +
     'commit them by their paths and call "land" with that commit. If they are the person\'s, leave them.',

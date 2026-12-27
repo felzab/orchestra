@@ -24,7 +24,9 @@ import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
+import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { changedPaths } from '../io/changed-count.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { commitAt } from '../io/git.ts'
 import { builtIn } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -40,9 +42,9 @@ import { listBranches } from '../io/workspace.ts'
 import { endWaitingTexts, namedAtMost } from '../text/end-waiting.ts'
 import { finalTexts } from '../text/final.ts'
 import { handbackSteps, handbackTexts, inBrief, listEntries } from '../text/handback.ts'
-import { plainText } from '../text/status.ts'
+import { plainText, statusTexts } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
-import { countLastReaders, describeFigures, describeWishes, findMade, findWishes } from './end-final.ts'
+import { countLastReaders, describeFigures, describeWishes, findMade, findWishes, isStopped } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
@@ -131,10 +133,11 @@ async function sayOutcome($: EngineInterface, facts: EndFacts): Promise<string> 
     return [...said, ...(planned === 0 ? [] : [short.planned(planned)])].join(' ')
   }
   const { changes } = await findDone($, facts, short)
-  if (changes.length === 0) return [said.join(' '), isLastOfSome ? short.lastNothing : handbackTexts.nothingDone].join('\n\n')
+  const loose = await findLoose($, facts)
+  if (changes.length === 0) return [said.join(' '), ...(loose.length > 0 ? loose : [isLastOfSome ? short.lastNothing : handbackTexts.nothingDone])].join('\n\n')
   const into = await findMergedInto($, facts)
   if (into !== null && !isLastOfSome) said.push(short.isIn(into))
-  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n')].join('\n\n')
+  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n'), ...loose].join('\n\n')
 }
 
 /**
@@ -167,6 +170,7 @@ async function sayYours($: EngineInterface, facts: EndFacts): Promise<string> {
   const lines = [
     ...unreadable.map((file) => short.line(nameFile(file))),
     ...new Set(listEntries(theirs, say, { isOver })),
+    ...(await sayPages($, facts)),
     ...(await isToMerge($, facts) ? [short.toMerge(session.branch ?? '', session.base ?? '', !isOver)] : []),
     ...(next === null ? [] : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length)]),
   ]
@@ -294,9 +298,6 @@ async function sayLeft($: EngineInterface, facts: EndFacts): Promise<readonly st
 type Requirement = NonNullable<Plan['requirements']>[number]
 /** `isForLook` is whether all of it was shown but a last step, which the person makes. */
 type Judged = TableRow & { readonly isForLook: boolean }
-
-/** The person ended the work here, in this call or in the one whose handback is given again. */
-const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
 
 /** The person ended the work between two sessions, when the last one was handed back long ago. */
 const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
@@ -432,22 +433,29 @@ async function findDone(
   return { changes, stands: changes.length === 0 ? null : await hasBranch($, facts) }
 }
 
+/** The sentence on the files that changed and are in no commit, but for those the person had changed before the session began. */
+async function findLoose($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { branch, carried = [] } = facts.session
+  if (branch === null || isBetween(facts)) return []
+  const listed = await askOrNull(facts.call, listStatus($, facts.call.place.workspace))
+  const loose = (listed?.kind === 'done' ? listed.changes : []).map(({ path }) => path).filter((path) => !carried.includes(path))
+  return loose.length === 0 ? [] : [handbackTexts.inNoCommit(loose)]
+}
+
 async function describeDone($: EngineInterface, facts: EndFacts): Promise<string> {
   const { folder, work, session } = facts
   const { changes, stands } = await findDone($, facts)
-  const where = changes.length === 0 ? [handbackTexts.nothingDone] : []
+  const loose = await findLoose($, facts)
+  const where = changes.length === 0 && loose.length === 0 ? [handbackTexts.nothingDone] : []
   if (stands !== null && session.branch !== null) {
     where.push('', (stands ? handbackTexts.onBranch : handbackTexts.gone)(session.branch))
   }
-  return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanning(work, session.name))])
+  return part(headings.done, [...changes, ...where, ...loose.flatMap((one) => (changes.length === 0 ? [one] : ['', one])), '', handbackTexts.files(folder, isPlanning(work, session.name))])
 }
 
 /** How each requirement was shown to hold that was, whole. */
 const kindsIn = (judged: readonly Judged[]) =>
-  judged.flatMap(({ requirement: { kind, evidence = [] }, state, isForLook }) => {
-    const shown = kind ?? evidence.at(-1)?.kind
-    return state === 'proven' && !isForLook && shown !== undefined ? [shown] : []
-  })
+  judged.flatMap(({ requirement: { kind }, state, isForLook }) => (state === 'proven' && !isForLook ? [kind] : []))
 
 /** What the project's own checks said last in this session, and how many changes came since, or `null` where they did not run. */
 function findGate({ lines, session }: EndFacts) {
@@ -522,9 +530,25 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
   const theirs = sortEntries(items)
     .waiting.filter(({ holder }) => holder === 'person')
     .map((entry) => (next === null && outlives(entry) ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id)) : line(entry.text)))
-  const lines = [...unreadable.map(nameFile), ...theirs]
+  const lines = [...unreadable.map(nameFile), ...theirs, ...(await sayPages($, facts))]
   if (await isToMerge($, facts)) lines.push(handbackTexts.toMerge(session.branch ?? '', session.base ?? '', next?.name ?? null))
   return lines
+}
+
+/** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
+export async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
+  const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
+  const pages = await Promise.all(
+    items.map(async (page) => {
+      const left = (await stillOpen($, folder, page, open)).flatMap(({ entry, question }) => (typeof entry !== 'string' && typeof question === 'string' ? [question] : []))
+      if (left.length === 0) return []
+      // A later round that was not published leaves the link at an earlier one, and no file says so.
+      const file = page.link !== null && page.round === 1 ? null : await findPageFile($, call.place, work.name, page)
+      const waits = statusTexts.pageWaits(left.length, page.link, file, { isHere: true, isOfEarlier: page.session !== session.name, isWhole: true, mayBeAnswered: true })
+      return [handbackTexts.page(waits, left, next === null)]
+    }),
+  )
+  return [...unreadable.map((file) => short.line(nameFile(file))), ...pages.flat()]
 }
 
 /** Whether the session's own branch stands with a change on it, which the person may want in the branch it was cut from. */
@@ -545,8 +569,8 @@ async function readStanding($: EngineInterface, { call, work, next }: EndFacts):
   return { items: standing.map((entry) => ({ ...entry, text: plainText(entry) })), unreadable }
 }
 
-/** How updates come by themselves, at the first handback on this computer alone. */
-async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+/** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
+export async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, work, session } = facts
   const { items: works } = await findAllWorks($, call.place.roots)
   const isFirst =
@@ -554,7 +578,25 @@ async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonl
     works.every((one) =>
       one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
     )
-  return isFirst ? [handbackTexts.updates[await findWay($)]] : []
+  return isFirst && !(await areUpdatesOn($)) ? [handbackTexts.updates[await findWay($)]] : []
+}
+
+/**
+ * Whether new versions come by themselves, as Claude Code decides it: by `autoUpdate` at the marketplace in the settings,
+ * else in its own list of marketplaces, else not (https://code.claude.com/docs/en/plugins/loading, "Which marketplaces and
+ * plugins auto-update"). Where that cannot be read they are told how, which costs a sentence alone.
+ */
+async function areUpdatesOn($: EngineInterface): Promise<boolean> {
+  try {
+    // An installed copy lies in `<plugins>/cache/<marketplace>/<plugin>/<version>`, and one loaded for a session anywhere.
+    const [, plugins, marketplace = 'orchestra'] = /^(.*)\/cache\/([^/]+)\/[^/]+\/[^/]+$/.exec($.plugin.root.replaceAll('\\', '/')) ?? []
+    const switchIn = (list: unknown): unknown => (list as Partial<Record<string, { readonly autoUpdate?: unknown } | null>> | null | undefined)?.[marketplace]?.autoUpdate
+    const set = switchIn(await $.settings.read({ key: 'extraKnownMarketplaces' }))
+    if (typeof set === 'boolean' || plugins === undefined) return set === true
+    return switchIn(JSON.parse(await $.fs.read(`${plugins}/known_marketplaces.json`))) === true
+  } catch {
+    return false
+  }
 }
 
 /** Where the person can change a setting of Claude Code's, by what this session is drawn on. */

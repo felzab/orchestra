@@ -1,4 +1,5 @@
 /** What stands in the order of a reader or of somebody who tries the work out, and what `review` answers with it. */
+import { briefTexts } from './brief.ts'
 
 const quoted = (words: string): string => JSON.stringify(words)
 const listed = (names: readonly string[]): string => names.join(', ')
@@ -7,7 +8,11 @@ const inBackticks = (paths: readonly string[]): string => paths.map((path) => `\
 /** What a reader is asked beside its checklists, one place for the orders and for the message that has a fix read. */
 export const questionTexts = {
   statements: '"Does the change do each statement?"',
-  evidence: '"Would the named evidence fail without the change?"',
+  /** The words on a missing test found one that holds nothing in each of six readings, as in `mod/text/simple.ts`. Without an end readers broke a hundred lines, and a few showed the same. */
+  evidence:
+    '"Would the named evidence fail without the change? If it also lost or changed what nobody asked it to touch, which test ' +
+    'would fail?" Break for this up to three different things in the program or its data, those whose loss would hurt most, or ' +
+    'without a shell judge the same three by reading. Name a missing test only where otherwise nobody would see the harm, all of them in one finding.',
   spareTest:
     '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
     'File one finding of the class `minor` for each such test, and name in it what holds the same thing.',
@@ -17,7 +22,8 @@ export const questionTexts = {
   misuse:
     '"Use it wrongly: what stands if it is left half-way and taken up again, if it is called or pressed twice or from two ' +
     'places at once, if something it reads is missing, half written or from an earlier version, if what it depends on is ' +
-    'slow or fails, or on another system than this one?"',
+    'slow or fails, or on another system than this one, or if what it reads was sorted, renamed or saved anew by another ' +
+    'program?"',
   ways:
     '"Which things does somebody do with the result that run through two or more parts? Follow each from its first step to ' +
     'its last, also stopped half-way and taken up again, and begun in another state than the usual one."',
@@ -27,11 +33,64 @@ export const questionTexts = {
   unmentioned: 'What the request does not mention, judge by what a reasonable person using it expects.',
 } as const
 
+const cutInto = 'The work was cut into'
+const yours = 'Yours is piece '
+
+const report = 'Report each fault with the exact steps that show it, what happens and what should happen.'
+
+/** What each reader of a large work is asked, alone and in place of a checklist. The first two are the words that were measured. */
+export const pieceTexts = {
+  piece: ({ number, count }: { readonly number: number; readonly count: number }): string =>
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together. ${yours}${String(number)}: the files ` +
+    `listed under "${briefTexts.readPaths}". Read whatever else you need to judge them. Others check the other pieces, and one the ` +
+    `places where they meet. Please check all of yours, whatever the kind of fault. ${report}`,
+  joints: (count: number, areRead: boolean): string =>
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together, listed under "${meetingTexts.heading}" with ` +
+    `their files. Others check each piece by itself${areRead ? ' or have done so' : ''}. Yours is where the pieces meet: what one hands ` +
+    'to another, what two of them say or decide about the same thing, and what a person goes through from the first step to the ' +
+    `last. Please check all of these places, also those the list does not name. ${report}`,
+  record:
+    'Follow each record that the work keeps, such as a file, a table or a setting, from where it is written to each place that ' +
+    'reads it, also in a file that this work did not change, and begin with the one that most items write or read. Do two parts disagree on what stands in it, and what does a ' +
+    `crash or a second run leave there? ${report}`,
+  path:
+    'Follow one thing somebody does with the result from its first step to its last: the flow named above, or where none is ' +
+    'named the one that runs through most of the items. What happens at each step, also where it is stopped half-way and taken up ' +
+    `again, and where it begins in another state than the usual one? ${report}`,
+  request:
+    'Follow each thing the person asked for or decided, in their own words, to where the result does it. What was lost or changed ' +
+    'on the way, and what is there that nobody asked for?',
+}
+
+/** Whether this order asks what a reader of a large work is asked, whatever the size of the work is by now. */
+export const isOfLarge = (order: string): boolean =>
+  [cutInto, pieceTexts.record, pieceTexts.path, pieceTexts.request].some((one) => order.includes(`## ${readerTexts.questions}\n\n${one}`))
+
+/** Whether it is that of whoever reads one piece of it, and none that follows something through all of them. */
+export const isOfPiece = (order: string): boolean => isOfLarge(order) && order.includes(yours)
+
+/** Where the pieces of a large work meet, for the one who reads just that. */
+export const meetingTexts = {
+  heading: 'Where the pieces meet',
+  pieces: 'The pieces, each with its items and its files:',
+  piece: (number: number, items: readonly string[], paths: readonly string[]): string =>
+    `piece ${String(number)}: ${items.length === 0 ? 'no item' : listed(items)}${paths.length === 0 ? '' : ` · files: ${inBackticks(paths)}`}`,
+  joints: 'The places where two of them meet, as far as the plan and Git show one:',
+  noJoint: 'The plan and Git show no place where two of them meet: no file, no flow and no item that waits for another.',
+  /** `items` is each item on it with its piece. */
+  file: (path: string, items: readonly string[]): string => `the file \`${path}\`, changed by ${listed(items)}`,
+  flow: (flow: string, items: readonly string[]): string => `the flow ${flow}, on which lie ${listed(items)}`,
+  wait: (item: string, items: readonly string[]): string => `${item} waited for ${listed(items)}`,
+  placed: (item: string, piece: number): string => `${item} (piece ${String(piece)})`,
+}
+
 /** The blocks of an order. A text of somebody's comes as one line in quotes, or stands in a fence behind its heading. */
 export const readerTexts = {
   before: 'What lies before you',
   tree: (path: string): string => `The project as it stands at the commit you read: \`${path}\``,
   ownTree: 'Your own tree stands at the commit you read.',
+  /** Behind it. Without this several readers ran the same checks on the same commit, and slowed each other until sound tests failed. */
+  gatePassed: "The project's gate has passed on it: run neither the gate nor the whole test suite again.",
   copies: (path: string): string => `The result, which is in no Git commit, as copies of its files: \`${path}\``,
   authors: (path: string): string => `What its authors say of it, commit by commit: \`${path}\``,
   /** For whoever tries the work out. */
@@ -98,6 +157,12 @@ export const readerTexts = {
   request: 'The request, in the words of the person:',
   table: (plan: string): string =>
     `The requirements, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** The same where the order asks for the rest of them, each in a line of its own. */
+  otherTable: (plan: string): string =>
+    `The requirements this order does not ask you for, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** Behind the short lines of those that a reader of a large work holds. */
+  shortLines: (plan: string): string =>
+    `"You" in these lines is the person, and a long statement is cut: each stands whole, with its source and its proof, in \`${plan}\`.`,
   amendments: 'The amendments of this session:',
   amendment: (id: string, changes: string, reason: string): string => `${id} · ${changes} · reason: ${reason}`,
   /** `built` is `null` where it was given up, and `planned` where it is new. */
@@ -113,7 +178,7 @@ export const readerTexts = {
   messages: (file: string, list: string): string =>
     `Read each commit message in \`${file}\`, and hold them against the items of \`${list}\` under "What is published": a ` +
     "private person, machine or project, somebody's words quoted without their leave, a private record, and a password.",
-  disclosure: "Look in the lines you read for a password, a private name and somebody's private words too.",
+  disclosure: "Look in the lines you read for all that is secret or private to somebody too.",
 
   /** Notes of an order, which stand indented. */
   left: (all: readonly { readonly what: string; readonly left: string }[]): string =>
@@ -144,6 +209,9 @@ export const soFarTexts = {
   finding: (id: string, weight: string | null, text: string, state: string): string =>
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
   open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
+  /** Of one that the very part was given which its reader reads for the first time. */
+  openHere: (id: string): string =>
+    `open, and the part you read is to mend it: look whether it does, and where it still stands, file it as a finding that names ${id}`,
   withPerson: 'open, and the person decides on it',
   letStand: (ruling: number | undefined): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
   outside: 'left as it is, since it lies outside the request',
@@ -165,8 +233,8 @@ export const reviewAnswers = {
   // Nobody is ordered, and that is right
   atQuick:
     'At the level "quick" nobody is sent out to read, so no order was written. Read the change yourself. Where the project ' +
-    'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
-    'private words.',
+    'has a remote, look through it and its commit messages before a push, for all that is ' +
+    'secret or private to somebody.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
   noExercise:
     'At the level "simple" somebody tries out what was built only where it has several parts, all of them together and ' +
@@ -182,7 +250,7 @@ export const reviewAnswers = {
       : `The work has the one item ${id}, and no report of a reader of it is accepted yet. No order was written. Where nobody ` +
         `reads it now, call the stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
-    `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
+    `The work has the one item ${id}, and both its readers at the stage \`slice\` use it too, so nobody else tries it out. No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
   nobody: 'No checklist holds for what was changed, so nobody would have anything to look for. No order was written.',
 
@@ -200,6 +268,9 @@ export const reviewAnswers = {
   notTriedOut: (id: string): string =>
     `Nobody has tried out all of ${id} yet, so one flow of it would leave the others to nobody. Make this call without "flow".`,
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
+  harmMissing:
+    'This work has one part, so one agent checks all of it, and a second one tries to make one harm happen. Name in "harm" the ' +
+    'one that would hurt somebody most, such as "a wrong sum that nobody notices", and make the same call again. No order was written.',
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
@@ -308,6 +379,10 @@ export const reviewAnswers = {
     'Agent below as it stands.',
   takenBack: 'The orders written for it before are gone, since nobody had gone out with them.',
   ahead: (ids: readonly string[]): string => `Not landed yet, and so in none of these orders: ${listed(ids)}.`,
+  /** Of a large work, whose readers get none of these files. */
+  brought: ({ count, branch }: { readonly count: number; readonly branch: string }): string =>
+    `${count === 1 ? 'One changed file' : `${String(count)} changed files`} came with a merge of the branch ${quoted(branch)} and stand as they do ` +
+    'there. They are no change of this work, so they count for nothing in its size, and none of these orders names them.',
   /** `openers` are those of these orders who can open the files. */
   unopened: (files: readonly string[], blind: readonly string[], openers: readonly string[]): string =>
     `Only a program opens ${inBackticks(files)}, and nobody who has one has reported on that yet. So ${listed(blind)} cannot judge ` +
@@ -318,14 +393,27 @@ export const reviewAnswers = {
   reader: (
     { name, type, job }: { readonly name: string; readonly type: string; readonly job: string },
     given: Readonly<Record<'checklists' | 'items' | 'flows' | 'files', readonly string[]>>,
+    part: string | null = null,
   ): string =>
     [
       `${name}: ${type}, on the job ${job}`,
+      ...(part === null ? [] : [`reads: ${part}`]),
       `checklists: ${given.checklists.length === 0 ? 'none' : listed(given.checklists)}`,
       ...(given.items.length === 0 ? [] : [`items: ${listed(given.items)}`]),
       ...(given.flows.length === 0 ? [] : [`flows: ${given.flows.map(quoted).join(', ')}`]),
       ...(given.files.length === 0 ? [] : [`further files: ${listed(given.files)}`]),
     ].join('\n- '),
+}
+
+/** What each reader of a large work reads, and of a work of one part, for the coordinator. */
+export const partTexts = {
+  all: 'all of it',
+  harm: (harm: string): string => `for one harm alone: ${harm}`,
+  piece: ({ number, count }: { readonly number: number; readonly count: number }): string => `piece ${String(number)} of ${String(count)}`,
+  joints: 'where the pieces meet',
+  record: 'each record, from where it is written to where it is read',
+  path: 'one path, from its first step to its last',
+  request: 'what the person asked for, in their words',
 }
 
 /** Each step, as the log and the stored report of a fault name it. */

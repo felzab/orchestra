@@ -24,14 +24,27 @@ export const sessionCutTexts = {
   /** The next call finds the branch checked out and says nothing, so the way back stands here. */
   filesHeld: (words: string): string =>
     'Git checked out the branch, but could not replace these files, since another program holds them open:\n' +
-    `${workTexts.quote(words)}\n\nThey still hold the version of the branch before. Close that program, then bring each ` +
-    'file back by git checkout -- <its path>.',
+    `${workTexts.quote(words)}\n\nThey still hold the version of the branch before, and what the ` +
+    'person changed or saved since. Close that program, then look at each file with git diff -- <its path>, which shows ' +
+    'that beside what the two branches differ in. Only where nothing in it is the person\'s, bring the file back by ' +
+    'git checkout -- <its path>. Else leave it as it is and ask them.',
   onNoBranch:
     'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
     `Keep them first by git switch -c <a new name>. ${spareMerge}`,
   /** `standing` is `null` where no branch was checked out before. */
   isCut: (standing: string | null, branch: string): string =>
     `This folder is on the new Git branch "${branch}" now` + (standing === null ? '.' : `; "${standing}" is kept beside it.`),
+  /**
+   * For a folder whose own branch stays checked out. `isMain` is whether the parts of a plan land on it and it is the main
+   * version itself.
+   */
+  stays: (standing: string, isMain: boolean): string =>
+    `This session works on the Git branch "${standing}" that this folder stands on. Commit there and make no other branch ` +
+    'yourself, since orchestra reads this one alone.' +
+    (isMain
+      ? ' What lands on it is in the main version at once, so where the person wants to look at something first, let them ' +
+        'look before it lands.'
+      : ''),
   /** `standing` is the branch that was checked out before the session's was cut from `base`. */
   leftBehind: (standing: string, branch: string, base: string): string =>
     `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +

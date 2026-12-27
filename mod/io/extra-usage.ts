@@ -1,4 +1,4 @@
-// Whether a session may go on with usage credits once the week's allowance is used up. Nothing within a session says
+// Whether a session may go on with usage credits once the weekly limit is reached. Nothing within a session says
 // whether they are switched on, so Claude Code's own report on the usage is asked, which calls no model:
 // https://code.claude.com/docs/en/costs, "Check your usage-credits spend"; its form is `SDKUsageReport` of the Agent SDK.
 import type { EngineInterface } from 'claude-code'

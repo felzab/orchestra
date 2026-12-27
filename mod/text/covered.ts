@@ -55,8 +55,8 @@ const putIt = (when: string, { head, lines, rest, unweighed }: Question): { read
  * ends the sentence.
  */
 const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
-  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
-  `data, money, security or privacy, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
+  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} could do ` +
+  `real harm that nobody would see in time or that could not be undone, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
   `\`settle\`, ${then}.`
 
 /** Of what is small, so that nothing nobody wanted is mended round after round. */
@@ -112,9 +112,9 @@ export const coveredTexts = {
         if ('given' in gap) {
           const them = gap.given.length === 1 ? 'it' : 'them'
           return (
-            `${coveredTexts.of(gap.item)}given ${listed(gap.given)}, or other words for ${them}, after it was read, and no reader has answered for ${them} yet. Where its last ` +
-            `change repairs what a reader found at the stage \`slice\` or \`whole\`, call \`review\` with that stage and "fix" as ${by}: that reader answers for ` +
-            `${them} together with the repair. Where nobody found a fault there, or that call finds nothing new, call \`review\` with the stage ` +
+            `${coveredTexts.of(gap.item)}given ${listed(gap.given)}, or other words for ${them}, after it was read, and no reader has answered for ${them} yet. Call ` +
+            `\`review\` with the stage \`slice\`, or with \`whole\` where its last change repairs what a reader found there, and "fix" as ${by}: that reader answers for ` +
+            `${them}. Where the message reaches nobody, or that call finds nothing new, call \`review\` with the stage ` +
             `\`slice\`${naming(gap, isReview)}.`
           )
         }
@@ -149,9 +149,16 @@ export const coveredTexts = {
   /** Why a small finding holds its item. */
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
+  /** In front of what has small findings mended, with a space behind it, or nothing without `ids`, which are those that may be an idea. */
+  offerFirst: (ids: readonly string[] = []): string =>
+    ids.length === 0
+      ? ''
+      : `Where ${ids.length === 1 ? '' : 'one of '}${listed(ids)} would add something nobody asked for, give it to nobody before the person's yes: keep it by \`settle\` as an action ` +
+        "for the last item's landing, to offer it before the end, and close it as `not a defect` with that as the reason. ",
   openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Have ` +
-    `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} ${coveredTexts.offerFirst(builtOn.optional)}Give ` +
+    `${builtOn.ids.length === 1 ? 'it' : 'each'} with "fix" of \`settle\` to ${builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file'}, ` +
+    `whose order then names it, and call \`land\` again. Where it cannot stand until then, have it mended on ${item} and the repair read. Or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   /** `isHeld` is whether a message to the agent was held back for them. */
   smallWait: ({ item, ids, agent }: SmallLeft, isHeld = false): string => {
@@ -179,7 +186,11 @@ export const coveredTexts = {
   outside: (paths: readonly string[]): string =>
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',
-  noPart: 'No part of what is to be reviewed was read yet. Call `review` with the stage `slice` and the range in "span".',
+  /** The second way is for a work that was opened as a review though no range of commits is its subject. */
+  noPart:
+    'No part of what is to be reviewed was read yet. Where that is a range of Git commits, call `review` with the stage `slice` and ' +
+    'the range in "span". Where a thing was gone through as it stands, call `open` with the name of this work, "kind" as `question` ' +
+    'and the last words of the person in "request", and then `end` again.',
   openAtEnd: (ids: readonly string[]): string =>
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
@@ -199,7 +210,7 @@ export const coveredTexts = {
     const closesAll =
       'A Git commit of your own closes all that its item was given, so before it take off the item, with "leave" of `settle`, what you did not mend.'
     return [
-      ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      ...(small.length === 0 ? [] : [`${coveredTexts.offerFirst(groups.flatMap((group) => group.optional ?? []))}What is small and still open is mended together before the end: ${listed(small)}.`]),
       // Whoever found it called it small while somebody was still to read its repair.
       ...((isLast || isOwnUnread) && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
       ...(unweighed.length === 0
@@ -236,7 +247,7 @@ export const coveredTexts = {
   /** What the person is not asked about, of findings that an agent met beside its task and nobody has weighed. */
   outsideRequest: (ids: readonly string[]): string =>
     `But ask nothing about ${ids.length === 1 ? `${listed(ids)} where it` : `any of ${listed(ids)} that`} lies outside the request and harms nothing the request touches: ` +
-    'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish, somebody\'s data, money, access or a secret is never left so.',
+    'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish or could do anybody real harm is never left so.',
   /** What an agent met beside its task, behind the list of it in the answer of `judge`. Weighed as important it holds a landing. */
   weighMet: (ids: readonly string[]): string => weighFirst(ids, 'before you go on'),
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
@@ -308,8 +319,8 @@ export const coveredTexts = {
     ]
     return said.join(' ')
   },
-  /** In place of the entries that do not fit into the dialog. */
-  above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
+  /** Beside the way to the next part, where the entries fill more than one dialog. The question then waits. */
+  later: 'Decide later',
   /** Below what is open, since the dialog of the program has no place for what an answer does. */
   means:
     `${another}: Claude has what stands above mended and looked at once more. If something that matters is open after that too, you ` +
@@ -336,6 +347,9 @@ export const coveredTexts = {
       ...below,
     ].join('\n')
   },
+  /** In front of `unanswered`, where the person typed something of their own before the last part of a long question. */
+  early: (words: string): string =>
+    `Before they had seen the whole question, the person wrote ${JSON.stringify(words)}. That decides nothing and is no ruling: answer it.`,
   accepted: (item: string, ruling: number): string =>
     `The person lets stay what the question named on ${item} (ruling ${String(ruling)}), and nothing else. No further fix of that ` +
     'starts: close with `settle`, as `moot`, what waits in the ledger for it. What else is open on ' +

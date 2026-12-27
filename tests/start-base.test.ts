@@ -5,7 +5,10 @@ import type { Session, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, cutAt, data, inProject, makeCaller, recorded, run } from './caller.ts'
+import { folderTexts } from '../mod/text/folder.ts'
+import { planReadingTexts, requirementsOrder } from '../mod/text/plan-reading.ts'
+import { startViewTexts } from '../mod/text/start-view.ts'
+import { agentFiles, callOf, cutAt, data, inProject, makeCaller, recorded, run } from './caller.ts'
 
 type Git = (...args: readonly string[]) => string
 
@@ -73,7 +76,11 @@ function makeShop(given: Case) {
   const openNext = () =>
     answerCall($, makeRegistry($), callOf('open', 'coordinator', { work: 'shop', session: 'shop-2' }), run)
   const sessionsNow = () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions
-  return { files, made, git, begin, openNext, fetches, sessionsNow }
+  const call = (operation: string, input: JsonObject = {}) => {
+    const own = { ...$, plugin: { name: 'orchestra', root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+    return answerCall(own, makeRegistry(own), callOf(operation, 'coordinator', input), run)
+  }
+  return { files, made, git, begin, openNext, call, fetches, sessionsNow }
 }
 
 /** One more commit on the branch that is checked out. */
@@ -166,7 +173,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       { moves: true, said: raised, stays: '/shop/a.txt' },
     ],
     ['not typed', { after: behind, isUntyped: true }, { said: 'open brings it up before the session begins' }],
-    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback: "Your work begins on the newest state either way.' }],
+    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback, or beside "Shall I build this?": "Your work begins on the newest state either way.' }],
     [
       'new work in a folder orchestra set up',
       {
@@ -265,6 +272,9 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
     expect(text).toMatch(said ?? '')
     expect(shop.git('branch', '--show-current')).toBe(on)
   }
+  // With Git and nothing beside it the part on the folder, which also says where a work without a plan puts this, is left out.
+  const { text } = await makeShop({ after: behind, input: { new: true } }).begin()
+  expect([text.includes(folderTexts.found), text.includes('or beside "Shall I build this?"')]).toEqual([false, true])
   // Nobody is there to type a password, and a fetch has longer than a question to the remote.
   const { begin, fetches } = makeShop({})
   await begin()
@@ -441,4 +451,50 @@ test('the work of the session before is asked about where it is not merged, and 
   expect(text).toContain('is merged, but the branch on this computer ends at another commit')
   expect(text).toContain('to begin at main, which holds the merged work, or to build on shop-1. On the first call open without')
   expect(text).not.toContain('to wait')
+})
+
+test('a later session gets its specification as it begins, which one agent reads before anybody builds', async () => {
+  const shop = `${data}/shop`
+  const planning = { name: 'shop-plan', branch: null, base: null, way: 'thorough' } as const
+  const { files, begin, openNext, call } = makeShop({ before: planning })
+  for (const name of ['conformance', 'words', 'logic'])
+    files.set(`/plugin/checklists/${name}.md`, `---\napplies: always\nperspective: [${name === 'logic' ? 'code' : 'plan'}]\n---\n\n1. Is it so?\n`)
+  const requirement = { id: 'REQ-1', statement: 'It prints.', source: 'derived: the till', proof: 'pnpm test', kind: 'test', session: 'shop-2' }
+  const next = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [], builds: 'The printer.' }
+  files.set(`${shop}/request.md`, '1. Good day.\n')
+  // The one behind it has none yet either.
+  const last = { ...next, number: 3, name: 'shop-3', builds: 'The drawer.' }
+  const requirements = [requirement, { ...requirement, id: 'REQ-2', session: 'shop-3' }]
+  files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [next, last], requirements, context: [1] }))
+  const ran = async (operation: string, input: JsonObject = {}): Promise<string> => {
+    const { exitCode, text } = await call(operation, input)
+    expect([operation, exitCode, text]).toEqual([operation, 0, text])
+    return text
+  }
+
+  expect((await begin()).text).toContain(startViewTexts.planned('shop-2', null, 'The printer.'))
+  const path = `${shop}/specs/shop-2.md`
+  files.set(path, '# The printer\n')
+  const item = { title: 'The printer', paths: ['src/printer.ts'], requirements: [{ id: 'REQ-1' }], premises: [], tier: false, face: false, flows: [] }
+  await ran('plan', { sessions: [{ name: 'shop-2', specification: path }] })
+  expect((await begin()).text).toContain(startViewTexts.planned('shop-2', path))
+  expect((await openNext()).exitCode).toBe(0)
+  await ran('plan', { items: [item] })
+  const early = await call('brief', { item: 'S1', job: 'build' })
+  expect([early.exitCode, early.text.includes(planReadingTexts.due)]).toEqual([1, true])
+  const reader = 'shop-2-REQUIREMENTS-READ-PLAN'
+  expect(await ran('plan-show')).toContain(`"name": "${reader}"`)
+  const order = files.get(`${shop}/briefs/${reader}.md`) ?? ''
+  expect(order).toContain(`## ${requirementsOrder.specification}\n\n${requirementsOrder.unread(path, `${shop}/design`)}\n\n`)
+
+  const about = { session: 'shop-2', state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-2-REQUIREMENTS', tree: null, branch: null } as const
+  for (const [file, text] of Object.entries(agentFiles('a1', reader, about))) files.set(file, text)
+  const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  files.set(`${shop}/reports/${reader}.1.json`, JSON.stringify({ name: reader, round: 1, at: recorded.createdAt, status: 'done', summary: 'It holds.', ...lists }))
+  await ran('judge', { agent: reader, verdict: 'accepted' })
+  expect(await ran('plan-show')).not.toContain('"name"')
+  expect(await ran('brief', { item: 'S1', job: 'build' })).toContain('"name": "S1-BUILD"')
+  // A requirement of a session without a specification changes in the plan alone, and no line of a file is missed.
+  const change = { changes: [{ requirement: 'REQ-2', statement: 'It locks.' }], reason: 'So.', evidence: 'Seen.', costOfReversal: 'None.' }
+  expect(await ran('amend', change)).not.toContain('holds no line of REQ-2')
 })

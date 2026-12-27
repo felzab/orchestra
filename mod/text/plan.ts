@@ -65,6 +65,14 @@ export const planTexts = {
   circle: (field: string, way: readonly string[]): string =>
     `${field} closes a circle in which each waits for the next: ${way.join(', ')}`,
   landedAlready: (field: string, id: string): string => `${field} gives up ${id}, whose work has landed: \`undo\` takes it back`,
+  /** A new requirement has no id its caller could know, so its statement names it. */
+  landedBefore: (field: string, id: string, statements: readonly string[]): string =>
+    `${field} gives ${id}, whose work has landed, what no item held before: ${listed(statements.map(quoted))}. There it would ` +
+    'count as built, and nobody would be sent to build it: give it to a new item, or to one that has not landed',
+  /** A list of requirements replaces the one before, so what it leaves out falls off its item. */
+  offLanded: (id: string, requirements: readonly string[]): string =>
+    `${listed(requirements)} would be on no item any more, though ${id}, which held ${requirements.length === 1 ? 'it' : 'them'}, ` +
+    'has landed: name in "requirements" also what the item keeps, or place it on another one in the same call',
   /** It is given up by this call or was before. */
   itemHolds: (id: string, requirements: readonly string[]): string =>
     `${id} is given up and cannot hold ${listed(requirements)}: place ${requirements.length === 1 ? 'it' : 'each'} on ` +
@@ -153,6 +161,10 @@ export const planTexts = {
   needsSet: (ids: readonly string[]): string => `What it needs was set for ${listed(ids)}.`,
   changed: (names: readonly string[]): string => `Changed in the plan: ${listed(names)}.`,
   struck: (names: readonly string[]): string => `Given up in the plan: ${listed(names)}.`,
+  /** The findings that were to be mended with an item that is given up. */
+  freed: (ids: readonly string[]): string =>
+    `Open findings that nobody mends now, since what was to mend them is given up: ${listed(ids)}. An important one ` +
+    'holds back the item it was found in once more. Give each an item with `settle`, in "fix", or close it there.',
   moved: (moves: readonly { readonly id: string; readonly from: string; readonly to: string }[]): string =>
     `Moved, since a requirement sits on one item: ${moves.map(({ id, from, to }) => `${id} from ${from} to ${to}`).join(', ')}.`,
   marked: (marks: readonly (number | string)[]): string =>
@@ -163,6 +175,9 @@ export const planTexts = {
   /** The reason in the session's record. */
   byPlan: 'It goes by a plan.',
   idsWritten: (path: string): string => `Each new line of ${path} bears its id now.`,
+  otherForm: (path: string, lines: readonly number[]): string =>
+    `Nothing was taken from ${lines.length === 1 ? 'line' : 'lines'} ${lines.map(String).join(', ')} of ${path}, which ${lines.length === 1 ? 'names' : 'name'} a source or a proof in another form. Write each ` +
+    'requirement there on one line, as `- It adds up. · source: sentence 1 · proof: test: pnpm test`, and call plan again with "from".',
   noNewLine: (path: string): string =>
     `No line of ${path} was added: a new one opens with "- ", has no id and holds a source and a proof.`,
   /** Behind the sentence on a write that did not go through, once the plan stands. */
@@ -172,6 +187,10 @@ export const planTexts = {
   addedNotRecorded:
     'The plan was written, but what was added to it after the first writer went out to build is not recorded. Name each ' +
     'new requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
+  /** Behind the sentence on a write that did not go through, once the plan stands. */
+  ledgerBehind:
+    'The plan was written, but the list of what is still open does not follow it yet. Call plan again with these parts alone: the ' +
+    'id of each item it gave up, with "dropped", and the name of each session that got requirements, with them.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call `open` with this ' +
     "work's name and the person's last words in `request`, which sets it.",
@@ -183,15 +202,23 @@ export const planTexts = {
   oldOrders: (agents: readonly string[]): string =>
     `The orders of these agents are older than the plan now: ${listed(agents)}. Tell each by SendMessage what changed for ` +
     'it, or stop it. Its report answers the ids of its order.',
-  /** `ids` came to the item after it was read. */
-  toBeRead: (item: string, ids: readonly string[]): string => {
+  /** `ids` came to the item after it was read. `by` is who made its last change, or the commit of that. */
+  toBeRead: (item: string, ids: readonly string[], by: string): string => {
     const them = ids.length === 1 ? 'that' : 'those'
     return (
-      `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}. Where its last change repairs what a ` +
-      `reader found at the stage \`slice\` or \`whole\`, that reader answers for ${them} together with the repair: call \`review\` with "fix". ` +
-      `Otherwise a further reader does: call \`review\` with the stage \`slice\` and the item ${item}.`
+      `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}, by whoever read it. Once the work meets ${them}, call ` +
+      `\`review\` with the stage \`slice\` and "fix" as ${by}, which gives the message for that reader. Only where the message reaches nobody, ` +
+      `call \`review\` with the stage \`slice\` and the item ${item}, which orders a new reader of all of it.`
     )
   },
+  /**
+   * `count` are the agents still to go out in the open session, by the plan as it stands. The page of the last sentence says
+   * from which number on the person is asked, and whoever builds without a planning session has not read it.
+   */
+  callsFor: (count: number): string =>
+    `The plan now calls for ${count === 1 ? '1 more agent' : `${String(count)} more agents`} in this session, besides repairs. Once it is whole, ` +
+    'that is the number for the person, also in place of one you guessed. Of their week say only what `estimate` says.' +
+    (count > 100 ? ' Where several areas of it can each be used alone, read "The cut" in `guide/planning.md` before the first agent goes out.' : ''),
   nothing: 'Nothing in the plan changed.',
   /** Behind the sentence that something looked like a secret: the fields it was taken out of. */
   maskedIn: (fields: readonly string[]): string =>
@@ -206,7 +233,7 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. `plan-show` names each item that still needs it.',
+  tier: 'Given as "high" where a mistake in it could do real harm that nobody would see in time or that could not be undone, and as false where not. `plan-show` names each item that still needs it.',
   face: 'Whether a person sees what the item changes, true or false, a page as well as a letter, a workbook, slides or a PDF: where they do, its look is judged. `plan-show` names each item that still needs it.',
   flows:
     'The names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
@@ -221,6 +248,8 @@ export const planSteps = {
   writePlan: 'write the plan',
   writeIds: 'write the ids into the file of requirements',
   writeAdded: 'record what was added after the first writer went out to build',
+  writeLedger: 'bring the list of what is still open up to date with the plan',
   writeWay: 'write the level of the session',
+  countAgents: 'count the agents the plan calls for',
   findOrders: 'look for orders that are older than the plan now',
 }

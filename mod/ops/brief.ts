@@ -7,7 +7,8 @@
 // up: it is judged as the call is read, so that nothing passes its refusal, and the order then says where that agent's
 // order, reports, messages, questions, tree and branch stand, and the branches of the agents whose work came to it. That
 // an order takes the same agent's work up already is one of the reasons. Once the order is written, the agent's open
-// questions close in the ledger. Behind the first order of a session stands when it will probably be done.
+// questions and the messages held back for it close in the ledger. Behind the first order of a session stands when it will
+// probably be done.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
@@ -117,7 +118,7 @@ export function brief(
         },
         findings: {
           type: 'array',
-          items: { type: 'string', pattern: '^L-[1-9]\\d*$' },
+          items: { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' },
           minItems: 1,
           description:
             'For the job fix alone: the ids of the open findings this agent mends, such as L-7, where the item was given those of more than one cause. Left out, it is all of them.',
@@ -292,7 +293,7 @@ type Read =
       readonly requirements: NonNullable<Plan['requirements']>
       /** The agent `after` names, or `null` where the call names none. */
       readonly earlier: Earlier | null
-      /** The ids of its questions open in the ledger, which its successor's order carries. */
+      /** The ids of its questions and of the messages held back for it open in the ledger, which its successor's order carries. */
       readonly handedOn: readonly string[]
     }
 
@@ -378,7 +379,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
 
 /**
  * The agent `after` names in the work `work`, as its record and the files it left give it, with the ids of its open
- * questions in the ledger, or the outcome that refuses the call: no record of that name stands, or the agent runs by
+ * questions in the ledger and of the messages that wait there to start it, which now never will, or the outcome that refuses the call: no record of that name stands, or the agent runs by
  * `runs`. From the record on, the agent bears the name its record gives, which a name typed in another case finds where
  * the disk does not tell case apart.
  */
@@ -417,6 +418,7 @@ async function readEarlier(
   const [shut] = ledger.unreadable
   if (shut !== undefined) return end(endUnreadable(shut))
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
+  const waiting = ledger.items.filter(({ kind, agent }) => kind === 'message' && agent === name)
   const messages = messagesFile(folder, name)
   const [orders, hasMessages, tree] = await Promise.all([
     readAll(),
@@ -441,7 +443,7 @@ async function readEarlier(
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
-    open: open.map(({ id }) => id),
+    open: [...open, ...waiting].map(({ id }) => id),
   }
 }
 
@@ -526,6 +528,8 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
   readonly isFace?: boolean
   /** The commit at which the change a stage reads begins. Left out or `null`, the order names where the branch stands. */
   readonly begins?: string | null
+  /** What has to stand before the agent of this name goes out, or why it could not be written. */
+  readonly beforeCall?: (name: string) => Promise<Outcome | null>
 }
 
 /**
@@ -535,7 +539,7 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
 export async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins }: ToWrite,
+  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins, beforeCall }: ToWrite,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession, history, reading } = facts
@@ -619,12 +623,14 @@ export async function writeBrief(
   const orders = earlier === null ? [] : (await facts.orders()).items
   const holdsNotes = (one: string): boolean =>
     orders.some((order) => order.name === one && order.text.includes(`\n## ${briefTexts.notes}\n`))
-  const noted = earlier === null ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
+  // Whoever reads a fix in place of another has all that is asked in its own order.
+  const noted = earlier === null || earlier.isOfFix === true ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
   const untold = [
     noted.length === 0 ? null : briefCallTexts.notesHold(noted),
     isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
-    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),
+    // Only the order of a new fix can be written once more with fewer of them.
+    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, job !== 'fix' || earlier !== null)),
   ]
 
   for (;;) {
@@ -642,9 +648,14 @@ export async function writeBrief(
     }
     const unwritten = endUnwritten(made)
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
+    const missing = (await beforeCall?.(found.name)) ?? null
+    if (missing !== null) return missing
     // Only once the order that carries them stands.
     const unclosed = await closeHandedOn($, call, held, handedOn, path)
-    return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...untold, ...told, unclosed])
+    // The title of a stage or of a session's reading is orchestra's own, and a later answer gives that call again by the order.
+    const title = input.item === undefined ? {} : { title: item.title }
+    const ordered = { name: found.name, job, item: item.id, ...title, path, hasTree, layers: gathered.layers }
+    return ran([giveCall(ordered), ...untold, ...told, unclosed])
   }
 }
 
@@ -676,12 +687,13 @@ async function isOver(
 }
 
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
-function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
-  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds }, isTakenUp: true }
+function readingOf({ stage, commit, reads, requirements, holds, isOfLarge }: OrderFacts): Order['reading'] {
+  const reader = { asks: requirements, holds, ...(isOfLarge ? { reads } : {}) }
+  return stage === null ? undefined : { ...stage, commit, paths: reads, reader, isTakenUp: true }
 }
 
 /**
- * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions, with the path of the order
+ * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions and held messages, with the path of the order
  * that now carries them as the evidence. Where one cannot be closed, it and those behind it stay open, and the sentence on
  * that fault is given back in place of a throw, since the order stands by now.
  */

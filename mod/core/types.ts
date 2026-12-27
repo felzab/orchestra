@@ -283,6 +283,8 @@ export interface ReadingFacts {
   /** The paths that are read, by which its checklists and its guide pages are chosen. */
   readonly paths: readonly string[]
   readonly reader: ReaderPlan
+  /** Whether the project's gate is known to have passed on this commit. Left out, nothing says it. */
+  readonly isPassed?: boolean
 }
 
 /** Lines that every order meeting its condition holds. */

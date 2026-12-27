@@ -1,12 +1,13 @@
-// What an agent's requests took so far, by Claude Code's own count, which weighs each token by its price.
+// What an agent's requests took so far and how long its conversation is, by Claude Code's own count.
 import type { EngineInterface } from 'claude-code'
 
 /**
- * The agent's use as a change of its record, or none where Claude Code names no figure. It throws nothing, since the end
- * of an agent is to be recorded all the same.
+ * The agent's use, which weighs each token by its price, and the tokens of its conversation, or none of a figure that Claude
+ * Code does not name. It is asked at the agent's end, since the list drops an agent soon after. It throws nothing, since that
+ * end is to be recorded all the same.
  */
-export async function useOf($: EngineInterface, agentId: string): Promise<{ readonly use?: number }> {
-  const listed = await $.agent.list().catch(() => [])
-  const cost = listed.find(({ id }) => id === agentId)?.cost
-  return cost === undefined ? {} : { use: cost.usd }
+export async function useOf($: EngineInterface, agentId: string): Promise<{ readonly use?: number; readonly tokens?: number }> {
+  const agent = (await $.agent.list().catch(() => [])).find(({ id }) => id === agentId)
+  const { cost, tokenCount = 0 } = agent ?? {}
+  return { ...(cost === undefined ? {} : { use: cost.usd }), ...(tokenCount === 0 ? {} : { tokens: tokenCount }) }
 }

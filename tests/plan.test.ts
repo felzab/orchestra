@@ -1,13 +1,16 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { readyItems } from '../mod/core/ready.ts'
+import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Plan, PlannedItem, PlannedSession, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
+import { proveTexts } from '../mod/text/prove.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -130,11 +133,11 @@ test('an item with its three lists empty is added under S1, and the next one und
   const folder = folderOf()
   const bare = { title: 'Look around', paths: [], requirements: [], premises: [] }
   expect(await callPlan(folder, { items: [bare] })).toEqual({
-    text: planTexts.added([{ id: 'S1', title: 'Look around' }]),
+    text: `${planTexts.added([{ id: 'S1', title: 'Look around' }])}\n\n${planTexts.callsFor(5)}`,
     exitCode: 0,
   })
   expect(readPlan(folder)).toEqual({ format: 1, sessions: [], requirements: [], items: [{ id: 'S1', ...bare }] })
-  expect((await callPlan(folder, { items: [bare] })).text).toBe(planTexts.added([{ id: 'S2', title: 'Look around' }]))
+  expect((await callPlan(folder, { items: [bare] })).text).toContain(planTexts.added([{ id: 'S2', title: 'Look around' }]))
 })
 
 test('the marks the review is divided by stand with the item, and one that is wrong is refused by its field', async () => {
@@ -143,7 +146,7 @@ test('the marks the review is divided by stand with the item, and one that is wr
   folder.files.set(`${shop}/briefs/S1-BUILD.md`, 'Agent: S1-BUILD\nJob: build\nItem: S1 · A part\n')
   const marks = { tier: 'high', face: true, flows: ['Buy tea'] }
   // They stand in no writer's order, so none is older than the plan now.
-  expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: planTexts.changed(['S1']) })
+  expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: `${planTexts.changed(['S1'])}\n\n${planTexts.callsFor(6)}` })
   expect(readPlan(folder).items?.[0]).toMatchObject(marks)
   const unmarked = { id: 'S1', tier: false, face: false, flows: [] }
   const last = { title: 'The earlier proofs', paths: [], requirements: [], premises: [], stage: 'final' }
@@ -170,6 +173,26 @@ test('the marks the review is divided by stand with the item, and one that is wr
   expect(folder.files.get(planPath)).toBe(before)
 })
 
+test('a change of the items is answered with the number of agents still to come, the one `estimate` gives', async () => {
+  // At this level nobody reads, so each part is one agent.
+  const made = await reviewed({ session: { way: 'quick' } })
+  const add = async (title: string): Promise<string> => (await made.call('plan', { items: [item({ title, paths: [`src/${title}.ts`], requirements: [] })] })).text
+  expect(await add('shelf')).toContain(planTexts.callsFor(3))
+  expect((await made.call('estimate')).text).toContain('The plan calls for 3 agents')
+  for (const id of ['S1', 'S2']) await made.build(`${id}-BUILD`, { item: id, report: `${shop}/reports/${id}-BUILD.1.md` })
+  expect(await add('door')).toContain(planTexts.callsFor(2))
+  // From so many on, whoever has not read the page of the cut is sent to it.
+  const items = Array.from({ length: 99 }, (_, index) => item({ title: String(index), paths: [`src/${String(index)}.ts`], requirements: [] }))
+  const large = (await made.call('plan', { items: items.slice(0, 98) })).text
+  expect([large.includes(planTexts.callsFor(100)), large.includes('read "The cut"')]).toEqual([true, false])
+  expect((await made.call('plan', { items: items.slice(98) })).text).toContain('101 more agents in this session, besides repairs.')
+  expect(planTexts.callsFor(101)).toEndWith('read "The cut" in `guide/planning.md` before the first agent goes out.')
+  // Neither where the items stay as they are, nor to the person who typed it.
+  const alone = await made.call('plan', { requirements: [{ statement: 'Tea is hot.', source: 'derived: the till', proof: 'a cup is warm', kind: 'test' }] })
+  expect([alone.exitCode, alone.text.includes('more agent')]).toEqual([0, false])
+  expect((await answerTyped(made.$, makeRegistry(made.$), 'plan items=\'[{"id": "S2", "title": "Drawer"}]\'', 'composer', run)).text).toBe(planTexts.changed(['S2']))
+})
+
 test('a requirement sits on the item that names it last, and the answer says from where it was moved', async () => {
   const folder = folderOf()
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
@@ -180,6 +203,7 @@ test('a requirement sits on the item that names it last, and the answer says fro
     [
       planTexts.added([{ id: 'S2', title: 'The shelf' }]),
       planTexts.moved([{ id: 'REQ-7', from: 'S1', to: 'S2' }]),
+      planTexts.callsFor(7),
     ].join('\n\n'),
   )
   expect(readPlan(folder).requirements).toEqual([stored])
@@ -256,9 +280,9 @@ test('an id given a second time with another statement is refused, with both sta
   const both = await callPlan(fresh, { items: [item(), item({ requirements: [coffee] })] })
   expect(both.exitCode).toBe(1)
   expect(both.text).toContain('"items[0].requirements[0]" gives REQ-7')
-  // A kind that the plan lacks is a difference too, and none that is passed over.
-  const old = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: null }], items: [] }) })
-  expect((await callPlan(old, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
+  // Another kind is a difference too, and none that is passed over.
+  const other = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: 'driven' }], items: [] }) })
+  expect((await callPlan(other, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
   expect(fresh.files.has(planPath)).toBe(false)
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
   expect(readPlan(folder).requirements).toEqual([stored])
@@ -313,7 +337,7 @@ test("a secret in an item's texts is stored as removed, the person is told once 
   expect(exitCode).toBe(0)
   const fields = ['title', 'paths[1]', 'requirements[0].statement', 'requirements[0].proof', 'premises[0].claim']
   const where = [...fields, 'premises[0].source'].map((field) => `items[0].${field}`)
-  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${toldOf(...where)}`)
+  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${planTexts.callsFor(6)}\n\n${toldOf(...where)}`)
   const { items, requirements } = readPlan(folder)
   expect(items?.[0]).toMatchObject({
     title: `Till ${removed}`,
@@ -359,6 +383,11 @@ const sessionOf = (number: number, end: string | null): Work['sessions'][number]
   ...{ number, name: `shop-${String(number)}`, end },
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 })
+const ledgerPath = `${shop}/ledger/0001.jsonl`
+const ledgerOf = (entries: readonly object[]): string => entries.map((one) => `${JSON.stringify(one)}\n`).join('')
+/** What stands in the ledger behind so many lines. */
+const writtenTo = ({ files }: Pick<Engine, 'files'>, count: number): readonly object[] =>
+  (files.get(ledgerPath) ?? '').trim().split('\n').slice(count).map((one) => JSON.parse(one) as object)
 /** The second session of a work is open, two more are planned and a fifth was given up. */
 const cut = {
   [workPath]: JSON.stringify({ ...recorded, sessions: [sessionOf(1, recorded.createdAt), sessionOf(2, null)] }),
@@ -578,21 +607,59 @@ test('the answer names what a change of an item leaves without one, and who work
 test('a requirement given to an item that was read is named as still to be read, where somebody reads it', async () => {
   const added = { statement: 'A sum below nothing is refused.', source: 'derived: nobody owes less than nothing', proof: 'node --test ends with 0', kind: 'test' }
   const others = [itemOf('S2', 'The drawer')]
-  const toldAt = async (way: 'quick' | 'simple', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others): Promise<string> => {
+  const noted = async (way: 'quick' | 'simple', isRead: boolean, more: Partial<PlannedItem> = {}, beside = others) => {
     const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', more), ...beside] } })
     const tip = await made.build('S1-BUILD')
     if (isRead) await made.read(['R1'], tip)
     const { exitCode, text } = await made.call('plan', { items: [{ id: 'S1', requirements: [added] }] })
     expect(exitCode).toBe(0)
-    return text
+    return { made, text }
   }
-  const said = planTexts.toBeRead('S1', ['REQ-1'])
-  expect(await toldAt('simple', true)).toContain(said)
+  const toldAt = async (...given: Parameters<typeof noted>): Promise<string> => (await noted(...given)).text
+  const said = 'still has to be read'
+  const { made, text } = await noted('simple', true)
+  expect(text).toContain(planTexts.toBeRead('S1', ['REQ-1'], 'S1-BUILD'))
+  // The call it names has the message for whoever read the item.
+  const message = await made.call('review', { stage: 'slice', fix: 'S1-BUILD' })
+  expect([message.exitCode, message.text.split('\n')[0], fixReadingOf(message.text)?.requirements]).toEqual([0, expect.stringMatching(/^Send R1 this message/), ['REQ-1']])
   expect(await toldAt('simple', false)).not.toContain(said)
   expect(await toldAt('quick', true)).not.toContain(said)
   // Whoever reads the whole has the requirements of each part, and a work of one part has no such reader.
   expect(await toldAt('simple', true, { landed: '0a1b2c3' })).not.toContain(said)
   expect(await toldAt('simple', true, { landed: '0a1b2c3' }, [])).toContain(said)
+})
+
+test('what no item held before is refused on one that has landed, and taken where it is built as part of that one', async () => {
+  const wish = { statement: 'It prints.', source: 'sentence 3', proof: 'a sheet comes out', kind: 'test' }
+  const landed = { requirements: ['REQ-1'], landed: '4d5e6f7' }
+  const other = box(2, { requirements: ['REQ-2'], paths: ['src/shelf.ts'] })
+  const refusal = planTexts.landedBefore('"items[0].requirements"', 'S1', ['It prints.'])
+  const onIt = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, wish] }] }
+  const placed = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-5' }] }] }
+  const loose = row(5, { statement: 'It prints.', session: 'shop-2' })
+  for (const [name, till, others, input, given, isTaken] of [
+    ['a new one', landed, [other], onIt, [], false],
+    ['one that stood on no item', landed, [other], placed, [loose], false],
+    ['one the person left out', landed, [other], placed, [{ ...loose, dropped: { ruling: 1 } }], true],
+    ['on the only part', landed, [], onIt, [], true],
+    ['on one that held nothing', { ...landed, requirements: [] }, [other], onIt, [], true],
+    ['on one that has not landed', { requirements: ['REQ-1'] }, [other], onIt, [], true],
+    ['moved there from another item', landed, [other], { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-2' }] }] }, [], true],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const items = [box(1, { paths: ['src/till.ts'], ...till }), ...others]
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, items, requirements: [...(plan.requirements ?? []), ...given] }) })
+    const before = folder.files.get(planPath)
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([name, exitCode, text.includes(refusal), folder.files.get(planPath) !== before]).toEqual([name, isTaken ? 0 : 1, !isTaken, isTaken])
+  }
+})
+
+test('a list that leaves out what a landed item built is refused', async () => {
+  const items = [box(1, { paths: ['src/till.ts'], requirements: ['REQ-1'], landed: '4d5e6f7' }), box(2, { requirements: ['REQ-2'], paths: ['src/shelf.ts'] })]
+  const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...(JSON.parse(cut[planPath]) as Plan), items }) })
+  const { exitCode, text } = await callPlan(folder, { items: [{ id: 'S1', requirements: [{ id: 'REQ-2' }] }] })
+  expect([exitCode, text.includes(planTexts.offLanded('S1', ['REQ-1']))]).toEqual([1, true])
 })
 
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
@@ -618,6 +685,54 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   const struck = ['S2', 'S3'].map((id) => ({ id, dropped: 'nobody wants it' }))
   const left = await callPlan(folder, { items: [...struck, item({ requirements: [] })] })
   expect([left.exitCode, readPlan(folder).items?.at(-1)?.id]).toEqual([0, 'S5'])
+})
+
+test('a finding whose repair is given up keeps the item it was found in from landing again, and the answer names it', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  for (const [id, weight] of [['L-1', 'important'], ['L-2', 'minor'], ['L-3', 'important']] as const) await made.find(id, 'R1', { item: undefined, class: weight })
+  const settled = await made.call('settle', { fix: [{ id: 'L-1', item: 'S2' }, { id: 'L-2', item: 'S2' }, { id: 'L-3', item: 'S1' }] })
+  expect(settled.exitCode).toBe(0)
+  const { exitCode, text } = await made.call('plan', { items: [{ id: 'S2', dropped: 'The till does it.' }] })
+  expect([exitCode, text.includes(planTexts.freed(['L-1', 'L-2']))]).toEqual([0, true])
+  // The one that S1 was to mend itself stays with it.
+  expect((await made.entries()).map(({ id, item }) => [id, item])).toEqual([['L-1', undefined], ['L-2', undefined], ['L-3', 'S1']])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  const land = () => made.call('land', { agent: 'S1-BUILD' })
+  const refused = await land()
+  expect([refused.exitCode, refused.text.includes('L-1')]).toEqual([1, true])
+  made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  expect((await land()).exitCode).toBe(0)
+})
+
+test('what somebody was to do for a requirement ends once a session has it again, and nothing else does', async () => {
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const entries = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It sells tea.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: 'Renew the certificate.' },
+    { ...step, id: 'L-4', text: settleTexts.step('REQ-2', 'It sells tea.'), requirement: 'REQ-2', holder: 'the bank' },
+    { ...step, id: 'L-5', kind: 'finding', text: 'Not yet met.', holder: 'coordinator', class: 'important', requirement: 'REQ-1' },
+  ]
+  for (const [session, input] of [
+    ['shop-2', { sessions: [{ name: 'shop-2', requirements: ['REQ-1'] }] }],
+    ['shop-6', { sessions: [{ builds: 'Printing.', buys: 'A look.', costs: 'A day.', requirements: ['REQ-1'] }] }],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const requirements = plan.requirements?.map((one) => (one.id === 'REQ-1' ? { ...one, source: 'derived: the till', carried: { holder: 'person', ruling: 1 } } : one))
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([session, exitCode, text.includes(settleTexts.closed([{ id: 'L-1', how: 'moot' }]))]).toEqual([session, 0, true])
+    expect([session, writtenTo(folder, entries.length)]).toMatchObject([session, [{ id: 'L-1', event: 'close', how: 'moot', evidence: session }]])
+    // A call that was cut off before it is made good by the part the answer names, and nothing is closed twice.
+    const held = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    held.holdFile(ledgerPath, 'EPERM', 1000)
+    const cutOff = await callPlan(held, input)
+    expect([session, cutOff.exitCode, cutOff.text.includes(planTexts.ledgerBehind)]).toEqual([session, 1, true])
+    held.holdFile(ledgerPath, 'EPERM', 0)
+    for (let turn = 0; turn < 2; turn += 1) expect((await callPlan(held, { sessions: [{ name: session, requirements: ['REQ-1'] }] })).exitCode).toBe(0)
+    expect(writtenTo(held, entries.length)).toHaveLength(1)
+  }
 })
 
 test('context keeps each sentence and each ruling once, whatever was marked before', async () => {
@@ -875,6 +990,16 @@ test('the lines of a file without an id are added, each gets its id, and every o
     expect(refused.text).toContain('the proof in line 7 of the file is missing')
     expect([other.files.get(listPath), other.files.has(planPath)]).toEqual([wrong, false])
   }
+})
+
+test('the lines of a file that name a source or a proof in another form are named by their numbers', async () => {
+  const good = '- One holds · source: sentence 1 · proof: test: a'
+  const others = ['- Two holds, source: sentence 1, proof: test: b', '* Three holds · Source: sentence 1 · Proof: test: c', '- Four holds', '  · proof: test: d', 'The source: a list of theirs.']
+  const folder = folderOf({ [listPath]: [good, ...others].join('\n') })
+  const { text, exitCode } = await callPlan(folder, { from: listPath })
+  expect([exitCode, text]).toEqual([0, [planTexts.requirementsAdded(['REQ-1']), planTexts.otherForm(listPath, [2, 3, 5])].join('\n\n')])
+  const again = await callPlan(folder, { from: listPath })
+  expect(again.text).toBe([planTexts.noNewLine(listPath), planTexts.otherForm(listPath, [2, 3, 5])].join('\n\n'))
 })
 
 test('a call with a file that was cut off behind either write is made good by the same call', async () => {

@@ -4,8 +4,11 @@ import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { mayRun } from '../mod/io/command-approval.ts'
-import { data, held, makeCaller, me, run, worked } from './caller.ts'
+import { keepYes, mayRun } from '../mod/io/command-approval.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { partTexts } from '../mod/text/long-question.ts'
+import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 const install = 'pnpm install'
@@ -20,8 +23,6 @@ const esc = failing("$.ui.ask: no answer (The user doesn't want to proceed with 
 interface Shown {
   readonly question: string
   readonly options: readonly string[]
-  /** What stood in the conversation by then. */
-  readonly above: readonly string[]
 }
 
 /** A folder with these settings, in the conversation that holds its work, and a dialog that `answer` answers. */
@@ -43,7 +44,7 @@ function folderOf(
     ui: {
       ...engine.$.ui,
       ask: (question: string, options: readonly string[]) => {
-        shown.push({ question, options, above: engine.logged.map(({ text }) => text) })
+        shown.push({ question, options })
         // Claude Code refuses a longer one before it opens the dialog.
         return question.length > 2000 ? failing('$.ui.ask: InputValidationError')() : answer()
       },
@@ -78,8 +79,7 @@ const yesTo = (change: JsonObject): string =>
   JSON.stringify({
     id: 'y',
     words: 'Run it',
-    question: null,
-    argument: null,
+    question: install,
     work: 'shop',
     at: '2026-01-02T03:04:05+00:00',
     workspace: '/shop',
@@ -117,7 +117,7 @@ test('a yes is stored for each command as it stands, and a later conversation is
   expect(commandsIn(folder.shown[0] as Shown)).toEqual(
     `- ${install}\n- echo "Grüße"\nls\t\\u{1b}[8m\\u{202e}\n- push ${token}`,
   )
-  const entry = { words: 'Run them', argument: null, work: 'shop', workspace: '/shop' }
+  const entry = { words: 'Run them', work: 'shop', workspace: '/shop' }
   expect(folder.stored()).toMatchObject([
     { ...entry, digest, question: install },
     { ...entry, digest: 'd1fd7c3cc5f4b3da891e15b6ce53a3e87cecbe3ace0933d3a2718fc8534042e8' },
@@ -168,6 +168,17 @@ test('a no holds for each command that was shown until its text changes, and is 
   expect(await folder.ask(install)).toEqual('allowed')
 })
 
+test('a yes that is taken back brings the question again, also where a no came before it', async () => {
+  const folder = folderOf({ 'tree.setup': install }, saying('Do not run it'))
+  expect(await folder.ask(install)).toEqual('refused')
+  await keepYes(folder.$, await makeScope(folder.$, run), [install], 'Yes, run it.')
+  expect(await folder.ask(install)).toEqual('allowed')
+  const call = callOf('rule', 'coordinator', { words: 'Ask me again first.', withdraw: install })
+  expect((await answerCall(folder.$, makeRegistry(folder.$), call, run)).exitCode).toBe(0)
+  await folder.ask(install)
+  expect(folder.shown.length).toEqual(2)
+})
+
 test('no answer and words of the person count neither as a yes nor as a no', async () => {
   for (const answer of [esc, saying('Run them, but later'), saying('')]) {
     const folder = folderOf(all, answer)
@@ -176,29 +187,71 @@ test('no answer and words of the person count neither as a yes nor as a no', asy
   }
 })
 
-test('commands too long for one question each stand whole above the dialog, which shows how they begin', async () => {
-  const one = `one ${'x'.repeat(2500)} end`
-  const many = Array.from({ length: 40 }, (_none, index) => `echo ${String(index)} ${'y'.repeat(60)}`)
-  const cases = [
-    { commands: [one], lines: [/^- one x{96} \[\.\.\.\]$/], options: it },
-    { commands: ['ls\nrm -r /', one], lines: [/^- ls \[\.\.\.\]$/, /^- one x+ \[\.\.\.\]$/], options: them },
-    { commands: many, lines: [/^- echo 0 y{60}$/, /^- and \d+ more, listed above$/], options: them },
-  ]
-  for (const { commands, lines, options } of cases) {
-    const steps = commands.map((command) => ({ command, paths: ['a'] }))
-    const folder = folderOf({ 'land.steps': steps }, saying(options[0] ?? ''))
+/** What stands in one dialog of several between its first paragraph and the line that counts the parts. */
+const listIn = ({ question }: Shown): string => /^.*?\n\n(.*)\n\nThis is part /s.exec(question)?.[1] ?? ''
+
+test('commands too long for one question stand whole in several, of which the last alone offers the yes', async () => {
+  const { next, cut } = partTexts
+  const one = `one ${'x'.repeat(3500)} end`
+  const many = Array.from({ length: 45 }, (_none, index) => `echo ${String(index)} ${'y'.repeat(60)}`)
+  for (const [commands, options, parts] of [
+    [[one], it, 3],
+    [['ls\nrm -r /', one], them, 4],
+    [many, them, 3],
+  ] as const) {
+    const [yes, no] = options
+    const answers = [...Array.from({ length: parts - 1 }, () => next), yes]
+    const folder = folderOf({ 'land.steps': commands.map((command) => ({ command, paths: ['a'] })) }, () => Promise.resolve(answers.shift() ?? ''))
     for (const command of commands) expect(await folder.ask(command)).toEqual('allowed')
-    expect(folder.shown.length).toEqual(1)
-    const { question, above } = folder.shown[0] as Shown
-    // A terminal draws a line break within one call as an unknown sign, and of a line the first 2,000 characters.
-    expect(above.filter((line) => line.includes('\n') || line.length > 2000)).toEqual([])
-    expect(above.join('')).toEqual(commands.map((command) => `- ${command.replace('\n', '')}`).join(''))
-    const rows = commandsIn(folder.shown[0] as Shown).split('\n')
-    expect([rows[0], rows.at(-1)]).toEqual(
-      [lines[0], lines.at(-1)].map((line) => expect.stringMatching(line as RegExp)),
-    )
-    expect(question).toContain('whole in the conversation above')
+    expect(folder.shown.map((dialog) => dialog.options)).toEqual([...Array.from({ length: parts - 1 }, () => [next, no]), [no, yes]])
+    // Put together, the parts are every command with each of its signs, and nothing stands beside the dialogs.
+    const joined = folder.shown.map(listIn).join('\n').replaceAll(` ${cut}\n${cut} `, '')
+    expect(joined).toEqual(commands.map((command) => `- ${command}`).join('\n'))
+    expect(folder.logged).toEqual([])
+    const [first, last] = [folder.shown[0]?.question, folder.shown.at(-1)?.question]
+    expect(first).toEndWith(`\n\nThis is part 1 of ${String(parts)}. You can answer once you have seen the last one. Show the next part?`)
+    expect(last).toContain(`\n\nThis is part ${String(parts)} of ${String(parts)}, the last one.\n\nIf you say yes, orchestra runs `)
   }
+})
+
+test('a command is cut behind a space where there is one, and never within a sign', async () => {
+  const { next, cut } = partTexts
+  const partsOf = async (command: string): Promise<readonly string[]> => {
+    const folder = folderOf({ gate: command }, saying(next))
+    await folder.ask(command)
+    const parts = folder.shown.map(listIn)
+    expect(parts.join('\n').replaceAll(` ${cut}\n${cut} `, '')).toBe(`- ${command}`)
+    return parts
+  }
+  const numbers = Array.from({ length: 900 }, (_none, index) => String(index))
+  const words = await partsOf(`echo ${numbers.join(' ')}\nls`)
+  const seen = words.flatMap((part) => part.split(/\s+/)).filter((word) => /^\d/.test(word))
+  expect([words.length, seen]).toEqual([3, numbers])
+  // For the program each of these signs is two, and half a one shows as another sign.
+  for (const start of ['a', 'ab']) {
+    const signs = await partsOf(start + '\u{1F6DF}'.repeat(1500))
+    expect([start, signs.length, signs.filter((part) => /\p{Cs}/u.test(part))]).toEqual([start, 3, []])
+  }
+})
+
+test('before the last part a yes that is typed shows the next one, and anything else leaves the commands alone', async () => {
+  const { next } = partTexts
+  const long = { gate: 'x'.repeat(3500) }
+  for (const [answers, allowed, dialogs] of [
+    [['Run it', 'Run it', 'Run it'], 'allowed', 3],
+    [[next, 'Do not run it'], 'refused', 2],
+    [[next, next, 'Do not run it'], 'refused', 3],
+    [[next, 'What is this?'], 'unasked', 2],
+    [['Run it (it is fine)', next, 'Do not run it'], 'refused', 3],
+    [[' Do not run it '], 'refused', 1],
+    [[next, next, next], 'unasked', 3],
+  ] as const) {
+    const left = [...answers]
+    const folder = folderOf(long, () => Promise.resolve(left.shift() ?? ''))
+    expect([answers, await folder.ask(long.gate), folder.shown.length]).toEqual([answers, allowed, dialogs])
+  }
+  const closed = folderOf(long, esc)
+  expect([await closed.ask(long.gate), closed.shown.length]).toEqual(['unasked', 1])
 })
 
 test('where Claude Code opens no dialog the person reads why the commands do not run', async () => {

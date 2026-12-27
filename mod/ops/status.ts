@@ -12,6 +12,7 @@ import {
   logFolder,
   planFile,
   policiesFolder,
+  rulingsFile,
   sessionCacheFolder,
   workFile,
   workFolder,
@@ -23,6 +24,7 @@ import {
   asLogLine,
   asPlan,
   asPolicy,
+  asRuling,
   asWaitingEntry,
   asWork,
   type Helper,
@@ -42,6 +44,7 @@ import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
+import { wholeRulings } from '../io/likely.ts'
 import { findPagesFolder } from '../io/page-file.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
@@ -54,6 +57,7 @@ import { handbackTexts, listEntries } from '../text/handback.ts'
 import { plainText, statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
+import { stagesOf } from './begin.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
 import { sayStand } from './end-simple.ts'
@@ -92,6 +96,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const settings = readSettings($, call)
   return [
     { name: 'work', lines: async () => [...(await describeHere($, call, works)), ...(await describePass($))] },
+    stagesSection(both),
     { name: 'waiting', lines: () => describeWaiting($, call, works) },
     agentsSection($, works, settings),
     // What an ended work left is named too, and so is the branch of an ended session.
@@ -116,6 +121,18 @@ async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
 async function holdsMore($: EngineInterface, call: Call): Promise<boolean> {
   const [left, ...others] = await Promise.all([findLeft($, call), describePolicies($, call), describePass($)])
   return [left.items, left.faults, ...others].some(({ length }) => length > 0)
+}
+
+/** The stages still to be built in this folder, for whoever looks between two of them. */
+function stagesSection(both: ReturnType<typeof findBothWorks>): Section {
+  return {
+    name: 'next stages',
+    lines: async ({ place }) => {
+      const { here, all } = await both
+      const named = stagesOf(all.items, place.workspace).map(({ name, stage }) => statusTexts.nextStage(name, stage, here.items.length === 0))
+      return named.length === 0 ? [] : [named.join('\n\n')]
+    },
+  }
 }
 
 // A file that cannot be read costs the other sections nothing. The health block names it.
@@ -181,7 +198,10 @@ async function findHere($: EngineInterface, scope: Call, works: Promise<Gathered
   if (work.kind === 'unreadable') return notKnown(path)
   if (work.kind === 'missing') return closed(statusTexts.noWork)
   // A finished work stands in no folder any more.
-  if (work.value.end !== null) return closed(statusTexts.workEnded(name, work.value.end.at), work.value)
+  if (work.value.end !== null) {
+    const goesOn = stagesOf([work.value], scope.place.workspace).length > 0
+    return closed((goesOn ? statusTexts.stageEnded : statusTexts.workEnded)(name, work.value.end.at), work.value)
+  }
   if (work.value.workspace !== scope.place.workspace) return closed(workTexts.elsewhere(name, work.value.workspace))
   return { kind: 'open', work: work.value, title, isThisOne: isHolder(scope, held.value) }
 }
@@ -231,14 +251,15 @@ async function openPlainly(
 async function countParts($: EngineInterface, { place }: Scope, work: Work): Promise<string | null> {
   const folder = workFolder(place.roots, work.name)
   const session = findOpenSession(work)
-  const [plan, helpers] = await Promise.all([
+  const [plan, helpers, rulings] = await Promise.all([
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
+    readLines($, rulingsFile(folder), asRuling),
   ])
   if (session === null || plan.kind !== 'found') return null
   // Who reads the whole at the end is no part.
   const own = helpers.items.map(({ value }) => value)
-  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null })
+  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null }, [], wholeRulings(rulings))
   return parts === null || parts.all === 0 ? null : statusTexts.partsIn(parts.all - parts.open, parts.all)
 }
 
@@ -365,6 +386,7 @@ function shortSections($: EngineInterface, call: Call): readonly Section[] {
   const needs = Promise.all([facts, both]).then(([one, { all }]) => findNeeds($, call, one, all))
   return [
     { name: 'work', lines: async () => [await openShort($, call, await facts)] },
+    stagesSection(both),
     { name: 'waiting', lines: async () => sayNeeds(await facts, await needs) },
     { name: 'agents', lines: async () => sayNext(await facts, await needs.catch(() => null), await naming) },
     { name: 'unchecked', lines: async () => sayUnchecked($, await facts) },
@@ -381,10 +403,11 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   const open = findOpenSession(here.work)
   const isStopped = (open?.stoppedAt ?? null) !== null
   const session = open ?? here.work.sessions.at(-1)
-  const [plan, helpers, log, agents, stand] = await Promise.all([
+  const [plan, helpers, log, rulings, agents, stand] = await Promise.all([
     readJson($, planFile(folder), asPlan).then((read) => (read.kind === 'found' ? read.value : null)),
     readEntries($, agentsFolder(folder), asHelper).then(({ items: records }) => records.map(({ value }) => value)),
     readLines($, logFolder(folder), asLogLine).then(({ items: lines }) => lines),
+    readLines($, rulingsFile(folder), asRuling).then(wholeRulings),
     here.isThisOne ? findAgents($, folder) : null,
     here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
   ])
@@ -392,7 +415,7 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   // A study is done once its report was accepted, and not once it was filed.
   const isUnread = ({ id, paths }: PlannedItem): boolean =>
     !goesIntoGit({ paths }) && helpers.some(({ item, report }) => item === id && report !== null) && acceptedOf(id, { helpers, log }, () => true) === null
-  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null })
+  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null }, rulings)
   const parts = listed?.map((one) => ({ ...one, isOpen: one.isOpen || isUnread(one.item) })) ?? null
   const begun = here.work.sessions.map(({ name }) => name)
   const later = (plan?.sessions ?? []).filter(({ name, state }) => state === 'planned' && !begun.includes(name)).length

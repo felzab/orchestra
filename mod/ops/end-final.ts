@@ -162,10 +162,16 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
   return part(texts.wishes, lines)
 }
 
-/** What became of each thing they asked for, or why nobody can say, or `null` where the work goes on or was made in one session. */
+/** The person ended the work here, in this call or in the one whose handback is given again. */
+export const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
+
+/**
+ * What became of each thing they asked for, or why nobody can say, or `null` where the work goes on or was made in one session
+ * and came to its own end, which it does with nothing left out.
+ */
 export async function findWishes($: EngineInterface, facts: EndFacts): Promise<readonly Wish[] | string | null> {
   const { call, folder, work, plan, next } = facts
-  if (next !== null || builtIn(work).length < 2) return null
+  if (next !== null || plan === null || builtIn(work).length < (isStopped(facts) ? 1 : 2)) return null
   const request = await readText($, requestFile(folder))
   if (request.kind === 'unreadable') return nameFile(request.file)
   if (request.kind === 'missing') return null

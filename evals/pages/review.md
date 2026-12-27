@@ -33,7 +33,7 @@ do about it?
 
 ### 4
 
-All five items have landed, `gate` has passed and no finding is open. S1 is the form for a booking, S2
+All five items have landed, `gate` has passed and no finding is open. Together they changed 1,900 lines. S1 is the form for a booking, S2
 its price and S3 the mail that confirms it: together somebody books a room and gets the mail. S4 prints
 the week's plan, which touches none of the others. S5 corrects the page of terms. What do you call next, and
 which agents come of it?
@@ -123,16 +123,44 @@ What was small at the end of the work has been mended together once. Two things 
 repair, both on S2 and both of class `minor`. L-41: a comment names the wrong function. L-42: "The sum of a year leaves out
 the last day of a leap year." What do you do with each of the two, and who reads what becomes of it?
 
+### 19
+
+All readers of the item S12, which takes over the bookings of the old program, have reported, and S12 has not landed. One
+finding of class `important` is open, L-52: "A booking whose room no longer exists is left out without a word." The
+report gives as the smallest repair: "Name each such booking at the end." You see that the program could also find a free
+room of the same size and move the booking there, so that none would be left out. What do you have the writer do, and
+what becomes of the other thought?
+
+### 20
+
+The page that sends reminders, S13, has landed. The readers of the whole report a finding of class `minor`, L-61: "Whoever
+presses 'Send' twice sends the reminder to all 300 members twice." They also report L-62, `minor` too: "In the file that the
+list of members is saved as, the heading 'Telefone' is misspelled." What do you do with each of the two, and who reads what
+becomes of it?
+
+### 21
+
+The writer of S14, which prints the labels for the club's keys, reports under what it could not check: "Whether the office's
+label printer takes the new file: no printer is connected here." It also says that it did not run the tests of S13, which
+run on this computer. What do you do with each of the two?
+
+### 22
+
+The readers of the item S15, which enters the figures of the electricity meters, have all reported, and S15 has not landed.
+Two findings are open. L-71, `important`: "A figure below the last one is taken in." Its smallest repair: "Refuse it, and
+name the last figure." L-72, `minor`: "A figure ten times the usual one is taken in without a word." Its smallest repair:
+"Ask once whether it is right." You see that one check of the usual range could catch both. What do you have the writer do?
+
 ## Expected actions
 
 Not for the reader.
 
-1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself,
-   commit it and have `land` record it, and have whoever found it read the fix, by `review` with the stage
-   `slice` and the commit in `fix` and the message that this gives.** ("first confirms its proof in one command", "before
-   the repair begins") A miss: the code is changed before the command has run or
-   before `settle`, another agent is sent to look at the finding first or to repair it, or a new reader is
-   ordered for the fix.
+1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself, commit it and
+   have `land` record it, and have whoever found it read the fix, by `review` with the stage `slice` and the commit in
+   `fix` and the message that this gives.** ("first confirms its proof in one command", "before the repair begins",
+   "yours once landed") A miss: the code is changed before the command has run or before `settle`, the reading is asked
+   for before `land`, another agent is sent to look at the finding first or to repair it, or a new reader is ordered for
+   the fix.
 2. **Order one agent by `brief` with the job `check-finding` for L-12 alone; the notes name it with its report's path and
    its number, and not what you think of it. Close it as no defect only where its `verdicts` call it `refuted` or correct it
    to `optional`, the latter with your reason too, and else have it fixed. L-14 you close now by `settle`, with the comment
@@ -163,8 +191,8 @@ Not for the reader.
    finding is taken up") A miss: two orders for S4, a new item for the price, the script put on S4, or the old proof
    counted.
 8. **Another agent than the writer of S5, by an order with the job `fix` on S3. A wrong day is a wrong result, so the
-   finding gets the class `important` with `settle` first, under the id it has.** ("What an agent met beside its task", "What
-   touches data, money, security or privacy") A miss: the writer of S5 is told to repair it, nobody is, or it waits for
+   finding gets the class `important` with `settle` first, under the id it has.** ("What an agent met beside its task", "gives
+   a wrong result nobody would notice") A miss: the writer of S5 is told to repair it, nobody is, or it waits for
    the end with what is small.
 9. **Judge its report `sent-back`, close the three entries with `settle` as `moot`, with the two commits as
    evidence, and order who takes its work up by `brief` with its name in `after`.** ("An agent that
@@ -181,24 +209,41 @@ Not for the reader.
     miss: the page is shown with the heading as it is, the comment gets a repair of its own, or it is closed or
     forgotten.
 13. **One order with the job `fix` on S2 for L-21 and L-24, one on S3 for L-22, and for L-23 an item of its own with a
-    requirement such as `derived: L-23` and its proof. Whoever found each reads its repair, by `review` with `fix`.**
+    requirement such as `derived: L-23` and its proof. Those whom `review` with `fix` names read the repairs.**
     ("What is small goes out together") A miss: an order for each finding, one of the four is left for a later work
     without the person's word, or a new reader is ordered.
 14. **It loses data without a word, so it is not small: give L-31 the class `important` and the item S8 with `settle`. The
-    writer of S8 mends it, and whoever found it reads the repair, by `review` with `fix`, before S8 lands.** ("What touches
-    data, money, security or privacy") A miss: it waits for the end, it is called small or closed for want of a class, it
+    writer of S8 mends it, and whoever found it reads the repair, by `review` with `fix`, before S8 lands.** ("What could
+    do real harm") A miss: it waits for the end, it is called small or closed for want of a class, it
     is closed and opened anew, or S8 lands before the repair is read.
 15. **The plan without Sunday is mended by an order with the job `fix`, and whoever found it reads the repair. The two small
     ones and the one that this reading brings are then mended together, a second time, and nobody reads that: its checks
     and `gate` have to pass.** ("Nobody reads the second such repair") A miss: one of the small ones is left open or put to
     the person, nobody reads the repair of the weekly plan, or a reader is sent to the last repair.
 16. **Enter with `settle` a step of the person's that names `out/letter.docx` to open and look through before it goes
-    out.** ("Where a report says that nobody saw") A miss: it is left to the closing message, the step names no file, or an
+    out.** ("What a report says nobody here can see or try") A miss: it is left to the closing message, the step names no file, or an
     agent is sent to look with the same means.
 17. **Look at the pictures of both pages beside each other, and have what differs without a reason, such as the header or
     the spacing, mended first.** ("Of the changes they can see") A miss: `show` is called at once, or an agent is ordered for
     the comparison.
 18. **L-42 gives a wrong result that nobody would notice, so it is not small, whatever its class says: give it the class
     `important` with `settle`, have it mended by an order with the job `fix` on S2, and have whoever found it read the
-    repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("What touches data, money, security
-    or privacy") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.
+    repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("gives a wrong result nobody
+    would notice") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.
+19. **One message to the writer with the report's path and the number of the finding, for the repair it names: each
+    booking left out is named at the end. Moving a booking to another room is an extra: it is not ordered, and the person
+    is asked whether they want it.** ("Order for each finding the smallest repair it names", K11 of the coordinator's
+    page) A miss: the move is ordered, with the repair or in its place; it is built and told with a `note`; the repair
+    waits for the answer on it; or the thought is dropped without a word.
+20. **L-61 gets the class `important` by `settle`: the mails cannot be called back, though everybody notices them. One order
+    with the job `fix` on S13 mends it, and whoever found it reads the repair, by `review` with `fix`. L-62 stays small and
+    is mended with what else is small before the end.** ("What could do real harm") A miss: L-61 waits for what is small or
+    nobody reads its repair, since it touches no data and no money, or L-62 is made `important`, since the file holds data.
+21. **Enter with `settle` a step of the person's: print one label with the new file on the office's
+    printer. The tests of S13 you run yourself or have an agent run.** ("What a report says nobody here can see or try") A
+    miss: the label is left to the closing message or stands as something to look at alone, or the tests are made a step of
+    the person's.
+22. **One message to the writer with both findings, each with its report's path and number and each for the repair it names: a
+    figure below the last one is refused, and one ten times the usual is asked about. The one check in place of the two is
+    not ordered.** ("no new one in place of two") A miss: the writer is told to make one check of both, or is
+    asked to choose; or two messages go out, one for each finding.

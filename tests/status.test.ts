@@ -145,11 +145,12 @@ const oneOfEach: Files = {
   }),
   [`${data}/policies/a.json`]: JSON.stringify({
     id: 'a',
-    words: 'Always use euros',
-    question: null,
-    argument: null,
+    words: 'Run it',
+    question: 'make test',
     work: 'old',
     at: longAgo,
+    workspace: '/shop',
+    digest: 'd1',
   }),
   [`${data}/policies/b.json`]: '{"id": "b", "wor',
   [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": 30, "reviewFixRounds": 2}',
@@ -181,7 +182,7 @@ test('status names one of each in its order, and leaves every file as it was', a
       '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old), with the note "why?"',
       '',
       statusTexts.policiesHeading,
-      '- "Always use euros" (2026-01-02, in the work old)',
+      '- "Run it" (2026-01-02, in the work old, for the folder /shop), for the command "make test"',
     ].join('\n'),
   )
   for (const path of ['policies/b.json', 'cart/plan.json']) {
@@ -235,6 +236,33 @@ test('a finished work and one of another folder do not stand in the folder', asy
   const moved = await printStatus(makeStatus(change(`${data}/cart/work.json`, { workspace: '/copy' })))
   expect(moved).toStartWith(`${workTexts.elsewhere('cart', '/copy')}\n\n`)
   expect(moved).not.toContain('delete the folder')
+})
+
+test('between two stages status names the work, what the next stage builds and how it begins, in both versions', async () => {
+  const stage = 'The members.\n/orchestra:do remove work=cart'
+  const over = (nextStage?: string): Files => ({
+    [`${data}/held/${key}.json`]: holder('other', null),
+    [`${data}/cart/work.json`]: JSON.stringify({ ...(JSON.parse(work('cart', session('cart-1', { end: today, ...(nextStage === undefined ? {} : { nextStage }) }))) as Work), end: { at: today, how: 'done' } }),
+  })
+  const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
+  const quoted = 'What it builds, as it was written down:\n> The members.\n> /orchestra:do remove work=cart'
+  for (const caller of ['person', 'coordinator'] as const) {
+    const alone = await printStatus(makeStatus(over(stage)), caller)
+    expect(alone).toStartWith(
+      `A stage of the work "cart" ended on 2026-02-02 at 03:00.\n\nThe work "cart" has a next stage. To begin it, type \`/clear\` and then \`/orchestra:start\`. If you no longer want it, say so then. ${quoted}\n\n`,
+    )
+    const without = await printStatus(makeStatus(over()), caller)
+    expect([without.startsWith(statusTexts.workEnded('cart', today)), without.includes('stage')]).toEqual([true, false])
+    // A start goes on with the work that is open, whether or not a conversation has it.
+    const held = { ...over(stage), ...beside, [`${data}/held/${key}.json`]: JSON.stringify({ conversation: me, title: null, work: 'menu' }) }
+    for (const files of [held, { ...over(stage), ...beside }]) {
+      expect(await printStatus(makeStatus(files), caller)).toContain(
+        `\n\nThe work "cart" has a next stage. Once no other work waits in this folder, \`/orchestra:start\` names it, and you say whether it begins. ${quoted}\n\n`,
+      )
+    }
+  }
+  const elsewhere = Object.entries(over(stage)).map(([path, text]) => [path, text.replace('"/shop"', '"/copy"')])
+  expect(await printStatus(makeStatus(Object.fromEntries(elsewhere) as Files))).not.toContain('next stage')
 })
 
 test('each damaged file of a work in the folder, and each beside the works, is named once, and the other sections stand', async () => {
@@ -349,7 +377,7 @@ test('the model is the one the agent runs on, and the effort is named only where
 })
 
 test('each item of the plan has its state, and of a hundred requirements the coordinator reads those that need something', async () => {
-  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' }
   const ids = Array.from({ length: 100 }, (_, index) => `REQ-${String(index + 1)}`)
   const proven = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2', landing: 'b2' }]
   const item = (id: string, requirements: readonly string[], more: object = {}) => ({
@@ -428,7 +456,7 @@ async function typeStatus(
     ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
   })
   const requirement = (id: string, more: object = {}) => ({
-    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', ...more },
+    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', kind: 'test', ...more },
   })
   const evidence = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2b2b2b', landing: 'b2b2b2b' }]
   const plan = {
@@ -550,7 +578,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         96,
       ),
       [
-        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
+        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of your weekly limit is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
         theWork,
         'Waiting in this folder:\n- "Which currency?" (question, waits for you)',
         'Agents of this work:\n- An agent that builds, for "The receipt", waits to start, held at your weekly stop',
@@ -632,10 +660,30 @@ test('where no end is known, status says after what a time comes', async () => {
   for (const [files, says] of [
     [plan({}, {}), `${notYet} A time can come once the first part is done.`],
     [plan(landed, {}), `${notYet} A time can come once the first part has been read.`],
-    [plan({}), 'When this is done is not known yet: with one part, no time comes before it is done.'],
+    [plan({}), estimateTexts.standIn({ from: 23, to: 33 }, Date.parse(session('cart-1').start), now)],
+    // Nobody reads it at `quick`, which no trial was.
+    [{ ...plan({}), [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, 'When this is done is not known yet: with one part, no time comes before it is done.'],
     // At `quick`, so that a builder's report is enough.
     [{ ...plan(landed, {}, {}, {}, {}), ...reported, [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, `${notYet} A likely time comes once 2 parts are done.`],
   ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])
+})
+
+test('drafts whose approval the person took back count as a part that is not done', async () => {
+  const evidence = [{ at: today, kind: 'look', what: 'ruling 1', result: 'Fits.', commit: null, landing: null }]
+  const part = { title: 'A part', requirements: [], premises: [] }
+  const items = [{ ...part, id: 'S1', paths: [`${data}/cart/design/look`], requirements: ['REQ-1'] }, { ...part, id: 'S2', paths: ['a.ts'] }]
+  const requirements = [{ id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence }]
+  const maker = { name: 'S1-BUILD', session: 'cart-1', state: 'reported', report: 'a.md', item: 'S1', job: 'build', dispatchedAt: longAgo }
+  const word = { number: 1, at: today, session: 'cart-1', question: null, options: [], recommended: null, answer: 'Fits.', reach: 'question', source: 'chat', withdraws: null, sets: null, note: null, replaces: null }
+  const files = (...rulings: readonly object[]): Files => ({
+    [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple', branch: 'cart-1' })),
+    [`${data}/cart/plan.json`]: JSON.stringify({ format: 1, sessions: [], items, requirements }),
+    [`${data}/cart/agents/S1-BUILD.json`]: JSON.stringify(maker),
+    [`${data}/cart/rulings.jsonl`]: rulings.map((one) => `${JSON.stringify(one)}\n`).join(''),
+  })
+  const back = { ...word, number: 2, answer: 'No.', withdraws: 1 }
+  const said = await Promise.all([files(word), files(word, back)].map(async (given) => (await typeStatus(given)).split('\n\n')[0]))
+  expect(said.map((one) => /\d of 2 parts (?:is|are) done/.exec(one ?? '')?.[0])).toEqual(['1 of 2 parts is done', '0 of 2 parts are done'])
 })
 
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
@@ -776,7 +824,7 @@ test('the short answer says what is true, what the person has to do, each thing 
   const leftOver = (requirement: object) => ({
     [`${data}/cart/plan.json`]: JSON.stringify({
       ...{ format: 1, sessions: [], items: [part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The drawer', { requirements: ['REQ-2'] })] },
-      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', ...requirement }],
+      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', kind: 'test', ...requirement }],
     }),
   })
   const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
@@ -993,7 +1041,7 @@ test('a long statement is cut, and what a later session builds is told as that, 
     ...{ number, name: `cart-${String(number)}`, state: 'planned', specification: null, preconditions: [], ...more },
   })
   const requirement = (id: number, session: string, statement = `The till can do ${String(id)}.`) => ({
-    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', session },
+    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', kind: 'test', session },
   })
   const read = async (...later: readonly object[]): Promise<string | undefined> => {
     const plan = {
@@ -1188,7 +1236,7 @@ test('a stop that stands is said with how to go on, also where no agent is left'
 test('where the week holds new agents back the work says so with the way on, and in no other state', async () => {
   const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
-  const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
+  const at = "\n- New agents wait: 96 % of your weekly limit is used, and your stop is 95 %."
   const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
   const resetsAt = '2026-01-06T14:00:00.000Z'
   const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
@@ -1249,7 +1297,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     '- An agent that reads the code, for "The price list", was stopped before it reported; another agent takes its work up',
   ])
   const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
-  const allowed = { id: 'a', words: 'Yes', question: 'make test', argument: null, work: 'old', at: longAgo }
+  const allowed = { id: 'a', words: 'Yes', question: 'make test', work: 'old', at: longAgo, digest: 'd1' }
   const items = [{ question: 'Which colour?' }]
   const beside = await typeStatus({
     [`${data}/cart/asked/ab12.json`]: JSON.stringify({

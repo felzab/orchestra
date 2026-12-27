@@ -31,9 +31,10 @@ figure behind them) or with "no change" and the measured reason. Sort each chang
 6. Repeats: which run or check repeats one that already proved the same thing? (G2)
 7. Context: which agent is larger than its question, or holds so much context that its next findings cost
    less in a fresh agent? (K11)
-8. Waits on the person: what waits on them, and what can be prepared so that the answer is one choice? What
-   that they judge by seeing it do they see for the first time after more was built on it, and which draft of
-   it could they see before? (K5)
+8. Waits on the person: what waits on them, and what can be prepared so that the answer is one choice? Which
+   look that several parts copy, or which long text, do they see for the first time after more was built on it,
+   and could the first finished part, or the outline, be shown before? A look in one part alone waits for no
+   answer, and nobody proposes drafts of a look they did not ask for. (K5)
 9. What other change of any kind would end the work sooner or spend less? (K11)
 10. Where does the result rest on one reader or one kind of evidence, and what would a second one cost? (G8)
 11. Which planned item does no requirement or ruling need, and what does dropping it save? (G2)

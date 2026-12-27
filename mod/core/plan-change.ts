@@ -5,6 +5,7 @@
 import { planTexts } from '../text/plan.ts'
 import { findOpenSession } from './holder.ts'
 import { isPlanning, isSessionName } from './names.ts'
+import { isOneOfOnePart } from './readers.ts'
 import { isElsewhere } from './ready.ts'
 import type {
   Plan,
@@ -171,6 +172,10 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
   const loose = (old?.items ?? []).flatMap((item) => item.requirements).filter((id) => !placed.has(id))
   const elsewhere = elsewhereIn(draft, work)
   const left = loose.filter((id) => !elsewhere.has(id))
+  // Off a landed item it could not come back, since `lateOn` takes what sits on none for something nobody has built.
+  const wasBuilt = (old?.items ?? []).filter(({ landed }) => landed !== undefined)
+  const offLanded = wasBuilt.map(({ id, requirements }) => ({ id, lost: requirements.filter((one) => left.includes(one)) }))
+  draft.faults.push(...offLanded.filter(({ lost }) => lost.length > 0).map(({ id, lost }) => planTexts.offLanded(id, lost)))
   if (left.length > 0) draft.said.push(planTexts.onNoItem(left))
 
   const open = findOpenSession(work)
@@ -263,7 +268,7 @@ function addOne(
   // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
   // One that was given up stays so, and the same wish given again is a new one.
   const same = draft.requirements.find(
-    (each) => each.dropped === undefined && words.every((word) => (each[word] ?? null) === (one[word] ?? null)),
+    (each) => each.dropped === undefined && words.every((word) => each[word] === one[word]),
   )
   const session = 'session' in one ? one.session : undefined
   if (session !== undefined) {
@@ -279,8 +284,8 @@ function addOne(
   draft.given.push(id)
   if (same !== undefined) return { id, isNew: false }
   const { statement = '', source, proof, kind, needs = [] } = one
-  // A requirement with a fault is never written, so what it lacks may stand as empty.
-  const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
+  // A requirement with a fault is never written, so anything may stand for what it lacks.
+  const whole = { id, statement, source: source ?? '', proof: proof ?? '', kind: kind ?? 'test' }
   const own = owned(whole, facts.work, needs)
   draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
@@ -308,7 +313,7 @@ function addWhole(draft: Draft, items: readonly CalledItem[], facts: PlanFacts):
       continue
     }
     for (const word of words) {
-      const [was = '', is = ''] = [before[word], one[word]]
+      const [was, is = ''] = [before[word], one[word]]
       if (was === is) continue
       draft.faults.push(planTexts.otherwiseGiven(`${field}.${word}`, id, word, givenIn.get(id) ?? null, was, is))
     }
@@ -408,7 +413,8 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
   const changed: string[] = []
   const struck: string[] = []
   const moved: { id: string; from: string; to: string }[] = []
-  const taken: { id: string; field: string; after: readonly string[] }[] = []
+  const taken: { id: string; nameOf: (part: string) => string; after: readonly string[] }[] = []
+  const old = draft.items
   for (const [index, { id: named, requirements, ...fields }] of items.entries()) {
     const nameOf = (part: string): string => `"items[${String(index)}].${part}"`
     const before = draft.items.find((one) => one.id === named)
@@ -417,7 +423,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
       continue
     }
     const id = named ?? `S${String(highest(draft.items) + 1)}`
-    taken.push({ id, field: nameOf('after'), after: fields.after ?? [] })
+    taken.push({ id, nameOf, after: fields.after ?? [] })
     // A requirement sits on one item, so it leaves the one it sat on.
     const placed = new Set(requirements?.map((one) => one.id))
     draft.items = draft.items.map((one) => {
@@ -438,7 +444,8 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
   }
   // Behind all of them, since a later item of the call may take what an earlier one leaves.
   const elsewhere = elsewhereIn(draft, work)
-  for (const { id, field, after } of taken) {
+  for (const { id, nameOf, after } of taken) {
+    const field = nameOf('after')
     const unknown = after.filter((one) => !draft.items.some((item) => item.id === one))
     draft.faults.push(...unknown.map((one) => planTexts.unknownItem(field, one)))
     // Only an item whose edges the call gives can have closed one.
@@ -448,11 +455,26 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     const item = draft.items.find((one) => one.id === id)
     const open = item?.dropped === undefined ? [] : item.requirements.filter((one) => !elsewhere.has(one))
     if (open.length > 0) draft.faults.push(planTexts.itemHolds(id, open))
+    const late = item === undefined ? [] : lateOn(item, old, draft, work).filter((one) => !elsewhere.has(one))
+    const statements = draft.requirements.filter((one) => late.includes(one.id)).map(({ statement }) => statement)
+    if (late.length > 0) draft.faults.push(planTexts.landedBefore(nameOf('requirements'), id, statements))
   }
   if (added.length > 0) draft.said.push(planTexts.added(added))
   if (changed.length > 0) draft.said.push(planTexts.changed(changed))
   if (struck.length > 0) draft.said.push(planTexts.struck(struck))
   if (moved.length > 0) draft.said.push(planTexts.moved(moved))
+}
+
+/**
+ * The requirements that sat on none of the `old` items and that the call puts on one that has landed, where they would count
+ * as built though nobody was sent to build them. None on the only part of a work, whose later wishes are built as part of it,
+ * and none on an item that held nothing, which gets with them what shows that it is done. One that is moved there from another
+ * item is taken as built with it.
+ */
+function lateOn(item: PlannedItem, old: readonly PlannedItem[], { sessions, requirements, items }: Draft, work: Work): readonly string[] {
+  const heldNothing = old.find(({ id }) => id === item.id)?.requirements.length === 0
+  if (item.landed === undefined || heldNothing || isOneOfOnePart({ format: 1, sessions, requirements, items }, item, work.kind)) return []
+  return item.requirements.filter((id) => !old.some((one) => one.requirements.includes(id)))
 }
 
 /** The ids of the requirements nobody has to build here any more. */

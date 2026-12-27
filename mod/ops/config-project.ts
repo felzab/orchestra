@@ -2,16 +2,18 @@
 import type { EngineInterface } from 'claude-code'
 import { isEntry } from '../core/config.ts'
 import type { Call, JsonObject, JsonValue, Outcome, Phase } from '../core/types.ts'
-import { commandsIn, keepYes, withoutYes } from '../io/command-approval.ts'
+import { readAway } from '../io/away.ts'
+import { commandsIn, keepYes, mayRun, withoutYes } from '../io/command-approval.ts'
 import { askGit, listStatus } from '../io/commit-own.ts'
 import { changeSettings, isSame, readSettings } from '../io/config.ts'
 import { git } from '../io/git.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
 import { gitWithHooks, isLate } from '../io/hooks.ts'
 import { barOf } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { maskWords } from '../io/words.ts'
 import { endUnwritten, step } from '../io/work.ts'
+import { approvalTexts } from '../text/command-approval.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectSteps as steps, configProjectTexts as texts } from '../text/config-project.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
@@ -81,6 +83,59 @@ export async function saveProject($: EngineInterface, call: Call): Promise<Outco
   return end(kind, text)
 }
 
+/** Whether the project's file held a change that is in no Git commit, for `askAtOnce`, before `config` writes it. */
+export async function isFileChanged($: EngineInterface, { place }: Call): Promise<boolean> {
+  const state = await step(steps.commit, () => stateOf($, place.workspace))
+  return state.kind === 'goes' && state.code !== ''
+}
+
+/**
+ * Puts the question on commands without a yes that the coordinator has just written into the project's file, which would else
+ * come before the first of them runs, and commits the file after a yes. Nobody is asked while they are away, nor without a
+ * session, where no yes could be stored. Without such a command only a change that is in no commit yet is committed, as one
+ * whose commit failed behind the yes. `fault` is why the file was not committed.
+ */
+export async function askAtOnce(
+  $: EngineInterface,
+  call: Call,
+  commands: readonly string[],
+  wasChanged: boolean,
+): Promise<{ readonly said: readonly string[]; readonly fault: string | null }> {
+  const live = await step(steps.askBars, () => findLiveSession($, call))
+  if (commands.length === 0) {
+    const isLeft = live !== null && (await isFileChanged($, call))
+    return isLeft ? commitWritten($, call, live, [], wasChanged) : { said: [], fault: null }
+  }
+  if (live === null || (await readAway($, call)) !== null) return { said: [texts.withoutYes(commands)], fault: null }
+  const by = { allowed: [] as string[], refused: [] as string[], unasked: [] as string[] }
+  // One dialog shows all of them, and a person who closed it does not get it again at once.
+  for (const one of commands) by[await step(steps.keepYes, () => mayRun($, call, one, by.unasked.length === 0))].push(one)
+  const unstored = await step(steps.keepYes, () => withoutYes($, call, by.allowed))
+  const stored = by.allowed.filter((one) => !unstored.includes(one))
+  const said = [
+    ...(stored.length === 0 ? [] : [texts.kept(stored)]),
+    ...(unstored.length === 0 ? [] : [texts.keptHere(unstored)]),
+    ...(by.refused.length === 0 ? [] : [approvalTexts.refused(by.refused)]),
+    ...(by.unasked.length === 0 ? [] : [texts.withoutYes(by.unasked)]),
+  ]
+  return by.allowed.length === 0 ? { said, fault: null } : commitWritten($, call, live, said, wasChanged)
+}
+
+/** Commits the file for `askAtOnce`, with `said` in front of what it answers. A session without a branch commits nothing. */
+async function commitWritten(
+  $: EngineInterface,
+  call: Call,
+  { session }: Live,
+  said: readonly string[],
+  wasChanged: boolean,
+): ReturnType<typeof askAtOnce> {
+  if (session.branch === null) return { said, fault: null }
+  const bar = await step(steps.askBars, () => barOf($, call))
+  if (bar.kind === 'stops') return { said, fault: bar.text }
+  const { kind, text } = await step(steps.commit, () => commit($, call, bar.branch, wasChanged))
+  return kind === 'ran' ? { said: [...said, text], fault: null } : { said, fault: text }
+}
+
 /** Writes what the file lacks, with a line for each change, which the person sees as for every other setting. */
 async function write(
   $: EngineInterface,
@@ -106,16 +161,21 @@ async function write(
 }
 
 /**
- * A list with the entries of the old one that the given one does not name, so that a command the person struck out neither
- * gets their yes nor leaves the file. An entry that is given as it stands keeps its place, since steps run in their order.
+ * The given list in its order, since steps run in it, with the entries of the old one whose command it does not name, so that
+ * one the person struck out neither gets their yes nor leaves the file. Each stays behind the entry it stood behind.
  */
 function withOthers(old: JsonValue, given: JsonValue): JsonValue {
   if (!Array.isArray(old) || !Array.isArray(given)) return given
   const [before, agreed] = [old, given] as unknown as readonly [readonly Listed[], readonly Listed[]]
-  const isIn = (list: readonly Listed[], { command, paths }: Listed): boolean =>
-    list.some((one) => one.command === command && isSame(one.paths, paths))
-  const kept = before.filter((one) => isIn(agreed, one) || agreed.every(({ command }) => command !== one.command))
-  return [...kept, ...agreed.filter((one) => !isIn(before, one))] as unknown as JsonValue
+  // One that is given as it stands is taken from the file, whose fields may stand in another order.
+  const named = agreed.map(
+    (one) => before.find(({ command, paths }) => command === one.command && isSame(paths, one.paths)) ?? one,
+  )
+  return before.reduce<readonly Listed[]>((list, one, index) => {
+    if (agreed.some(({ command }) => command === one.command)) return list
+    const behind = list.findLastIndex(({ command }) => command === before[index - 1]?.command)
+    return list.toSpliced(behind + 1, 0, one)
+  }, named) as unknown as JsonValue
 }
 
 /** The two letters of Git's status for the file, or an empty text where it lists none. */

@@ -21,7 +21,7 @@ import { asHeld, asHelper, asLogLine, asStarted, asWaitingEntry } from '../core/
 import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
-import { askWhole } from '../io/long-question.ts'
+import { askShort } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
@@ -168,7 +168,7 @@ async function ask($: EngineInterface, listed: Listed): Promise<string | Outcome
   const list = removeTexts.list(listed)
   const question = (shown: number): string => removeTexts.question(listed, shown)
   const options = [...offered, answers.list, answers.nothing]
-  const asked = await askWhole($, { whole: question(namedAtMost), list: '', count: namedAtMost, short: question }, options)
+  const asked = await askShort($, { whole: question(namedAtMost), count: namedAtMost, short: question }, options)
   if (asked.kind === 'answered' && offered.includes(asked.words)) return asked.words
   if (asked.kind === 'answered' && asked.words === answers.list) return ran([removeTexts.listFirst, list])
   if (asked.kind === 'answered' && asked.words === answers.nothing) return ran([removeTexts.nothing])

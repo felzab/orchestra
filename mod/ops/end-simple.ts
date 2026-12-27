@@ -2,22 +2,26 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, logFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asReport, type Session, type Work } from '../core/records.ts'
-import { isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
-import type { EndFacts, EndPart, Place } from '../core/types.ts'
+import { planFile, reportPage, rulingsFile, workFolder } from '../core/paths.ts'
+import { asPlan, asRuling, type Session, type Work } from '../core/records.ts'
+import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
+import { standingRulings } from '../core/sources.ts'
+import type { EndFacts, EndPart, Place, Scope } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import type { Live } from '../io/holder.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
-import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { callOfCheck, harmOf, withoutHarm } from './check-order.ts'
+import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
+import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
+import { findUpdates, sayPages } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
 
@@ -25,51 +29,10 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   return [
     { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
     { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+    { kind: 'section', name: simpleSteps.nameStage, text: (facts) => sayStage($, facts) },
+    { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
+    { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
-}
-
-/** One round, with what decides whether it is a look at the last wish. */
-interface Asked extends Look {
-  /** When the order or the message went out. What came after that they were not asked about. */
-  readonly askedAt: string
-  /** Whether they were to make one harm happen and to leave all else to somebody else, so that a repair or a wish is no matter of theirs. */
-  readonly isOneHarm: boolean
-}
-
-/**
- * Each round in which somebody checked the work of this session, in the order they were asked for, and all agents of the
- * work. Whoever checked it before may have answered a message on a later wish, so each round that a message of this
- * session began counts too. `wishAt` is when the last wish came into the open session, or `null` for none.
- */
-async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
-  const [helpers, reports, log] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readEntries($, reportsFolder(folder), asReport),
-    readLines($, logFolder(folder), asLogLine),
-  ])
-  const all = helpers.items.map(({ value }) => value)
-  const checkers = all.filter(isChecker)
-  const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
-  const names = checkers.map(({ name }) => name)
-  const ofSession = log.items.filter((line) => line.session === session.name)
-  const looks = await Promise.all(
-    reports.items.flatMap(({ value }): readonly Promise<Asked>[] => {
-      const { name, round, at } = value
-      const message = ofSession.find((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
-      if (!('unstructured' in value) || !(own.includes(name) || (names.includes(name) && message !== undefined))) return []
-      const askedAt = message?.at ?? checkers.find((one) => one.name === name)?.dispatchedAt ?? at
-      return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null }))]
-    }),
-  )
-  return {
-    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
-    wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
-    checkers,
-    /** Whether somebody went out in this session, and not a message alone. */
-    isByNew: own.length > 0,
-    all,
-    unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
-  }
 }
 
 /** Whose session it is about, and where. */
@@ -78,12 +41,11 @@ interface Where {
   readonly session: Session
 }
 
-/** What changed in the session's branch since this commit, or `null` where the result is in no commit. */
-async function changesSince($: EngineInterface, { call, session: { branch } }: Where, commit: string | null) {
+/** What changed in the session's work since this commit, or `null` where the result is in no commit. */
+async function changesSince($: EngineInterface, { call, session }: Where, commit: string | null) {
   const { workspace } = call.place
-  if (commit === null || branch === null) return null
-  // Its own branch is gone once it was merged and the end is asked for again.
-  const tip = (await commitAt($, workspace, `refs/heads/${branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
+  if (commit === null) return null
+  const tip = await tipOfSession($, workspace, session)
   return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
 }
 
@@ -108,11 +70,17 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
     const built = known === null ? null : await changesSince($, facts, base)
     if (known === null || base === null || built === null) return texts.unchecked(next)
-    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, true)
+    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
-  if (last === undefined) return askLook(knownChecker(await withoutHarm($, folder, all), session), session.beganAt ?? null)
-  const { name: first } = whole[0] ?? last
+  // A stage is as large as a work, so it is checked as the first build of one is.
+  const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
+  if (last === undefined) {
+    const whoKnow = await withoutHarm($, folder, all)
+    const known = isLaterWish ? knownChecker(whoKnow, session) : null
+    return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
+  }
+  const first = heirOf(all, (whole[0] ?? last).name)
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
   if (before !== undefined && whole.every(isBeforeWish)) {
@@ -121,12 +89,39 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   }
   const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
-  // The first build gets one further look at its repairs, and a later wish the one look.
-  const isWish = work.sessions.length > 1 || before !== undefined
-  if (isWish || whole.length > 1) return null
+  // Each check gets one further look at its repairs, and a later wish the one look.
+  const isWish = isLaterWish || before !== undefined
   const since = await changesSince($, facts, last.commit)
-  if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
-  return texts.lookAgain(first, since.hasUncounted ? null : since.changedLines, since.tip)
+  if (since === null || last.commit === null) return null
+  // Several who go out at once are one check, and the first of them looks at its repairs.
+  const newest = whole.filter(({ commit }) => commit === last.commit)
+  const isLookedAt = newest.some(({ isAgain }) => isAgain)
+  // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
+  // out nobody fresh, or each long repair would send out the next one.
+  const isLater = isWish || isLookedAt || newest.length < whole.length
+  const isPart = since.changedLines >= fewestInPart
+  const callFurther = async (seen: string): Promise<string> =>
+    callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), checkOrderTexts.further(seen))
+  if (isPart || (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
+    return texts.unchecked(await callFurther(last.commit), 'further')
+  }
+  if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  const look = texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+  return `${look}\n\n${texts.orElse(await callFurther(last.commit))}`
+}
+
+/**
+ * The call by which what is built next is checked, for whoever goes on with a work without a plan and no longer has what
+ * `open` said, or `null` where nobody is to check it.
+ */
+export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, kind, session }: Pick<Live, 'folder' | 'kind' | 'session'>): Promise<string | null> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind !== 'missing' || !isSimple({ kind }, null) || session.way === 'quick') return null
+  const { looks, checkers, all } = await readLooks($, { folder, session })
+  const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
+  const running = await Promise.all(own.map((one) => runs($, one)))
+  const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, all.map(({ name }) => name)))
+  return looks.some(({ isOneHarm }) => !isOneHarm) || running.includes(true) ? texts.makeLaterCall(call) : texts.makeCall(call)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */
@@ -163,10 +158,43 @@ function laterOf(looks: readonly Look[], commit: string | null) {
   return namesOf(atLast) === namesOf(looks) ? null : { count: namesOf(atLast), isAgain: false }
 }
 
+/** Whether this end, or the one it gives again, named what the next stage builds. */
+const namesStage = ({ call, session }: EndFacts): boolean => call.input.nextStage !== undefined || session.nextStage !== undefined
+
+/**
+ * For Claude: how the next stage begins, or, where none was named, that what is open in a list the person agreed to needs
+ * the same name. No record says what of a list is done.
+ */
+async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, work, session, endsWork } = facts
+  if (call.caller === 'person') return null
+  if (namesStage(facts)) return texts.stageNamed(work.name)
+  if (endsWork !== null || work.end?.how === 'stopped') return null
+  const before = work.sessions[work.sessions.findIndex(({ name }) => name === session.name) - 1]?.nextStage
+  const { items } = await readLines($, rulingsFile(folder), asRuling)
+  const lists = standingRulings(items).filter(({ ruling }) => ruling.reach === 'work' && isList(ruling.question ?? ''))
+  const said = [
+    ...(before === undefined ? [] : [texts.stageMayBeOpen(work.name, before)]),
+    ...(lists.length === 0 ? [] : [texts.listMayBeOpen(work.name, lists.map(({ ruling }) => ruling.number), rulingsFile(folder))]),
+  ]
+  return said.join('\n\n') || null
+}
+
+/** Whether a text that was put to the person lists several things, by its lines or its numbers, since it comes in any language. */
+const isList = (text: string): boolean => text.trim().split(/\n\s*/).length > 1 || (text.match(/(?:^|\s)\d+[.):]\s/g) ?? []).length > 1
+
+/** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
+async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const [line] = facts.isAgain ? [] : await findUpdates($, facts)
+  if (line === undefined) return null
+  const plain = line.replace(/^- /, '')
+  return facts.call.caller === 'person' ? plain : texts.howUpdatesCome(plain)
+}
+
 /** That the work has ended, and what of it nobody checked, for the closing message. */
 async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
-  const { looks } = await readLooks($, ending)
+  const { looks, lines } = await readLooks($, ending)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const last = whole.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
@@ -178,21 +206,28 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const refused = gate?.kind === 'notAsked' ? (gate.refused ?? []) : []
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
-  const count = new Set(looks.map(({ name }) => name)).size
+  const names = [...new Set(looks.map(({ name }) => name))]
+  const told = await findTold($, call, folder, names, loose)
+  const unseen = loose.filter((path) => !told.includes(path))
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'
   const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
+  const week = isPerson ? null : await sayWeekAtEnd($, lines, session)
   const said =
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
       : [
-          texts.checked(count, from, to, laterOf(looks, last.commit)),
+          texts.checked(names.length, from, to, laterOf(looks, last.commit)),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
+  // The record the call was made with has no end yet at the first one.
+  const endedAt = session.end === null ? await $.clock.now() : Date.parse(session.end)
+  // One that another conversation took up lay idle in between.
+  const minutes = session.conversations.length > 1 ? null : (endedAt - Date.parse(session.start)) / 60_000
   const facts = [
-    ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
+    ...[texts.ended(work.name, minutes, namesStage(ending)), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
-  return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
+  return [facts.filter((one) => one !== null).join(' '), ...(week === null ? [] : [texts.ifAsked(week)]), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }

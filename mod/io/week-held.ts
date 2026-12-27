@@ -9,6 +9,7 @@ import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, typ
 import type { Scope } from '../core/types.ts'
 import { endAbove, isHeld, type WeekFacts } from '../core/week-stop.ts'
 import { readWaiting } from '../events/due.ts'
+import { findOutdated } from '../ops/end-review.ts'
 import { findRunning } from './agents.ts'
 import { readSettings } from './config.ts'
 import { findLiveSession, type Live } from './holder.ts'
@@ -76,7 +77,10 @@ async function readRest(
   const own = plan.kind === 'found' ? plan.value : null
   const called =
     isWhole && work.kind === 'found'
-      ? toCome({ kind: work.value.kind, plan: own, session, helpers, final: await finalOf($, scope, { work: work.value, session, plan: own }) })
+      ? toCome({
+          ...{ kind: work.value.kind, plan: own, session, helpers, final: await finalOf($, scope, { work: work.value, session, plan: own }) },
+          outdated: await findOutdated($, scope, { work: work.value, session, plan: own, helpers, log: log.items }),
+        })
       : null
 
   // Of several calls in one message, one that was let through has its record before Claude Code lists it.

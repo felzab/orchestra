@@ -203,11 +203,13 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
   })
 })
 
-test('the sentence names each helper that had not reported', async () => {
+test('the sentence names each helper that had not reported and whose work no other one took up', async () => {
   const reported = { name: 'C', session: 'shop-1', state: 'reported', report: 'reports/C.1.md' }
   // Sent out again after its first report.
   const again = { name: 'D', session: 'shop-1', state: 'running', report: 'reports/D.1.md' }
-  const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
+  const stopped = { name: 'E', session: 'shop-1', state: 'stopped', report: null }
+  const successor = { ...reported, name: 'F', succeeds: 'E' }
+  const files = Object.fromEntries([reported, again, stopped, successor].map((one) => [`${root}/shop/agents/${one.name}.json`, text(one)]))
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
   expect(settled.kind === 'free' && settled.note).toMatch(/ These agents had not reported: A, B, D\.$/)

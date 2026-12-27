@@ -1,8 +1,9 @@
 // What is due once a turn of the main conversation has ended.
 import type { EngineInterface } from 'claude-code'
 import { askedPoints, type DueFacts, findSteps, findWaiting, nameDue, type Waiting } from '../core/due.ts'
+import { isWriter } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
-import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, rulingsFile, workFile } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, messagesFile, planFile, reportsFolder, rulingsFile, workFile } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, asPlan, asRuling, asWork, isOfKind, openEntries } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import type { WasteSign } from '../core/waste.ts'
@@ -11,7 +12,8 @@ import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
 import { enter } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { reach, readEntries, readJson, readLines } from '../io/store.ts'
+import { newestFixReading } from '../io/messages.ts'
+import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { findTogether } from '../ops/end-review.ts'
@@ -51,10 +53,10 @@ export async function dueLine($: EngineInterface, scope: Scope, live: Live): Pro
   return { line: named.line, signs: waste.filter(({ sentence }) => sentence !== null) }
 }
 
-/** What an agent goes out for as soon as the week lets one start. */
-export async function readWaiting($: EngineInterface, scope: Scope, live: Live): Promise<Waiting> {
+/** What an agent goes out for as soon as the week lets one start, and with `isReset` all that goes on then. */
+export async function readWaiting($: EngineInterface, scope: Scope, live: Live, isReset = false): Promise<Waiting> {
   const facts = await readDue($, scope, live)
-  return findWaiting({ ...facts, together: await readTogether($, scope, live, facts) })
+  return findWaiting({ ...facts, together: await readTogether($, scope, live, facts) }, isReset)
 }
 
 /** Writes the signs into the log of this work, after which none of them is named again in the session. */
@@ -126,6 +128,14 @@ export async function readDue(
     [...agents.unreadable, ...running.unreadable, ...(unlanded?.unreadable ?? [])].length === 0 &&
     !ledger.unreadable.some(isCut)
   const helpers = agents.items.map(({ value }) => value)
+  const asked = helpers.filter((one) => one.session === session.name && !isWriter(one.job ?? ''))
+  const rereads = await Promise.all(
+    asked.map(async ({ name }) => {
+      const messages = await readText($, messagesFile(folder, name))
+      const fix = messages.kind === 'found' ? newestFixReading(messages.value, null) : null
+      return fix === null ? [] : [{ name, commit: fix.commit }]
+    }),
+  )
   return {
     work: record.kind === 'found' ? record.value : null,
     session,
@@ -145,5 +155,6 @@ export async function readDue(
     }),
     takenBack: orders.items.filter(({ name, text }) => readFacts(text, name) === null).map(({ name }) => name),
     asked: askedPoints(ledger.items),
+    rereads: rereads.flat(),
   }
 }

@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { isWriter } from '../core/jobs.ts'
 import { isReaderText } from '../core/pages.ts'
+import { isLockFile, mostInPiece } from '../core/pieces.ts'
 import { liesIn } from '../core/places.ts'
 import { planFile, reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, needsShell, partsOf, type ReadersAsked } from '../core/readers.ts'
@@ -19,7 +20,7 @@ import {
   type SessionStage,
 } from '../core/records.ts'
 import type { Call, Outcome } from '../core/types.ts'
-import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { changedPaths, countByPath, countCommit } from '../io/changed-count.ts'
 import { isPrivateName } from '../io/commit-own.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
@@ -68,6 +69,10 @@ export interface Target
   readonly only: readonly string[]
   /** What each item changed, by its id. */
   readonly pathsOf: ReadonlyMap<string, readonly string[]>
+  /** The lines of each changed path that count for the size of the work, where more changed than one piece holds. */
+  readonly linesOf?: ReadonlyMap<string, number>
+  /** How many files a merge of this branch brought, which are no change of the work and stand not among those. */
+  readonly brought?: { readonly count: number; readonly branch: string }
   /** The files that hold a result in no commit, and those a report names as such and that are not there. */
   readonly results: readonly string[]
   readonly lost: readonly string[]
@@ -276,7 +281,12 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   )
   const items = parts.filter(({ id, landed }) => landed !== undefined && pathsOf.has(id))
   const beside = await findOutside($, call, stand, beganAt, commit)
+  const base = live.session.base
+  const isLarge = changedLines >= mostInPiece
+  const theirs = isLarge && base !== null ? await broughtBy($, workspace, base, { beganAt, commit, changed, landings }) : new Set<string>()
   return {
+    ...(isLarge ? { linesOf: await sizesOf($, workspace, { base: beganAt, commit }, changed.filter((path) => !theirs.has(path))) } : {}),
+    ...(theirs.size > 0 && base !== null ? { brought: { count: theirs.size, branch: base } } : {}),
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
     ...{ outside: [...beside.outside, ...beside.passed], isInCommit: true, isOnePart, later },
     // A study or a draft beside the code is in no commit, and what was built rests on it.
@@ -285,6 +295,41 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
       .flatMap(({ id }) => acceptedOn(stand, id).map(({ name, round }) => reportPage(live.folder, name, round))),
     ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(plan, one, live.session.name)).map(({ id }) => id),
   }
+}
+
+/** The lines of each of these paths that count for the size of a work. */
+async function sizesOf(
+  $: EngineInterface,
+  workspace: string,
+  { base, commit }: { readonly base: string; readonly commit: string },
+  paths: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  const counts = await countByPath($, workspace, base, commit)
+  return new Map(paths.map((path) => [path, isLockFile(path) ? 0 : (counts.get(path) ?? 0)]))
+}
+
+/**
+ * The changed files that came with the branch the work goes into: no item brought them, and they stand as they do at the newest
+ * commit the session has of that branch. Where that commit holds a landing of the session, its own work went the other way, and
+ * nothing tells the two apart.
+ */
+async function broughtBy(
+  $: EngineInterface,
+  workspace: string,
+  branch: string,
+  { beganAt, commit, changed, landings }: Readonly<{ beganAt: string; commit: string; changed: readonly string[]; landings: ReturnType<typeof landedHere> }>,
+): Promise<ReadonlySet<string>> {
+  const landed = new Set(landings.flatMap(({ paths }) => paths))
+  const found = new Set<string>()
+  for (const name of [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`]) {
+    const met = await mergeBase($, workspace, name, commit)
+    if (met === null || (await isIn($, workspace, met, beganAt))) continue
+    const [first] = landings
+    if (first !== undefined && (await isIn($, workspace, first.commit, met))) continue
+    const own = new Set(await changedPaths($, workspace, met, commit))
+    for (const path of changed) if (!own.has(path) && !landed.has(path)) found.add(path)
+  }
+  return found
 }
 
 /** A path as a report can name one, in the letters of any language: in backticks, where a line may follow, or as a word. */
@@ -457,9 +502,8 @@ async function ofRange(
   const whole: Range = { base, commit, parts }
   const { outside, isOnePart } = await readRange($, call, whole)
   return {
+    ...(all.changedLines < mostInPiece ? {} : { linesOf: await sizesOf($, workspace, { base, commit }, all.paths) }),
     ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart, outside },
-    // Nothing lands here, so the one part is used by itself where it is used at all.
-    item: stage === 'exercise' && isOnePart ? (parts[0] ?? null) : null,
     pathsOf: new Map(parts.map(({ id, paths }) => [id, paths])),
   }
 }

@@ -2,7 +2,7 @@
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work, WrittenThing } from '../mod/core/records.ts'
-import type { Phase } from '../mod/core/types.ts'
+import type { JsonObject, Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
@@ -45,8 +45,11 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   /** Each call of git the program made: its words, its folder, its time, and what the record held then. */
   const calls: { words: string; cwd?: string; timeoutMs?: number; held: Partial<Session> }[] = []
   const made = withGit(engine, git)
+  /** What GitHub says of the pull request of the branch that is checked out, and `null` without `gh`. */
+  const hub: { pull: JsonObject | null } = { pull: null }
   const process = {
     run: (argv: readonly string[], init: ProcessRunInit) => {
+      if (argv[0] === 'gh' && hub.pull !== null) return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(hub.pull), stderr: '' })
       const { cwd, timeoutMs } = init
       calls.push({ words: argv.slice(1).join(' '), cwd, timeoutMs, held: session() })
       return made.$.process.run([...argv], init)
@@ -61,7 +64,7 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   }
   const switches = (): readonly string[] =>
     calls.map(({ words }) => words).filter((words) => words.startsWith('switch'))
-  return { files: engine.files, git, call, calls, cut, session, switches }
+  return { files: engine.files, git, call, calls, hub, cut, session, switches }
 }
 
 const ours = (branch: string, base: string | null): Partial<Session> => ({ branch, base, isBranchOurs: true })
@@ -156,6 +159,27 @@ test('a session begins at the branch that was given, else at the one that is set
     expect(shop.git.commitOf('shop-1')).toBe(tip)
     // A plain `git push` of the person's would aim at the base.
     expect(shop.git.run('/shop', ['config', 'branch.shop-1.merge']).exitCode).toBe(1)
+  }
+})
+
+test('the branch the folder stood on is to be merged only where the base is not seen to hold its work', async () => {
+  const squashed = ['side', 'switch main', more, 'switch side']
+  for (const [name, steps, pull, isHeld] of [
+    ['squashed on GitHub', squashed, { state: 'MERGED', merge: 'main' }, true],
+    ['merged on this computer', ['side', 'switch main', 'merge --no-ff --no-edit side', 'switch side'], null, true],
+    ['squashed, and a commit here behind it', [...squashed, more], { state: 'MERGED', head: 'side~1', merge: 'main' }, false],
+    ['squashed into another branch, or not fetched yet', [...squashed, 'switch main', 'other', 'switch side'], { state: 'MERGED', merge: 'other' }, false],
+    ['closed', squashed, { state: 'CLOSED', merge: null }, false],
+    ['without gh', squashed, null, false],
+  ] as readonly (readonly [string, Steps, { readonly state: string; readonly head?: string; readonly merge: string | null } | null, boolean])[]) {
+    const shop = shopOn('main', [remote, ...steps])
+    if (pull !== null) {
+      const oid = shop.call(`rev-parse ${pull.head ?? 'side'}`)
+      const mergeCommit = pull.merge === null ? null : { oid: shop.call(`rev-parse ${pull.merge}`) }
+      shop.hub.pull = { state: pull.state, headRefOid: oid, commits: [{ oid }], mergeCommit }
+    }
+    const said = isHeld ? sessionCutTexts.isCut('side', 'shop-1') : sessionCutTexts.leftBehind('side', 'shop-1', 'main')
+    expect([name, await shop.cut()]).toEqual([name, { kind: 'goes', said: [said] }])
   }
 })
 
@@ -261,31 +285,41 @@ test('a file another program holds is named with the way back, and the branch st
     sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument"),
   ].join('\n\n')
   expect(await shop.cut()).toEqual({ kind: 'stops', text })
+  // What the person saved as they closed the program would go with a checkout that nobody looked before.
+  expect(text).toMatch(/look at each file with git diff -- <its path>[^]*Only where nothing in it is the person's, bring the file back by git checkout -- <its path>/)
   expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
 })
 
-test('a linked worktree and a folder orchestra set up keep their branch, and no main checkout is changed for a worktree', async () => {
+test('a linked worktree and a folder orchestra set up keep their branch and say so once, and no main checkout is changed for a worktree', async () => {
   const mine = 'worktree add -b mine /tree'
   const own = (branch: string): Partial<Session> => ({ branch, base: null, isBranchOurs: false })
-  for (const { steps, inTree = [], before = emptied, folder = '/tree', after, switches = [] } of [
-    { steps: [mine], after: own('mine') },
-    { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`] },
+  const stays = (branch: string, isMain = false): Phase => ({ kind: 'goes', said: [sessionCutTexts.stays(branch, isMain)] })
+  for (const { steps, inTree = [], before = emptied, folder = '/tree', hasPlan = false, after, switches = [], said } of [
+    { steps: [mine], after: own('mine'), said: stays('mine') },
+    // What lands there is on a branch beside the main version.
+    { steps: [mine], hasPlan: true, after: own('mine'), said: stays('mine') },
+    { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`], said: isCut(null) },
     // Somebody switched it since the first call.
-    { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'] },
-    { steps: [], folder: '/shop', after: own('main') },
+    { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'], said: goes },
+    { steps: [], folder: '/shop', after: own('main'), said: stays('main') },
+    { steps: [], folder: '/shop', hasPlan: true, after: own('main'), said: stays('main', true) },
   ] as readonly {
     readonly steps: Steps
     readonly inTree?: Steps
     readonly before?: Partial<Session>
     readonly folder?: string
+    readonly hasPlan?: boolean
     readonly after: Partial<Session>
     readonly switches?: readonly string[]
+    readonly said: Phase
   }[]) {
     const shop = shopOn('main', steps, before)
     for (const step of inTree) shop.call(step, '/tree')
     if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
+    if (hasPlan) shop.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [] }))
     const status = shop.call('status --porcelain')
-    expect(await shop.cut(null, folder)).toEqual(switches[0]?.startsWith(cutBy) === true ? isCut(null) : goes)
+    expect(await shop.cut(null, folder)).toEqual(said)
+    expect(await shop.cut(null, folder)).toEqual(goes)
     expect([shop.session(), shop.call('branch --show-current', folder)]).toEqual([after, after.branch])
     expect(shop.switches()).toEqual(switches.map((words) => `switch --no-overwrite-ignore ${words}`))
     expect([shop.call('branch --show-current'), shop.call('status --porcelain')]).toEqual(['main', status])
@@ -303,7 +337,7 @@ test('a folder that keeps its branch begins no session until that branch holds t
     expect(await shop.cut('other', folder)).toEqual({ kind: 'stops', text: sessionCutTexts.notIn('other', branch) })
     expect(shop.session()).toEqual(emptied)
     shop.call('merge --ff-only other', folder)
-    expect(await shop.cut('other', folder)).toEqual(goes)
+    expect(await shop.cut('other', folder)).toEqual({ kind: 'goes', said: [sessionCutTexts.stays(branch, false)] })
     expect(shop.session()).toEqual({ branch, base: null, isBranchOurs: false })
   }
 })

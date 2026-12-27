@@ -12,8 +12,8 @@ Every page:
 1. Does each file, symbol and behaviour it names exist as stated? (W3)
 2. Is each command spelled as its program accepts it? (W3)
 3. Does each path and link resolve? (W3)
-4. Does each figure carry its source, does the source still give it, and does each sum come out when you
-   work it out anew? (W3)
+4. Does each figure carry its source, does the source still give it, and does each value that follows from
+   others, such as a sum or a weekday, come out when you work it out anew? (W3)
 5. Does it contradict another page, the code or the code's comments? (G3)
 
 A page a person reads:

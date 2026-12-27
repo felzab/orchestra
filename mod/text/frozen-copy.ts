@@ -5,6 +5,10 @@ const said = (words: string): string => `Git said:\n${workTexts.quote(words.trim
 const listed = (names: readonly string[]): string => names.join(', ')
 const again = 'Then make the same call again.'
 
+/** Behind whom a call waits for: those of them who read in place of another one and whom nobody has sent out. */
+const ofUnsent = (names: readonly string[]): string =>
+  names.length === 0 ? '' : ` Nobody has gone out as ${listed(names)} yet: take that order back with \`discard\`, and make the same call at once.`
+
 export const frozenTexts = {
   // Why there is nothing to read
   inTheWay: (tree: string): string =>
@@ -68,12 +72,12 @@ export const frozenTexts = {
     'this fix already, nothing is left to do. Where it is a commit of your own that is not recorded yet, record it with ' +
     '"land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
-  stillRead: (name: string, readers: readonly string[]): string =>
+  stillRead: (name: string, readers: readonly string[], unsent: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
-    'Nothing was changed. Make the same call once each has.',
-  finderReads: (readers: readonly string[]): string =>
+    `Nothing was changed. Make the same call once each has.${ofUnsent(unsent)}`,
+  finderReads: (readers: readonly string[], unsent: readonly string[]): string =>
     `Not reported yet: ${listed(readers)}. A reader takes one fix at a time, so nothing was prepared. Make the same call once ` +
-    'the report is there.',
+    `the report is there.${ofUnsent(unsent)}`,
   /** What `override` passes. `commit` is where the copy stands, for a fix that was prepared before. */
   otherFix: (name: string, commit: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} stands at the Git commit ${commit}, for an earlier fix that these have not ` +
@@ -82,6 +86,18 @@ export const frozenTexts = {
     'once each has reported. Only where that message was never sent and is not needed any more, "override" passes this.',
   send: (reader: string, message: string): string =>
     `Send ${reader} this message as it stands, and prepare no other fix for it before it has reported:\n\n${message}`,
+  /** Before the call that starts a new agent. */
+  sendFresh: (reader: string): string =>
+    `Do not wake ${reader} for this: its conversation is long and more than five minutes old, so a new agent reads the fix in ` +
+    'its place for less. Prepare no other fix for it before that one has reported.',
+  /** In the order of such an agent that has a tree of its own, since the message names another one. */
+  tryThere: 'Try things out there alone: the tree that the coordinator names below is for others too, so read in it and change nothing.',
+  /** In that order where whoever found the faults had used the work. `page` is that of the job of whoever uses a result. */
+  useFor: (page: string): string =>
+    `Whoever found the faults had used the work, so use it here too, as \`${page}\` says: go through each flow that the fix touches, from its first step to its last. ` +
+    'Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
+  /** Before the same call once more. */
+  sendYet: (reader: string): string => `Nobody has gone out yet to read this fix in place of an earlier reader. Start ${reader} now:`,
   openAgain: (name: string): string =>
     `The stage ${name} is open again, since its copy of the project was needed once more. Close it when the reading is judged.`,
 }

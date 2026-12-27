@@ -13,7 +13,7 @@ import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
-import { statePage, workTexts } from './work.ts'
+import { quote, statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
 
@@ -252,6 +252,9 @@ export const statusTexts = {
     if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
     return isBesidePage ? null : `No question${work === null ? '' : ` of the work "${work}"`} waits for you.`
   },
+  /** The steps of theirs while an agent is at work, which none of them holds up. `isAlone` is whether nothing waits for them. */
+  noted: (steps: number, isAlone: boolean): string =>
+    `${isAlone ? 'The work goes on without you. ' : ''}${steps === 1 ? '1 thing is' : `${String(steps)} things are`} noted for you to do later.`,
   /** How much is done, before all else. */
   partsIn: (done: number, all: number): string =>
     `${String(done)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${done === 1 ? 'is' : 'are'} done.`,
@@ -298,6 +301,16 @@ export const statusTexts = {
   /** In place of it, where the folder's last work is over. */
   workEnded: (work: string, at: string): string =>
     `The work "${work}" ended ${moment(at)}. Type /orchestra:start for something new.`,
+  /** The same where it goes on with a further stage, of which `nextStage` tells. */
+  stageEnded: (work: string, at: string): string => `A stage of the work "${work}" ended ${moment(at)}.`,
+  /**
+   * Of a work without a plan whose next stage is still to be built. `stage` is in the person's words or Claude's, so it stands
+   * quoted. `isAlone` is whether no other work waits in the folder, since a start goes on with that one.
+   */
+  nextStage: (work: string, stage: string, isAlone: boolean): string =>
+    `The work "${work}" has a next stage. ` +
+    `${isAlone ? 'To begin it, type `/clear` and then `/orchestra:start`. If you no longer want it, say so then.' : 'Once no other work waits in this folder, `/orchestra:start` names it, and you say whether it begins.'} ` +
+    `What it builds, as it was written down:\n${quote(stage)}`,
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
@@ -314,7 +327,7 @@ export const statusTexts = {
           ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
           : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
-    return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
+    return `New agents wait: ${String(share)} % of your weekly limit is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:
@@ -335,16 +348,10 @@ export const statusTexts = {
   letStand:
     'Left as they are, by the decision of the person or, with the holder nobody, by Claude since they lie outside the request, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
-  /**
-   * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
-   * folder the person typed the command in, `null` where Claude called.
-   */
+  /** `here` is the folder the person typed the command in, `null` where Claude called. */
   policy: ({ words, question, workspace, work, at }: Policy, here: string | null = null): string => {
-    const named = here === null ? `the folder ${workspace ?? ''}` : workspace === here ? 'this folder' : 'another folder'
-    const folder = workspace === undefined ? '' : `, for ${named}`
-    const to = workspace === undefined ? 'to the question' : 'for the command'
-    const asked = question === null ? '' : `, ${to} ${quoted(question)}`
-    return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
+    const folder = here === null ? `the folder ${workspace}` : workspace === here ? 'this folder' : 'another folder'
+    return `- ${quoted(words)} (${day(at)}, in the work ${work}, for ${folder}), for the command ${quoted(question)}`
   },
 
   // The plan of the work at hand

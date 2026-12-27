@@ -272,3 +272,19 @@ test('a file that another program holds keeps the work where it was, and a copy 
     expect(stopped.folder()).toBe('/old')
   }
 })
+
+test('taking up a work whose worktree is gone leaves the list of the project and the hold of another worktree where they are', async () => {
+  const other = '/shop/.claude/worktrees/bar'
+  const waiting = `${data}/waiting/${await keyOf('/shop')}/old-L-1.json`
+  const hold = `${data}/held/${await keyOf(other)}.json`
+  const { begin, files } = shopWith({
+    files: {
+      ...recordsOf([workOf('foo', '/shop/.claude/worktrees/foo'), workOf('till', other, { sessions: [{ ...session, end: null }] })]),
+      [hold]: JSON.stringify({ conversation: 'live', title: null, work: 'till' }),
+      [waiting]: JSON.stringify({ id: 'L-1', at, kind: 'question', text: 'Keep it?', holder: 'person', work: 'old', movedAt: at }),
+    },
+  })
+  expect((await begin({ work: 'foo' })).text).not.toContain('did not finish')
+  expect([files.has(waiting), files.has(hold)]).toEqual([true, true])
+  expect((JSON.parse(files.get(`${data}/foo/work.json`) ?? '') as Work).workspace).toBe('/shop')
+})

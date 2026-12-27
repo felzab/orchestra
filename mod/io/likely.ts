@@ -4,6 +4,7 @@ import { toMend } from '../core/covered.ts'
 import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { onlyPlanned } from '../core/names.ts'
 import {
   asTold,
   endIn,
@@ -27,14 +28,16 @@ import {
   type SaidEnd,
   saidIn,
   type WeekNeed,
+  withoutTakenBack,
 } from '../core/likely.ts'
 import type { LastWork } from '../../types/index.d.ts'
-import { agentsFolder, ledgerFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
   asLogLine,
   asPlan,
+  asRuling,
   asWork,
   type Helper,
   type LedgerEntry,
@@ -42,11 +45,13 @@ import {
   type LogLine,
   openEntries,
   type Plan,
+  type Ruling,
   type Session,
   type Work,
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Unreadable } from '../core/types.ts'
+import { findOutdated } from '../ops/end-review.ts'
 import { look, readHeld } from './holder.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
@@ -65,7 +70,13 @@ export interface Records {
   readonly asked?: readonly AskedPoint[]
   /** Whether a finding is open that `end` would have mended first. Left out, none is. */
   readonly hasFindings?: boolean
+  /** Every ruling of the work. Left out where a part of them could not be read, and each approval of drafts counts then. */
+  readonly rulings?: readonly Ruling[] | undefined
 }
+
+/** The rulings as `Records` takes them. */
+export const wholeRulings = ({ items, unreadable }: Gathered<Ruling>): readonly Ruling[] | undefined =>
+  unreadable.some(({ line }) => line === null) ? undefined : items
 
 /** The records of the work that stands in the folder, whichever conversation holds it. */
 export async function readRecords(
@@ -81,12 +92,13 @@ export async function readRecords(
   if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
   if (held.kind === 'missing') return { kind: 'noWork', ended: null }
   const folder = workFolder(scope.place.roots, held.value.work)
-  const [work, plan, agents, log, ledger] = await Promise.all([
+  const [work, plan, agents, log, ledger, rulings] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
     readLines($, ledgerFolder(folder), asLedgerLine),
+    readLines($, rulingsFile(folder), asRuling),
   ])
   // A figure from half of the records would be a wrong one.
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
@@ -108,6 +120,7 @@ export async function readRecords(
       ledger: entries,
       asked: askedPoints(ledger.items),
       hasFindings: session !== null && toMend({ ...known, session, plan: plan.kind === 'found' ? plan.value : {} }).length > 0,
+      rulings: wholeRulings(rulings),
     },
   }
 }
@@ -163,7 +176,8 @@ export interface WeekRate {
 
 /**
  * What an agent takes of the week, as this work measured it, or else the newest of the project's that did. A session that
- * ran over the week's new beginning measures nothing. The weekly stop itself goes by this work alone.
+ * ran over the week's new beginning measures nothing, and neither does one of a work without a plan. The weekly stop itself
+ * goes by this work alone.
  */
 export async function readRate($: EngineInterface, scope: Scope, { work, lines }: Pick<Records, 'work' | 'lines'>): Promise<WeekRate | null> {
   const own = pointsForEach(lines)
@@ -180,18 +194,20 @@ export async function readAtOnce($: EngineInterface): Promise<number> {
 export async function readOutlook(
   $: EngineInterface,
   scope: Scope,
-  { work, plan, helpers, lines, ledger, asked = [], hasFindings = false }: Records,
+  { work, plan, helpers, lines, ledger, asked = [], hasFindings = false, rulings }: Records,
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
-  const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
-  const parts = partsIn(known, asked)
+  const outdated = await findOutdated($, scope, { work, session, plan, helpers, log: lines })
+  const known = { kind: work.kind, plan, session, helpers, final, hasFindings, outdated }
+  const parts = partsIn(known, asked, rulings)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
   const ownMinutes = minutesByJob(helpers, lines, session.name)
   const atOnce = await readAtOnce($)
-  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now, atOnce)
+  const toCount = withoutTakenBack(inTheirRounds(helpers, lines), plan, rulings)
+  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: toCount }, some, now, atOnce)
   const own = forecastBy(ownMinutes)
   if (own === null || parts === null) return null
   const last = ownFactors !== null && own.guessed.length + own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)
@@ -220,7 +236,8 @@ export async function readOutlook(
   // A time that still lies ahead is told again where the level calls for readers of whom none has reported yet, and where
   // the plan has grown so far that a first one would wait for more parts to land.
   const begun = stands ? { ...parts, isBegun: true } : parts
-  const reckoned = likelyOf({ forecast, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, stands })
+  const isPlanned = earlier.some((one) => onlyPlanned(work, one))
+  const reckoned = likelyOf({ forecast, parts: begun, factors, isOfOtherWork, isPlanned, session: session.name, helpers, lines, stands })
   const rate = await readRate($, scope, { work, lines })
   // Once all is done there is no end to name. Nor is there one where a job has no time and no like: a time told before goes at
   // once then, since it did not count that one.
@@ -357,7 +374,7 @@ export async function keepSaid(
   if (isHeld) return
   const tell = (line: LogFields<'toldEnd'>) => logLine($, scope, 'toldEnd', line, work.name)
   const left = leftIn(lines, session.name)
-  if (forecast.isDone && left !== parts.planned) await tell({ end: timeAt(now), agents: parts.planned, as: ['noneLeft'] })
+  if (forecast.isDone && left !== parts.planned) await tell({ end: timeAt(now), parts: parts.all, agents: parts.planned, as: ['noneLeft'] })
   // A time is taken back once. As a least it stands in front of no later answer.
   if (likely === null && said !== null && move === 'gone') await tell({ end: said.end, parts: said.parts, as: ['gone', ...said.as] })
   if (likely === null) return

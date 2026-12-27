@@ -218,10 +218,14 @@ async function record($: EngineInterface, call: Call, folder: string, masked: Ma
   }
 
   // In a session with a branch new words can be proven only once their item has landed, so the finding that the old ones
-  // are not met ends here: it would hold that landing back.
+  // are not met ends here: it would hold that landing back. Nobody has to do or look at what is not built.
   const over = changes
-    .filter(({ statement, notBuilt, dropped }) => statement !== undefined || notBuilt === true || dropped === true)
-    .map(({ requirement }) => ({ requirement, how: 'moot' as const, evidence: id }))
+    .map(({ requirement, statement, notBuilt, dropped }) => ({ requirement, hasWords: statement !== undefined, isOut: notBuilt === true || dropped === true }))
+    .filter(({ hasWords, isOut }) => hasWords || isOut)
+    .map(({ requirement, isOut }) => ({
+      ...{ requirement, how: 'moot' as const, evidence: id },
+      ends: isOut ? (['finding', 'carried', 'look'] as const) : (['finding'] as const),
+    }))
   const unmet = await closeUnmet($, call, over)
   if (unmet.unwritten !== null) {
     const { unwritten } = unmet
@@ -295,11 +299,10 @@ function findEntry(
 const strengths: Readonly<Record<ProofKind, number>> = { test: 3, command: 3, driven: 2, evaluation: 2, reading: 1, look: 1 }
 
 /**
- * Whether the new proof shows less than the old one by its kind. An old one without a kind may have been the strongest, and
- * a look is the person's own, for which nothing else stands.
+ * Whether the new proof shows less than the old one by its kind. A look is the person's own, for which nothing else stands.
  */
-const isWeaker = (now: ProofKind | undefined, before: ProofKind | undefined): boolean =>
-  now !== undefined && (before === 'look' ? now !== 'look' : strengths[now] < (before === undefined ? strengths.test : strengths[before]))
+const isWeaker = (now: ProofKind | undefined, before: ProofKind): boolean =>
+  now !== undefined && (before === 'look' ? now !== 'look' : strengths[now] < strengths[before])
 
 function faultsIn(
   given: Given,

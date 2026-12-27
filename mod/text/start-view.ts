@@ -12,21 +12,26 @@ const byAgent = (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
   agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')
 const counted = (count: number, path: string): string => `${String(count)}, named in ${path}`
 
+/** One mode is named, since it spares them the questions about edits and those about commands. */
+const askedLess =
+  'Say in one sentence of its own, apart from what they are to say yes to, that Claude Code will often ask for their ' +
+  'permission while you work, and that it asks less once they choose "Auto" in the mode selector under the input box; in a ' +
+  'terminal Shift+Tab switches it.'
+
 export const startViewTexts = {
   // How it was started
   nobodyThere:
     'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
     'and name in the reply what you would have asked. Go on only where the words of the request themselves say yes beforehand, ' +
-    'and then as `open` says. Otherwise open no session and send out no agent: say the whole playback in the reply, whose last ' +
-    'line is then /orchestra:start and nothing else.',
+    'and then as `open` says. Otherwise open no session and send out no agent: say the whole playback in the reply, or what "Shall I ' +
+    'build this?" would say, and, in that case alone, as its last line /orchestra:start and nothing else.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
   defaultMode:
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
-    'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
-    'and auto mode both.',
+    `command they have not allowed. ${askedLess}`,
   acceptEditsMode:
     'This conversation is in accept-edits mode, where Claude Code asks the person about each command of an agent that ' +
-    'they have not allowed. Say in half a sentence of your reply that auto mode spares them that.',
+    `they have not allowed. ${askedLess}`,
 
   // A work that waits and is not gone on with
   /** Without it Claude searches the whole data root for the plan of such a work. */

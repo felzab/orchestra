@@ -64,6 +64,22 @@ test('a wish on a work that left something open names it by the number that clos
   expect((await shop.call('open', { ...wish, request: ['And cocoa.'] })).text).not.toContain('is its own again')
 })
 
+test('a look through a thing as it stands, opened as a review, ends by the call its refusal names, and a review of a range does not', async () => {
+  const opening = { work: 'look', way: 'thorough', wayReason: 'Harm.', request: ['Please go through my manual.'] }
+  for (const isOfRange of [false, true]) {
+    const shop = await endedShop()
+    await shop.call('open', { ...opening, kind: 'review' })
+    await shop.call('plan', { context: [1] })
+    const refused = await shop.call('end')
+    expect([refused.exitCode, refused.text.includes('call `open` with the name of this work, "kind" as `question` and the last words of the person in "request", and then `end` again.')]).toEqual([1, true])
+    if (isOfRange) expect((await shop.call('review', { stage: 'slice', harm: 'a wrong sum', span: { range: 'main..shop-1' } })).exitCode).toBe(0)
+    expect((await shop.call('open', { ...opening, kind: 'question' })).exitCode).toBe(0)
+    const { exitCode } = await shop.call('end')
+    const { kind, end } = JSON.parse(shop.files.get(`${data}/look/work.json`) ?? '') as Work
+    expect([isOfRange, exitCode, kind, end === null]).toEqual([isOfRange, isOfRange ? 1 : 0, isOfRange ? 'review' : 'question', isOfRange])
+  }
+})
+
 test('a wish begins at the base that holds the work by a merge on this computer, whatever became of its pull request', async () => {
   for (const [pull, isMerged] of [['OPEN', true], ['CLOSED', true], ['OPEN', false]] as const) {
     const shop = await endedShop()
@@ -103,6 +119,18 @@ test('a wish begins at what was merged on GitHub since, which it fetches where t
   }
   const alone = await endedShop()
   expect([(await alone.call('open', wish)).exitCode, alone.hub.fetches]).toEqual([0, []])
+})
+
+test('a wish builds on the unmerged work under its name, whatever only read in between', async () => {
+  for (const kind of ['question', 'research']) {
+    const shop = await endedShop()
+    await shop.call('open', { ...wish, kind, request: ['What does the till do with coins?'] })
+    await shop.call('end')
+    shop.git('switch', 'main')
+    const { exitCode, text } = await shop.call('open', { ...wish, kind: 'build' })
+    expect([kind, exitCode, text.includes(sessionCutTexts.onUnmerged('shop-1', 'main'))]).toEqual([kind, 0, true])
+    expect([kind, shop.sessions().map(({ base }) => base), shop.files.has('/shop/till.ts')]).toEqual([kind, ['main', null, 'shop-1'], true])
+  }
 })
 
 test('a wish that needs no check is promised one only where that of the work before it is still to go out', async () => {

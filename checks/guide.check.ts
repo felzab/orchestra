@@ -8,10 +8,14 @@ import { isReadable } from '../mod/core/globs.ts'
 
 const root = new URL('../', import.meta.url)
 
-/** The most bytes a page may have where its size was decided: the coordinator pays for these two in each conversation. */
+/**
+ * The most bytes a page may have where its size was decided. The coordinator pays for the two of `guide/` in each conversation,
+ * and the readers of a large work found more by a few plain lines than by a long page.
+ */
 const ceilings: Record<string, number> = {
   'guide/asking.md': 3000,
   'guide/coordinator.md': 13_499,
+  'jobs/review-large.md': 3000,
 }
 
 /** The size of every other page in bytes. A page may outgrow its figure by a tenth. */
@@ -21,6 +25,7 @@ const pageSizes: Record<string, number> = {
   'guide/ending.md': 4983,
   'guide/goals.md': 1890,
   'guide/method.md': 1428,
+  'guide/other-work.md': 1722,
   'guide/own-change.md': 1320,
   'guide/planning.md': 8837,
   'guide/review.md': 4566,
@@ -29,7 +34,7 @@ const pageSizes: Record<string, number> = {
   'guide/writing.md': 1183,
 }
 
-const pages = globSync('guide/**/*.md', { cwd: root })
+const pages = globSync(['guide/**/*.md', 'jobs/review-large.md'], { cwd: root })
   .map((path) => path.replaceAll('\\', '/'))
   .sort()
 

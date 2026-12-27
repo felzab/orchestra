@@ -9,10 +9,6 @@ Report a vulnerability privately through
 [GitHub's form](https://github.com/felzab/orchestra/security/advisories/new), never in an issue. Only the
 newest release is mended.
 
-Until 1.0.0 is released, GitHub shows the two forms of the release before it. Use **Bug report** for a
-report and **Feature request** for a wish or a question. A question goes under "The problem", and "none"
-into the other two fields.
-
 ## Set up
 
 You need four programs. Python is not among them.
@@ -160,8 +156,7 @@ Send one pull request per change, into `next`:
    ```
 
 3. Open the pull request on GitHub and choose `next` as its base branch, since GitHub proposes `main`.
-4. Fill in the template. Until 1.0.0 is released, GitHub puts an older one into the description: replace it
-   with the text of `.github/pull_request_template.md` from your clone.
+4. Fill in the template.
 
 On your first pull request the checks start once the maintainer has approved them.
 
@@ -188,7 +183,7 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 A change to what a start says, on `skills/start/SKILL.md`, `guide/coordinator.md` or `guide/planning.md`, is
 evaluated by the four cases in `evals/start-shapes/`. Each run plays a start with a real model, takes some
-minutes and counts against your own Claude allowance. Run it on Linux or in WSL, from the root of your tree, with
+minutes and counts against your own weekly limit. Run it on Linux or in WSL, from the root of your tree, with
 the effort named, since the tool may choose a lower one by itself:
 
 ```sh
@@ -196,23 +191,25 @@ CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'star
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
 
-Two more cases measure the review, on Linux or in WSL too. The first takes far more of your allowance than a start:
+Two more cases measure the review, on Linux or in WSL too. The first takes far more of your weekly limit than a start:
 
-- **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for each
-  class of fault, and says which of them the review found and which reader found each. Run it after a change to
-  `checklists/`, to the page of a reading job in `jobs/`, or to who reads what: it shows that no class of fault has lost its
-  reader. It cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all
-  thirteen. What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a
-  reader works by.
+- **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for
+  each class of fault, and says which of them the review found and which reader found each. Run it after a change to
+  `checklists/`, to `jobs/review-code.md` or to who reads what: it shows that no class of fault has lost its reader. It
+  cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all thirteen.
+  What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a reader works
+  by.
 
-  An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
-  and the evaluation only grades what it left. A run took 19 minutes and, with its grading, 1.2 percent of a week of the
-  largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
-  percent, since this run sends out no further agent from 99 percent on.
+  An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary
+  session, and one agent that holds the key grades what it left. Runs took 10 to 19 minutes and 0.4 to 1 percent of a
+  normal week of the largest plan; the grading takes less than a minute and adds next to nothing. Read first what is used,
+  with `claude -p "/usage"`, and begin only while the week stands below 97.5 percent, since this run sends out no further
+  agent from 99 percent on.
 
   Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
-  names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since the
-  graders name the faults too. From the root of your tree, with another number for each further run:
+  names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since Claude
+  Code keeps the conversation of the agent that grades, and it names the faults too. From the root of your tree, which in
+  WSL is a clone made there, since Git cannot read a worktree of Git on Windows, with another number for each further run:
 
   ```sh
   planted=$PWD/evals/review-planted-faults
@@ -220,7 +217,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   mkdir -p ~/shedbook/candidate ~/shedbook/run-1/work
   git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/shedbook/candidate
   (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
-  request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$planted/prompt.md")
+  request=$(cat "$planted/request.md")
   bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
     --effort high --permission-mode dontAsk \
     --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
@@ -230,22 +227,25 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   once it has ended with 0 and its last words are the handback. Once all are made, grade each:
 
   ```sh
-  python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
-  claude plugin eval ~/shedbook/graded-1 --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
-    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 40 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
-  python3 "$planted/key/grade.py" table ~/shedbook/graded-1 ~/shedbook/graded-1.json
+  python3 "$planted/key/grade.py" ~/shedbook/run-1/work/evidence
   ```
 
-  Delete `~/shedbook` at the end. After a change to the case itself run `python3 "$planted/key/prove.py"`, which needs no
-  model. After a change to a grader grade `key/sample` in place of the evidence of a run: every fault has to be found by
-  FOUND and by nobody else.
-- **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-  itself without a plan, one fresh agent checks it, and the closing message says who did and what nobody looked at. Run it
-  after a change to how such a work goes. Every run has to meet every criterion. It does not measure how well the agent
-  checks.
+  The agent first grades findings made by hand, whose faults are known. Where it has one of them wrong, the command says
+  so, ends with 1 and grades no run: start it again, and mend the key where that happens twice. The table names each
+  finding by its id in the ledger, so that you can read one you doubt.
 
-  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 4 to 8
-  minutes and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another
+  Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs and of the gradings, whose names
+  begin with `-tmp-tmp`: they name the faults. After a change to the case itself run `python3 "$planted/key/prove.py"`,
+  which needs no model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample` too: every fault
+  has to be found by FOUND and by nobody else.
+- **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
+  itself without a plan, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
+  after a change to how such a work goes. Every run has to meet every criterion. `one-agent` also counts
+  a call that orchestra refused and Claude then made right, which is no fault: leave out a run that misses it by such a
+  call alone, and make another in its place. The case does not measure how well the agent checks.
+
+  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 1 to 2
+  minutes and, with its grading, about 0.05 percent of a normal week of the largest plan. From the root of your tree, with another
   number for each of three runs, one after the other:
 
   ```sh
@@ -272,8 +272,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
-`evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot
-run an evaluation, say so in the pull request under "Left undone".
+If you cannot run an evaluation, say so in the pull request under "Left undone".
 
 A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
 which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
@@ -281,7 +280,7 @@ tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request un
 
 ## Releasing
 
-1.0.0 is the first release from this tree, and its steps are written with it. One step is settled and
+1.0.0 is the first release, and its steps are written with it. One step is settled and
 belongs to every release: move the development tools that Dependabot leaves alone. These are pnpm in
 `packageManager` of `package.json`, Node in `.node-version`, and with a new major release of Node
 `@types/node`.
@@ -297,8 +296,7 @@ line gives to the maintainer answers only to an account that administers the rep
 
 - **The rules on `main`.** A change arrives only through a pull request, which needs no approval, and
   with the checks the rule names green. Nobody may force a push or delete the branch, and nobody can
-  bypass the rules. The checks it names are those of the release on `main`, and `gate` alone from 1.0.0
-  on.
+  bypass the rules.
 
   ```sh
   gh ruleset view 29412380

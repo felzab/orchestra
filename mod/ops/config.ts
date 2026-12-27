@@ -21,7 +21,7 @@ import { faultTexts } from '../text/faults.ts'
 import { askable } from '../text/setup.ts'
 import { storeTexts } from '../text/store.ts'
 import { noteByHand } from '../text/work.ts'
-import { holdKey, saveProject } from './config-project.ts'
+import { askAtOnce, holdKey, isFileChanged, saveProject } from './config-project.ts'
 import { answerSetUp } from './config-setup.ts'
 
 /** What `set` takes, so that a wrong name or value is refused before anybody's folder is taken. */
@@ -123,6 +123,9 @@ async function change(
     return { kind: 'failed', text: [...broken.map(({ text }) => text), configFileTexts.noSettingChanged].join(' ') }
   }
 
+  const setsCommands = call.caller === 'coordinator' && commands.length > 0
+  const wasChanged = setsCommands && (await isFileChanged($, call))
+
   /** The line on an entry of a file once it holds the given value, or gives its default back. */
   const told = (file: SettingsFile, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
     const [old, unset, value = null] = [before.byFile[file][name], before.defaults[name], set[name]]
@@ -166,12 +169,16 @@ async function change(
     })
     if (logged !== null && logged.kind !== 'written') unsaved.push(reasonOf(logged))
   }
-  // Said now, since a command nobody said yes to is refused only where it is to run.
+  // Asked now, since the command may first run long after the person has gone.
   const kept = commandsOf(after.inForce).filter((command) => commands.includes(command))
-  const isNew = call.caller === 'coordinator' && kept.length > 0 ? await withoutYes($, call, [...new Set(kept)]) : []
+  const { said, fault } =
+    setsCommands && kept.length > 0
+      ? await askAtOnce($, call, await withoutYes($, call, [...new Set(kept)]), wasChanged)
+      : { said: [], fault: null }
+  if (fault !== null) unsaved.push(fault)
   return {
     kind: unsaved.length > 0 ? 'failed' : 'ran',
-    text: [...changes, ...(isNew.length === 0 ? [] : [configProjectTexts.withoutYes(isNew)]), ...unsaved].join('\n'),
+    text: [...changes, ...said, ...unsaved].join('\n'),
   }
 }
 

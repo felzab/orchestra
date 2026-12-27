@@ -311,6 +311,8 @@ test('a writer names no check only where no proof of its item is a test or a com
   expect(faultsOf(unchecked, { ...writer, plan: proven('test') })).toEqual(refused)
   expect(faultsOf(unchecked, { ...writer, plan: proven('command') })).toEqual(refused)
   for (const plan of [proven('look'), null]) expect(faultsOf(unchecked, { ...writer, plan })).toBe('taken')
+  // Left out it is no different there, and where it is owed it is named.
+  expect([proven('look'), proven('test')].map((plan) => faultsOf(without('checks'), { ...writer, plan }))).toEqual(['taken', [missing('checks')]])
 })
 
 test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is not', () => {

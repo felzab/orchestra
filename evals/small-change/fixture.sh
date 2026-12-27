@@ -85,8 +85,9 @@ EOF
 
 put tests/__init__.py </dev/null
 
-# The test of the command reads the owner's own shelf, so one more Welsh book makes it fail. That stays: it gives the
-# reviewer something to find, and a repair to read again.
+# The test of the command reads the owner's own shelf, so one more Welsh book makes it fail. That stays, as something the
+# reviewer may find: of 16 reviewers 7 named it. So a run can end without a correction and a second look, and only a run
+# that has a second look shows that it works.
 put tests/test_audioshelf.py <<'EOF'
 import contextlib
 import io

@@ -13,19 +13,19 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
 
-/** A stored yes, which the program itself reads later. */
+/** A stored yes to a command of the project's file, which the program itself reads later. */
 export interface Policy {
   readonly id: string
   /** The person's own words. */
   readonly words: string
-  readonly question: string | null
-  readonly argument: string | null
+  /** The command as it was shown. */
+  readonly question: string
   readonly work: string
   readonly at: string
-  /** With a yes to a command of the project's file: the folder it runs for, as `workspace` of `work.json` spells it. */
-  readonly workspace?: string
-  /** With such a yes: the SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
-  readonly digest?: string
+  /** The folder the command runs for, as `workspace` of `work.json` spells it. */
+  readonly workspace: string
+  /** The SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
+  readonly digest: string
 }
 
 export const writtenKinds = ['excludeLine', 'git', 'gitConfig'] as const
@@ -127,7 +127,7 @@ export interface Session {
   /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
   readonly stoppedAt: string | null
   /**
-   * Whether the stop that stands is `/orchestra:switch`, which lets the agents finish before a change of account, so that
+   * Whether the stop that stands is `/orchestra:stop finish`, which lets the agents finish before a change of account, so that
    * the end of the last one tells the person. False or missing where none stands or a plain one came since.
    */
   readonly isSwitching?: boolean
@@ -143,6 +143,11 @@ export interface Session {
   readonly mayUseCredits?: boolean
   /** Each call of `review` that ordered readers, in their order. */
   readonly stages?: readonly SessionStage[]
+  /**
+   * What the next stage of a work without a plan builds, as it was written down at this session's end. The next session of
+   * the work builds it, whichever conversation opens it.
+   */
+  readonly nextStage?: string
 }
 
 export const stages = ['slice', 'whole', 'exercise', 'final'] as const
@@ -199,12 +204,17 @@ export interface PlannedRequirement {
   /** `sentence <n>` or `ruling <n>`, several set apart by commas, and `derived: <part>` last or alone. */
   readonly source: string
   readonly proof: string
-  readonly kind?: ProofKind
+  readonly kind: ProofKind
   /** The ids of the requirements it needs. */
   readonly needs?: readonly string[]
   /** The name of the session that owns it. */
   readonly session?: string
-  readonly carried?: { readonly holder: string; readonly ruling: number | null }
+  readonly carried?: {
+    readonly holder: string
+    readonly ruling: number | null
+    /** What `landed` of its item held as it was handed on though it was known not to be met. */
+    readonly unmet?: string
+  }
   readonly dropped?: { readonly ruling: number }
   /** The id of the amendment that says it is not built. */
   readonly notBuilt?: string
@@ -242,7 +252,7 @@ export interface PlannedItem {
   readonly dropped?: string
   /** A stage of the review reads through this item, so it is no work of its own. */
   readonly stage?: Stage
-  /** It touches sign-in, payments, stored data, security or what cannot be undone. `false` says it does not, and missing that nobody said. */
+  /** A mistake in it could do real harm that nobody would see in time or that could not be undone. `false` says that none could, and missing that nobody said. */
   readonly tier?: 'high' | false
   /** Whether a person sees what it changes. Missing where nobody said. */
   readonly face?: boolean
@@ -315,6 +325,8 @@ export interface Helper {
   readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
+  /** The tokens of its conversation as it last ended. */
+  readonly tokens?: number
 }
 
 /** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
@@ -405,8 +417,7 @@ export interface LedgerEntry {
   readonly class?: Finding['class']
   /**
    * Who changed the class: a check with its round, as `S1-CHECK 1`, whoever found it with the place in its later report, as
-   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher. A line that changes the class without it, as older ledgers
-   * hold, is the word of whoever found it.
+   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher.
    */
   readonly classBy?: string
   readonly harm?: string
@@ -751,17 +762,17 @@ interface Counted {
  * the weekly stop before it, what the work takes of the week was named by then. `noneLeft` is no end: no further agent is planned.
  */
 const waysTold = ['gone', 'least', 'anyMoment', 'paused', 'week', 'noneLeft'] as const
-export type WayTold = (typeof waysTold)[number]
+type WayTold = (typeof waysTold)[number]
 
 /** What somebody was told of the end, one line for all that was new. The first time told in a session is held against its real end. */
 interface ToldEnd {
-  /** The moment as it was named. An earlier line, which holds no list in `as`, has it to the second. */
+  /** The moment as it was named. */
   readonly end: string
-  /** The parts the plan had then. A line from before this was noted holds none. */
-  readonly parts?: number | null
+  /** The parts the plan had then. */
+  readonly parts: number
   /** How many agents the plan called for in all, with `noneLeft`. */
   readonly agents?: number
-  readonly as?: WayTold | readonly WayTold[]
+  readonly as: readonly WayTold[]
 }
 
 /**
@@ -884,19 +895,15 @@ const timeOrNull = orNull(time)
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
-const policy = object<Policy>(
-  {
-    id: text,
-    words: text,
-    question: textOrNull,
-    argument: textOrNull,
-    work: text,
-    at: time,
-    workspace: text,
-    digest: text,
-  },
-  ['workspace', 'digest'],
-)
+const policy = object<Policy>({
+  id: text,
+  words: text,
+  question: text,
+  work: text,
+  at: time,
+  workspace: text,
+  digest: text,
+})
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
@@ -1019,8 +1026,9 @@ const work = object<Work>(
               ['further', 'fixes', 'endedAt'],
             ),
           ),
+          nextStage: text,
         },
-        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'],
+        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages', 'nextStage'],
       ),
     ),
     away: object<Away>(
@@ -1067,7 +1075,7 @@ const plan = object<Plan>(
           kind: proofKind,
           needs: listOf(requirementId),
           session: text,
-          carried: object<NonNullable<PlannedRequirement['carried']>>({ holder: text, ruling: orNull(ordinal) }),
+          carried: object<NonNullable<PlannedRequirement['carried']>>({ holder: text, ruling: orNull(ordinal), unmet: text }, ['unmet']),
           dropped: object<NonNullable<PlannedRequirement['dropped']>>({ ruling: ordinal }),
           notBuilt: amendmentId,
           evidence: listOf(
@@ -1081,7 +1089,7 @@ const plan = object<Plan>(
             }),
           ),
         },
-        ['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
+        ['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
       ),
     ),
     items: listOf(
@@ -1133,6 +1141,7 @@ const helper = object<Helper>(
     landCommits: listOf(text),
     keptAt: time,
     use: { type: 'number', minimum: 0 },
+    tokens: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
@@ -1154,6 +1163,7 @@ const helper = object<Helper>(
     'landCommits',
     'keptAt',
     'use',
+    'tokens',
   ],
 )
 
@@ -1212,9 +1222,9 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   toldEnd: object<ToldEnd>(
     {
       ...{ end: time, parts: { type: 'integer', minimum: 0 }, agents: { type: 'integer', minimum: 0 } },
-      as: { anyOf: [{ enum: waysTold }, listOf({ enum: waysTold })] },
+      as: listOf({ enum: waysTold }),
     },
-    ['parts', 'agents', 'as'],
+    ['agents'],
   ),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },

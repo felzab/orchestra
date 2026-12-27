@@ -21,6 +21,7 @@ const requirement = (n: number) => ({
   statement: `The shop keeps cart ${String(n)} · with its \`items\` whole`,
   source: `derived, \`design.md\` R${String(n)}`,
   proof: `by test, ${'a cart with every kind of item comes back as it went in; '.repeat(5)}(seen red once)`,
+  kind: 'test' as const,
 })
 const ownLines = Array.from({ length: 40 }, (_, index) => requirement(100 + index))
 
@@ -109,7 +110,7 @@ test('an order holds its parts in their sequence', async () => {
 
 test('the order holds each of its requirement lines whole, past 12,000 bytes, and no id of another item', async () => {
   const lines = ownLines.map(
-    ({ id, statement, source, proof }) => `${id} · ${statement} · source: ${source} · proof: ${proof}`,
+    ({ id, statement, source, proof, kind }) => `${id} · ${statement} · source: ${source} · proof: ${kind}: ${proof}`,
   )
   expect(new TextEncoder().encode(lines.join('\n')).length).toBeGreaterThan(12_000)
   const text = await render('build')
@@ -119,6 +120,8 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const [first = requirement(100)] = ownLines
   const driven = await render('build', { requirements: [{ ...first, kind: 'driven' }] })
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
+  // Claude writes it into the proof as well, and it stands once all the same.
+  expect(await render('build', { requirements: [{ ...first, kind: 'driven', proof: `driven: ${first.proof}` }] })).toBe(driven)
 })
 
 test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
@@ -160,6 +163,13 @@ test('what a reading is of is read back from its order, with the ids it answers 
   }
 })
 
+test('the premises of an item go to who builds and who reads it, and not to who tries it out', async () => {
+  const jobs = ['build', 'fix', 'review-code', 'review-proof', 'exercise'] as const
+  const told = await Promise.all(jobs.map(async (job) => (await render(job)).includes('The cart is kept in `cart.json`')))
+  expect(told).toEqual([true, true, true, true, false])
+  expect(await render('exercise')).not.toContain(`## ${briefTexts.premises}`)
+})
+
 test('the guide pages of an order go by what is read, and at which stage', async () => {
   const reading = { number: 1, commit: null, reader: { asks: [], holds: [] } } as const
   const pagesOf = async (stage: 'slice' | 'whole', paths: readonly string[], checklists: readonly string[] = []) => {
@@ -199,7 +209,7 @@ test('a line break in a typed field opens no line of the order: the field stands
         premises: [{ claim: `The cart is kept${end}`, source: `src/cart.ts${end}` }],
       },
       requirements: [
-        { id, statement: `${statement}${end}`, source: `${source}${end}`, proof: `${proof}${end}` },
+        { id, statement: `${statement}${end}`, source: `${source}${end}`, proof: `${proof}${end}`, kind: 'test' },
         ...others,
       ],
       checklists: [`${root}/checklists/a.md${end}`],

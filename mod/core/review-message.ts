@@ -10,19 +10,20 @@ export interface FixReading {
   /** The tree to read, and the file with what the fix changed. */
   readonly tree: string
   readonly diff: string
-  /** The ids of the ledger's entries the reader answers. */
+  /** The ids of the ledger's entries the reader answers. Without any the message names requirements. */
   readonly entries: readonly string[]
   /** The ids of the requirements the item was given, or that got other words, since it was read, which the reader answers too. Left out, there are none. */
   readonly requirements?: readonly string[]
 }
 
-const labels = [texts.commit, texts.tree, texts.diff, texts.findings]
+const labels = [texts.commit, texts.tree, texts.diff]
 
-/** The five lines of the message that `fixReadingOf` reads, and a sixth where the reader answers for a requirement. */
+/** The lines of the message that `fixReadingOf` reads: one for the findings, one for the requirements, or both. */
 export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: FixReading): string =>
   [
     texts.heading,
-    ...[commit, tree, diff, entries.join(', ')].map((value, index) => `${labels[index] ?? ''}${value}`),
+    ...[commit, tree, diff].map((value, index) => `${labels[index] ?? ''}${value}`),
+    ...(entries.length === 0 ? [] : [`${texts.findings}${entries.join(', ')}`]),
     ...(requirements.length === 0 ? [] : [`${texts.requirements}${requirements.join(', ')}`]),
   ].join('\n')
 
@@ -32,17 +33,18 @@ export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: F
  * too. Then the lines of the requirements that are `given`. `held` has the paths of the checklists that hold for what the
  * fix changed, where any does, and whether that is more than texts for readers, `unseen` are the files whose change no diff
  * shows, `soFar` is the page with what was found and decided, where there is one, and `isUse` is whether the reader is one who
- * tried the work out.
+ * tried the work out. `isSeen` is whether the reader has read all of the change already.
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
-  { chain, given, held, unseen, soFar, isUse }: {
+  { chain, given, held, unseen, soFar, isUse, isSeen = false }: {
     readonly chain: readonly string[]
     readonly given: readonly PlannedRequirement[]
     readonly held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null
     readonly unseen: Parameters<typeof texts.unseen>[0]
     readonly soFar: string | null
     readonly isUse: boolean
+    readonly isSeen?: boolean
   },
 ): string => {
   const isOwn = ({ from = '' }: LedgerEntry): boolean => chain.includes(from.split(' ')[0] ?? '')
@@ -54,10 +56,10 @@ export const fixPage = (
     return `${wordsOf(one)}${texts.shownBy(asOneLine(harm), asOneLine(proof))}${decided(one)}`
   })
   const lines = given.map(({ id, statement, source, kind, proof }) =>
-    briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),
+    briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(`${kind}: ${proof}`)),
   )
   const parts = [
-    ...[texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],
+    ...[findings.length === 0 ? texts.asksGiven(isSeen) : texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],
     ...[held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)],
   ]
   return `${parts.filter((one) => one !== null).join('\n\n')}\n`
@@ -72,9 +74,11 @@ export function fixReadingOf(message: string): FixReading | null {
     const line = lines[index] ?? ''
     return line.startsWith(label) ? line.slice(label.length) : ''
   })
-  const [commit = '', tree = '', diff = '', entries = ''] = values
-  if (start === -1 || values.includes('')) return null
-  const last = lines[labels.length] ?? ''
-  const given = last.startsWith(texts.requirements) ? { requirements: last.slice(texts.requirements.length).split(', ') } : {}
-  return { commit, tree, diff, entries: entries.split(', '), ...given }
+  const [commit = '', tree = '', diff = ''] = values
+  const idsIn = (label: string, line = ''): readonly string[] => (line.startsWith(label) ? line.slice(label.length).split(', ').filter((id) => id !== '') : [])
+  const [first, second] = lines.slice(labels.length)
+  const entries = idsIn(texts.findings, first)
+  const requirements = idsIn(texts.requirements, entries.length === 0 ? first : second)
+  if (start === -1 || values.includes('') || entries.length + requirements.length === 0) return null
+  return { commit, tree, diff, entries, ...(requirements.length === 0 ? {} : { requirements }) }
 }

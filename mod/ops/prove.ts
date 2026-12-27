@@ -33,7 +33,7 @@ import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/
 import { maskValue } from '../io/words.ts'
 import { proveByHand, proveFields, proveSteps, proveTexts } from '../text/prove.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { closeUnmet } from './judge.ts'
+import { awaitedBy, closeUnmet } from './judge.ts'
 import { readTable } from './plan-show.ts'
 import { line } from './plan.ts'
 
@@ -178,12 +178,22 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
     const evidence = taken.findLast((one) => one.id === id)?.evidence
     return evidence === undefined ? [] : [{ requirement: id, how: 'fixed' as const, evidence: `${evidence.what}: ${evidence.result}` }]
   })
-  const closed = await closeUnmet($, call, shown)
+  // What was found behind this very proof is not refuted by it. In no commit a repair leaves the same proof as before it.
+  const { items: open } = await readOpen($, call)
+  const newer = open.filter((entry) => {
+    if (awaitedBy(entry) !== 'finding') return false
+    const held = plan.value.requirements?.find(({ id }) => id === entry.requirement)?.evidence ?? []
+    const again = taken.filter(({ id, evidence }) => id === entry.requirement && evidence.landing !== null).map(({ evidence }) => keyOf(evidence))
+    return held.some((one) => again.includes(keyOf(one)) && Date.parse(entry.at) > Date.parse(one.at))
+  })
+  const isHeld = (id: string): boolean => newer.some(({ requirement }) => requirement === id)
+  const closed = await closeUnmet($, call, shown.map((one) => (isHeld(one.requirement) ? { ...one, ends: ['carried'] } : one)))
   const steps = closed.unwritten === null ? await leaveSteps($, call, entries, proven) : { said: [], unwritten: null }
   const left = closed.unwritten ?? steps.unwritten
   const { text } = ran([
     proven.length === 0 ? null : proveTexts.proven(proven),
     closed.said,
+    newer.length === 0 ? null : proveTexts.sameProof(newer.map(({ id }) => id)),
     ...steps.said,
     ...taken.flatMap(({ id, evidence }) => {
       const asked = after.requirements?.find((one) => one.id === id)?.kind
@@ -228,14 +238,14 @@ async function leaveSteps(
   })
 }
 
+const keyOf = ({ kind, what, result, commit, landing }: Evidence): string => JSON.stringify([kind, what, result, commit, landing])
+
 /** The requirement with what this call showed of it. The same evidence stands once, whenever it was given. */
 function addTo(
   one: PlannedRequirement,
   taken: readonly { readonly id: string; readonly evidence: Evidence }[],
 ): PlannedRequirement {
   const evidence = [...(one.evidence ?? [])]
-  const keyOf = ({ kind, what, result, commit, landing }: Evidence): string =>
-    JSON.stringify([kind, what, result, commit, landing])
   for (const { id, evidence: shown } of taken) {
     if (id === one.id && !evidence.some((each) => keyOf(each) === keyOf(shown))) evidence.push(shown)
   }

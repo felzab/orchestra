@@ -220,7 +220,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     JSON.stringify({ format: 1, sessions: [], items: [part('S1', own), ...['S2', 'S3', 'S4'].map((id) => part(id, { landed: '4d5e6f7' })), part('S5')] })
   // The builder took half an hour, so the one part still to build is told twice that ahead.
   const built = { kind: 'reported', at: atMinute(-30), session: 'shop-1', conversation: me, agent: name, round: 1 }
-  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5 })
+  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5, as: [] })
   const open = (kind: string, fields: JsonObject = {}): string =>
     `${JSON.stringify({ event: 'open', id: 'L-1', at: atMinute(-60), kind, text: 'Which colour?', holder: 'person', ...fields })}\n`
   const [planPath, ledgerPath, askedPath] = [`${shop}/plan.json`, `${ledger}/0001.jsonl`, `${shop}/asked/ab12.json`]
@@ -231,6 +231,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     rounds: [{ round: 1, at: atMinute(-60), state: 'waiting', items: [{ question: 'Which colour?', entry: 'L-1' }] }],
   })
   const noneLeft = (at: number) => ({ ...told(at, at), agents: 5, as: ['noneLeft'] })
+  const steps = `${open('action')}${open('action', { id: 'L-2' })}`
   const allBuilt = planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"')
   const inLog = (...lines: readonly object[]) => ({ [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
   const standing = { ...inLog(told(60), built), [planPath]: planOf() }
@@ -285,6 +286,14 @@ test('where a report brings nothing the person has to hear, the answer holds the
       { [askedPath]: page.replace(',"entry":"L-1"', '') },
       `3 of 5 parts are done, the end is around 13:00.\n1 question waits for you on this page, unless you have already answered it in the chat: ${link}`,
     ],
+    ['steps of theirs, while somebody is at work', quiet, { [ledgerPath]: steps, ...reads }, '3 of 5 parts are done, the end is around 13:00.\nThe work goes on without you. 2 things are noted for you to do later.'],
+    [
+      'a step of theirs beside a question, while somebody is at work',
+      quiet,
+      { [ledgerPath]: `${open('question')}${open('action', { id: 'L-2' })}`, ...reads },
+      '3 of 5 parts are done, the end is around 13:00.\n1 question waits for you. 1 thing is noted for you to do later.',
+    ],
+    ['steps of theirs, and nobody at work', quiet, { [ledgerPath]: steps }, '3 of 5 parts are done, the end is around 13:00.\n2 things to do wait for you.'],
   ]
   const said: Record<string, string | null> = {}
   for (const [what, fields, files] of lines) said[what] = await answerOf(fields, files)
@@ -601,7 +610,7 @@ test('an id not met stands in the words of the plan, in one entry also once they
   const made = makeShop()
   const { files, judge, lines, report } = made
   const plan = (statement: string): void => {
-    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
   }
   plan('A guest keeps the cart.')
@@ -675,15 +684,25 @@ async function mendedOnce(plan = {}): Promise<{ readonly made: Reviewed; readonl
 const closed = [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] as const
 
 test('what is small behind the first repair of a part waits for the end, and the next call lands the part', async () => {
-  // Whoever made it still knows the work, so the first repair takes in the small ones too, also where it stands on the branch already.
-  for (const make of [(one: Reviewed) => one.build(name), (one: Reviewed) => one.change('src/S1.ts')]) {
+  // Whoever made it still knows the work, so the first repair takes in the small ones too, also where it stands on the branch
+  // already, or was built with a finding on another part that its item was given.
+  const given = async (one: Reviewed): Promise<string> => {
+    await one.find('L-9', 'R0', { stage: undefined, class: 'minor' })
+    await one.pass()
+    return one.build(name, { findings: ['L-9'] })
+  }
+  for (const [make, ids] of [
+    [(one: Reviewed) => one.build(name), ['L-1', 'L-2']],
+    [(one: Reviewed) => one.change('src/S1.ts'), ['L-1', 'L-2']],
+    [given, ['L-10', 'L-11']],
+  ] as const) {
     const first = await reviewed()
     const built = await make(first)
     await first.read(['R1'], built, { silent: ['R1'] })
     first.write('reports/R1.1.json', { name: 'R1', round: 1, at: first.now(), status: 'done', summary: 'Read.', done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [], commit: built, findings: [finding('Slow'), finding('A longer name', 'optional')] })
     expect(beforeReply((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text).split('\n').slice(1)).toEqual([
-      ...[judgeTexts.fix, ...saidOf('L-1', 'Slow', 'minor')],
-      ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional'), inReport('R1')],
+      ...[judgeTexts.fix, ...saidOf(ids[0], 'Slow', 'minor')],
+      ...[judgeTexts.fixOrTurnDown, ...saidOf(ids[1], 'A longer name', 'optional'), inReport('R1')],
     ])
   }
 
@@ -703,13 +722,22 @@ test('what is small behind the first repair of a part waits for the end, and the
   expect(own.at(-1)).toBe(coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3', 'L-4'], agent: null }))
 })
 
-test('behind the first repair another round is named where something that matters is open, also by a part that builds on it', async () => {
+test('behind the first repair another round is named for what matters alone, also by a part that builds on it, and what is small waits', async () => {
   const reread = judgeTexts.reread({ close: [{ id: 'L-1' }], left: [], again: [], gone: [], settled: [] })
   const heavy = await mendedOnce()
-  expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: [finding('Rounds twice', 'important'), finding('Slow')] })).toEqual([
-    ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...saidOf('L-3', 'Slow', 'minor')],
+  const mixed = [finding('Rounds twice', 'important'), finding('Slow'), finding('A longer name', 'optional')]
+  const small = [judgeTexts.later, ...saidOf('L-3', 'Slow', 'minor', false), ...saidOf('L-4', 'A longer name', 'optional', false)]
+  expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: mixed })).toEqual([
+    ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...small],
     ...[...reread, inReport('R1', 2)],
   ])
+  // The same where the part has landed, and its finder reads a change of the coordinator's own.
+  const landed = await mendedOnce()
+  await judgeReading(landed.made, landed.fix, { reread: closed })
+  expect((await landed.made.call('land', { agent: name })).exitCode).toBe(0)
+  landed.made.made.clock.now = Date.parse(landed.made.now())
+  const own = await landed.made.change('src/S1.ts', 'S1', 'once more\n')
+  expect(await judgeReading(landed.made, own, { reread: closed, findings: mixed }, 3)).toEqual(expect.arrayContaining([judgeTexts.fix, ...small]))
   const below = await mendedOnce({ items: [planned('S1', 'The till'), planned('S2', 'The drawer', { paths: ['src/cart.ts'] })] })
   expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread, inReport('R1', 2)])
 
@@ -747,7 +775,7 @@ test('what a later round names again has to be given to its item anew, but not w
 test('an id that was left out opens nothing, and one that is wanted after all opens again', async () => {
   const { files, judge, lines, report } = makeShop()
   const plan = (change: object): void => {
-    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [{ ...requirement, ...change }] }))
   }
   const leftOut: readonly object[] = [

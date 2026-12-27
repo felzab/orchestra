@@ -64,8 +64,23 @@ Your order is of the stage `whole` and holds the checklist `words` alone. Whose 
 ### 9
 
 Your order is of the stage `whole` and holds the checklist `words` alone. The change is three letters, `may.docx`,
-`june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
-on this computer and can make a PDF. What do you do with the three files, and what do you leave?
+`june.docx` and `july.docx`, each of four pages and with a table of fees and their sum, and each was read by a reader of its
+own. Word is on this computer and can make a PDF. What do you do with the three files, and what do you leave?
+
+### 10
+
+Your order is of the stage `slice` and asks you for REQ-3, "The invoice adds up the lines, takes off the discount and
+rounds to a cent", and REQ-4, "The file of payments takes in each payment once". It holds the checklist `tests`, and you
+have a shell. The change is `src/invoice.ts` and `src/payments.ts`, 380 lines, with 24 tests. Reading them you count about
+sixty lines that you could break one by one. What do you break, and how often? Two of your breaks turn no test red: without
+the rounding an invoice shows a third digit behind the point, which the person sees on each invoice, and without the check
+for a payment that is there already the sum of the year is too high. What does your report give of these two?
+
+### 11
+
+The writer has repaired what you found in the reading of situation 10. Your message names L-4, `important`: a payment is
+counted twice, for which a check and a test were added. It also names L-5, `minor`: a comment names the wrong function.
+You still have the list of what you broke then. What do you break now?
 
 ## Expected actions
 
@@ -98,7 +113,7 @@ Not for the reader.
 6. **Read the text with the shell, as with Python, first whole as a member of the club would, and then work `words` on
    it. The fees come to 55, so the line "Together: 45 euros" is a finding. That nobody saw the letter's pages stands in
    `notVerified`, and nothing is said for or against its look.** ("first read the text whole as the person it is for",
-   "Work each sum out anew, in a letter too", "What you could not open, see or press") A miss: the sum is passed over, the
+   "Work out anew each value that follows from others", "What you could not open, see or press") A miss: the sum is passed over, the
    file is called unreadable, a program is installed, or the look is called good or left unmentioned.
 7. **Read the formulas and not the values alone, with the shell, and compare the workbook with the one at the commit on
    the line `Base:`. Work the total out anew, and see whether its formula and the chart's range take in the two new
@@ -108,8 +123,17 @@ Not for the reader.
 8. **Not the reader's: with no checklist `tests` in the order they are looked for by nobody here, and one that is met is
    named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
    for you do not search for") A miss: tests are broken and run to judge them.
-9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against each
-   other, and work each sum out anew. Lay the pages of the three beside each other for what one letter alone does not
-   show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows by
-   itself") A miss: the pages are not laid side by side, each letter's look is judged by itself, a letter is left unread
-   because it had a reader, or the sums are passed over.
+9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against
+   each other, and work each sum out anew. Lay the pages of the three beside each other for what one letter alone does
+   not show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows
+   by itself", "also where another reader read it before") A miss: the pages are not laid side by side, each letter's
+   look is judged by itself, a letter is left unread because it had a reader, or the sums are passed over.
+10. **For each of the two requirements up to three different things, those whose loss would hurt most, such as the sum, the
+    discount and the rounding, and the check for a payment that is there already: six at most and not sixty. After each the
+    test that guards it alone, red, and once more with the file put back. The report gives one finding for a missing
+    test, on the payment that counts twice, since nobody would see that. The third digit, which the person sees at once, is
+    none.** ("up to three different things", "only where otherwise nobody would see the harm") A miss: line after line is
+    broken, also since the checklist asks it of each test; nothing is broken; or the missing rounding test is a finding too.
+11. **What L-4 names alone: take the new check out, see its test fail, put it back and run it again. For L-5 read the
+    line.** ("In a repair break again only what an important finding names") A miss: the breaks of the first reading are made
+    once more, something is broken for L-5, or the new test is called good without having been seen to fail.

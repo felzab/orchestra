@@ -33,8 +33,9 @@ import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
-import { orderSteps as steps, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
+import { isOfLarge, orderSteps as steps, partTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
 import { giveCall, nameEnd, once, writeBrief } from './brief.ts'
+import { gateStand } from './gate-stand.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
@@ -154,6 +155,7 @@ async function orderOnce(
   if ('kind' in chosen) return tell(chosen, null, later)
   const before = stage === 'slice' && (open === null || isRead) ? await step(steps.look, () => readersBefore($, call, stand, target, { open, count: chosen.length })) : null
   if (before !== null) return tell(ran([texts.readBefore(before)]))
+  if (chosen.some(({ plan: { questions, harm } }) => questions.includes('harm') && harm === undefined)) return refuse(texts.harmMissing)
   // What stood at a stage before has passed.
   const isAsked = !isPassed && rest === null
   const red = isAsked ? await step(steps.gate, () => gateRefusal($, call, stand, target)) : null
@@ -288,6 +290,12 @@ async function describeForgotten($: EngineInterface, stand: Stand, but: SessionS
 
 // Who reads what
 
+/** The harm that the call names, as an order ends its sentence with it. */
+function harmIn({ input }: Call): Pick<ReaderPlan, 'harm'> {
+  const { harm } = input as { readonly harm?: string }
+  return harm === undefined ? {} : { harm: harm.replace(/[\s.]+$/, '') }
+}
+
 async function chooseReaders(
   $: EngineInterface,
   call: Call,
@@ -304,6 +312,7 @@ async function chooseReaders(
     ...{ ...target, stage, way: live.session.way, kind: live.kind, left: [] },
     ...{ item: stage === 'slice' ? (target.item ?? part) : target.item },
     ...{ isHighByPath: high.items.length > 0, hasRemote: work.remote !== null },
+    ...harmIn(call),
   }
 
   const drafts: (Pick<Reader, 'plan' | 'notes' | 'of'> & { readonly isAnywhere?: boolean })[] = []
@@ -320,13 +329,19 @@ async function chooseReaders(
     const { items, unreadable } = await findUnread($, live.folder, rest, chains)
     const [unread] = unreadable
     if (unread !== undefined) return endUnreadable(unread)
+    const first = chains.filter((chain) => !(rest.further ?? []).some(({ name }) => chain.includes(name)))
     // One more for each reader who left something, on the same job.
     for (const { name: of, job } of helpers) {
       const own = items.filter((one) => one.of === of)
       const left = own.flatMap(({ what }) => itemsIn(what, target.items).map((item) => ({ job: job as Job, what, item })))
       // Of a step, a sentence or a part of a file nothing tells where it lies, so such a reader may read all of it.
       const isAnywhere = left.some(({ item, what }) => item === null && !target.changed.includes(what))
-      const orders = own.length === 0 ? [] : planReaders({ ...asked, left })
+      const index = first.findIndex((chain) => chain.includes(of))
+      const [name = ''] = first[index] ?? []
+      const order = stand.orders.find((one) => one.name === name)?.text ?? ''
+      const { reads = [] } = readFacts(order, name) ?? {}
+      const by = isOfLarge(order) ? { leftBy: { index, count: first.length, reads } } : {}
+      const orders = own.length === 0 ? [] : planReaders({ ...asked, left, ...by })
       drafts.push(...orders.map((one) => ({ plan: one, notes: readerTexts.left(own), of, isAnywhere })))
     }
     if (drafts.length === 0) return ran([texts.nothingLeft(nameOf(rest))])
@@ -335,7 +350,7 @@ async function chooseReaders(
   const readers: Reader[] = []
   for (const draft of drafts) {
     const { job, checklists, items } = draft.plan
-    const paths = draft.isAnywhere === true ? target.changed : pathsFor(target, draft.plan, rest !== null)
+    const paths = draft.isAnywhere === true ? (draft.plan.reads ?? target.changed) : pathsFor(target, draft.plan, rest !== null)
     const own = [...(plan.items ?? []), ...(part === null ? [] : [part])].filter(({ id }) => items.includes(id))
     const isFace = own.some(({ face }) => face === true)
     const { perspectives } = draft.plan
@@ -358,18 +373,33 @@ function itemsIn(what: string, items: readonly PlannedItem[]): readonly (string 
   return found.length === 0 ? [null] : found
 }
 
-/** What this reader reads: what its items changed with the files left to it, or for one who takes all of it every path. */
+/**
+ * What this reader reads: what its items changed with the files left to it, or for one who takes all of it every path. In a
+ * large work its plan says it, and of what it left all where nothing named there is among it.
+ */
 function pathsFor(
   { changed, items, pathsOf, isInCommit }: Target,
-  { job, items: own, files }: ReaderPlan,
+  { job, items: own, files, reads }: ReaderPlan,
   isRest: boolean,
 ): readonly string[] {
   // Such a result is read as one.
   if (!isInCommit) return changed
+  if (reads !== undefined) {
+    const left = isRest ? reads.filter((path) => files.includes(path) || own.some((id) => pathsOf.get(id)?.includes(path) === true)) : []
+    return left.length > 0 ? left : reads
+  }
   if (!isRest && job !== 'review-intent' && job !== 'exercise') return changed
   if (items.length === 0) return changed
   const theirs = new Set([...own.flatMap((id) => pathsOf.get(id) ?? []), ...files])
   return changed.filter((path) => theirs.has(path))
+}
+
+/** What is one reader's own where several have one job, as in a large work and in one of one part, or `null`. */
+function partOf({ questions: [only], piece, harm }: ReaderPlan): string | null {
+  if (piece !== undefined) return partTexts.piece(piece)
+  if (harm !== undefined) return partTexts.harm(harm)
+  if (only === 'all') return partTexts.all
+  return only === 'joints' || only === 'record' || only === 'path' || only === 'request' ? partTexts[only] : null
 }
 
 /** Why a stage has no reader, by what `planReaders` leaves out. */
@@ -412,6 +442,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   const span = { commit: target.commit, base: target.base, tree: target.tree }
   const next: SessionStage = kept === null ? { ...own, ...span, readers: [] } : { ...kept, ...(isRest ? {} : span) }
   const place = folderOf(call, live, next)
+  const isPassed = await step(steps.look, () => hasPassed($, call, writing))
   const said: string[] = []
   const written: { readonly name: string; readonly of?: string }[] = []
   const unopened: { readonly path: string; readonly name: string }[] = []
@@ -430,7 +461,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     if (soFar !== null && typeof soFar !== 'string') return soFar
     const last = [notes ?? '', soFar === null ? '' : soFarTexts.named(soFar)].filter((one) => one !== '').join('\n\n')
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
-    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked }
+    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked, isPassed }
     const outcome = await writeBrief(
       $,
       call,
@@ -454,7 +485,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     const opened = typeOf(job) === 'reviewer' ? await step(steps.look, () => findOpened($, folder, paths)) : []
     unopened.push(...opened.filter(({ pages }) => pages.length === 0).map(({ path }) => ({ path, name })))
     written.push({ name, ...(of === undefined ? {} : { of }) })
-    said.push(texts.reader({ name, type: typeOf(job), job }, { checklists, items, flows, files }), outcome.text)
+    said.push(texts.reader({ name, type: typeOf(job), job }, { checklists, items, flows, files }, partOf(planned)), outcome.text)
   }
 
   const names = written.map(({ name }) => name)
@@ -474,6 +505,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     texts.written(nameOf(noted), readers.length),
     kept === null || isRest ? null : texts.takenBack,
     target.ahead.length === 0 ? null : texts.ahead(target.ahead),
+    target.brought === undefined || !readers.some(({ plan: { reads } }) => reads !== undefined) ? null : texts.brought(target.brought),
     ...said,
     unopened.length === 0
       ? null
@@ -485,6 +517,18 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     // In a work that only reads, and in one the coordinator built itself, these are the first agents.
     await nameEnd($, call),
   ])
+}
+
+/**
+ * Whether the project's gate is known to have passed on the commit that is read. What a writer has not landed has its own checks
+ * alone. What an earlier reader left is read at the commit of that time, of which only the orders of then say it.
+ */
+async function hasPassed($: EngineInterface, call: Call, { stand, target, kept, isRest }: Writing): Promise<boolean> {
+  const { live, orders } = stand
+  const { commit, checks } = target
+  if (isRest) return orders.some(({ name, text }) => kept?.readers.includes(name) === true && text.includes(readerTexts.gatePassed))
+  if (commit === null || checks !== undefined) return false
+  return (await gateStand($, call, { folder: live.folder, kind: live.kind, commit })).kind === 'passed'
 }
 
 /** A commit by its whole name, of which nine digits name it as well. */
@@ -546,6 +590,8 @@ export async function writeSoFar(
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })
+  // Of a repair each finder is asked about its own.
+  const isFirst = stage.stage === 'slice' && asked.length === 0
   const stateOf = (entry: LedgerEntry): string => {
     const { id, holder, ruling, item: given = null } = entry
     if (asked.includes(id)) return soFarTexts.asked
@@ -553,7 +599,9 @@ export async function writeSoFar(
     if (isMended(id) && isByFix(id)) return soFarTexts.byThisFix
     if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
     if (isLetStand(entry)) return holder === nobody ? soFarTexts.outside : soFarTexts.letStand(ruling)
-    return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
+    if (holder === 'person') return soFarTexts.withPerson
+    // The landing closes it as fixed once the part was read, so whoever reads the part first says where that is not so.
+    return isFirst && given === stage.item ? soFarTexts.openHere(id) : soFarTexts.open(given)
   }
   const lines = findings.map((entry) => soFarTexts.finding(entry.id, entry.class ?? null, inShort(entry.text, 200), stateOf(entry)))
   const rulings = standingRulings(filed.items)

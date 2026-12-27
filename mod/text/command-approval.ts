@@ -1,4 +1,5 @@
 // The dialog that shows the person the commands of the project's file before the first of them runs.
+import { asOneLine } from '../core/order.ts'
 
 /**
  * A command as it stands, but for the signs a dialog may hide or obey, such as a terminal's code for hidden text or a mark
@@ -7,47 +8,26 @@
 export const shownAs = (command: string): string =>
   command.replace(/[^\P{C}\n\t]/gu, (sign) => `\\u{${(sign.codePointAt(0) ?? 0).toString(16)}}`)
 
-const listOf = (commands: readonly string[]): string => commands.map((command) => `- ${shownAs(command)}`).join('\n')
-
-/** The beginning of a command's first line, with a sign where the command goes on. */
-function startOf(command: string): string {
-  const shown = shownAs(command)
-  const start = /^.{0,100}/u.exec(shown)?.[0] ?? ''
-  return start === shown ? shown : `${start} [...]`
-}
-
-/** The question about so many commands. `where` ends the sentence that says where they stand. */
-function questionWith(count: number, where: string, list: string): string {
-  const isOne = count === 1
-  return [
-    `Orchestra asks for your yes before it runs ${isOne ? 'a command' : `${String(count)} commands`} on the computer where Claude Code works. ${isOne ? 'It stands' : 'They stand'} in this project's file .claude/orchestra/config.json, for example to set up an agent's copy of the project or to check the work${where}:`,
-    list,
-    `If you say yes, orchestra runs ${isOne ? 'it' : 'each of them'} whenever the work in this folder needs it. It asks again only about a command whose text has changed. ${isOne ? 'Run it?' : 'Run them?'}`,
-  ].join('\n\n')
-}
-
 export const approvalTexts = {
   yes: (count: number): string => (count === 1 ? 'Run it' : 'Run them'),
   no: (count: number): string => (count === 1 ? 'Do not run it' : 'Do not run them'),
-  /** Each command whole. */
-  list: listOf,
-  /** Each command stands in it whole. */
-  question: (commands: readonly string[]): string => questionWith(commands.length, '', listOf(commands)),
-  /** What is asked where the whole list stands in the conversation above: how each of the first `shown` commands begins. */
-  shortQuestion: (commands: readonly string[], shown: number): string => {
-    const [stands, isCut] = commands.length === 1 ? ['It stands', 'it'] : ['Each stands', 'one']
-    return questionWith(
-      commands.length,
-      `. ${stands} whole in the conversation above. Here "[...]" marks where ${isCut} is cut`,
-      [
-        ...commands.slice(0, shown).map((command) => `- ${startOf(command)}`),
-        ...(shown === commands.length ? [] : [`- and ${String(commands.length - shown)} more, listed above`]),
-      ].join('\n'),
-    )
+  /** The question, with each command whole among the entries between `above` and `below`. */
+  question: (commands: readonly string[]) => {
+    const count = commands.length
+    const isOne = count === 1
+    return {
+      above: `Orchestra asks for your yes before it runs ${isOne ? 'a command' : `${String(count)} commands`} on the computer where Claude Code works. ${isOne ? 'It stands' : 'They stand'} in this project's file .claude/orchestra/config.json, for example to set up an agent's copy of the project or to check the work:\n\n`,
+      entries: commands.map((command) => `- ${shownAs(command)}`),
+      below: `\n\nIf you say yes, orchestra runs ${isOne ? 'it' : 'each of them'} whenever the work in this folder needs it. It asks again only about a command whose text has changed. ${isOne ? 'Run it?' : 'Run them?'}`,
+    }
   },
+  /** Behind a no to what Claude itself has just set, for Claude. */
+  refused: (commands: readonly string[]): string =>
+    `The person said no to this, so it does not run in this conversation, though it stands in the project's file: ` +
+    `${commands.map((command) => `\`${asOneLine(shownAs(command))}\``).join(', ')}. The next conversation asks again, and so does this one once the command is changed.`,
   /** `reason` is Claude Code's own words. */
   notAsked: (count: number, reason: string): string => {
     const isOne = count === 1
-    return `Orchestra needs your yes to ${isOne ? 'a command' : `${String(count)} commands`} in this project's file .claude/orchestra/config.json and could not ask you, so ${isOne ? 'it does' : 'they do'} not run. It asks again the next time the work needs ${isOne ? 'it' : 'one of them'}. Claude Code did not open the question and said: ${reason}`
+    return `Orchestra needs your yes to ${isOne ? 'a command' : `${String(count)} commands`} in this project's file .claude/orchestra/config.json and could not ask you, so ${isOne ? 'it does' : 'they do'} not run. It asks again the next time the work needs ${isOne ? 'it' : 'one of them'}. Claude Code did not open the question and said: ${reason.replace(/\s+/g, ' ')}`
   },
 }

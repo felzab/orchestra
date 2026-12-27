@@ -258,6 +258,25 @@ test('a call is taken whole or not at all, and what it shows holds until the ite
   expect(states()).toEqual(['proven', 'proven', 'open', 'proven'])
 })
 
+test('the proof the plan holds already closes no finding that came behind it, and the call that was cut off is still made good', async () => {
+  const { land, commit, prove, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const found = (id: string, at: string): string => `${JSON.stringify({ id, at, event: 'open', kind: 'finding', text: 'REQ-1 is not met.', holder: 'coordinator', class: 'important', requirement: 'REQ-1' })}\n`
+  expect((await prove(tested('REQ-1', landing))).text).toBe(proveTexts.proven(['REQ-1']))
+  files.set(ledger, found('L-1', '2099-01-01T00:00:00.000Z'))
+  expect((await prove(tested('REQ-1', landing))).text).toBe(`${proveTexts.proven(['REQ-1'])}\n\n${proveTexts.sameProof(['L-1'])}`)
+  // On the commit of its repair it is another proof, and one older than the proof was closed by it but for the cut.
+  expect((await prove(tested('REQ-1', commit()))).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+  files.set(ledger, found('L-1', '2000-01-01T00:00:00.000Z'))
+  expect((await prove(tested('REQ-1', landing))).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+  // Without a landing the repair leaves the same proof.
+  const small = { requirements: ['REQ-4'], kind: 'test', what: 'pnpm test', exitCode: 0 }
+  await prove(small)
+  files.set(ledger, found('L-1', '2099-01-01T00:00:00.000Z').replaceAll('REQ-1', 'REQ-4'))
+  expect((await prove(small)).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+})
+
 test('a proof of another kind than the plan names stands beside it and proves nothing alone', async () => {
   const { land, prove, states, evidence } = shop()
   const { landing } = land()
@@ -294,6 +313,23 @@ test('a last step that a ruling leaves with the person is entered as theirs, onc
   // The same call once more, as after one that was cut off, enters it no second time.
   expect(await prove(proof)).toEqual(said)
   expect(entries()).toMatchObject([{ id: 'L-1', event: 'open', kind: 'step', holder: 'person', requirement: 'REQ-1', text: left.step, note: proveTexts.leftBy(1) }])
+})
+
+test('what somebody was to do for a requirement ends once it is proven, and a last look at it and any other step stay', async () => {
+  const { land, prove, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const steps = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It adds up.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: 'Renew the certificate.' },
+    { ...step, id: 'L-4', text: settleTexts.step('REQ-2', 'It adds up.'), requirement: 'REQ-2' },
+  ]
+  files.set(ledger, steps.map((one) => `${JSON.stringify(one)}\n`).join(''))
+  expect(await prove(tested('REQ-1', landing))).toMatchObject({ exitCode: 0, text: expect.stringContaining(settleTexts.closed([{ id: 'L-1', how: 'fixed' }])) as unknown })
+  const closes = (files.get(ledger) ?? '').trim().split('\n').slice(steps.length).map((one) => JSON.parse(one) as object)
+  expect(closes).toMatchObject([{ id: 'L-1', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' }])
 })
 
 test('drafts are proven and done by the word of the person who approved them, and a part whose writer had a tree still has to land', async () => {

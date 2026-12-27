@@ -158,7 +158,7 @@ export const removeTexts = {
       [
         'This goes:',
         ...(works.length > 0 ? [ofWorks(works)] : goes.length > 0 ? ["- orchestra's own notes"] : []),
-        ...(own === null || own.length === 0 ? [] : ['- your settings for orchestra, with your stored answers']),
+        ...(own === null || own.length === 0 ? [] : ['- your settings for orchestra, with your yeses to project commands']),
         `Together ${sizeOf(size)}${isAll ? ', from all your projects' : ''}.`,
         ...(works.length === 0 ? [] : ['The plans and reports lie nowhere else, so first copy what you want to keep.']),
       ].join('\n'),
@@ -249,8 +249,8 @@ export const removeTexts = {
   deletedAll: (settings: 'deleted' | 'left' | null): string => {
     if (settings === null) return 'What orchestra kept on this computer is deleted.'
     return settings === 'deleted'
-      ? 'What orchestra kept on this computer is deleted, and your settings and stored answers with it.'
-      : 'What orchestra kept on this computer is deleted. Your settings and stored answers are still there.'
+      ? 'What orchestra kept on this computer is deleted, and your settings and your yeses to project commands with it.'
+      : 'What orchestra kept on this computer is deleted. Your settings and your yeses to project commands are still there.'
   },
   stuck: (files: readonly Unreadable[]): string =>
     [

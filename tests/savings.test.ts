@@ -235,7 +235,7 @@ test('plan-show writes the order of the reader whole and gives its call until th
   const question = { at: at(5), event: 'open', kind: 'question', holder: 'person', id: 'L-9', text: 'Which till?' }
   const { files, planShow, linesOf, isHeld, wait } = shopOf({
     ...{ plan, helpers, share: 41 },
-    log: [...log, line('toldEnd', 1, { end: at(612) }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00' })],
+    log: [...log, line('toldEnd', 1, { end: at(600), parts: 6, as: [] }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00', parts: 6, as: [] })],
     files: { [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(question)}\n` },
   })
 
@@ -435,13 +435,12 @@ test('beside the end first told the order names the likely one now, and what tha
     // S1 was first sent out an hour ago and again a minute ago, so 49 of the 50 minutes of a second round are left, and
     // S2 waits for it. Whoever has not been measured takes the 100 of a build. So S1 takes 199, S2 300 and the whole 300.
     line('messaged', 59, { agent: 'S1-BUILD', round: 2 }),
-    line('toldEnd', 1, { end: at(200) }),
+    line('toldEnd', 1, { end: at(210), parts: 4, as: [] }),
   ]
   const plan = planOf(4)
   const items = (plan.items ?? []).map((one) => (one.id === 'S2' ? { ...one, after: ['S1'] } : one))
   const given = { plan: { ...plan, items }, helpers: [...old, agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 })] }
   const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
-  // The person heard it to the half hour.
   const told = `The end first told for this session: ${said(210)}. `
   const likely = `The likely end now, with the usual repairs: ${said(1650)}, with the jobs nobody has measured counted like similar ones`
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
@@ -449,7 +448,7 @@ test('beside the end first told the order names the likely one now, and what tha
     ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
     [
       'with a pause that was told, and that is likely to stay away',
-      { log: [usage('start', 10, 0), usage('end', 60, 100), ...log.slice(0, -1), line('toldEnd', 1, { end: at(210), as: ['paused'] })], share: 70 },
+      { log: [usage('start', 10, 0), usage('end', 60, 100), ...log.slice(0, -1), line('toldEnd', 1, { end: at(210), parts: 4, as: ['paused'] })], share: 70 },
       `The end first told for this session, without the pause at the weekly stop: ${said(210)}. ${likely} and without the pause at the weekly stop. 70 % of the week`,
     ],
     ['held by the week', { log, share: 81 }, `${told}81 % of the week`],

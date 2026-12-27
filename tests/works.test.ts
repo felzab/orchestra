@@ -81,7 +81,7 @@ test('a folder that is a link to a place outside is passed over and named', asyn
   expect(reasons).toEqual([nameTexts.linkOutside('/outside'), nameTexts.linkNowhere])
 })
 
-test("an old programme's folder, orchestra's own and a link to a file are no works and not named", async () => {
+test("a folder without a record, orchestra's own and a link to a file are no works and not named", async () => {
   const files = {
     'old/rulings.jsonl': '{}\n',
     'issues/a.json': '{}',

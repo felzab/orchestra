@@ -14,7 +14,7 @@ import { findLiveSession } from '../io/holder.ts'
 import { asDialogRuling } from '../io/kept-answers.ts'
 import { closeByRuling, holdForPerson, leaveUnanswered } from '../io/questions.ts'
 import { changeEntry, enter, givenItems } from '../io/ledger.ts'
-import { askWhole } from '../io/long-question.ts'
+import { askInParts } from '../io/long-question.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { inTurn, readJson, readLines } from '../io/store.ts'
@@ -24,6 +24,7 @@ import { endUnwritten, nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
 import { settleRefusal } from './do.ts'
 import { isAskedSince, smallOnWork } from './landing-reading.ts'
+import { orderFreshWriter } from './review-fresh.ts'
 
 export function fixRefusal($: EngineInterface): BriefRefusal {
   return {
@@ -43,7 +44,8 @@ function callOf(job: string, input: RefusalFacts['input'] | undefined): string {
 
 /**
  * The same, for the message that would start a writer on another fix, and once more for the start of one. Behind the first
- * repair a message for what is small alone is refused too, which `override` passes.
+ * repair a message for what is small alone is refused too, and one to a writer that is dear to wake goes to a new one, as one to a
+ * writer whose work another has taken up goes to that other. `override` passes both.
  */
 export function roundsHold($: EngineInterface): DispatchHold {
   return {
@@ -55,9 +57,13 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const sentence = await whyNoFix($, scope, live.folder, { id: order.item, job: order.job, agent, call: `to ${agent}` })
       if (sentence !== null) return { trigger: 'rounds', sentence }
       const reason = await whySmallWaits($, scope, live.folder, order.item, agent)
-      const refusal = reason === null ? null : { reason, instead: null, isPassable: true }
-      const { deny } = await settleRefusal($, scope, 'SendMessage', null, refusal)
-      // The next step is the landing or the reading before it, so the message waits in no ledger, as one that meets a landing.
+      // A pass is for all that would keep this message, so it goes to this writer then.
+      const deny =
+        reason === null
+          ? await orderFreshWriter($, scope, live.folder, agent)
+          : (await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })).deny
+      // The next step is another call, of the landing, the reading before it or a new writer, so the message waits in no ledger,
+      // as one that meets a landing.
       return deny === null ? null : { trigger: `landed:${agent}`, sentence: deny }
     },
   }
@@ -319,7 +325,7 @@ async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds
   const all = findingsOn(id, stand)
   const fresh = all.filter((entry) => !wasHad(entry))
   const holding = (await findHolding($, stand, fresh)).map(({ entry }) => entry)
-  const isOf = (entry: LedgerEntry): boolean => roundsOf(id, entry, stand.helpers) === of
+  const isOf = (entry: LedgerEntry): boolean => roundsOf(entry, stand.helpers, stand.plan) === of
   const unweighed = fresh.filter((entry) => entry.class === undefined && !holding.includes(entry)).map((entry) => entry.id)
   return { open: holding.filter(isOf), rest: all.length - holding.length, unweighed }
 }
@@ -349,9 +355,8 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   if (waiting?.askedAt !== undefined || waiting?.note !== undefined) return texts.unanswered(id, waiting.id, said)
   if (waiting !== null && !calls.includes(call)) return texts.toWord(id, waiting.id, said)
   const behind = [...(others === null ? [] : [others]), texts.means]
-  const whole = [head, texts.still, ...lines, ...behind].join('\n')
-  const short = (shown: number): string =>
-    [head, texts.still, ...lines.slice(0, shown), texts.above(lines.length - shown), ...behind].join('\n')
+  const [above, below] = [`${head}\n${texts.still}\n`, `\n${behind.join('\n')}`]
+  const whole = `${above}${lines.join('\n')}${below}`
   const options = [texts.another, texts.accept]
   // Claude says each finding in plain words. Where it makes the call again and has not asked, the text of the program stands.
   if (waiting === null) {
@@ -361,13 +366,15 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
       return texts.toWord(id, held.id, said)
     }
   }
-  const asked = await askWhole($, { whole, list: lines.join('\n'), count: lines.length, short }, options)
+  const asked = await askInParts($, { above, entries: lines, below, options, no: texts.later })
   const question = { question: whole, options, recommended: null, note: null }
-  const words = asked.kind === 'answered' ? asked.words.trim() : ''
+  const words = asked.kind === 'answered' && asked.words !== texts.later ? asked.words.trim() : ''
+  // Words from before the last part are no answer to the question, so no ruling holds them, and it stays open.
   if (words === '') {
     // One that never opened, as while the person is away, is put to them later.
     const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, { ...question, note: lines.join('\n') }) : await leaveUnanswered($, scope, question)
-    return texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null, said)
+    const unanswered = texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null, said)
+    return asked.kind === 'early' && asked.words !== '' ? `${texts.early(asked.words)} ${unanswered}` : unanswered
   }
   const recorded = await recordRulings($, scope, [asDialogRuling({ ...question, answer: words })])
   if (recorded?.kind !== 'recorded') {
