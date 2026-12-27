@@ -24,7 +24,7 @@ export const startViewTexts = {
     'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
     'and name in the reply what you would have asked. Go on only where the words of the request themselves say yes beforehand, ' +
     'and then as `open` says. Otherwise open no session and send out no agent: say the whole playback in the reply, or what "Shall I ' +
-    'build this?" would say, and as its last line /orchestra:start and nothing else.',
+    'build this?" would say, and, in that case alone, as its last line /orchestra:start and nothing else.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
   defaultMode:
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +

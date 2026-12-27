@@ -42,14 +42,14 @@ Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `t
 turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" and "make
 me a plan first" are none of these.
 
-**The level** is your choice, but the one they set, which `begin` names, stands above it, and what they ask for now
+**The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask for now
 above both: `thorough` where a mistake could do real harm that nobody would see in time to put it right, or that could
 not be undone, and `simple` for all else, such as what they can check at a glance.
 
 ## 3. Ask before you build
 
-Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for a work with anything but code or that names a tool or an account,
-such as Figma, for a request to find the cause of a fault, and before a step that interrupts a service others use.
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, a page people look at, a tool or account the
+work names, such as Figma, a request to find the cause of a fault, and before a step that interrupts a service others use.
 
 Read all that is there first, the data, the notes and the old pages too. Then ask what they would notice in the
 result and nothing here tells you:
@@ -64,14 +64,14 @@ one thing, with its background and an example, and your recommendation first. An
 theirs is no option: say at the question's end that they can type it into the dialog's free field, "Other". The last one
 is always "Shall I build this?", in five lines at most: what they get, what you took for granted, who checks it, one
 fresh agent or two at `thorough`, what they do and why that is enough, without the level's name, that at the end it goes
-into their main version on this computer and nothing goes online, how long it takes, that they leave this window open,
-and how much of their week, as `begin` says it. Where the request says yes already, as one does that leaves nothing
-open, or nobody can answer, ask nothing but the yes to Git, where `begin` wants one, and say these lines at the end;
-but where `begin` says that nobody typed the start, its words count.
+into their main version on this computer and nothing goes online, how long it takes, that they leave this window open
+and the computer awake, and how much of their week, as `begin` says it. Where the request says yes already, as one does
+that leaves nothing open, or nobody can answer, ask nothing but the yes to Git, where `begin` wants one, and say these
+lines at the end; but where `begin` says that nobody typed the start, its words count.
 
 Where they ask for a plan first, that dialog holds what else you have to ask, if anything, and not that last question.
 The turn then ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?".
-Build after their yes.
+Build after their yes: right after `open` give `rule` the plan as `question`, their yes as `words` and `work` as `reach`.
 
 An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
 that dialog, with what it gives, and build only what they pick; a later one, or where you ask nothing, you offer at
@@ -104,9 +104,8 @@ all of it yourself, as this project does such things. Besides:
 
 ## 5. One fresh check
 
-Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Its order holds their words
-and says the rest. Only where the result, or what it was made from, is in no commit, say behind its prompt where
-each stands.
+Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Only where the result, or
+what it was made from, is in no commit, say behind its prompt where each stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
 the first is `CHECK`, and with this line behind its prompt: "Make this happen: " and the one harm, such as
@@ -115,21 +114,21 @@ the first is `CHECK`, and with this line behind its prompt: "Make this happen: "
 See each point for yourself, then correct in one go all that are true, the small ones too, and name each other one to the
 person with the reason. What only they can say you ask in one dialog. Then commit, and send whoever checked all of it one
 message: the commit, which its copy goes to by `git checkout --detach`, the points it is to try again, the other's too,
-and that it looks for what your correction broke. Correct what that brings. Nobody looks at that again, and `end` names
-it. A wish that came after a check gets one look of its own, which `end` words, and what it
-brings gets none.
+and that it looks for what your correction broke. Correct what that brings. Nobody looks at that again, and
+`end` names it.
 
 ## 6. The end
 
-Where the project has a check of its own, call `gate`. Then call `end`. It names what is missing, or what nobody
-checked. Once it has ended the work, bring its branch into the main version, unless they said otherwise: a yes to
+Where the project has a check of its own, call `gate`. Then call `end`, which names what is missing or unchecked.
+Once it has ended the work, bring its branch into the main version, unless they said otherwise: a yes to
 building, also in the request, covers it, and so does a wish that needed no question. Where the check left
 something serious open, ask them first. Run `git switch --no-overwrite-ignore <main version>` and then
 `git merge <branch>`. Where Git refuses or a conflict comes, run `git merge --abort`, switch back to the branch and
 tell them what Git said.
 
 Then write the closing message, in fifteen lines and about 200 words at most, without files they never open; but of each
-folder or file that is new in theirs say what it is for and whether they may delete it:
+folder or file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete
+it:
 
 - what they have now, and how they use it; with figures from data, how many rows were read of how many, and that you
   work them out again if they ask;
