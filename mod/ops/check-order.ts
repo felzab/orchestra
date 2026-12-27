@@ -7,6 +7,7 @@ import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage,
 import { isTest } from '../core/readers.ts'
 import { asHelper, asLogLine, asPlan, asReport, asRuling, type Helper, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
+import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
@@ -218,6 +219,10 @@ export function writeCheckOrder(
     const isInCommit = base !== null && commit !== null
     const hasCopy = isInCommit || (await historyOf($, workspace)).git === 'yes'
     const scratch = hasCopy ? null : scratchFolder(sessionCacheFolder(scope.place.roots, work, session.name), name)
+    // One that was widened has a line of each reach, and is as old as its first.
+    const answers = standingRulings(rulings.items)
+      .toSorted((one, other) => Math.min(...one.numbers) - Math.min(...other.numbers))
+      .map(({ ruling }) => ruling)
     const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
     const settings = settingsPath(scope, 'project')
     const ownFile = settings.slice(workspace.length + 1)
@@ -237,7 +242,7 @@ export function writeCheckOrder(
       ...(where === '' ? [] : [where]),
       ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),
       texts.request(request.value),
-      ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
+      ...(answers.length === 0 ? [] : [texts.answers(answers)]),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       ...(left === null || commit === null
         ? [harm === null ? texts.all : texts.oneHarm(harm, span?.paths.some(isTest) === true)]
