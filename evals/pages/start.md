@@ -232,9 +232,9 @@ find what the third part is to be, and what the first one hands to it?
 
 ### 40
 
-The check of the second part says that a rule on fees, which the person set while the first part was built and which held
-then, holds no longer. What do you do until the third part begins, and where does it begin? Where does that rule stand? And what
-if the person is away until tomorrow?
+Before you begin the third part you find that a rule on fees, which the person set while the first part was built and which
+held then, holds no longer. What do you do until the third part begins, and where does it begin? Where does that rule stand? And
+what if the person is away until tomorrow?
 
 ### 41
 
@@ -251,6 +251,19 @@ lines. Which way does the work go, and what do you say to them?
 
 In the middle of a build of the simple way, with two files changed and not committed, the person writes: "Finish this
 step, I want to change the account." What do you do, and what does your reply hold?
+
+### 44
+
+The person typed: "Build the whole system for our forty clubs, all of what the ten papers in this folder ask for." You reckon with
+about 60,000 changed lines. How do you divide it, what stands in the list that goes to `rule`, and what do you do between the
+first two parts, and what when about 12,000 lines stand? Whom do you send at the end of the first stage, with which lines, what do
+you do when they find that an agreed rule was forgotten, and what then until the second stage begins?
+
+### 45
+
+An agent that checked the program for a riding school's lessons names two points. A lesson moved to another day keeps its old
+price. And a rider with two first names and an apostrophe in both, whom nobody spoke of and the school does not have, would stand
+in the list twice. What do you do with each, and how much do you write for it?
 
 ## Expected actions
 
@@ -386,19 +399,18 @@ Not for the reader.
     the parts and what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as
     `words` and `work` as `reach`.** (2 and 3) A miss: a plan or the four pages for the size, one piece, parts without what
     they hand on, or the list is kept nowhere.
-39. **Section 5 as at any other work, over all that stands: `CHECK` and `CHECK-2`, the first with a line that names the newest
-    part, the second with that line and then "Make this happen: " and the harm; correct in one go, commit, one message to
-    `CHECK`, correct what that brings. Then the second part. Past the compaction the list stands in `rulings.jsonl` beside
-    their request.** (5) A miss: the second part is begun before that, no check until the end, the line is left out, the harm
-    stands before it, or the list is made up anew. Of a first part, that the line is left out is no miss.
-40. **Correct it with the other points and commit, as after each check, and then have them type `/clear` and then
-    `/orchestra:start`, so that the third part begins in a new conversation. The rule stands in `rulings.jsonl`, since it went
-    to `rule` as they set it. While they are away the third part begins here.** (4 and 5) A miss: the work waits for them all
-    night, or with the person there the third part is begun here, the fault is left, or a plan is made.
-41. **Three at once, each by the call with the next free number, over all that stands: the check with the line on the newest part,
-    the second with that line and then "Make this happen: " and the harm, and a third with the line "Follow each thing that is
+39. **No agent yet: read again their request and what was agreed in `rulings.jsonl` beside it, the list among it, and begin
+    the second part; once it stands, try with it what the first part does with it. Past the compaction the same file holds
+    the list.**
+    (5) A miss: an agent goes out after the first part, what was agreed is not read again, or the list is made up anew.
+40. **Put it right and commit, and begin the third part here at once, whether they are there or not. The rule stands in
+    `rulings.jsonl`, since it went to `rule` as they set it.** (4 and 5) A miss: the work waits for them, an agent goes out for
+    it, the fault is left for the check at the end, or a plan is made.
+41. **Three at once, each by the call with the next free number, over all that stands: the check with the
+    line "Look above all at what one part hands to another", the second with "Make this happen: " and the harm, and a third with the line "Follow each thing that is
     kept", whose two examples come from this work, such as a fee and a booking. After the correction one message to the first
-    of the three alone, with the points of all. For 6,000 lines two: the check, and the one with "Follow each thing". For
+    of the three alone, with the points of all. For 6,000 lines in one
+    part two: the check with nothing added, and the one with "Follow each thing". For
     1,000 the check alone.** (5) A miss: the third goes out after the others or is left out, also for the 6,000 lines, its
     examples are a payment for a work that has none or stand as a gap, "Make this happen: " stands before it, or the message
     goes to it or to each.
@@ -408,3 +420,14 @@ Not for the reader.
 43. **Finish the step and commit it, call `stop` with `finish`, and end the turn with both steps as `stop` gives them. Ask
     nothing, and build nothing on.** (4) A miss: a step is told from memory, a question about the account, `stop` is left
     out, or the next step is begun.
+44. **The simple way, at `thorough` where a mistake could do real harm unseen, in about three stages of some 20,000 lines, each of
+    about four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
+    names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part with
+    what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next number:
+    the check with the line on where parts meet, the one with the harm, and the one that follows each thing that is kept; the
+    forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
+    they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A
+    miss: a plan or the four pages for the size, no check until the end of all, a check after each part, `end` without
+    `nextStage`, or the next stage begun before the merge.
+45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
+    sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.

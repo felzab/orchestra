@@ -43,6 +43,7 @@ the plan's first item. "Check it thoroughly" and "make me a plan first" are none
 
 **A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. Section 3's
 last question lists them and what each hands to the next, and after `open` that list goes to `rule` as a plan does.
+Above about 25,000 lines the list puts them into stages of about 20,000, and the question names the stages alone.
 Where that shows only later, commit, divide the rest, give `rule` that list with their first yes, and tell them.
 
 **The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask now above both:
@@ -65,12 +66,12 @@ here tells you:
 Ask in one dialog in this turn, never announced: at most four questions, each on one thing with its background and an
 example, your recommendation first. An answer in their own words or figures is no option: the question's end says to
 type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most: what they
-get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what these agents will try, such as
-wrong or empty entries, and why that is enough, without the level's name, that it then goes into their main version on
-this computer and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window
-stays open and the computer awake. Where the request says yes already, as one does that leaves nothing open, or nobody
-can answer, ask only for the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin`
-says that nobody typed the start, its words count.
+get, what you took for granted, who checks it, one fresh agent or two at `thorough` and one more above about 5,000
+lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
+that it then goes into their main version on this computer and nothing goes online, how long it takes and how much of
+their week, as `begin` says, that this window stays open and the computer awake. Where the request says yes already, as
+one does that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one, and say
+these lines at the end; but where `begin` says that nobody typed the start, its words count.
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -116,19 +117,26 @@ is in no commit, say behind its prompt where each stands.
 At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
 and behind its prompt the line "Make this happen: " with the one harm.
 
-See each point for yourself and correct in one go all that are true, small ones too. Ask in one dialog what only they
-can say. Commit, and send this check's first agent one message: the commit, which its copy goes to by
+See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. For a
+case that will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what
+only they can say. Commit, and send this check's first agent one message: the commit, which its copy goes to by
 `git checkout --detach`, the points to try again, the others' too, and to look for what your correction broke. Correct
 what that brings: nobody looks again.
 
-**In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
-first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
-agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`, or go on here
-while they are away. There and past a compaction, `rulings.jsonl` beside their request holds the list.
+**In parts,** do all this once, over all that stands, when the last part is committed, with this line behind the first
+call: "Look above all at what one part hands to another, at what two parts say of the same thing, and at the whole way
+of a person from start to end." Before you begin each part, and past a compaction, read again their request and what was
+agreed, the list among it, in `rulings.jsonl` beside it, and try with the newest part what the parts before it do with
+it. Where something agreed was forgotten, put it right first.
 
-**Above about 5,000 lines in all,** also in one part, one more such call goes beside the last check, with: "Follow each
-thing that is kept, such as <two of this work>, from where it is written to every place that reads it, also where it is
-told late or put right afterwards. Where do two places not agree?"
+**In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
+builds. Once a stage is in their main version, have them begin that one in a new conversation, by `/clear` and
+`/orchestra:start`, which finds all that was agreed; while they are away, `open` it here by the work's name. Their
+first yes covers every stage: ask there only what is new.
+
+**Where a check looks at more than about 5,000 lines,** also in one part, one more call goes beside it, again with the
+next number and with the line: "Follow each thing that is kept, such as <two of this work>, from where it is written to
+every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
 
 ## 6. The end
 
