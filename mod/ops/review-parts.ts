@@ -91,7 +91,7 @@ async function readPlan($: EngineInterface, folder: string): Promise<Plan> {
 }
 
 async function describeSpan($: EngineInterface, { job, item, folder, scope, reading }: Facts): Promise<string> {
-  const { stage, commit, tree, paths, reader, folder: own } = reading
+  const { stage, commit, tree, paths, reader, folder: own, isPassed = false } = reading
   const { flows, items, files, checklists, carries } = reader
   const { workspace } = scope.place
   const plan = await readPlan($, folder)
@@ -119,7 +119,9 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
     commit === null
       ? texts.copies(tree ?? own)
       : typeOf(job as Job) === 'runner' || tree === null
-        ? texts.ownTree
+        ? isPassed && tree !== null
+          ? `${texts.ownTree} ${texts.gatePassed}`
+          : texts.ownTree
         : texts.tree(tree)
   return block(texts.before, [
     listOf([

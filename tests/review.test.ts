@@ -346,6 +346,25 @@ test('nobody reads before the tools have passed on what is read, and the person 
   }
 })
 
+test('whoever has a tree of its own is told that the gate passed only where it did, and so is whoever reads what that one left', async () => {
+  for (const exitCode of [0, 1]) {
+    const shop = project({ items: [{}, {}], files: { [config]: JSON.stringify({ gate }) } })
+    landAll(shop, 1, 2)
+    shop.gated(exitCode)
+    // The person lets it be read all the same.
+    shop.state.set('passOnce', 'the person agreed')
+    shop.state.set('heldWork', 'shop')
+    expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+    const reader = shop.orders().find(([, { job }]) => job === 'review-proof')?.[0] ?? ''
+    shop.send(reader, { unread: [{ what: 'S2', left: 'all of it' }] })
+    shop.gated(0)
+    expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+    const further = shop.stages().at(-1)?.further?.[0]?.name ?? ''
+    const told = [reader, further].map((name) => [shop.textOf(name).includes(readerTexts.ownTree), shop.textOf(name).includes(readerTexts.gatePassed)])
+    expect([exitCode, told]).toEqual([exitCode, [[true, exitCode === 0], [true, exitCode === 0]]])
+  }
+})
+
 test("the coordinator's own change goes to a reader once it was used as it is meant and wrongly", async () => {
   const code = { 'src/1.ts': 'one\n' }
   const letter = { 'docs/1.docx': 'one\n', 'docs/1.md': 'one\n' }

@@ -51,7 +51,7 @@ export const pieceTexts = {
     `last. Please check all of these places, also those the list does not name. ${report}`,
   record:
     'Follow each record that the work keeps, such as a file, a table or a setting, from where it is written to each place that ' +
-    'reads it, and begin with the one that most items write or read. Do two parts disagree on what stands in it, and what does a ' +
+    'reads it, also in a file that this work did not change, and begin with the one that most items write or read. Do two parts disagree on what stands in it, and what does a ' +
     `crash or a second run leave there? ${report}`,
   path:
     'Follow one thing somebody does with the result from its first step to its last: the flow named above, or where none is ' +
@@ -89,6 +89,8 @@ export const readerTexts = {
   before: 'What lies before you',
   tree: (path: string): string => `The project as it stands at the commit you read: \`${path}\``,
   ownTree: 'Your own tree stands at the commit you read.',
+  /** Behind it. Without this several readers ran the same checks on the same commit, and slowed each other until sound tests failed. */
+  gatePassed: "The project's gate has passed on it: run neither the gate nor the whole test suite again.",
   copies: (path: string): string => `The result, which is in no Git commit, as copies of its files: \`${path}\``,
   authors: (path: string): string => `What its authors say of it, commit by commit: \`${path}\``,
   /** For whoever tries the work out. */
