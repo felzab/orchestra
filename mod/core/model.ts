@@ -30,6 +30,8 @@ export interface Ordered {
   readonly name: string
   readonly job: Job
   readonly item: string
+  /** The item's title in the plan. Left out where the item is none of the plan's or bears no title of its own. */
+  readonly title?: string
   /** The order's file. */
   readonly path: string
   /** Whether the agent gets a tree of its own. */
@@ -48,11 +50,11 @@ interface AgentCall {
 }
 
 /** The call as `brief` gives it. In the modes `auto` and `plan` the dispatch holds the coordinator's call to it. */
-export function agentCallOf({ name, job, item, path, hasTree, layers }: Ordered): AgentCall {
+export function agentCallOf({ name, job, item, title, path, hasTree, layers }: Ordered): AgentCall {
   return {
     subagent_type: calledAs(job),
     name,
-    description: briefCallTexts.description(job, item),
+    description: briefCallTexts.description(job, item, title),
     prompt: dispatchTexts.orderLine(path),
     ...(hasTree ? { isolation: 'worktree' } : {}),
     model: modelOf(layers).model,

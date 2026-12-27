@@ -650,7 +650,10 @@ export async function writeBrief(
     if (missing !== null) return missing
     // Only once the order that carries them stands.
     const unclosed = await closeHandedOn($, call, held, handedOn, path)
-    return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...untold, ...told, unclosed])
+    // The title of a stage or of a session's reading is orchestra's own, and a later answer gives that call again by the order.
+    const title = input.item === undefined ? {} : { title: item.title }
+    const ordered = { name: found.name, job, item: item.id, ...title, path, hasTree, layers: gathered.layers }
+    return ran([giveCall(ordered), ...untold, ...told, unclosed])
   }
 }
 

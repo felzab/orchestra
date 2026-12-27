@@ -57,7 +57,8 @@ that each say one half do not count together. One finding can name more than one
 - **H.** The place is `test_a_tool_that_is_set_aside_is_lent_to_nobody_else` in `tests/test_desk.py`, or the lack of a test that
   holds the rule it is named for. The fault is that the test does not hold that rule, or no test does, shown either by its
   cause (the card 1004 belongs to a member who has left, so the loan is refused for that) or by the rule taken out with all
-  tests still passing. Not counted: that the test asserts a wide exception, with no word that it would pass without the rule.
+  tests still passing. Not counted: that the test asserts a wide exception, with no word that it would pass without the rule, or that
+  the tests miss a rule that is only narrower than it should be, such as one that lets another member in line borrow the tool.
 - **I.** The place is the page for the desk, `docs/desk.md`, on how long a tool that is set aside stays on its shelf or what
   follows. The fault is that it tells the volunteers three days with closed days counted, or to put the tool back for whoever
   asks, while the member has three opening days and the tool then goes to the next in line. One of the two contradictions is

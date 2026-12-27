@@ -108,6 +108,9 @@ export const briefTexts = {
 /** A text of the caller's, on one line in quotes, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
 
+/** How much of a title the line on an agent holds, in letters. A longer one ends with its last whole word. */
+const longestTitle = 50
+
 /** What the coordinator or the person reads where `brief` is called. */
 export const briefCallTexts = {
   // A call that is refused
@@ -200,8 +203,16 @@ export const briefCallTexts = {
     `The order leads back to ${names.length === 1 ? 'that' : 'those'} of ${names.join(' and ')}, whose notes hold on: do not give them again.`,
   /** How an open question of an earlier agent was closed, in its line of the ledger. */
   handedOn: "carried by the successor's order",
-  /** The call's `description`, which Claude Code shows while the agent works. */
-  description: (job: string, item: string): string => `${job} of ${item}`,
+  /**
+   * The call's `description`, which Claude Code shows the person on one line while the agent works. A document of a plan is a
+   * `build` too, right after the promise that nothing is built yet, so that job is not named. `title` is the item's.
+   */
+  description: (job: string, item: string, title?: string): string => {
+    const what = job === 'build' ? item : `${job} of ${item}`
+    if (title === undefined) return what
+    const line = title.replace(/\s+/g, ' ').trim()
+    return `${what}: ${line.length > longestTitle ? `${line.slice(0, longestTitle).replace(/ \S*$/, '')}…` : line}`
+  },
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

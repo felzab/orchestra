@@ -5,8 +5,7 @@ export const gitSetUpTexts = {
   firstCommit: 'The folder as it was',
   done:
     'I set up Git in this folder. Git keeps the versions of your files from now on, so that a step can be taken back. ' +
-    'The first version, a Git commit, holds the folder as it was. None of your files was changed. For Claude: the folder ' +
-    'is on the Git branch `main`. Build there and make no other branch.',
+    'The first version, a Git commit, holds the folder as it was. None of your files was changed.',
   /** Each path stands in quotes, so that a line break in a name words no line of its own. */
   leftOut: (paths: readonly string[]): string =>
     'These files are in no Git commit, since they may hold a secret or may be closed to Claude by your rules. So ' +

@@ -32,6 +32,17 @@ export const sessionCutTexts = {
   /** `standing` is `null` where no branch was checked out before. */
   isCut: (standing: string | null, branch: string): string =>
     `This folder is on the new Git branch "${branch}" now` + (standing === null ? '.' : `; "${standing}" is kept beside it.`),
+  /**
+   * For a folder whose own branch stays checked out. `isMain` is whether the parts of a plan land on it and it is the main
+   * version itself.
+   */
+  stays: (standing: string, isMain: boolean): string =>
+    `This session works on the Git branch "${standing}" that this folder stands on. Commit there and make no other branch ` +
+    'yourself, since orchestra reads this one alone.' +
+    (isMain
+      ? ' What lands on it is in the main version at once, so where the person wants to look at something first, let them ' +
+        'look before it lands.'
+      : ''),
   /** `standing` is the branch that was checked out before the session's was cut from `base`. */
   leftBehind: (standing: string, branch: string, base: string): string =>
     `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +

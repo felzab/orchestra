@@ -174,7 +174,8 @@ export interface WeekRate {
 
 /**
  * What an agent takes of the week, as this work measured it, or else the newest of the project's that did. A session that
- * ran over the week's new beginning measures nothing. The weekly stop itself goes by this work alone.
+ * ran over the week's new beginning measures nothing, and neither does one of a work without a plan. The weekly stop itself
+ * goes by this work alone.
  */
 export async function readRate($: EngineInterface, scope: Scope, { work, lines }: Pick<Records, 'work' | 'lines'>): Promise<WeekRate | null> {
   const own = pointsForEach(lines)

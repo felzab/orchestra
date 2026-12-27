@@ -208,8 +208,8 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
 
   Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
   names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since Claude
-  Code keeps the conversation of the agent that grades, and it names the faults too. From the root of your tree, with
-  another number for each further run:
+  Code keeps the conversation of the agent that grades, and it names the faults too. From the root of your tree, which in
+  WSL is a clone made there, since Git cannot read a worktree of Git on Windows, with another number for each further run:
 
   ```sh
   planted=$PWD/evals/review-planted-faults
@@ -234,8 +234,9 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   so, ends with 1 and grades no run: start it again, and mend the key where that happens twice. The table names each
   finding by its id in the ledger, so that you can read one you doubt.
 
-  Delete `~/shedbook` at the end. After a change to the case itself run `python3 "$planted/key/prove.py"`, which needs no
-  model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample` too: every fault
+  Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs and of the gradings, whose names
+  begin with `-tmp-tmp`: they name the faults. After a change to the case itself run `python3 "$planted/key/prove.py"`,
+  which needs no model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample` too: every fault
   has to be found by FOUND and by nobody else.
 - **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
   itself without a plan, one fresh agent checks it, and the closing message says who did and why that is enough. Run it

@@ -288,28 +288,36 @@ test('a file another program holds is named with the way back, and the branch st
   expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
 })
 
-test('a linked worktree and a folder orchestra set up keep their branch, and no main checkout is changed for a worktree', async () => {
+test('a linked worktree and a folder orchestra set up keep their branch and say so once, and no main checkout is changed for a worktree', async () => {
   const mine = 'worktree add -b mine /tree'
   const own = (branch: string): Partial<Session> => ({ branch, base: null, isBranchOurs: false })
-  for (const { steps, inTree = [], before = emptied, folder = '/tree', after, switches = [] } of [
-    { steps: [mine], after: own('mine') },
-    { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`] },
+  const stays = (branch: string, isMain = false): Phase => ({ kind: 'goes', said: [sessionCutTexts.stays(branch, isMain)] })
+  for (const { steps, inTree = [], before = emptied, folder = '/tree', hasPlan = false, after, switches = [], said } of [
+    { steps: [mine], after: own('mine'), said: stays('mine') },
+    // What lands there is on a branch beside the main version.
+    { steps: [mine], hasPlan: true, after: own('mine'), said: stays('mine') },
+    { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`], said: isCut(null) },
     // Somebody switched it since the first call.
-    { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'] },
-    { steps: [], folder: '/shop', after: own('main') },
+    { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'], said: goes },
+    { steps: [], folder: '/shop', after: own('main'), said: stays('main') },
+    { steps: [], folder: '/shop', hasPlan: true, after: own('main'), said: stays('main', true) },
   ] as readonly {
     readonly steps: Steps
     readonly inTree?: Steps
     readonly before?: Partial<Session>
     readonly folder?: string
+    readonly hasPlan?: boolean
     readonly after: Partial<Session>
     readonly switches?: readonly string[]
+    readonly said: Phase
   }[]) {
     const shop = shopOn('main', steps, before)
     for (const step of inTree) shop.call(step, '/tree')
     if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
+    if (hasPlan) shop.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [] }))
     const status = shop.call('status --porcelain')
-    expect(await shop.cut(null, folder)).toEqual(switches[0]?.startsWith(cutBy) === true ? isCut(null) : goes)
+    expect(await shop.cut(null, folder)).toEqual(said)
+    expect(await shop.cut(null, folder)).toEqual(goes)
     expect([shop.session(), shop.call('branch --show-current', folder)]).toEqual([after, after.branch])
     expect(shop.switches()).toEqual(switches.map((words) => `switch --no-overwrite-ignore ${words}`))
     expect([shop.call('branch --show-current'), shop.call('status --porcelain')]).toEqual(['main', status])
@@ -327,7 +335,7 @@ test('a folder that keeps its branch begins no session until that branch holds t
     expect(await shop.cut('other', folder)).toEqual({ kind: 'stops', text: sessionCutTexts.notIn('other', branch) })
     expect(shop.session()).toEqual(emptied)
     shop.call('merge --ff-only other', folder)
-    expect(await shop.cut('other', folder)).toEqual(goes)
+    expect(await shop.cut('other', folder)).toEqual({ kind: 'goes', said: [sessionCutTexts.stays(branch, false)] })
     expect(shop.session()).toEqual({ branch, base: null, isBranchOurs: false })
   }
 })
