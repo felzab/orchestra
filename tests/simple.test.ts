@@ -797,14 +797,25 @@ test("the order says that orchestra takes its own settings where the work change
   }
 })
 
-test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
+test('more lines than one check is to reach are named as a check goes out, counted from the last check of all', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const send = async (name: string, own = '') => (await folder.send(text.replaceAll('CHECK', name), own)).context
   folder.change('till.ts', lines(mostLines))
-  expect((await folder.send(text, 'x')).context).not.toContain('has grown')
+  expect(await send('CHECK')).not.toContain('Such a check is due')
   folder.change('till.ts', lines(mostLines + 1))
-  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'x')).context).toContain(texts.grown(mostLines + 1))
+  expect(await send('CHECK-2')).toContain(texts.grown(mostLines + 1, false))
+  await folder.answer('CHECK-2', 'It adds up.')
+
+  folder.change('more.ts', lines(mostLines))
+  // One who had a harm alone reached none of it.
+  expect(await send('CHECK-3', 'Make this happen: a wrong sum.')).not.toContain('Such a check is due')
+  await folder.answer('CHECK-3', 'It adds up.')
+  folder.change('more.ts', lines(mostLines + 1))
+  expect(await send('CHECK-4')).toContain(texts.grown(mostLines + 1, true))
+
+  // One with a plan gets no such check.
   await folder.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
   expect(folder.work().sessions[0]?.way).toBe('thorough')
-  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-3'), 'x')).deny).toContain('No order for the agent "CHECK-3"')
+  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-5'), 'x')).deny).toContain('No order for the agent "CHECK-5"')
 })

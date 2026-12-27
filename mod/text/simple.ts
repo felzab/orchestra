@@ -105,9 +105,9 @@ export const simpleTexts = {
   keepsCheck: (level: Level): string =>
     `The level stays "${level}" for what was built before this wish. Where its check has not gone out yet, that check takes the wish in; otherwise the wish gets none.`,
 
-  /** Behind the result of the call. It is built by now, so this asks for no plan. */
-  grown: (count: number): string =>
-    `This has grown to ${lines(count)}, more than one agent was ever tried on. Say in your closing message that one check may not reach all of it.`,
+  /** Behind the result of a call that sends out a check, also of one that looks for one harm alone. `isSince` is whether all of it was checked before. */
+  grown: (count: number, isSince: boolean): string =>
+    `${lines(count)} changed since ${isSince ? 'all of it was last checked' : 'the start, and no check of all of it has come back yet'}. Such a check is due: build nothing more on them until it is back and what it names is corrected.`,
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',

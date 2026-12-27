@@ -3,10 +3,10 @@
 import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
 import { readFacts } from '../core/order.ts'
-import { briefFile, messagesFile, planFile, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { isTest } from '../core/readers.ts'
-import { asPlan, asRuling, type Session } from '../core/records.ts'
-import { isCheckName, isSimple } from '../core/simple.ts'
+import { asHelper, asLogLine, asPlan, asReport, asRuling, type Session } from '../core/records.ts'
+import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
@@ -15,7 +15,7 @@ import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
-import { readJson, readLines, readText, writeText } from '../io/store.ts'
+import { readEntries, readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { mostLines } from '../text/land-direct.ts'
@@ -53,9 +53,54 @@ export async function isCheckOf($: EngineInterface, { folder, kind }: Pick<Live,
 }
 
 /** The one harm that the order of this agent is about, or `null` for whoever checks all of it. */
-export async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
+async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
+}
+
+/** One round, with what decides whether it is a look at the last wish. */
+export interface Asked extends Look {
+  /** When the order or the message went out. What came after that they were not asked about. */
+  readonly askedAt: string
+  /** Whether they were to make one harm happen and to leave all else to somebody else, so that a repair or a wish is no matter of theirs. */
+  readonly isOneHarm: boolean
+}
+
+/**
+ * Each round in which somebody checked the work of this session, in the order they were asked for, and all agents of the
+ * work. Whoever checked it before may have answered a message on a later wish, so each round that a message of this
+ * session began counts too. `wishAt` is when the last wish came into the open session, or `null` for none.
+ */
+export async function readLooks($: EngineInterface, { folder, session }: Pick<Live, 'folder' | 'session'>) {
+  const [helpers, reports, log] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readEntries($, reportsFolder(folder), asReport),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  const all = helpers.items.map(({ value }) => value)
+  const checkers = all.filter(isChecker)
+  const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
+  const names = checkers.map(({ name }) => name)
+  const ofSession = log.items.filter((line) => line.session === session.name)
+  const looks = await Promise.all(
+    reports.items.flatMap(({ value }): readonly Promise<Asked>[] => {
+      const { name, round, at } = value
+      const message = ofSession.find((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
+      if (!('unstructured' in value) || !(own.includes(name) || (names.includes(name) && message !== undefined))) return []
+      const askedAt = message?.at ?? checkers.find((one) => one.name === name)?.dispatchedAt ?? at
+      return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null }))]
+    }),
+  )
+  return {
+    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
+    wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
+    checkers,
+    lines: log.items,
+    /** Whether somebody went out in this session, and not a message alone. */
+    isByNew: own.length > 0,
+    all,
+    unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
+  }
 }
 
 /**
@@ -150,7 +195,11 @@ export function writeCheckOrder(
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    return span !== null && span.changedLines > mostLines ? simpleTexts.grown(span.changedLines) : null
+    if (span === null || commit === null) return null
+    const { looks } = await readLooks($, { folder, session })
+    const checked = looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
+    const { changedLines } = checked === null ? span : await spanOf($, workspace, { base: checked, commit })
+    return changedLines > mostLines ? simpleTexts.grown(changedLines, checked !== null) : null
   })
 }
 
