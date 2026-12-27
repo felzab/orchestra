@@ -161,7 +161,7 @@ const trials = { from: 0.16, to: 0.18 } as const
  * https://support.claude.com/en/articles/11049741-what-is-the-max-plan
  * Any other name, as an organisation's plan has, says nothing of its week.
  */
-const plans: Readonly<Record<string, { readonly weeks: number; readonly holds: string }>> = {
+export const plans: Readonly<Record<string, { readonly weeks: number; readonly holds: string }>> = {
   max_20x: { weeks: 1, holds: '' },
   max_5x: { weeks: 2, holds: " By Anthropic's own figures a week on Max holds half as much as one on Ultra." },
   pro: { weeks: 10, holds: " By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra." },

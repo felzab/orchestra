@@ -118,6 +118,11 @@ async function sayPlanWeek($: EngineInterface, scope: Scope): Promise<readonly s
   return [`${estimateTexts.beforePlan(points, points === null ? await readTier($) : null)} ${estimateTexts.staysOn}`]
 }
 
+/** What such a work takes of the week where too few of the person's own say it, or nothing where the account has none. */
+async function sayReckoned($: EngineInterface): Promise<readonly string[]> {
+  return (await readUsage($)).kind === 'noWeeklyWindow' ? [] : [texts.reckonedOfWeek(await readTier($))]
+}
+
 /** For the question whether to build it: how long the last ones took, and how much of the week, also of one that goes by a plan. */
 export function pastSection($: EngineInterface): Section {
   return {
@@ -125,9 +130,10 @@ export function pastSection($: EngineInterface): Section {
     lines: async (scope) => {
       const [past, planWeek] = await Promise.all([readPast($, scope.place.roots), sayPlanWeek($, scope)])
       // No level is chosen before the yes, so whoever chooses it reads both.
-      if (past === null) return [`${texts.beforeYes} ${texts.tookInTrials(trials.simple.whole, trials.thorough.whole)}`, ...planWeek]
-      const { count, whole, points } = past
-      return [[texts.beforeYes, texts.took(count, whole), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])].join(' '), ...planWeek]
+      const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole)
+      const points = past?.points ?? []
+      const week = points.length < fewest ? await sayReckoned($) : [texts.tookOfWeek(points)]
+      return [[texts.beforeYes, took, ...week].join(' '), ...planWeek]
     },
   }
 }

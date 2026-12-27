@@ -169,8 +169,37 @@ test('Claude reads the same end by a call and in status, and a start says before
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
     expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. The last 3 took about 1 % of the week together.')
     expect(await folderOf([], null).call('begin', input)).toContain(
-      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose. Say nothing of their week',
+      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose.',
     )
+  }
+})
+
+/** Has Claude Code name this plan of the account, `null` for none. */
+async function setPlan(planTier: string | null): Promise<void> {
+  const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
+  await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
+}
+
+test('a start says for a work without a plan what it takes of the week by one trial and by their plan, where their own say nothing of it', async () => {
+  const opening = 'Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about 0.6 % of a week on Ultra.'
+  const order =
+    ' A smaller one takes less and a larger one more. Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
+  const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
+  // Without a reading of the week they say how long such a work takes alone.
+  const unread = Object.fromEntries(own.map((_, index) => [`${data}/old-${String(index)}/log/0001.jsonl`, '']))
+  const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string, Record<string, string>?])[] = [
+    ['Ultra', 'max_20x', [], 41, `for the level you choose. ${opening}${order}`],
+    ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.2 %.${order}`],
+    ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 6 %.${order}`],
+    ['no plan known', null, [], 41, `for the level you choose. ${nobody}`],
+    ['no weekly limit', 'pro', [], 'none', 'where two do. Tell them only the one for the level you choose.'],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${opening}${order}`, unread],
+    ['their own say it', 'max_20x', own, 41, 'The last 3 took about 1 % of the week together.'],
+  ]
+  for (const [name, planTier, past, share, says, files] of cases) {
+    await setPlan(planTier)
+    const said = (await folderOf(past, null, { share, files }).call('begin')).split('\n').find((line) => line.startsWith(texts.beforeYes))
+    expect([name, said?.slice(-says.length)]).toEqual([name, says])
   }
 })
 
@@ -194,8 +223,7 @@ test('a start says for a work with a plan what an agent takes of the week, by th
     ['no weekly limit', 'pro', [measured], 'none', null],
   ]
   for (const [name, planTier, past, share, says] of cases) {
-    const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
-    await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
+    await setPlan(planTier)
     for (const input of [{}, { new: true }] as readonly JsonObject[]) {
       const said = (await folderOf(past, null, { share }).call('begin', input)).split('\n').filter((line) => line.endsWith(staysOn))
       expect([name, said]).toEqual([name, [says === null ? staysOn : `${says} ${staysOn}`]])
