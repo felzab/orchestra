@@ -188,6 +188,30 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
 })
 
+test("in auto and plan mode an agent's question goes on as it came, and stands open until the coordinator's answer closes it", async () => {
+  const question = 'Which colour?'
+  const asking = send('main', question, 'a1')
+  // The last is a question that the ledger cannot take, of which the message says so where it may.
+  for (const [mode, files, entered] of [
+    ['auto', {}, true],
+    ['plan', {}, true],
+    ['default', {}, true],
+    ['auto', { [ledger]: '{"id":\n' }, false],
+  ] as const) {
+    const engine = shop([listed('a1')], files)
+    engine.state.set('mode', mode)
+    const open: unknown[] = []
+    const asked = beneath(undefined, () => open.push(entered ? openIn(engine.files).map(({ id }) => id) : []))
+    await guarded(engine, asking, asked)
+    const lines = `${question}\n\n${messageTexts.entered('L-1', 'CART')}`
+    expect([mode, asked.passed]).toEqual([mode, [mode === 'default' ? { ...asking, message: lines } : asking]])
+    expect([mode, open]).toEqual([mode, [entered ? ['L-1'] : []]])
+    if (!entered) continue
+    await answerMessage(engine.$, send('CART', 'Blue.'), beneath().run, engineOrigin)
+    expect([mode, openIn(engine.files)]).toEqual([mode, []])
+  }
+})
+
 test('a message that says a question stays open closes only the others', async () => {
   const lines = ['L-1', 'L-11', 'L-2'].map((id) => openLine(id, 'question', 'CART')).join('')
   for (const [text, open] of [

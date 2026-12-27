@@ -50,6 +50,16 @@ import { startInTurn } from './isolate.ts'
 import { makeScope, scopeFor } from './session.ts'
 import { watchAgents } from './watch.ts'
 
+/**
+ * Whether a call has to go on as it came. In the permission modes `auto` and `plan` Claude Code can refuse one that a hook
+ * changed after its review (https://code.claude.com/docs/en/errors, "a hook changed this call's input after auto mode
+ * reviewed it"). It is asked where a call would be changed, and nowhere else.
+ */
+export async function mustStayAsMade($: EngineInterface): Promise<boolean> {
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  return mode === 'auto' || mode === 'plan'
+}
+
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
 const tool = 'Agent'
 
@@ -211,10 +221,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // The order names a tree, and without one the agent would work in the person's own folder.
   if (fields.isolation === 'worktree' && refusal !== null) return deny(standing(refusal))
   let onward = e
-  // There Claude Code can refuse a call that a hook changed after its review (docs/platform.md, "A rewritten `Agent` call
-  // in auto mode").
-  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  if (mode === 'auto' || mode === 'plan') {
+  if (await mustStayAsMade($)) {
     const { job, item } = order
     const ordered = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
     // The one harm that a second agent is to make happen stands behind the prompt of whoever checks a work without a plan.
