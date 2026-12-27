@@ -63,15 +63,19 @@ does not build.
 
 ## When Claude makes a plan first
 
-Claude does so where the work is too large for one conversation, where a part has to wait for something, or
-where you ask for a review. It tells you the plan, and nothing is built before your yes. Where a whole
+Claude does so where a part has to wait for something, where you ask for a review, or where you want several
+agents to build side by side. It tells you the plan, and nothing is built before your yes. Where a whole
 conversation went into the plan, building does not begin with your yes either, but once you type `/clear` and
 then `/orchestra:start`. Claude says so where it asks for the yes.
 
 Such a work takes longer and uses more of your week. At the end you are asked once about a look that is new
 to you.
 
-If you ask for a plan of a smaller work, Claude writes you the steps and what each brings, and builds after your
+A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
+all that stands is checked after each part. Where a check shows that Claude forgot something that was agreed, it
+asks you to type `/clear` and then `/orchestra:start`, so that the next part begins in a fresh conversation.
+
+If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
 
 ## How thoroughly it is checked
@@ -81,13 +85,17 @@ yes. In all else it stays a work without a plan.
   not be undone.
 - **`simple`:** one agent checks everything. This is for all other work.
 
+In a large work, above about 5,000 lines, one more agent follows each thing the result keeps, such as a payment, to
+every place that uses it.
+
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
 with a plan is always checked at `thorough`.
 
 ## While Claude works
 
 You need not do anything. Claude writes when it goes on to the next step, such as the check, and may be silent
-for a quarter of an hour before that. To know how far it is, just ask.
+for a quarter of an hour before that. To know how far it is, just ask: a plain question is answered while the work
+goes on, as soon as the step that runs is done.
 
 Claude Code may ask for your permission at many steps. Its auto mode spares you most of that: choose it under
 the prompt box or, in a terminal, with `Shift+Tab`.
@@ -105,8 +113,9 @@ ask. Your phone shows no list of commands, so type each one out whole.
 ## When your week runs low
 
 Once you have used the share of your weekly limit that you set, what is running is finished and no new
-agent starts. Write a message when the new week has begun, and the work goes on. To go on at once, say "run
-to the limit".
+agent starts. Where Claude builds the work itself, it keeps what stands in Git, ends its turn and tells you
+that the rest waits. Write a message when the new week has begun, and the work goes on. To go on at once, say
+"run to the limit".
 
 ## Changing course or stopping
 
@@ -117,9 +126,10 @@ all of them and keeps their work. Nothing new starts until you type `/orchestra:
 ## When you leave
 
 Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
-conversation stays open. While Claude is working, press the stop button first, or `Esc` in a terminal.
-Questions are kept, and requests for permission are refused and listed. Your next message ends this, unless
-it says that you stay away or wishes a good night.
+conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
+answer before you go, since a command waits until Claude's turn has ended. Questions are kept, and requests
+for permission are refused and listed. Your next message ends this, unless it says that you stay away or
+wishes a good night.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and

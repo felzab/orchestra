@@ -13,9 +13,11 @@ Where your change alters what a person sees, look at it before and after as the 
 page with `render`. Mend what the list finds in what you changed. Name the files of the pictures under `done`,
 and what you could not see under `notVerified`.
 
-See each test or check you add fail once before you count it: break what it guards, run it, and give its
-failing exit code in your report; then restore what you broke and run it again. A check that has never
-failed may pass whatever the code does.
+See the tests and checks you add fail before you count on them. For each requirement break up to three different
+things in the program or its data, those whose loss would hurt somebody most, and no more. For each run the test
+that guards it and give its failing exit code in your report; then restore what you broke and run it again. A check
+that has never failed may pass whatever the code does. Where it stays green, the test is what lacks something: add
+the case, and take no line out of the program for it.
 
 Where your order gives you a tree, commit every file of your change before you call `report`, since the report stands
 for what lands, and a change left uncommitted does not land.

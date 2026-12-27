@@ -457,9 +457,9 @@ test('a further look whose message names no commit counts for what stood as it w
   await folder.wait()
   await folder.wake('CHECK', 'The sums are mended.')
   await folder.wait()
-  folder.change('till.ts', lines(903))
+  folder.change('till.ts', lines(363))
   await folder.answer('CHECK', 'It adds up.')
-  expect((await folder.call('end')).text).toContain(`${texts.checked(1, built, mended, { count: 1, isAgain: true })} ${texts.since(840, ['till.ts'])}`)
+  expect((await folder.call('end')).text).toContain(`${texts.checked(1, built, mended, { count: 1, isAgain: true })} ${texts.since(300, ['till.ts'])}`)
 })
 
 test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
@@ -535,7 +535,7 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   await folder.wake('CHECK', `The wish stands at ${built} and began at ${tip}. Please check what changed.`)
   expect(folder.files.has(copy)).toBe(true)
   await folder.answer('CHECK', 'It adds up.')
-  // What that look brings is mended, and nobody looks at it again, however long it is.
+  // What that look brings is mended, and nobody looks at it again.
   folder.change('till.ts', lines(64))
   const ended = await folder.call('end')
   expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, null)} ${texts.since(60, ['till.ts'])} ${texts.notReached([`${shop}/reports/CHECK.2.md`])}`)])
@@ -797,14 +797,101 @@ test("the order says that orchestra takes its own settings where the work change
   }
 })
 
-test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
+test('more lines than one check is to reach are named as a check goes out, counted from the last check of all', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const send = async (name: string, own = '') => (await folder.send(text.replaceAll('CHECK', name), own)).context
   folder.change('till.ts', lines(mostLines))
-  expect((await folder.send(text, 'x')).context).not.toContain('has grown')
+  expect(await send('CHECK')).not.toContain('Such a check is due')
   folder.change('till.ts', lines(mostLines + 1))
-  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'x')).context).toContain(texts.grown(mostLines + 1))
+  expect(await send('CHECK-2')).toContain(texts.grown(mostLines + 1, false))
+  await folder.answer('CHECK-2', 'It adds up.')
+
+  folder.change('more.ts', lines(mostLines))
+  // One who had a harm alone reached none of it.
+  expect(await send('CHECK-3', 'Make this happen: a wrong sum.')).not.toContain('Such a check is due')
+  await folder.answer('CHECK-3', 'It adds up.')
+  folder.change('more.ts', lines(mostLines + 1))
+  expect(await send('CHECK-4')).toContain(texts.grown(mostLines + 1, true))
+
+  // One with a plan gets no such check.
   await folder.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
   expect(folder.work().sessions[0]?.way).toBe('thorough')
-  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-3'), 'x')).deny).toContain('No order for the agent "CHECK-3"')
+  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-5'), 'x')).deny).toContain('No order for the agent "CHECK-5"')
+})
+
+test('of two who check all of a first build at once the first by its number looks at the repair, whoever answered first', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text, '')
+  const follow = 'Follow each thing that is kept, such as a payment, from where it is written to every place that reads it. Where do two places not agree?'
+  const { order } = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), follow)
+  // The line stands in the order, which has them check all of it none the less.
+  for (const part of [follow, checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
+  await folder.answer('CHECK-2', 'A payment is counted twice.')
+  await folder.wait()
+  await folder.answer('CHECK', 'A sum is 2 cents short.')
+  const mended = folder.change('till.ts', lines(60))
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 57, mended) })
+  await folder.wake('CHECK', `Mended at ${mended}.`)
+  await folder.answer('CHECK', 'It adds up.')
+  folder.change('till.ts', lines(120))
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  const { text } = await folderOf().call('open', { ...wish, way: 'simple' })
+  await folder.wait()
+  folder.change('more.ts', lines(400))
+  for (const name of ['CHECK-2', 'CHECK-3']) await folder.send(text.replaceAll('CHECK', name), '')
+  for (const name of ['CHECK-3', 'CHECK-2']) await folder.answer(name, 'A sum is 2 cents short.')
+  await folder.wait()
+  const mended = folder.change('more.ts', lines(451))
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK-2', 51, mended) })
+  await folder.wake('CHECK-2', `Mended at ${mended}.`)
+  await folder.answer('CHECK-2', 'It adds up.')
+  folder.change('more.ts', lines(751))
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('what was built after two checks or after the look at a wish gets one further check where it is more than a repair, and what that brings gets nobody fresh', async () => {
+  const { text } = await folderOf().call('open', { ...wish, way: 'simple' })
+  for (const last of ['a second check', 'a wish'] as const) {
+    const folder = folderOf()
+    await checked(folder, 'A sum is 2 cents short.')
+    await folder.wait()
+    if (last === 'a wish') await folder.call('open', { work: 'shop', request: ['And coffee.'] })
+    const seen = folder.change('till.ts', lines(90))
+    if (last === 'a wish') await folder.wake('CHECK', `The wish stands at ${seen}.`)
+    else await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'The newest part is the sums.')
+    await folder.answer(last === 'a wish' ? 'CHECK' : 'CHECK-2', 'It adds up.')
+    folder.change('more.ts', lines(301))
+    const early = await folder.call('end')
+    expect([last, early.exitCode, early.text]).toEqual([last, 1, expect.stringContaining('Nobody who did not build it has checked what was built after the last check yet, more than about 300 lines.')])
+    const { order } = await folder.send(early.text, '')
+    for (const part of [checkOrderTexts.further(seen), checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
+    const further = /"name": "([^"]+)"/.exec(early.text)?.[1] ?? ''
+    await folder.answer(further, 'A sum is 2 cents short.')
+    await folder.wait()
+    const mended = folder.change('more.ts', lines(900))
+    if (last === 'a second check') {
+      expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain(further, 599, mended) })
+      await folder.wake(further, `Mended at ${mended}.`)
+      await folder.answer(further, 'It adds up.')
+      folder.change('more.ts', lines(1499))
+    }
+    expect(await folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.since(599, ['more.ts'])) })
+
+    const short = folderOf()
+    await checked(short, 'A sum is 2 cents short.')
+    await short.wait()
+    if (last === 'a wish') await short.call('open', { work: 'shop', request: ['And coffee.'] })
+    await short.wake('CHECK', `It stands at ${short.change('till.ts', lines(90))}.`)
+    await short.answer('CHECK', 'It adds up.')
+    short.change('more.ts', lines(300))
+    expect([last, (await short.call('end')).exitCode]).toEqual([last, 0])
+  }
 })

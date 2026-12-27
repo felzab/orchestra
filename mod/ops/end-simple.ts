@@ -2,20 +2,20 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, logFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asReport, type Session, type Work } from '../core/records.ts'
-import { isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
+import { planFile, reportPage, workFolder } from '../core/paths.ts'
+import { asPlan, type Session, type Work } from '../core/records.ts'
+import { isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
 import type { EndFacts, EndPart, Place } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
-import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { callOfCheck, findTold, harmOf, tipOfSession, withoutHarm } from './check-order.ts'
+import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { sayWeekAtEnd } from './estimate-simple.ts'
@@ -30,51 +30,6 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
     { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
     { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
-}
-
-/** One round, with what decides whether it is a look at the last wish. */
-interface Asked extends Look {
-  /** When the order or the message went out. What came after that they were not asked about. */
-  readonly askedAt: string
-  /** Whether they were to make one harm happen and to leave all else to somebody else, so that a repair or a wish is no matter of theirs. */
-  readonly isOneHarm: boolean
-}
-
-/**
- * Each round in which somebody checked the work of this session, in the order they were asked for, and all agents of the
- * work. Whoever checked it before may have answered a message on a later wish, so each round that a message of this
- * session began counts too. `wishAt` is when the last wish came into the open session, or `null` for none.
- */
-async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
-  const [helpers, reports, log] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readEntries($, reportsFolder(folder), asReport),
-    readLines($, logFolder(folder), asLogLine),
-  ])
-  const all = helpers.items.map(({ value }) => value)
-  const checkers = all.filter(isChecker)
-  const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
-  const names = checkers.map(({ name }) => name)
-  const ofSession = log.items.filter((line) => line.session === session.name)
-  const looks = await Promise.all(
-    reports.items.flatMap(({ value }): readonly Promise<Asked>[] => {
-      const { name, round, at } = value
-      const message = ofSession.find((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
-      if (!('unstructured' in value) || !(own.includes(name) || (names.includes(name) && message !== undefined))) return []
-      const askedAt = message?.at ?? checkers.find((one) => one.name === name)?.dispatchedAt ?? at
-      return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null }))]
-    }),
-  )
-  return {
-    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
-    wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
-    checkers,
-    lines: log.items,
-    /** Whether somebody went out in this session, and not a message alone. */
-    isByNew: own.length > 0,
-    all,
-    unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
-  }
 }
 
 /** Whose session it is about, and where. */
@@ -112,7 +67,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
     const built = known === null ? null : await changesSince($, facts, base)
     if (known === null || base === null || built === null) return texts.unchecked(next)
-    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, true)
+    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
   if (last === undefined) return askLook(knownChecker(await withoutHarm($, folder, all), session), session.beganAt ?? null)
@@ -125,12 +80,22 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   }
   const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
-  // The first build gets one further look at its repairs, and a later wish the one look.
+  // Each check gets one further look at its repairs, and a later wish the one look.
   const isWish = work.sessions.length > 1 || before !== undefined
-  if (isWish || whole.length > 1) return null
   const since = await changesSince($, facts, last.commit)
-  if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
-  return texts.lookAgain(first, since.hasUncounted ? null : since.changedLines, since.tip)
+  if (since === null || last.commit === null) return null
+  // Several who go out at once are one check, and the first of them looks at its repairs.
+  const newest = whole.filter(({ commit }) => commit === last.commit)
+  const isLookedAt = newest.some(({ round }) => round > 1)
+  // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
+  // out nobody fresh, or each long repair would send out the next one.
+  const isLater = isWish || isLookedAt || newest.length < whole.length
+  if (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name))) {
+    const name = await nextCheckName($, folder, names)
+    return texts.unchecked(await callOfCheck($, call, { folder, session }, name, checkOrderTexts.further(last.commit)), 'further')
+  }
+  if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  return texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */

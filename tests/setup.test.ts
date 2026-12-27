@@ -146,7 +146,7 @@ test('the set-up holds six questions in these words, and the call says what each
         {
           label: 'Thorough',
           description:
-            'A second agent also looks for the one mistake that would do the most harm. Large work goes by a plan, and several agents read each part and the whole. It takes the longest and uses the most of your weekly limit.',
+            'A second agent also looks for the one mistake that would do the most harm. In work that goes by a plan several agents read each part and the whole. It takes the longest and uses the most of your weekly limit.',
         },
         {
           label: 'Simple',
