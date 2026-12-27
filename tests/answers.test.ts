@@ -2,6 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import { findBlock } from '../mod/core/block.ts'
 import type { Ruling } from '../mod/core/records.ts'
+import { standingRulings } from '../mod/core/sources.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { changeEntry, readOpen } from '../mod/io/ledger.ts'
@@ -235,6 +236,27 @@ test('an answer given in the chat behind the page stands when the page is sent a
   expect(await desk.open()).toEqual([])
   await desk.send(1, '1 B', '2 A', '3 as recommended')
   expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Round', true, null, 3]])
+})
+
+test('a word in the chat that says more than the answer to one item goes on counting once that item is marked', async () => {
+  const items = asks({ ...choose, entry: 'L-1' }, { ...choose, entry: 'L-2' }, choose)
+  const sets = { usageStopPercent: 70 }
+  for (const [name, word, closed] of [
+    ['it closed two questions', { words: 'Square for both.', reach: 'question' }, ['L-1', 'L-2']],
+    ['it holds a setting', { words: 'Square, and stop at 70 percent.', reach: 'work', sets }, ['L-1']],
+    ['it ended the page', { words: 'Square for all.', reach: 'question', page: 'k3f2' }, ['L-1']],
+  ] as readonly (readonly [string, JsonObject, readonly string[]])[]) {
+    const desk = deskOf([items], ['L-1', 'L-2'])
+    const rest = async () => linesOf((await desk.send(1, '1 A', '2 to 3 as recommended')).text)[1]
+    await desk.call('rule', word)
+    await desk.call('settle', { close: closed.map((id) => ({ id, how: 'ruled', evidence: 'ruling 1' })) })
+    const before = await rest()
+    const [own] = desk.stored().filter(({ item }) => item === 1)
+    expect([name, own && brief(own)]).toEqual([name, [1, 'Round', true, null, null]])
+    const standing = standingRulings(desk.stored()).map(({ ruling }) => ruling)
+    expect([name, standing[0]?.number, standing[0]?.sets]).toEqual([name, 1, word.sets ?? null])
+    expect([name, await rest()]).toEqual([name, before])
+  }
 })
 
 test('a page that is sent after the person answered it in the chat records nothing against their words', async () => {
