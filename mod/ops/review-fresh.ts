@@ -1,26 +1,29 @@
-// Orders a new agent for a fix or for its reading in place of one whose conversation would cost more to wake than a new one.
+// Orders a new agent for a fix, for its reading or for a further look at a work without a plan, in place of one whose
+// conversation would cost more to wake than a new one.
 import type { EngineInterface } from 'claude-code'
 import { isNamedIn } from '../core/covered.ts'
 import { getsTree, isWriter, type Job, typeOf } from '../core/jobs.ts'
 import { type Earlier, readFacts } from '../core/order.ts'
-import { messagesFile, reportFile } from '../core/paths.ts'
-import { asReport, type Helper, type LedgerEntry, type PlannedItem, type SessionStage } from '../core/records.ts'
+import { agentsFolder, messagesFile, reportFile } from '../core/paths.ts'
+import { asHelper, asReport, type Helper, type LedgerEntry, type PlannedItem, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Outcome, Passable, ReadingFacts, Scope } from '../core/types.ts'
-import type { Filed } from '../io/agents.ts'
+import { type Filed, nextCheckName, runs } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
-import type { Live } from '../io/holder.ts'
-import { enter } from '../io/ledger.ts'
-import { isUndelivered, messagesOf, recordFirst } from '../io/messages.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
+import { enter, readOpen } from '../io/ledger.ts'
+import { isUndelivered, messagesOf, type Party, recordFirst } from '../io/messages.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readEntries, readJson, readText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { holdTexts } from '../text/dispatch.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
-import { restedWriterTexts } from '../text/rested-writer.ts'
+import { restedCheckTexts, restedWriterTexts } from '../text/rested-writer.ts'
 import { readerTexts } from '../text/review-orders.ts'
+import { checkOrderTexts } from '../text/simple.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
+import { callOfCheck, isCheckOf, reportedBy, tipOfSession } from './check-order.ts'
 import { passes, refuse, settleRefusal, withUnsaved } from './do.ts'
 import { findOperation, makeRegistry } from './registry.ts'
 
@@ -161,7 +164,7 @@ async function findHeir($: EngineInterface, { helpers }: Stand, { name, item }: 
 }
 
 /** Closes the entry of the ledger that held this very message back, which nobody is to send again. */
-async function closeHeld($: EngineInterface, scope: Scope, { folder, entries, work }: Stand, name: string, message: string, evidence: string): Promise<void> {
+async function closeHeld($: EngineInterface, scope: Scope, { folder, entries, work }: Pick<Stand, 'folder' | 'entries'> & { readonly work: { readonly name: string } }, name: string, message: string, evidence: string): Promise<void> {
   const path = messagesFile(folder, name)
   const file = await readText($, path)
   const held = (file.kind === 'found' ? messagesOf(file.value) : []).filter(({ text }) => text === message).map(({ at }) => holdTexts.message(name, path, at))
@@ -216,4 +219,25 @@ export async function orderFreshWriter($: EngineInterface, scope: Scope, folder:
   const { text } = withUnsaved(unsaved, await refuse($, 'SendMessage', call, refusal, unsaved))
   const start = waiting === undefined ? restedWriterTexts.startNew(name) : restedWriterTexts.startWaiting(name)
   return [text, start, ordered.text].join('\n\n')
+}
+
+/**
+ * The call of a fresh agent in place of whoever checked a work without a plan, where a message would wake that one and waking
+ * it costs more, with the reason the message is held for. `null` where the message goes out: also where no commit tells the
+ * new one what changed since. The message stands in the older one's file by now, from which the order takes it.
+ */
+export async function orderFreshCheck($: EngineInterface, scope: Scope, { folder, name, record }: Party, message: string): Promise<{ readonly reason: string; readonly text: string } | null> {
+  if (record.state !== 'reported' || !(await isDearToWake($, { helpers: [record] }, name)) || (await runs($, record))) return null
+  const live = await findLiveSession($, scope)
+  if (live === null || live.folder !== folder || !(await isCheckOf($, live, name))) return null
+  const [{ seen }, tip] = await Promise.all([reportedBy($, folder, name), tipOfSession($, scope.place.workspace, live.session)])
+  if (seen === null || tip === null || seen === tip) return null
+  const reason = restedCheckTexts.rests(name)
+  const { deny } = await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })
+  if (deny === null) return null
+  const [{ items: helpers }, { items: entries }] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readOpen($, scope, live.work)])
+  await closeHeld($, scope, { folder, entries, work: { name: live.work } }, name, message, reason)
+  const next = await nextCheckName($, folder, helpers.map(({ value }) => value.name))
+  const given = await callOfCheck($, scope, live, next, checkOrderTexts.inPlace(name))
+  return { reason, text: [deny, restedCheckTexts.start(name, next, given)].join('\n\n') }
 }

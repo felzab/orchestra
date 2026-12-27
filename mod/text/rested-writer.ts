@@ -1,4 +1,5 @@
-// What is said where a new writer takes a repair in place of one whose conversation would cost more to wake.
+// What is said where a new writer takes a repair, or a fresh agent a further look, in place of one whose conversation would
+// cost more to wake.
 
 export const restedWriterTexts = {
   /** Why the message does not go out. The way past it follows. */
@@ -26,4 +27,16 @@ export const restedWriterTexts = {
     `This message was written to ${writer}, which no longer runs. The repair is yours, and "your" in it means what ${writer} left.`,
   /** Why the order is taken back where the message goes out all the same. */
   passed: (writer: string): string => `The repair goes to ${writer} after all.`,
+}
+
+/** The same of whoever checks a work without a plan. */
+export const restedCheckTexts = {
+  /** Why the message does not go out. The way past it follows. */
+  rests: (checker: string): string =>
+    `${checker} last worked more than five minutes ago and its conversation is long, so waking it costs more than a fresh agent ` +
+    `does. The message was not sent to ${checker}`,
+  /** Behind it, with the call. */
+  start: (checker: string, next: string, call: string): string =>
+    `Make this call as it stands, in place of any that an earlier answer gave. The order of ${next} will hold your message and ` +
+    `names what ${checker} reported, so write nothing a second time:\n${call}`,
 }

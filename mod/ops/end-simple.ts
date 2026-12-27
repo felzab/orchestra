@@ -15,7 +15,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
+import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { sayWeekAtEnd } from './estimate-simple.ts'
@@ -70,8 +70,12 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
-  if (last === undefined) return askLook(knownChecker(await withoutHarm($, folder, all), session), session.beganAt ?? null)
-  const { name: first } = whole[0] ?? last
+  if (last === undefined) {
+    const whoKnow = await withoutHarm($, folder, all)
+    const known = knownChecker(whoKnow, session)
+    return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
+  }
+  const first = heirOf(all, (whole[0] ?? last).name)
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
   if (before !== undefined && whole.every(isBeforeWish)) {
@@ -86,7 +90,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   if (since === null || last.commit === null) return null
   // Several who go out at once are one check, and the first of them looks at its repairs.
   const newest = whole.filter(({ commit }) => commit === last.commit)
-  const isLookedAt = newest.some(({ round }) => round > 1)
+  const isLookedAt = newest.some(({ isAgain }) => isAgain)
   // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
   // out nobody fresh, or each long repair would send out the next one.
   const isLater = isWish || isLookedAt || newest.length < whole.length

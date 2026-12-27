@@ -2,12 +2,13 @@
 // names what stands by then.
 import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
-import { readFacts } from '../core/order.ts'
-import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { isTest } from '../core/readers.ts'
-import { asHelper, asLogLine, asPlan, asReport, asRuling, type Session } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asReport, asRuling, type Helper, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
+import { readOrders } from '../io/agents.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
@@ -62,10 +63,27 @@ async function harmOf($: EngineInterface, folder: string, name: string): Promise
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
 }
 
-/** Whether `end` had this agent sent out for what was built after an earlier check, which its order says. */
+/**
+ * Whether `end` had this agent sent out for what was built after an earlier check, which its order says, or the one in whose
+ * place it stands.
+ */
 export async function isFurtherCheck($: EngineInterface, folder: string, name: string): Promise<boolean> {
-  const order = await readText($, briefFile(folder, name))
-  return order.kind === 'found' && texts.isFurther.test(order.value)
+  const { items } = await readOrders($, folder)
+  const line = lineOf(items, name)
+  return items.some((one) => line.includes(one.name) && texts.isFurther.test(one.text))
+}
+
+/** Whoever stands in the place of this agent by now and has reported, or the agent itself: that one read last, and may be cheap to wake. */
+export function heirOf(helpers: readonly Helper[], name: string): string {
+  const next = helpers.findLast((one) => one.succeeds === name && one.report !== null)
+  return next === undefined ? name : heirOf(helpers.filter((one) => one !== next), next.name)
+}
+
+/** What an agent that checked has reported: the page of each round, and the commit it looked at last, or `null` for none. */
+export async function reportedBy($: EngineInterface, folder: string, name: string): Promise<{ readonly pages: readonly string[]; readonly seen: string | null }> {
+  const { items } = await readEntries($, reportsFolder(folder), asReport)
+  const looks = items.flatMap(({ value }) => ('unstructured' in value && value.name === name ? [lookOf(value)] : [])).sort((one, other) => one.round - other.round)
+  return { pages: looks.map(({ round }) => reportPage(folder, name, round)), seen: looks.at(-1)?.commit ?? null }
 }
 
 /** One round, with what decides whether it is a look at the last wish. */
@@ -74,6 +92,8 @@ export interface Asked extends Look {
   readonly askedAt: string
   /** Whether they were to make one harm happen and to leave all else to somebody else, so that a repair or a wish is no matter of theirs. */
   readonly isOneHarm: boolean
+  /** Whether they had looked before, or stand in the place of one who had. */
+  readonly isAgain: boolean
 }
 
 /**
@@ -91,6 +111,7 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
   const checkers = all.filter(isChecker)
   const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
   const names = checkers.map(({ name }) => name)
+  const inPlace = checkers.filter(({ succeeds = null }) => succeeds !== null).map(({ name }) => name)
   const ofSession = log.items.filter((line) => line.session === session.name)
   const looks = await Promise.all(
     reports.items.flatMap(({ value }): readonly Promise<Asked>[] => {
@@ -98,7 +119,7 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
       const message = ofSession.find((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
       if (!('unstructured' in value) || !(own.includes(name) || (names.includes(name) && message !== undefined))) return []
       const askedAt = message?.at ?? checkers.find((one) => one.name === name)?.dispatchedAt ?? at
-      return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null }))]
+      return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null, isAgain: round > 1 || inPlace.includes(name) }))]
     }),
   )
   // Two calls of one message go out within a second, and whoever of them answers first is not the first for that.
@@ -108,8 +129,8 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
     lines: log.items,
-    /** Whether somebody went out in this session, and not a message alone. */
-    isByNew: own.length > 0,
+    /** Whether somebody went out in this session, and not a message alone, also where that one went to somebody in their place. */
+    isByNew: own.some((name) => !inPlace.includes(name)),
     all,
     unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
   }
@@ -156,6 +177,15 @@ async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise
   return [...refused, ...ignored].filter(({ path }) => path === file).map(({ text }) => text)
 }
 
+/** What whoever goes out in the place of this agent takes up: its reports, the commit it saw last and the last message to it. */
+async function leftBy($: EngineInterface, folder: string, name: string) {
+  const [{ pages, seen }, file] = await Promise.all([reportedBy($, folder, name), readText($, messagesFile(folder, name))])
+  const message = file.kind === 'found' ? messagesOf(file.value).at(-1)?.text : undefined
+  // Without them they would check a part and take it for all.
+  if (seen === null || message === undefined) throw new Error(`the report of ${name} or the message to it is gone`)
+  return { name, pages, seen, message }
+}
+
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
  * says besides. Only for an agent that has not started.
@@ -175,10 +205,15 @@ export function writeCheckOrder(
     ])
     // An order without their words would have somebody check what nobody asked for.
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
-    const [, before = notes ?? '', given] = texts.harmBehind.exec(notes ?? '') ?? []
+    // As with the harm below, a call that waited can come again without the line.
+    const old = await readText($, briefFile(folder, name))
+    const older = texts.placeBehind.exec(notes ?? '')?.[1] ?? (old.kind === 'found' ? succeedsIn(old.value) : null)
+    const own = (notes ?? '').replace(texts.placeBehind, '')
+    const [, before = own, given] = texts.harmBehind.exec(own) ?? []
     const where = before.trim()
     // A call that waited can come again without the harm, as past a compaction, and the order it wrote then holds it.
-    const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
+    const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name)) ?? (older === null ? null : await harmOf($, folder, older))
+    const left = older === null ? null : await leftBy($, folder, older)
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
     const hasCopy = isInCommit || (await historyOf($, workspace)).git === 'yes'
@@ -194,15 +229,19 @@ export function writeCheckOrder(
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
       ...(session.branch === null || commit === null ? [] : [briefTexts.base(session.branch, commit)]),
       ...(isInCommit ? [briefTexts.reads(commit)] : []),
+      ...(left === null ? [] : [briefTexts.succeeds(left.name)]),
     ]
     const parts = [
       header.join('\n'),
       texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
+      ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
-      harm === null ? texts.all : texts.oneHarm(harm, span?.paths.some(isTest) === true),
+      ...(left === null || commit === null
+        ? [harm === null ? texts.all : texts.oneHarm(harm, span?.paths.some(isTest) === true)]
+        : harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]),
       texts.answer,
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
