@@ -57,13 +57,13 @@ export const awayTexts = {
     const follows = isByItself
       ? `It goes on by itself ${once}, if this computer is on and this conversation still open then.`
       : `It waits for a message of yours ${once}.`
-    return `You count as away now. What runs now is finished, and your weekly stop holds the rest back. ${follows}`
+    return `You count as away now. Agents at work now finish, and your weekly stop holds the rest back. ${follows}`
   },
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
   /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
   heldQuestions:
-    "Every question to you is kept until you are back. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
-  held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you.',
+    "Every question to you is kept until you are back, and where it can be undone Claude builds on by what it recommends. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
+  held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.',
   endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
   /** By the permission mode, for each in which Claude Code asks about what an agent does all the time. */
   modes: {
@@ -91,7 +91,7 @@ export const awayTexts = {
   noDialog: 'The person is away, so this dialog did not open.',
   /** A question Claude asked with the ask tool. `ids` names the entries. */
   kept: (ids: readonly string[]): string =>
-    `It is kept as an open question for them in the ledger: ${ids.join(', ')}. Go on with what does not wait for it, and ask once they are back.`,
+    `It is kept as an open question for them in the ledger: ${ids.join(', ')}. Go on with what does not wait for it, or by what you recommend where that can be undone, and ask once they are back.`,
   notKept: (questions: readonly string[]): string =>
     `This could not be written into the ledger, so ask it yourself once they are back: ${questions.map((one) => JSON.stringify(one)).join(', ')}.`,
   noPrompt: (isListed: boolean): string =>

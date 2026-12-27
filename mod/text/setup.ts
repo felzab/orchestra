@@ -57,7 +57,7 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   thoroughness: said({
     auto: 'Claude chooses how thoroughly work is checked',
     thorough: 'work is checked thoroughly',
-    simple: 'one other agent checks each piece of work',
+    simple: 'one fresh agent checks the work and two check a large one',
   }),
   agentModel: (value) => `agents use ${raised(plain(value))}`,
   faultReports: said({
@@ -122,8 +122,8 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
       header: 'Week',
       question:
         'The weekly stop. Your Claude plan has a weekly limit, which you find under Settings > Usage. Orchestra can work ' +
-        'for hours, so it begins no new work a little before the limit and finishes what is running. Nothing you have is ' +
-        `lost by that. This week ${String(used)} % is used so far. At how many percent should it stop? You can also type a ` +
+        'for hours, so a little before the limit it begins nothing new: agents at work finish, and what Claude builds ' +
+        `itself is saved and waits. Nothing you have is lost by that. This week ${String(used)} % is used so far. At how many percent should it stop? You can also type a ` +
         'number of your own, such as 98.',
       options: marked(isOffered ? offered : [...offered, other], own).map((option) =>
         used >= Number(option.value) ? { ...option, description: `${option.description}${isReached}` } : option,

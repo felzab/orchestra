@@ -50,7 +50,7 @@ const copying = [
     '`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but digits ' +
     'and the letters a to f between `_` and `.db`.',
   '  Open no work here. Where the copy went through, the reply is this:',
-  '> Your copy is ready. Open the folder `<to>` in a new session and send this: `/orchestra:start <the request, word for ' +
+  '> Your copy is ready. Open the folder `<to>` in a new conversation and send this: `/orchestra:start <the request, word for ' +
     'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
   '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
     'or once the person says that it does not matter.',

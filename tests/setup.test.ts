@@ -105,7 +105,7 @@ test('the set-up holds six questions in these words, and the call says what each
     {
       header: 'Week',
       question:
-        'The weekly stop. Your Claude plan has a weekly limit, which you find under Settings > Usage. Orchestra can work for hours, so it begins no new work a little before the limit and finishes what is running. Nothing you have is lost by that. This week 12 % is used so far. At how many percent should it stop? You can also type a number of your own, such as 98.',
+        'The weekly stop. Your Claude plan has a weekly limit, which you find under Settings > Usage. Orchestra can work for hours, so a little before the limit it begins nothing new: agents at work finish, and what Claude builds itself is saved and waits. Nothing you have is lost by that. This week 12 % is used so far. At how many percent should it stop? You can also type a number of your own, such as 98.',
       multiSelect: false,
       options: [
         { label: '95 %, fits Ultra', description: 'No new work begins once 95 % of your weekly limit is used.' },
@@ -295,7 +295,7 @@ test('the first dialog is saved before the second is given out, and the reply co
   expect(desk.state.get('setUpOpen')).toBe(true)
   // Closed, the second leaves this to say, which holds the answers of the first, and no call is due.
   const holds =
-    'Orchestra is set up: no new work begins once 90 % of your weekly limit is used, work held back by the weekly stop goes on by itself once the limit starts anew, one other agent checks each piece of work, agents use Sonnet, fault reports go out only if you send them and pages stay files on this computer.'
+    'Orchestra is set up: no new work begins once 90 % of your weekly limit is used, work held back by the weekly stop goes on by itself once the limit starts anew, one fresh agent checks the work and two check a large one, agents use Sonnet, fault reports go out only if you send them and pages stay files on this computer.'
   const parts = between.text.split('\n\n')
   expect([parts[0], parts[parts.indexOf(texts.ifClosed(false)) + 1]]).toEqual([texts.isSecond, holds])
   expect([parts.includes(texts.say(false)), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
@@ -414,7 +414,7 @@ test('the reply names what was asked with the value in force, and nothing else',
     [
       { pages: false },
       { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'simple', agentModel: 'haiku' },
-      `Orchestra is set up: ${stop.replace('80', '90')}, work held back by the weekly stop goes on by itself once the limit starts anew, one other agent checks each piece of work, agents use Haiku and ${faults}.`,
+      `Orchestra is set up: ${stop.replace('80', '90')}, work held back by the weekly stop goes on by itself once the limit starts anew, one fresh agent checks the work and two check a large one, agents use Haiku and ${faults}.`,
     ],
     [
       { week: 'none' },

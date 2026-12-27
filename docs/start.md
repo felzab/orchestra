@@ -90,8 +90,9 @@ yes. In all else it stays a work without a plan.
 In a large work, above about 5,000 lines, one more agent follows each thing the result keeps, such as a payment, to
 every place that uses it.
 
-Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
-with a plan is always checked at `thorough`.
+Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
+a plan is always checked at `thorough`, and there agents check each part and then the whole, so many more
+than two.
 
 ## While Claude works
 
@@ -129,9 +130,10 @@ all of them and keeps their work. Nothing new starts until you type `/orchestra:
 
 Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
 conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
-answer before you go, since a command waits until Claude's turn has ended. Questions are kept, and requests
-for permission are refused and listed. Your next message ends this, unless it says that you stay away or
-wishes a good night.
+answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
+be undone, Claude builds on by what it recommends and names that to you afterwards. Requests for permission
+are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
+night.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
@@ -148,9 +150,10 @@ takes back the part that was finished last, as long as no other work came behind
 ## Another day, computer or account
 
 **On another day,** open a conversation in the same folder and type `/orchestra:start` alone. Claude goes on
-with what waits there. For something new, type your wish behind it. One conversation works in a folder at a
-time: the one in which you last typed `/orchestra:start`. For a second piece of work beside it, open one with
-a folder of its own: switch on **Worktree** in the app, or start `claude --worktree <name>` in a terminal.
+with what waits there. Where several works wait, type the name of one behind it. For something new, type your
+wish there. One conversation works in a folder at a time: the one in which you last typed `/orchestra:start`.
+For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app,
+or start `claude --worktree <name>` in a terminal.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If

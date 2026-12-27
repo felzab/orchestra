@@ -641,7 +641,7 @@ test('at the limit itself, where the turns fail, a person who is away hears of i
 })
 
 test('whoever leaves while the week holds the work back reads what it waits for', async () => {
-  const holds = 'You count as away now. What runs now is finished, and your weekly stop holds the rest back.'
+  const holds = 'You count as away now. Agents at work now finish, and your weekly stop holds the rest back.'
   const once = 'once the week has begun anew'
   const on = { settings: { continueAfterReset: true } }
   const cases: readonly (readonly [string, Given, string])[] = [

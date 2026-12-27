@@ -27,7 +27,7 @@ The person typed the command alone. `away` answers with this:
 > back.
 >
 > Two things are held until you are back: every question to you is kept, and every permission prompt is
-> refused and listed for you.
+> refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.
 >
 > Your next message ends this, unless it says that you stay away or good night.
 >

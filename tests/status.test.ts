@@ -249,7 +249,7 @@ test('between two stages status names the work, what the next stage builds and h
   for (const caller of ['person', 'coordinator'] as const) {
     const alone = await printStatus(makeStatus(over(stage)), caller)
     expect(alone).toStartWith(
-      `A stage of the work "cart" ended on 2026-02-02 at 03:00.\n\nThe work "cart" has a next stage. To begin it, type \`/orchestra:start\`. If you no longer want it, say so then. ${quoted}\n\n`,
+      `A stage of the work "cart" ended on 2026-02-02 at 03:00.\n\nThe work "cart" has a next stage. To begin it, type \`/clear\` and then \`/orchestra:start\`. If you no longer want it, say so then. ${quoted}\n\n`,
     )
     const without = await printStatus(makeStatus(over()), caller)
     expect([without.startsWith(statusTexts.workEnded('cart', today)), without.includes('stage')]).toEqual([true, false])

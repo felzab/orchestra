@@ -30,7 +30,7 @@ export const stopTexts = {
   /** The two steps of a change of account, which every reply and every text of `/orchestra:stop finish` takes from there. */
   steps: [
     '1. Change the account: in the desktop app, choose "Log out" in the app menu and log in with the other account; in a terminal, type /login.',
-    '2. Type /orchestra:start; in the app, in a new session in this folder.',
+    '2. Type /orchestra:start; in the app, in a new conversation in this folder.',
   ].join('\n'),
 
   // The reply

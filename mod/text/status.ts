@@ -309,7 +309,7 @@ export const statusTexts = {
    */
   nextStage: (work: string, stage: string, isAlone: boolean): string =>
     `The work "${work}" has a next stage. ` +
-    `${isAlone ? 'To begin it, type `/orchestra:start`. If you no longer want it, say so then.' : 'Once no other work waits in this folder, `/orchestra:start` names it, and you say whether it begins.'} ` +
+    `${isAlone ? 'To begin it, type `/clear` and then `/orchestra:start`. If you no longer want it, say so then.' : 'Once no other work waits in this folder, `/orchestra:start` names it, and you say whether it begins.'} ` +
     `What it builds, as it was written down:\n${quote(stage)}`,
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
