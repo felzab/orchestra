@@ -22,7 +22,7 @@ Every command of orchestra you can type, and every operation behind them: what i
 
 ## The stop button and `/orchestra:stop`
 
-The stop button, or Esc in a terminal, ends the turn that is running and stops no agent. /orchestra:stop stops every agent of orchestra's. Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on. To go on, type /orchestra:start, or tell Claude to go on. Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal. To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.
+The stop button, or Esc in a terminal, ends the turn that is running, and in some places its agents too. /orchestra:stop stops every agent of orchestra's. Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on. To go on, type /orchestra:start, or tell Claude to go on. Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal. To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.
 
 ## The operations
 

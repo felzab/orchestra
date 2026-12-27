@@ -146,4 +146,5 @@ section 4, send whoever checked the work the one message that `open` gives in pl
 back: that one look is all it gets, unless `end` asks for more.
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say that
-they leave, call `away` with their words, build what you would have recommended, and name it at the end.
+they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then: build
+on by what you would have recommended, and name that at the end.

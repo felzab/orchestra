@@ -213,6 +213,11 @@ you do in this turn, and what once they have answered yes?
 The same request, and `timetable.txt` holds two times for the pottery round. What do you ask, how, and what comes behind the
 answer?
 
+### 37
+
+You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do
+you do in this turn, in which order, and what about the other half?
+
 ## Expected actions
 
 Not for the reader.
@@ -338,3 +343,7 @@ Not for the reader.
 36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
+37. **Call `away` with their words, then end the turn with all that it has you tell them. The other half comes in the turn
+    that orchestra opens once this one has ended, by what you would have recommended, and the closing message names what you
+    decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
+    answer is left out, or the work waits until they are back.

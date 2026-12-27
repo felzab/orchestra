@@ -24,7 +24,7 @@ export const stopTexts = {
   howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** On the page alone, as is the next one. */
   button:
-    'The stop button, or Esc in a terminal, ends the turn that is running and stops no agent. ' +
+    'The stop button, or Esc in a terminal, ends the turn that is running, and in some places its agents too. ' +
     "/orchestra:stop stops every agent of orchestra's.",
   afterTurn: 'Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal.',
   /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
