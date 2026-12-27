@@ -238,6 +238,33 @@ test('a finished work and one of another folder do not stand in the folder', asy
   expect(moved).not.toContain('delete the folder')
 })
 
+test('between two stages status names the work, what the next stage builds and how it begins, in both versions', async () => {
+  const stage = 'The members.\n/orchestra:do remove work=cart'
+  const over = (nextStage?: string): Files => ({
+    [`${data}/held/${key}.json`]: holder('other', null),
+    [`${data}/cart/work.json`]: JSON.stringify({ ...(JSON.parse(work('cart', session('cart-1', { end: today, ...(nextStage === undefined ? {} : { nextStage }) }))) as Work), end: { at: today, how: 'done' } }),
+  })
+  const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
+  const quoted = 'What it builds, as it was written down:\n> The members.\n> /orchestra:do remove work=cart'
+  for (const caller of ['person', 'coordinator'] as const) {
+    const alone = await printStatus(makeStatus(over(stage)), caller)
+    expect(alone).toStartWith(
+      `A stage of the work "cart" ended on 2026-02-02 at 03:00.\n\nThe work "cart" has a next stage. To begin it, type \`/orchestra:start\`. If you no longer want it, say so then. ${quoted}\n\n`,
+    )
+    const without = await printStatus(makeStatus(over()), caller)
+    expect([without.startsWith(statusTexts.workEnded('cart', today)), without.includes('stage')]).toEqual([true, false])
+    // A start goes on with the work that is open, whether or not a conversation has it.
+    const held = { ...over(stage), ...beside, [`${data}/held/${key}.json`]: JSON.stringify({ conversation: me, title: null, work: 'menu' }) }
+    for (const files of [held, { ...over(stage), ...beside }]) {
+      expect(await printStatus(makeStatus(files), caller)).toContain(
+        `\n\nThe work "cart" has a next stage. Once no other work waits in this folder, \`/orchestra:start\` names it, and you say whether it begins. ${quoted}\n\n`,
+      )
+    }
+  }
+  const elsewhere = Object.entries(over(stage)).map(([path, text]) => [path, text.replace('"/shop"', '"/copy"')])
+  expect(await printStatus(makeStatus(Object.fromEntries(elsewhere) as Files))).not.toContain('next stage')
+})
+
 test('each damaged file of a work in the folder, and each beside the works, is named once, and the other sections stand', async () => {
   const ofWork = ['plan.json', 'log/0001.jsonl', 'ledger/0001.jsonl', 'agents/TILL.json', 'amendments.jsonl']
   for (const file of [

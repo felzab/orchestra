@@ -24,7 +24,7 @@ const quoted = (names: readonly string[]): string => names.map((name) => `"${nam
 const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
 
 /** A text of somebody else's, each line behind a sign that marks it as quoted. */
-const quote = (text: string): string =>
+export const quote = (text: string): string =>
   text
     .split(lineBreak)
     .map((line) => `> ${line}`)
