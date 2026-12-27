@@ -22,12 +22,32 @@ const span = ({ from, to }: Range): string => {
 const under = ({ mostly }: Range): string => (mostly === undefined ? '' : `, mostly under ${String(mostly)}`)
 
 /**
- * The points of a normal week on Ultra for a work of about 7,000 changed lines that one conversation builds and two agents
- * check. One such work was measured, in December 2026: 6,946 lines and one agent that checked, for 3.65 million weighted
- * tokens. A second agent is reckoned at half a million, and a point holds about 6.7 million.
+ * The two large works that were measured, in December 2026. Plain Claude Code built each in one conversation, and one agent
+ * checked it. `lines` are those added and removed, without what lay there at the start, and `points` those of a normal week
+ * on Ultra, of which one holds about 6.7 million weighted tokens.
  */
-const largeWork = 0.6
-const pointsOn = ({ weeks }: { readonly weeks: number }): string => String(Number((largeWork * weeks).toFixed(1)))
+const largeWorks = [
+  { lines: 6391, minutes: 47, points: 3.65 / 6.7 },
+  { lines: 8404, minutes: 152, points: 9.89 / 6.7 },
+]
+/** The changed lines of a far larger one, whose figures Claude can pass on. Nobody has built one that large. */
+const farLarger = 50_000
+
+const grouped = (count: number): string => count.toLocaleString('en-US')
+const fromTo = (figures: readonly number[], nameOf: (figure: number) => string): string =>
+  `${nameOf(Math.min(...figures))} to ${nameOf(Math.max(...figures))}`
+const linesOfLarge = fromTo(largeWorks.map(({ lines }) => Math.round(lines / 100) * 100), grouped)
+const hoursOfFarLarger = fromTo(largeWorks.map(({ lines, minutes }) => ((farLarger / lines) * minutes) / 60), (hours) => hours.toFixed(0))
+
+interface Plan {
+  /** How many of its weeks one on Ultra holds. */
+  readonly weeks: number
+}
+/** What each took of a week on this plan, in percent. */
+const shareOfLarge = ({ weeks }: Plan): string =>
+  fromTo(largeWorks.map(({ points }) => points * weeks), (share) => String(Number(share.toFixed(share < 10 ? 1 : 0))))
+const shareOfFarLarger = ({ weeks }: Plan): string =>
+  fromTo(largeWorks.map(({ lines, points }) => (farLarger / lines) * points * weeks), (share) => share.toFixed(0))
 
 /** When a check that was sent out at `sent` is done with what it brings, or `null` where that takes longer than usual. */
 function whenDone(sent: number, { from, likely, to }: Range, now: number): string | null {
@@ -49,21 +69,21 @@ export const simpleEndTexts = {
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
     'Tell them only the one for the level you choose, as it stands and with no guess of your own.',
-  /**
-   * Behind either, whose works were mostly small. The one large work whose time was measured is that of `largeWork`: plain
-   * Claude Code built it.
-   */
+  /** Behind either, whose works were mostly small. */
   tookLarge:
-    'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.',
+    `For a far larger work name instead, as a rough guess from two works, the ${fromTo(largeWorks.map(({ minutes }) => minutes), String)} minutes that plain Claude Code with one agent that checked took for about ${linesOfLarge} changed lines. ` +
+    `A still larger one takes longer in proportion to its size: ${grouped(farLarger)} changed lines would take some ${hoursOfFarLarger} hours. ` +
+    'Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.',
   /** Of the week, in place of `tookOfWeek` where too few of their own say it. `tier` is the account's plan as `readTier` gives it. */
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']
     if (plan === undefined) return 'Say nothing of their week, since nobody can tell how much their plan holds.'
-    const onTheirs = plan.weeks === 1 ? '' : ` So on their plan it takes about ${pointsOn(plan)} %.`
+    const onTheirs = plan.weeks === 1 ? '' : ` So on their plan it takes about ${shareOfLarge(plan)} %.`
     return (
-      `Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about ${String(largeWork)} % of a week on Ultra.` +
-      `${plan.holds}${onTheirs} A smaller one takes less and a larger one more. ` +
-      'Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
+      `Reckoned from two works, one of about ${linesOfLarge} changed lines with one agent that checks takes about ${shareOfLarge({ weeks: 1 })} % of a week on Ultra.` +
+      `${plan.holds}${onTheirs} A smaller one takes less and a larger one more, in proportion to its size: ` +
+      `${grouped(farLarger)} changed lines would take about ${shareOfFarLarger(plan)} % of a week on their plan. ` +
+      'Tell them, as a rough guess from two works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
     )
   },
   /** Behind `tookOfWeek`, whose works were mostly small, or nothing where nobody can tell what their plan holds. */
@@ -71,8 +91,9 @@ export const simpleEndTexts = {
     const plan = plans[tier ?? '']
     if (plan === undefined) return []
     return [
-      'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: ' +
-        `about 7,000 changed lines with two agents that check take about ${pointsOn(plan)} % of a week on their plan.`,
+      'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from two works: ' +
+        `about ${linesOfLarge} changed lines with one agent that checks take about ${shareOfLarge(plan)} % of a week on their plan, ` +
+        `and ${grouped(farLarger)} would take about ${shareOfFarLarger(plan)} %.`,
     ]
   },
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
