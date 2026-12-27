@@ -24,6 +24,7 @@ import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
+import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { commitAt } from '../io/git.ts'
 import { builtIn } from '../io/last-reading.ts'
@@ -40,7 +41,7 @@ import { listBranches } from '../io/workspace.ts'
 import { endWaitingTexts, namedAtMost } from '../text/end-waiting.ts'
 import { finalTexts } from '../text/final.ts'
 import { handbackSteps, handbackTexts, inBrief, listEntries } from '../text/handback.ts'
-import { plainText } from '../text/status.ts'
+import { plainText, statusTexts } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
 import { countLastReaders, describeFigures, describeWishes, findMade, findWishes } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
@@ -167,6 +168,7 @@ async function sayYours($: EngineInterface, facts: EndFacts): Promise<string> {
   const lines = [
     ...unreadable.map((file) => short.line(nameFile(file))),
     ...new Set(listEntries(theirs, say, { isOver })),
+    ...(await sayPages($, facts)),
     ...(await isToMerge($, facts) ? [short.toMerge(session.branch ?? '', session.base ?? '', !isOver)] : []),
     ...(next === null ? [] : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length)]),
   ]
@@ -519,9 +521,25 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
   const theirs = sortEntries(items)
     .waiting.filter(({ holder }) => holder === 'person')
     .map((entry) => (next === null && outlives(entry) ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id)) : line(entry.text)))
-  const lines = [...unreadable.map(nameFile), ...theirs]
+  const lines = [...unreadable.map(nameFile), ...theirs, ...(await sayPages($, facts))]
   if (await isToMerge($, facts)) lines.push(handbackTexts.toMerge(session.branch ?? '', session.base ?? '', next?.name ?? null))
   return lines
+}
+
+/** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
+async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
+  const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
+  const pages = await Promise.all(
+    items.map(async (page) => {
+      const left = (await stillOpen($, folder, page, open)).flatMap(({ entry, question }) => (typeof entry !== 'string' && typeof question === 'string' ? [question] : []))
+      if (left.length === 0) return []
+      // A later round that was not published leaves the link at an earlier one, and no file says so.
+      const file = page.link !== null && page.round === 1 ? null : await findPageFile($, call.place, work.name, page)
+      const waits = statusTexts.pageWaits(left.length, page.link, file, { isHere: true, isOfEarlier: page.session !== session.name, isWhole: true, mayBeAnswered: true })
+      return [handbackTexts.page(waits, left, next === null)]
+    }),
+  )
+  return [...unreadable.map((file) => short.line(nameFile(file))), ...pages.flat()]
 }
 
 /** Whether the session's own branch stands with a change on it, which the person may want in the branch it was cut from. */

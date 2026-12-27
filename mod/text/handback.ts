@@ -285,6 +285,13 @@ export const handbackTexts = {
 
   // What is the person's, and what is left
   nothingYours: 'Nothing waits for you.',
+  /** A page that waits for their answers. `waits` says so and where it is, on one line or several, and `isOver` is as for `listEntries`. */
+  page: (waits: string, questions: readonly string[], isOver: boolean): string =>
+    [
+      `- ${waits.replaceAll('\n', '\n  ')}`,
+      ...(isOver ? [`  ${endWaitingTexts.answer}`] : []),
+      ...questions.map((one) => `  - ${sentence(one)}`),
+    ].join('\n'),
   /** Nobody knows here whether it is merged, since a branch can stay for another reason. */
   toMerge: (branch: string, base: string, next: string | null): string =>
     `- If the work on the Git branch \`${branch}\` is not in \`${base}\` yet, tell Claude to merge it ` +

@@ -649,6 +649,45 @@ test('what an ended work leaves is named once, with who has it, where it stands 
   }
 })
 
+test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
+  const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
+    ...{ round: number, at, state, ruling: null },
+    items: [{ number: 1, kind: 'approve', question: `Is header ${String(number)} right?` }, { number: 2, kind: 'choose', question: 'Blue or red?', entry: 'L-1' }],
+  })
+  const askedOn = (link: string | null, ...rounds: readonly ReturnType<typeof round>[]) => ({
+    [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-1', link, rounds }),
+  })
+  const question = entry('L-1', 'question', 'Blue or red?', 'person')
+  const link = 'https://claude.ai/header'
+  const file = '/home/ada/.cache/orchestra/shop/shop-1/pages/aaaa-2.html'
+  const unless = 'unless you have already answered it in the chat'
+  const said = { ...{ number: 1, at: '2026-01-05T03:04:05+00:00', session: 'shop-1', question: 'Is header 1 right?', options: [], recommended: null }, ...{ answer: 'Yes', reach: 'question', source: 'chat', withdraws: null, sets: null } }
+  for (const [name, files, waits] of [
+    ['published', askedOn(link, round('waiting')), [`- 1 question waits for you on this page, ${unless}: ${link}`]],
+    ['a file alone', { ...askedOn(null, round('replaced'), round('waiting', 2)), [file]: 'A page' }, [`- 1 question waits for you on this page, ${unless}: ${file}`]],
+    ['a file that is gone', askedOn(null, round('waiting')), [`- 1 question waits for you on a page, ${unless}. If you no longer find it, ask Claude for it.`]],
+    ['answered', askedOn(link, round('answered')), null],
+    ['answered in the chat', { ...askedOn(link, round('waiting')), [`${shop}/rulings.jsonl`]: jsonLines([said]) }, null],
+  ] as const) {
+    for (const isOver of [false, true]) {
+      const one = project({
+        plan: { sessions: isOver ? [] : [next] },
+        files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines([question]), ...files },
+        session: { branch: null, base: null },
+      })
+      const text = isOver ? await one.stop() : (await one.end()).text
+      const asked = `  - Is header ${name === 'a file alone' ? '2' : '1'} right?`
+      const expected = waits === null ? [] : [...waits, ...(isOver ? [`  ${endWaitingTexts.answer}`] : []), asked]
+      for (const [version, part] of [['short', shortOf(text).get(short.needs)], ['full', partsOf(fullOf(one)).get(headings.yours)]] as const) {
+        const lines = part?.split('\n') ?? []
+        expect([name, isOver, version, lines.slice(1, 1 + expected.length)]).toEqual([name, isOver, version, expected])
+        // The question that is an entry stands in the list of those, and nowhere twice.
+        expect([name, version, part?.split('Blue or red?').length, part?.includes('right?')]).toEqual([name, version, 2, waits !== null])
+      }
+    }
+  }
+})
+
 test('of a long list the person gets what is theirs to do, the first important findings and the way to the rest', async () => {
   const place = '(src/a.ts :: total)'
   const found = (id: number, holder: string, more: object = {}) =>
