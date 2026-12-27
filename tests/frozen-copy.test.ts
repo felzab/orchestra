@@ -31,9 +31,9 @@ function project() {
   // Claude Code's own copy, which the made-up engine does not have.
   const copy = async (from: string, to: string) => engine.$.fs.write(to, await engine.$.fs.read(from))
   const $ = { ...engine.$, fs: { ...engine.$.fs, copy } }
-  const freezeIt = async (change: Partial<SessionStage> = {}, files: Parameters<typeof freeze>[3] = {}) => {
+  const freezeIt = async (change: Partial<SessionStage> = {}, files: Parameters<typeof freeze>[3] = {}, by = $) => {
     const stage: SessionStage = { stage: 'whole', number: 1, item: 'S9', commit: end, base, tree: 'worktree', readers: [], ...change }
-    return freeze($, { ...(await makeScope($, run)), ...callOf('review', 'coordinator'), isTyped: false, notes: [] }, stage, files)
+    return freeze(by, { ...(await makeScope(by, run)), ...callOf('review', 'coordinator'), isTyped: false, notes: [] }, stage, files)
   }
   /** What lies in the stage's folder, but for git's own file. */
   const lies = (): Record<string, string> =>
@@ -144,6 +144,32 @@ test('a second call ends with the same folder and loses nothing, and a folder gi
     const both = { 'change.diff': ofShops + ofTill, 'messages.txt': messagesOf(shop) }
     expect([name, shop.lies()]).toEqual([name, { ...stands, ...both }])
   }
+})
+
+test('messages longer than a call gives back reach the readers whole, and those that git cannot write are not there', async () => {
+  const shop = project()
+  // Claude Code gives back the first 4 MiB of what a program prints.
+  const most = 4 * 1024 * 1024
+  const words = `Till: It says why\n\n${'why\n'.repeat(most / 4)}last`
+  const end = shop.commit(words, { 'till.txt': 'three\n' })
+  const full = { isSet: true }
+  const start: typeof shop.$.process.run = async (argv, init) => {
+    const answer = await shop.$.process.run(argv, init)
+    const output = argv.find((arg) => arg.startsWith('--output=') && arg.includes('/messages.txt'))
+    if (output !== undefined && full.isSet) {
+      shop.files.set(output.slice('--output='.length), 'commit')
+      return { ...answer, exitCode: 128, stderr: 'fatal: No space left on device' }
+    }
+    return answer.stdout.length > most ? { ...answer, stdout: answer.stdout.slice(0, most), isStdoutTruncated: true } : answer
+  }
+  const $ = { ...shop.$, process: { ...shop.$.process, run: start } }
+
+  const messages = `${folder}/messages.txt`
+  const said = frozenTexts.notWritten(messages, 'fatal: No space left on device')
+  expect([await shop.freezeIt({ commit: end }, {}, $), shop.files.has(messages)]).toEqual([{ kind: 'stops', text: said }, false])
+  full.isSet = false
+  expect(await shop.freezeIt({ commit: end }, {}, $)).toEqual({ folder, tree })
+  expect(shop.files.get(messages) === `commit ${end}\n\n${words}\n\n${messagesOf(shop)}`).toBe(true)
 })
 
 test('a result in no commit is copied file by file, and what is not there keeps all of it from being read', async () => {

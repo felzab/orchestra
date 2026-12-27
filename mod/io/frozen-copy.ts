@@ -97,9 +97,10 @@ export async function freeze(
     if (commit === null) return stage.tree === null ? null : copyResults($, call, tree, results)
     const unmade = stage.tree === 'worktree' ? await placeTree($, call, tree, commit) : null
     if (unmade !== null || base === null) return unmade
-    const change = `${folder}/change.diff`
+    const [change, messages] = [`${folder}/change.diff`, `${folder}/messages.txt`]
     const undone = (await $.fs.exists(change)) ? null : await writeDiff($, call, change, { base, commit, paths })
-    return undone ?? writeMessages($, call, `${folder}/messages.txt`, { base, commit })
+    if (undone !== null || (await $.fs.exists(messages))) return undone
+    return writeByGit($, call, messages, (output) => ['log', '--format=commit %H%n%n%B', output, `${base}..${commit}`])
   }
   const text = await inTurn(folder, make)
   return text === null ? { folder, tree: stage.tree === null ? null : tree } : { kind: 'stops', text }
@@ -141,41 +142,36 @@ async function placeTree($: EngineInterface, scope: Scope, tree: string, commit:
 }
 
 /**
- * Has git write into a file what a span changes, or what each of these commits does, whole or not at all, and gives why that
- * did not work, or `null`. Git writes it itself, since a call gives back 4 MiB at most and loses each byte that is not UTF-8.
+ * Has git write what it prints into a file, whole or not at all, and gives why that did not work, or `null`. Git writes it
+ * itself, since a call gives back 4 MiB at most and loses each byte that is not UTF-8. `argsWith` gets the option for it.
  */
-export async function writeDiff(
-  $: EngineInterface,
-  scope: Scope,
-  file: string,
-  change: Span | { readonly commits: readonly string[] },
-): Promise<string | null> {
+async function writeByGit($: EngineInterface, scope: Scope, file: string, argsWith: (output: string) => readonly string[]): Promise<string | null> {
   const unfinished = `${file}.unfinished`
   // Git makes no folder for it.
   const unopened = endUnwritten(await writeText($, scope, unfinished, ''))
   if (unopened !== null) return unopened.text
-  // A name outside ASCII stands as it is, and no program of the person's shows the change its own way.
-  const options = ['--no-ext-diff', '--no-textconv', `--output=${unfinished}`]
-  // Of several commits `git show` closes the file behind the first before 2.39, and one walk over all of them does not.
-  const asked =
-    'commits' in change
-      ? ['log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', ...options, ...change.commits]
-      : ['diff', ...options, change.base, change.commit, ...behindDashes(change.paths ?? [])]
-  const args = ['-c', 'core.quotePath=false', '--literal-pathspecs', ...asked]
-  const refusal = refusalIn(await runGit($, scope.place.workspace, args))
+  const refusal = refusalIn(await runGit($, scope.place.workspace, argsWith(`--output=${unfinished}`)))
   if (refusal !== null) return texts.notWritten(file, refusal)
   await $.fs.rename(unfinished, file)
   return null
 }
 
-async function writeMessages(
+/** Has git write into a file what a span changes, or what each of these commits does, as `writeByGit` does it. */
+export function writeDiff(
   $: EngineInterface,
   scope: Scope,
   file: string,
-  { base, commit }: Span,
+  change: Span | { readonly commits: readonly string[] },
 ): Promise<string | null> {
-  const messages = await ask($, scope.place.workspace, ['log', '--format=commit %H%n%n%B', `${base}..${commit}`], 'throws')
-  return endUnwritten(await writeText($, scope, file, messages))?.text ?? null
+  // A name outside ASCII stands as it is, and no program of the person's shows the change its own way.
+  const options = ['--no-ext-diff', '--no-textconv']
+  // Of several commits `git show` closes the file behind the first before 2.39, and one walk over all of them does not.
+  const asked =
+    'commits' in change
+      ? ['log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', ...options]
+      : ['diff', ...options]
+  const what = 'commits' in change ? change.commits : [change.base, change.commit, ...behindDashes(change.paths ?? [])]
+  return writeByGit($, scope, file, (output) => ['-c', 'core.quotePath=false', '--literal-pathspecs', ...asked, output, ...what])
 }
 
 /**

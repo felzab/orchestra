@@ -1473,7 +1473,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const form = args.find((arg) => arg.startsWith('--format='))
       const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing], 1)
+      const output = args.find((arg) => arg.startsWith('--output='))
+      allow('log', args, [form ?? '', words ?? '', most ?? '', output ?? '', '-z', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
@@ -1515,7 +1516,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       }
       const end = args.includes('-z') ? '\0' : '\n'
       const shown = most === undefined ? found : found.slice(0, Number(most.slice(1)))
-      return ok(shown.map((id) => `${say(id)}${end}`).join(''))
+      const said = shown.map((id) => `${say(id)}${end}`).join('')
+      if (output === undefined) return ok(said)
+      const file = output.slice('--output='.length)
+      if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) throw new Error('The made-up git logs into a folder that is there.')
+      files.set(file, said)
+      return ok()
     },
     // With "--output=<whole path>" it writes what differs between the index and the disk into that file, here a line for each
     // path in place of the change, or what differs between two commits: here the line that names each file and the lines that
