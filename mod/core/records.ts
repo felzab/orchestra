@@ -204,7 +204,12 @@ export interface PlannedRequirement {
   readonly needs?: readonly string[]
   /** The name of the session that owns it. */
   readonly session?: string
-  readonly carried?: { readonly holder: string; readonly ruling: number | null }
+  readonly carried?: {
+    readonly holder: string
+    readonly ruling: number | null
+    /** What `landed` of its item held as it was handed on though it was known not to be met. */
+    readonly unmet?: string
+  }
   readonly dropped?: { readonly ruling: number }
   /** The id of the amendment that says it is not built. */
   readonly notBuilt?: string
@@ -1062,7 +1067,7 @@ const plan = object<Plan>(
           kind: proofKind,
           needs: listOf(requirementId),
           session: text,
-          carried: object<NonNullable<PlannedRequirement['carried']>>({ holder: text, ruling: orNull(ordinal) }),
+          carried: object<NonNullable<PlannedRequirement['carried']>>({ holder: text, ruling: orNull(ordinal), unmet: text }, ['unmet']),
           dropped: object<NonNullable<PlannedRequirement['dropped']>>({ ruling: ordinal }),
           notBuilt: amendmentId,
           evidence: listOf(

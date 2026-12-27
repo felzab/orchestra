@@ -564,6 +564,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].carried` | an object or `null` | That it was handed on and is not met here |
 | `requirements[].carried.holder` | text | Who has it now |
 | `requirements[].carried.ruling` | a whole number, 1 or more, or `null` | The number of your answer that says so |
+| `requirements[].carried.unmet` | text or `null` | What `landed` of its item held as it was handed on, where it was known not to be met. It counts as open while `landed` holds the same |
 | `requirements[].dropped` | an object or `null` | That it was given up |
 | `requirements[].dropped.ruling` | a whole number, 1 or more | The number of your answer that says so |
 | `requirements[].notBuilt` | text of the form AM-7, or `null` | The change in `amendments.jsonl` that says it is not built |

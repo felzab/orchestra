@@ -743,6 +743,23 @@ test('a requirement that is carried ends the finding that it is not met, to whom
   ])
 })
 
+test('what a session takes over as not met is open there until its item lands again', async () => {
+  const one = shopWith([{ ...finding, text: 'REQ-1 is not met.', requirement: 'REQ-1' }])
+  const change = (file: string, to: (old: Plan & typeof recorded) => object) =>
+    one.files.set(file, JSON.stringify(to(JSON.parse(one.files.get(file) ?? '') as Plan & typeof recorded)))
+  const landedAs = (landed: string) =>
+    change(plan, (old) => ({ ...old, items: [item('S1', { landed, requirements: ['REQ-1'] })], requirements: old.requirements?.slice(0, 1) }))
+  landedAs('0a1b2c3')
+  expect((await one.settle({ carry: [{ requirement: 'REQ-1', holder: 'shop-2' }] })).exitCode).toBe(0)
+  change(`${shop}/work.json`, (old) => {
+    const [first] = old.sessions
+    return { ...old, sessions: [{ ...first, end: at }, { ...first, number: 2, name: 'shop-2' }] }
+  })
+  expect(await one.status()).toContain('The requirements: 1 still open.')
+  landedAs('4d5e6f7')
+  expect(await one.status()).toContain('The requirements: 1 built and not shown to hold.')
+})
+
 test('what a call says of an entry itself holds, also where it carries the requirement of that entry', async () => {
   const unmet = { ...finding, text: 'REQ-1 is not met.', requirement: 'REQ-1' }
   const step = { kind: 'step', text: 'REQ-1 is still to do.', holder: 'person', requirement: 'REQ-1' }
