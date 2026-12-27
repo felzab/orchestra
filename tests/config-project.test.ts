@@ -6,7 +6,9 @@ import { makeScope } from '../mod/events/session.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { approvalTexts } from '../mod/text/command-approval.ts'
 import { configProjectTexts as texts } from '../mod/text/config-project.ts'
+import { gateTexts } from '../mod/text/gate.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, cutAt, data, logged, makeCaller, me, run, shownIn, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -20,9 +22,9 @@ const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
 const redact = (text: string) => Promise.resolve(text.replace(/(?<=TOKEN=["']?)[^\s"']{4,}/g, '[REDACTED]'))
 
 /** The session's checkout on its branch, with these files committed, and changes of the person's, one of them staged. */
-function shop(files: Readonly<Record<string, string>> = {}, branch: string | null = 'shop-1') {
-  const given = worked(me, cutAt('0a1b2c3', { branch }))
-  const made = makeCaller({ ...given, files: { ...given.files, ...files } })
+function shop(files: Readonly<Record<string, string>> = {}, branch: string | null = 'shop-1', answers: readonly string[] = []) {
+  const given = worked(me, cutAt('0a1b2c3', { branch, carried: ['a.txt', 'staged.txt'] }))
+  const made = makeCaller({ ...given, answers, files: { ...given.files, ...files } })
   const git = makeGit(made.files)
   const ask = (...args: readonly string[]): string => git.run('/shop', args).stdout
   ask('init', '-b', 'main')
@@ -33,8 +35,8 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
   made.files.set('/shop/staged.txt', 'staged')
   ask('add', 'staged.txt')
   const { $ } = withGit(made, git)
-  /** What breaks: a commit that is still running after ten minutes, and the file of a yes with this text in it. */
-  const breaks = { isLate: false, yesTo: null as string | null }
+  /** What breaks: a commit that is still running after ten minutes, the file of a yes with this text in it, and a list of all that changed, which is longer than Claude Code hands on. */
+  const breaks = { isLate: false, yesTo: null as string | null, isLong: true }
   const engine = {
     ...$,
     session: { ...$.session, redact },
@@ -51,8 +53,7 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
           throw new Error('$.process.run(git) aborted: still running after 600000 ms')
         }
         const answer = await $.process.run([...argv], init)
-        // A list of all that changed is longer than Claude Code hands on.
-        return argv.includes('status') && !argv.includes('--') ? { ...answer, isStdoutTruncated: true } : answer
+        return breaks.isLong && argv.includes('status') && !argv.includes('--') ? { ...answer, isStdoutTruncated: true } : answer
       },
     },
   } as unknown as EngineInterface
@@ -63,6 +64,7 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
     breaks,
     call: (input: JsonObject, how: Partial<Incoming> = {}) =>
       answerCall(engine, makeRegistry(engine), { ...callOf('config', 'coordinator', input), ...how }, run),
+    gate: () => answerCall(engine, makeRegistry(engine), callOf('gate', 'coordinator', {}), run),
     /** The paths the branch changed, and its commits. */
     branch: () => [ask('diff', '--name-only', '-z', 'main', 'shop-1'), ask('rev-list', 'main..shop-1').split('\n').length - 1],
     held: () => JSON.parse(made.files.get(settings) ?? 'null') as unknown,
@@ -168,6 +170,32 @@ test('a command that is saved by its name alone is told at once to lack a yes, a
   for (const said of [(await desk.call({ set: { gate: 'npm test' } })).text, (await desk.call({ set: { keepWorkingFilesDays: 30 } })).text]) {
     expect(said).not.toContain(texts.withoutYes(['npm test']))
   }
+})
+
+test('a command that Claude sets is asked about at once and committed after a yes, and while the person is away nobody is asked', async () => {
+  const set = { set: { gate: 'npm test' } }
+  const { above, entries, below } = approvalTexts.question(['npm test'])
+  const question = `${above}${entries.join('\n')}${below}`
+  const [yes, no] = [approvalTexts.yes(1), approvalTexts.no(1)]
+
+  const agreed = shop({}, 'shop-1', [yes])
+  const { text, exitCode } = await agreed.call(set)
+  expect([exitCode, text.split('\n').slice(1)]).toEqual([0, [texts.kept(['npm test']), texts.committed('shop-1')]])
+  expect([agreed.branch(), agreed.held()]).toEqual([oneCommit, set.set])
+  // The check starts, for which this made-up computer has no shell, and nobody is asked again.
+  agreed.breaks.isLong = false
+  expect((await agreed.gate()).text).toContain(gateTexts.result('npm test', 1, 0, '').split(' after ')[0] ?? '')
+  expect(agreed.asked).toEqual([question])
+
+  const declined = shop({}, 'shop-1', [no])
+  const refused = await declined.call(set)
+  expect([refused.exitCode, refused.text.split('\n').slice(1), declined.branch()]).toEqual([0, [approvalTexts.refused(['npm test'])], ['', 0]])
+  expect([await declined.may('npm test'), declined.asked]).toEqual(['refused', [question]])
+
+  const alone = shop({}, 'shop-1', [yes])
+  alone.files.set(record, JSON.stringify({ ...(JSON.parse(alone.files.get(record) ?? '') as object), away: { since: '2026-01-02T03:04:05+00:00' } }))
+  const kept = await alone.call(set)
+  expect([kept.exitCode, kept.text.split('\n').slice(1), alone.branch(), alone.asked]).toEqual([0, [texts.withoutYes(['npm test'])], ['', 0], []])
 })
 
 test('a yes that cannot be stored is told apart from those that are', async () => {

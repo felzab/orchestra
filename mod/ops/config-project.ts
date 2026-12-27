@@ -2,7 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { isEntry } from '../core/config.ts'
 import type { Call, JsonObject, JsonValue, Outcome, Phase } from '../core/types.ts'
-import { commandsIn, keepYes, withoutYes } from '../io/command-approval.ts'
+import { readAway } from '../io/away.ts'
+import { commandsIn, keepYes, mayRun, withoutYes } from '../io/command-approval.ts'
 import { askGit, listStatus } from '../io/commit-own.ts'
 import { changeSettings, isSame, readSettings } from '../io/config.ts'
 import { git } from '../io/git.ts'
@@ -12,6 +13,7 @@ import { barOf } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { maskWords } from '../io/words.ts'
 import { endUnwritten, step } from '../io/work.ts'
+import { approvalTexts } from '../text/command-approval.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectSteps as steps, configProjectTexts as texts } from '../text/config-project.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
@@ -79,6 +81,43 @@ export async function saveProject($: EngineInterface, call: Call): Promise<Outco
   if (written.fault !== null) return end('failed', written.fault)
   const { kind, text } = await step(steps.commit, () => commit($, call, bar.branch, before.code !== ''))
   return end(kind, text)
+}
+
+/** Whether the project's file held a change that is in no Git commit, for `askAtOnce`, before `config` writes it. */
+export async function isFileChanged($: EngineInterface, { place }: Call): Promise<boolean> {
+  const state = await step(steps.commit, () => stateOf($, place.workspace))
+  return state.kind === 'goes' && state.code !== ''
+}
+
+/**
+ * Puts the question on commands without a yes that the coordinator has just written into the project's file, which would else
+ * come before the first of them runs, and commits the file after a yes. Nobody is asked while they are away, nor without a
+ * session, where no yes could be stored. `fault` is why the file was not committed.
+ */
+export async function askAtOnce(
+  $: EngineInterface,
+  call: Call,
+  commands: readonly string[],
+  wasChanged: boolean,
+): Promise<{ readonly said: readonly string[]; readonly fault: string | null }> {
+  const live = await step(steps.askBars, () => findLiveSession($, call))
+  if (live === null || (await readAway($, call)) !== null) return { said: [texts.withoutYes(commands)], fault: null }
+  const by = { allowed: [] as string[], refused: [] as string[], unasked: [] as string[] }
+  // One dialog shows all of them, and a person who closed it does not get it again at once.
+  for (const one of commands) by[await step(steps.keepYes, () => mayRun($, call, one, by.unasked.length === 0))].push(one)
+  const unstored = await step(steps.keepYes, () => withoutYes($, call, by.allowed))
+  const stored = by.allowed.filter((one) => !unstored.includes(one))
+  const said = [
+    ...(stored.length === 0 ? [] : [texts.kept(stored)]),
+    ...(unstored.length === 0 ? [] : [texts.keptHere(unstored)]),
+    ...(by.refused.length === 0 ? [] : [approvalTexts.refused(by.refused)]),
+    ...(by.unasked.length === 0 ? [] : [texts.withoutYes(by.unasked)]),
+  ]
+  if (by.allowed.length === 0 || live.session.branch === null) return { said, fault: null }
+  const bar = await step(steps.askBars, () => barOf($, call))
+  if (bar.kind === 'stops') return { said, fault: bar.text }
+  const { kind, text } = await step(steps.commit, () => commit($, call, bar.branch, wasChanged))
+  return kind === 'ran' ? { said: [...said, text], fault: null } : { said, fault: text }
 }
 
 /** Writes what the file lacks, with a line for each change, which the person sees as for every other setting. */
