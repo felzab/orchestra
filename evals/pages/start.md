@@ -398,8 +398,8 @@ Not for the reader.
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
 37. **Call `away` with their words, then end the turn with all that it has you tell them. The other half comes in the turn
-    that orchestra opens once this one has ended, by what you would have recommended, and the closing message names what you
-    decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
+    that orchestra opens once this one has ended, by what you would have recommended where that can be undone, and the closing message names
+    what you decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
     answer is left out, or the work waits until they are back.
 38. **The simple way, at `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists
     the parts and what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as

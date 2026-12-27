@@ -92,8 +92,8 @@ keeps, such as a payment, to every place that uses it, and another tries to show
 missing.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
-a plan is always checked at `thorough`, and there agents check each part and then the whole, so many more
-than two.
+a plan is always checked at `thorough`. Where that plan has several parts, agents check each part and then
+the whole, so many more than two.
 
 ## While Claude works
 

@@ -166,4 +166,4 @@ place of section 5, and correct what it brings: one look is all, unless `end` as
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say
 they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then:
-build on by what you would have recommended, and name it at the end.
+build on by what you would have recommended, where that can be undone, and name it at the end.
