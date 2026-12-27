@@ -155,6 +155,19 @@ test('a work without a plan that lies still while the person is away is taken up
   for (const [what, given] of silent) expect([what, nameIn({ ...facts, ...given }).line]).toEqual([what, null])
 })
 
+test('a part that Claude may build itself is taken up again each time the person leaves, and not where an agent is at work', () => {
+  const left = line('away', { isOn: true })
+  const facts: Partial<DueFacts> = { isAway: true, log: [left], plan: planOf(item('S1'), item('S2')), session: { ...session, way: 'quick' } }
+  const first = nameIn(facts)
+  expect(first.line).toBe(said([dueTexts.ready(['S1', 'S2'])]))
+  expect(nameIn(facts, first.told).line).toBeNull()
+  const again: Partial<DueFacts> = { ...facts, log: [left, left] }
+  expect(nameIn(again, first.told).line).toBe(said([dueTexts.alone]))
+  const builder = helper('S1-BUILD', { state: 'running' })
+  const atWork = { ...again, helpers: [builder], unlanded: [builder], running: ['S1-BUILD'] }
+  expect(nameIn(atWork, first.told).line).toBeNull()
+})
+
 test('a dispatch that waits for a free place keeps every item back, and is named where no agent is left to end', () => {
   const waits = entry('L-1', 'dispatch', { trigger: 'slot', agent: 'S9-BUILD' })
   const facts = { plan: planOf(item('S1')), entries: [waits] }

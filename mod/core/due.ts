@@ -193,7 +193,7 @@ export function nameDue(
   const requirements = nameReading(facts, reading)
 
   const { together = [], session } = facts
-  const alone = isSilent ? [] : findAlone(facts)
+  const alone = isSilent ? [] : findAlone(facts, ready.length > 0)
   const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
 
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
@@ -214,7 +214,8 @@ export function nameDue(
     ...fresh(saving).map(({ sentence }) => sentence),
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
-    ...fresh(alone).map(() => dueTexts.alone),
+    // What can begin is named by that sentence the first time.
+    ...(begin.length > 0 ? [] : fresh(alone)).map(() => dueTexts.alone),
   ]
   const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...reopened, ...asking, ...unasked, ...saving, ...proposed, ...signs, ...alone]
   return {
@@ -230,11 +231,11 @@ export function nameDue(
 }
 
 /**
- * A work without a plan that is left lying while the person is away: nobody runs whose end would wake the conversation that
- * builds it. It is due anew with each word by which they leave.
+ * A work without a plan, or one with a part that can begin, that is left lying while the person is away: nobody runs whose
+ * end would wake the conversation, which may build it itself. It is due anew with each word by which they leave.
  */
-function findAlone({ work, session, plan, isAway, running, log }: DueFacts): readonly Due[] {
-  if (work === null || !isSimple(work, plan) || session.end !== null || !isAway || running.length > 0 || log === null) return []
+function findAlone({ work, session, plan, isAway, running, log }: Omit<DueFacts, 'isWeekHeld'>, canBegin = false): readonly Due[] {
+  if (work === null || !(canBegin || isSimple(work, plan)) || session.end !== null || !isAway || running.length > 0 || log === null) return []
   return [{ key: `alone ${String(log.filter((line) => isOfKind(line, 'away') && line.isOn).length)}` }]
 }
 
