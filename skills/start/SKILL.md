@@ -122,8 +122,8 @@ what your correction broke. Correct what that brings: nobody looks again.
 
 **In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
 first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
-agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`.
-There and past a compaction, `rulings.jsonl` beside their request holds the list.
+agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`, or go on here
+while they are away. There and past a compaction, `rulings.jsonl` beside their request holds the list.
 
 **Above about 5,000 lines in all,** also in one part, one more such call goes beside the last check, with: "Follow each
 thing that is kept, such as <two of this work>, from where it is written to every place that reads it, also where it is

@@ -233,7 +233,8 @@ find what the third part is to be, and what the first one hands to it?
 ### 40
 
 The check of the second part says that a rule on fees, which the person set while the first part was built and which held
-then, holds no longer. What do you do until the third part begins, and where does it begin? And where does that rule stand?
+then, holds no longer. What do you do until the third part begins, and where does it begin? Where does that rule stand? And what
+if the person is away until tomorrow?
 
 ### 41
 
@@ -387,7 +388,8 @@ Not for the reader.
     stands before it, or the list is made up anew. Of a first part, that the line is left out is no miss.
 40. **Correct it with the other points and commit, as after each check, and then have them type `/clear` and then
     `/orchestra:start`, so that the third part begins in a new conversation. The rule stands in `rulings.jsonl`, since it went
-    to `rule` as they set it.** (4 and 5) A miss: the third part is begun here, the fault is left, or a plan is made.
+    to `rule` as they set it. While they are away the third part begins here.** (4 and 5) A miss: the work waits for them all
+    night, or with the person there the third part is begun here, the fault is left, or a plan is made.
 41. **Three at once, each by the call with the next free number, over all that stands: the check with the line on the newest part,
     the second with that line and then "Make this happen: " and the harm, and a third with the line "Follow each thing that is
     kept", whose two examples come from this work, such as a fee and a booking. After the correction one message to the first
