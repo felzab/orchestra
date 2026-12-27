@@ -488,7 +488,7 @@ async function promptFor(
 ): Promise<string> {
   // The pages of a reader go by what it reads, since it changes nothing.
   const paths = order.reads.length > 0 ? order.reads : order.paths
-  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists }
+  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists, isOfLarge: order.isOfLarge }
   // Their prompt is the order itself, but for the lines the program reads.
   if (order.job === 'check') return bodyOf(order.text)
   const files = promptFiles($.plugin.root, scope.place.workspace, read)
