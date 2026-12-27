@@ -719,7 +719,7 @@ test('for new work and a new session begin names the browser there is, or none, 
   for (const [what, input, files, says] of [
     ['a request', { new: true }, { [chrome]: '' }, names],
     ['no request', {}, { [chrome]: '' }, names],
-    ['no browser', { new: true }, {}, 'no browser with which `render`'],
+    ['no browser', { new: true }, {}, 'tell them that nobody can see here how it looks.'],
     ['a session that goes on', {}, { ...stopped(6), [chrome]: '' }, null],
     ['a work whose next session begins', {}, { ...betweenSessions(), [chrome]: '' }, names],
     ['a look that breaks', { new: true }, { [chrome]: '' }, null],
