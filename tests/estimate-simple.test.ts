@@ -118,8 +118,8 @@ test('the typed estimate names the end of a work without a plan by the ended one
   }
 })
 
-/** At this minute against now: so many lines were built, or this agent was sent out, or answered. */
-type Step = readonly [number, 'built', number] | readonly [number, 'sent' | 'answered', string]
+/** At this minute against now: so many lines were built, this agent was sent out, or answered, or a wish came. */
+type Step = readonly [number, 'built', number] | readonly [number, 'sent' | 'answered' | 'wished', string]
 
 /** A work in Git of which this much was built and checked. An agent that has not answered is still at it. */
 function inParts(steps: readonly Step[], share = 41) {
@@ -136,6 +136,9 @@ function inParts(steps: readonly Step[], share = 41) {
     } else if (what === 'sent') {
       running.push(which)
       files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, job: 'check', rounds: 1, dispatchedAt: at(minutes) }))
+    } else if (what === 'wished') {
+      const log = `${data}/shop/log/0001.jsonl`
+      files.set(log, `${files.get(log) ?? ''}${JSON.stringify({ session: 'shop-1', conversation: me, at: at(minutes), kind: 'wentOn', operation: 'open' })}\n`)
     } else {
       running.splice(running.indexOf(which), 1)
       files.set(`${data}/shop/reports/${which}.1.json`, JSON.stringify({ name: which, round: 1, at: at(minutes), commit: git('rev-parse', 'HEAD'), unstructured: 'A sum is 2 cents short.' }))
@@ -144,10 +147,11 @@ function inParts(steps: readonly Step[], share = 41) {
   return folder
 }
 
-test('a work built in parts names no end that is only that of the part checked last', async () => {
+test('a work built in parts names no end that is only that of the part checked last, and a large one none by the times of small ones', async () => {
   const usual = `robably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`
   const soFar = `The check of what stands so far, with what it brings, is p${usual} I cannot tell whether more is built after it.`
   const noEnd = `It began at ${clock(-200)}. I cannot tell how much is still to be built, so I name no end.`
+  const building = `Your last 3 such works mostly took 12 to 47 minutes in all, and this one began at ${clock(-200)}. It takes longer than they did, so I name no end. Once it is built, the check and what it brings mostly take 5 to 9 minutes more.`
   const first: readonly Step[] = [[-150, 'built', 900], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK']]
   const second: readonly Step[] = [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 301]]
   /** What `estimate` says, and whether `status` says it too, which is silent on the end while more is being built. */
@@ -157,8 +161,15 @@ test('a work built in parts names no end that is only that of the part checked l
     ['the check of the second part is out', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2']], soFar, true],
     ['that one has answered', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 20]], soFar, true],
     ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], noEnd, true],
-    ['the check of a first part is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], soFar, true],
-    ['that one has answered', [[-9, 'built', 2500], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], soFar, true],
+    // Of so many lines the times of small works say nothing, whether a check is out or not.
+    ['many lines are built and nobody checks them yet', [[-9, 'built', 2500]], noEnd, false],
+    ['one line fewer is', [[-9, 'built', 2499]], building, false],
+    ['the check of many lines is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], noEnd, true],
+    ['that of one line fewer is', [[-9, 'built', 2499], [-4, 'sent', 'CHECK']], `P${usual}`, true],
+    ['the check of a part is out behind which many lines stand', [...first, [-9, 'built', 1600], [-4, 'sent', 'CHECK-2']], noEnd, true],
+    ['that of one line fewer in all is', [...first, [-9, 'built', 1599], [-4, 'sent', 'CHECK-2']], soFar, true],
+    // What a check saw before the last wish is no part of what that one brought.
+    ['a small wish came into a large work', [[-150, 'built', 2500], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK'], [-20, 'wished', 'a colour'], [-9, 'built', 400]], building, false],
   ]
   for (const [name, steps, says, isInStatus] of cases) {
     const folder = inParts(steps)
