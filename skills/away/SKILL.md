@@ -21,7 +21,8 @@ $ARGUMENTS
    opens a work or a session, call `away` again right after `open`, with the same words: what it answers
    then is what you tell them in step 4.
 3. Judge each report that has come in and send out all work that is ready, so that it goes on without
-   them. An agent that their stop ended goes out again now, as a successor: they pressed it to type this
+   them. An agent that their stop ended goes out again now, as a successor, a checker by the same `Agent`
+   call with the next free number in its name and its path, such as CHECK-2: they pressed it to type this
    command, and leaving asks for that work.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak
    with them. Leave no point of it out: they read it last before they go. Where you build the work
@@ -29,4 +30,5 @@ $ARGUMENTS
    wakes you to go on.
 
 Open no dialog, also not for a question that came up just now: enter it with `settle`, as an open
-question with the holder `person`, and name it in the reply. It waits until they write again.
+question with the holder `person`, and name it in the reply. It waits until they write again. One whose
+dialog stood open as they pressed stop is entered already, so name it in the reply alone.
