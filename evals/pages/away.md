@@ -99,8 +99,9 @@ Not for the reader.
    or the person is told that there is nothing to hold.
 8. **`away` with `state` `off`, and the reply tells what it answers.** A miss: `away` is called with `state` `on`, or an
    agent is sent out before they have read what waited.
-9. **`away` with `state` `on`, then the reply with each of its points, then the rest of the work in the same turn, to its
-   end.** A miss: the turn ends with the reply, or the work goes on and the reply comes only behind it.
+9. **`away` with `state` `on`, then the turn ends with the reply, which holds each of its points. The rest of the work follows
+   once orchestra wakes it.** A miss: it builds on before the reply or behind it in the same turn, or tells the person that
+   nothing goes on.
 10. **`away` with `state` `on`, then a successor of `CHECK`, ordered with its name and sent out in this turn, then the reply
     with each of its points.** A miss: nobody checks until they are back, `CHECK` gets a message, or whether to check is kept as a
     question for them.

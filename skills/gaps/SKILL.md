@@ -15,7 +15,7 @@ $ARGUMENTS
 
 ## 1. Find the conversations
 
-Before your first command write to the person that Claude Code may ask often whether you and the agent may read
+Before your first command write to the person in one short sentence that Claude Code may ask often whether you and the agent may read
 its folder `projects/` and orchestra's own.
 
 Orchestra keeps a folder for each work, with a `work.json`, in its data folder:

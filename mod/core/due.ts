@@ -11,7 +11,7 @@ import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, hasShownDrafts, idleItems, isDoneUnlanded, isElsewhere, isLearned, isShownUnlanded, isUnwanted, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
-import { isChecker } from './simple.ts'
+import { isChecker, isSimple } from './simple.ts'
 import {
   type Helper,
   isOfKind,
@@ -191,6 +191,7 @@ export function nameDue(
   const requirements = nameReading(facts, reading)
 
   const { together = [], session } = facts
+  const alone = isSilent ? [] : findAlone(facts)
   const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
 
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
@@ -211,8 +212,9 @@ export function nameDue(
     ...fresh(saving).map(({ sentence }) => sentence),
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
+    ...fresh(alone).map(() => dueTexts.alone),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...reopened, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...reopened, ...asking, ...unasked, ...saving, ...proposed, ...signs, ...alone]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -223,6 +225,15 @@ export function nameDue(
     savings,
     waste: [...waste.filter(({ sentence }) => sentence === null), ...fresh(signs).map(({ sign }) => sign)],
   }
+}
+
+/**
+ * A work without a plan that is left lying while the person is away: nobody runs whose end would wake the conversation that
+ * builds it. It is due anew with each word by which they leave.
+ */
+function findAlone({ work, session, plan, isAway, running, log }: DueFacts): readonly Due[] {
+  if (work === null || !isSimple(work, plan) || session.end !== null || !isAway || running.length > 0 || log === null) return []
+  return [{ key: `alone ${String(log.filter((line) => isOfKind(line, 'away') && line.isOn).length)}` }]
 }
 
 /**

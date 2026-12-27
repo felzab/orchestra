@@ -1015,7 +1015,10 @@ it: the page's button copies the answers, and the person puts them into the conv
   call the ask tool in the same turn. The person saw no such lines. The conversation's record holds no text of that
   turn, and in its place a thinking block that opens "The narration here is a code block showing a ruler of dashes".
   Seen once. In the same session a sentence before the call of another tool did arrive. So how many columns a block
-  holds on the phone stays unknown, and nothing in 1.0 needs it.
+  holds on the phone stays unknown, and nothing in 1.0 needs it. In headless runs with 2.1.358 on Windows, 13 texts of
+  up to 194 characters in front of any tool call arrived whole, and three longer ones, one of about 430 tokens, came as a
+  thinking block of about two sentences, with `narration_block_indexes` in the stream. So only a text that ends its turn
+  reaches the person whole for certain.
 - **The editor extension** was not tried.
 
 ### D41

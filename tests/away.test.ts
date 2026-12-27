@@ -42,6 +42,7 @@ function shopWith(setting: Setting = {}) {
   engine.state.set('heldWork', 'shop')
   engine.state.set('hearsClassic', true)
   const sent: unknown[] = []
+  const submitted: string[] = []
   const push = (given: { readonly message: string }) => (sent.push(given.message), Promise.resolve({ output: 'Sent.' }))
   const $ = {
     ...engine.$,
@@ -54,11 +55,13 @@ function shopWith(setting: Setting = {}) {
     },
     agent: { list: () => Promise.resolve(agents) },
     tool: { ...engine.$.tool, call: push },
+    prompt: { submit: ({ text }: { readonly text: string }) => (submitted.push(text), Promise.resolve({ text })) },
   } as unknown as EngineInterface
   return {
     ...engine,
     $,
     sent,
+    submitted,
     record: () => JSON.parse(engine.files.get(workPath) ?? '{}') as Work,
     open: (): readonly LedgerEntry[] =>
       openEntries(parseLines(ledger, engine.files.get(ledger) ?? '', asLedgerLine, Infinity).items),
@@ -380,7 +383,7 @@ test('a start the person types in a second conversation ends being away, and its
 
 // On the phone
 
-test('a person who is away is told once that nothing goes on without them', async () => {
+test('a person who is away is told that nothing goes on without them once Claude was woken to go on, and once alone', async () => {
   const end = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
   const waiting = { [ledger]: lines(question('L-1', 'person')) }
   const running = { id: 'a1', type: 'orchestra:writer', status: 'running' } as const
@@ -395,7 +398,9 @@ test('a person who is away is told once that nothing goes on without them', asyn
   for (const [what, setting, sent] of cases) {
     const folder = shopWith(setting)
     await noteTurnEnd(folder.$, end, run)
+    expect([what, folder.sent]).toEqual([what, []])
     await noteTurnEnd(folder.$, end, run)
-    expect([what, folder.sent, faultsIn(folder)]).toEqual([what, sent, []])
+    await noteTurnEnd(folder.$, end, run)
+    expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what.startsWith("a wave's") ? 0 : 1, []])
   }
 })

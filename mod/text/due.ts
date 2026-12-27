@@ -68,6 +68,10 @@ export const dueTexts = {
     count === 1
       ? '1 question to the person is open and was not put to them yet.'
       : `${String(count)} questions to the person are open and were not put to them yet.`,
+  /** Of a work without a plan, once the reply to the person who leaves has ended the turn. */
+  alone:
+    'The person is away, and this work has not ended: go on with it now to its end, without a word of theirs. An agent that their ' +
+    'stop ended goes out again under a new name. Where all that is left waits for them, end the turn.',
   /** The evidence with which an entry that no start of its agent closes is closed, once it has been named. */
   named: 'Named to the coordinator at the end of a turn.',
 }

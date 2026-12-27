@@ -138,6 +138,23 @@ test('the line names each thing that is due in one order, and what is held back 
   for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
 })
 
+test('a work without a plan that lies still while the person is away is taken up again, once for each time they leave', () => {
+  const left = line('away', { isOn: true })
+  const facts: Partial<DueFacts> = { isAway: true, log: [left] }
+  const first = nameIn(facts)
+  expect(first.line).toBe(said([dueTexts.alone]))
+  expect(nameIn(facts, first.told).line).toBeNull()
+  expect(nameIn({ ...facts, log: [left, left] }, first.told).line).toBe(first.line)
+  const silent: readonly (readonly [string, Partial<DueFacts>])[] = [
+    ['they are here', { isAway: false }],
+    ['an agent runs', { running: ['CHECK'] }],
+    ['it has ended', { session: { ...session, end: at } }],
+    ['the stop stands', { session: { ...session, stoppedAt: at } }],
+    ['the week holds', { isWeekHeld: true }],
+  ]
+  for (const [what, given] of silent) expect([what, nameIn({ ...facts, ...given }).line]).toEqual([what, null])
+})
+
 test('a dispatch that waits for a free place keeps every item back, and is named where no agent is left to end', () => {
   const waits = entry('L-1', 'dispatch', { trigger: 'slot', agent: 'S9-BUILD' })
   const facts = { plan: planOf(item('S1')), entries: [waits] }
