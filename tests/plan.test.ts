@@ -655,6 +655,13 @@ test('what no item held before is refused on one that has landed, and taken wher
   }
 })
 
+test('a list that leaves out what a landed item built is refused', async () => {
+  const items = [box(1, { paths: ['src/till.ts'], requirements: ['REQ-1'], landed: '4d5e6f7' }), box(2, { requirements: ['REQ-2'], paths: ['src/shelf.ts'] })]
+  const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...(JSON.parse(cut[planPath]) as Plan), items }) })
+  const { exitCode, text } = await callPlan(folder, { items: [{ id: 'S1', requirements: [{ id: 'REQ-2' }] }] })
+  expect([exitCode, text.includes(planTexts.offLanded('S1', ['REQ-1']))]).toEqual([1, true])
+})
+
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
   const order = ['Agent: S1-BUILD\nJob: build\nItem: S1 · A part', '## Requirements', '- REQ-1 · It sells tea. · source: x\n']
   const writer = agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'reports/S1-BUILD.1.json' })

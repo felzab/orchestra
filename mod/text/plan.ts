@@ -69,6 +69,10 @@ export const planTexts = {
   landedBefore: (field: string, id: string, statements: readonly string[]): string =>
     `${field} gives ${id}, whose work has landed, what no item held before: ${listed(statements.map(quoted))}. There it would ` +
     'count as built, and nobody would be sent to build it: give it to a new item, or to one that has not landed',
+  /** A list of requirements replaces the one before, so what it leaves out falls off its item. */
+  offLanded: (id: string, requirements: readonly string[]): string =>
+    `${listed(requirements)} would be on no item any more, though ${id}, which held ${requirements.length === 1 ? 'it' : 'them'}, ` +
+    'has landed: name in "requirements" also what the item keeps, or place it on another one in the same call',
   /** It is given up by this call or was before. */
   itemHolds: (id: string, requirements: readonly string[]): string =>
     `${id} is given up and cannot hold ${listed(requirements)}: place ${requirements.length === 1 ? 'it' : 'each'} on ` +

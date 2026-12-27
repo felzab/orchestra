@@ -172,6 +172,10 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
   const loose = (old?.items ?? []).flatMap((item) => item.requirements).filter((id) => !placed.has(id))
   const elsewhere = elsewhereIn(draft, work)
   const left = loose.filter((id) => !elsewhere.has(id))
+  // Off a landed item it could not come back, since `lateOn` takes what sits on none for something nobody has built.
+  const wasBuilt = (old?.items ?? []).filter(({ landed }) => landed !== undefined)
+  const offLanded = wasBuilt.map(({ id, requirements }) => ({ id, lost: requirements.filter((one) => left.includes(one)) }))
+  draft.faults.push(...offLanded.filter(({ lost }) => lost.length > 0).map(({ id, lost }) => planTexts.offLanded(id, lost)))
   if (left.length > 0) draft.said.push(planTexts.onNoItem(left))
 
   const open = findOpenSession(work)
