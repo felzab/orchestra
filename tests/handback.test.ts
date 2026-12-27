@@ -649,6 +649,18 @@ test('what an ended work leaves is named once, with who has it, where it stands 
   }
 })
 
+test("what was closed since an end that broke off leaves the project's list with the next one", async () => {
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const open = jsonLines([entry('L-1', 'step', 'Call the bank', 'person'), entry('L-2', 'step', 'Paint the sign', 'person')])
+  const one = project({ files: { [ledger]: open } })
+  const listed = () => [...one.files.keys()].filter((path) => path.includes('/waiting/')).map((path) => path.split('/').at(-1))
+  one.holdFile(`${shop}/work.json`, 'EBUSY', Infinity)
+  expect([(await one.end()).exitCode, listed()]).toEqual([1, ['shop-L-1.json', 'shop-L-2.json']])
+  one.holdFile(`${shop}/work.json`, 'EBUSY', 0)
+  one.files.set(ledger, open + jsonLines([{ id: 'L-1', at, event: 'close', how: 'moot', evidence: 'They called.' }]))
+  expect([(await one.end()).exitCode, listed()]).toEqual([0, ['shop-L-2.json']])
+})
+
 test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
   const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
     ...{ round: number, at, state, ruling: null },
