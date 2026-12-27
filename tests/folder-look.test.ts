@@ -83,6 +83,23 @@ test('with git begin says in a sentence what is not committed, each file by its 
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 
+test('of many files in no commit begin names the first five and how many more git status shows', async () => {
+  const { $, files } = inProject(makeCaller())
+  const add = (count: number): void => {
+    for (let one = 1; one <= count; one += 1) files.set(`/shop/${String(one).padStart(4, '0')}.txt`, '')
+  }
+  const five = '"0001.txt", "0002.txt", "0003.txt", "0004.txt", "0005.txt"'
+  for (const [count, says] of [
+    [5, five],
+    [6, `${five} and 1 more, which \`git status\` shows`],
+    [60, `${five} and 55 more, which \`git status\` shows`],
+  ] as const) {
+    add(count)
+    const said = (await linesIn($)).at(-1) ?? ''
+    expect([count, said]).toEqual([count, expect.stringContaining(`no Git commit yet: ${says}. The playback says`)])
+  }
+})
+
 test('a project further down is no uncommitted file for what is changed in it, and is one once it moved to another commit', async () => {
   const { $, files, made } = inProject(makeCaller())
   files.set('/shop/parts/inner/.git', 'gitdir: elsewhere')
