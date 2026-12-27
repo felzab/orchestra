@@ -493,8 +493,10 @@ test('the whole is read by flow, a file beside the items among it, and what a re
 
 test('a large work is read in pieces, each order lists the files of its piece alone, and what its reader left stays in that piece', async () => {
   const flows = ['Buy']
-  const items = [{ flows }, { paths: ['src/2.ts', 'src/1.ts'] }, { flows, after: ['S2'] }, {}]
+  const items = [{ flows }, { paths: ['src/2.ts', 'src/1.ts'] }, { flows, after: ['S2'] }, { requirements: ['REQ-4', 'REQ-5'] }]
   const shop = project({ remote: 'https://git.example/shop', items, files: { [`${folder}/request.md`]: '1. Sell tea.\n', '/shop/a-old.ts': 'old\n' } })
+  const planned = shop.plan()
+  shop.write('plan.json', { ...planned, requirements: planned.requirements?.map((one) => (one.id === 'REQ-5' ? { ...one, dropped: { ruling: 1 } } : one)) })
   const lines = (count: number): string => 'x\n'.repeat(count)
   for (const number of [1, 2, 3, 4]) {
     shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: lines(1700), ...(number === 2 ? { 'src/1.ts': lines(1701) } : {}) })
@@ -526,9 +528,15 @@ test('a large work is read in pieces, each order lists the files of its piece al
   expect(holding(readerTexts.disclosure)).toEqual([second])
   expect(holding(readerTexts.files(beside))).toEqual([second])
   expect(holding('Sell tea.')).toEqual([request])
-  // Five have a page of their own.
+  // Five have a page of their own. Each requirement stands whole once, for whoever is asked for it, and in short for the others.
   const five = [first, second, joints, record, path]
   expect([...five, request].map((name) => jobPagesIn(shop.textOf(name)))).toEqual([...five.map(() => ['review-large']), ['review-intent']])
+  const heldBy = (name: string): readonly string[] => shop.factsOf(name).holds
+  // S2 changed a file of the first piece too, and lies in the second.
+  const everyId = [...ids, 'REQ-5']
+  expect([...five, request].map(heldBy)).toEqual([['REQ-1', 'REQ-2', 'REQ-3'], ['REQ-2', 'REQ-4', 'REQ-5'], everyId, everyId, everyId, []])
+  expect([' · The shop does REQ-2', '- REQ-2 "The shop does', readerTexts.shortLines(`${folder}/plan.json`)].map(holding)).toEqual([[request], five, five])
+  expect([shop.textOf(request).split('The shop does REQ-2').length, shop.textOf(request).includes(`${readerTexts.otherTable(`${folder}/plan.json`)}\n- REQ-5 `)]).toEqual([2, true])
   const { file, wait, placed } = meetingTexts
   const [one, two, three] = [placed('S1', 1), placed('S2', 2), placed('S3', 1)]
   expect([file('src/1.ts', [one, two]), wait(three, [two])].map(holding)).toEqual([[joints], [joints]])

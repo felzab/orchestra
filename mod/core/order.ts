@@ -80,7 +80,8 @@ export async function renderOrder(
   // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
-  const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
+  // A reader of a large work gets a short line of each, from `mod/ops/review-parts.ts`.
+  const held = requirementLines(order, isCheck ? item.requirements : isOfLarge ? [] : (reading?.reader.holds ?? []))
   // Whoever tries the work out finds what its texts leave out, so nobody tells them beforehand how it behaves.
   const premises = job === 'exercise' ? [] : item.premises
   const always = [briefTexts.report]
@@ -282,7 +283,8 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     succeeds: succeedsIn(order),
     paths: listedIn(listed, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(listed, briefTexts.requirements, /^- (REQ-\d+) · /),
-    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    // A short line has no point behind the id.
+    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) /),
     base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(listed, briefTexts.checklists, /^- `(.*)`$/),

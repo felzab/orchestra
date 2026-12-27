@@ -113,7 +113,7 @@ export interface ReaderPlan {
 
 /**
  * Whether it reads a piece of a large work, where the pieces meet, its records or a path through them. The one function that
- * says so: such a reader has a page of its own, `jobs/review-large.md`.
+ * says so: such a reader has a page of its own, `jobs/review-large.md`, and holds of each requirement a short line.
  */
 export const readsLarge = ({ job, reads }: Pick<ReaderPlan, 'job' | 'reads'>): boolean => job === 'review-proof' && reads !== undefined
 

@@ -155,6 +155,12 @@ export const readerTexts = {
   request: 'The request, in the words of the person:',
   table: (plan: string): string =>
     `The requirements, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** The same where the order asks for the rest of them, each in a line of its own. */
+  otherTable: (plan: string): string =>
+    `The requirements this order does not ask you for, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** Behind the short lines of those that a reader of a large work holds. */
+  shortLines: (plan: string): string =>
+    `"You" in these lines is the person, and a long statement is cut: each stands whole, with its source and its proof, in \`${plan}\`.`,
   amendments: 'The amendments of this session:',
   amendment: (id: string, changes: string, reason: string): string => `${id} · ${changes} · reason: ${reason}`,
   /** `built` is `null` where it was given up, and `planned` where it is new. */
