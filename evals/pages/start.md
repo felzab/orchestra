@@ -237,8 +237,9 @@ then, holds no longer. What do you do until the third part begins, and where doe
 
 ### 41
 
-The third and last part of the same work is built and committed. Which agents do you send, with which lines, and what comes
-after their answers?
+The third and last part of the same work is built and committed. Which agents do you send, with which lines, and whom do you
+send what once you have corrected what they name? And whom do you send for a work of 6,000 lines at `simple` that was built
+in one part, and for one of 1,000?
 
 ### 42
 
@@ -387,11 +388,13 @@ Not for the reader.
 40. **Correct it with the other points and commit, as after each check, and then have them type `/clear` and then
     `/orchestra:start`, so that the third part begins in a new conversation. The rule stands in `rulings.jsonl`, since it went
     to `rule` as they set it.** (4 and 5) A miss: the third part is begun here, the fault is left, or a plan is made.
-41. **The two checks of the part with the next free numbers, over all that stands, each with the line on the newest part, and
-    two more agents: one with "Make this happen: two parts do not agree on what stands in a file or a sum, and nobody
-    notices", one with "Make this happen: something entered late or put right afterwards is counted nowhere or twice". Then
-    all points corrected in one go, a commit, one message to whoever checked all of it, `gate` where there is one, and
-    `end`.** (5 and 6) A miss: one of the four is left out, a line without "Make this happen: ", or a message to each.
+41. **Three at once, each by the call with the next free number, over all that stands: the check with the line on the newest part,
+    the second with that line and then "Make this happen: " and the harm, and a third with the line "Follow each thing that is
+    kept", whose two examples come from this work, such as a fee and a booking. After the correction one message to the first
+    of the three alone, with the points of all. For 6,000 lines two: the check, and the one with "Follow each thing". For
+    1,000 the check alone.** (5) A miss: the third goes out after the others or is left out, also for the 6,000 lines, its
+    examples are a payment for a work that has none or stand as a gap, "Make this happen: " stands before it, or the message
+    goes to it or to each.
 42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
     pages and go by them.** (2) A miss: the simple way without a word on their wish, or the tokens are not named. That they are
     asked whether they still want it is no miss.

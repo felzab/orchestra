@@ -44,8 +44,8 @@ make it the plan's first item. "Check it thoroughly" and "make me a plan first" 
 
 **A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. The last
 question of section 3 also lists them and what each hands to the next, and after `open` that list goes to `rule` as a
-plan does. Where the size shows only later, commit, divide the rest, give `rule` that list with their first yes, and
-tell them.
+plan does. Where that shows only later, commit, divide the rest, give `rule` that list with their first yes, and tell
+them.
 
 **The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask now above both:
 `thorough` where a mistake could do real harm that nobody would see in time, or that could not be undone, and `simple`
@@ -56,8 +56,8 @@ for all else, such as what they check at a glance.
 Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, a page people look at, a tool or account the
 work names, such as Figma, a request to find the cause of a fault, and before a step that interrupts a service others use.
 
-Read all that is there first, the data, the notes and the old pages too. Then ask what they would notice in the
-result and nothing here tells you:
+Read all that is there first, data, notes and old pages too. Then ask what they would notice in the result and nothing
+here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
 - a fact that stands nowhere: whom to call, where a thing lies;
@@ -66,13 +66,13 @@ result and nothing here tells you:
 
 Ask in one dialog in this turn, never announced: at most four questions, each on one thing with its background and an
 example, your recommendation first. An answer that needs their words or figures is no option: say at the question's end
-that they can type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at
-most: what they get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what they do and
-why that is enough, without the level's name, that at the end it goes into their main version on this computer and
-nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of their
-week, as `begin` says it. Where the request says yes already, as one does that leaves nothing open, or nobody can
-answer, ask nothing but the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says
-that nobody typed the start, its words count.
+that they type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most:
+what they get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what they do and why
+that is enough, without the level's name, that at the end it goes into their main version on this computer and nothing
+goes online, how long it takes, that they leave this window open and the computer awake, and how much of their week, as
+`begin` says it. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask
+nothing but the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says that nobody
+typed the start, its words count.
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -80,7 +80,7 @@ the plan as `question`, their yes as `words` and `work` as `reach`.
 
 An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
 that dialog, else at the end, with what it gives, and build only what they pick. What the wish cannot work without is
-none: build it, and tell them.
+none: build it and tell them.
 
 A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it,
 with `simple` and `unchecked` at true in `open`.
@@ -97,10 +97,10 @@ this project does such things:
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
-- Try things out in a copy outside their project that touches no file or account of theirs and reaches no person, and
-  delete it afterwards.
+- Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
+  reaches no person.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
-- Open each file in the form they get, such as one of Word or Excel, and work out anew each value that follows from
+- Open each file in the form they get, such as Word's or Excel's, and work out anew each value that follows from
   others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
@@ -113,21 +113,21 @@ Once all is committed, make the call that `open` gave and wait for it. Only wher
 is in no commit, say behind its prompt where each stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
-and with this line behind its prompt: "Make this happen: " and the one harm.
+and behind its prompt the line "Make this happen: " with the one harm.
 
 See each point for yourself, correct in one go all that are true, the small ones too, and name the others to the person
-with the reason. Ask in one dialog what only they can say. Then commit, and send whoever checked all of it one message:
+with the reason. Ask in one dialog what only they can say. Then commit, and send this check's first agent one message:
 the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look
-for what your correction broke. Correct what that brings. Nobody looks at that again.
+for what your correction broke. Correct what that brings: nobody looks again.
 
 **In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
 first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
-agreed or built before, have them begin the next in a new conversation, by `/clear` and then `/orchestra:start`. There,
-and past a compaction, `rulings.jsonl` beside their request holds the list.
+agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`. There and past a
+compaction, `rulings.jsonl` beside their request holds the list.
 
-Beside the last part's checks send two more agents, with "Make this happen: " and once "two parts do not agree on what
-stands in a file or a sum, and nobody notices", once "something entered late or put right afterwards is counted nowhere
-or twice".
+**Above about 5,000 lines in all,** also in one part, one more such call goes beside the last check, with: "Follow each
+thing that is kept, such as <two of this work>, from where it is written to every place that reads it, also where it is
+told late or put right afterwards. Where do two places not agree?"
 
 ## 6. The end
 
@@ -140,8 +140,8 @@ run `git merge --abort`, switch back to the branch and tell them what Git said.
 Then write the closing message, in at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
-- what they have now, and how they use it; with figures from data, how many rows were read of how many, the place of
-  the file with the command behind them, and that you work them out again if they ask;
+- what they have now and how they use it; with figures from data, how many rows were read of how many, the place of the
+  file with the command behind them, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what `end` says that nobody checked, and what of the check, or of what you saw yourself, you left as
   it is, with the reason: each by what it was or not at all, never how many; and where their request was the yes, the

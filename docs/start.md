@@ -72,9 +72,8 @@ Such a work takes longer and uses more of your week. At the end you are asked on
 to you.
 
 A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
-fresh agents check all that stands after each part. At the end two more look for mistakes between the parts and
-for what was entered late or corrected. Where a check shows that Claude forgot something that was agreed, it asks you
-to type `/clear` and then `/orchestra:start`, so that the next part begins in a fresh conversation.
+all that stands is checked after each part. Where a check shows that Claude forgot something that was agreed, it
+asks you to type `/clear` and then `/orchestra:start`, so that the next part begins in a fresh conversation.
 
 If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
@@ -85,6 +84,9 @@ yes. In all else it stays a work without a plan.
   most harm. This is for where a mistake could do real harm and nobody would see it in time, or where it could
   not be undone.
 - **`simple`:** one agent checks everything. This is for all other work.
+
+In a large work, above about 5,000 lines, one more agent follows each thing the result keeps, such as a payment, to
+every place that uses it.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
 with a plan is always checked at `thorough`.
