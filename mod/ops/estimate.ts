@@ -77,15 +77,16 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const isHere = await holdsFolder($, call)
   const isPerson = call.caller === 'person'
   const besides = isPerson && !isHere ? [estimateTexts.notFromHere] : []
+  const noTimeSaid = isPerson ? [] : [estimateTexts.noOwnTime]
   const session = findOpenSession(records.work)
-  if (session === null) return ran([estimateTexts.noSession, ...besides])
+  if (session === null) return ran([estimateTexts.noSession, ...noTimeSaid, ...besides])
   if (goesByPast(records)) {
     const { roots } = call.place
     const [stand, end, week] = await Promise.all([sayStand($, call.place, records.work), endOfSimple($, call, records, session, isHere), sayWeek($, roots, records, session)])
     return ran([stand, end, week, ...besides])
   }
   const outlook = await readOutlook($, call, records, session)
-  if (outlook === null) return ran([estimateTexts.noItem, ...besides])
+  if (outlook === null) return ran([estimateTexts.noItem, ...noTimeSaid, ...besides])
   const isNoted = isHere && !isPerson
   if (isNoted) await noteTold($, call, records, outlook)
   // The person who typed it here has read the end too, so the next line speaks of this one.
@@ -119,7 +120,7 @@ async function readPaid($: EngineInterface, scope: Scope, records: Records): Pro
   const week = await readUsage($)
   if (week.kind !== 'noWeeklyWindow') {
     const rate = await readRate($, scope, records)
-    return { kind: 'share', ...(rate ?? { points: null, isLikeTrials: (await readTier($)) === 'max_20x' }) }
+    return { kind: 'share', ...(rate ?? { points: null, tier: await readTier($) }) }
   }
   return { kind: 'use', model: modelOf((await readSettings($, scope)).layers).model }
 }
@@ -144,6 +145,7 @@ function describe(
     return [
       hold === null ? null : estimateTexts.noEndNow(hold),
       noTime(outlook),
+      isAsked && standInOf(outlook) === null ? estimateTexts.noOwnTime : null,
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
       ...unknownWeek(outlook, paid),
     ]

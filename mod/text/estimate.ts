@@ -138,11 +138,11 @@ export interface Expected {
 
 /**
  * What an account pays in: the points of the week measured for each agent, by this work unless `isOfOtherWork` says that
- * an earlier one of the project did, or the model each one runs on. `isLikeTrials` is whether nothing was measured and the
- * account has the plan of `trials`.
+ * an earlier one of the project did, or the model each one runs on. `tier` is the account's plan as `readTier` gives it,
+ * where nothing was measured.
  */
 export type Paid =
-  | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean; readonly isLikeTrials?: boolean }
+  | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean; readonly tier?: string | null }
   | { readonly kind: 'use'; readonly model: string }
 
 /**
@@ -151,6 +151,39 @@ export type Paid =
  * million is four units of the cost Claude Code states for a run, and by twelve measured intervals one unit is 0.038 points.
  */
 const trials = { from: 0.16, to: 0.18 } as const
+
+/**
+ * The plans of which Anthropic states what a week holds, by Claude Code's names for them, and how many of their weeks one on
+ * Ultra holds. Its pages said on 27 December 2026 of Ultra, once Max 20x, "Get 10 times the Pro plan's usage every week."
+ * and "The Max 20x plan is now called the Ultra plan.", and of Max "The Max plan includes five times the Pro plan's usage
+ * every five hours and every week.":
+ * https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan
+ * https://support.claude.com/en/articles/11049741-what-is-the-max-plan
+ * Any other name, as an organisation's plan has, says nothing of its week.
+ */
+const plans: Readonly<Record<string, { readonly weeks: number; readonly holds: string }>> = {
+  max_20x: { weeks: 1, holds: '' },
+  max_5x: { weeks: 2, holds: " By Anthropic's own figures a week on Max holds half as much as one on Ultra." },
+  pro: { weeks: 10, holds: " By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra." },
+}
+
+/** What `trials` say of so many agents on this plan, and where that comes from, or `null` where they say nothing of it. */
+const byTrials = (count: number, tier: string | null): { readonly source: string; readonly from: number; readonly to: number } | null => {
+  const plan = plans[tier ?? '']
+  if (plan === undefined) return null
+  const source =
+    'How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra\'s own it was ' +
+    `${String(trials.from)} to ${String(trials.to)} % on Ultra, repairs included.${plan.holds}`
+  return { source, from: count * plan.weeks * trials.from, to: count * plan.weeks * trials.to }
+}
+
+/** A range of the week, which above 100 % says what that means. */
+const ofYourWeek = (least: number, most: number): string => {
+  const [from, to] = [percent(least), percent(most)]
+  const range = `about ${from === to ? from : `${from} to ${to}`} %`
+  if (Number(from) > 100) return `more than one whole week, ${range} of yours`
+  return `${range} of your week${Number(to) > 100 ? ', so perhaps more than one whole week' : ''}`
+}
 
 const noEnd = 'There is no measured figure yet of when the work ends'
 
@@ -196,6 +229,8 @@ export const estimateTexts = {
       ? 'It holds none yet: enter each one with "plan" first.'
       : `Its sessions: ${known.join(', ')}.`),
 
+  /** For the coordinator alone, behind an answer that holds no time. */
+  noOwnTime: 'Tell them so, and give no time of your own.',
   noItem: `${noEnd}, since the plan has no item for this session.`,
   noSession: `${noEnd}, since no session of the work is open.`,
   /** `jobs` are those of the agents nobody has a time for. `isGone` says that a time told before stands in front. */
@@ -360,14 +395,24 @@ export const estimateTexts = {
     return `${said} Each agent ${taken}, as measured. ${ofAccount}`
   },
   /** Where agents are to come and neither this work nor an earlier one of the project measured what one takes of the week. */
-  weekUnmeasured: (count: number, { isLikeTrials = false }: Extract<Paid, { kind: 'share' }>): string => {
-    if (!isLikeTrials) return 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
-    const [from, to] = [percent(count * trials.from), percent(count * trials.to)]
-    return (
-      'How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra\'s own it was ' +
-      `${String(trials.from)} to ${String(trials.to)} % on Ultra, repairs included. By that, ${count === 1 ? 'the 1 agent' : `the ${agents(count)}`} still to come would ` +
-      `take about ${from === to ? from : `${from} to ${to}`} % of your week; it can be more.`
-    )
+  weekUnmeasured: (count: number, { tier = null }: Extract<Paid, { kind: 'share' }>): string => {
+    const said = byTrials(count, tier)
+    if (said === null) return 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
+    return `${said.source} By that, the ${agents(count)} still to come would take ${ofYourWeek(said.from, said.to)}; it can be more.`
+  },
+  /** For the coordinator before the yes to a work that goes by a plan, of which no agent is counted yet. */
+  beforePlan: (points: number | null, tier: string | null): string => {
+    const opening = 'For the playback of a work that goes by a plan:'
+    const order =
+      'Name in it, as a rough guess, what the agents you expect would take of their week by that, and that it can be more. ' +
+      'Where that is above 100 %, say that it is more than one whole week.'
+    if (points !== null) {
+      return `${opening} In an earlier work of this project each agent took about ${figure(points, 2)} % of the week, with all else they used Claude for. ${order}`
+    }
+    const said = byTrials(1, tier)
+    if (said === null) return `${opening} Say of the week only that nobody can tell yet whether it holds the work, since nobody has measured what an agent takes of it.`
+    const onTheirs = said.from === trials.from ? '' : ` So on their plan an agent takes about ${figure(said.from, 2)} to ${figure(said.to, 2)} %.`
+    return `${opening} ${said.source}${onTheirs} ${order}`
   },
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [

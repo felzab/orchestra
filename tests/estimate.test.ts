@@ -225,7 +225,7 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
     // The other two reviewers took 5 and 25, so 15 stands in, and 7.5 for a second look. Whoever uses the whole beside its
     // reader takes 30, and 15 for the second look.
     ['a job nobody has measured', { lines: unread }, [ends(40.5 + 52.5 + 55, 5, 4, true), estimateTexts.toCome([...reads, 'review-code', 'exercise'], unknownShare, readers), weekUnknown]],
-    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build'), 'exercise']), weekUnknown]],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build'), 'exercise']), estimateTexts.noOwnTime, weekUnknown]],
     [
       'the same while the stop stands',
       { change: stopped, lines: unread, plan: some('S1', 'S2') },
@@ -239,8 +239,8 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
       { ...over, kind: 'review', change: {}, plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
       [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare), weekUnknown],
     ],
-    ['no item', { plan: {} }, [estimateTexts.noItem]],
-    ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession]],
+    ['no item', { plan: {} }, [estimateTexts.noItem, estimateTexts.noOwnTime]],
+    ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession, estimateTexts.noOwnTime]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // The level calls for no repair, and one waits all the same.
     ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
@@ -274,6 +274,10 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
   ]
   for (const [name, given, said] of cases) {
     expect([name, await shop({ ...planted, ...given }).estimate()]).toEqual([name, said.join('\n\n')])
+  }
+  // Who typed it is told of no other person.
+  for (const given of [{ lines: [] }, { plan: {} }, { change: { end: at(0) } }]) {
+    expect(await shop({ ...planted, ...given }).estimate('person')).not.toContain(estimateTexts.noOwnTime)
   }
   const cut = shop(planted)
   cut.files.set(`${data}/shop/agents/CUT.json`, '{')
@@ -644,26 +648,36 @@ test("a work's first session says by the project's last work whether the week ho
   expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
 })
 
-test("on Ultra a project that has measured nothing hears what two works of orchestra's own say of the week, and on another plan that nobody can say", async () => {
+test("on Ultra, Max and Pro a project that has measured nothing hears what two works of orchestra's own say of the week, and on any other plan that nobody can say", async () => {
   // At this level each part is one agent.
   const sessions = [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] as const
   const large = { percent: 20, plan: { items: Array.from({ length: 63 }, (_, index) => item(`S${String(index + 1)}`)), sessions }, change: { way: 'quick' } } as const
-  const ofTrials = "In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included. By that, the 63 agents still to come would take about 10 to 11 % of your week; it can be more."
+  const ofTrials = "In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included."
+  const ofPlan = (name: string, part: string): string => ` By Anthropic's own figures a week on ${name} holds ${part} as much as one on Ultra.`
+  // What the 63 agents of the plan would take, and the 100 and the 60 that a call names.
   const cases = [
-    ['max_20x', {}, true, false],
-    ['max_5x', {}, false, false],
+    ['max_20x', {}, `${ofTrials} By that, the 63 agents still to come would take about 10 to 11 % of your week; it can be more.`, 'about 16 to 18 % of your week;', 'about 9.6 to 11 % of your week;'],
+    ['max_5x', {}, `${ofTrials}${ofPlan('Max', 'half')} By that, the 63 agents still to come would take about 20 to 23 % of your week; it can be more.`, 'about 32 to 36 % of your week;', 'about 19 to 22 % of your week;'],
+    ['pro', {}, `${ofTrials}${ofPlan('Pro', 'a tenth')} By that, the 63 agents still to come would take more than one whole week, about 101 to 113 % of yours; it can be more.`, 'more than one whole week, about 160 to 180 % of yours;', 'about 96 to 108 % of your week, so perhaps more than one whole week;'],
+    // Claude Code's names for a plan of an organisation, and for one of Max that it does not know.
+    ['other', {}, weekUnknown, weekUnknown, weekUnknown],
+    ['max_other', {}, weekUnknown, weekUnknown, weekUnknown],
     // Two points were measured for the two agents of an earlier work.
-    ['max_20x', { took: 2 }, false, true],
+    ['pro', { took: 2 }, 'Each agent took about 1 % of the week', 'about 100 % of the week', 'about 60 % of the week'],
   ] as const
-  for (const [planTier, work, isByTrials, isMeasured] of cases) {
+  for (const [planTier, work, says, ofHundred, ofSixty] of cases) {
     const one = shop(large)
     for (const [path, text] of endedWork('old-0', work)) one.files.set(path, text)
     const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
     expect(await readTier({ ...one.$, process: { run: asked } } as unknown as EngineInterface, true)).toBe(planTier)
     const said = await one.estimate()
-    expect([planTier, said.includes(ofTrials), said.includes(weekUnknown), said.includes('Each agent took about 1 % of the week')]).toEqual([planTier, isByTrials, !isByTrials && !isMeasured, isMeasured])
+    expect([planTier, said]).toEqual([planTier, expect.stringContaining(says)])
+    expect([planTier, said.includes(ofTrials), said.includes(weekUnknown)]).toEqual([planTier, says.startsWith(ofTrials), says === weekUnknown])
     // For the approval of a plan it goes by the number that the call gives.
-    if (isByTrials) expect((await answerCall(one.$, makeRegistry(one.$), callOf('estimate', 'coordinator', { agents: [{ session: 'shop-3', count: 100 }] }), run)).text).toContain('the 100 agents still to come would take about 16 to 18 % of your week')
+    for (const [count, share] of [[100, ofHundred], [60, ofSixty]] as const) {
+      const { text } = await answerCall(one.$, makeRegistry(one.$), callOf('estimate', 'coordinator', { agents: [{ session: 'shop-3', count }] }), run)
+      expect([planTier, count, text]).toEqual([planTier, count, expect.stringContaining(share)])
+    }
   }
   expect(await readTier({ ...shop({}).$, process: { run: () => Promise.resolve({ exitCode: 0, stdout: '{}', stderr: '' }) } } as unknown as EngineInterface, true)).toBeNull()
 })

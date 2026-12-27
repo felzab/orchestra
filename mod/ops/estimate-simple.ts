@@ -4,12 +4,14 @@ import { readingsIn } from '../core/forecast.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session } from '../core/records.ts'
 import { isChecker, isSimple, type Level, levelOf } from '../core/simple.ts'
-import type { Roots, Section } from '../core/types.ts'
+import type { Roots, Scope, Section } from '../core/types.ts'
 import { middle } from '../core/waste.ts'
-import type { Records } from '../io/likely.ts'
+import { readRate, type Records } from '../io/likely.ts'
+import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { findAllWorks } from '../io/works.ts'
+import { estimateTexts } from '../text/estimate.ts'
 import { type Range, simpleEndTexts as texts } from '../text/estimate-simple.ts'
 
 /** How many ended sessions a figure rests on at most, how many are opened to find them, and from how many on it stands. */
@@ -97,16 +99,35 @@ async function readPast($: EngineInterface, roots: Roots): Promise<Past | null> 
   }
 }
 
-/** For the question whether to build it: how long the last ones took, and how much of the week. */
+/** What an agent took of the week in the project's newest ended work that measured it, or `null` where none did. */
+async function readPlanRate($: EngineInterface, scope: Scope): Promise<number | null> {
+  const { roots, workspace } = scope.place
+  const ended = (await findAllWorks($, roots)).items.flatMap((work) =>
+    work.workspace === workspace && work.end !== null ? [{ work, endedAt: Date.parse(work.end.at) }] : [],
+  )
+  const [newest] = ended.sort((one, other) => other.endedAt - one.endedAt)
+  if (newest === undefined) return null
+  const { items, unreadable } = await readLines($, logFolder(workFolder(roots, newest.work.name)), asLogLine)
+  return (await readRate($, scope, { work: newest.work, lines: unreadable.length > 0 ? [] : items }))?.points ?? null
+}
+
+/** For the playback of a work that goes by a plan: what an agent takes of the week, or nothing where the account has none. */
+async function sayPlanWeek($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+  if ((await readUsage($)).kind === 'noWeeklyWindow') return []
+  const points = await readPlanRate($, scope)
+  return [estimateTexts.beforePlan(points, points === null ? await readTier($) : null)]
+}
+
+/** For the question whether to build it: how long the last ones took, and how much of the week, also of one that goes by a plan. */
 export function pastSection($: EngineInterface): Section {
   return {
     name: 'how long such a work takes',
-    lines: async ({ place }) => {
-      const past = await readPast($, place.roots)
+    lines: async (scope) => {
+      const [past, planWeek] = await Promise.all([readPast($, scope.place.roots), sayPlanWeek($, scope)])
       // No level is chosen before the yes, so whoever chooses it reads both.
-      if (past === null) return [`${texts.beforeYes} ${texts.tookInTrials(trials.simple.whole, trials.thorough.whole)}`]
+      if (past === null) return [`${texts.beforeYes} ${texts.tookInTrials(trials.simple.whole, trials.thorough.whole)}`, ...planWeek]
       const { count, whole, points } = past
-      return [[texts.beforeYes, texts.took(count, whole), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])].join(' ')]
+      return [[texts.beforeYes, texts.took(count, whole), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])].join(' '), ...planWeek]
     },
   }
 }
