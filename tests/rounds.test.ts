@@ -338,6 +338,16 @@ const planS1 = (made: Reviewed, more: object = {}): void => {
   made.write('plan.json', { format: 1, sessions: [], requirements, items: [{ id: 'S1', title: 'The till', paths: ['src/S1.ts'], requirements: ['REQ-1'], premises: [], ...more }] })
 }
 
+/** The new writer goes out by its order and does what that says first, and its tree is given. */
+function goOut(made: Reviewed, state: Helper['state'] = 'reported'): string {
+  const [id, tree] = ['a-fix', '/shop/.claude/worktrees/agent-a-fix']
+  const record = { job: 'fix', state, succeeds: 'S1-BUILD', dispatchedAt: made.now() } as const
+  for (const [path, text] of Object.entries(agentFiles(id, 'S1-FIX', record))) made.files.set(path, text)
+  made.git('/shop', 'worktree', 'add', '-b', `worktree-agent-${id}`, tree)
+  made.git(tree, 'merge', '--no-ff', '--no-edit', 'worktree-agent-a1')
+  return tree
+}
+
 test('a repair before the landing goes to a new writer where the one who built it has rested and its conversation is long, and any other message goes out', async () => {
   interface Case { readonly text?: string; readonly rest?: Parameters<typeof letRest>[1]; readonly before?: (made: Reviewed) => unknown; readonly by?: string; readonly isFresh?: true }
   const cases: Readonly<Record<string, Case>> = {
@@ -386,16 +396,34 @@ test('the order of the new writer is given again until somebody has gone out wit
   expect(succeedsIn(made.files.get(path) ?? '')).toBeNull()
 })
 
+test('once the new writer has gone out, a further finding for the one before does not wake that one, and what held the message closes', async () => {
+  const made = await foundOnce()
+  await letRest(made)
+  await sendTo(made, 'S1-BUILD', mendIt)
+  await made.find('L-2', 'R1')
+  const further = 'Mend L-2 too.'
+  made.raise(() => ({ stoppedAt: made.now() }))
+  expect(await sendTo(made, 'S1-BUILD', further)).toContain('S1-BUILD waits in the ledger')
+  expect((await made.entries()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+  made.raise(() => ({ stoppedAt: null }))
+  goOut(made, 'running')
+  await letRest(made)
+  expect(await sendTo(made, 'S1-BUILD', further)).toContain(restedWriterTexts.takenUp('S1-BUILD', 'S1-FIX'))
+  expect(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '{}')).toMatchObject({ state: 'reported' })
+  expect((await made.entries()).map(({ id }) => id)).toEqual(['L-1', 'L-2'])
+  // Its conversation costs nothing to wake here, and two would mend one part all the same.
+  await letRest(made, { tokenCount: 60_000 })
+  expect(await sendTo(made, 'S1-BUILD', further)).toContain(restedWriterTexts.takenUp('S1-BUILD', 'S1-FIX'))
+  await made.call('override', { reason: 'Only S1-BUILD knows why.' })
+  expect(await sendTo(made, 'S1-BUILD', further)).toBeNull()
+})
+
 test('the rounds of a part go on under the new writer, which gets the next repair too, and its landing takes in the work of the one before', async () => {
   const made = await foundOnce()
   await letRest(made)
   await sendTo(made, 'S1-BUILD', mendIt)
-  // It goes out, does what its order says first, mends the part and reports.
-  const [id, tree] = ['a-fix', '/shop/.claude/worktrees/agent-a-fix']
-  const record = { job: 'fix', state: 'reported', succeeds: 'S1-BUILD', dispatchedAt: made.now() } as const
-  for (const [path, text] of Object.entries(agentFiles(id, 'S1-FIX', record))) made.files.set(path, text)
-  made.git('/shop', 'worktree', 'add', '-b', `worktree-agent-${id}`, tree)
-  made.git(tree, 'merge', '--no-ff', '--no-edit', 'worktree-agent-a1')
+  // It mends the part and reports.
+  const tree = goOut(made)
   const mends = async (round: number): Promise<string> => {
     await made.pass()
     const commit = made.commit(tree, 'src/S1.ts', `mended ${String(round)}\n`)

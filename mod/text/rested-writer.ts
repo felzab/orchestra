@@ -5,7 +5,11 @@ export const restedWriterTexts = {
   rests: (writer: string): string =>
     `${writer} last worked more than five minutes ago and its conversation is long, so waking it for this repair costs more than ` +
     `a new writer does. The message was not sent to ${writer}`,
-  /** Behind it, in front of the order and the call that starts the new one. */
+  /** The same where another writer has gone out with its work. */
+  takenUp: (writer: string, heir: string): string =>
+    `${heir} has taken up the work of ${writer}, so the message was not sent to ${writer}: two writers would mend one part at ` +
+    `once. Send it to ${heir} by that name`,
+  /** Behind `rests`, in front of the order and the call that starts the new one. */
   startNew: (writer: string): string =>
     `Start the new writer by the call below. Its order holds your message already and leads to all that ${writer} left, so write ` +
     'nothing a second time. What else comes up on this work goes to the new writer by its name.',

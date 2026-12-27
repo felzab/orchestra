@@ -44,8 +44,8 @@ function callOf(job: string, input: RefusalFacts['input'] | undefined): string {
 
 /**
  * The same, for the message that would start a writer on another fix, and once more for the start of one. Behind the first
- * repair a message for what is small alone is refused too, and one that would wake a writer that is dear to wake goes to a new
- * one. `override` passes both.
+ * repair a message for what is small alone is refused too, and one to a writer that is dear to wake goes to a new one, as one to a
+ * writer whose work another has taken up goes to that other. `override` passes both.
  */
 export function roundsHold($: EngineInterface): DispatchHold {
   return {
