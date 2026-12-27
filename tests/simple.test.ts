@@ -655,6 +655,24 @@ test('no other conversation goes on with a work that ended here', async () => {
   expect([text.includes(workTexts.newWork('shop')), text.includes('begin')]).toEqual([true, false])
 })
 
+test('a second harm is tried in what came since the first and in what stood before', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  const seen = folder.change('till.ts', lines(3))
+  await folder.send(text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  // Behind the first check of all somebody looks for a harm for the first time.
+  folder.change('till.ts', lines(4))
+  const first = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+  expect(first.order).toEndWith(`${checkOrderTexts.oneHarm('a wrong sum', false)}\n\n${checkOrderTexts.answer}\n`)
+  await folder.answer('CHECK-2', 'It adds up.')
+  const last = folder.git('rev-parse', 'HEAD')
+  const tip = folder.change('members.ts', lines(400))
+  const { order } = await folder.send(text.replaceAll('CHECK', 'CHECK-3'), 'Make this happen: a lost card.')
+  expect(order).toContain(`${checkOrderTexts.oneHarm('a lost card', false)}\n\n${checkOrderTexts.harmSince(last, tip)}\n\n`)
+  expect(order).not.toContain(seen)
+})
+
 test('status and a start say how far a work without a plan is, by its commits and whoever checked it', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
@@ -897,7 +915,7 @@ test('what was built after two checks or after the look at a wish gets one furth
     const early = await folder.call('end')
     expect([last, early.exitCode, early.text]).toEqual([last, 1, expect.stringContaining('Nobody who did not build it has checked what was built after the last check yet, more than about 300 lines.')])
     const { order } = await folder.send(early.text, '')
-    for (const part of [checkOrderTexts.further(seen), checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
+    for (const part of [checkOrderTexts.further(seen), checkOrderTexts.allSince(seen, folder.git('rev-parse', 'HEAD'))]) expect(order).toContain(`\n\n${part}\n\n`)
     const further = /"name": "([^"]+)"/.exec(early.text)?.[1] ?? ''
     await folder.answer(further, 'A sum is 2 cents short.')
     await folder.wait()

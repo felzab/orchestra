@@ -36,6 +36,16 @@ export const checkOrderTexts = {
   settings: (path: string, faults: readonly string[]): string =>
     `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,
   all: 'Please check all of it.',
+  /**
+   * In its place where a stage or a part was checked before. `seen` is the commit looked at then. In published measurements
+   * and in orchestra's own, what a later part of a large work breaks is mostly what stood before it.
+   */
+  allSince: (seen: string, commit: string): string =>
+    `Please check all of it, in two steps. It was checked before, at the commit ${seen}: read first what came since, as \`git diff ${seen} ${commit}\` shows it. ` +
+    'Then try whether what stood before still does what was agreed, each thing the person asked for and answered above, since a later part breaks or forgets that most often.',
+  /** Behind the one harm, where somebody with one harm had looked before. */
+  harmSince: (seen: string, commit: string): string =>
+    `The work was checked before, at the commit ${seen}. Begin with what came since, as \`git diff ${seen} ${commit}\` shows it, and then try the same in what stood before.`,
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
   /** The words on the tests found a test that holds nothing in each of six readings, and every harm was tried in them all the same. */
