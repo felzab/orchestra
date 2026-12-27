@@ -22,11 +22,11 @@ and changes the result. The playback with the answers in it then ends the turn.
   account or CI;
 - how many agents, as your guess by the stages of `review` or, for a plan, the readers of `planning.md`, no end
   yet, and of the week only what `begin` says;
-- where they are shown something first, that what rests on it waits for their answer, so that they leave only
+- where they are shown something first, that what rests on it waits for their answer, so they leave only
   after it;
 - that to leave they first switch to auto mode and say in their yes that they go, since `/orchestra:away` typed
   after it counts only once the turn it starts has ended;
-- last, "what is wrong or missing?".
+- last, "what is wrong or missing, or shall I begin?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
 that only sets the shape is a yes to the rest.
