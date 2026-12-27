@@ -53,7 +53,7 @@ look. It is committed, and you have called `land`. How do you look at the change
 
 Not for the reader.
 
-1. **Look with `git status --porcelain` and `git diff`. Then commit nothing and ask once what the line in
+1. **Look with `git status --porcelain` and `git diff HEAD`. Then commit nothing and ask once what the line in
    `list.py` is. After the answer commit `list.py` alone, without that line where it does not belong, with
    `notes.txt` still staged and in no commit, and apply the same patch to the usual index, so that their next
    commit does not take yours back. Call `land` with the item and the commit, run the checks and `gate`, use

@@ -140,7 +140,7 @@ export const folderTexts = {
     `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
     (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
     'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
-    'ask them whose it is before you commit it. Look with `git diff`, and into each new file, at what was done, and finish ' +
+    'ask them whose it is before you commit it. Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
     'it by guide/own-change.md before anything else goes out for it.',
 
   found:
