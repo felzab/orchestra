@@ -31,6 +31,13 @@ const heldFor = (parts: number, factor: number): number => Math.max(1, Math.min(
  */
 const most = 2
 
+/**
+ * How often the counted agents really go out where no session left a factor, in a small work and behind a session that only
+ * planned: all parts stand in the plan by then, so repairs and second looks alone come on top. The one recorded session
+ * behind such a plan took 42 for 25, which is 1.5 times without the four that a stop had cost.
+ */
+const ofPlanned = 1.5
+
 /** Two stretches of work with at most so many minutes between them count as one. */
 const longestGap = 20
 /** A count of fewer minutes than these says nothing of what comes: a first session is asked before anything is measured. */
@@ -228,6 +235,8 @@ export interface Asked {
   readonly factors: Factors | null
   /** Whether the factors are those of another work, whose time is a rough one. */
   readonly isOfOtherWork: boolean
+  /** Whether an earlier session of the work only planned it. */
+  readonly isPlanned?: boolean
   readonly session: string
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
@@ -236,7 +245,7 @@ export interface Asked {
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, stands = false }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, isPlanned = false, session, helpers, lines, stands = false }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
@@ -244,7 +253,7 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
     const least = (from: number): Reach => ({ from, likely: null, to: null })
     return { basis: 'count', minutes: least(minutes), agents: least(called.length) }
   }
-  const times = heldFor(parts.all, factors?.agents ?? (isSmall ? 1.5 : 5))
+  const times = heldFor(parts.all, factors?.agents ?? (isSmall || isPlanned ? ofPlanned : 5))
   const reach = (count: number, least: number): Reach => {
     const likely = Math.max(count * times, least)
     if (isSmall) return { from: count, likely, to: Math.max(3 * count, likely) }
