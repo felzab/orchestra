@@ -114,8 +114,8 @@ None of these commands runs before you have said yes to it. There are three ways
   in `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it
   is written and not committed.
 - **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
-  file that has none. One that Claude enters by itself during a session is shown at once while you are there, and after
-  your yes the file is committed as above.
+  file that has none. One that Claude enters by itself during a session is shown at once while you are there. After your
+  yes, or at once where the command has it already, the file is committed as above.
 
 The yes counts for this folder and for a command as it stands, so one that was changed is shown to you again. The
 conversation shows you each yes that Claude notes for you. To take one back, delete its file in
