@@ -106,16 +106,21 @@ async function write(
 }
 
 /**
- * A list with the entries of the old one that the given one does not name, so that a command the person struck out neither
- * gets their yes nor leaves the file. An entry that is given as it stands keeps its place, since steps run in their order.
+ * The given list in its order, since steps run in it, with the entries of the old one whose command it does not name, so that
+ * one the person struck out neither gets their yes nor leaves the file. Each stays behind the entry it stood behind.
  */
 function withOthers(old: JsonValue, given: JsonValue): JsonValue {
   if (!Array.isArray(old) || !Array.isArray(given)) return given
   const [before, agreed] = [old, given] as unknown as readonly [readonly Listed[], readonly Listed[]]
-  const isIn = (list: readonly Listed[], { command, paths }: Listed): boolean =>
-    list.some((one) => one.command === command && isSame(one.paths, paths))
-  const kept = before.filter((one) => isIn(agreed, one) || agreed.every(({ command }) => command !== one.command))
-  return [...kept, ...agreed.filter((one) => !isIn(before, one))] as unknown as JsonValue
+  // One that is given as it stands is taken from the file, whose fields may stand in another order.
+  const named = agreed.map(
+    (one) => before.find(({ command, paths }) => command === one.command && isSame(paths, one.paths)) ?? one,
+  )
+  return before.reduce<readonly Listed[]>((list, one, index) => {
+    if (agreed.some(({ command }) => command === one.command)) return list
+    const behind = list.findLastIndex(({ command }) => command === before[index - 1]?.command)
+    return list.toSpliced(behind + 1, 0, one)
+  }, named) as unknown as JsonValue
 }
 
 /** The two letters of Git's status for the file, or an empty text where it lists none. */
