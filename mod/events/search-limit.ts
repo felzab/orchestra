@@ -7,6 +7,9 @@
 // is kept for five minutes from its last request, and behind that it pays for its whole conversation again. By that same
 // move nothing is cut short: the command runs on, and its result reaches the agent once it ends.
 //
+// Where a call has to go on as it was made (`mustStayAsMade`), neither limit is written into it: a search then has Claude
+// Code's own, and is stopped there, and an agent waits as long as it asked to.
+//
 // A command that Claude Code moved to the background is an agent's to wait for, and is stopped as the agent files
 // its report: it would hold the agent as at work, so that its work could be neither judged nor given up.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
@@ -38,26 +41,30 @@ const ofBackground: readonly string[] = [
   'backgroundEndsWithFinalResponse',
 ]
 
-/** The call of a search with the limit as its own `timeout`, or `null` for a call that is left as it is. */
+/** The limit that Claude Code gives a call without a `timeout`. An agent waits no longer for any command. */
+const givenLimit = 120_000
+
+/**
+ * The call of a search with the limit as its own `timeout`, or as it came where Claude Code gives it that limit by itself.
+ * `null` for any other call, which gets none.
+ */
 export async function limitSearch<E extends ToolCallInput>($: EngineInterface, scope: Scope, e: E): Promise<E | null> {
   const call = shellCallOf(e.tool, e)
   const { timeout, run_in_background: runsBehind } = e as Partial<Record<string, unknown>>
   if (call?.tool !== 'Bash' || timeout !== undefined || runsBehind === true) return null
   if (!onlySearches(call.command)) return null
   const { inForce } = await readSettings($, scope)
-  return { ...e, timeout: Number(inForce.searchTimeLimitSeconds.value) * 1000 }
+  const limit = Number(inForce.searchTimeLimitSeconds.value) * 1000
+  return limit === givenLimit ? e : { ...e, timeout: limit }
 }
-
-/** The longest wait for one command, which is the limit that Claude Code gives a call without a `timeout`. */
-const longestWait = 120_000
 
 /** The call of an agent that would wait longer, with that limit, or `null` for a call that is left as it is. */
 export function limitWait<E extends ToolCallInput>(e: E): E | null {
   const { timeout, run_in_background: runsBehind } = e as Partial<Record<string, unknown>>
-  return Number(timeout) > longestWait && runsBehind !== true ? { ...e, timeout: longestWait } : null
+  return Number(timeout) > givenLimit && runsBehind !== true ? { ...e, timeout: givenLimit } : null
 }
 
-/** What a call that `limitSearch` changed came to, its search ended where the limit was reached. */
+/** What the call of a search came to, its search ended where the limit was reached. */
 export async function endSearch($: EngineInterface, result: ToolCallResult): Promise<ToolCallResult> {
   if (result.deny !== undefined || result.isError === true) return result
   const fields = result.result as Partial<Record<string, unknown>>
