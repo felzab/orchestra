@@ -302,8 +302,8 @@ async function letRest(made: Reviewed, { tokenCount = 300_000, minutesAgo = 6 } 
   Object.assign(made.$, { agent: { list: () => Promise.resolve(listed) } })
 }
 
-/** The coordinator's message through the handlers, and why it did not start the agent, or `null` where it did. */
-async function sendTo(made: Reviewed, name: string, text: string): Promise<string | null> {
+/** A message through the handlers, of the coordinator's or of the agent `by`, and why it did not start the agent, or `null` where it did. */
+async function sendTo(made: Reviewed, name: string, text: string, by?: string): Promise<string | null> {
   const { agentId } = JSON.parse(made.files.get(`${shop}/agents/${name}.json`) ?? '{}') as Helper
   let denied: string | null = null
   const goOn = async (): Promise<ToolCallResult> => {
@@ -313,7 +313,7 @@ async function sendTo(made: Reviewed, name: string, text: string): Promise<strin
     denied = deny ?? null
     return { result: { success: deny === undefined, message: deny } }
   }
-  const e = { tool: 'SendMessage', tool_use_id: 'u1', to: name, summary: 'a message', message: text }
+  const e = { tool: 'SendMessage', tool_use_id: 'u1', to: name, summary: 'a message', message: text, ...(by === undefined ? {} : { agentId: by }) }
   await made.pass()
   await answerMessage(made.$, e as unknown as ToolCallInput, going(goOn), engineOrigin)
   return denied
@@ -332,24 +332,32 @@ async function foundOnce(): Promise<Reviewed> {
 }
 const ordersIn = ({ files }: Reviewed): string[] => [...files.keys()].filter((path) => path.startsWith(`${shop}/briefs/S1-FIX`))
 const mendIt = 'Mend L-1, and leave the drawer alone.'
+/** S1 stands in the plan with a requirement, so that `brief` would order a repair of it without a finding too. */
+const planS1 = (made: Reviewed, more: object = {}): void => {
+  const requirements = [{ id: 'REQ-1', statement: 'The till adds up.', source: 'sentence 1', proof: 'by test', kind: 'test' }]
+  made.write('plan.json', { format: 1, sessions: [], requirements, items: [{ id: 'S1', title: 'The till', paths: ['src/S1.ts'], requirements: ['REQ-1'], premises: [], ...more }] })
+}
 
 test('a repair before the landing goes to a new writer where the one who built it has rested and its conversation is long, and any other message goes out', async () => {
-  interface Case { readonly text?: string; readonly rest?: Parameters<typeof letRest>[1]; readonly before?: (made: Reviewed) => unknown; readonly isFresh?: true }
+  interface Case { readonly text?: string; readonly rest?: Parameters<typeof letRest>[1]; readonly before?: (made: Reviewed) => unknown; readonly by?: string; readonly isFresh?: true }
   const cases: Readonly<Record<string, Case>> = {
     // It was held back before, until the person allowed another round.
     'long and rested': { isFresh: true, before: (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'message', text: 'Held.', holder: 'coordinator', trigger: 'rounds', agent: 'S1-BUILD' }) } },
     'the finding by its report and number': { isFresh: true, text: `Mend F1 of ${shop}/reports/R1.1.md, and leave the drawer alone.` },
     '200,000 tokens': { rest: { tokenCount: 200_000 } },
     'rested for two minutes': { rest: { minutesAgo: 2 } },
-    'an answer to its question': { text: 'Blue.', before: (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'question', text: 'Which colour?', holder: 'coordinator', agent: 'S1-BUILD' }) } },
-    'a landing that stopped': { text: 'Your branch meets a conflict: merge shop-1.', before: (made) => { made.log('notLanded', { agent: 'S1-BUILD' }) } },
-    'the item has landed': { before: (made) => { made.write('plan.json', { format: 1, sessions: [], items: [{ id: 'S1', title: 'The till', paths: ['src/S1.ts'], requirements: [], premises: [], landed: made.began }] }) } },
+    'an answer to its question': { text: 'Blue.', before: (made) => { planS1(made); made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'question', text: 'Which colour?', holder: 'coordinator', agent: 'S1-BUILD' }) } },
+    'a landing that stopped': { text: 'Your branch meets a conflict: merge shop-1.', before: (made) => { planS1(made); made.log('notLanded', { agent: 'S1-BUILD' }) } },
+    // Its file holds the coordinator's messages alone, the last of which is an older one here.
+    'a message of another agent': { by: 'a2', before: (made) => { made.files.set(`${shop}/messages/S1-BUILD.md`, `## 2026-01-02T03:04:05+00:00 · round 1 · the coordinator to S1-BUILD\n\n\`\`\`\nMend L-1.\n\`\`\`\n`) } },
+    'it has not reported': { before: (made) => { made.write('agents/S1-BUILD.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '{}') as object), state: 'ended' }) } },
+    'the item has landed': { before: (made) => { planS1(made, { landed: made.began }) } },
   }
-  for (const [name, { text = mendIt, rest, before, isFresh }] of Object.entries(cases)) {
+  for (const [name, { text = mendIt, rest, before, by, isFresh }] of Object.entries(cases)) {
     const made = await foundOnce()
     before?.(made)
     await letRest(made, rest)
-    const said = await sendTo(made, 'S1-BUILD', text)
+    const said = await sendTo(made, 'S1-BUILD', text, by)
     expect([name, said === null, ordersIn(made).length]).toEqual([name, isFresh !== true, isFresh === true ? 1 : 0])
     if (isFresh !== true) continue
     expect(said).toContain(restedWriterTexts.startNew('S1-BUILD'))
