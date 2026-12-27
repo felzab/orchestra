@@ -400,6 +400,8 @@ export const estimateTexts = {
     if (said === null) return 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
     return `${said.source} By that, the ${agents(count)} still to come would take ${ofYourWeek(said.from, said.to)}; it can be more.`
   },
+  /** For the same, whatever the account pays in: whoever leaves without `/orchestra:away` reads it nowhere else. */
+  staysOn: 'Say in the playback of a work that goes by a plan that it goes on only while this window is open and the computer awake.',
   /** For the coordinator before the yes to a work that goes by a plan, of which no agent is counted yet. */
   beforePlan: (points: number | null, tier: string | null): string => {
     const opening = 'For the playback of a work that goes by a plan:'

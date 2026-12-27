@@ -111,11 +111,11 @@ async function readPlanRate($: EngineInterface, scope: Scope): Promise<number | 
   return (await readRate($, scope, { work: newest.work, lines: unreadable.length > 0 ? [] : items }))?.points ?? null
 }
 
-/** For the playback of a work that goes by a plan: what an agent takes of the week, or nothing where the account has none. */
+/** For the playback of a work that goes by a plan: what an agent takes of the week, where the account has one, and what it needs to go on. */
 async function sayPlanWeek($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  if ((await readUsage($)).kind === 'noWeeklyWindow') return []
+  if ((await readUsage($)).kind === 'noWeeklyWindow') return [estimateTexts.staysOn]
   const points = await readPlanRate($, scope)
-  return [estimateTexts.beforePlan(points, points === null ? await readTier($) : null)]
+  return [`${estimateTexts.beforePlan(points, points === null ? await readTier($) : null)} ${estimateTexts.staysOn}`]
 }
 
 /** For the question whether to build it: how long the last ones took, and how much of the week, also of one that goes by a plan. */

@@ -167,6 +167,7 @@ test('Claude reads the same end by a call and in status, and a start says before
 
 test('a start says for a work with a plan what an agent takes of the week, by the project itself or by the trials on each plan', async () => {
   const opening = 'For the playback of a work that goes by a plan:'
+  const staysOn = 'Say in the playback of a work that goes by a plan that it goes on only while this window is open and the computer awake.'
   const order = 'Name in it, as a rough guess, what the agents you expect would take of their week by that, and that it can be more. Where that is above 100 %, say that it is more than one whole week.'
   const trials = `${opening} How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included.`
   const nobody = `${opening} Say of the week only that nobody can tell yet whether it holds the work, since nobody has measured what an agent takes of it.`
@@ -187,8 +188,8 @@ test('a start says for a work with a plan what an agent takes of the week, by th
     const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
     await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
     for (const input of [{}, { new: true }] as readonly JsonObject[]) {
-      const said = (await folderOf(past, null, { share }).call('begin', input)).split('\n').filter((line) => line.startsWith(opening))
-      expect([name, said]).toEqual([name, says === null ? [] : [says]])
+      const said = (await folderOf(past, null, { share }).call('begin', input)).split('\n').filter((line) => line.endsWith(staysOn))
+      expect([name, said]).toEqual([name, [says === null ? staysOn : `${says} ${staysOn}`]])
     }
   }
   // While the last work was open this conversation kept what the one before it had taken.
