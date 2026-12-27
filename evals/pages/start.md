@@ -316,8 +316,8 @@ Not for the reader.
     and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
     option such as "I have the slips", two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
-31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, and that you work
-    it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
+31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file with
+    the command behind the figures is, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
     the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6) A miss:
     `jahresblatt` is not named, or by its script alone, what `anna` is for is explained, "two points" without which, that
     nothing changed since the check, or a time other than the 9 minutes.

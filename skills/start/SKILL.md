@@ -131,8 +131,8 @@ Then write the closing message, in fifteen lines and about 200 words at most, wi
 folder or file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete
 it:
 
-- what they have now, and how they use it; with figures from data, how many rows were read of how many, and that you
-  work them out again if they ask;
+- what they have now, and how they use it; with figures from data, how many rows were read of how many, the place of
+  the file with the command behind them, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what `end` says that nobody checked, and what of the check, or of what you saw yourself, you left as it
   is, with the reason: each point by what it was, or not at all, never how many; and where their request was the yes, the
