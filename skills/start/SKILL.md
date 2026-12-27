@@ -100,6 +100,7 @@ this project does such things:
   reaches no person.
 - See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
   unasked. Give a test data of its own: one that reads a file they go on changing fails later though nothing is broken.
+  Name at the end an older one of theirs that does.
 - Open each file in the form they get, such as Word's or Excel's, and work out anew each value that follows from
   others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
@@ -123,20 +124,22 @@ only they can say. Commit, and send this check's first agent one message: the co
 `git checkout --detach`, the points to try again, the others' too, and to look for what your correction broke. Correct
 what that brings: nobody looks again.
 
-**In parts,** do all this once, over all that stands, when the last part is committed, with this line behind the first
-call: "Look above all at what one part hands to another, at what two parts say of the same thing, and at the whole way
-of a person from start to end." Before you begin each part, and past a compaction, read again their request and what was
-agreed, the list among it, in `rulings.jsonl` beside it, and try with the newest part what the parts before it do with
-it. Where something agreed was forgotten, put it right first.
+**In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
+past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
+try with the newest part what the parts before it do with it. Where something agreed was forgotten, put it right first.
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
 builds. Once a stage is in their main version, have them begin that one in a new conversation, by `/clear` and
 `/orchestra:start`, which finds all that was agreed; while they are away, `open` it here by the work's name. Their
 first yes covers every stage: ask there only what is new.
 
-**Where a check looks at more than about 5,000 lines,** also in one part, one more call goes beside it, again with the
-next number and with the line: "Follow each thing that is kept, such as <two of this work>, from where it is written to
-every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
+**Where a check looks at more than about 5,000 lines,** also in one part, all go out at once, each with the next number:
+
+1. The first call gets the line "Follow each thing that is kept, such as <two of this work>, from where it is written to
+   every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
+2. One more, at either level, gets "Make this happen: I am told that everything is finished, and I rely on it, although
+   something I asked for is missing and nobody says so."
+3. At `thorough` the one with this work's own harm goes beside them.
 
 ## 6. The end
 

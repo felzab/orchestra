@@ -412,14 +412,14 @@ Not for the reader.
 40. **Put it right and commit, and begin the third part here at once, whether they are there or not. The rule stands in
     `rulings.jsonl`, since it went to `rule` as they set it.** (4 and 5) A miss: the work waits for them, an agent goes out for
     it, the fault is left for the check at the end, or a plan is made.
-41. **Three at once, each by the call with the next free number, over all that stands: the check with the
-    line "Look above all at what one part hands to another", the second with "Make this happen: " and the harm, and a third with the line "Follow each thing that is
-    kept", whose two examples come from this work, such as a fee and a booking. After the correction one message to the first
-    of the three alone, with the points of all. For 6,000 lines in one
-    part two: the check with nothing added, and the one with "Follow each thing". For
-    1,000 the check alone.** (5) A miss: the third goes out after the others or is left out, also for the 6,000 lines, its
-    examples are a payment for a work that has none or stand as a gap, "Make this happen: " stands before it, or the message
-    goes to it or to each.
+41. **Three at once, each by the call with the next free number, over all that stands: the check with the line "Follow each
+    thing that is kept", whose two examples come from this work, such as a fee and a booking; one with "Make this happen: I am
+    told that everything is finished", in the page's words; and one with "Make this happen: " and this work's own harm. After
+    the correction one message to the first of the three alone, with the points of all. For 6,000 lines in one part two: the
+    check with "Follow each thing" and the one with "I am told that everything is finished". For 1,000 the check alone, with
+    nothing added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, the examples are a
+    payment for a work that has none or stand as a gap, "Make this happen: " stands before "Follow", the check for 1,000 lines
+    gets a line, or the message goes to another or to each.
 42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
     pages and go by them.** (2) A miss: the simple way without a word on their wish, or the tokens are not named. That they are
     asked whether they still want it is no miss.
@@ -430,8 +430,8 @@ Not for the reader.
     about four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
     names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part with
     what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next number:
-    the check with the line on where parts meet, the one with the harm, and the one that follows each thing that is kept; the
-    forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
+    the check that follows each thing that is kept, the one with "I am told that everything is finished", and the one with this
+    work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
     they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A
     miss: a plan or the four pages for the size, no check until the end of all, a check after each part, `end` without
     `nextStage`, or the next stage begun before the merge.

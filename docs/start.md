@@ -87,8 +87,9 @@ yes. In all else it stays a work without a plan.
   not be undone.
 - **`simple`:** one agent checks everything. This is for all other work.
 
-In a large work, above about 5,000 lines, one more agent follows each thing the result keeps, such as a payment, to
-every place that uses it.
+In a large work, above about 5,000 lines, one more agent joins. One of them then follows each thing the result
+keeps, such as a payment, to every place that uses it, and another tries to show that something you asked for is
+missing.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
 a plan is always checked at `thorough`, and there agents check each part and then the whole, so many more

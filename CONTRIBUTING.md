@@ -240,7 +240,8 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   has to be found by FOUND and by nobody else.
 - **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
   itself without a plan, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
-  after a change to how such a work goes. Every run has to meet every criterion. It does not measure how well the agent
+  after a change to how such a work goes. Every run has to meet every criterion. `one-agent` also counts
+  a call that orchestra refused and Claude then made right, which is no fault. It does not measure how well the agent
   checks.
 
   The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 1 to 2
