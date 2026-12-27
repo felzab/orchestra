@@ -6,6 +6,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { estimateTexts } from '../mod/text/estimate.ts'
 import { simpleEndTexts } from '../mod/text/estimate-simple.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { nameTexts } from '../mod/text/names.ts'
@@ -707,7 +708,7 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   const folder = folderOf({ [`${data}/till/work.json`]: till, '/till/a.txt': '' })
   const none = renderTexts.noneHere(['Chrome', 'Chromium', 'Edge'])
   const long = `${simpleEndTexts.beforeYes} ${simpleEndTexts.tookInTrials({ from: 1, likely: 4, to: 23, mostly: 10 }, { from: 3, likely: 18, to: 29, mostly: 20 })}`
-  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${long}\n\n${looked}`, exitCode: 0 })
+  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${long}\n${estimateTexts.beforePlan(null, null)}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
 })
 

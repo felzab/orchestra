@@ -21,7 +21,7 @@ and changes the result. The playback with the answers in it then ends the turn.
 - in one sentence what the work would use and lacks here, such as a browser, as `begin` says, a program, an
   account or CI;
 - how many agents, as your guess by the stages of `review` or, for a plan, the readers of `planning.md`, no end
-  yet, and of the week only what `estimate` says;
+  yet, and of the week only what `begin` says;
 - where they are shown something first, that what rests on it waits for their answer, so that they leave only
   after it;
 - that to leave they first switch to auto mode and say in their yes that they go, since `/orchestra:away` typed

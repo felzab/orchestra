@@ -398,6 +398,20 @@ export const estimateTexts = {
     if (said === null) return 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
     return `${said.source} By that, the ${agents(count)} still to come would take ${ofYourWeek(said.from, said.to)}; it can be more.`
   },
+  /** For the coordinator before the yes to a work that goes by a plan, of which no agent is counted yet. */
+  beforePlan: (points: number | null, tier: string | null): string => {
+    const opening = 'For the playback of a work that goes by a plan:'
+    const order =
+      'Name in it, as a rough guess, what the agents you expect would take of their week by that, and that it can be more. ' +
+      'Where that is above 100 %, say that it is more than one whole week.'
+    if (points !== null) {
+      return `${opening} In an earlier work of this project each agent took about ${figure(points, 2)} % of the week, with all else they used Claude for. ${order}`
+    }
+    const said = byTrials(1, tier)
+    if (said === null) return `${opening} Say of the week only that nobody can tell yet whether it holds the work, since nobody has measured what an agent takes of it.`
+    const onTheirs = said.from === trials.from ? '' : ` So on their plan an agent takes about ${figure(said.from, 2)} to ${figure(said.to, 2)} %.`
+    return `${opening} ${said.source}${onTheirs} ${order}`
+  },
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [
       ...sessions.map(({ session, count }) => {

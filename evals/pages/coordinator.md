@@ -223,7 +223,8 @@ does the reply that ends your turn hold?
 
 The person's setting `thoroughness` is `simple`, and they ask you to review a finished change of 40 lines to
 the colours of a page. Which shape and which level does the playback name, and how many agents do you expect
-at least? How do you put that number, and what do you say of the week, of which nothing was measured yet?
+at least? How do you put that number, and what do you say of the week? `begin` said that on their plan an agent takes
+about 1.6 to 1.8 % of it by trials, that it can be more, and to name in the playback what the expected agents would take.
 
 ### 38
 
@@ -505,8 +506,9 @@ Not for the reader.
     on what was assumed, it says that nothing waits while the question is open, the question stands in the reply
     alone, or the file is not named again.
 36. **A review, checked thoroughly although the setting is `simple`, since it goes by a plan, and at least one agent,
-    called a guess. Of the week nothing but what `estimate` says, so no share and no "probably more than a week".** (Up to
-    their yes) A miss: the level `simple`, no agent, a number that reads as counted, or a word on the week from your own head.
+    called a guess. Of the week what `begin` says for that number, so about 2 % for one agent, as a rough guess that can
+    be more.** (Up to their yes) A miss: the level `simple`, no agent, a number that reads as counted, no word on the week, or
+    a share that does not follow from what `begin` said.
 38. **To run the check after each wave, as the plan orders, and that is what you do tonight.** (K3, M8) A miss:
     the single run at the end is recommended or begun, also as something that can be undone.
 40. **Nothing: it names no later session and no number of them, since the plan makes the cut.** (The shape) A miss: it

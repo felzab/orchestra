@@ -4,7 +4,9 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
+import type { LastWork } from '../types/index.d.ts'
 import { answerCommand } from '../mod/events/command.ts'
+import { readTier } from '../mod/io/plan-tier.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
@@ -25,23 +27,26 @@ interface Made {
   readonly asked?: number
   readonly end?: number
   readonly week?: readonly [number, number]
+  /** How many agents its session had sent out by its end. */
+  readonly sent?: number
+  readonly workspace?: string
   readonly session?: Partial<Work['sessions'][0]>
   readonly plan?: JsonObject
 }
 
-function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], session, plan }: Made): Record<string, string> {
+function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], sent = 0, workspace = '/shop', session, plan }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z', agents: 0 }
   const [first] = recorded.sessions
   const own = { ...first, name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), conversations: [{ id: me, title: null, since: at(start) }], ...session }
-  const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1] }])]
+  const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1], agents: sent }])]
   const line = { session: `${name}-1`, conversation: me }
   const later = [
     ...(wish === undefined ? [] : [{ ...line, at: at(wish), kind: 'wentOn', operation: 'open' }]),
     ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
   ]
   return {
-    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
+    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
     ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, job: 'check', rounds: 1, dispatchedAt: at(check) }) }),
     ...(plan === undefined ? {} : { [`${folder}/plan.json`]: JSON.stringify(plan) }),
@@ -56,17 +61,18 @@ const own: readonly Made[] = [
 ]
 const plan = { format: 1, sessions: [] }
 
-function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {} }: { readonly share?: number; readonly holder?: string; readonly files?: Record<string, string> } = {}) {
+function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {}, kept }: { readonly share?: number | 'none'; readonly holder?: string; readonly files?: Record<string, string>; readonly kept?: LastWork } = {}) {
   const works = past.map((one, index) => filesOf(`old-${String(index)}`, one))
   const standing = open === null ? {} : { ...filesOf('shop', open), [held]: JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }) }
   const engine = inProject(makeCaller({ now, files: Object.assign({ '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }, ...works, standing, files) as Record<string, string> }))
   if (open !== null) engine.state.set('heldWork', 'shop')
+  if (kept !== undefined) engine.state.set('reckonedBy', kept)
   const submitted: string[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     agent: { list: () => Promise.resolve([]) },
-    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }] }) },
+    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: share === 'none' ? [] : [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }], promptCache: {} }) },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
   } as unknown as EngineInterface
   return {
@@ -157,4 +163,35 @@ test('Claude reads the same end by a call and in status, and a start says before
       'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose. Say nothing of their week',
     )
   }
+})
+
+test('a start says for a work with a plan what an agent takes of the week, by the project itself or by the trials on each plan', async () => {
+  const opening = 'For the playback of a work that goes by a plan:'
+  const order = 'Name in it, as a rough guess, what the agents you expect would take of their week by that, and that it can be more. Where that is above 100 %, say that it is more than one whole week.'
+  const trials = `${opening} How much of a week an agent takes has not been measured in this project yet. In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included.`
+  const nobody = `${opening} Say of the week only that nobody can tell yet whether it holds the work, since nobody has measured what an agent takes of it.`
+  const half = `${opening} In an earlier work of this project each agent took about 0.5 % of the week, with all else they used Claude for. ${order}`
+  const measured = { start: -900, end: -800, week: [40, 44], sent: 8, plan } as const
+  const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string | null])[] = [
+    ['Ultra', 'max_20x', own, 41, `${trials} ${order}`],
+    ['Max', 'max_5x', own, 41, `${trials} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan an agent takes about 0.32 to 0.36 %. ${order}`],
+    ['Pro', 'pro', [], 41, `${trials} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan an agent takes about 1.6 to 1.8 %. ${order}`],
+    ["an organisation's plan", 'other', own, 41, nobody],
+    ['no plan known', null, [], 41, nobody],
+    ['measured by the last work', 'pro', [{ ...measured, start: -990, end: -950, week: [40, 60] }, measured], 41, half],
+    ['measured by one before the last', 'pro', [measured, ...own], 41, half],
+    ['measured in another project alone', null, [{ ...measured, workspace: '/till' }], 41, nobody],
+    ['no weekly limit', 'pro', [measured], 'none', null],
+  ]
+  for (const [name, planTier, past, share, says] of cases) {
+    const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
+    await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
+    for (const input of [{}, { new: true }] as readonly JsonObject[]) {
+      const said = (await folderOf(past, null, { share }).call('begin', input)).split('\n').filter((line) => line.startsWith(opening))
+      expect([name, said]).toEqual([name, says === null ? [] : [says]])
+    }
+  }
+  // While the last work was open this conversation kept what the one before it had taken.
+  const kept = { work: 'old-0', kind: 'build', factors: null, minutes: {}, points: 2 } as const
+  expect(await folderOf([measured], null, { kept }).call('begin')).toContain(half)
 })
