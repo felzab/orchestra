@@ -21,7 +21,8 @@ $ARGUMENTS
    opens a work or a session, call `away` again right after `open`, with the same words: what it answers
    then is what you tell them in step 4.
 3. Judge each report that has come in and send out all work that is ready, so that it goes on without
-   them.
+   them. An agent that their stop ended goes out again now, as a successor: they pressed it to type this
+   command, and leaving asks for that work.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak
    with them. Leave no point of it out: they read it last before they go. Where you build the work
    yourself, with no agent out, nothing wakes you again: write this reply first, and build on in the same

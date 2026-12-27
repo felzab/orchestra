@@ -96,6 +96,9 @@ the prompt box or, in a terminal, with `Shift+Tab`.
 also looks for what would bring that time forward. For your first works the time comes from trials of
 orchestra, and the answer says so. A plan of several parts gets no time before something was measured.
 
+What a command prints itself is English, also the question of `/orchestra:remove`. Ask Claude in your own
+words, such as "How far is the work?", and it answers in your language.
+
 A command that you type while Claude is working waits until it has finished its turn. To know sooner, just
 ask. Your phone shows no list of commands, so type each one out whole.
 
@@ -108,8 +111,8 @@ to the limit".
 ## Changing course or stopping
 
 Write at any time what should be different. To stop, first press the stop button, or `Esc` in a terminal.
-That ends what Claude is doing, but not the agents. Then type `/orchestra:stop`, which ends them and keeps
-their work. Nothing new starts until you type `/orchestra:start` or tell Claude to go on.
+That ends what Claude is doing, and in some places its agents too. Then type `/orchestra:stop`, which ends
+all of them and keeps their work. Nothing new starts until you type `/orchestra:start` or tell Claude to go on.
 
 ## When you leave
 
