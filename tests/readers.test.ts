@@ -402,6 +402,16 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
   ])
 })
 
+test('a piece whose files a first item made empty names each later item that filled one, with its flows and requirements', () => {
+  const forms = ['src/form-2.ts', 'src/form-3.ts']
+  const items = [item(1, { paths: forms }), item(2, { flows: ['Buy'] }), item(3, { flows: ['Send back'] }), item(4)]
+  const pathsOf = new Map([['S1', forms], ['S2', ['src/2.ts', 'src/form-2.ts']], ['S3', ['src/3.ts', 'src/form-3.ts']], ['S4', ['src/4.ts']]])
+  const linesOf = new Map([['src/form-2.ts', 3000], ['src/form-3.ts', 3000], ['src/2.ts', 2000], ['src/3.ts', 2000], ['src/4.ts', 2000]])
+  const [first, ...others] = ask({ stage: 'whole', items, changed: [...linesOf.keys()], pathsOf, linesOf }).filter(({ piece }) => piece !== undefined)
+  expect(first).toMatchObject({ reads: forms, items: ids(1, 2, 3), flows: ['Buy', 'Send back'], holds: requirements(1, 2, 3) })
+  expect(others.map((one) => one.items)).toEqual([ids(2, 3, 4)])
+})
+
 test('an item is used by itself at the high tier, and not as the only part or for its length', () => {
   const cases: readonly (readonly [Partial<ReadersAsked>, boolean])[] = [
     [{ item: item(1, { tier: 'high' }) }, true],

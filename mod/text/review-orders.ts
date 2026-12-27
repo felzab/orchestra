@@ -51,7 +51,7 @@ export const pieceTexts = {
     `last. Please check all of these places, also those the list does not name. ${report}`,
   record:
     'Follow each record that the work keeps, such as a file, a table or a setting, from where it is written to each place that ' +
-    'reads it, and begin with the one that most items write or read. Do two parts disagree on what stands in it, and what does a ' +
+    'reads it, also in a file that this work did not change, and begin with the one that most items write or read. Do two parts disagree on what stands in it, and what does a ' +
     `crash or a second run leave there? ${report}`,
   path:
     'Follow one thing somebody does with the result from its first step to its last: the flow named above, or where none is ' +
@@ -89,6 +89,8 @@ export const readerTexts = {
   before: 'What lies before you',
   tree: (path: string): string => `The project as it stands at the commit you read: \`${path}\``,
   ownTree: 'Your own tree stands at the commit you read.',
+  /** Behind it. Without this several readers ran the same checks on the same commit, and slowed each other until sound tests failed. */
+  gatePassed: "The project's gate has passed on it: run neither the gate nor the whole test suite again.",
   copies: (path: string): string => `The result, which is in no Git commit, as copies of its files: \`${path}\``,
   authors: (path: string): string => `What its authors say of it, commit by commit: \`${path}\``,
   /** For whoever tries the work out. */
@@ -155,6 +157,12 @@ export const readerTexts = {
   request: 'The request, in the words of the person:',
   table: (plan: string): string =>
     `The requirements, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** The same where the order asks for the rest of them, each in a line of its own. */
+  otherTable: (plan: string): string =>
+    `The requirements this order does not ask you for, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
+  /** Behind the short lines of those that a reader of a large work holds. */
+  shortLines: (plan: string): string =>
+    `"You" in these lines is the person, and a long statement is cut: each stands whole, with its source and its proof, in \`${plan}\`.`,
   amendments: 'The amendments of this session:',
   amendment: (id: string, changes: string, reason: string): string => `${id} · ${changes} · reason: ${reason}`,
   /** `built` is `null` where it was given up, and `planned` where it is new. */

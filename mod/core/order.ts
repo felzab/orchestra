@@ -3,9 +3,10 @@
 import { briefTexts } from '../text/brief.ts'
 import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
-import { guidePages } from './pages.ts'
+import { guidePages, jobPage } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { isElsewhere } from './ready.ts'
+import { readsLarge } from './readers.ts'
 import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
 import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
@@ -46,7 +47,7 @@ export interface Order {
 
 /** What an order says of a reading, as `review` gives it or as the order of the agent before said it. */
 type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
-  readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds'>
+  readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds' | 'reads'>
   /** Whether it is the reading of the agent before, whose order alone asks its questions. */
   readonly isTakenUp?: true
 }
@@ -74,11 +75,13 @@ export async function renderOrder(
   const { isPlanSession, checklists } = order
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
-  pages.push(`${root}/jobs/${job}.md`)
+  const isOfLarge = readsLarge({ job, reads: reading?.reader.reads })
+  pages.push(jobPage(root, { job, isOfLarge }))
   // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
-  const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
+  // A reader of a large work gets a short line of each, from `mod/ops/review-parts.ts`.
+  const held = requirementLines(order, isCheck ? item.requirements : isOfLarge ? [] : (reading?.reader.holds ?? []))
   // Whoever tries the work out finds what its texts leave out, so nobody tells them beforehand how it behaves.
   const premises = job === 'exercise' ? [] : item.premises
   const always = [briefTexts.report]
@@ -251,6 +254,8 @@ export interface OrderFacts {
   readonly commit: string | null
   /** The paths under the heading of what is read. */
   readonly reads: readonly string[]
+  /** Whether it names the page of whoever reads a large work. */
+  readonly isOfLarge: boolean
 }
 
 /**
@@ -278,13 +283,15 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     succeeds: succeedsIn(order),
     paths: listedIn(listed, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(listed, briefTexts.requirements, /^- (REQ-\d+) · /),
-    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    // A short line has no point behind the id.
+    holds: listedIn(listed, briefTexts.heldLines, /^- (REQ-\d+) /),
     base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(listed, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
     reads: listedIn(listed, briefTexts.readPaths, /^- `(.*)`$/),
+    isOfLarge: listedIn(listed, briefTexts.pages, /^- `(.*)`$/).some((page) => page.endsWith(jobPage('', { job: job.job, isOfLarge: true }))),
   }
 }
 

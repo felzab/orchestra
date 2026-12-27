@@ -111,6 +111,12 @@ export interface ReaderPlan {
   readonly reads?: readonly string[]
 }
 
+/**
+ * Whether it reads a piece of a large work, where the pieces meet, its records or a path through them. The one function that
+ * says so: such a reader has a page of its own, `jobs/review-large.md`, and holds of each requirement a short line.
+ */
+export const readsLarge = ({ job, reads }: Pick<ReaderPlan, 'job' | 'reads'>): boolean => job === 'review-proof' && reads !== undefined
+
 export interface ReadersAsked {
   readonly stage: Stage
   readonly way: Session['way']
@@ -381,8 +387,9 @@ const acrossPieces = 4
 
 /**
  * One reader for each piece, one for where they meet, and three who follow something through all of them. Each has one question
- * and no checklist of the plugin's: on 39,000 lines whose faults were known that found three times as many as the readers of a
- * smaller work, for less than half.
+ * and no checklist of the plugin's. On 39,000 lines orders of a dozen plain lines, without a page of a job,
+ * found 16 important faults in one run. The orders as built here found 3 to 6 there, also in one run, when `jobs/review-proof.md`
+ * was the page of these readers and a piece named only the items that lay in it.
  */
 function readersOfPieces(asked: ReadersAsked): readonly ReaderPlan[] {
   const { kind, items, pathsOf = new Map<string, readonly string[]>(), linesOf } = asked
@@ -405,10 +412,12 @@ function readersOfPieces(asked: ReadersAsked): readonly ReaderPlan[] {
   ]
 }
 
-function readerOfPiece({ items, outside, hasRemote }: ReadersAsked, { items: ids, files }: Piece, piece: NonNullable<ReaderPlan['piece']>): ReaderPlan {
+/** A file goes with the first of its items, so the order names each other item too that changed one here. */
+function readerOfPiece({ items, pathsOf, outside, hasRemote }: ReadersAsked, { items: ids, files }: Piece, piece: NonNullable<ReaderPlan['piece']>): ReaderPlan {
   const beside = outside.filter((path) => files.includes(path))
+  const isOn = ({ id }: PlannedItem): boolean => ids.includes(id) || pathsOf?.get(id)?.some((path) => files.includes(path)) === true
   // By these it holds every list of the project's own for whoever reads, since nobody else goes out who would.
-  return orderOver(items.filter(({ id }) => ids.includes(id)), 'review-proof', ['code', 'words', 'proof'], {
+  return orderOver(items.filter(isOn), 'review-proof', ['code', 'words', 'proof'], {
     ...{ checklists: [], questions: ['piece'], piece, reads: files, files: beside },
     carries: hasRemote && beside.length > 0 ? ['disclosure'] : [],
   })
@@ -419,14 +428,13 @@ function readerOfPiece({ items, outside, hasRemote }: ReadersAsked, { items: ids
  * what it read, since the cut can be another by now, as once a landing was undone.
  */
 function readerWhoLeft(asked: ReadersAsked): ReaderPlan | null {
-  const { kind, items, pathsOf, leftBy } = asked
+  const { kind, items, leftBy } = asked
   if (leftBy === undefined) return null
   const { index, count, reads } = leftBy
   if (index >= count - acrossPieces) return readersOfPieces(asked).at(index - count) ?? null
   // The parts of a review stand in front, without a reader here.
   const before = kind === 'review' ? items.length : 0
-  const own = idsOf(items).filter((id) => pathsOf?.get(id)?.some((path) => reads.includes(path)) === true)
-  return readerOfPiece(asked, { items: own, files: reads }, { number: before + index + 1, count: before + count - acrossPieces })
+  return readerOfPiece(asked, { items: [], files: reads }, { number: before + index + 1, count: before + count - acrossPieces })
 }
 
 /** The checklists of a reader of the whole, by name where its perspectives alone choose them. */

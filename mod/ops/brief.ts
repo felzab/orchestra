@@ -685,8 +685,9 @@ async function isOver(
 }
 
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
-function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
-  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds }, isTakenUp: true }
+function readingOf({ stage, commit, reads, requirements, holds, isOfLarge }: OrderFacts): Order['reading'] {
+  const reader = { asks: requirements, holds, ...(isOfLarge ? { reads } : {}) }
+  return stage === null ? undefined : { ...stage, commit, paths: reads, reader, isTakenUp: true }
 }
 
 /**

@@ -30,7 +30,13 @@ export interface PagesFor {
   readonly stage?: Stage
   /** The paths of the checklists the order names. */
   readonly checklists?: readonly string[]
+  /** Whether it reads a large work, as `readsLarge` says. */
+  readonly isOfLarge?: boolean
 }
+
+/** The page that says how such an agent does its job: that of the job, or for a reader of a large work one of its own. */
+export const jobPage = (root: string, { job, isOfLarge = false }: Pick<PagesFor, 'job' | 'isOfLarge'>): string =>
+  `${root}/jobs/${isOfLarge ? 'review-large' : job}.md`
 
 /**
  * The absolute paths of the guide pages an agent gets, in the order the prompt gives them. `root` is the plugin's

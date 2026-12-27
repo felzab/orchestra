@@ -10,6 +10,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
@@ -346,6 +347,25 @@ test('nobody reads before the tools have passed on what is read, and the person 
   }
 })
 
+test('whoever has a tree of its own is told that the gate passed only where it did, and so is whoever reads what that one left', async () => {
+  for (const exitCode of [0, 1]) {
+    const shop = project({ items: [{}, {}], files: { [config]: JSON.stringify({ gate }) } })
+    landAll(shop, 1, 2)
+    shop.gated(exitCode)
+    // The person lets it be read all the same.
+    shop.state.set('passOnce', 'the person agreed')
+    shop.state.set('heldWork', 'shop')
+    expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+    const reader = shop.orders().find(([, { job }]) => job === 'review-proof')?.[0] ?? ''
+    shop.send(reader, { unread: [{ what: 'S2', left: 'all of it' }] })
+    shop.gated(0)
+    expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+    const further = shop.stages().at(-1)?.further?.[0]?.name ?? ''
+    const told = [reader, further].map((name) => [shop.textOf(name).includes(readerTexts.ownTree), shop.textOf(name).includes(readerTexts.gatePassed)])
+    expect([exitCode, told]).toEqual([exitCode, [[true, exitCode === 0], [true, exitCode === 0]]])
+  }
+})
+
 test("the coordinator's own change goes to a reader once it was used as it is meant and wrongly", async () => {
   const code = { 'src/1.ts': 'one\n' }
   const letter = { 'docs/1.docx': 'one\n', 'docs/1.md': 'one\n' }
@@ -425,6 +445,9 @@ test('an item is read alone only where work on it waits for a reader', async () 
   }
 })
 
+/** The pages of `jobs/` that an order names. */
+const jobPagesIn = (text: string): readonly string[] => [...text.matchAll(/\/jobs\/([\w-]+)\.md`/g)].map(([, name = '']) => name)
+
 /** Lands S<n> with its one file for each number, and gives the paths. */
 const landAll = (shop: ReturnType<typeof project>, ...numbers: readonly number[]): void => {
   for (const number of numbers) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'one\n' })
@@ -455,6 +478,7 @@ test('the whole is read by flow, a file beside the items among it, and what a re
     ['review-proof', ['operations', 'tests'], [], true],
   ])
   const [intent = '', reader = '', words = '', proof = ''] = Object.keys(orders)
+  expect(Object.keys(orders).map((name) => jobPagesIn(shop.textOf(name)))).toEqual(Object.values(orders).map(({ job }) => [job]))
   expect(shop.textOf(intent)).toContain(readerTexts.items([1, 2, 3].map((of) => readerTexts.item(`S${String(of)} "A part"`, ['"Buy"'], [`src/${String(of)}.ts`]))))
   expect(shop.textOf(reader)).toContain(readerTexts.forFiles(['logic']))
   const place = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1'
@@ -489,8 +513,10 @@ test('the whole is read by flow, a file beside the items among it, and what a re
 
 test('a large work is read in pieces, each order lists the files of its piece alone, and what its reader left stays in that piece', async () => {
   const flows = ['Buy']
-  const items = [{ flows }, { paths: ['src/2.ts', 'src/1.ts'] }, { flows, after: ['S2'] }, {}]
+  const items = [{ flows }, { paths: ['src/2.ts', 'src/1.ts'] }, { flows, after: ['S2'] }, { requirements: ['REQ-4', 'REQ-5'] }]
   const shop = project({ remote: 'https://git.example/shop', items, files: { [`${folder}/request.md`]: '1. Sell tea.\n', '/shop/a-old.ts': 'old\n' } })
+  const planned = shop.plan()
+  shop.write('plan.json', { ...planned, requirements: planned.requirements?.map((one) => (one.id === 'REQ-5' ? { ...one, dropped: { ruling: 1 } } : one)) })
   const lines = (count: number): string => 'x\n'.repeat(count)
   for (const number of [1, 2, 3, 4]) {
     shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: lines(1700), ...(number === 2 ? { 'src/1.ts': lines(1701) } : {}) })
@@ -522,6 +548,15 @@ test('a large work is read in pieces, each order lists the files of its piece al
   expect(holding(readerTexts.disclosure)).toEqual([second])
   expect(holding(readerTexts.files(beside))).toEqual([second])
   expect(holding('Sell tea.')).toEqual([request])
+  // Five have a page of their own. Each requirement stands whole once, for whoever is asked for it, and in short for the others.
+  const five = [first, second, joints, record, path]
+  expect([...five, request].map((name) => jobPagesIn(shop.textOf(name)))).toEqual([...five.map(() => ['review-large']), ['review-intent']])
+  const heldBy = (name: string): readonly string[] => shop.factsOf(name).holds
+  // S2 changed a file of the first piece too, and lies in the second.
+  const everyId = [...ids, 'REQ-5']
+  expect([...five, request].map(heldBy)).toEqual([['REQ-1', 'REQ-2', 'REQ-3'], ['REQ-2', 'REQ-4', 'REQ-5'], everyId, everyId, everyId, []])
+  expect([' · The shop does REQ-2', '- REQ-2 "The shop does', readerTexts.shortLines(`${folder}/plan.json`)].map(holding)).toEqual([[request], five, five])
+  expect([shop.textOf(request).split('The shop does REQ-2').length, shop.textOf(request).includes(`${readerTexts.otherTable(`${folder}/plan.json`)}\n- REQ-5 `)]).toEqual([2, true])
   const { file, wait, placed } = meetingTexts
   const [one, two, three] = [placed('S1', 1), placed('S2', 2), placed('S3', 1)]
   expect([file('src/1.ts', [one, two]), wait(three, [two])].map(holding)).toEqual([[joints], [joints]])
@@ -536,9 +571,17 @@ test('a large work is read in pieces, each order lists the files of its piece al
   const further = shop.stages().at(-1)?.further ?? []
   expect(further.map(({ of }) => of).sort()).toEqual([first, second, joints].sort())
   const [more = '', other = '', third = ''] = [second, joints, first].map((name) => further.find(({ of }) => of === name)?.name)
+  expect([more, other, third].map((name) => jobPagesIn(shop.textOf(name)))).toEqual([['review-large'], ['review-large'], ['review-large']])
   expect([[...shop.factsOf(third).reads].sort(), shop.textOf(third).includes(pieceTexts.piece({ number: 1, count: 2 }))]).toEqual([['src/1.ts', 'src/3.ts'], true])
   expect([shop.factsOf(more).reads, shop.textOf(more).includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([['src/4.ts'], true])
   expect([[...shop.factsOf(other).reads].sort(), shop.textOf(other).includes(pieceTexts.joints(2, false))]).toEqual([['src/1.ts', 'src/2.ts'], true])
+
+  // So does whoever takes up what one of them began and never reported on.
+  shop.send(record, null)
+  shop.running.pop()
+  const heir = await answerCall(shop.$, makeRegistry(shop.$), callOf('brief', 'coordinator', { item: 'S5', job: 'review-proof', after: record }), run)
+  const [taken = ''] = shop.briefs().filter((name) => shop.textOf(name).includes(briefTexts.takeUp(record)))
+  expect([heir.exitCode, jobPagesIn(shop.textOf(taken))]).toEqual([0, ['review-large']])
 })
 
 test('of a large change that exists the parts are not read again, and what no part holds is read in pieces', async () => {
@@ -604,6 +647,8 @@ test("each piece of a large work gets all of the project's own checklists for wh
   const { text } = await shop.review({ stage: 'whole' })
   expect(shop.orders().map(([, { checklists }]) => [...checklists].sort())).toEqual([['prices', 'runs', 'tone'], ['prices', 'runs', 'tone'], [], [], [], []])
   expect(text.split('checklists: ').slice(1).map((one) => one.startsWith('none'))).toEqual([false, false, true, true, true, true])
+  // Nobody read either item by itself. Whoever has a piece goes through its files, and not through each item that has one there.
+  expect(shop.briefs().filter((name) => shop.textOf(name).includes(readerTexts.unreadItems([])))).toEqual([])
 })
 
 test('what is left of a stage goes on as its orders were written, whatever the size of the work is by now', async () => {

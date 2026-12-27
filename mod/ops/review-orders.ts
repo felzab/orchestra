@@ -35,6 +35,7 @@ import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/stor
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { isOfLarge, orderSteps as steps, partTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
 import { giveCall, nameEnd, once, writeBrief } from './brief.ts'
+import { gateStand } from './gate-stand.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
@@ -441,6 +442,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   const span = { commit: target.commit, base: target.base, tree: target.tree }
   const next: SessionStage = kept === null ? { ...own, ...span, readers: [] } : { ...kept, ...(isRest ? {} : span) }
   const place = folderOf(call, live, next)
+  const isPassed = await step(steps.look, () => hasPassed($, call, writing))
   const said: string[] = []
   const written: { readonly name: string; readonly of?: string }[] = []
   const unopened: { readonly path: string; readonly name: string }[] = []
@@ -459,7 +461,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     if (soFar !== null && typeof soFar !== 'string') return soFar
     const last = [notes ?? '', soFar === null ? '' : soFarTexts.named(soFar)].filter((one) => one !== '').join('\n\n')
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
-    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked }
+    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked, isPassed }
     const outcome = await writeBrief(
       $,
       call,
@@ -515,6 +517,18 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     // In a work that only reads, and in one the coordinator built itself, these are the first agents.
     await nameEnd($, call),
   ])
+}
+
+/**
+ * Whether the project's gate is known to have passed on the commit that is read. What a writer has not landed has its own checks
+ * alone. What an earlier reader left is read at the commit of that time, of which only the orders of then say it.
+ */
+async function hasPassed($: EngineInterface, call: Call, { stand, target, kept, isRest }: Writing): Promise<boolean> {
+  const { live, orders } = stand
+  const { commit, checks } = target
+  if (isRest) return orders.some(({ name, text }) => kept?.readers.includes(name) === true && text.includes(readerTexts.gatePassed))
+  if (commit === null || checks !== undefined) return false
+  return (await gateStand($, call, { folder: live.folder, kind: live.kind, commit })).kind === 'passed'
 }
 
 /** A commit by its whole name, of which nine digits name it as well. */

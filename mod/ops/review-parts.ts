@@ -16,13 +16,15 @@ import {
   isOfKind,
   type Plan,
 } from '../core/records.ts'
-import { isOffice, isTest, needsShell } from '../core/readers.ts'
+import { isElsewhere } from '../core/ready.ts'
+import { isOffice, isTest, needsShell, readsLarge } from '../core/readers.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/types.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { briefTexts } from '../text/brief.ts'
 import { finalTexts } from '../text/final.ts'
 import { meetingTexts, pieceTexts, questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
@@ -51,6 +53,7 @@ export function readerParts($: EngineInterface): readonly BriefPart[] {
   const carries = (one: Carried) => ({ reading }: Facts): boolean => reading.reader.carries.includes(one)
   return [
     part('what is read', () => true, (facts) => describeSpan($, facts)),
+    part('short lines', ({ reading: { reader } }) => readsLarge(reader) && reader.holds.length > 0, (facts) => describeShort($, facts)),
     part('its writer', ({ reading }) => reading.stage === 'slice', (facts) => describeWriter($, facts)),
     part('intent', carries('intent'), (facts) => describeIntent($, facts)),
     part(
@@ -88,7 +91,7 @@ async function readPlan($: EngineInterface, folder: string): Promise<Plan> {
 }
 
 async function describeSpan($: EngineInterface, { job, item, folder, scope, reading }: Facts): Promise<string> {
-  const { stage, commit, tree, paths, reader, folder: own } = reading
+  const { stage, commit, tree, paths, reader, folder: own, isPassed = false } = reading
   const { flows, items, files, checklists, carries } = reader
   const { workspace } = scope.place
   const plan = await readPlan($, folder)
@@ -116,7 +119,9 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
     commit === null
       ? texts.copies(tree ?? own)
       : typeOf(job as Job) === 'runner' || tree === null
-        ? texts.ownTree
+        ? isPassed && tree !== null
+          ? `${texts.ownTree} ${texts.gatePassed}`
+          : texts.ownTree
         : texts.tree(tree)
   return block(texts.before, [
     listOf([
@@ -134,9 +139,30 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
       // Whoever reads a piece goes through all of it once more.
       ...(readings.pages.length === 0 || reader.piece !== undefined ? [] : [texts.readings(readings.pages)]),
       ...(opened.length === 0 ? [] : [texts.opened(opened.map(({ path, pages }) => ({ path: oneWord(path), pages })))]),
-      ...((readsLines || reader.cut?.areRead === true) && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
+      ...(((readsLines && reader.piece === undefined) || reader.cut?.areRead === true) && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
     ]),
   ])
+}
+
+/** A line of the table for each requirement that a reader of a large work holds, under the heading by which `readFacts` finds them. */
+async function describeShort($: EngineInterface, { folder, reading: { reader } }: Facts): Promise<string> {
+  const { rows } = await readTable($, folder)
+  const lines = rows.filter(({ requirement: { id } }) => reader.holds.includes(id)).map(tableTexts.row)
+  return lines.length === 0 ? '' : block(briefTexts.heldLines, [lines.join('\n'), `${texts.shortLines(planFile(folder))} ${briefTexts.onlyHeld}`])
+}
+
+/** The table of the requirements, with what it is worked out from. */
+async function readTable($: EngineInterface, folder: string) {
+  const [plan, work, filedAmendments, filedRulings] = await Promise.all([
+    readPlan($, folder),
+    readJson($, workFile(folder), asWork),
+    readLines($, amendmentsFile(folder), asAmendment),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  if (work.kind === 'unreadable') throw new PartShut(work.file)
+  const [amendments, rulings] = [unshut(filedAmendments), unshut(filedRulings)]
+  const rows = work.kind === 'found' ? tableOf({ plan, work: work.value, amendments, rulings }) : []
+  return { rows, amendments, rulings, begun: work.kind === 'found' ? work.value.sessions.map(({ name }) => name) : [] }
 }
 
 /** A path cannot hold a line break in the order. */
@@ -252,17 +278,16 @@ function describePublished(root: string, { reading: { reader, folder } }: Facts)
 }
 
 async function describeIntent($: EngineInterface, { job, session, folder, reading }: Facts): Promise<string> {
-  const [plan, work, filedAmendments, filedRulings, request, byHand] = await Promise.all([
-    readPlan($, folder),
-    readJson($, workFile(folder), asWork),
-    readLines($, amendmentsFile(folder), asAmendment),
-    readLines($, rulingsFile(folder), asRuling),
+  const [{ rows: all, amendments, rulings, begun }, request, byHand] = await Promise.all([
+    readTable($, folder),
     readText($, requestFile(folder)),
     whereItStands($, byHandFile(folder)),
   ])
-  for (const one of [work, request]) if (one.kind === 'unreadable') throw new PartShut(one.file)
-  const [amendments, rulings] = [unshut(filedAmendments), unshut(filedRulings)]
-  const rows = work.kind === 'found' ? tableOf({ plan, work: work.value, amendments, rulings }) : []
+  if (request.kind === 'unreadable') throw new PartShut(request.file)
+  // In a large work whoever follows the person's words is asked for nearly all of them, and each stands once.
+  const { asks, reads } = reading.reader
+  const isOnce = reads !== undefined
+  const rows = isOnce ? all.filter(({ requirement }) => !asks.includes(requirement.id) || isElsewhere(requirement, begun)) : all
   // The last reading holds the whole work against all that was decided in it, in whichever session.
   const isFinal = reading.stage === 'final'
   const own = amendments.filter(({ at }) => isFinal || Date.parse(at) >= Date.parse(session.start))
@@ -275,7 +300,7 @@ async function describeIntent($: EngineInterface, { job, session, folder, readin
   return block(texts.intent, [
     ...(files.length === 0 ? [] : [listOf(files)]),
     ...(request.kind === 'found' ? [texts.request, fenced(request.value)] : []),
-    ...(rows.length === 0 ? [] : [`${texts.table(planFile(folder))}\n${rows.map(tableTexts.row).join('\n')}`]),
+    ...(rows.length === 0 ? [] : [`${(isOnce ? texts.otherTable : texts.table)(planFile(folder))}\n${rows.map(tableTexts.row).join('\n')}`]),
     own.length === 0
       ? (isFinal ? finalTexts : texts).noAmendment
       : `${(isFinal ? finalTexts : texts).amendments}\n${listOf(own.map(describeAmendment))}`,

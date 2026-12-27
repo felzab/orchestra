@@ -6,7 +6,7 @@
 // here has to be named there too.
 import { dispatchTexts } from '../text/dispatch.ts'
 import type { PagesFor } from './pages.ts'
-import { guidePages } from './pages.ts'
+import { guidePages, jobPage } from './pages.ts'
 
 /** The absolute paths of the files the prompt is made of, but for the order, whose path its writer gives. */
 export interface PromptFiles {
@@ -21,7 +21,7 @@ export function promptFiles(root: string, workspace: string, given: PagesFor): P
   return {
     pages: guidePages(root, given),
     goalAdditions: `${workspace}/.claude/orchestra/goals.md`,
-    jobPage: `${root}/jobs/${given.job}.md`,
+    jobPage: jobPage(root, given),
   }
 }
 
