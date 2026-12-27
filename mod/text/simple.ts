@@ -47,6 +47,9 @@ export const checkOrderTexts = {
             'A test that claims what it does not hold is a fault: it stays green, or checks something else than it says. Name a missing test only where otherwise nobody would see the harm.',
         ].join('\n\n')
       : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  /** For whoever `end` has sent out for what was built after an earlier check. By this line their order is known again. */
+  further: (commit: string): string => `The newest part is all that changed since the commit ${commit}, and no check has reached it yet.`,
+  isFurther: /^The newest part is all that changed since the commit [0-9a-f]+, and no check has reached it yet\.$/m,
   /** The same harm as an order of either form holds it. */
   harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
   answer:
@@ -124,9 +127,13 @@ export const simpleTexts = {
   },
 
   // Why `end` keeps the session open
-  /** `isLargeWish` is of a wish that somebody fresh checks for its size, though the rest was checked. */
-  unchecked: (call: string, isLargeWish = false): string =>
-    `Nobody who did not build it has checked ${isLargeWish ? `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines` : 'it yet'}. ` +
+  /** `what` is all of it, a wish that somebody fresh checks for its size, or what was built after the last check. */
+  unchecked: (call: string, what: 'all' | 'wish' | 'further' = 'all'): string =>
+    `Nobody who did not build it has checked ${{
+      all: 'it yet',
+      wish: `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines`,
+      further: `what was built after the last check yet, more than about ${String(linesOfOwnSize)} lines`,
+    }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
     `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive, make this call in its place, as it stands:\n${call}`,

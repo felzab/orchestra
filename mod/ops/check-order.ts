@@ -21,11 +21,15 @@ import { briefTexts } from '../text/brief.ts'
 import { mostLines } from '../text/land-direct.ts'
 import { checkOrderTexts as texts, simpleSteps, simpleTexts } from '../text/simple.ts'
 
-/** The `Agent` call that sends somebody out to check the work, whose order is written as the call is made. */
-export async function callOfCheck($: EngineInterface, scope: Scope, { folder, session }: Pick<Live, 'folder' | 'session'>, name: string): Promise<string> {
+/**
+ * The `Agent` call that sends somebody out to check the work, whose order is written as the call is made. `behind` is a line
+ * for that order, which stands behind the prompt as one that Claude writes there does.
+ */
+export async function callOfCheck($: EngineInterface, scope: Scope, { folder, session }: Pick<Live, 'folder' | 'session'>, name: string, behind: string | null = null): Promise<string> {
   const [{ layers }, history] = await Promise.all([readSettings($, scope), historyOf($, scope.place.workspace)])
   const ordered = { name, job: 'check', item: session.name, path: briefFile(folder, name), hasTree: history.git === 'yes', layers } as const
-  return JSON.stringify(agentCallOf(ordered), null, 2)
+  const made = agentCallOf(ordered)
+  return JSON.stringify(behind === null ? made : { ...made, prompt: `${made.prompt}\n${behind}` }, null, 2)
 }
 
 /**
@@ -56,6 +60,12 @@ export async function isCheckOf($: EngineInterface, { folder, kind }: Pick<Live,
 async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
+}
+
+/** Whether `end` had this agent sent out for what was built after an earlier check, which its order says. */
+export async function isFurtherCheck($: EngineInterface, folder: string, name: string): Promise<boolean> {
+  const order = await readText($, briefFile(folder, name))
+  return order.kind === 'found' && texts.isFurther.test(order.value)
 }
 
 /** One round, with what decides whether it is a look at the last wish. */

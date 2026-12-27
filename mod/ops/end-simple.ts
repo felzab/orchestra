@@ -14,8 +14,8 @@ import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
-import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { type Asked, callOfCheck, findTold, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
+import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { sayWeekAtEnd } from './estimate-simple.ts'
@@ -67,7 +67,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
     const built = known === null ? null : await changesSince($, facts, base)
     if (known === null || base === null || built === null) return texts.unchecked(next)
-    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, true)
+    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
   if (last === undefined) return askLook(knownChecker(await withoutHarm($, folder, all), session), session.beganAt ?? null)
@@ -82,9 +82,16 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
   // The first build gets one further look at its repairs, and a later wish the one look.
   const isWish = work.sessions.length > 1 || before !== undefined
-  if (isWish || whole.length > 1) return null
   const since = await changesSince($, facts, last.commit)
-  if (since === null || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  if (since === null || last.commit === null) return null
+  if (isWish || whole.length > 1) {
+    // More than a repair was built since, such as another part. What the check of that brings gets none of its own, or each
+    // long repair would send out the next one.
+    if (since.changedLines <= linesOfOwnSize || (await isFurtherCheck($, folder, last.name))) return null
+    const name = await nextCheckName($, folder, names)
+    return texts.unchecked(await callOfCheck($, call, { folder, session }, name, checkOrderTexts.further(last.commit)), 'further')
+  }
+  if (!since.hasUncounted && since.changedLines <= linesToLookAt) return null
   return texts.lookAgain(first, since.hasUncounted ? null : since.changedLines, since.tip)
 }
 
