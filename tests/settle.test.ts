@@ -732,6 +732,22 @@ test('a requirement that is carried ends the finding that it is not met, to whom
   ])
 })
 
+test('what a call says of an entry itself holds, also where it carries the requirement of that entry', async () => {
+  const unmet = { ...finding, text: 'REQ-1 is not met.', requirement: 'REQ-1' }
+  const step = { kind: 'step', text: 'REQ-1 is still to do.', holder: 'person', requirement: 'REQ-1' }
+  const question = { text: 'Shall the till print?', options: ['Yes', 'No'], recommended: 'No' }
+  for (const [entry, input, now] of [
+    [unmet, { ask: [{ id: 'L-1', ...question }] }, { kind: 'question', ...question }],
+    [unmet, { leave: [{ id: 'L-1', holder: 'the bank' }] }, { kind: 'finding', holder: 'the bank' }],
+    [unmet, { fix: [{ id: 'L-1', item: 'S1' }] }, { kind: 'finding', item: 'S1' }],
+    [step, { leave: [{ id: 'L-1', holder: 'the bank' }] }, { kind: 'step', holder: 'the bank' }],
+  ] as readonly (readonly [object, JsonObject, object])[]) {
+    const one = shopWith([entry])
+    const { exitCode } = await one.settle({ ...input, carry: [{ requirement: 'REQ-1', holder: 'shop-2' }] })
+    expect([input, exitCode, one.closes(), await one.open()]).toMatchObject([input, 0, [], [{ id: 'L-1', ...now }]])
+  }
+})
+
 test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {
   const between = { ...recorded, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }
   const one = shopWith([], { [`${shop}/work.json`]: JSON.stringify(between) })
