@@ -171,6 +171,9 @@ test('a finding that was made a question closes by the rules of a finding, and a
   expect(await close('L-1', 'ruled', 'They said so.')).toEqual(refusedFor(settleTexts.namesNoRuling('L-1')))
   expect((await one.settle({ weigh: [{ id: 'L-1', class: 'minor' }] })).text).toContain(settleTexts.tooLow('L-1', 'minor', 'important'))
   expect((await one.settle({ weigh: [{ id: 'L-2', class: 'minor' }] })).exitCode).toBe(0)
+  // By the bare number nobody finds which ruling ended it, and ruling 3 was taken back.
+  expect(await close('L-4', 'ruled', '5')).toEqual(refusedFor(settleTexts.namesNoRuling('L-4')))
+  expect(await close('L-4', 'ruled', 'ruling 3')).toEqual(refusedFor(settleTexts.noRuling('L-4', 3)))
   for (const [id, how, evidence] of [['L-1', 'ruled', 'ruling 5'], ['L-2'], ['L-3'], ['L-4']] as const) {
     expect([id, (await close(id, how, evidence)).exitCode]).toEqual([id, 0])
   }
@@ -237,7 +240,7 @@ test('each kind is opened with its holder, listed by status and closed, and what
   expect((await one.open()).find(({ id }) => id === 'L-5')).toMatchObject({ kind: 'step', ...moved })
 
   const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'moot', 'ruled', ...triggers.map(() => 'moot')]
-  const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: 'Seen.' }))
+  const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: how === 'ruled' ? 'ruling 5' : 'Seen.' }))
   one.steps.length = 0
   expect((await one.settle({ close })).exitCode).toBe(0)
   // In one write, so that a kill leaves all of them open or none.

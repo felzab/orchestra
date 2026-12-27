@@ -296,13 +296,19 @@ async function findHeld($: EngineInterface, { place }: Call, closes: readonly Cl
   return held
 }
 
-/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
+/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word, and `ruled` a ruling for every kind. */
 function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, commits }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
     const finding = entry !== undefined && isWeighed(entry) ? entry : null
     if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
+    // Whoever reads later which ruling ended an entry finds it by these words alone, whatever its kind.
+    if (how === 'ruled') {
+      const number = rulingIn(evidence)
+      if (number === null) return [settleTexts.namesNoRuling(id)]
+      return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+    }
     if (finding === null) return []
     // What nobody has weighed may matter.
     if (how === 'not a defect' && finding.class === undefined && !turnedDown.includes(id)) return [settleTexts.notWeighed(id, stands !== null)]
@@ -314,10 +320,7 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
       if (named.length === 0) return [settleTexts.namesNoCommit(id)]
       if (!named.some((one) => commits.includes(one))) return [settleTexts.unknownCommit(id, named, stands !== null)]
     }
-    if (how !== 'ruled') return []
-    const number = rulingIn(evidence)
-    if (number === null) return [settleTexts.namesNoRuling(id)]
-    return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+    return []
   })
 }
 
