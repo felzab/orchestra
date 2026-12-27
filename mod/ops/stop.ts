@@ -5,7 +5,7 @@
 // It changes no part of the work a conversation must take the folder for: called where another conversation holds the
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession, hasNotReported } from '../core/holder.ts'
+import { findOpenSession, hasNotReported, isTakenUp } from '../core/holder.ts'
 import { succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type LedgerEntry, type Session } from '../core/records.ts'
@@ -193,7 +193,7 @@ async function nameLeft($: EngineInterface, call: Call, { work, folder, session 
       hasNotReported(one) &&
       unlanded.some(({ agent, isRunning }) => agent === one.name && !isRunning) &&
       !taken.includes(one.name) &&
-      !helpers.some(({ succeeds }) => succeeds === one.name),
+      !isTakenUp(one, helpers),
   )
   return left.length === 0 ? null : workTexts.helpers(work, left)
 }

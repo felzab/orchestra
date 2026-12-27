@@ -5,6 +5,7 @@ import {
   findOpenSession,
   goOnWith,
   hasNotReported,
+  isTakenUp,
   isTypedCall,
   judge,
   minutesBetween,
@@ -111,7 +112,8 @@ async function settleBeside(
   const session = open ?? work?.sessions.at(-1)
   const lines = await readLines($, logFolder(folder), asLogLine, 1)
   const agents = await readEntries($, agentsFolder(folder), asHelper)
-  const helpers = agents.items.map((entry) => entry.value).filter((helper) => helper.session === session?.name)
+  const all = agents.items.map((entry) => entry.value)
+  const helpers = all.filter((helper) => helper.session === session?.name)
   const running = helpers.filter((helper) => helper.state === 'running').map((helper) => helper.name)
   const lastLine = lines.items.at(-1)
   const lastLineAt = lastLine === undefined ? null : Date.parse(lastLine.at)
@@ -147,7 +149,7 @@ async function settleBeside(
         work: held.work,
         title: held.title,
         at,
-        helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
+        helpers: helpers.filter((helper) => hasNotReported(helper) && !isTakenUp(helper, all)).map((helper) => helper.name),
       })
   return { ...free(goal, held.work), note }
 }
