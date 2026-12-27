@@ -49,6 +49,12 @@ export const simpleEndTexts = {
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
     'Tell them only the one for the level you choose.',
+  /**
+   * Behind either, whose works were mostly small. The one large work whose time was measured is that of `largeWork`: plain
+   * Claude Code built it.
+   */
+  tookLarge:
+    'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.',
   /** Of the week, in place of `tookOfWeek` where too few of their own say it. `tier` is the account's plan as `readTier` gives it. */
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']

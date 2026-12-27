@@ -219,7 +219,7 @@ test('Claude reads the same end by a call and in status, and a start says before
   const elsewhere = folderOf(own, { start: -30, check: -4 }, { holder: 'other' })
   expect([await elsewhere.type(), elsewhere.submitted]).toEqual([expect.stringContaining(estimateTexts.notFromHere), []])
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
-    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. The last 3 took about 1 % of the week together.')
+    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. For a far larger work name instead')
     expect(await folderOf([], null).call('begin', input)).toContain(
       'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose.',
     )
@@ -232,24 +232,28 @@ async function setPlan(planTier: string | null): Promise<void> {
   await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
 }
 
-test('a start says for a work without a plan what it takes of the week by their own, and by one trial and their plan where these are too few or too small', async () => {
+test('a start says for a work without a plan how long it takes and how much of the week by their own, and by one large work and their plan where these are too few or too small', async () => {
   const opening = 'Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about 0.6 % of a week on Ultra.'
   const order =
     ' A smaller one takes less and a larger one more. Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
+  const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose.'
+  const large =
+    'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.'
+  const forLarger = 'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about'
   // Without a reading of the week they say how long such a work takes alone.
   const unread = Object.fromEntries(own.map((_, index) => [`${data}/old-${String(index)}/log/0001.jsonl`, '']))
   const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string, Record<string, string>?])[] = [
-    ['Ultra', 'max_20x', [], 41, `for the level you choose. ${opening}${order}`],
+    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${opening}${order}`],
     ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.2 %.${order}`],
     ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 6 %.${order}`],
-    ['no plan known', null, [], 41, `for the level you choose. ${nobody}`],
-    ['no weekly limit', 'pro', [], 'none', 'where two do. Tell them only the one for the level you choose.'],
-    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${opening}${order}`, unread],
-    ['their own say it, on Ultra', 'max_20x', own, 41, 'The last 3 took about 1 % of the week together. For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about 0.6 % of a week on their plan.'],
-    ['their own say it, on Pro', 'pro', own, 41, 'The last 3 took about 1 % of the week together. For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about 6 % of a week on their plan.'],
-    ['their own say it, with no plan known', null, own, 41, 'The last 3 took about 1 % of the week together.'],
-    ['their own, and no weekly limit any more', 'pro', own, 'none', 'Their last 3 such works mostly took 12 to 47 minutes.'],
+    ['no plan known', null, [], 41, `${trials} ${large} ${nobody}`],
+    ['no weekly limit', 'pro', [], 'none', `${trials} ${large}`],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${large} ${opening}${order}`, unread],
+    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${large} The last 2 took about 1 % of the week together. ${forLarger} 0.6 % of a week on their plan.`],
+    ['their own say it, on Pro', 'pro', own, 41, `The last 3 took about 1 % of the week together. ${forLarger} 6 % of a week on their plan.`],
+    ['their own say it, with no plan known', null, own, 41, `${large} The last 3 took about 1 % of the week together.`],
+    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${large}`],
   ]
   for (const [name, planTier, past, share, says, files] of cases) {
     await setPlan(planTier)
