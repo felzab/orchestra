@@ -1,6 +1,6 @@
 // The look before Claude publishes: which part of what would become public each call has looked through, what a key in it
 // does, and what the person and Claude read then. What git prints of a commit is held to the real one in
-// checks/git.check.ts.
+// the five files `checks/git-*.check.ts`.
 import type { EngineInterface, ProcessRunInit, ProcessSpawnRequest, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { logArgs, refForm } from '../mod/core/push-log.ts'
