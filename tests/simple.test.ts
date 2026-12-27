@@ -760,6 +760,53 @@ test('a stage that another conversation began meanwhile is not begun twice', asy
   expect(folder.files.get(`${shop}/work.json`)).toBe(kept)
 })
 
+test('a next stage that is no longer wanted is taken away by one call from any conversation of the folder', async () => {
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  for (const conversation of [me, 'c-later']) {
+    const folder = folderOf()
+    await folder.call('open', { ...wish, unchecked: true })
+    await folder.call('end', { nextStage: 'The members.\n$(rm -rf .)' })
+    if (conversation !== me) await folder.moveOn(conversation)
+    expect((await folder.call('begin')).text).toContain('`end` with their words in "endsWork" takes it away.')
+    expect((await folder.typed('status')).text).toContain('The work "shop" has a next stage.')
+    const { end } = folder.work()
+    const dropped = await folder.call('end', { endsWork: `The till is enough. ${token}` })
+    expect([conversation, dropped.exitCode]).toEqual([conversation, 0])
+    for (const part of [closeTexts.stageDropped('shop', 'The members.\n$(rm -rf .)'), '\n> $(rm -rf .)', secretStrings.notKept]) expect(dropped.text).toContain(part)
+    expect(folder.work()).toMatchObject({ end, sessions: [{ name: 'shop-1' }] })
+    expect(folder.work().sessions[0]).not.toHaveProperty('nextStage')
+    const log = [...folder.files].flatMap(([path, text]) => (path.startsWith(`${shop}/log/`) ? [text] : [])).join('')
+    expect([log.includes('"words":"The till is enough. '), log.includes(token)]).toEqual([true, false])
+
+    await folder.moveOn('c-last')
+    const said = [await folder.call('begin'), await folder.typed('status'), await folder.call('status')].map(({ text }) => text).join('\n')
+    expect([said.includes(workTexts.noneWaits), said.includes('stage'), said.includes('The members.')]).toEqual([true, false, false])
+    // Without a stage the call finds nothing to end here, as before.
+    expect(await folder.call('end', { endsWork: 'Enough.' })).toEqual({ exitCode: 1, text: closeTexts.noSession })
+  }
+})
+
+test('of two next stages none is taken away unasked, and none while another work is open', async () => {
+  const folder = folderOf()
+  for (const work of ['shop', 'menu']) {
+    await folder.call('open', { ...wish, work, unchecked: true })
+    await folder.call('end', { nextStage: `More of the ${work}.` })
+  }
+  await folder.moveOn('c-later')
+  const kept = folder.files.get(`${shop}/work.json`)
+  expect(await folder.call('end', { endsWork: 'No menu.' })).toEqual({ exitCode: 1, text: closeTexts.whichStage(['shop', 'menu']) })
+  expect(folder.files.get(`${shop}/work.json`)).toBe(kept)
+  // The way that the answer names.
+  await folder.call('open', { work: 'menu', request: ['More of the menu.'] })
+  const beside = await folder.call('begin', { new: true })
+  expect(beside.text).toContain('takes it away, but only once no other work waits here')
+  await folder.call('end', { endsWork: 'No menu.' })
+  expect(JSON.parse(folder.files.get(`${data}/menu/work.json`) ?? '')).toMatchObject({ end: { how: 'stopped' } })
+  expect(folder.files.get(`${shop}/work.json`)).toBe(kept)
+  const { text } = await folder.call('begin')
+  expect([text.includes('> More of the shop.'), text.includes('> More of the menu.')]).toEqual([true, false])
+})
+
 test('the end speaks of a list only where the person agreed to one, and takes no next stage of a work with a plan', async () => {
   const cases = [
     [list, 'work', true],

@@ -114,7 +114,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const standing = await look($, call)
   const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
-  const stages = await step(workSteps.findStages, () => nameStages($, call, both.all.items))
+  const stages = await step(workSteps.findStages, () => nameStages($, call, both.all.items, waiting.length === 0))
   const found: Findings = { ...both, ended, isUntyped }
 
   /** The answer where no work is gone on with. `first` stand before the other sections. */
@@ -186,14 +186,14 @@ export const stagesOf = (works: readonly Work[], workspace: string): readonly Ne
     return isMeant && last?.nextStage !== undefined ? [{ name: work.name, last, stage: last.nextStage }] : []
   })
 
-/** Each stage still to be built in this folder with the call that begins it. */
-async function nameStages($: EngineInterface, call: Call, works: readonly Work[]): Promise<readonly string[]> {
+/** Each stage still to be built in this folder with the call that begins it. `isAlone` is whether no work waits here. */
+async function nameStages($: EngineInterface, call: Call, works: readonly Work[], isAlone: boolean): Promise<readonly string[]> {
   return Promise.all(
     stagesOf(works, call.place.workspace).map(async ({ name, last, stage }) => {
       const set = (await readSettings($, call, name)).inForce.thoroughness.value
       const way = set === 'simple' || set === 'thorough' ? set : levelOf(last.way)
       const fields = JSON.stringify({ work: name, way, request: [stage] }, null, 2)
-      return workTexts.nextStage(name, stage, await namePages($, workFolder(call.place.roots, name)), fields)
+      return workTexts.nextStage(name, stage, await namePages($, workFolder(call.place.roots, name)), fields, isAlone)
     }),
   )
 }
