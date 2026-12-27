@@ -232,26 +232,30 @@ async function setPlan(planTier: string | null): Promise<void> {
   await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
 }
 
-test('a start says for a work without a plan how long it takes and how much of the week by their own, and by one large work and their plan where these are too few or too small', async () => {
-  const opening = 'Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about 0.6 % of a week on Ultra.'
-  const order =
-    ' A smaller one takes less and a larger one more. Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
+test('a start says for a work without a plan how long it takes and how much of the week by their own, and by two large works and their plan where these are too few or too small', async () => {
+  const opening = 'Reckoned from two works, one of about 6,400 to 8,400 changed lines with one agent that checks takes about 0.5 to 1.5 % of a week on Ultra.'
+  const order = (share: string): string =>
+    ` A smaller one takes less and a larger one more, in proportion to its size: 50,000 changed lines would take about ${share} % of a week on their plan. ` +
+    'Tell them, as a rough guess from two works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
   const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
   const large =
-    'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.'
-  const forLarger = 'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about'
+    'For a far larger work name instead, as a rough guess from two works, the 47 to 152 minutes that plain Claude Code with one agent that checked took for about 6,400 to 8,400 changed lines. ' +
+    'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.'
+  const forLarger = (share: string, ofLarger: string): string =>
+    'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from two works: about 6,400 to 8,400 changed lines with one agent that checks take ' +
+    `about ${share} % of a week on their plan, and 50,000 would take about ${ofLarger} %.`
   // Without a reading of the week they say how long such a work takes alone.
   const unread = Object.fromEntries(own.map((_, index) => [`${data}/old-${String(index)}/log/0001.jsonl`, '']))
   const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string, Record<string, string>?])[] = [
-    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${opening}${order}`],
-    ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.2 %.${order}`],
-    ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 6 %.${order}`],
+    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${opening}${order('4 to 9')}`],
+    ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.1 to 3 %.${order('9 to 18')}`],
+    ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 5.4 to 15 %.${order('43 to 88')}`],
     ['no plan known', null, [], 41, `${trials} ${large} ${nobody}`],
     ['no weekly limit', 'pro', [], 'none', `${trials} ${large}`],
-    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${large} ${opening}${order}`, unread],
-    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${large} The last 2 took about 1 % of the week together. ${forLarger} 0.6 % of a week on their plan.`],
-    ['their own say it, on Pro', 'pro', own, 41, `The last 3 took about 1 % of the week together. ${forLarger} 6 % of a week on their plan.`],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${large} ${opening}${order('4 to 9')}`, unread],
+    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${large} The last 2 took about 1 % of the week together. ${forLarger('0.5 to 1.5', '4 to 9')}`],
+    ['their own say it, on Pro', 'pro', own, 41, `The last 3 took about 1 % of the week together. ${forLarger('5.4 to 15', '43 to 88')}`],
     ['their own say it, with no plan known', null, own, 41, `${large} The last 3 took about 1 % of the week together.`],
     ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${large}`],
   ]
