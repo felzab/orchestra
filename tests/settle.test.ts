@@ -753,6 +753,9 @@ test('what a session takes over as not met is open there until its item lands ag
   const landedAs = (landed: string) =>
     change(plan, (old) => ({ ...old, items: [item('S1', { landed, requirements: ['REQ-1'] })], requirements: old.requirements?.slice(0, 1) }))
   landedAs('0a1b2c3')
+  // Somebody had shown it to hold before somebody else found that it does not.
+  const shown = { at, kind: 'test', what: 'pnpm test', result: '0', commit: '0a1b2c3', landing: '0a1b2c3' }
+  change(plan, (old) => ({ ...old, requirements: old.requirements?.map((each) => ({ ...each, evidence: [shown] })) }))
   expect((await one.settle({ carry: [{ requirement: 'REQ-1', holder: 'shop-2' }] })).exitCode).toBe(0)
   change(`${shop}/work.json`, (old) => {
     const [first] = old.sessions

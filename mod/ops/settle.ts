@@ -792,9 +792,12 @@ async function write(
         if (to === undefined) return one
         const session = isSessionName(standing.work.name, to.holder) ? { session: to.holder } : {}
         // Its finding closes here, so the plan alone says so to whoever has it next.
-        const landing = old !== null && notMet.includes(one.id) ? landingOf(one.id, old) : one.carried?.unmet
+        const isUnmet = old !== null && notMet.includes(one.id)
+        const landing = isUnmet ? landingOf(one.id, old) : one.carried?.unmet
         const unmet = landing == null ? {} : { unmet: landing }
-        return { ...one, ...session, carried: { holder: to.holder, ruling: to.ruling ?? null, ...unmet } }
+        // What showed it to hold on that landing was wrong.
+        const evidence = isUnmet && one.evidence ? { evidence: one.evidence.filter((each) => each.landing !== landing) } : {}
+        return { ...one, ...session, ...evidence, carried: { holder: to.holder, ruling: to.ruling ?? null, ...unmet } }
       }),
     })),
   )

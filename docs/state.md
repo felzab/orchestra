@@ -568,7 +568,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].dropped` | an object or `null` | That it was given up |
 | `requirements[].dropped.ruling` | a whole number, 1 or more | The number of your answer that says so |
 | `requirements[].notBuilt` | text of the form AM-7, or `null` | The change in `amendments.jsonl` that says it is not built |
-| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. An amendment that gives a new `statement` or `proof` empties it, and nothing else takes anything off it |
+| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. An amendment that gives a new `statement` or `proof` empties it. Where it was handed on as not met, what had shown it to hold on that landing goes. Nothing else takes anything off it |
 | `requirements[].evidence[].at` | a time | When |
 | `requirements[].evidence[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof it was |
 | `requirements[].evidence[].what` | text | The command, or the place that was read |
