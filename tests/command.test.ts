@@ -102,14 +102,16 @@ test('what a broken handler stands in front of goes on', { timeoutMs: loadLimit 
   expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
 })
 
-test('words typed after /orchestra:stop that are no field end with saying to type it alone', async () => {
+test('words typed after /orchestra:stop that are no field end with saying how to type it', async () => {
   const { $ } = makeCaller()
   const typed = { command: 'orchestra:stop', origin: { kind: 'composer' as const } }
   const presentation = { isFullscreen: false, columns: 80 }
   const answer = await answerCommand($, { ...typed, presentation, args: 'all agents now' }, run)
   expect(answer?.exitCode).toBe(2)
   expect(answer?.text).toContain('(character 1 after /orchestra:stop: all agents now)')
-  expect(answer?.text).toEndWith(' Type /orchestra:stop alone to stop the agents.')
+  expect(answer?.text).toEndWith(
+    ' Type /orchestra:stop alone to stop the agents, or /orchestra:stop finish to let them finish before you change the account.',
+  )
   // A page of a call that takes fields keeps its answer.
   const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
   expect(status?.text).not.toContain('alone')

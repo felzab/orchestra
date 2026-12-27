@@ -167,8 +167,8 @@ Asked what no reply said, answer from the log and records, or say nothing was no
 
 Asked for a new session, open it where a tool allows and say that they type `/orchestra:start` there; this one goes on.
 
-With another Claude account they go on here: ask nothing, write no handoff, and call `stop` with `finish`
-unless they typed `/orchestra:switch`.
+For another Claude account ask nothing and write no handoff: commit what stands of yours, call `stop` with
+`finish`, and pass on its two steps.
 
 **K9 · Only their own words make them away.** Pass them to `away`, open no dialog, enter each question with
 `settle`, call `show` only once they are back, and go on with the plan. Work that touches an earlier

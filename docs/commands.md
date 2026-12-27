@@ -17,8 +17,7 @@ Every command of orchestra you can type, and every operation behind them: what i
 | `/orchestra:setup` | Asks up to six short questions on how orchestra is to work for you, or changes the setting you name. |
 | `/orchestra:start` | Begins a piece of work with orchestra in this folder, or goes on with the one that waits here. |
 | `/orchestra:status` | Shows where the work stands and what waits on you. Type full behind it for everything in detail. While Claude is working it answers only after that turn; to know sooner, just ask. |
-| `/orchestra:stop` | Stops orchestra's agents and keeps their work, and starts none until you go on. |
-| `/orchestra:switch` | Lets orchestra's agents finish and starts none, so that you can change the Claude account once they have. |
+| `/orchestra:stop` | Stops orchestra's agents and keeps their work, and starts none until you go on. Type finish behind it to let them finish first, so that you can change the Claude account. |
 
 ## The stop button and `/orchestra:stop`
 
@@ -452,7 +451,7 @@ By hand:
 
 ### stop
 
-Stops orchestra's agents and keeps their work, and starts none until the person goes on. Who may call it: Claude and you.
+Stops orchestra's agents and keeps their work, or lets them finish before a change of account, and starts none until the person goes on. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |

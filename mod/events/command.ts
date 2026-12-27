@@ -20,7 +20,7 @@ interface Page {
   readonly command: string
   /** The words of `/orchestra:do` the page stands for, before what is typed; `null` for one a model reads and acts on. */
   readonly words: string | null
-  /** For a page that is typed alone, what ends the answer where words typed after it could not be read. */
+  /** For a page that is typed alone or with its `short` word, what ends the answer where other words typed after it could not be read. */
   readonly alone?: string
   /** What a word stands for that is typed behind the page and nothing else. */
   readonly short?: Readonly<Record<string, string>>
@@ -30,8 +30,7 @@ interface Page {
 const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
   { command: 'orchestra:status', words: 'status ', short: { full: 'full=true' } },
-  { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.typeStopAlone },
-  { command: 'orchestra:switch', words: 'stop finish=true ', alone: stopTexts.typeSwitchAlone },
+  { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.howToType, short: { finish: 'finish=true' } },
   { command: 'orchestra:estimate', words: 'estimate ' },
   { command: 'orchestra:remove', words: 'remove ' },
   { command: 'orchestra:start', words: null },

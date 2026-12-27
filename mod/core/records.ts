@@ -127,7 +127,7 @@ export interface Session {
   /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
   readonly stoppedAt: string | null
   /**
-   * Whether the stop that stands is `/orchestra:switch`, which lets the agents finish before a change of account, so that
+   * Whether the stop that stands is `/orchestra:stop finish`, which lets the agents finish before a change of account, so that
    * the end of the last one tells the person. False or missing where none stands or a plain one came since.
    */
   readonly isSwitching?: boolean
