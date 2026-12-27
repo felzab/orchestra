@@ -118,9 +118,10 @@ export function findGaps(facts: GapFacts): PlanGaps {
     .filter(({ ruling, numbers }) => !(holding.has(ruling.number) && ruling.note === null) && !numbers.some(isCited))
     .filter(({ ruling: { number, reach }, numbers }) => reach !== 'work' || ofFindings.has(number) || holding.has(number) || !numbers.some((one) => settling.has(one)))
     .map(({ ruling }) => ruling)
-  // At its end a session that plans would be barred by the very answer that approves the plan.
+  // At its end a session that plans would be barred by the very answer that approves the plan. A page without a
+  // recommendation has "fits" for the answer that asks for nothing.
   const isWish = ({ source, answer, recommended, note }: Ruling): boolean =>
-    !isPlanSession && source === 'page' && (answer !== recommended || note !== null)
+    !isPlanSession && source === 'page' && (answer !== (recommended ?? 'fits') || note !== null)
   const isAsked = (one: Ruling): boolean => one.reach === 'work' || ofFindings.has(one.number) || holding.has(one.number) || isWish(one)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
   const isThorough = open?.way === 'thorough'

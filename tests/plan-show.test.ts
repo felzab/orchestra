@@ -317,6 +317,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
           answered(3, { source: 'page', recommended: 'Round', answer: 'Square' }),
           answered(4, { source: 'page', recommended: 'Round', answer: 'Round', note: 'and a bit larger' }),
           answered(5, { source: 'page', recommended: 'Round', answer: 'Round' }),
+          answered(6, { source: 'page', recommended: null, answer: 'fits' }),
         ],
       },
       { rulings: [2, 3, 4] },
