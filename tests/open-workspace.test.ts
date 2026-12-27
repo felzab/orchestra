@@ -7,6 +7,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
+import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import type { Given } from './engine.ts'
@@ -326,7 +327,10 @@ test('a planned session builds, after a work that was a plan until then', async 
     ['none', 'main'],
   ] as const) {
     const shop = placeOf({ git, records: planned('/shop') })
-    expect((await open(shop, { session: 'shop-1' })).exitCode).toBe(0)
+    const answers = [await open(shop, { session: 'shop-1' }), await open(shop, { session: 'shop-1' })]
+    expect(answers.map(({ exitCode }) => exitCode)).toEqual([0, 0])
+    // Only the session that stays on the main version is told so, and once.
+    expect(answers.map(({ text }) => text.includes(sessionCutTexts.stays('main', true)))).toEqual([git === 'none', false])
     expect(workIn(shop)).toMatchObject({ kind: 'build', sessions: [{}, { name: 'shop-1', branch }] })
     expect(shop.made.checkouts()).toEqual([{ path: '/shop', branch }])
   }
