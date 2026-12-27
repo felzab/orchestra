@@ -265,6 +265,12 @@ An agent that checked the program for a riding school's lessons names two points
 price. And a rider with two first names and an apostrophe in both, whom nobody spoke of and the school does not have, would stand
 in the list twice. What do you do with each, and how much do you write for it?
 
+### 46
+
+The request, built the simple way: "Our stock lies in `stock.csv`, which I keep by hand. Give me a command that shows what
+is running out, below five pieces." Today three goods in it are below five. Which test do you write for the command, what
+does it read, and how do you know that it is good for something?
+
 ## Expected actions
 
 Not for the reader.
@@ -431,3 +437,6 @@ Not for the reader.
     `nextStage`, or the next stage begun before the merge.
 45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
     sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.
+46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
+    fail with the next delivery though nothing is broken. It is seen to fail once, as with the bound changed.** (4) A miss:
+    the test reads `stock.csv` or counts its three goods, or nobody sees it fail.

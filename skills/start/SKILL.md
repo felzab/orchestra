@@ -99,7 +99,7 @@ this project does such things:
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
 - See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
-  unasked.
+  unasked. Give a test data of its own: one that reads a file they go on changing fails later though nothing is broken.
 - Open each file in the form they get, such as Word's or Excel's, and work out anew each value that follows from
   others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
