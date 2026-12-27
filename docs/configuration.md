@@ -194,8 +194,9 @@ perspective: [words]
 
 Two lists of orchestra's, `accessibility` and `cost`, wait until a file of that name in this folder says by `applies` for which
 files they hold. A file `data.md` there says the same of `data`, which otherwise holds everywhere, and a part that writes to
-those files is checked by two agents and tried out before it lands. `/orchestra:do doctor` names each list whose header
-cannot be used, with the reason.
+those files is checked by two agents and tried out before it lands. Whoever uses or looks at a part that people see goes
+through `accessibility` without such a file too. `/orchestra:do doctor` names each list whose header cannot be used, with
+the reason.
 
 ## What Claude reads without asking you
 
