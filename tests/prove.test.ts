@@ -296,6 +296,23 @@ test('a last step that a ruling leaves with the person is entered as theirs, onc
   expect(entries()).toMatchObject([{ id: 'L-1', event: 'open', kind: 'step', holder: 'person', requirement: 'REQ-1', text: left.step, note: proveTexts.leftBy(1) }])
 })
 
+test('what somebody was to do for a requirement ends once it is proven, and a last look at it and any other step stay', async () => {
+  const { land, prove, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const steps = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It adds up.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: 'Renew the certificate.' },
+    { ...step, id: 'L-4', text: settleTexts.step('REQ-2', 'It adds up.'), requirement: 'REQ-2' },
+  ]
+  files.set(ledger, steps.map((one) => `${JSON.stringify(one)}\n`).join(''))
+  expect(await prove(tested('REQ-1', landing))).toMatchObject({ exitCode: 0, text: expect.stringContaining(settleTexts.closed([{ id: 'L-1', how: 'fixed' }])) as unknown })
+  const closes = (files.get(ledger) ?? '').trim().split('\n').slice(steps.length).map((one) => JSON.parse(one) as object)
+  expect(closes).toMatchObject([{ id: 'L-1', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' }])
+})
+
 test('drafts are proven and done by the word of the person who approved them, and a part whose writer had a tree still has to land', async () => {
   const { prove, files } = shop()
   const drafts = `${folder}/design/look`

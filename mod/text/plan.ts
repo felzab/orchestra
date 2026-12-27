@@ -65,6 +65,10 @@ export const planTexts = {
   circle: (field: string, way: readonly string[]): string =>
     `${field} closes a circle in which each waits for the next: ${way.join(', ')}`,
   landedAlready: (field: string, id: string): string => `${field} gives up ${id}, whose work has landed: \`undo\` takes it back`,
+  /** A new requirement has no id its caller could know, so its statement names it. */
+  landedBefore: (field: string, id: string, statements: readonly string[]): string =>
+    `${field} gives ${id}, whose work has landed, what no item held before: ${listed(statements.map(quoted))}. There it would ` +
+    'count as built, and nobody would be sent to build it: give it to a new item, or to one that has not landed',
   /** It is given up by this call or was before. */
   itemHolds: (id: string, requirements: readonly string[]): string =>
     `${id} is given up and cannot hold ${listed(requirements)}: place ${requirements.length === 1 ? 'it' : 'each'} on ` +
@@ -153,6 +157,10 @@ export const planTexts = {
   needsSet: (ids: readonly string[]): string => `What it needs was set for ${listed(ids)}.`,
   changed: (names: readonly string[]): string => `Changed in the plan: ${listed(names)}.`,
   struck: (names: readonly string[]): string => `Given up in the plan: ${listed(names)}.`,
+  /** The findings that were to be mended with an item that is given up. */
+  freed: (ids: readonly string[]): string =>
+    `Open findings that nobody mends now, since what was to mend them is given up: ${listed(ids)}. An important one ` +
+    'holds back the item it was found in once more. Give each an item with `settle`, in "fix", or close it there.',
   moved: (moves: readonly { readonly id: string; readonly from: string; readonly to: string }[]): string =>
     `Moved, since a requirement sits on one item: ${moves.map(({ id, from, to }) => `${id} from ${from} to ${to}`).join(', ')}.`,
   marked: (marks: readonly (number | string)[]): string =>
@@ -172,6 +180,10 @@ export const planTexts = {
   addedNotRecorded:
     'The plan was written, but what was added to it after the first writer went out to build is not recorded. Name each ' +
     'new requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
+  /** Behind the sentence on a write that did not go through, once the plan stands. */
+  ledgerBehind:
+    'The plan was written, but the list of what is still open does not follow it yet. Call plan again with these parts alone: the ' +
+    'id of each item it gave up, with "dropped", and the name of each session that got requirements, with them.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call `open` with this ' +
     "work's name and the person's last words in `request`, which sets it.",
@@ -229,6 +241,7 @@ export const planSteps = {
   writePlan: 'write the plan',
   writeIds: 'write the ids into the file of requirements',
   writeAdded: 'record what was added after the first writer went out to build',
+  writeLedger: 'bring the list of what is still open up to date with the plan',
   writeWay: 'write the level of the session',
   countAgents: 'count the agents the plan calls for',
   findOrders: 'look for orders that are older than the plan now',

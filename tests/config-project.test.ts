@@ -144,6 +144,22 @@ test('one yes covers each command that is handed over, which stand in one commit
   }
 })
 
+test('the steps of a landing are saved in the order that was agreed, and one that was not named stays behind the one before it', async () => {
+  const [install, types, build, docs] = ['npm ci', 'npm run types', 'npm run build', 'npm run docs'].map((command) => ({ command, paths: ['src/**'] }))
+  for (const [name, before, agreed, after] of [
+    ['a new one in front', [types], [install, types], [install, types]],
+    ['another order', [types, install], [install, types], [install, types]],
+    ['one not named, between two', [types, docs, build], [install, types, build], [install, types, docs, build]],
+    ['one not named, at the front', [docs, types], [install, types], [docs, install, types]],
+    ['two not named', [types, docs, build], [install, types], [install, types, docs, build]],
+  ] as const) {
+    const desk = shop({ [settings]: JSON.stringify({ 'land.steps': before }) })
+    const project = { 'land.steps': agreed } as unknown as JsonObject
+    expect([name, (await desk.call({ project, words: 'Yes.' })).exitCode, desk.held()]).toEqual([name, 0, { 'land.steps': after }])
+    expect([name, await desk.call({ project })]).toEqual([name, { text: texts.already, exitCode: 0 }])
+  }
+})
+
 test('a command that is saved by its name alone is told at once to lack a yes, and one that has it is not', async () => {
   const desk = shop()
   const { text, exitCode } = await desk.call({ set: { gate: 'npm test' } })

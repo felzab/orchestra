@@ -24,6 +24,7 @@ import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/t
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { readOwn } from '../io/likely.ts'
+import { asWritten, enter, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { FileShut, givenSince, readStand, type Stand } from '../io/readings.ts'
 import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
@@ -32,8 +33,10 @@ import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { planFields, planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { awaitedBy } from './judge.ts'
 import { owedOf } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 
@@ -261,6 +264,8 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       else unsaved.push(fault, planTexts.idsNotWritten(from))
     }
   }
+  const unfollowed = await findFault($, call, () => step(planSteps.writeLedger, () => followInLedger($, call, given, change, said)))
+  if (unfollowed !== null) unsaved.push(unfollowed, planTexts.ledgerBehind)
   // From here on each part is read by itself, and a work that goes by a plan has one level.
   const open = findOpenSession(work.value)
   if (isFirst && open !== null && open.way !== 'thorough') {
@@ -393,6 +398,31 @@ async function recordAdded(
     }))
   const written = await appendLines($, call, amendmentsFile(folder), entries)
   if (written.kind === 'written') said.push(...entries.map(planTexts.addedRecorded))
+  return written
+}
+
+/**
+ * Has the ledger follow the call: a finding loses the item that was to mend it and is given up, so that it counts again on the
+ * one it was found in, and the steps of whoever had a requirement in hand that the call gives to a session are closed, as
+ * `settle` does where it carries one to a session. What was done goes into `said`.
+ */
+async function followInLedger($: EngineInterface, call: Call, { items = [], sessions = [] }: Given, { fields }: PlanChange, said: string[]): Promise<Written | null> {
+  const givenUp = items.flatMap(({ id, dropped }) => (id === undefined || dropped === undefined ? [] : [id]))
+  const moved = sessions.flatMap(({ requirements = [] }) => requirements)
+  if (givenUp.length + moved.length === 0) return null
+  const ownerOf = (id: string): string => fields.requirements?.find((one) => one.id === id)?.session ?? ''
+  const { items: open } = await readOpen($, call)
+  const freed = open.filter(({ kind, item = '' }) => kind === 'finding' && givenUp.includes(item)).map(({ id }) => id)
+  const close = open.flatMap((entry) => {
+    const { id, requirement = '' } = entry
+    return awaitedBy(entry) === 'carried' && moved.includes(requirement) ? [{ id, how: 'moot', evidence: ownerOf(requirement) }] : []
+  })
+  if (freed.length + close.length === 0) return null
+  const change = freed.map((id) => ({ id, fields: { item: null } }))
+  const written = asWritten(await enter($, call, { change, close })) ?? { kind: 'stopped' }
+  if (written.kind !== 'written') return written
+  if (freed.length > 0) said.push(planTexts.freed(freed))
+  if (close.length > 0) said.push(settleTexts.closed(close))
   return written
 }
 

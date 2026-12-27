@@ -8,7 +8,9 @@ import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
+import { proveTexts } from '../mod/text/prove.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -381,6 +383,11 @@ const sessionOf = (number: number, end: string | null): Work['sessions'][number]
   ...{ number, name: `shop-${String(number)}`, end },
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 })
+const ledgerPath = `${shop}/ledger/0001.jsonl`
+const ledgerOf = (entries: readonly object[]): string => entries.map((one) => `${JSON.stringify(one)}\n`).join('')
+/** What stands in the ledger behind so many lines. */
+const writtenTo = ({ files }: Pick<Engine, 'files'>, count: number): readonly object[] =>
+  (files.get(ledgerPath) ?? '').trim().split('\n').slice(count).map((one) => JSON.parse(one) as object)
 /** The second session of a work is open, two more are planned and a fifth was given up. */
 const cut = {
   [workPath]: JSON.stringify({ ...recorded, sessions: [sessionOf(1, recorded.createdAt), sessionOf(2, null)] }),
@@ -622,6 +629,32 @@ test('a requirement given to an item that was read is named as still to be read,
   expect(await toldAt('simple', true, { landed: '0a1b2c3' }, [])).toContain(said)
 })
 
+test('what no item held before is refused on one that has landed, and taken where it is built as part of that one', async () => {
+  const wish = { statement: 'It prints.', source: 'sentence 3', proof: 'a sheet comes out', kind: 'test' }
+  const landed = { requirements: ['REQ-1'], landed: '4d5e6f7' }
+  const other = box(2, { requirements: ['REQ-2'], paths: ['src/shelf.ts'] })
+  const refusal = planTexts.landedBefore('"items[0].requirements"', 'S1', ['It prints.'])
+  const onIt = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, wish] }] }
+  const placed = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-5' }] }] }
+  const loose = row(5, { statement: 'It prints.', session: 'shop-2' })
+  for (const [name, till, others, input, given, isTaken] of [
+    ['a new one', landed, [other], onIt, [], false],
+    ['one that stood on no item', landed, [other], placed, [loose], false],
+    ['one the person left out', landed, [other], placed, [{ ...loose, dropped: { ruling: 1 } }], true],
+    ['on the only part', landed, [], onIt, [], true],
+    ['on one that held nothing', { ...landed, requirements: [] }, [other], onIt, [], true],
+    ['on one that has not landed', { requirements: ['REQ-1'] }, [other], onIt, [], true],
+    ['moved there from another item', landed, [other], { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-2' }] }] }, [], true],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const items = [box(1, { paths: ['src/till.ts'], ...till }), ...others]
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, items, requirements: [...(plan.requirements ?? []), ...given] }) })
+    const before = folder.files.get(planPath)
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([name, exitCode, text.includes(refusal), folder.files.get(planPath) !== before]).toEqual([name, isTaken ? 0 : 1, !isTaken, isTaken])
+  }
+})
+
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
   const order = ['Agent: S1-BUILD\nJob: build\nItem: S1 · A part', '## Requirements', '- REQ-1 · It sells tea. · source: x\n']
   const writer = agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'reports/S1-BUILD.1.json' })
@@ -645,6 +678,54 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   const struck = ['S2', 'S3'].map((id) => ({ id, dropped: 'nobody wants it' }))
   const left = await callPlan(folder, { items: [...struck, item({ requirements: [] })] })
   expect([left.exitCode, readPlan(folder).items?.at(-1)?.id]).toEqual([0, 'S5'])
+})
+
+test('a finding whose repair is given up keeps the item it was found in from landing again, and the answer names it', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  for (const [id, weight] of [['L-1', 'important'], ['L-2', 'minor'], ['L-3', 'important']] as const) await made.find(id, 'R1', { item: undefined, class: weight })
+  const settled = await made.call('settle', { fix: [{ id: 'L-1', item: 'S2' }, { id: 'L-2', item: 'S2' }, { id: 'L-3', item: 'S1' }] })
+  expect(settled.exitCode).toBe(0)
+  const { exitCode, text } = await made.call('plan', { items: [{ id: 'S2', dropped: 'The till does it.' }] })
+  expect([exitCode, text.includes(planTexts.freed(['L-1', 'L-2']))]).toEqual([0, true])
+  // The one that S1 was to mend itself stays with it.
+  expect((await made.entries()).map(({ id, item }) => [id, item])).toEqual([['L-1', undefined], ['L-2', undefined], ['L-3', 'S1']])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  const land = () => made.call('land', { agent: 'S1-BUILD' })
+  const refused = await land()
+  expect([refused.exitCode, refused.text.includes('L-1')]).toEqual([1, true])
+  made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  expect((await land()).exitCode).toBe(0)
+})
+
+test('what somebody was to do for a requirement ends once a session has it again, and nothing else does', async () => {
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const entries = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It sells tea.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: 'Renew the certificate.' },
+    { ...step, id: 'L-4', text: settleTexts.step('REQ-2', 'It sells tea.'), requirement: 'REQ-2', holder: 'the bank' },
+    { ...step, id: 'L-5', kind: 'finding', text: 'Not yet met.', holder: 'coordinator', class: 'important', requirement: 'REQ-1' },
+  ]
+  for (const [session, input] of [
+    ['shop-2', { sessions: [{ name: 'shop-2', requirements: ['REQ-1'] }] }],
+    ['shop-6', { sessions: [{ builds: 'Printing.', buys: 'A look.', costs: 'A day.', requirements: ['REQ-1'] }] }],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const requirements = plan.requirements?.map((one) => (one.id === 'REQ-1' ? { ...one, source: 'derived: the till', carried: { holder: 'person', ruling: 1 } } : one))
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([session, exitCode, text.includes(settleTexts.closed([{ id: 'L-1', how: 'moot' }]))]).toEqual([session, 0, true])
+    expect([session, writtenTo(folder, entries.length)]).toMatchObject([session, [{ id: 'L-1', event: 'close', how: 'moot', evidence: session }]])
+    // A call that was cut off before it is made good by the part the answer names, and nothing is closed twice.
+    const held = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    held.holdFile(ledgerPath, 'EPERM', 1000)
+    const cutOff = await callPlan(held, input)
+    expect([session, cutOff.exitCode, cutOff.text.includes(planTexts.ledgerBehind)]).toEqual([session, 1, true])
+    held.holdFile(ledgerPath, 'EPERM', 0)
+    for (let turn = 0; turn < 2; turn += 1) expect((await callPlan(held, { sessions: [{ name: session, requirements: ['REQ-1'] }] })).exitCode).toBe(0)
+    expect(writtenTo(held, entries.length)).toHaveLength(1)
+  }
 })
 
 test('context keeps each sentence and each ruling once, whatever was marked before', async () => {
