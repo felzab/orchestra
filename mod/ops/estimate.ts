@@ -119,7 +119,7 @@ async function readPaid($: EngineInterface, scope: Scope, records: Records): Pro
   const week = await readUsage($)
   if (week.kind !== 'noWeeklyWindow') {
     const rate = await readRate($, scope, records)
-    return { kind: 'share', ...(rate ?? { points: null, isLikeTrials: (await readTier($)) === 'max_20x' }) }
+    return { kind: 'share', ...(rate ?? { points: null, tier: await readTier($) }) }
   }
   return { kind: 'use', model: modelOf((await readSettings($, scope)).layers).model }
 }
