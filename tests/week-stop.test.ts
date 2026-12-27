@@ -1,7 +1,7 @@
 // The person's stop for the week: when it holds new agents, what is said of it, and what goes on after the reset. The
 // ledger's part of a hold stands in tests/holds.test.ts, and the yes to usage credits in tests/extra-usage.test.ts.
-import type { EngineInterface } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import type { EngineInterface, SessionUsage } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import type { Helper, LogLine, PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
@@ -11,7 +11,7 @@ import { isHeld, type WeekFacts } from '../mod/core/week-stop.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { takePrompt } from '../mod/events/turn.ts'
-import { weekLine } from '../mod/events/week-stop.ts'
+import { stopBuilding, weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { holdsWorkBack, readStand } from '../mod/io/week-held.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -21,7 +21,9 @@ import { startParts } from '../mod/ops/start-parts.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
-import { callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { weekStopTexts } from '../mod/text/week-stop.ts'
+import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 45)
 const hour = 60 * 60_000
@@ -116,6 +118,7 @@ function folderOf(given: Given = {}) {
   const claude = { week: given.week ?? 96, resetsAt: given.resetsAt === undefined ? inHours(23) : given.resetsAt, id: me, runs: true }
   const submitted: string[] = []
   const pushed: string[] = []
+  const appended: string[] = []
   const $ = {
     ...engine.$,
     agent: {
@@ -129,6 +132,9 @@ function folderOf(given: Given = {}) {
       id: () => Promise.resolve(claude.id),
       turns: () => Promise.resolve(1),
       surfaces: () => Promise.resolve([]),
+      append: ({ message }: { message: { content: readonly { text: string }[] } }) => (
+        appended.push(...message.content.map(({ text }) => text)), Promise.resolve({ message, uuid: 'one' })
+      ),
       usage: () => {
         const { week, resetsAt } = claude
         const window = { kind: 'seven_day', percentUsed: week, ...(resetsAt === null ? {} : { resetsAt }) }
@@ -145,7 +151,7 @@ function folderOf(given: Given = {}) {
       call: ({ message }: { message: string }) => (pushed.push(message), Promise.resolve({ result: null })),
     },
   } as unknown as EngineInterface
-  const folder = { ...engine, $, claude, submitted, pushed }
+  const folder = { ...engine, $, claude, submitted, pushed, appended }
   return {
     ...folder,
     /** Changes a JSON file of the folder. */
@@ -165,6 +171,13 @@ function folderOf(given: Given = {}) {
       const scope = await makeScope($, run)
       const live = await findLiveSession($, scope)
       return live === null ? null : weekLine($, scope, live, isAnswered)
+    },
+    /** What the conversation is told in the middle of its turn, once the week's share has moved to this. */
+    moves: async (week: number) => {
+      claude.week = week
+      appended.length = 0
+      await stopBuilding($, await makeScope($, run))
+      return [...appended]
     },
     holdsBack: async () => holdsWorkBack($, await makeScope($, run)),
     /** Moves the clock, and lets what a timer began come to its end. */
@@ -660,6 +673,104 @@ test('where the session was to go on by itself and cannot, or can after all, the
   await folder.pass(2)
   expect(await folder.turn()).toContain('I go on by myself once the week has begun anew')
   expect(await folder.turn()).toBeNull()
+})
+
+// A conversation that builds by itself
+
+/** The same work without a plan, which the conversation builds itself. */
+function builtHere(given: Given = {}) {
+  const folder = folderOf({ ...given, session: { way: 'simple', ...given.session } })
+  folder.files.delete(`${shop}/plan.json`)
+  return folder
+}
+
+const endsNow = 'Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "'
+
+test('at the stop a conversation that builds by itself is told to end its turn as soon as Claude Code names the new share', { timeoutMs: loadLimit }, async ($, on) => {
+  const engine = makeCaller({ ...worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }), now })
+  const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 81, resetsAt: inHours(23) }] }
+  on('session.usage', () => ({ value: usage }))
+  const others = ((event: string, ...rest: []) =>
+    event === 'session.usage' ? undefined : (on as (...args: unknown[]) => unknown)(event, ...rest)) as unknown as typeof on
+  answerFrom(engine, others, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  const told: string[] = []
+  on('session.append', (_$, e, next) => {
+    told.push(JSON.stringify(e.message))
+    return next(e)
+  })
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  for (const time of [1, 2]) {
+    await $.session.measure({ ...usage, changed: ['rateLimits'] })
+    expect([time, told, faultsIn(engine)]).toEqual([time, [expect.stringContaining('commit what stands, end this turn')], []])
+  }
+})
+
+test('it hears the message on the stop once for each week and stop, and the end of that turn does not say it again', async () => {
+  const folder = builtHere()
+  expect(await folder.moves(94)).toEqual([])
+  expect(await folder.moves(95)).toEqual([
+    `${endsNow}95 % of your weekly limit is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits. ` +
+      `To go on now all the same, say "run to the limit". Once the week has begun anew, on ${said(23)}, write me a message here and I go on, ` +
+      'or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ' +
+      'If this conversation is closed by then, type `/orchestra:start` in a new one."',
+  ])
+  expect([await folder.moves(96), await folder.turn(), faultsIn(folder)]).toEqual([[], null, []])
+  // A stop they raise is another one, and to the limit nothing is said below it.
+  folder.change(settingsFile, { usageStopPercent: 97 })
+  expect(await folder.moves(97)).toEqual([expect.stringContaining('orchestra stops at 97 %')])
+  folder.change(settingsFile, { usageStopPercent: 100 })
+  expect(await folder.moves(99)).toEqual([])
+  // So is that of the next week.
+  folder.change(settingsFile, { usageStopPercent: 97 })
+  folder.claude.resetsAt = inHours(23 + 168)
+  expect(await folder.moves(98)).toEqual([expect.stringContaining('orchestra stops at 97 %')])
+
+  // Whoever is away hears of it on the phone.
+  const away = builtHere({ work: { away: { since: timeAt(now) } } })
+  await away.moves(96)
+  expect(away.pushed).toEqual(['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'])
+})
+
+test('a work with a plan, one that is stopped or over and a chat beside one hear nothing in the middle of a turn', async () => {
+  const cases: readonly (readonly [string, ReturnType<typeof folderOf>])[] = [
+    ['a plan', folderOf({ items: [item('S1')] })],
+    ['a plan that nobody has filled yet', builtHere({ work: { kind: 'plan' } })],
+    ["the person's stop", builtHere({ session: { stoppedAt: timeAt(now) } })],
+    ['between two sessions', builtHere({ session: { end: timeAt(now) } })],
+  ]
+  for (const [what, folder] of cases) expect([what, await folder.moves(96), faultsIn(folder)]).toEqual([what, [], []])
+  const chat = builtHere()
+  chat.files.delete(held)
+  chat.state.delete('heldWork')
+  expect([await chat.moves(96), faultsIn(chat)]).toEqual([[], []])
+})
+
+test('what it left at the stop goes on after the reset where the message said so, with nobody away', async () => {
+  for (const [what, continueAfterReset, hours, goesOn] of [
+    ['on, in 23 hours', true, 23, 1],
+    ['off', false, 23, 0],
+    ['on, but told that the reset lies too far ahead', true, 25, 0],
+  ] as const) {
+    const folder = builtHere({ settings: { continueAfterReset }, resetsAt: inHours(hours) })
+    const [message] = await folder.moves(96)
+    expect([what, message?.includes('I go on by myself once the week has begun anew')]).toEqual([what, goesOn === 1])
+    // By the end of a later turn the reset may have come near.
+    await folder.pass(2)
+    await folder.turn()
+    folder.claude.week = 1
+    await folder.pass(24)
+    expect([what, folder.submitted.length, folder.submitted.join().includes(weekStopTexts.goOn), faultsIn(folder)]).toEqual([what, goesOn, goesOn === 1, []])
+  }
+  // One that heard of no stop waits for the person as at any other time.
+  const unheard = builtHere({ settings: { continueAfterReset: true } })
+  await unheard.turn()
+  unheard.claude.week = 1
+  await unheard.pass(24)
+  expect(unheard.submitted).toEqual([])
 })
 
 // The timer

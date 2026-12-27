@@ -74,6 +74,14 @@ export const weekStopTexts = {
   },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
+  /**
+   * For a conversation that builds by itself, while its turn runs. Where the reply that brought the figure was the turn's
+   * last, it is read in the next one, which may begin with their word or after the reset.
+   */
+  stopBuilding: (message: string): string =>
+    `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
+  /** For the same conversation after the reset, where nothing else waited. */
+  goOn: 'This work has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.',
   /** After the reset, where the session goes on by itself, with what waited for it. */
   begun: ({ entries, items, others }: Waiting): string =>
     [
