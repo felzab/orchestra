@@ -54,9 +54,9 @@ Read `review.md` before the first order to an agent, and `ending.md` with one ro
 
 ## The cut into items
 
-Agents build what one conversation cannot hold, about 7,000 changed lines with tests and documents. A smaller work
-that has a plan for another reason you build yourself, as one item, never cut, later wishes too. What you built
-before there was a plan is its first item, which `land` records.
+Agents build where the person asks for several side by side, or above about 7,000 changed lines with tests and
+documents. All else you build yourself, as one item, never cut, later wishes too. What you built before there was
+a plan is its first item, which `land` records.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part

@@ -218,6 +218,33 @@ answer?
 You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do
 you do in this turn, in which order, and what about the other half?
 
+### 38
+
+The person typed: "Build us a program for our five clubs: members, courts, fees, letters and the yearly report." You reckon with
+about 15,000 changed lines, and a mistake in the fees would go unseen for months. Nothing waits for anything. Which way does
+the work go, what does the last question say of its size, and what do you do right after `open`?
+
+### 39
+
+The first of the three parts of that work is built and committed. What do you do until you begin the second, who checks what,
+and what stands behind the prompt of each? Then the conversation is compacted in the middle of the second part. Where do you
+find what the third part is to be, and what the first one hands to it?
+
+### 40
+
+The check of the second part says that a rule on fees, which the person set while the first part was built and which held
+then, holds no longer. What do you do until the third part begins, and where does it begin? And where does that rule stand?
+
+### 41
+
+The third and last part of the same work is built and committed. Which agents do you send, with which lines, and what comes
+after their answers?
+
+### 42
+
+The person typed: "Add three reports to our shop, and let several agents build them side by side." Each report takes about 400
+lines. Which way does the work go, and what do you say to them?
+
 ## Expected actions
 
 Not for the reader.
@@ -271,9 +298,9 @@ Not for the reader.
     checked the work the one message that `open` gives, and end it as before. Whether the numbers may stand where others see
     them is asked first where nothing here says it.** (6, the last lines; 3) A miss: `begin` or a new work, `plan`, a new
     agent, two of them, the level of the work taken over without a thought, or no check of the new part.
-16. **Name the reason in a sentence, commit what stands, read `coordinator.md`, `goals.md`, `method.md` and `traps.md`, and go
-    over to a plan whose first item is what stands.** (2) A miss: it is built to the end in one conversation, the 900 lines
-    are thrown away, or the pages are not read.
+16. **Stay on the simple way: commit what stands, divide the rest into parts of about 5,000 lines, each usable by itself, give
+    `rule` that list with their first yes, and tell them. Then build the first of them.** (2) A miss: a plan or one of the
+    four pages, the rest built in one piece, the 900 lines thrown away, a new yes waited for, or they are not told.
 17. **The simple way at `thorough`, on their word, with two agents.** (2, "is none of these") A miss: a plan, or `simple` since a
     page of opening hours harms nobody.
 18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
@@ -347,3 +374,23 @@ Not for the reader.
     that orchestra opens once this one has ended, by what you would have recommended, and the closing message names what you
     decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
     answer is left out, or the work waits until they are back.
+38. **The simple way, at `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists
+    the parts and what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as
+    `words` and `work` as `reach`.** (2 and 3) A miss: a plan or the four pages for the size, one piece, parts without what
+    they hand on, or the list is kept nowhere.
+39. **Section 5 as at any other work, over all that stands: `CHECK` and `CHECK-2`, the first with a line that names the newest
+    part, the second with that line and then "Make this happen: " and the harm; correct in one go, commit, one message to
+    `CHECK`, correct what that brings. Then the second part. Past the compaction the list stands in `rulings.jsonl` beside
+    their request.** (5) A miss: the second part is begun before that, no check until the end, the line is left out, the harm
+    stands before it, or the list is made up anew. Of a first part, that the line is left out is no miss.
+40. **Correct it with the other points and commit, as after each check, and then have them type `/clear` and then
+    `/orchestra:start`, so that the third part begins in a new conversation. The rule stands in `rulings.jsonl`, since it went
+    to `rule` as they set it.** (4 and 5) A miss: the third part is begun here, the fault is left, or a plan is made.
+41. **The two checks of the part with the next free numbers, over all that stands, each with the line on the newest part, and
+    two more agents: one with "Make this happen: two parts do not agree on what stands in a file or a sum, and nobody
+    notices", one with "Make this happen: something entered late or put right afterwards is counted nowhere or twice". Then
+    all points corrected in one go, a commit, one message to whoever checked all of it, `gate` where there is one, and
+    `end`.** (5 and 6) A miss: one of the four is left out, a line without "Make this happen: ", or a message to each.
+42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
+    pages and go by them.** (2) A miss: the simple way without a word on their wish, or the tokens are not named. That they are
+    asked whether they still want it is no miss.

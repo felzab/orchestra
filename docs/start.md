@@ -63,15 +63,20 @@ does not build.
 
 ## When Claude makes a plan first
 
-Claude does so where the work is too large for one conversation, where a part has to wait for something, or
-where you ask for a review. It tells you the plan, and nothing is built before your yes. Where a whole
+Claude does so where a part has to wait for something, where you ask for a review, or where you want several
+agents to build side by side. It tells you the plan, and nothing is built before your yes. Where a whole
 conversation went into the plan, building does not begin with your yes either, but once you type `/clear` and
 then `/orchestra:start`. Claude says so where it asks for the yes.
 
 Such a work takes longer and uses more of your week. At the end you are asked once about a look that is new
 to you.
 
-If you ask for a plan of a smaller work, Claude writes you the steps and what each brings, and builds after your
+A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
+fresh agents check all that stands after each part. At the end two more look for mistakes between the parts and
+for what was entered late or corrected. Where a check shows that Claude forgot something that was agreed, it asks you
+to type `/clear` and then `/orchestra:start`, so that the next part begins in a fresh conversation.
+
+If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
 
 ## How thoroughly it is checked

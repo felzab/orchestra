@@ -7,7 +7,7 @@ disable-model-invocation: true
 Where you have no tool `mcp__orchestra__begin`, not even among those listed by name alone, tell the person in one
 sentence that orchestra's program did not load, so `/orchestra:start` did nothing, and that `/orchestra:issue`
 reports it, and stop there. Where you had it earlier in this conversation, nothing is broken: Claude Code was started
-anew. Ask them to type `/orchestra:start` once more, with their request behind it.
+anew. Ask them to type `/orchestra:start` again with their request.
 
 A name such as `begin` between backticks is a tool of orchestra's. Write all that the person reads, a dialog's tabs,
 its mark on the recommended answer and a command's description too, in their language and form of address, as somebody of
@@ -32,20 +32,24 @@ read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
 
 ## 2. Which way
 
-Go the simple way, sections 3 to 6, unless:
+Go the simple way, sections 3 to 6, whatever the size, unless:
 
-- one conversation cannot hold it: about 7,000 changed lines or more, tests and documents among them;
-- a part waits for something outside, or is to be used before the rest is built on it;
-- they ask for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart.
+- a part waits for something outside, or they are to use it before the rest is built on it;
+- they ask for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart;
+- they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
-Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in
-`${CLAUDE_PLUGIN_ROOT}/guide/` whole, and go by them in place of sections 3 to 6. Do the same as soon as one of them
-turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" and "make
-me a plan first" are none of these.
+Then name which it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/`
+whole, and go by them in place of sections 3 to 6. Where one holds only later, commit what stands, do the same, and
+make it the plan's first item. "Check it thoroughly" and "make me a plan first" are none of these.
 
-**The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask for now
-above both: `thorough` where a mistake could do real harm that nobody would see in time to put it right, or that could
-not be undone, and `simple` for all else, such as what they can check at a glance.
+**A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. The last
+question of section 3 also lists them and what each hands to the next, and after `open` that list goes to `rule` as a
+plan does. Where the size shows only later, commit, divide the rest, give `rule` that list with their first yes, and
+tell them.
+
+**The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask now above both:
+`thorough` where a mistake could do real harm that nobody would see in time, or that could not be undone, and `simple`
+for all else, such as what they check at a glance.
 
 ## 3. Ask before you build
 
@@ -56,94 +60,97 @@ Read all that is there first, the data, the notes and the old pages too. Then as
 result and nothing here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
-- a fact that stands nowhere: whom to call, who brings what, where a thing lies;
-- whether something private may stand where others see it, such as a name or the number of a lock;
+- a fact that stands nowhere: whom to call, where a thing lies;
+- whether something private may stand where others see it, such as a name or a lock's number;
 - which holds where two notes disagree.
 
-What you have to ask opens as one dialog in this turn, never as an announcement: at most four questions, each on
-one thing, with its background and an example, and your recommendation first. An answer that needs words or figures of
-theirs is no option: say at the question's end that they can type it into the dialog's free field, "Other". The last one
-is always "Shall I build this?", in five lines at most: what they get, what you took for granted, who checks it, one
-fresh agent or two at `thorough`, what they do and why that is enough, without the level's name, that at the end it goes
-into their main version on this computer and nothing goes online, how long it takes, that they leave this window open
-and the computer awake, and how much of their week, as `begin` says it. Where the request says yes already, as one does
-that leaves nothing open, or nobody can answer, ask nothing but the yes to Git, where `begin` wants one, and say these
-lines at the end; but where `begin` says that nobody typed the start, its words count.
+Ask in one dialog in this turn, never announced: at most four questions, each on one thing with its background and an
+example, your recommendation first. An answer that needs their words or figures is no option: say at the question's end
+that they can type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at
+most: what they get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what they do and
+why that is enough, without the level's name, that at the end it goes into their main version on this computer and
+nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of their
+week, as `begin` says it. Where the request says yes already, as one does that leaves nothing open, or nobody can
+answer, ask nothing but the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says
+that nobody typed the start, its words count.
 
-Where they ask for a plan first, that dialog holds what else you have to ask, if anything, and not that last question.
-The turn then ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?".
-Build after their yes: right after `open` give `rule` the plan as `question`, their yes as `words` and `work` as `reach`.
+Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
+steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
+the plan as `question`, their yes as `words` and `work` as `reach`.
 
 An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
-that dialog, with what it gives, and build only what they pick; a later one, or where you ask nothing, you offer at
-the end. What the wish cannot work without is no extra: build it, and tell them.
+that dialog, else at the end, with what it gives, and build only what they pick. What the wish cannot work without is
+none: build it, and tell them.
 
 A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it,
 with `simple` and `unchecked` at true in `open`.
 
 ## 4. Build
 
-Call `open` with `kind`, which is `build` unless they want an answer or research alone, with `way`, the level, its
-reason in `wayReason`, and their words in `request`, one text for each sentence, their answers among them. Then build
-all of it yourself, as this project does such things. Besides:
+Call `open` with `kind`, which is `build` unless they want an answer or research alone, `way`, the level, its reason in
+`wayReason`, and their words and answers in `request`, one text for each sentence. Then build all of it yourself, as
+this project does such things:
 
-- Show drafts of a look only where they ask for them: then two or three, on a page of `show`, after `open` and before
-  the rest. Where the arrangement is open too, ask for it first, in section 3's dialog, with a sketch in each option's
-  `preview`.
-- What comes from outside, by hand or from another program, is wrong one day. What cannot be read or does not fit is
-  named in plain words, and nothing of it is counted or taken without that word.
+- Show drafts of a look only where they ask: then two or three, on a page of `show`, after `open` and before the rest.
+  Where the arrangement is open too, ask for it in section 3's dialog, with a sketch in each option's `preview`.
+- What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
+  or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
 - Try things out in a copy outside their project that touches no file or account of theirs and reaches no person, and
   delete it afterwards.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
-- Open each file you made in the form they get, such as one of Word or Excel, and work out anew each value in it that
-  follows from others.
+- Open each file in the form they get, such as one of Word or Excel, and work out anew each value that follows from
+  others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
-- A later wish goes into `open` with the work's name, beside your next step.
+- A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it still takes, call `estimate` and tell them what it says and what is still to do, at the latest as the
   turn ends.
 
 ## 5. One fresh check
 
-Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Only where the result, or
-what it was made from, is in no commit, say behind its prompt where each stands.
+Once all is committed, make the call that `open` gave and wait for it. Only where the result, or what it was made from,
+is in no commit, say behind its prompt where each stands.
 
-At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
-the first is `CHECK`, and with this line behind its prompt: "Make this happen: " and the one harm, such as
-"a date is a day off, and nobody notices".
+At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
+and with this line behind its prompt: "Make this happen: " and the one harm.
 
-See each point for yourself, then correct in one go all that are true, the small ones too, and name each other one to the
-person with the reason. What only they can say you ask in one dialog. Then commit, and send whoever checked all of it one
-message: the commit, which its copy goes to by `git checkout --detach`, the points it is to try again, the other's too,
-and that it looks for what your correction broke. Correct what that brings. Nobody looks at that again, and
-`end` names it.
+See each point for yourself, correct in one go all that are true, the small ones too, and name the others to the person
+with the reason. Ask in one dialog what only they can say. Then commit, and send whoever checked all of it one message:
+the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look
+for what your correction broke. Correct what that brings. Nobody looks at that again.
+
+**In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
+first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
+agreed or built before, have them begin the next in a new conversation, by `/clear` and then `/orchestra:start`. There,
+and past a compaction, `rulings.jsonl` beside their request holds the list.
+
+Beside the last part's checks send two more agents, with "Make this happen: " and once "two parts do not agree on what
+stands in a file or a sum, and nobody notices", once "something entered late or put right afterwards is counted nowhere
+or twice".
 
 ## 6. The end
 
-Where the project has a check of its own, call `gate`. Then call `end`, which names what is missing or unchecked.
-Once it has ended the work, bring its branch into the main version, unless they said otherwise: a yes to
-building, also in the request, covers it, and so does a wish that needed no question. Where the check left
-something serious open, ask them first. Run `git switch --no-overwrite-ignore <main version>` and then
-`git merge <branch>`. Where Git refuses or a conflict comes, run `git merge --abort`, switch back to the branch and
-tell them what Git said.
+Call `gate` where the project has a check of its own, and then `end`, which names what is missing or unchecked. Once it
+has ended the work, bring its branch into the main version, unless they said otherwise: a yes to building, also in the
+request, covers it, as does a wish that needed no question. Where the check left something serious open, ask them
+first. Run `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict
+run `git merge --abort`, switch back to the branch and tell them what Git said.
 
-Then write the closing message, in fifteen lines and about 200 words at most, without files they never open; but of each
-folder or file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete
-it:
+Then write the closing message, in at most 15 lines and 200 words, without files they never open; but of each folder or
+file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
 - what they have now, and how they use it; with figures from data, how many rows were read of how many, the place of
   the file with the command behind them, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
-- "Good to know": what `end` says that nobody checked, and what of the check, or of what you saw yourself, you left as it
-  is, with the reason: each point by what it was, or not at all, never how many; and where their request was the yes, the
+- "Good to know": what `end` says that nobody checked, and what of the check, or of what you saw yourself, you left as
+  it is, with the reason: each by what it was or not at all, never how many; and where their request was the yes, the
   lines of "Shall I build this?", with the time that `end` names;
-- that they can simply write here what should be different, and each extra you did not build, with what it gives.
+- that they can write here what should be different, and each extra you did not build, with what it gives.
 
-When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their
-words and the level that this wish needs by itself, or with `unchecked`. Build it as in
-section 4, send whoever checked the work the one message that `open` gives in place of section 5, and correct what comes
-back: that one look is all it gets, unless `end` asks for more.
+When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their words and the
+level that this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open`
+gives in place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say that
 they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then: build
