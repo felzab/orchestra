@@ -24,6 +24,7 @@ import { endUnwritten, nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
 import { settleRefusal } from './do.ts'
 import { isAskedSince, smallOnWork } from './landing-reading.ts'
+import { orderFreshWriter } from './review-fresh.ts'
 
 export function fixRefusal($: EngineInterface): BriefRefusal {
   return {
@@ -43,7 +44,8 @@ function callOf(job: string, input: RefusalFacts['input'] | undefined): string {
 
 /**
  * The same, for the message that would start a writer on another fix, and once more for the start of one. Behind the first
- * repair a message for what is small alone is refused too, which `override` passes.
+ * repair a message for what is small alone is refused too, and one that would wake a writer that is dear to wake goes to a new
+ * one. `override` passes both.
  */
 export function roundsHold($: EngineInterface): DispatchHold {
   return {
@@ -55,9 +57,13 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const sentence = await whyNoFix($, scope, live.folder, { id: order.item, job: order.job, agent, call: `to ${agent}` })
       if (sentence !== null) return { trigger: 'rounds', sentence }
       const reason = await whySmallWaits($, scope, live.folder, order.item, agent)
-      const refusal = reason === null ? null : { reason, instead: null, isPassable: true }
-      const { deny } = await settleRefusal($, scope, 'SendMessage', null, refusal)
-      // The next step is the landing or the reading before it, so the message waits in no ledger, as one that meets a landing.
+      // A pass is for all that would keep this message, so it goes to this writer then.
+      const deny =
+        reason === null
+          ? await orderFreshWriter($, scope, live.folder, agent)
+          : (await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })).deny
+      // The next step is another call, of the landing, the reading before it or a new writer, so the message waits in no ledger,
+      // as one that meets a landing.
       return deny === null ? null : { trigger: `landed:${agent}`, sentence: deny }
     },
   }
