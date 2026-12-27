@@ -387,8 +387,9 @@ const acrossPieces = 4
 
 /**
  * One reader for each piece, one for where they meet, and three who follow something through all of them. Each has one question
- * and no checklist of the plugin's: on 39,000 lines whose faults were known that found three times as many as the readers of a
- * smaller work, for less than half.
+ * and no checklist of the plugin's. On 39,000 lines orders of a dozen plain lines, without a page of a job,
+ * found 16 important faults in one run. The orders as built here found 3 to 6 there, also in one run, when `jobs/review-proof.md`
+ * was the page of these readers and a piece named only the items that lay in it.
  */
 function readersOfPieces(asked: ReadersAsked): readonly ReaderPlan[] {
   const { kind, items, pathsOf = new Map<string, readonly string[]>(), linesOf } = asked
