@@ -164,7 +164,10 @@ const isBinary = (...texts: readonly string[]): boolean => texts.some((text) => 
 
 /** The lines the change from one text to the other deletes and adds, each behind its sign, the deleted ones first. */
 function changedLines(was: string, now: string): readonly string[] {
-  const [old, young] = [linesOf(was), linesOf(now)]
+  // Only the stretch that differs is compared, since that takes time by the product of both sides' lines.
+  const whole = linesOf(was)
+  const { start, end, lines: young } = stretchOf(whole, linesOf(now))
+  const old = whole.slice(start, end)
   // How many lines both hold in one order from the two places on.
   const rows: number[][] = Array.from({ length: old.length + 1 }, () => new Array<number>(young.length + 1).fill(0))
   const at = (one: number, other: number): number => rows[one]?.[other] ?? 0
