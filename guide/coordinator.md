@@ -177,7 +177,7 @@ yes. Any other recommended option is built where it can be undone, its question 
 and what will confirm it.
 
 While they are there, begin on that option before the dialog opens where it costs at most one agent's work to
-redo, and say so in it. Neither holds for a look, a wording, added scope or a part that waits for an answer: its
+redo, and say so in it. Neither holds for a look, a wording, added scope or what rests on one of these: its
 item waits whole. Nor, while they are there, for what you ask first.
 
 Once they write, first do what orchestra's line behind it says; then say how far it is, and ask

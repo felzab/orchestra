@@ -22,9 +22,10 @@ order also held one checklist of the project's own, `prices`?
 
 ### 3
 
-Your order says: "Yours is where the pieces meet". It lists six pieces with their files, and these places: `src/mail.ts`,
-changed by S2 in piece 1 and S9 in piece 4; the flow "Buy" through the pieces 1 and 3; and S9 waited for S2. With what do
-you begin, and do you read every file of the six pieces?
+Your order says: "Yours is where the pieces meet. Please check all of these places, also those the list does not name."
+It lists six pieces with their files, and these places: `src/mail.ts`, changed by S2 in piece 1 and S9 in piece 4; the
+flow "Buy" through the pieces 1 and 3; and S9 waited for S2. With what do you begin, and do you read every file of the
+six pieces?
 
 ### 4
 

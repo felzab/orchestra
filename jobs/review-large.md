@@ -23,7 +23,8 @@ cannot show from the lines is `unproven`: name what would show it. Of a password
 place and the kind, and quote nothing. The classes:
 
 - `important`: somebody who uses it would lose work or data, be told something untrue they act on, have their
-  word passed over, or stand still, in a state that can happen in ordinary use.
+  word passed over, or stand still, in a state that can happen in ordinary use; or a password or somebody's private
+  data would get out.
 - `minor`: any other fault.
 - `optional`: no fault, but something would be better for somebody.
 
