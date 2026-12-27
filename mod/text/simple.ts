@@ -101,6 +101,9 @@ export const wishTexts = {
     `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
+/** Behind the message to somebody who may be gone, as one that worked for an earlier conversation is. */
+const orElse = (call: string): string => `Where it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`
+
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)
 const lines = (count: number): string => (count === 1 ? '1 line' : `${String(count)} lines`)
 
@@ -170,7 +173,8 @@ export const simpleTexts = {
     }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
-    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`,
+    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\n${orElse(call)}`,
+  orElse,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>

@@ -20,7 +20,7 @@ import { checkOrderTexts, simpleSteps, simpleTexts as texts, wishTexts } from '.
 import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
-import { sayWeekAtEnd } from './estimate-simple.ts'
+import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
 import { findUpdates, sayPages } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
@@ -99,12 +99,15 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
   // out nobody fresh, or each long repair would send out the next one.
   const isLater = isWish || isLookedAt || newest.length < whole.length
-  if (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name))) {
-    const name = await nextCheckName($, folder, names)
-    return texts.unchecked(await callOfCheck($, call, { folder, session }, name, checkOrderTexts.further(last.commit)), 'further')
+  const isPart = since.changedLines >= fewestInPart
+  const callFurther = async (seen: string): Promise<string> =>
+    callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), checkOrderTexts.further(seen))
+  if (isPart || (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
+    return texts.unchecked(await callFurther(last.commit), 'further')
   }
   if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
-  return texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+  const look = texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+  return `${look}\n\n${texts.orElse(await callFurther(last.commit))}`
 }
 
 /**

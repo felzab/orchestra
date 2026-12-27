@@ -8,6 +8,7 @@ import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { fewestInPart } from '../mod/ops/estimate-simple.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
@@ -186,7 +187,7 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     expect(await folder.answer('CHECK', said)).toBe(endTexts.answered('CHECK', said, `${shop}/reports/CHECK.1.md`))
 
     const mended = folder.change('till.ts', lines(56))
-    expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 53, mended) })
+    expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK', 53, mended)) })
     await folder.wake('CHECK', `The sums are mended at ${mended}.`)
     await folder.answer('CHECK', 'It adds up.')
     folder.change('till.ts', lines(57))
@@ -263,7 +264,7 @@ test('the same agent looks again after a longer repair or one that Git counts no
     const tip = repair(folder)
     const { exitCode, text } = await folder.call('end')
     expect([name, exitCode]).toEqual([name, why === null ? 0 : 1])
-    if (why !== null) expect([name, text]).toEqual([name, why(tip ?? '')])
+    if (why !== null) expect([name, text]).toEqual([name, expect.stringContaining(why(tip ?? ''))])
   }
 })
 
@@ -336,7 +337,7 @@ test('the repair goes to whoever checked all of it, though the one with a single
   await folder.wait()
   await folder.answer('CHECK', 'A sum is 2 cents short.')
   const mended = folder.change('till.ts', lines(60))
-  expect((await folder.call('end')).text).toBe(texts.lookAgain('CHECK', 57, mended))
+  expect((await folder.call('end')).text).toContain(texts.lookAgain('CHECK', 57, mended))
 
   // One harm is no look at a wish.
   await folder.wait()
@@ -363,7 +364,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   await late.folder.wait()
   await late.second()
   await late.folder.answer('CHECK-2', 'It adds up.')
-  expect(await late.folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 897, mended) })
+  expect(await late.folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK', 897, mended)) })
   await late.folder.wake('CHECK', `Mended at ${mended}.`)
   await late.folder.answer('CHECK', 'It adds up.')
   expect(await late.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.nothingSince) })
@@ -818,6 +819,25 @@ test('whoever goes on with a work without a plan is given the call for its next 
   expect((await planned.call('begin')).text).not.toContain('"CHECK')
 })
 
+test('behind a check a part gets somebody fresh at once, and what is smaller a message with that call behind it', async () => {
+  for (const [more, isPart] of [[fewestInPart - 1, false], [fewestInPart, true]] as const) {
+    const folder = folderOf()
+    const seen = await checked(folder, 'A sum is 2 cents short.')
+    const tip = folder.change('more.ts', lines(more))
+    const { exitCode, text } = await folder.call('end')
+    expect([more, exitCode, text.includes(texts.lookAgain('CHECK', more, tip)), text.includes('Where it does not arrive and no other call comes in its place')]).toEqual([more, 1, !isPart, !isPart])
+    const { order } = await folder.send(text, '')
+    expect([more, order]).toEqual([more, expect.stringContaining(checkOrderTexts.further(seen))])
+    // A further part is one too where the last was looked at again.
+    await folder.answer('CHECK-2', 'It adds up.')
+    await folder.wait()
+    await folder.wake('CHECK-2', `Mended at ${folder.change('more.ts', lines(more + 90))}.`)
+    await folder.answer('CHECK-2', 'It adds up.')
+    folder.change('last.ts', lines(more))
+    expect([more, (await folder.call('end')).exitCode]).toEqual([more, isPart ? 1 : 0])
+  }
+})
+
 test('a second harm is tried in what came since the first and in what stood before', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'thorough' })
@@ -1043,7 +1063,7 @@ test('of two who check all of a first build at once the first by its number look
   await folder.wait()
   await folder.answer('CHECK', 'A sum is 2 cents short.')
   const mended = folder.change('till.ts', lines(60))
-  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK', 57, mended) })
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK', 57, mended)) })
   await folder.wake('CHECK', `Mended at ${mended}.`)
   await folder.answer('CHECK', 'It adds up.')
   folder.change('till.ts', lines(120))
@@ -1060,7 +1080,7 @@ test('the repair after the check of a later part is looked at once, by the first
   for (const name of ['CHECK-3', 'CHECK-2']) await folder.answer(name, 'A sum is 2 cents short.')
   await folder.wait()
   const mended = folder.change('more.ts', lines(451))
-  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain('CHECK-2', 51, mended) })
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK-2', 51, mended)) })
   await folder.wake('CHECK-2', `Mended at ${mended}.`)
   await folder.answer('CHECK-2', 'It adds up.')
   folder.change('more.ts', lines(751))
@@ -1088,7 +1108,7 @@ test('what was built after two checks or after the look at a wish gets one furth
     await folder.wait()
     const mended = folder.change('more.ts', lines(900))
     if (last === 'a second check') {
-      expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.lookAgain(further, 599, mended) })
+      expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain(further, 599, mended)) })
       await folder.wake(further, `Mended at ${mended}.`)
       await folder.answer(further, 'It adds up.')
       folder.change('more.ts', lines(1499))
@@ -1112,7 +1132,7 @@ test('a long repair is looked at by a fresh agent where the one who checked is d
   const folder = folderOf()
   const seen = await checked(folder, 'A sum is 2 cents short.')
   const mended = folder.change('till.ts', lines(60))
-  expect((await folder.call('end')).text).toBe(texts.lookAgain('CHECK', 57, mended))
+  expect((await folder.call('end')).text).toContain(texts.lookAgain('CHECK', 57, mended))
   const message = `The sums are mended at ${mended}. Try three cups again.`
   await folder.rest('CHECK')
   const held = (await folder.wake('CHECK', message)) ?? ''
@@ -1204,7 +1224,7 @@ test('a fresh agent in place of one with a harm alone has that harm, and one in 
   expect([order.includes(checkOrderTexts.oneHarm('a wrong sum', false)), order.includes('look for what the change broke elsewhere')]).toEqual([true, false])
   await folder.answer('CHECK-3', 'It adds up.')
   // That is no look at the repair of the whole.
-  expect((await folder.call('end')).text).toBe(texts.lookAgain('CHECK', 57, mended))
+  expect((await folder.call('end')).text).toContain(texts.lookAgain('CHECK', 57, mended))
 
   const parts = folderOf()
   await checked(parts, 'It adds up.')
