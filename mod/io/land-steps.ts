@@ -138,14 +138,14 @@ export async function runStepsHere(
     if (!isMatched(patterns, paths)) continue
     const unsaved = await readChanges($, folder)
     const before = new Set(unsaved.map(({ path }) => path))
-    const held = await contentsOf($, folder, before, unsaved)
+    const held = new Map(await hash($, folder, [...before]))
     const output = `${gateFolder(sessionCacheFolder(roots, work, session))}/own-${entryId(await $.clock.now())}.txt`
     const run = await runProject($, scope, command, { folder, output, timeoutMs: null, mayAsk: true })
     if (run.kind === 'notRun') return { kind: 'stops', text: [landStepsTexts.notRunHere(command, run.why), ...told()].join('\n\n') }
     const { exitCode, tail } = run
     const since = await readChanges($, folder)
     const changed = since.map(({ path }) => path).filter((path) => !before.has(path))
-    const holds = await contentsOf($, folder, before, since)
+    const holds = new Map(await hash($, folder, [...before]))
     for (const path of before) if (held.get(path) !== holds.get(path)) overwritten.add(path)
     if (exitCode !== 0 || changed.length > 0) {
       const said = [
@@ -164,18 +164,10 @@ export async function runStepsHere(
   return { kind: 'goes', said, steps }
 }
 
-/** Git's name for what each of these files holds, but for those that `changes` gives as deleted. */
-async function contentsOf(
-  $: EngineInterface,
-  folder: string,
-  paths: ReadonlySet<string>,
-  changes: Awaited<ReturnType<typeof readChanges>>,
-): Promise<ReadonlyMap<string, string>> {
-  const gone = new Set(changes.filter(({ code }) => code.includes('D')).map(({ path }) => path))
-  return new Map(await hash($, folder, [...paths].filter((path) => !gone.has(path))))
-}
-
-/** Git ends at the first file it cannot open, as one that another program holds, so a list it did not finish is halved. */
+/**
+ * Git's name for what each of these files holds. Git ends at the first one it cannot open, as one that is deleted or that
+ * another program holds, so a list it did not finish is halved.
+ */
 async function hash($: EngineInterface, folder: string, paths: readonly string[]): Promise<readonly (readonly [string, string])[]> {
   if (paths.length === 0) return []
   const stdin = paths.map((path) => `${path}\n`).join('')
