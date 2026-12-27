@@ -766,7 +766,7 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect(text).toStartWith("'shop' was last worked on in the conversation 'Booking 2'")
   const goesOn = workTexts.goesOnInSession('shop', 'shop-1', 'thorough')
   expect(text).toContain(`${goesOn}\n${workTexts.request(`${shop}/request.md`)}`)
-  expect(text).toEndWith(looked)
+  expect(text).toContain(looked)
   // Who was there before is said once.
   expect(text.split('last worked on')).toHaveLength(2)
   expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())

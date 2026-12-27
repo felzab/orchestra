@@ -33,9 +33,10 @@ import { awayTexts } from '../text/away.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { startViewTexts } from '../text/start-view.ts'
+import { simpleSteps } from '../text/simple.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
-import { sayStand } from './end-simple.ts'
+import { sayNextCheck, sayStand } from './end-simple.ts'
 import { pastSection } from './estimate-simple.ts'
 import { endInOneLine } from './estimate.ts'
 import { browserSection } from './render.ts'
@@ -336,13 +337,17 @@ async function goOn(
   const takenBack = open === null ? await follow($, call, workSteps.findTakenBack, () => listTakenBack($, call, state)) : []
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, call.place, work.value).catch(() => null)
+  const isBySelf = open !== null && isSimple(work.value, state.plan)
+  const nextCheck = isBySelf
+    ? await follow($, call, simpleSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, kind: work.value.kind, session: open })) ?? ''])
+    : []
   const said = ran([
     [
       open === null
         ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
         : workTexts.goesOnInSession(name, open.name, open.way),
       ...(stand === null ? [] : [stand]),
-      workTexts.request(requestFile(folder)),
+      ...(isBySelf ? await namePages($, folder) : [workTexts.request(requestFile(folder))]),
     ].join('\n'),
     ...takenBack,
     await printSections($, call, 'begin', [
@@ -351,6 +356,7 @@ async function goOn(
       ...(open === null ? [browserSection($)] : []),
       ...(isSimple(work.value, state.plan) ? [levelSection($, name)] : []),
     ]),
+    ...nextCheck.filter((text) => text !== ''),
     others.length === 0
       ? null
       : [

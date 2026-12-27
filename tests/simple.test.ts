@@ -781,6 +781,39 @@ test('the end speaks of a list only where the person agreed to one, and takes no
   expect(planned.work().end).toBe(null)
 })
 
+test('whoever goes on with a work without a plan is given the call for its next check, and where the answers stand', async () => {
+  const folder = folderOf()
+  await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.moveOn('c-later')
+  const before = await folder.call('begin')
+  expect([before.text.includes('Once all is built and committed, make this call'), before.text.includes('rulings.jsonl')]).toEqual([true, false])
+  await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'question' })
+  // The call is one that goes out.
+  const sent = await folder.send(before.text, '')
+  expect([sent.deny, sent.order.includes(checkOrderTexts.all)]).toEqual([null, true])
+  folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'running' })
+  expect((await folder.call('begin')).text).toContain('Somebody has checked it already or is checking it now.')
+  folder.listed.splice(0)
+  await folder.answer('CHECK', 'It adds up.')
+  const after = await folder.call('begin')
+  for (const part of ['Somebody has checked it already or is checking it now.', '"CHECK-2"', `stands in ${shop}/rulings.jsonl.`]) expect(after.text).toContain(part)
+
+  const uncheckedOrPlanned: readonly JsonObject[] = [{ unchecked: true }, { kind: 'review' }, { kind: 'plan' }]
+  for (const input of uncheckedOrPlanned) {
+    const other = folderOf()
+    await other.call('open', { ...wish, ...input })
+    await other.moveOn('c-later')
+    const { exitCode, text } = await other.call('begin')
+    expect([input, exitCode, text.includes('"CHECK')]).toEqual([input, 0, false])
+  }
+  const planned = folderOf()
+  await planned.call('open', { ...wish, way: 'simple' })
+  await planned.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
+  await planned.moveOn('c-later')
+  expect((await planned.call('begin')).text).not.toContain('"CHECK')
+})
+
 test('a second harm is tried in what came since the first and in what stood before', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'thorough' })

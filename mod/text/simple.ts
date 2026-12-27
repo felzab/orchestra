@@ -131,6 +131,10 @@ export const simpleTexts = {
   makeCall: (call: string): string =>
     `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers. The file it names is written when you make the call:\n${call}`,
 
+  /** The same once somebody has checked it or is at it, for whoever goes on with the work later. */
+  makeLaterCall: (call: string): string =>
+    `Somebody has checked it already or is checking it now. What is built behind that and is more than a correction, such as the next part, is checked by this call, as it stands, once it is committed; of a correction \`end\` says who looks at it. The file it names is written when you make the call:\n${call}`,
+
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive and no call comes in its place, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
 
@@ -222,6 +226,7 @@ export const simpleTexts = {
 export const simpleSteps = {
   writeOrder: 'write the order of whoever checks the work',
   askCheck: 'see that somebody checked the work',
+  nextCheck: 'name the call by which the work is checked',
   nameStage: 'name the next stage of the work',
   giveFresh: 'order a fresh agent in place of one that rests',
 }

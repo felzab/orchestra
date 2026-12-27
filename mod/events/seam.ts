@@ -14,6 +14,7 @@ import { changeJson, readJson } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
+import { sayNextCheck } from '../ops/end-simple.ts'
 import { findUnread } from '../ops/end-waiting.ts'
 import { endSteps } from '../text/report.ts'
 import { seamTexts } from '../text/seam.ts'
@@ -125,8 +126,8 @@ async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
 }
 
 /**
- * Names the pages in a row of the conversation, the one on planning too while the work plans, and behind them the page
- * that waits for the person's answers.
+ * Names the pages in a row of the conversation, the one on planning too while the work plans, and behind them the call that
+ * has a work without a plan checked and the page that waits for the person's answers.
  */
 async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<void> {
   const { folder, kind } = live
@@ -137,6 +138,8 @@ async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<
   const pages = isBySelf ? [`${$.plugin.root}/skills/start/SKILL.md`] : names.map((page) => `${$.plugin.root}/guide/${page}.md`)
   const { text } = ran([
     seamTexts.readAgain(pages, requestFile(folder), rulingsFile(folder), ledgerFolder(folder)),
+    // The pages count for more than the call, which `end` gives too.
+    await sayNextCheck($, scope, live).catch(() => null),
     await tellWaiting($, scope, live),
   ])
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })

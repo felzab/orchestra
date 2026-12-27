@@ -205,6 +205,23 @@ test('while a work plans, the page on planning is among those to read again', as
   }
 })
 
+test('after a compaction a work without a plan has the call for its check again, and no other has', async () => {
+  const session = recorded.sessions[0]
+  const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean])[] = [
+    ['without a plan', {}, true],
+    ['with a plan', { [`${shop}/plan.json`]: '{"format":1,"sessions":[]}' }, false],
+    ['a review', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'review' }) }, false],
+    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, way: 'quick' }] }) }, false],
+  ]
+  for (const [what, files, isGiven] of rows) {
+    const one = await sessionWith(own, files)
+    one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
+    await one.endAt(301_000)
+    expect([what, one.said.rows, one.said.text.includes('Once all is built and committed, make this call'), one.said.text.includes('briefs/CHECK.md')]).toEqual([what, 1, isGiven, isGiven])
+    expect(faultsIn(one)).toEqual([])
+  }
+})
+
 test('a page that waits for answers is named after a compaction, as long as one of its questions is open', async () => {
   const items = ['L-1', 'L-2'].map((entry, index) => ({ number: index + 1, question: `${entry}?`, kind: 'approve', entry }))
   const line = (id: string, event: 'open' | 'close') => {
@@ -223,6 +240,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
   for (const [what, state, address, closed, says] of rows) {
     const rounds = [{ round: 1, at, state: 'replaced', items }, { round: 2, at, state, items }]
     const one = await sessionWith(own, {
+      [`${shop}/plan.json`]: '{"format":1,"sessions":[]}',
       [path]: JSON.stringify({ format: 1, page: 'k3f2', session: 'shop-1', link: address, rounds }),
       // The page of an earlier session.
       [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-0', link, rounds: [{ round: 1, at, state: 'waiting', items }] }),

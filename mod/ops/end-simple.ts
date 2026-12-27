@@ -6,11 +6,12 @@ import { planFile, reportPage, rulingsFile, workFolder } from '../core/paths.ts'
 import { asPlan, asRuling, type Session, type Work } from '../core/records.ts'
 import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
-import type { EndFacts, EndPart, Place } from '../core/types.ts'
+import type { EndFacts, EndPart, Place, Scope } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
+import type { Live } from '../io/holder.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
@@ -104,6 +105,20 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   }
   if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
   return texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
+}
+
+/**
+ * The call by which what is built next is checked, for whoever goes on with a work without a plan and no longer has what
+ * `open` said, or `null` where nobody is to check it.
+ */
+export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, kind, session }: Pick<Live, 'folder' | 'kind' | 'session'>): Promise<string | null> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind !== 'missing' || !isSimple({ kind }, null) || session.way === 'quick') return null
+  const { looks, checkers, all } = await readLooks($, { folder, session })
+  const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
+  const running = await Promise.all(own.map((one) => runs($, one)))
+  const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, all.map(({ name }) => name)))
+  return looks.some(({ isOneHarm }) => !isOneHarm) || running.includes(true) ? texts.makeLaterCall(call) : texts.makeCall(call)
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */
