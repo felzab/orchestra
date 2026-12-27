@@ -204,20 +204,20 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
   }
 })
 
-test('the order of a check holds each answer that counts once, in the order they were given', async () => {
+test('the order of a check holds each answer that counts once, with its note, in the order they were given', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
   await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'question' })
   await folder.call('rule', { question: 'Which cups?', words: 'Small ones.', reach: 'question' })
-  // One of a page that they answered anew, as the program records it.
+  // One of a page that they answered anew and wrote something beside, as the program records it.
   const path = `${shop}/rulings.jsonl`
   const [, cups = ''] = (folder.files.get(path) ?? '').split('\n')
-  const anew = { ...(JSON.parse(cups) as JsonObject), number: 3, answer: 'Large ones.', replaces: 2 }
+  const anew = { ...(JSON.parse(cups) as JsonObject), number: 3, answer: 'change', note: 'Large ones, and a lid.', replaces: 2 }
   folder.files.set(path, `${folder.files.get(path) ?? ''}${JSON.stringify(anew)}\n`)
   await folder.call('rule', { number: 1, reach: 'work' })
   folder.change('till.ts', lines(3))
   const { order } = await folder.send(text, '')
-  expect(order).toContain('\n\n---\nAsked: With tax?\nAnswer: Yes.\n\nAsked: Which cups?\nAnswer: Large ones.\n---\n\n')
+  expect(order).toContain('\n\n---\nAsked: With tax?\nAnswer: Yes.\n\nAsked: Which cups?\nAnswer: change\nTheir note: Large ones, and a lid.\n---\n\n')
   expect(folder.files.get(path)?.trim().split('\n')).toHaveLength(4)
 })
 
