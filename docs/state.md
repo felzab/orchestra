@@ -825,6 +825,7 @@ field can be missing, and a missing field means `null`.
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
 | `use` | a number or `null` | How much of your weekly limit it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
+| `tokens` | a number or `null` | How long its conversation was as it last ended, in tokens. By it orchestra judges whether a new agent costs less than waking this one |
 
 ### `<work>/reports/<NAME>.<round>.json`
 

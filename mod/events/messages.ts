@@ -21,7 +21,9 @@ import {
 } from '../io/messages.ts'
 import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
+import { orderFreshCheck } from '../ops/review-fresh.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
+import { simpleSteps } from '../text/simple.ts'
 import { mustStayAsMade } from './dispatch.ts'
 import { makeScope } from './session.ts'
 
@@ -82,6 +84,9 @@ export const ownPlugin = /^orchestra(@|$)/
  *
  * Below an agent's question stands what became of it in the ledger, but where a call has to go on as it was made: there the
  * line at the end of the coordinator's turn names the question.
+ *
+ * A message that would wake whoever checked a work without a plan, where that costs more than a fresh agent, does not go on:
+ * its answer gives the call of that agent. It is asked for here and not at the start, before which a copy would be made anew.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
@@ -145,6 +150,17 @@ export async function answerMessage<E extends ToolCallInput>(
   // The end of a session takes the copy of whoever checked the work, and Claude Code wakes no agent without its copy. A later
   // wish goes to them all the same.
   const { job, tree = null } = receiver.record
+  // An answer to a question of its own is for the one who asked.
+  if (job === 'check' && recorded.written.kind === 'written' && open.items.length === 0 && shut === undefined) {
+    const fresh = await orderFreshCheck($, scope, receiver, text).catch((error: unknown) => {
+      missed.first ??= new StepFailed(simpleSteps.giveFresh, error)
+      return null
+    })
+    if (fresh !== null) {
+      await recordUndelivered($, scope, receiver, recorded, undeliveredLine(at, fresh.reason))
+      return { deny: fresh.text }
+    }
+  }
   if (job === 'check' && tree !== null) {
     try {
       if (!(await $.fs.exists(`${tree}/.git`))) await remakeTree($, scope, receiver.record)

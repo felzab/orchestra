@@ -250,6 +250,7 @@ const helper: Required<Helper> = {
   landCommits: ['0123abc'],
   keptAt: at,
   use: 0.42,
+  tokens: 120_000,
 }
 const left: Required<LeftBySetUp> = {
   files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],

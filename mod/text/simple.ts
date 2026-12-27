@@ -1,4 +1,5 @@
 // What the program says where a work has no plan, so that one conversation builds it and fresh agents check it.
+import { fenceOf } from '../core/report.ts'
 import { type Level, linesOfOwnSize } from '../core/simple.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
@@ -50,6 +51,25 @@ export const checkOrderTexts = {
   /** For whoever `end` has sent out for what was built after an earlier check. By this line their order is known again. */
   further: (commit: string): string => `The newest part is all that changed since the commit ${commit}, and no check has reached it yet.`,
   isFurther: /^The newest part is all that changed since the commit [0-9a-f]+, and no check has reached it yet\.$/m,
+  /**
+   * Behind the prompt of whoever goes out in place of one that checked and would cost more to wake. By this line the order is
+   * written for what changed alone.
+   */
+  inPlace: (checker: string): string => `This check takes the place of ${checker}.`,
+  placeBehind: /^This check takes the place of (CHECK(?:-\d+)?)\.$/m,
+  /**
+   * What that one left. `message` was written to it, and the files it names count as named to the new one. One on a wish
+   * holds a block of the person's words, so another fence stands around it.
+   */
+  left: (checker: string, reports: readonly string[], message: string): string =>
+    `${checker} checked this work before you and runs no longer. What it found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. ` +
+    `This message was written to ${checker} and is yours now:\n\n${[fenceOf(message), message.trim(), fenceOf(message)].join('\n')}`,
+  /** In place of `all`. `seen` is the commit that one looked at last. */
+  changed: (seen: string, commit: string): string =>
+    `Please check what changed since the commit ${seen}, as \`git diff ${seen} ${commit}\` shows it. Try each point of the message again, ` +
+    'and look for what the change broke elsewhere. The rest was checked before, so read of it only what this needs.',
+  /** Behind the one harm, in place of one that had it. */
+  changedOfHarm: (seen: string): string => `Begin with what changed since the commit ${seen} and with what the message names.`,
   /** The same harm as an order of either form holds it. */
   harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
   answer:
@@ -102,7 +122,7 @@ export const simpleTexts = {
     `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers. The file it names is written when you make the call:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
-    `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
+    `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive and no call comes in its place, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
 
   /** Behind a wish that needs no check, in a session with a level that has one, whether or not that one was made by now. */
   keepsCheck: (level: Level): string =>
@@ -136,7 +156,7 @@ export const simpleTexts = {
     }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
-    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive, make this call in its place, as it stands:\n${call}`,
+    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>
@@ -185,4 +205,5 @@ export const simpleTexts = {
 export const simpleSteps = {
   writeOrder: 'write the order of whoever checks the work',
   askCheck: 'see that somebody checked the work',
+  giveFresh: 'order a fresh agent in place of one that rests',
 }

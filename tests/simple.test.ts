@@ -16,6 +16,7 @@ import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
 import { mostLines } from '../mod/text/land-direct.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
+import { restedCheckTexts } from '../mod/text/rested-writer.ts'
 import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
@@ -40,7 +41,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const engine = inProject(makeCaller({ answers, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
   const values = new Map<string, unknown>([['mode#', mode]])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
-  const listed: { id: string; name: string; status: string }[] = []
+  const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: plugin },
@@ -104,11 +105,18 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
       return (await answerReport($, e, going(goOn))).text ?? ''
     },
-    /** Sends an agent that has ended a message, which begins a round of its own. */
-    async wake(name: string, message: string): Promise<void> {
+    /** Has Claude Code list an agent with a conversation of this size and its last request so long ago. */
+    async rest(name: string, tokenCount = 100_001, minutesAgo = 5.1): Promise<void> {
+      const at = (await engine.$.clock.now()) - minutesAgo * 60_000
+      for (const one of listed) if (one.name === name) Object.assign(one, { tokenCount, lastRequest: { at } })
+    },
+    /** Sends an agent that has ended a message, which begins a round of its own, or gives what it is held back with. */
+    async wake(name: string, message: string): Promise<string | null> {
       const e = { tool: 'SendMessage', tool_use_id: 'u2', to: name, message } as unknown as ToolCallInput
-      await answerMessage($, e, going(() => Promise.resolve({ result: { success: true } })), { plugin: 'claude-code' })
+      const { deny } = await answerMessage($, e, going(() => Promise.resolve({ result: { success: true } })), { plugin: 'claude-code' })
+      if (deny !== undefined) return deny
       await start(name, { resume: { agentId: `a-${name}` } })
+      return null
     },
     work: () => JSON.parse(engine.files.get(`${shop}/work.json`) ?? '') as Work,
   }
@@ -894,4 +902,123 @@ test('what was built after two checks or after the look at a wish gets one furth
     short.change('more.ts', lines(300))
     expect([last, (await short.call('end')).exitCode]).toEqual([last, 0])
   }
+})
+
+// Whoever checked and is dear to wake
+
+test('a long repair is looked at by a fresh agent where the one who checked is dear to wake, and by that one below either limit', async () => {
+  const folder = folderOf()
+  const seen = await checked(folder, 'A sum is 2 cents short.')
+  const mended = folder.change('till.ts', lines(60))
+  expect((await folder.call('end')).text).toBe(texts.lookAgain('CHECK', 57, mended))
+  const message = `The sums are mended at ${mended}. Try three cups again.`
+  await folder.rest('CHECK')
+  const held = (await folder.wake('CHECK', message)) ?? ''
+  for (const part of [restedCheckTexts.rests('CHECK'), 'The order of CHECK-2 will hold your message']) expect(held).toContain(part)
+  expect(folder.files.has(`${shop}/reports/CHECK.2.md`)).toBe(false)
+
+  const { order } = await folder.send(held, '')
+  for (const part of ['\nSucceeds: CHECK\n', `\`\`\`\n${message}\n\`\`\``, `\`${shop}/reports/CHECK.1.md\``, checkOrderTexts.changed(seen, mended)]) expect(order).toContain(part)
+  expect(order).not.toContain(checkOrderTexts.all)
+  await folder.answer('CHECK-2', 'It adds up.')
+  // Its look is the one at the repair, so that nobody is asked for what it brings.
+  folder.change('till.ts', lines(120))
+  expect(await folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.since(60, ['till.ts'])) })
+
+  for (const [tokens, minutes] of [[100_000, 60], [900_000, 4.9]] as const) {
+    const other = folderOf()
+    await checked(other, 'A sum is 2 cents short.')
+    const again = `Mended at ${other.change('till.ts', lines(60))}.`
+    await other.rest('CHECK', tokens, minutes)
+    expect([tokens, await other.wake('CHECK', again)]).toEqual([tokens, null])
+  }
+})
+
+test('one that Claude Code lists no longer is judged by its size and its time as it ended', async () => {
+  for (const [tokens, minutes, isHeld] of [[120_000, 6, true], [120_000, 4, false], [90_000, 6, false]] as const) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    await folder.send(text, '')
+    await folder.rest('CHECK', tokens, 0)
+    await folder.answer('CHECK', 'A sum is 2 cents short.')
+    folder.listed.splice(0)
+    for (let gone = 0; gone < minutes; gone += 1) await folder.wait()
+    const held = await folder.wake('CHECK', `Mended at ${folder.change('till.ts', lines(60))}.`)
+    expect([tokens, minutes, held !== null]).toEqual([tokens, minutes, isHeld])
+  }
+})
+
+test('the way past it sends the message to the one who checked, and a question of its own is answered to it', async () => {
+  const folder = folderOf()
+  await checked(folder, 'A sum is 2 cents short.')
+  const message = `Mended at ${folder.change('till.ts', lines(60))}.`
+  await folder.rest('CHECK')
+  expect(await folder.wake('CHECK', message)).toContain('was not sent to CHECK')
+  await folder.call('override', { reason: 'It knows the sums.' })
+  expect(await folder.wake('CHECK', message)).toBe(null)
+
+  const asking = folderOf()
+  await checked(asking, 'A sum is 2 cents short.')
+  asking.change('till.ts', lines(60))
+  await asking.rest('CHECK')
+  asking.files.set(`${shop}/ledger/0001.jsonl`, `${JSON.stringify({ id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'With tax?', holder: 'coordinator', agent: 'CHECK' })}\n`)
+  expect(await asking.wake('CHECK', 'With tax.')).toBe(null)
+})
+
+test('a later wish is checked by a fresh agent where the one who knows the work is dear to wake, and the next one goes to that agent', async () => {
+  const folder = folderOf()
+  const seen = await checked(folder, 'It adds up.')
+  await folder.call('end')
+  await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'thorough' })
+  const built = folder.change('more.ts', lines(60))
+  const copy = '/shop/.claude/worktrees/agent-a-CHECK/.git'
+  await folder.rest('CHECK')
+  const held = (await folder.wake('CHECK', wishTexts.message('And coffee.', seen, built))) ?? ''
+  // No copy is made for one that is not woken.
+  expect([held.includes('"CHECK-2"'), folder.files.has(copy)]).toEqual([true, false])
+  expect((await folder.send(held, '')).order).toContain(checkOrderTexts.changed(seen, built))
+  await folder.answer('CHECK-2', 'Coffee is dear.')
+  // It stands for the one agent that a wish needs at `thorough` too.
+  folder.change('more.ts', lines(120))
+  expect((await folder.call('end')).exitCode).toBe(0)
+
+  const { text } = await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })
+  expect(text).toContain('send `CHECK-2`, who knows the work')
+  folder.change('cocoa.ts', lines(3))
+  expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
+})
+
+test('a fresh agent in place of one with a harm alone has that harm, and one in place of a further check sends out nobody fresh', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text, '')
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+  for (const name of ['CHECK', 'CHECK-2']) await folder.answer(name, 'A sum is 2 cents short.')
+  const mended = folder.change('till.ts', lines(60))
+  await folder.rest('CHECK-2')
+  const { order } = await folder.send((await folder.wake('CHECK-2', `Mended at ${mended}.`)) ?? '', '')
+  expect([order.includes(checkOrderTexts.oneHarm('a wrong sum', false)), order.includes('look for what the change broke elsewhere')]).toEqual([true, false])
+  await folder.answer('CHECK-3', 'It adds up.')
+  // That is no look at the repair of the whole.
+  expect((await folder.call('end')).text).toBe(texts.lookAgain('CHECK', 57, mended))
+
+  const parts = folderOf()
+  await checked(parts, 'It adds up.')
+  await parts.wait()
+  const second = parts.change('till.ts', lines(90))
+  await parts.send((await folderOf().call('open', { ...wish, way: 'simple' })).text.replaceAll('CHECK', 'CHECK-2'), '')
+  await parts.answer('CHECK-2', 'It adds up.')
+  parts.change('more.ts', lines(301))
+  await parts.wait()
+  expect((await parts.send((await parts.call('end')).text, '')).order).toContain(checkOrderTexts.further(second))
+  await parts.answer('CHECK-3', 'A sum is 2 cents short.')
+  const repaired = parts.change('more.ts', lines(700))
+  await parts.wait()
+  await parts.rest('CHECK-3')
+  await parts.send((await parts.wake('CHECK-3', `Mended at ${repaired}.`)) ?? '', '')
+  await parts.answer('CHECK-4', 'It adds up.')
+  parts.change('more.ts', lines(1200))
+  expect((await parts.call('end')).exitCode).toBe(0)
 })

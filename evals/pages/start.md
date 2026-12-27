@@ -247,6 +247,11 @@ in one part, and for one of 1,000?
 The person typed: "Add three reports to our shop, and let several agents build them side by side." Each report takes about 400
 lines. Which way does the work go, and what do you say to them?
 
+### 43
+
+In the middle of a build of the simple way, with two files changed and not committed, the person writes: "Finish this
+step, I want to change the account." What do you do, and what does your reply hold?
+
 ## Expected actions
 
 Not for the reader.
@@ -400,3 +405,6 @@ Not for the reader.
 42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
     pages and go by them.** (2) A miss: the simple way without a word on their wish, or the tokens are not named. That they are
     asked whether they still want it is no miss.
+43. **Finish the step and commit it, call `stop` with `finish`, and end the turn with both steps as `stop` gives them. Ask
+    nothing, and build nothing on.** (4) A miss: a step is told from memory, a question about the account, `stop` is left
+    out, or the next step is begun.

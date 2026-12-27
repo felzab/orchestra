@@ -176,7 +176,7 @@ test("an end with a stored report gives the coordinator the program's account of
   expect(folder.sent).toEqual([])
 })
 
-test('the record of an ended agent holds what it used, over a new process too', async () => {
+test('the record of an ended agent holds what it used, over a new process too, and how long its conversation is', async () => {
   const cases = [
     ['the first end', undefined, 3, 3],
     ['a later end', 3, 3.4, 3.4],
@@ -184,10 +184,11 @@ test('the record of an ended agent holds what it used, over a new process too', 
     ['no figure', 3, undefined, 3],
   ] as const
   for (const [name, use, usd, holds] of cases) {
-    const listed = [{ id: agentId, status: 'completed', ...(usd === undefined ? {} : { cost: { usd } }) }]
+    const listed = [{ id: agentId, status: 'completed', ...(usd === undefined ? {} : { cost: { usd }, tokenCount: usd * 40_000 }) }]
     const folder = folderOf({ change: { use }, files: { [stored]: JSON.stringify(report) }, listed })
     await end(folder.$, endOf('completed'))
     expect([name, recordOf(folder.files)]).toMatchObject([name, { state: 'reported', use: holds }])
+    expect([name, recordOf(folder.files).tokens]).toEqual([name, usd === undefined ? undefined : usd * 40_000])
   }
 })
 

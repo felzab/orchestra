@@ -291,15 +291,31 @@ test('under a switch the send-back passes the stop, and the round goes on to its
 
 // A writer whose conversation is dear to wake
 
-/** Claude Code lists each agent as ended, S1-BUILD with a conversation of this size and its last request so long ago, any other as a small one. */
-async function letRest(made: Reviewed, { tokenCount = 300_000, minutesAgo = 6 } = {}): Promise<void> {
+interface Rest {
+  readonly tokenCount?: number
+  readonly minutesAgo?: number
+  readonly listed?: 'ended' | 'dropped' | 'anew'
+}
+
+/**
+ * Claude Code lists each agent as ended, S1-BUILD with a conversation of this size and its last request so long ago, any other
+ * as a small one. Where it has dropped S1-BUILD, or lists it anew as it starts, the record holds the two figures.
+ */
+async function letRest(made: Reviewed, { tokenCount = 300_000, minutesAgo = 6, listed: how = 'ended' }: Rest = {}): Promise<void> {
   const now = await made.$.clock.now()
+  if (how !== 'ended') {
+    const path = `${shop}/agents/S1-BUILD.json`
+    const lastEventAt = new Date(now - minutesAgo * 60_000).toISOString().replace(/\.\d+Z$/, '+00:00')
+    made.files.set(path, JSON.stringify({ ...(JSON.parse(made.files.get(path) ?? '{}') as object), tokens: tokenCount, lastEventAt }))
+  }
   const records = [...made.files].flatMap(([path, text]) => (path.startsWith(`${shop}/agents/`) ? [JSON.parse(text) as Helper] : []))
   const listed = records.map(({ name, agentId, type }) => ({
     ...{ id: agentId, name, status: 'completed', type },
     ...(name === 'S1-BUILD' ? { tokenCount, lastRequest: { at: now - minutesAgo * 60_000 } } : { tokenCount: 60_000, lastRequest: { at: now } }),
   }))
-  Object.assign(made.$, { agent: { list: () => Promise.resolve(listed) } })
+  const own = how === 'anew' ? listed.map((one) => (one.name === 'S1-BUILD' ? { ...one, tokenCount: 0, lastRequest: undefined } : one)) : listed
+  const shown = how === 'dropped' ? own.filter(({ name }) => name !== 'S1-BUILD') : own
+  Object.assign(made.$, { agent: { list: () => Promise.resolve(shown) } })
 }
 
 /** A message through the handlers, of the coordinator's or of the agent `by`, and why it did not start the agent, or `null` where it did. */
@@ -349,11 +365,15 @@ function goOut(made: Reviewed, state: Helper['state'] = 'reported'): string {
 }
 
 test('a repair before the landing goes to a new writer where the one who built it has rested and its conversation is long, and any other message goes out', async () => {
-  interface Case { readonly text?: string; readonly rest?: Parameters<typeof letRest>[1]; readonly before?: (made: Reviewed) => unknown; readonly by?: string; readonly isFresh?: true }
+  interface Case { readonly text?: string; readonly rest?: Rest; readonly before?: (made: Reviewed) => unknown; readonly by?: string; readonly isFresh?: true }
   const cases: Readonly<Record<string, Case>> = {
     // It was held back before, until the person allowed another round.
     'long and rested': { isFresh: true, before: (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'message', text: 'Held.', holder: 'coordinator', trigger: 'rounds', agent: 'S1-BUILD' }) } },
     'the finding by its report and number': { isFresh: true, text: `Mend F1 of ${shop}/reports/R1.1.md, and leave the drawer alone.` },
+    'long and rested, and listed no longer': { isFresh: true, rest: { listed: 'dropped' } },
+    'long and rested, and listed anew as it starts': { isFresh: true, rest: { listed: 'anew' } },
+    '200,000 tokens, and listed no longer': { rest: { tokenCount: 200_000, listed: 'dropped' } },
+    'rested for two minutes, and listed no longer': { rest: { minutesAgo: 2, listed: 'dropped' } },
     '200,000 tokens': { rest: { tokenCount: 200_000 } },
     'rested for two minutes': { rest: { minutesAgo: 2 } },
     'an answer to its question': { text: 'Blue.', before: (made) => { planS1(made); made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'question', text: 'Which colour?', holder: 'coordinator', agent: 'S1-BUILD' }) } },

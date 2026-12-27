@@ -320,6 +320,8 @@ export interface Helper {
   readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
+  /** The tokens of its conversation as it last ended. */
+  readonly tokens?: number
 }
 
 /** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
@@ -1133,6 +1135,7 @@ const helper = object<Helper>(
     landCommits: listOf(text),
     keptAt: time,
     use: { type: 'number', minimum: 0 },
+    tokens: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
@@ -1154,6 +1157,7 @@ const helper = object<Helper>(
     'landCommits',
     'keptAt',
     'use',
+    'tokens',
   ],
 )
 
