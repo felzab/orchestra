@@ -131,7 +131,7 @@ Write in the same conversation what should be different. After a work with a pla
 in front of it. "Show me the full version" gives you every detail of such a work.
 
 To take something back, tell Claude what, and it does so with Git. In a work with a plan, `/orchestra:do undo`
-takes back the part that was finished last.
+takes back the part that was finished last, as long as no other work came behind it.
 
 ## Another day, computer or account
 
