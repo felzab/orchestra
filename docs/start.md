@@ -113,8 +113,9 @@ ask. Your phone shows no list of commands, so type each one out whole.
 ## When your week runs low
 
 Once you have used the share of your weekly limit that you set, what is running is finished and no new
-agent starts. Write a message when the new week has begun, and the work goes on. To go on at once, say "run
-to the limit".
+agent starts. Where Claude builds the work itself, it keeps what stands in Git, ends its turn and tells you
+that the rest waits. Write a message when the new week has begun, and the work goes on. To go on at once, say
+"run to the limit".
 
 ## Changing course or stopping
 
