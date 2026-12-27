@@ -168,6 +168,18 @@ test('a part that Claude may build itself is taken up again each time the person
   expect(nameIn(atWork, first.told).line).toBeNull()
 })
 
+test('a work whose parts have all landed is taken to its end each time the person leaves', () => {
+  const left = line('away', { isOn: true })
+  const built: Partial<DueFacts> = { isAway: true, log: [left], plan: planOf(item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'no need' })), session: { ...session, way: 'quick' } }
+  const first = nameIn(built)
+  expect(first.line).toBe(said([dueTexts.alone]))
+  expect(nameIn(built, first.told).line).toBeNull()
+  expect(nameIn({ ...built, log: [left, left] }, first.told).line).toBe(said([dueTexts.alone]))
+  expect(nameIn({ ...built, isAway: false }).line).toBeNull()
+  const waits = item('S3', { after: ['S4'] })
+  expect(nameIn({ ...built, plan: planOf(item('S1', { landed: '0a1b2c3' }), waits, item('S4', { after: ['S3'] })) }).line).toBeNull()
+})
+
 test('a dispatch that waits for a free place keeps every item back, and is named where no agent is left to end', () => {
   const waits = entry('L-1', 'dispatch', { trigger: 'slot', agent: 'S9-BUILD' })
   const facts = { plan: planOf(item('S1')), entries: [waits] }

@@ -9,7 +9,7 @@ import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, hasShownDrafts, idleItems, isDoneUnlanded, isElsewhere, isLearned, isShownUnlanded, isUnwanted, readyItems } from './ready.ts'
-import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
+import { openParts, type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import { isChecker, isSimple } from './simple.ts'
 import {
@@ -231,11 +231,13 @@ export function nameDue(
 }
 
 /**
- * A work without a plan, or one with a part that can begin, that is left lying while the person is away: nobody runs whose
- * end would wake the conversation, which may build it itself. It is due anew with each word by which they leave.
+ * A work without a plan, or one with a part that can begin or with none left to build, that is left lying while the person
+ * is away: nobody runs whose end would wake the conversation. It is due anew with each word by which they leave.
  */
-function findAlone({ work, session, plan, isAway, running, log }: Omit<DueFacts, 'isWeekHeld'>, canBegin = false): readonly Due[] {
-  if (work === null || !(canBegin || isSimple(work, plan)) || session.end !== null || !isAway || running.length > 0 || log === null) return []
+function findAlone({ work, session, plan, isAway, helpers, running, log }: Omit<DueFacts, 'isWeekHeld'>, canBegin = false): readonly Due[] {
+  if (work === null || session.end !== null || !isAway || running.length > 0 || log === null) return []
+  const isBuilt = plan?.items !== undefined && plan.items.length > 0 && openParts(plan, { work, session, helpers, log }).length === 0
+  if (!canBegin && !isBuilt && !isSimple(work, plan)) return []
   return [{ key: `alone ${String(log.filter((line) => isOfKind(line, 'away') && line.isOn).length)}` }]
 }
 
