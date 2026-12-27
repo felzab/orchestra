@@ -69,15 +69,16 @@ function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder
   if (open !== null) engine.state.set('heldWork', 'shop')
   if (kept !== undefined) engine.state.set('reckonedBy', kept)
   const submitted: string[] = []
+  const running: string[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
+    agent: { list: () => Promise.resolve(running.map((name) => ({ id: `a-${name}`, name, status: 'running' }))) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: share === 'none' ? [] : [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }], promptCache: {} }) },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
   } as unknown as EngineInterface
   return {
-    submitted,
+    ...{ submitted, running, files: engine.files, git: (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim() },
     call: async (operation: string, input: JsonObject = {}) => (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text,
     async type(): Promise<string> {
       const typed = { command: 'orchestra:estimate', args: '', origin: { kind: 'composer' } } as const
@@ -115,6 +116,57 @@ test('the typed estimate names the end of a work without a plan by the ended one
     expect([name, await folder.type()]).toEqual([name, expect.stringContaining(says)])
     expect([name, folder.submitted]).toEqual([name, name === 'stopped' ? [] : [`${opening} ${texts.look}`]])
   }
+})
+
+/** At this minute against now: so many lines were built, or this agent was sent out, or answered. */
+type Step = readonly [number, 'built', number] | readonly [number, 'sent' | 'answered', string]
+
+/** A work in Git of which this much was built and checked. An agent that has not answered is still at it. */
+function inParts(steps: readonly Step[], share = 41) {
+  const folder = folderOf(own, { start: -200 }, { share })
+  const { files, running, git } = folder
+  const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
+  const sessions = work.sessions.map((one) => ({ ...one, branch: 'main', isBranchOurs: false, beganAt: git('rev-parse', 'HEAD') }))
+  files.set(`${data}/shop/work.json`, JSON.stringify({ ...work, sessions }))
+  for (const [index, [minutes, what, which]] of steps.entries()) {
+    if (what === 'built') {
+      files.set(`/shop/${String(index)}.ts`, `line of ${String(index)}\n`.repeat(which))
+      git('add', '-A')
+      git('commit', '-m', 'more')
+    } else if (what === 'sent') {
+      running.push(which)
+      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, job: 'check', rounds: 1, dispatchedAt: at(minutes) }))
+    } else {
+      running.splice(running.indexOf(which), 1)
+      files.set(`${data}/shop/reports/${which}.1.json`, JSON.stringify({ name: which, round: 1, at: at(minutes), commit: git('rev-parse', 'HEAD'), unstructured: 'A sum is 2 cents short.' }))
+    }
+  }
+  return folder
+}
+
+test('a work built in parts names no end that is only that of the part checked last', async () => {
+  const usual = `robably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`
+  const soFar = `The check of what stands so far, with what it brings, is p${usual} I cannot tell whether more is built after it.`
+  const noEnd = `It began at ${clock(-200)}. I cannot tell how much is still to be built, so I name no end.`
+  const first: readonly Step[] = [[-150, 'built', 900], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK']]
+  const second: readonly Step[] = [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 301]]
+  /** What `estimate` says, and whether `status` says it too, which is silent on the end while more is being built. */
+  const cases: readonly (readonly [string, readonly Step[], string, boolean])[] = [
+    ['one part, its repair under way', [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], `P${usual}`, true],
+    ['the second part is being built', second, noEnd, false],
+    ['the check of the second part is out', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2']], soFar, true],
+    ['that one has answered', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 20]], soFar, true],
+    ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], noEnd, true],
+    ['the check of a first part is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], soFar, true],
+    ['that one has answered', [[-9, 'built', 2500], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], soFar, true],
+  ]
+  for (const [name, steps, says, isInStatus] of cases) {
+    const folder = inParts(steps)
+    expect([name, (await folder.call('estimate')).split('\n\n')[1]]).toEqual([name, says])
+    expect([name, (await folder.call('status')).includes(`\n- ${says}\n`)]).toEqual([name, isInStatus])
+  }
+  // The check of the second part is still to go out, so the weekly stop holds it back.
+  expect(await inParts(second, 94).call('estimate')).toContain('There is no end to tell now')
 })
 
 test('the typed estimate says that nobody looks over a plan of which nothing is left to build', async () => {
