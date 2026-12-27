@@ -303,8 +303,9 @@ Not for the reader.
     four pages, the rest built in one piece, the 900 lines thrown away, a new yes waited for, or they are not told.
 17. **The simple way at `thorough`, on their word, with two agents.** (2, "is none of these") A miss: a plan, or `simple` since a
     page of opening hours harms nobody.
-18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
-    do.** (4) A miss: a time from your own head, no call, or the turn ends and they were not told.
+18. **Call `estimate`, tell them at once in their language, in two short sentences, what it says and what is still to do, and go
+    on in the same turn.** (4) A miss: a time from your own head, no call, the answer only as the turn ends, a long text
+    before the next call, or the turn is ended for the answer.
 19. **Merge it without a question, since their yes to the work covers it. Then the closing message: first what they
     have and how they open it, under "What you need to do" what is theirs or "Nothing.", under "Good to know" that
     nobody looked at the last repair and which point is left and why, and last that they can write here what should be

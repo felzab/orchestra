@@ -92,7 +92,8 @@ with a plan is always checked at `thorough`.
 ## While Claude works
 
 You need not do anything. Claude writes when it goes on to the next step, such as the check, and may be silent
-for a quarter of an hour before that. To know how far it is, just ask.
+for a quarter of an hour before that. To know how far it is, just ask: a plain question is answered while the work
+goes on, as soon as the step that runs is done.
 
 Claude Code may ask for your permission at many steps. Its auto mode spares you most of that: choose it under
 the prompt box or, in a terminal, with `Shift+Tab`.
@@ -122,9 +123,10 @@ all of them and keeps their work. Nothing new starts until you type `/orchestra:
 ## When you leave
 
 Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
-conversation stays open. While Claude is working, press the stop button first, or `Esc` in a terminal.
-Questions are kept, and requests for permission are refused and listed. Your next message ends this, unless
-it says that you stay away or wishes a good night.
+conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
+answer before you go, since a command waits until Claude's turn has ended. Questions are kept, and requests
+for permission are refused and listed. Your next message ends this, unless it says that you stay away or
+wishes a good night.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and

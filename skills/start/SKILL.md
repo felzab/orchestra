@@ -104,8 +104,8 @@ this project does such things:
   others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
-- Asked how long it still takes, call `estimate` and tell them what it says and what is still to do, at the latest as the
-  turn ends.
+- Asked how long it still takes, call `estimate`, say at once in two short sentences what it says and what is still to
+  do, and build on in the same turn.
 
 ## 5. One fresh check
 
