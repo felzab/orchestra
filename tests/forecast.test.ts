@@ -494,6 +494,12 @@ test('the points for each agent come from two readings of one week, and the dear
     expect([later, pointsForEach([...good, ...later]), pointsForEach(later)]).toEqual([later, 0.5, null])
   }
 
+  // The conversation built it, and one agent checked it.
+  for (const [from, to] of [[8, 10], [9, 11]] as const) {
+    const checked = [...week('till-1', from, to, 1), line('reported', { agent: 'CHECK', round: 1 }, 'till-1')]
+    expect([pointsForEach(checked), pointsForEach([...good, ...checked]), dearestRate(checked, [], 'shop-3', null)]).toEqual([null, 0.5, null])
+  }
+
   const share = (percent: number) => ({ percent, resetsAt })
   const sent = (count: number, given: Partial<Helper> = {}) =>
     Array.from({ length: count }, (_none, index) =>

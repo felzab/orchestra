@@ -1,7 +1,7 @@
 // The branch of a session.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import { planFile, workFile, workFolder } from '../core/paths.ts'
+import { asPlan, asWork, type Session } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
@@ -33,7 +33,7 @@ const stops = (...said: readonly (string | undefined)[]): Phase => ({
  * switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
  * `isBranchOurs` is false for the branch a linked worktree stands on already and for the one branch of a folder orchestra
  * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own. Where the branch
- * stays that is checked out, it has to hold that base already.
+ * stays that is checked out, it has to hold that base already, and the call that records it says so.
  */
 export async function cutBranch(
   $: EngineInterface,
@@ -69,7 +69,10 @@ export async function cutBranch(
       return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
     }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
-    return unwritten === undefined ? goes : stops(unwritten)
+    if (unwritten !== undefined) return stops(unwritten)
+    // In a linked worktree it lands on a branch beside the main version.
+    const isMain = mainCheckout === null && (await readJson($, planFile(workFolder(roots, name)), asPlan)).kind !== 'missing'
+    return { kind: 'goes', said: [sessionCutTexts.stays(standing, isMain)] }
   }
 
   // After a kill the record alone may still hold the base that call was given.

@@ -142,7 +142,7 @@ test('the order stands at its path as the renderer gives it, and the call names 
   expect(call).toEqual({
     subagent_type: 'orchestra:writer',
     name: 'S1-BUILD',
-    description: 'build of S1',
+    description: 'S1: The till',
     prompt: `Your order is the file \`${path}\`.`,
     isolation: 'worktree',
     model: 'opus',
@@ -712,6 +712,19 @@ test('only a session that plans gives its build the goals of orchestra, and one 
     expect((await callBrief(folder, { item: 'S1', job: 'build' })).exitCode).toBe(0)
     const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
     expect([kind, order.includes(`${root}/guide/goals.md`)]).toEqual([kind, kind === 'plan'])
+  }
+})
+
+test('the line on an agent names its item by the title, on one line, and calls no document of a plan a build', async () => {
+  const work = { ...recorded, kind: 'plan', sessions: [{ ...session, name: 'shop-plan' }] }
+  const long = 'What has to be decided\n before the till can count in two currencies'
+  for (const [title, job, line] of [
+    ['What has to be decided', 'build', 'S1: What has to be decided'],
+    ['What has to be decided', 'read-plan', 'read-plan of S1: What has to be decided'],
+    [long, 'build', 'S1: What has to be decided before the till can count…'],
+  ] as const) {
+    const files = { [`${shop}/work.json`]: JSON.stringify(work), [`${shop}/plan.json`]: planOf([{ ...till, title }]) }
+    expect(agentCallIn((await callBrief(folderOf({ files }), { item: 'S1', job })).text).description).toBe(line)
   }
 })
 

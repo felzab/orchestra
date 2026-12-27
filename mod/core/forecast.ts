@@ -5,6 +5,7 @@ import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
 import { hasNothingLeft, isOfSession } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
+import { isCheckName } from './simple.ts'
 
 /** An agent the level of a session calls for. */
 export interface CalledFor {
@@ -519,10 +520,19 @@ function pointsBetween(start: Reading, end: Reading, agents: number): number | n
   return isOneWeek && end.percent - start.percent > 1 && agents > 0 ? (end.percent - start.percent) / agents : null
 }
 
-/** The points for each agent of every session with both lines, the oldest first. */
+/**
+ * The line of the start of a session that can measure its agents. One in which somebody checked a work without a plan cannot:
+ * the conversation built it, and all that the session took would count as that one agent's.
+ */
+const startIn = (lines: readonly LogLine[], session: string): WeekLine | null =>
+  lines.some((line) => line.session === session && typeof line.agent === 'string' && isCheckName(line.agent))
+    ? null
+    : readingsIn(lines, session, 'start')
+
+/** The points for each agent of every such session with both lines, the oldest first. */
 function measuredPoints(lines: readonly LogLine[]): readonly number[] {
   return [...new Set(lines.map(({ session }) => session))].flatMap((session) => {
-    const start = readingsIn(lines, session, 'start')
+    const start = startIn(lines, session)
     const end = readingsIn(lines, session, 'end')
     return start === null || end === null ? [] : (pointsBetween(start, end, end.agents - start.agents) ?? [])
   })
@@ -542,7 +552,7 @@ export function dearestRate(
   session: string,
   now: Reading | null,
 ): number | null {
-  const start = readingsIn(lines, session, 'start')
+  const start = startIn(lines, session)
   const ended = helpers.filter(
     (one) =>
       start !== null &&
