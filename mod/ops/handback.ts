@@ -26,6 +26,7 @@ import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { changedPaths } from '../io/changed-count.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { commitAt } from '../io/git.ts'
 import { builtIn } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -43,7 +44,7 @@ import { finalTexts } from '../text/final.ts'
 import { handbackSteps, handbackTexts, inBrief, listEntries } from '../text/handback.ts'
 import { plainText, statusTexts } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
-import { countLastReaders, describeFigures, describeWishes, findMade, findWishes } from './end-final.ts'
+import { countLastReaders, describeFigures, describeWishes, findMade, findWishes, isStopped } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
@@ -132,10 +133,11 @@ async function sayOutcome($: EngineInterface, facts: EndFacts): Promise<string> 
     return [...said, ...(planned === 0 ? [] : [short.planned(planned)])].join(' ')
   }
   const { changes } = await findDone($, facts, short)
-  if (changes.length === 0) return [said.join(' '), isLastOfSome ? short.lastNothing : handbackTexts.nothingDone].join('\n\n')
+  const loose = await findLoose($, facts)
+  if (changes.length === 0) return [said.join(' '), ...(loose.length > 0 ? loose : [isLastOfSome ? short.lastNothing : handbackTexts.nothingDone])].join('\n\n')
   const into = await findMergedInto($, facts)
   if (into !== null && !isLastOfSome) said.push(short.isIn(into))
-  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n')].join('\n\n')
+  return [said.join(' '), ...(isLastOfSome ? [short.lastMade(into)] : []), firstFew(changes).join('\n'), ...loose].join('\n\n')
 }
 
 /**
@@ -297,9 +299,6 @@ type Requirement = NonNullable<Plan['requirements']>[number]
 /** `isForLook` is whether all of it was shown but a last step, which the person makes. */
 type Judged = TableRow & { readonly isForLook: boolean }
 
-/** The person ended the work here, in this call or in the one whose handback is given again. */
-const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
-
 /** The person ended the work between two sessions, when the last one was handed back long ago. */
 const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
 
@@ -434,14 +433,24 @@ async function findDone(
   return { changes, stands: changes.length === 0 ? null : await hasBranch($, facts) }
 }
 
+/** The sentence on the files that changed and are in no commit, but for those the person had changed before the session began. */
+async function findLoose($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { branch, carried = [] } = facts.session
+  if (branch === null || isBetween(facts)) return []
+  const listed = await askOrNull(facts.call, listStatus($, facts.call.place.workspace))
+  const loose = (listed?.kind === 'done' ? listed.changes : []).map(({ path }) => path).filter((path) => !carried.includes(path))
+  return loose.length === 0 ? [] : [handbackTexts.inNoCommit(loose)]
+}
+
 async function describeDone($: EngineInterface, facts: EndFacts): Promise<string> {
   const { folder, work, session } = facts
   const { changes, stands } = await findDone($, facts)
-  const where = changes.length === 0 ? [handbackTexts.nothingDone] : []
+  const loose = await findLoose($, facts)
+  const where = changes.length === 0 && loose.length === 0 ? [handbackTexts.nothingDone] : []
   if (stands !== null && session.branch !== null) {
     where.push('', (stands ? handbackTexts.onBranch : handbackTexts.gone)(session.branch))
   }
-  return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanning(work, session.name))])
+  return part(headings.done, [...changes, ...where, ...loose.flatMap((one) => (changes.length === 0 ? [one] : ['', one])), '', handbackTexts.files(folder, isPlanning(work, session.name))])
 }
 
 /** How each requirement was shown to hold that was, whole. */

@@ -57,6 +57,8 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     }),
   )
   if (hadReplied !== null) engine.state.set('hadReplied', hadReplied)
+  // As the set-up of Git leaves it.
+  engine.files.set('/shop/.git/info/exclude', '.claude/worktrees/\n')
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
   const { process } = engine.$
   const $ = {
@@ -128,6 +130,18 @@ test('a commit nobody recorded is named as a change, with its branch and the mer
     expect(said.get(short.needs)).toBe(isCommitted ? short.toMerge('shop-1', 'main', false) : short.nothing)
     // Without a change there was nothing to check.
     expect(said.get(short.know)?.includes("- The project's own checks did not run.") ?? false).toBe(isCommitted)
+  }
+})
+
+test('files that are in no commit are named, but for those the person had changed before', async () => {
+  for (const log of [[], [landing('S1', 'b1', 'src/a.ts')]]) {
+    const one = project({ session: { carried: ['theirs.txt'] }, plan: { items: [item('S1', 'The till', [], 'b1')] }, log })
+    for (const path of ['theirs.txt', 'new.txt']) one.files.set(`/shop/${path}`, 'new\n')
+    const says = handbackTexts.inNoCommit(['new.txt'])
+    const { text } = await one.end()
+    expect(shortOf(text).get('')).toEndWith(log.length === 0 ? `${short.workEnded('shop', null)}\n\n${says}` : `\n\n- The till.\n\n${says}`)
+    const done = partsOf(fullOf(one)).get(headings.done)
+    expect(done).toStartWith(log.length === 0 ? `${says}\n\n` : `- The till: \`src/a.ts\`\n\n${handbackTexts.onBranch('shop-1')}\n\n${says}\n\n`)
   }
 })
 
@@ -1155,6 +1169,19 @@ test('where the person ends the work, each requirement nobody closed is named in
   expect(parts.get(headings.left)).toContain(`- The agent S1-BUILD left work that is not merged (Git commit ${commit}, ${tree}). `)
   expect(parts.get(headings.left)).not.toContain('shop-2')
   expect(parts.has(headings.next)).toBe(false)
+})
+
+test('a person who ends a work of one session early is told each wish that was never begun, and the end it comes to itself needs no such list', async () => {
+  const state: State = {
+    plan: { requirements: [requirement('REQ-1', 'It adds up.', shown('b1'))], items: [item('S1', 'The till', ['REQ-1'], 'b1')] },
+    files: { [`${shop}/request.md`]: '1. It adds up.\n2. It mails me.\n' },
+  }
+  const one = project(state)
+  expect(shortOf(await one.stop()).get(short.know)).toContain(short.wish('It mails me.', [finalTexts.unbuilt]))
+  expect(partsOf(fullOf(one)).get(finalTexts.wishes)).toContain(finalTexts.wish(2, 'It mails me.', [finalTexts.unbuilt]))
+  const done = project(state)
+  await done.end()
+  expect(partsOf(fullOf(done)).has(finalTexts.wishes)).toBe(false)
 })
 
 test('the first handback on a computer alone says how updates come by themselves, in the words of where it is read', async () => {
