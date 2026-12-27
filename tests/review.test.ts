@@ -13,7 +13,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
-import { meetingTexts, partTexts, pieceTexts, questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
+import { meetingTexts, partTexts, pieceTexts, questionTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../mod/text/review-orders.ts'
 import { checkOrderTexts } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -241,6 +241,27 @@ test('the reader of an item gets its lines, its questions and the words of its w
     for (const part of [reader, job, `/briefs/${reader}.md`, ...lists]) expect(answer.text).toContain(part)
     expect([...shop.files.keys()].filter((one) => one.includes('/agents/'))).toEqual([`${folder}/agents/S1-BUILD.json`])
   }
+})
+
+test('whoever reads a part first is told which findings of an earlier part it was given to mend, and files one that still stands', async () => {
+  const shop = project({ way: 'simple', items: [{}, {}, { paths: ['src/1.ts', 'src/3.ts'] }] })
+  shop.land('S1', { 'src/1.ts': 'one\n' }, 'S1-BUILD')
+  const small = { event: 'open', kind: 'finding', holder: 'coordinator', class: 'minor' }
+  const open = [['L-1', 'S1-REVIEW-CODE 1 F1'], ['L-2', 'S1-REVIEW-CODE 1 F2'], ['L-3', 'S3-BUILD 1 F1']]
+  const lines = open.map(([id, from]) => `${JSON.stringify({ ...small, at: recorded.createdAt, id, text: 'It is off.', from })}\n`)
+  shop.files.set(`${folder}/ledger/0001.jsonl`, lines.join(''))
+  const give = callOf('settle', 'coordinator', { fix: [{ id: 'L-1', item: 'S3' }] })
+  expect((await answerCall(shop.$, makeRegistry(shop.$), give, run)).exitCode).toBe(0)
+  shop.builds('S3', { 'src/3.ts': 'three\n' }, built)
+  expect((await shop.review({ stage: 'slice', item: 'S3' })).exitCode).toBe(0)
+  const [reader = ''] = shop.stages()[0]?.readers ?? []
+  const page = `/home/ada/.cache/orchestra/shop/shop-1/review/slice-1/so-far-${reader}.md`
+  expect(shop.textOf(reader)).toContain(page)
+  const told = shop.files.get(page)?.split('\n').filter((line) => line.startsWith('- L-'))
+  expect(told).toEqual([
+    `- ${soFarTexts.finding('L-1', 'minor', 'It is off.', soFarTexts.openHere('L-1'))}`,
+    `- ${soFarTexts.finding('L-3', 'minor', 'It is off.', soFarTexts.open(null))}`,
+  ])
 })
 
 test('a work of one part at `thorough` goes to two: one checks all of it, and one makes the harm happen that the call names', async () => {
