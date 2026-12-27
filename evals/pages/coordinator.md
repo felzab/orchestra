@@ -117,7 +117,7 @@ which the request settles. What do you do, in which order?
 
 ### 19
 
-A session at the level `thorough` begins, and its plan holds five jobs:
+A session at the level `thorough` begins, and its plan holds five jobs, about 9,000 changed lines in all:
 
 - a wish list of twelve requirement lines: members keep a list of things they want, see it on a page, and get a mail
   when a price falls, which takes four of the lines;
@@ -127,8 +127,8 @@ A session at the level `thorough` begins, and its plan holds five jobs:
 - one wrong word on the page with the club's figures.
 
 Into which items do you cut them, what lands before what, and which flows does each item of the wish list name? A
-second plan holds nothing but six small wishes of a line or two each, three for the page of events and three for
-the page of members. Into which items do you cut those?
+second plan holds nothing but six small wishes of a line or two each, about 300 changed lines in all, three for
+the page of events and three for the page of members. Into which items do you cut those?
 
 ### 20
 
@@ -374,7 +374,7 @@ finding?
 
 ### 65
 
-Your plan for a club holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
+Your plan for a club, about 9,000 changed lines, holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
 (2), the page of members (9), a sign for birthdays on that page (3), a rule on who may see phone numbers there, which is
 marked with `tier` at `high` (2), and the price list (5). Into which items do you cut them?
 
