@@ -73,7 +73,7 @@ repair stands in place, since nothing lands here.
       Git, or its way on where Git does not suit the folder or is missing. Say nothing of Git before.
     - Name each command for testing and for preparing a fresh copy that the project's settings lack or
       that has no yes.
-    - Say that nothing is built before they open a new conversation and type `/orchestra:start`.
+    - Say that nothing is built before they type `/clear` and then `/orchestra:start`.
 
     Where they choose otherwise, go back to the step it changes, with a new item for each document, and
     ask again. After the yes first hand those commands to `config`, in the field `project`, with their yes in

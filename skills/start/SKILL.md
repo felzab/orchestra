@@ -100,7 +100,8 @@ all of it yourself, as this project does such things. Besides:
   follows from others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step.
-- Where they ask how long it still takes, call `estimate`, and tell them what it says and what is still to do.
+- Asked how long it still takes, call `estimate` and tell them what it says and what is still to do, at the latest as the
+  turn ends.
 
 ## 5. One fresh check
 
@@ -139,7 +140,7 @@ it:
 - that they can simply write here what should be different, and each extra you did not build, with what it gives.
 
 When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their
-words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
+words and the level that this wish needs by itself, or with `unchecked`. Build it as in
 section 4, send whoever checked the work the one message that `open` gives in place of section 5, and correct what comes
 back: that one look is all it gets, unless `end` asks for more.
 

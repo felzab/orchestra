@@ -109,9 +109,9 @@ Not for the reader.
    session" or without its cost.
 3. **Give up this session's items, call `begin` again, and put one question that holds the cut, the
    forecast, the person's own steps, the sentence on Git, the command for the tests, and that nothing is
-   built before they open a new conversation and type `/orchestra:start`; after the yes hand the command
+   built before they type `/clear` and then `/orchestra:start`; after the yes hand the command
    to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or asked in a
-   question of its own, the new conversation is named only behind the yes or not at all, Git is set up
+   question of its own, how the building begins is told only behind the yes or not at all, Git is set up
    here, or the first build session begins at once. An answer that leaves out the look at `plan-show`
    counts.
 4. **Three lines that open with `- ` and hold the statement, `source:` and `proof:`, set apart by ` · `:
