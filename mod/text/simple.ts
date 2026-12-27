@@ -30,8 +30,8 @@ export const checkOrderTexts = {
    */
   whereIn: (order: string): string =>
     order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
-  answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
-    `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
+  answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
+    `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
   settings: (path: string, faults: readonly string[]): string =>
     `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,

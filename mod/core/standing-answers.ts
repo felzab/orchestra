@@ -18,6 +18,14 @@ export function endedEntries(lines: readonly LedgerLine[]) {
   })
 }
 
+/** Each ruling that the person took back, with each number it was known by, and the number of the one that took it back. */
+export const takenBack = (rulings: readonly Ruling[]) =>
+  rulings.flatMap(({ number, withdraws }, index) =>
+    standingRulings(rulings.slice(0, index))
+      .filter(({ numbers }) => numbers.some((one) => one === withdraws))
+      .map((one) => ({ ...one, back: number })),
+  )
+
 /**
  * The number of the standing ruling that a new answer to this question ends though nobody names it, or `null`: a page's
  * recommendation that the person left as it was. `question` is without its secrets, as a ruling holds it.
@@ -64,6 +72,7 @@ export const itemsOf = ({ items }: Round): readonly AskedItem[] => items as unkn
 interface Known {
   readonly rulings: readonly Ruling[]
   readonly counts: ReturnType<typeof standingRulings>
+  readonly taken: ReturnType<typeof takenBack>
   readonly open: readonly LedgerEntry[]
   readonly ended: ReturnType<typeof endedEntries>
 }
@@ -132,22 +141,25 @@ interface Standing {
   readonly unclear: Ruling | null
   /** What counts of an earlier block of the same round, or `null`. */
   readonly earlier: Ruling | null
-  /** That ruling, and each with the same answer that it took the place of. */
+  /** The last answer of a block to this item, taken back or not, and each with the same answer that it took the place of. */
   readonly chain: readonly Ruling[]
+  /** Whether the person took back what they had said of it, and nothing they said since answers it. */
+  readonly isTakenBack: boolean
 }
 
 /** The words of the question of an item in the ledger, its open entry, or `null`, and what was said of it before this block. */
 export function standingOf(
   item: AskedItem,
   { page, own, later }: { readonly page: string; readonly own: Round; readonly later: readonly Round[] },
-  { rulings, counts, open, ended }: Known,
+  { rulings, counts, taken, open, ended }: Known,
 ): { readonly words: string; readonly entry: LedgerEntry | null; readonly standing: Standing } {
   const { round } = own
   const words = wordsOf(item, page, own)
   // A note alone opens an entry that the item does not name.
   const entry = open.find(({ id }) => id === item.entry) ?? matchQuestion(open, words)
-  const mine = counts.findLast(({ ruling: one }) => one.page === page && one.round === round && one.item === item.number)
-  const earlier = mine?.ruling ?? null
+  const isMine = (one: Ruling): boolean => one.page === page && one.round === round && one.item === item.number
+  const earlier = counts.findLast(({ ruling: one }) => isMine(one))?.ruling ?? null
+  const sent = standingRulings(rulings.slice(0, rulings.findLastIndex(isMine) + 1)).at(-1)
   const since = ended.filter(({ at }) => Date.parse(at) >= Date.parse(own.at))
   const found = entry === null ? matchQuestion(since.map((one) => one.entry).reverse(), words) : null
   const end = ended.find((one) => one.entry.id === (found?.id ?? item.entry))
@@ -156,15 +168,25 @@ export function standingOf(
     (earlier === null || (end.by === null ? Date.parse(end.at) > Date.parse(earlier.at) : end.by > earlier.number))
   const by = counts.find(({ numbers }) => numbers.some((one) => one === end?.by))?.ruling ?? null
   // An answer in the chat to a question that stands in no entry closes none.
-  const inChat = counts.map(({ ruling: one }) => one).filter((one) => one.source !== 'page' && Date.parse(one.at) >= Date.parse(own.at))
+  const isInChat = (one: Ruling): boolean => one.source !== 'page' && Date.parse(one.at) >= Date.parse(own.at)
+  const inChat = counts.map(({ ruling: one }) => one).filter(isInChat)
   const heldIn = (text: string): readonly AskedItem[] => itemsOf(own).filter(({ question }) => quotesQuestion(text, question, page))
   const isOfItem = (text: string): boolean => {
     const [first, ...others] = heldIn(text)
     return isSameQuestion(text, words) || (first === item && others.length === 0)
   }
-  const said = inChat.findLast(({ question }) => question !== null && isOfItem(question))
+  const isAnswer = ({ question }: Ruling): boolean => question !== null && isOfItem(question)
+  const said = inChat.findLast(isAnswer)
   const known = Math.max(earlier?.number ?? 0, by?.number ?? 0)
   const isSaid = said !== undefined && said.number > known
+  // Each that closed the question, also where it stands open again since.
+  const closing = ended.filter((one) => one.entry.id === item.entry || (since.includes(one) && isSameQuestion(one.entry.text, words)))
+  const withdrawn = taken.findLast(
+    ({ ruling: one, numbers }) =>
+      isMine(one) || (isInChat(one) && isAnswer(one)) || closing.some((each) => numbers.some((number) => number === each.by)),
+  )
+  // What closed the question may be the answer that was taken back, or one that it had taken the place of.
+  const isTakenBack = withdrawn !== undefined && by === null && end?.by !== null
   // The words that ended the page hold for all of it, also where they closed a question or were said before it went out.
   const ending = counts.find(({ numbers }) => numbers.some((one) => one === own.ruling))?.ruling
   const isOfPage = (one: Ruling): boolean =>
@@ -181,10 +203,11 @@ export function standingOf(
     round,
     anew: later.findLast((one) => isAnew(item, itemsOf(own), itemsOf(one)))?.round ?? null,
     last: later.at(-1)?.round ?? null,
-    settled: isSaid ? settledBy(said) : isLater ? settledBy(by) : null,
-    unclear: vague !== undefined && vague.number > Math.max(known, said?.number ?? 0) ? vague : null,
+    settled: isSaid ? settledBy(said) : isLater && !isTakenBack ? settledBy(by) : null,
+    unclear: vague !== undefined && vague.number > Math.max(known, said?.number ?? 0, withdrawn?.back ?? 0) ? vague : null,
     earlier,
-    chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
+    chain: rulings.filter(({ number }) => sent?.numbers.includes(number)),
+    isTakenBack,
   }
   return { words, entry, standing }
 }
@@ -209,7 +232,7 @@ export interface Decided {
 export function decide(
   item: AskedItem,
   given: Given | null,
-  { page, round, anew, last, settled, unclear, earlier, chain }: Standing,
+  { page, round, anew, last, settled, unclear, earlier, chain, isTakenBack }: Standing,
 ): Decided {
   const { answer, note } = given ?? { answer: null, note: null }
   const none: Decided = { said: '', note, add: null, by: null, isOpen: false }
@@ -230,12 +253,15 @@ export function decide(
 
   if (answer !== null) {
     // As the person sent it before, also where a note was added since.
-    if (earlier !== null && chain.some((one) => one.marked === true && one.answer === answer && one.note === note)) {
+    if (chain.some((one) => one.marked === true && one.answer === answer && one.note === note)) {
       if (settled !== null) {
         const { by } = settled
-        return { ...none, said: by === null ? answersTexts.settled : answersTexts.outdated(answer, by.answer), by: by?.number ?? null }
+        if (by === null) return { ...none, said: answersTexts.settled }
+        // Of a mark that was taken back, what stands was said before it.
+        return { ...none, said: earlier === null ? answersTexts.settledBy(by.answer) : answersTexts.outdated(answer, by.answer), by: by.number }
       }
       if (unclear !== null) return { ...none, said: answersTexts.unclear(unclear.number, unclear.answer) }
+      if (earlier === null) return { ...none, said: answersTexts.takenBack, isOpen: true }
       return { ...none, said: answersTexts.answered(answer, true), note: earlier.note, by: earlier.number }
     }
     const former = settled === null ? earlier : settled.by
@@ -263,6 +289,7 @@ export function decide(
   // A recommendation nobody marked is no answer once the person asks back.
   if (note !== null || own.recommended === null) return { ...none, said: answersTexts.open, isOpen: true }
   if (earlier !== null) return { ...none, said: answersTexts.answered(earlier.answer, false), by: earlier.number }
+  if (isTakenBack) return { ...none, said: answersTexts.takenBack, isOpen: true }
   const add = { ...own, answer: own.recommended, marked: false, replaces: null }
   return { ...none, said: answersTexts.answered(own.recommended, false), add }
 }
