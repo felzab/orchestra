@@ -65,6 +65,10 @@ export const planTexts = {
   circle: (field: string, way: readonly string[]): string =>
     `${field} closes a circle in which each waits for the next: ${way.join(', ')}`,
   landedAlready: (field: string, id: string): string => `${field} gives up ${id}, whose work has landed: \`undo\` takes it back`,
+  /** A new requirement has no id its caller could know, so its statement names it. */
+  landedBefore: (field: string, id: string, statements: readonly string[]): string =>
+    `${field} gives ${id}, whose work has landed, what no item held before: ${listed(statements.map(quoted))}. There it would ` +
+    'count as built, and nobody would be sent to build it: give it to a new item, or to one that has not landed',
   /** It is given up by this call or was before. */
   itemHolds: (id: string, requirements: readonly string[]): string =>
     `${id} is given up and cannot hold ${listed(requirements)}: place ${requirements.length === 1 ? 'it' : 'each'} on ` +

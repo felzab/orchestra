@@ -622,6 +622,32 @@ test('a requirement given to an item that was read is named as still to be read,
   expect(await toldAt('simple', true, { landed: '0a1b2c3' }, [])).toContain(said)
 })
 
+test('what no item held before is refused on one that has landed, and taken where it is built as part of that one', async () => {
+  const wish = { statement: 'It prints.', source: 'sentence 3', proof: 'a sheet comes out', kind: 'test' }
+  const landed = { requirements: ['REQ-1'], landed: '4d5e6f7' }
+  const other = box(2, { requirements: ['REQ-2'], paths: ['src/shelf.ts'] })
+  const refusal = planTexts.landedBefore('"items[0].requirements"', 'S1', ['It prints.'])
+  const onIt = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, wish] }] }
+  const placed = { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-5' }] }] }
+  const loose = row(5, { statement: 'It prints.', session: 'shop-2' })
+  for (const [name, till, others, input, given, isTaken] of [
+    ['a new one', landed, [other], onIt, [], false],
+    ['one that stood on no item', landed, [other], placed, [loose], false],
+    ['one the person left out', landed, [other], placed, [{ ...loose, dropped: { ruling: 1 } }], true],
+    ['on the only part', landed, [], onIt, [], true],
+    ['on one that held nothing', { ...landed, requirements: [] }, [other], onIt, [], true],
+    ['on one that has not landed', { requirements: ['REQ-1'] }, [other], onIt, [], true],
+    ['moved there from another item', landed, [other], { items: [{ id: 'S1', requirements: [{ id: 'REQ-1' }, { id: 'REQ-2' }] }] }, [], true],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const items = [box(1, { paths: ['src/till.ts'], ...till }), ...others]
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, items, requirements: [...(plan.requirements ?? []), ...given] }) })
+    const before = folder.files.get(planPath)
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([name, exitCode, text.includes(refusal), folder.files.get(planPath) !== before]).toEqual([name, isTaken ? 0 : 1, !isTaken, isTaken])
+  }
+})
+
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
   const order = ['Agent: S1-BUILD\nJob: build\nItem: S1 · A part', '## Requirements', '- REQ-1 · It sells tea. · source: x\n']
   const writer = agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'reports/S1-BUILD.1.json' })
