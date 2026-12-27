@@ -180,7 +180,7 @@ async function setPlan(planTier: string | null): Promise<void> {
   await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
 }
 
-test('a start says for a work without a plan what it takes of the week by one trial and by their plan, where their own say nothing of it', async () => {
+test('a start says for a work without a plan what it takes of the week by their own, and by one trial and their plan where these are too few or too small', async () => {
   const opening = 'Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about 0.6 % of a week on Ultra.'
   const order =
     ' A smaller one takes less and a larger one more. Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
@@ -194,7 +194,10 @@ test('a start says for a work without a plan what it takes of the week by one tr
     ['no plan known', null, [], 41, `for the level you choose. ${nobody}`],
     ['no weekly limit', 'pro', [], 'none', 'where two do. Tell them only the one for the level you choose.'],
     ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${opening}${order}`, unread],
-    ['their own say it', 'max_20x', own, 41, 'The last 3 took about 1 % of the week together.'],
+    ['their own say it, on Ultra', 'max_20x', own, 41, 'The last 3 took about 1 % of the week together. For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about 0.6 % of a week on their plan.'],
+    ['their own say it, on Pro', 'pro', own, 41, 'The last 3 took about 1 % of the week together. For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about 6 % of a week on their plan.'],
+    ['their own say it, with no plan known', null, own, 41, 'The last 3 took about 1 % of the week together.'],
+    ['their own, and no weekly limit any more', 'pro', own, 'none', 'Their last 3 such works mostly took 12 to 47 minutes.'],
   ]
   for (const [name, planTier, past, share, says, files] of cases) {
     await setPlan(planTier)

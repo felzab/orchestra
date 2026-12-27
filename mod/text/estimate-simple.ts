@@ -27,6 +27,7 @@ const under = ({ mostly }: Range): string => (mostly === undefined ? '' : `, mos
  * tokens. A second agent is reckoned at half a million, and a point holds about 6.7 million.
  */
 const largeWork = 0.6
+const pointsOn = ({ weeks }: { readonly weeks: number }): string => String(Number((largeWork * weeks).toFixed(1)))
 
 /** Whose figures they are. `count` is how many of the person's own they rest on, and 0 where they are the trials'. */
 const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials, until two such works of yours have ended here.')
@@ -43,12 +44,21 @@ export const simpleEndTexts = {
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']
     if (plan === undefined) return 'Say nothing of their week, since nobody can tell how much their plan holds.'
-    const onTheirs = plan.weeks === 1 ? '' : ` So on their plan it takes about ${String(Number((largeWork * plan.weeks).toFixed(1)))} %.`
+    const onTheirs = plan.weeks === 1 ? '' : ` So on their plan it takes about ${pointsOn(plan)} %.`
     return (
       `Reckoned from one work alone, one of about 7,000 changed lines with two agents that check takes about ${String(largeWork)} % of a week on Ultra.` +
       `${plan.holds}${onTheirs} A smaller one takes less and a larger one more. ` +
       'Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
     )
+  },
+  /** Behind `tookOfWeek`, whose works were mostly small, or nothing where nobody can tell what their plan holds. */
+  ofLargerWork: (tier: string | null): readonly string[] => {
+    const plan = plans[tier ?? '']
+    if (plan === undefined) return []
+    return [
+      'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: ' +
+        `about 7,000 changed lines with two agents that check take about ${pointsOn(plan)} % of a week on their plan.`,
+    ]
   },
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
