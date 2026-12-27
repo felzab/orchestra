@@ -236,6 +236,7 @@ test("the project's steps run here on the paths of all its commits, up to one th
 
   // A step formats the change's file, one that holds a change of the person's and one that is new.
   files.set('/shop/own.txt', 'unsaved\n')
+  files.set('/shop/kept.txt', 'unsaved\n')
   does = () => {
     for (const path of ['src/till.ts', 'own.txt', 'list.txt']) get().files.set(`/shop/${path}`, 'made\n')
     return undefined
@@ -246,7 +247,9 @@ test("the project's steps run here on the paths of all its commits, up to one th
   for (const words of ['`list`', 'exit code 0', '> output of list', '`src/till.ts`, `list.txt`']) {
     expect(changed.text).toContain(words)
   }
-  expect(changed.text).not.toContain('own.txt')
+  // The person's file that it wrote over is told beside them, and the one it left alone is not.
+  expect(changed.text).toMatch(/they hold something else or are gone: `own\.txt`\. /)
+  expect(changed.text).not.toContain('kept.txt')
   // Nothing is committed or put back for the coordinator.
   expect([ran.splice(0), landedOf('S1'), tip(), files.get('/shop/list.txt')]).toEqual([['list'], repair, repair, 'made\n'])
 
@@ -254,6 +257,22 @@ test("the project's steps run here on the paths of all its commits, up to one th
   const { exitCode, text } = await own(commit({ 'src/till.ts': 'made\n', 'list.txt': 'made\n' }))
   expect([exitCode, ran.splice(0)]).toEqual([0, ['list', 'last']])
   expect(text).toContain('list: exit code 0')
+  // It holds what the step makes by now, so the step takes nothing away.
+  expect(text).not.toContain('own.txt')
+
+  // Files of the person's that a step wrote over or took away end no landing, and are told all the same.
+  files.set('/shop/own.txt', 'unsaved again\n')
+  files.set('/shop/new.txt', 'unsaved\n')
+  does = () => {
+    get().files.set('/shop/own.txt', 'made\n')
+    get().files.delete('/shop/new.txt')
+    return undefined
+  }
+  const over = await own(tip())
+  expect([over.exitCode, ran.splice(0)]).toEqual([0, ['list', 'last']])
+  expect(over.text).toMatch(/they hold something else or are gone: `own\.txt`, `new\.txt`\. /)
+  expect(over.text).not.toContain('kept.txt')
+  does = () => undefined
   // A file of the change itself that is in no commit is named, whoever changed it, and the steps have passed all the same.
   files.set('/shop/a.txt', 'left\n')
   const left = await own(tip())

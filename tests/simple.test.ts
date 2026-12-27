@@ -515,6 +515,9 @@ test('where a mistake does harm a second agent is asked for, and where only word
     expect(await harmful.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-2') })
     const second = await harmful.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum\nthat nobody notices.')
     expect([tests, second.order.includes(checkOrderTexts.oneHarm('a wrong sum that nobody notices', tests !== null)), second.order.includes(checkOrderTexts.all)]).toEqual([tests, true, false])
+    // In a large work a break for each thing asked for left no time for an answer.
+    const bound = /make this happen: a wrong sum[^]*Only then look at the tests\.[^]*at most ten lines of the work in all[^]*only the test files that touch it[^]*whole suite once, at the end/
+    expect([tests, bound.test(second.order), /for each thing the person asked for/i.test(second.order)]).toEqual([tests, tests !== null, false])
     await harmful.answer('CHECK-2', 'It adds up.')
     expect([tests, (await harmful.call('end')).exitCode]).toEqual([tests, 0])
   }

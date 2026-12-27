@@ -48,13 +48,18 @@ export const checkOrderTexts = {
     `The work was checked before, at the commit ${seen}. Begin with what came since, as \`git diff ${seen} ${commit}\` shows it, and then try the same in what stood before.`,
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
-  /** The words on the tests found a test that holds nothing in each of six readings, and every harm was tried in them all the same. */
+  /**
+   * The words on the tests found a test that holds nothing in each of six readings of small works, and every harm was tried in
+   * them all the same. In a large one a break for each thing asked for took most of the time and found nothing of weight, so
+   * the breaks have a bound and wait until the harm was tried.
+   */
   oneHarm: (harm: string, hasTests: boolean): string =>
     hasTests
       ? [
           'Please do only two things, and leave all else to somebody else.',
           `First, in as many ways as people, files and days allow: make this happen: ${harm}.`,
-          'Then look at the tests. For each thing the person asked for: which test would fail if it broke? Break it in your copy, run that test, and put it back. ' +
+          'Only then look at the tests. Choose at most ten lines of the work in all, those whose loss would do the most harm: which test would fail without each? ' +
+            'Break it in your copy, run only the test files that touch it, and put it back. Run the whole suite once, at the end. ' +
             'A test that claims what it does not hold is a fault: it stays green, or checks something else than it says. Name a missing test only where otherwise nobody would see the harm.',
         ].join('\n\n')
       : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,

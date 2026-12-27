@@ -45,6 +45,9 @@ type Stops = Extract<Phase, { kind: 'stops' }>
 /** Paths on git's standard input, since a command line of Windows ends at about 32,000 letters. */
 const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
 
+/** For Git's look at what large files hold. In milliseconds. */
+const longest = 10 * 60 * 1000
+
 /**
  * Runs each step whose patterns match a path of the landing, and commits what the steps changed to the agent's branch. That
  * commit is added to `landCommits` of the agent's record before it answers, as the merge's in the tree is.
@@ -116,8 +119,9 @@ async function readSteps(
 /**
  * Runs each step whose patterns match one of these paths in the session's checkout, where the coordinator's own change
  * stands. No commit is made there: it ends at the first step that changes a file, fails or may not run, and names each
- * file that git reports since and did not before. One with a change that was in no commit yet is left as it is, unnamed;
- * only where all have passed is a file of the change named that is in no commit, since a step cut off can have left it.
+ * file that git reports since and did not before. One with a change that was in no commit yet is left as it is, and named
+ * however the call ends where it holds something else since, but ends nothing. Only where all have passed is a file of the
+ * change named that is in no commit, since a step cut off can have left it.
  */
 export async function runStepsHere(
   $: EngineInterface,
@@ -128,19 +132,27 @@ export async function runStepsHere(
   if (read.kind === 'stops') return { kind: 'stops', text: `${read.text}\n${landStepsTexts.noneHere}` }
   const { roots, workspace: folder } = scope.place
   const steps: { command: string; exitCode: number }[] = []
+  const overwritten = new Set<string>()
+  const told = (): readonly string[] => (overwritten.size === 0 ? [] : [landStepsTexts.overwrittenHere([...overwritten])])
   for (const { command, paths: patterns } of read.steps) {
     if (!isMatched(patterns, paths)) continue
-    const before = new Set((await readChanges($, folder)).map(({ path }) => path))
+    const unsaved = await readChanges($, folder)
+    const before = new Set(unsaved.map(({ path }) => path))
+    const held = await contentsOf($, folder, before, unsaved)
     const output = `${gateFolder(sessionCacheFolder(roots, work, session))}/own-${entryId(await $.clock.now())}.txt`
     const run = await runProject($, scope, command, { folder, output, timeoutMs: null, mayAsk: true })
-    if (run.kind === 'notRun') return { kind: 'stops', text: landStepsTexts.notRunHere(command, run.why) }
+    if (run.kind === 'notRun') return { kind: 'stops', text: [landStepsTexts.notRunHere(command, run.why), ...told()].join('\n\n') }
     const { exitCode, tail } = run
-    const changed = (await readChanges($, folder)).map(({ path }) => path).filter((path) => !before.has(path))
+    const since = await readChanges($, folder)
+    const changed = since.map(({ path }) => path).filter((path) => !before.has(path))
+    const holds = await contentsOf($, folder, before, since)
+    for (const path of before) if (held.get(path) !== holds.get(path)) overwritten.add(path)
     if (exitCode !== 0 || changed.length > 0) {
       const said = [
         landStepsTexts.endedHere(command, exitCode),
         landStepsTexts.lastLines(tail, output),
         ...(changed.length === 0 ? [] : [landStepsTexts.changedHere(changed)]),
+        ...told(),
         landStepsTexts.isRecorded,
       ]
       return { kind: 'stops', text: said.join('\n\n') }
@@ -148,8 +160,33 @@ export async function runStepsHere(
     steps.push({ command, exitCode })
   }
   const left = steps.length === 0 ? [] : (await readChanges($, folder)).filter(({ path }) => paths.includes(path))
-  const said = left.length === 0 ? [] : [landStepsTexts.leftHere(left.map(({ path }) => path))]
+  const said = [...told(), ...(left.length === 0 ? [] : [landStepsTexts.leftHere(left.map(({ path }) => path))])]
   return { kind: 'goes', said, steps }
+}
+
+/** Git's name for what each of these files holds, but for those that `changes` gives as deleted. */
+async function contentsOf(
+  $: EngineInterface,
+  folder: string,
+  paths: ReadonlySet<string>,
+  changes: Awaited<ReturnType<typeof readChanges>>,
+): Promise<ReadonlyMap<string, string>> {
+  const gone = new Set(changes.filter(({ code }) => code.includes('D')).map(({ path }) => path))
+  return new Map(await hash($, folder, [...paths].filter((path) => !gone.has(path))))
+}
+
+/** Git ends at the first file it cannot open, as one that another program holds, so a list it did not finish is halved. */
+async function hash($: EngineInterface, folder: string, paths: readonly string[]): Promise<readonly (readonly [string, string])[]> {
+  if (paths.length === 0) return []
+  const stdin = paths.map((path) => `${path}\n`).join('')
+  const answer = await git($, folder, ['-c', 'core.longpaths=true', 'hash-object', '--stdin-paths'], { stdin, timeoutMs: longest })
+  if (answer !== 'missing' && answer.exitCode === 0 && !answer.isCut) {
+    const names = answer.stdout.split('\n')
+    return paths.map((path, index) => [path, names[index] ?? ''] as const)
+  }
+  if (paths.length === 1) return []
+  const half = Math.ceil(paths.length / 2)
+  return [...(await hash($, folder, paths.slice(0, half))), ...(await hash($, folder, paths.slice(half)))]
 }
 
 /** Changes the agent's record, and gives why that was not done, or `null`. */
