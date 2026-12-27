@@ -62,7 +62,7 @@ export const dueTexts = {
   reopened: (item: string): string =>
     `${item} is open work again, since the person's approval of its drafts no longer stands: have the drafts changed where they want it so, and show them once more.`,
   question: (id: string, name: string, hasEnded = false): string =>
-    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it. Where only the person can answer it, put it to them with the ask tool instead, and then close it as ruled with settle.' : ' to it.'}`,
+    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it. Where only the person can answer it, put it to them with the ask tool instead, and then close it as ruled with settle.' : ` to it. Any message to it closes the question, unless it says "${id} stays open".`}`,
   /** Every question that counts, those named before among them. */
   unasked: (count: number): string =>
     count === 1
