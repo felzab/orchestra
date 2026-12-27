@@ -106,6 +106,8 @@ this project does such things:
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
   and build on in the same turn.
+- For another Claude account ask nothing: commit what stands of yours, call `stop` with `finish`, and pass on its two
+  steps.
 
 ## 5. One fresh check
 
