@@ -680,6 +680,24 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   expect([left.exitCode, readPlan(folder).items?.at(-1)?.id]).toEqual([0, 'S5'])
 })
 
+test('a finding whose repair is given up keeps the item it was found in from landing again, and the answer names it', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  for (const [id, weight] of [['L-1', 'important'], ['L-2', 'minor'], ['L-3', 'important']] as const) await made.find(id, 'R1', { item: undefined, class: weight })
+  const settled = await made.call('settle', { fix: [{ id: 'L-1', item: 'S2' }, { id: 'L-2', item: 'S2' }, { id: 'L-3', item: 'S1' }] })
+  expect(settled.exitCode).toBe(0)
+  const { exitCode, text } = await made.call('plan', { items: [{ id: 'S2', dropped: 'The till does it.' }] })
+  expect([exitCode, text.includes(planTexts.freed(['L-1', 'L-2']))]).toEqual([0, true])
+  // The one that S1 was to mend itself stays with it.
+  expect((await made.entries()).map(({ id, item }) => [id, item])).toEqual([['L-1', undefined], ['L-2', undefined], ['L-3', 'S1']])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  const land = () => made.call('land', { agent: 'S1-BUILD' })
+  const refused = await land()
+  expect([refused.exitCode, refused.text.includes('L-1')]).toEqual([1, true])
+  made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  expect((await land()).exitCode).toBe(0)
+})
+
 test('what somebody was to do for a requirement ends once a session has it again, and nothing else does', async () => {
   const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
   const entries = [

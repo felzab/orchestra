@@ -402,21 +402,27 @@ async function recordAdded(
 }
 
 /**
- * Closes the steps of whoever had a requirement in hand that the call gives to a session, as `settle` does where it carries one
- * to a session. What was done goes into `said`.
+ * Has the ledger follow the call: a finding loses the item that was to mend it and is given up, so that it counts again on the
+ * one it was found in, and the steps of whoever had a requirement in hand that the call gives to a session are closed, as
+ * `settle` does where it carries one to a session. What was done goes into `said`.
  */
-async function followInLedger($: EngineInterface, call: Call, { sessions = [] }: Given, { fields }: PlanChange, said: string[]): Promise<Written | null> {
+async function followInLedger($: EngineInterface, call: Call, { items = [], sessions = [] }: Given, { fields }: PlanChange, said: string[]): Promise<Written | null> {
+  const givenUp = items.flatMap(({ id, dropped }) => (id === undefined || dropped === undefined ? [] : [id]))
   const moved = sessions.flatMap(({ requirements = [] }) => requirements)
-  if (moved.length === 0) return null
+  if (givenUp.length + moved.length === 0) return null
   const ownerOf = (id: string): string => fields.requirements?.find((one) => one.id === id)?.session ?? ''
   const { items: open } = await readOpen($, call)
+  const freed = open.filter(({ kind, item = '' }) => kind === 'finding' && givenUp.includes(item)).map(({ id }) => id)
   const close = open.flatMap((entry) => {
     const { id, requirement = '' } = entry
     return awaitedBy(entry) === 'carried' && moved.includes(requirement) ? [{ id, how: 'moot', evidence: ownerOf(requirement) }] : []
   })
-  if (close.length === 0) return null
-  const written = asWritten(await enter($, call, { close })) ?? { kind: 'stopped' }
-  if (written.kind === 'written') said.push(settleTexts.closed(close))
+  if (freed.length + close.length === 0) return null
+  const change = freed.map((id) => ({ id, fields: { item: null } }))
+  const written = asWritten(await enter($, call, { change, close })) ?? { kind: 'stopped' }
+  if (written.kind !== 'written') return written
+  if (freed.length > 0) said.push(planTexts.freed(freed))
+  if (close.length > 0) said.push(settleTexts.closed(close))
   return written
 }
 
