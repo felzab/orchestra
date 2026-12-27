@@ -84,7 +84,9 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const isWish = work.sessions.length > 1 || before !== undefined
   const since = await changesSince($, facts, last.commit)
   if (since === null || last.commit === null) return null
-  if (isWish || whole.length > 1) {
+  // Several who go out at once are one check, and the first of them looks at its repairs.
+  const isOneCheck = whole.every(({ round, commit }) => round === 1 && commit === last.commit)
+  if (isWish || !isOneCheck) {
     // More than a repair was built since, such as another part. What the check of that brings gets none of its own, or each
     // long repair would send out the next one.
     if (since.changedLines <= linesOfOwnSize || (await isFurtherCheck($, folder, last.name))) return null

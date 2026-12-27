@@ -101,8 +101,10 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
       return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null }))]
     }),
   )
+  // Two calls of one message go out within a second, and whoever of them answers first is not the first for that.
+  const byName = (one: Asked, other: Asked): number => one.name.localeCompare(other.name, 'en', { numeric: true })
   return {
-    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
+    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || byName(one, other) || Date.parse(one.at) - Date.parse(other.at)),
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
     lines: log.items,
