@@ -42,7 +42,8 @@ export const renderTexts = {
   willUse: (name: string, path: string): string =>
     `The browser with which \`render\` takes pictures of a page here is ${name}, at ${path}. Look for no other.`,
   noneHere: (names: readonly string[]): string =>
-    `This computer has no browser with which \`render\` takes pictures of a page. Looked for: ${names.join(', ')}.`,
+    `This computer has no browser with which \`render\` takes pictures of a page. Looked for: ${names.join(', ')}. ` +
+    'Where the work makes or changes a page, tell them that nobody can see here how it looks.',
   /** `scheme` is the look that was asked for and that the browser gives. */
   taken: (path: string, size: Size, scheme?: Scheme): string =>
     `- ${path}: ${pixels(size)}${scheme === undefined ? '' : `, the page asked for its ${scheme} look`}`,

@@ -1,7 +1,7 @@
 // A made-up git for the tests of what works with branches, trees and merges. It holds one repository in the files of the
 // made-up disk, so that a test writes a file and git sees it. A command, an option or a word it does not know throws, and so
-// does a call whose answer it would have to guess, so that no test stands on a guess. checks/git.check.ts compares it with
-// the real one.
+// does a call whose answer it would have to guess, so that no test stands on a guess. The five files `checks/git-*.check.ts`
+// compare it with the real one.
 //
 // It is simpler than git in three ways. A file's change on one side of a merge is one stretch of lines, from the first that
 // differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
@@ -164,7 +164,10 @@ const isBinary = (...texts: readonly string[]): boolean => texts.some((text) => 
 
 /** The lines the change from one text to the other deletes and adds, each behind its sign, the deleted ones first. */
 function changedLines(was: string, now: string): readonly string[] {
-  const [old, young] = [linesOf(was), linesOf(now)]
+  // Only the stretch that differs is compared, since that takes time by the product of both sides' lines.
+  const whole = linesOf(was)
+  const { start, end, lines: young } = stretchOf(whole, linesOf(now))
+  const old = whole.slice(start, end)
   // How many lines both hold in one order from the two places on.
   const rows: number[][] = Array.from({ length: old.length + 1 }, () => new Array<number>(young.length + 1).fill(0))
   const at = (one: number, other: number): number => rows[one]?.[other] ?? 0

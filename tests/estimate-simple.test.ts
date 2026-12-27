@@ -221,7 +221,7 @@ test('Claude reads the same end by a call and in status, and a start says before
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
     expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. For a far larger work name instead')
     expect(await folderOf([], null).call('begin', input)).toContain(
-      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose.',
+      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.',
     )
   }
 })
@@ -237,7 +237,7 @@ test('a start says for a work without a plan how long it takes and how much of t
   const order =
     ' A smaller one takes less and a larger one more. Tell them, as a rough guess from one work, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
-  const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose.'
+  const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
   const large =
     'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.'
   const forLarger = 'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from one work: about 7,000 changed lines with two agents that check take about'

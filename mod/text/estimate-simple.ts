@@ -48,7 +48,7 @@ export const simpleEndTexts = {
   /** In place of that where too few of their own have ended: with one agent that checks, and with two. */
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
-    'Tell them only the one for the level you choose.',
+    'Tell them only the one for the level you choose, as it stands and with no guess of your own.',
   /**
    * Behind either, whose works were mostly small. The one large work whose time was measured is that of `largeWork`: plain
    * Claude Code built it.
