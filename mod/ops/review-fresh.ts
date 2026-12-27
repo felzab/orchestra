@@ -1,25 +1,27 @@
 // Orders a new agent for a fix or for its reading in place of one whose conversation would cost more to wake than a new one.
 import type { EngineInterface } from 'claude-code'
 import { isNamedIn } from '../core/covered.ts'
-import { getsTree, type Job, typeOf } from '../core/jobs.ts'
+import { getsTree, isWriter, type Job, typeOf } from '../core/jobs.ts'
 import { type Earlier, readFacts } from '../core/order.ts'
 import { messagesFile, reportFile } from '../core/paths.ts'
-import { asReport, type LedgerEntry, type PlannedItem, type SessionStage } from '../core/records.ts'
+import { asReport, type Helper, type LedgerEntry, type PlannedItem, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Outcome, Passable, ReadingFacts, Scope } from '../core/types.ts'
 import type { Filed } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
+import { enter } from '../io/ledger.ts'
 import { isUndelivered, messagesOf, recordFirst } from '../io/messages.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
 import { readJson, readText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
+import { holdTexts } from '../text/dispatch.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { restedWriterTexts } from '../text/rested-writer.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
-import { passes, refuse, withUnsaved } from './do.ts'
+import { passes, refuse, settleRefusal, withUnsaved } from './do.ts'
 import { findOperation, makeRegistry } from './registry.ts'
 
 /** What an agent wrote stays with Claude for five minutes. Behind that waking it pays for its whole conversation again. */
@@ -139,10 +141,39 @@ function isNamedBy(message: string, { id, from = '' }: LedgerEntry): boolean {
   return isNamedIn(message, id) || (number !== '' && message.includes(`${name}.${round}.`) && isNamedIn(message, number))
 }
 
+/** Whether an agent had a copy of the project that is gone, as after its landing or once its work was given up. */
+async function isGone($: EngineInterface, { tree = null }: Helper): Promise<boolean> {
+  return tree !== null && !(await $.fs.exists(`${tree}/.git`))
+}
+
+/** The last writer in turn that has gone out with what this one built of the item, or `null` where none has or nothing of its work stands. */
+async function findHeir($: EngineInterface, { helpers }: Stand, { name, item }: Helper): Promise<Helper | null> {
+  const line: Helper[] = []
+  for (let last = name; ;) {
+    const next = helpers.find((one) => one.succeeds === last && one.item === item && isWriter(one.job ?? '') && (one.agentId ?? null) !== null)
+    // Two records name each other only where one was edited by hand.
+    if (next === undefined || line.includes(next)) break
+    line.push(next)
+    last = next.name
+  }
+  const heir = line.at(-1)
+  return heir === undefined || (await isGone($, heir)) ? null : heir
+}
+
+/** Closes the entry of the ledger that held this very message back, which nobody is to send again. */
+async function closeHeld($: EngineInterface, scope: Scope, { folder, entries, work }: Stand, name: string, message: string, evidence: string): Promise<void> {
+  const path = messagesFile(folder, name)
+  const file = await readText($, path)
+  const held = (file.kind === 'found' ? messagesOf(file.value) : []).filter(({ text }) => text === message).map(({ at }) => holdTexts.message(name, path, at))
+  const close = entries.filter(({ kind, text }) => kind === 'message' && held.includes(text)).map(({ id }) => ({ id, how: 'moot', evidence }))
+  if (close.length > 0) await enter($, scope, { close }, work.name)
+}
+
 /**
  * Orders a new writer in place of this one, where a message asks it to mend what is open on its item before that lands and
  * waking it costs more. It gives what the coordinator reads in place of the delivery, or `null` where the message goes out: also
- * where `brief` gives no order, since the writer that rests can mend it all the same.
+ * where `brief` gives no order, since the writer that rests can mend it all the same. Where another has the work by now, or
+ * nothing of it is left to mend, it gives that in place of an order.
  */
 export async function orderFreshWriter($: EngineInterface, scope: Scope, folder: string, name: string): Promise<string | null> {
   const stand = await readStand($, folder).catch((error: unknown) => {
@@ -155,7 +186,15 @@ export async function orderFreshWriter($: EngineInterface, scope: Scope, folder:
   const message = await messageTo($, stand, name)
   if (message === null) return null
   const findings = stand.entries.filter((one) => one.kind === 'finding' && one.item === item.id && isNamedBy(message, one)).map(({ id }) => id)
-  if (findings.length === 0 || !(await isDearToWake($, stand, name, mostToWakeWriter))) return null
+  if (findings.length === 0) return null
+  const heir = await findHeir($, stand, record)
+  if (heir === null && !(await isDearToWake($, stand, name, mostToWakeWriter))) return null
+  if (heir !== null || (await isGone($, record))) {
+    const reason = heir === null ? restedWriterTexts.nothingLeft(name, item.id) : restedWriterTexts.takenUp(name, heir.name)
+    const { deny } = await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })
+    if (deny !== null) await closeHeld($, scope, stand, name, message, reason)
+    return deny
+  }
 
   const call: Call = { ...scope, input: {}, caller: 'coordinator', agentId: null, origin: null, isTyped: false, notes: [] }
   const run = async (operation: string, input: JsonObject): Promise<Outcome | Passable | undefined> =>

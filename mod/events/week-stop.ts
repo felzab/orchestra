@@ -159,7 +159,7 @@ async function goOn($: EngineInterface, conversation: string): Promise<void> {
     const live = await findLiveSession($, scope)
     if (live === null || live.session.stoppedAt !== null) return
     if ((await readSettings($, scope)).inForce.continueAfterReset.value !== true) return
-    const waiting = await readWaiting($, scope, live)
+    const waiting = await readWaiting($, scope, live, true)
     if (!isAnyWaiting(waiting)) return
     // One that no start closes is named at that turn's end alone, which closes it, so that it goes out once.
     const entries = waiting.entries.filter((entry) => entry.kind !== 'dispatch' || isClosedByStart(entry))

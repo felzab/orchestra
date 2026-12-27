@@ -7,7 +7,7 @@ import { commandsIn, keepYes, mayRun, withoutYes } from '../io/command-approval.
 import { askGit, listStatus } from '../io/commit-own.ts'
 import { changeSettings, isSame, readSettings } from '../io/config.ts'
 import { git } from '../io/git.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
 import { gitWithHooks, isLate } from '../io/hooks.ts'
 import { barOf } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
@@ -92,7 +92,8 @@ export async function isFileChanged($: EngineInterface, { place }: Call): Promis
 /**
  * Puts the question on commands without a yes that the coordinator has just written into the project's file, which would else
  * come before the first of them runs, and commits the file after a yes. Nobody is asked while they are away, nor without a
- * session, where no yes could be stored. `fault` is why the file was not committed.
+ * session, where no yes could be stored. Without such a command only a change that is in no commit yet is committed, as one
+ * whose commit failed behind the yes. `fault` is why the file was not committed.
  */
 export async function askAtOnce(
   $: EngineInterface,
@@ -101,6 +102,10 @@ export async function askAtOnce(
   wasChanged: boolean,
 ): Promise<{ readonly said: readonly string[]; readonly fault: string | null }> {
   const live = await step(steps.askBars, () => findLiveSession($, call))
+  if (commands.length === 0) {
+    const isLeft = live !== null && (await isFileChanged($, call))
+    return isLeft ? commitWritten($, call, live, [], wasChanged) : { said: [], fault: null }
+  }
   if (live === null || (await readAway($, call)) !== null) return { said: [texts.withoutYes(commands)], fault: null }
   const by = { allowed: [] as string[], refused: [] as string[], unasked: [] as string[] }
   // One dialog shows all of them, and a person who closed it does not get it again at once.
@@ -113,7 +118,18 @@ export async function askAtOnce(
     ...(by.refused.length === 0 ? [] : [approvalTexts.refused(by.refused)]),
     ...(by.unasked.length === 0 ? [] : [texts.withoutYes(by.unasked)]),
   ]
-  if (by.allowed.length === 0 || live.session.branch === null) return { said, fault: null }
+  return by.allowed.length === 0 ? { said, fault: null } : commitWritten($, call, live, said, wasChanged)
+}
+
+/** Commits the file for `askAtOnce`, with `said` in front of what it answers. A session without a branch commits nothing. */
+async function commitWritten(
+  $: EngineInterface,
+  call: Call,
+  { session }: Live,
+  said: readonly string[],
+  wasChanged: boolean,
+): ReturnType<typeof askAtOnce> {
+  if (session.branch === null) return { said, fault: null }
   const bar = await step(steps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return { said, fault: bar.text }
   const { kind, text } = await step(steps.commit, () => commit($, call, bar.branch, wasChanged))

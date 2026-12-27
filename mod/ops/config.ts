@@ -171,8 +171,10 @@ async function change(
   }
   // Asked now, since the command may first run long after the person has gone.
   const kept = commandsOf(after.inForce).filter((command) => commands.includes(command))
-  const isNew = setsCommands && kept.length > 0 ? await withoutYes($, call, [...new Set(kept)]) : []
-  const { said, fault } = isNew.length === 0 ? { said: [], fault: null } : await askAtOnce($, call, isNew, wasChanged)
+  const { said, fault } =
+    setsCommands && kept.length > 0
+      ? await askAtOnce($, call, await withoutYes($, call, [...new Set(kept)]), wasChanged)
+      : { said: [], fault: null }
   if (fault !== null) unsaved.push(fault)
   return {
     kind: unsaved.length > 0 ? 'failed' : 'ran',

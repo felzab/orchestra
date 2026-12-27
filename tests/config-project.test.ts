@@ -198,6 +198,40 @@ test('a command that Claude sets is asked about at once and committed after a ye
   expect([kept.exitCode, kept.text.split('\n').slice(1), alone.branch(), alone.asked]).toEqual([0, [texts.withoutYes(['npm test'])], ['', 0], []])
 })
 
+test('a command that has its yes already is committed by the call that sets it, also where the commit failed behind the yes', async () => {
+  const set = { set: { gate: 'npm test' } }
+  /** Each gives what mends it. */
+  const cases: readonly (readonly [string, (desk: ReturnType<typeof shop>) => Promise<() => unknown>])[] = [
+    ['a hook refused', async (desk) => {
+      desk.git.hooks.set('pre-commit', 'not clean')
+      expect((await desk.call(set)).exitCode).toBe(1)
+      return () => { desk.git.hooks.clear() }
+    }],
+    ['another branch', async (desk) => {
+      desk.ask('switch', '-c', 'mine')
+      expect((await desk.call(set)).exitCode).toBe(1)
+      return () => desk.ask('switch', 'shop-1')
+    }],
+    ['a yes from the session that planned', async (desk) => {
+      const branched = desk.files.get(record) ?? ''
+      desk.files.set(record, branched.replace('"branch":"shop-1"', '"branch":null'))
+      expect((await desk.call({ project: set.set, words: 'Yes.' })).text).toContain(texts.noBranch)
+      return () => desk.files.set(record, branched)
+    }],
+  ]
+  for (const [what, before] of cases) {
+    const desk = shop({}, 'shop-1', [approvalTexts.yes(1)])
+    const mend = await before(desk)
+    mend()
+    const asked = desk.asked.length
+    const made = await desk.call(set)
+    expect([what, made.exitCode, made.text.includes(texts.committed('shop-1')), desk.branch()]).toEqual([what, 0, true, oneCommit])
+    // Once nothing is left to commit, the answer names the setting alone.
+    const again = await desk.call(set)
+    expect([what, again.exitCode, again.text.split('\n').length, desk.branch(), desk.asked.length]).toEqual([what, 0, 1, oneCommit, asked])
+  }
+})
+
 test('a yes that cannot be stored is told apart from those that are', async () => {
   const desk = shop()
   desk.breaks.yesTo = 'npm test'
