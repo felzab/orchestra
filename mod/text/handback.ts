@@ -233,6 +233,7 @@ export const handbackTexts = {
   takenBack: (title: string | null, paths: readonly string[]): string => `- Taken back: ${changed(title, paths)}`,
   /** What was committed in Git without `land`, so that nothing says which part of the plan it was for. */
   unrecorded: (paths: readonly string[]): string => `- A change that is in Git but was never entered in the plan: ${firstOf(paths)}`,
+  inNoCommit: (paths: readonly string[]): string => `Changed, but in no Git commit, so on no branch: ${firstOf(paths)}.`,
   /** A planned session. `specification` is the path of its specification, where that is to be named. */
   session: (name: string, builds: string | undefined, specification: string | null): string =>
     `- The session \`${name}\`.` +

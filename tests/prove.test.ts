@@ -258,6 +258,25 @@ test('a call is taken whole or not at all, and what it shows holds until the ite
   expect(states()).toEqual(['proven', 'proven', 'open', 'proven'])
 })
 
+test('the proof the plan holds already closes no finding that came behind it, and the call that was cut off is still made good', async () => {
+  const { land, commit, prove, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const found = (id: string, at: string): string => `${JSON.stringify({ id, at, event: 'open', kind: 'finding', text: 'REQ-1 is not met.', holder: 'coordinator', class: 'important', requirement: 'REQ-1' })}\n`
+  expect((await prove(tested('REQ-1', landing))).text).toBe(proveTexts.proven(['REQ-1']))
+  files.set(ledger, found('L-1', '2099-01-01T00:00:00.000Z'))
+  expect((await prove(tested('REQ-1', landing))).text).toBe(`${proveTexts.proven(['REQ-1'])}\n\n${proveTexts.sameProof(['L-1'])}`)
+  // On the commit of its repair it is another proof, and one older than the proof was closed by it but for the cut.
+  expect((await prove(tested('REQ-1', commit()))).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+  files.set(ledger, found('L-1', '2000-01-01T00:00:00.000Z'))
+  expect((await prove(tested('REQ-1', landing))).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+  // Without a landing the repair leaves the same proof.
+  const small = { requirements: ['REQ-4'], kind: 'test', what: 'pnpm test', exitCode: 0 }
+  await prove(small)
+  files.set(ledger, found('L-1', '2099-01-01T00:00:00.000Z').replaceAll('REQ-1', 'REQ-4'))
+  expect((await prove(small)).text).toContain(settleTexts.closed([{ id: 'L-1', how: 'fixed' }]))
+})
+
 test('a proof of another kind than the plan names stands beside it and proves nothing alone', async () => {
   const { land, prove, states, evidence } = shop()
   const { landing } = land()

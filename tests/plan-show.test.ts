@@ -59,6 +59,12 @@ const settledBy = (line: object): Readonly<Record<string, string>> => {
   return { [`${shop}/ledger/0001.jsonl`]: [asked, { id: 'L-1', at, ...line }].map((one) => `${JSON.stringify(one)}\n`).join('') }
 }
 
+/** The ledger with an important finding that was closed so without having been asked about. */
+const closedAs = (how: string, evidence: string): Readonly<Record<string, string>> => {
+  const found = { id: 'L-1', at, event: 'open', kind: 'finding', text: 'The rounding is off', holder: 'coordinator', class: 'important' }
+  return { [`${shop}/ledger/0001.jsonl`]: [found, { id: 'L-1', at, event: 'close', how, evidence }].map((one) => `${JSON.stringify(one)}\n`).join('') }
+}
+
 /** What one case changes in a sound plan. */
 interface Changed {
   readonly requirements?: readonly PlannedRequirement[]
@@ -105,7 +111,7 @@ function shopOf(
 }
 const show = (changed: Changed) => shopOf(changed).show()
 
-const none: PlanGaps = { sentences: [], rulings: [], answers: [], again: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [], unsaid: [] }
+const none: PlanGaps = { sentences: [], rulings: [], answers: [], again: [], baseless: [], outdated: [], unplaced: [], unowned: [], bare: [], early: [], unsaid: [] }
 
 test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
   const both = [requirement(1), requirement(2, { session: 'shop-2' })]
@@ -138,6 +144,13 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { rulings: [3] },
     ],
     ['a yes to a thing an agent met beside its task', { files: onFinding(1, { from: 'S1-BUILD 1 B1' }) }, { rulings: [1] }],
+    [
+      'a yes to a finding that was closed by it without having been asked',
+      { files: closedAs('ruled', 'ruling 2'), rulings: [ruling(2, { reach: 'question', answer: 'Yes, repair it' })] },
+      { rulings: [2] },
+    ],
+    ['the same once a requirement cites it', { files: closedAs('ruled', 'ruling 2'), rulings: [ruling(2, { reach: 'question' })], requirements: cites('ruling 2') }, {}],
+    ['a finding that was closed as repaired', { files: closedAs('fixed', 'ruling 2'), rulings: [ruling(2, { reach: 'question' })] }, {}],
     ['one that a question of an agent ended with', { files: settledBy({ event: 'close', how: 'ruled', evidence: 'ruling 2' }), rulings: [ruling(2)] }, {}],
     ['one by which a finding was left', { files: settledBy({ event: 'change', holder: 'person', ruling: 3 }), rulings: wide }, {}],
     ['one for the session', { rulings: [ruling(2, { reach: 'session' })] }, {}],
@@ -160,6 +173,23 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       'the same beside other words',
       { rulings: [ruling(2), ruling(3, { answer: 'No', replaces: 2 })], requirements: cites('ruling 2, derived: L-7') },
       { rulings: [3] },
+    ],
+    [
+      'an answer that was changed after a requirement took it in beside a sentence, or taken back',
+      {
+        rulings: [ruling(2, { reach: 'question' }), ruling(3, { reach: 'question' }), ruling(4, { reach: 'question', answer: 'No', replaces: 2 }), ruling(5, { withdraws: 3 })],
+        requirements: [requirement(1, { source: 'sentence 1, ruling 2, ruling 3' }), both[1] ?? requirement(2)],
+      },
+      { outdated: [['REQ-1', 4], ['REQ-1', 5]] },
+    ],
+    [
+      'the same once it goes by the one that counts, or nothing changes by it',
+      {
+        rulings: [ruling(2, { reach: 'question' }), ruling(3, { reach: 'question' }), ruling(4, { reach: 'question', answer: 'No', replaces: 2 }), ruling(5, { withdraws: 3 })],
+        requirements: [requirement(1, { source: 'sentence 1, ruling 2, ruling 4' }), requirement(2, { source: 'sentence 2, ruling 3', session: 'shop-2' })],
+        plan: { context: [3, 'ruling 5'] },
+      },
+      {},
     ],
     [
       'a mark nobody said, at the level thorough',
@@ -279,6 +309,18 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     ],
     ['the same marked as context', { files: { [`${shop}/work.json`]: JSON.stringify(planning) }, rulings: [answered(2)], plan: { context: [3, 'ruling 2'] } }, {}],
     ['the same in a session that builds', { rulings: [answered(2)] }, {}],
+    [
+      'an answer of a page that asks for a change or holds a note, in a session that builds, and none that agrees',
+      {
+        rulings: [
+          answered(2, { source: 'page', recommended: 'fits', answer: 'change', note: 'say My orders' }),
+          answered(3, { source: 'page', recommended: 'Round', answer: 'Square' }),
+          answered(4, { source: 'page', recommended: 'Round', answer: 'Round', note: 'and a bit larger' }),
+          answered(5, { source: 'page', recommended: 'Round', answer: 'Round' }),
+        ],
+      },
+      { rulings: [2, 3, 4] },
+    ],
     [
       'a session that needs a later one',
       { requirements: [requirement(1, { needs: ['REQ-2'] }), requirement(2, { session: 'shop-2' })] },

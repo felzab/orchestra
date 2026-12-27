@@ -222,7 +222,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   const { from, ...given } = placed.given
   const file = from === undefined ? null : await step(planSteps.readFile, () => readNewLines($, call, from))
   if (file !== null && 'kind' in file) return file
-  const { lines = [], met = [] } = file ?? {}
+  const { lines = [], met = [], others = [] } = file ?? {}
   const fields = [...masked.fields, ...(file?.fields ?? [])]
   const told = [
     fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`,
@@ -260,9 +260,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     else {
       const ids = new Map(lines.map(({ raw }, index) => [raw, change.lineIds[index] ?? '']))
       const fault = await findFault($, call, () => step(planSteps.writeIds, () => writeIds($, call, from, ids)))
-      if (fault === null) said.push(planTexts.idsWritten(from))
-      else unsaved.push(fault, planTexts.idsNotWritten(from))
+      if (fault !== null) unsaved.push(fault, planTexts.idsNotWritten(from))
+      else if (others.length === 0) said.push(planTexts.idsWritten(from))
     }
+    if (others.length > 0) said.push(planTexts.otherForm(from, others))
   }
   const unfollowed = await findFault($, call, () => step(planSteps.writeLedger, () => followInLedger($, call, given, change, said)))
   if (unfollowed !== null) unsaved.push(unfollowed, planTexts.ledgerBehind)
@@ -475,10 +476,16 @@ interface ReadFile {
   readonly lines: readonly ReadLine[]
   /** The ids of the others. */
   readonly met: readonly MetId[]
+  /** The numbers of the lines that name a source or a proof and are read as no requirement. */
+  readonly others: readonly number[]
   /** The places a secret was taken out of. */
   readonly fields: readonly string[]
   readonly fault: string | null
 }
+
+/** Whether a line that is read as no requirement names a source or a proof all the same, such as behind a comma or on a line of its own. */
+const isInOtherForm = (line: string): boolean =>
+  /\bsource:\W*(?:sentence|ruling|derived)\b/i.test(line) || new RegExp(`\\bproof:\\W*(?:${proofKinds.join('|')})\\b`, 'i').test(line)
 
 /** Reads the file `from`, or gives how the call ends without it. */
 async function readNewLines($: EngineInterface, call: Call, path: string): Promise<ReadFile | Outcome> {
@@ -487,12 +494,16 @@ async function readNewLines($: EngineInterface, call: Call, path: string): Promi
   if (found.kind === 'missing') return refuse(planTexts.noFile(path))
   const lines: ReadLine[] = []
   const met: MetId[] = []
+  const others: number[] = []
   const fields: string[] = []
   let fault: string | null = null
   for (const [index, raw] of found.value.split(lineEnd).entries()) {
     const read = readRequirementLine(raw)
     const number = index + 1
-    if (read === null) continue
+    if (read === null) {
+      if (isInOtherForm(raw)) others.push(number)
+      continue
+    }
     if (read.id !== null) {
       met.push({ id: read.id, line: number })
       continue
@@ -503,7 +514,7 @@ async function readNewLines($: EngineInterface, call: Call, path: string): Promi
     fault ??= masked.fault
     lines.push({ ...read, ...(masked.value as unknown as Pick<ReadLine, 'statement' | 'source' | 'proof'>), number, raw })
   }
-  return { lines, met, fields, fault }
+  return { lines, met, others, fields, fault }
 }
 
 const lineEnd = /\r?\n/

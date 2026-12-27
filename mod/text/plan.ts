@@ -175,6 +175,9 @@ export const planTexts = {
   /** The reason in the session's record. */
   byPlan: 'It goes by a plan.',
   idsWritten: (path: string): string => `Each new line of ${path} bears its id now.`,
+  otherForm: (path: string, lines: readonly number[]): string =>
+    `Nothing was taken from ${lines.length === 1 ? 'line' : 'lines'} ${lines.map(String).join(', ')} of ${path}, which ${lines.length === 1 ? 'names' : 'name'} a source or a proof in another form. Write each ` +
+    'requirement there on one line, as `- It adds up. · source: sentence 1 · proof: test: pnpm test`, and call plan again with "from".',
   noNewLine: (path: string): string =>
     `No line of ${path} was added: a new one opens with "- ", has no id and holds a source and a proof.`,
   /** Behind the sentence on a write that did not go through, once the plan stands. */

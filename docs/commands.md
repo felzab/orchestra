@@ -184,8 +184,8 @@ It takes no fields.
 By hand:
 
 1. Read request.md, rulings.jsonl, amendments.jsonl and plan.json in the work's folder.
-2. Name each sentence, and each ruling whose reach is "work", that no requirement and no amendment cites and that "context" does not hold. Leave out a ruling that a later one withdraws or replaces, and one that sets a value.
-3. Name each requirement on no item, each item without a requirement, each requirement in no session, each requirement whose source names only such rulings, and each that needs one of a later session. Leave out what was dropped, carried or amended as not built, and what belongs to a session that has not begun.
+2. Name each sentence that no requirement and no amendment cites and that "context" does not hold, and each such ruling whose reach is "work", that closed a finding, or that asks on a page for something else than was recommended there. Leave out a ruling that a later one withdraws or replaces, and one that sets a value.
+3. Name each requirement on no item, each item without a requirement, each requirement in no session, each requirement whose source names a withdrawn or replaced ruling and not the one that counts now, and each that needs one of a later session. Leave out what was dropped, carried or amended as not built, and what belongs to a session that has not begun.
 4. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### estimate
