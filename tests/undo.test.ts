@@ -277,9 +277,9 @@ test('an item that holds another landing keeps it when an earlier one goes or co
   await undo(tip())
   expect(landedOf('S1')).toBe(fix)
   // Without the later one the item holds the earlier again, and with it what was proven for that one.
-  expect((await undo(fix)).text).toContain(`Another part of S1 still stands, by the Git commit ${first}`)
+  expect((await undo(fix)).text).toContain(`Another part of S1 still stands, by the Git commit ${first}, so the plan goes on counting S1 as done: "The till".`)
   expect(landedOf('S1')).toBe(first)
-  expect((await undo(tip())).text).toContain(`The plan counts S1 as done again, by the Git commit ${fix}`)
+  expect((await undo(tip())).text).toContain(`The plan counts S1 as done again, by the Git commit ${fix}: "The till".`)
   expect(landedOf('S1')).toBe(fix)
 
   // One that was landed by hand stands in no line of the log.
@@ -339,6 +339,21 @@ test('a change of the coordinator goes whole in one commit, by whichever of its 
     expect(back.text).toContain(`The change Claude made itself, landed as ${second} and ${first}, is back`)
     expect([texts(), landedOf('S1')]).toEqual([['one\n2\nthree\n', 'till\n', 'new\n'], second])
     expect(lines('undone').slice(2)).toMatchObject([{ landing: revert, revert: tip() }])
+  }
+})
+
+test('what is taken back or brought back is named as tried by nobody, with what the one who reads it can do', async () => {
+  const gate = { '.claude/orchestra/config.json': JSON.stringify({ gate: 'pnpm test' }) }
+  for (const [files, caller, does] of [
+    [gate, 'person', "tell Claude to run the project's check"],
+    [gate, 'coordinator', "run the project's check"],
+    [{}, 'person', 'try it out once'],
+  ] as const) {
+    const made = shop()
+    made.commit({ 'c.txt': 'c\n', ...files })
+    made.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+    expect((await made.undo(undefined, caller)).text).toContain(`\n\nNobody has tried the project since, and other parts may use what is gone: ${does}.\n\n`)
+    expect((await made.undo(made.tip(), caller)).text).toContain(`\n\nNobody has tried the project since, and other parts may not fit what is back: ${does}.\n\n`)
   }
 })
 

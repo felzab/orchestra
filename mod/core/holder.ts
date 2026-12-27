@@ -76,6 +76,10 @@ export function findOpenSession(work: Work): Session | null {
 export const hasNotReported = ({ report, state }: Helper): boolean =>
   report === null || state === 'dispatched' || state === 'running' || state === 'stopped'
 
+/** Whether one of these agents has taken up the work of this one, which is then no longer to be named as cut off. */
+export const isTakenUp = ({ name }: Pick<Helper, 'name'>, helpers: readonly Helper[]): boolean =>
+  helpers.some(({ succeeds }) => succeeds === name)
+
 /** The sessions with this conversation in the open one, or `null` where it stands there already. */
 export function goOnWith(work: Work, conversation: Conversation): Pick<Work, 'sessions'> | null {
   const open = findOpenSession(work)

@@ -150,6 +150,12 @@ export const undoTexts = {
     isBack
       ? `The Git commit ${revert} had brought ${workOf(named)} back, and that was not written down.`
       : `The Git commit ${revert} had taken back ${inARow(named.commits)}, with ${workOf(named)}, and that was not written down.`,
+  /** `isPerson` is whether the person typed the command, and `hasCheck` whether the project may have one of its own to run. */
+  untried: ({ isBack, isPerson, hasCheck }: { readonly isBack: boolean; readonly isPerson: boolean; readonly hasCheck: boolean }): string => {
+    const why = isBack ? 'other parts may not fit what is back' : 'other parts may use what is gone'
+    const check = isPerson ? "tell Claude to run the project's check" : "run the project's check"
+    return `Nobody has tried the project since, and ${why}: ${hasCheck ? check : 'try it out once'}.`
+  },
   /** The commits that may be a part of the change and that nobody recorded, or `null` where there are none. */
   unrecorded: (commits: Asked['unrecorded']): string | null =>
     commits.length === 0

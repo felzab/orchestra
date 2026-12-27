@@ -135,7 +135,7 @@ async function settleItem($: EngineInterface, undone: Undone): Promise<string | 
     told =
       landed === undefined
         ? undoPartTexts.open(item.id, item.title)
-        : (isUndoOfUndo ? undoPartTexts.isBack : undoPartTexts.stands)(item.id, landed)
+        : (isUndoOfUndo ? undoPartTexts.isBack : undoPartTexts.stands)(item.id, item.title, landed)
   }
   const about = { folder, session, conversation: scope.place.conversation }
   const unlogged = endUnwritten(await lineInto($, scope, about, 'undone', { landing, revert }))

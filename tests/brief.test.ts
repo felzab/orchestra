@@ -891,6 +891,8 @@ test('an agent whose record reads running and that does not run is taken up by t
   ]) {
     expect([path, order.includes(`\`${path}\``)]).toEqual([path, true])
   }
+  // Git is refused in that tree with the whole call, so the order names what is not.
+  expect(order).toMatch(/Its tree, .*agent-a1`\. .* look into this one with `ls`, with `diff -rq --exclude=\.git`/u)
   // The record counts two rounds, and the second filed no report.
   expect(order).not.toContain(earlierFiles.second)
 })

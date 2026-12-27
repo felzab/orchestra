@@ -4,6 +4,7 @@ import { toMend } from '../core/covered.ts'
 import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { onlyPlanned } from '../core/names.ts'
 import {
   asTold,
   endIn,
@@ -50,6 +51,7 @@ import {
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Unreadable } from '../core/types.ts'
+import { findOutdated } from '../ops/end-review.ts'
 import { look, readHeld } from './holder.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
@@ -197,7 +199,8 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
-  const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
+  const outdated = await findOutdated($, scope, { work, session, plan, helpers, log: lines })
+  const known = { kind: work.kind, plan, session, helpers, final, hasFindings, outdated }
   const parts = partsIn(known, asked, rulings)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
@@ -233,7 +236,8 @@ export async function readOutlook(
   // A time that still lies ahead is told again where the level calls for readers of whom none has reported yet, and where
   // the plan has grown so far that a first one would wait for more parts to land.
   const begun = stands ? { ...parts, isBegun: true } : parts
-  const reckoned = likelyOf({ forecast, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, stands })
+  const isPlanned = earlier.some((one) => onlyPlanned(work, one))
+  const reckoned = likelyOf({ forecast, parts: begun, factors, isOfOtherWork, isPlanned, session: session.name, helpers, lines, stands })
   const rate = await readRate($, scope, { work, lines })
   // Once all is done there is no end to name. Nor is there one where a job has no time and no like: a time told before goes at
   // once then, since it did not count that one.

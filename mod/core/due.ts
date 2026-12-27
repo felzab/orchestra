@@ -101,6 +101,8 @@ export interface DueFacts {
   readonly landings?: ReadonlyMap<string, LandingStand> | null
   /** The changes the coordinator made and recorded itself that nobody read yet, with the commit of the last one. */
   readonly own?: readonly { readonly gap: Gap; readonly by: string }[]
+  /** Which fix each agent of the session was last asked to read, by the commit its message names. */
+  readonly rereads?: readonly { readonly name: string; readonly commit: string }[]
   /** The entries of the messages that may go by now, of those that waited for the person's word on another round of fixes. */
   readonly rounds?: readonly string[]
   /** The small findings that are left once all else is done, by who mends them together. */
@@ -480,7 +482,7 @@ function landingOf(
 function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
   if (facts.session.stoppedAt !== null) return []
   return (facts.own ?? []).flatMap(({ gap, by }) =>
-    isBeingRead(gap, facts, reports) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(facts, gap, by, `${gap.item ?? ''} ${by}`)],
+    isBeingRead(gap, facts, reports, by) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(facts, gap, by, `${gap.item ?? ''} ${by}`)],
   )
 }
 
@@ -504,13 +506,15 @@ const unreadStep = ({ work }: DueFacts, gap: Gap, by: string, state: string) => 
 
 /**
  * Whether an agent is at the reading that is missing, or its report is to be judged, or its start waits, each of which is
- * named by itself. Whoever found a fault on the item may be a reader of all of the session.
+ * named by itself. Whoever found a fault on the item may be a reader of all of the session, and once the change has landed
+ * and closed it, the message on `commit` alone says who reads that.
  */
-function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports: ReturnType<typeof findUnjudged>): boolean {
+function isBeingRead(gap: Gap, { helpers, running, entries, rereads = [] }: DueFacts, reports: ReturnType<typeof findUnjudged>, commit?: string): boolean {
   const readers = [
     ...(gap.kind === 'waits' ? gap.names : []),
     ...helpers.filter((one) => one.item === gap.item).map(({ name }) => name),
     ...entries.filter(({ item }) => item !== undefined && item === gap.item).map(({ from = '' }) => from.split(' ')[0] ?? ''),
+    ...rereads.filter((one) => one.commit === commit).map(({ name }) => name),
   ]
   const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message').map(({ agent }) => agent)
   return readers.some((name) => running.includes(name) || starts.includes(name) || reports.some((one) => one.name === name))

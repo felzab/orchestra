@@ -609,6 +609,19 @@ test("a work's first session takes its time from the project's newest ended work
   expect(await turned.estimate()).toContain('14:30, in about 2.5 hours')
 })
 
+test('behind a session that only planned, 25 agents are told as about 38, and behind one that built as five times as many', async () => {
+  // Nobody reads at the level quick, so each part is one agent, which took half a point of the week each before.
+  const plan = { items: Array.from({ length: 25 }, (_one, index) => item(`S${String(index + 1)}`)) }
+  const took = ['OLD-1', 'OLD-2'].map((name) => measured(name, 'build', 20, { session: 'shop-1', item: 'P1' }))
+  const lines = [...week, line('counted', { at: at(-301), minutes: 0, agents: 0, parts: 2 }, 'shop-1'), ...took.map((one) => one.line)]
+  const shareBehind = async (name: string): Promise<string | undefined> => {
+    const one = shop({ plan, lines, helpers: took.map(({ helper }) => helper), change: { way: 'quick' }, percent: 10 })
+    for (const [path, text] of one.files) one.files.set(path, text.replaceAll('"shop-1"', `"${name}"`))
+    return /about ([\d.]+ % of your week, perhaps [\d.]+ to [\d.]+) %/u.exec(await one.estimate())?.[1]
+  }
+  expect([await shareBehind('shop-plan'), await shareBehind('shop-1')]).toEqual(['19 % of your week, perhaps 9.4 to 28', '63 % of your week, perhaps 31 to 94'])
+})
+
 test("a work's first session says by the project's last work whether the week holds it, and else that nobody can say", async () => {
   // Three to build and to read, and one each who reads and who uses the whole, at a point of the week each.
   const plan = { plan: { items: ['S1', 'S2', 'S3'].map((id) => item(id)) } }

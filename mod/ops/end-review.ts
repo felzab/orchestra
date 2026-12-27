@@ -370,6 +370,32 @@ export async function isHeldBy(
   return first === null || (commit !== null && (await isIn($, place.workspace, first.commit, commit, 'no')))
 }
 
+/**
+ * The newest stages over all of the session that `end` would not count, since a part came in behind what their readers had or
+ * is still to be built. The count of the agents to come has others in their place. A result in no commit goes by its files,
+ * which are looked at only at the end.
+ */
+export async function findOutdated(
+  $: EngineInterface,
+  scope: Scope,
+  { work: { kind }, plan, ...stand }: Pick<Stand, 'work' | 'session' | 'helpers' | 'log'> & { readonly plan: Plan | null },
+): Promise<readonly SessionStage[]> {
+  const { session } = stand
+  if (plan === null || kind !== 'build' || session.branch === null) return []
+  const newest = (['whole', 'exercise', 'final'] as const).flatMap(
+    (stage) => session.stages?.findLast((one) => one.stage === stage && isOverAll({ session, plan }, one)) ?? [],
+  )
+  if (newest.length === 0) return []
+  const parts = partsOf(plan, kind)
+  const isToBuild = (one: PlannedItem): boolean =>
+    one.landed === undefined && goesIntoGit(one) && isOfSession(plan, one, session.name) && !isForFinding(one, plan) && !hasNothingLeft(one, plan, [session.name])
+  if (parts.some(isToBuild)) return newest
+  const isWhole = await Promise.all(
+    newest.map(async ({ commit }) => (await Promise.all(parts.map((item) => isHeldBy($, scope, { ...stand, plan }, item, commit)))).every(Boolean)),
+  )
+  return newest.filter((_one, index) => isWhole[index] !== true)
+}
+
 /** What is read and used together: all that a session built, a range of a review, or a result in no commit. */
 interface Together extends Pick<ReadersAsked, 'items' | 'changed' | 'outside' | 'isInCommit' | 'isOnePart'> {
   /** Whether a stage over the session had all of it before it. */
