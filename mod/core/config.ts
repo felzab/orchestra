@@ -111,7 +111,7 @@ const entries = {
     minimum: 10,
     maximum: 600,
     default: 120,
-    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
+    description: 'The time limit of a shell command that only searches files and names no limit of its own. In auto and plan mode it is always 120 seconds.',
     'x-owner': 'person',
     'x-group': 'work',
   },

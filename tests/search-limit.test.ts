@@ -126,7 +126,7 @@ async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {
 const output = { stdout: 'a.txt\n', stderr: '', interrupted: false }
 const reached = { ...output, timedOutAfterMs: 10_000, backgroundTaskId: 'b7', backgroundOutputPath: '/tmp/b7.output' }
 const told =
-  'The search was stopped after 10 seconds, so what it found is not complete. Search fewer folders, or give this one search more time with `timeout`. The setting `searchTimeLimitSeconds` changes the limit for every search.'
+  'The search was stopped after 10 seconds, so what it found is not complete. Search fewer folders, or give this one search more time with `timeout`. The setting `searchTimeLimitSeconds` changes the limit for every search, but not in auto or plan mode.'
 
 test('a search that reached its limit is stopped, and the model reads what it printed and why it ended, no more', async () => {
   const stops = [{ tool: 'TaskStop', task_id: 'b7' }]
