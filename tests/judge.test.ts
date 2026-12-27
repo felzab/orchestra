@@ -231,6 +231,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     rounds: [{ round: 1, at: atMinute(-60), state: 'waiting', items: [{ question: 'Which colour?', entry: 'L-1' }] }],
   })
   const noneLeft = (at: number) => ({ ...told(at, at), agents: 5, as: ['noneLeft'] })
+  const steps = `${open('action')}${open('action', { id: 'L-2' })}`
   const allBuilt = planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"')
   const inLog = (...lines: readonly object[]) => ({ [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
   const standing = { ...inLog(told(60), built), [planPath]: planOf() }
@@ -285,6 +286,14 @@ test('where a report brings nothing the person has to hear, the answer holds the
       { [askedPath]: page.replace(',"entry":"L-1"', '') },
       `3 of 5 parts are done, the end is around 13:00.\n1 question waits for you on this page, unless you have already answered it in the chat: ${link}`,
     ],
+    ['steps of theirs, while somebody is at work', quiet, { [ledgerPath]: steps, ...reads }, '3 of 5 parts are done, the end is around 13:00.\nThe work goes on without you. 2 things are noted for you to do later.'],
+    [
+      'a step of theirs beside a question, while somebody is at work',
+      quiet,
+      { [ledgerPath]: `${open('question')}${open('action', { id: 'L-2' })}`, ...reads },
+      '3 of 5 parts are done, the end is around 13:00.\n1 question waits for you. 1 thing is noted for you to do later.',
+    ],
+    ['steps of theirs, and nobody at work', quiet, { [ledgerPath]: steps }, '3 of 5 parts are done, the end is around 13:00.\n2 things to do wait for you.'],
   ]
   const said: Record<string, string | null> = {}
   for (const [what, fields, files] of lines) said[what] = await answerOf(fields, files)
