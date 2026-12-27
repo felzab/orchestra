@@ -421,6 +421,22 @@ test('a work that another conversation made of this name meanwhile gets no word 
   expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
 
+test('a next stage that another conversation begins meanwhile is not begun a second time', async () => {
+  const over = session('shop-1', 'other', { end: before, nextStage: 'The members.' })
+  const plain = folderOf({ [`${shop}/work.json`]: JSON.stringify(work([over], { kind: 'question', end: { at: before, how: 'done' } })) })
+  const others = JSON.stringify(work([over, session('shop-2', 'other', { number: 2 })], { kind: 'question' }))
+  const folder = withFiles(plain, {
+    rename: async (from, to) => {
+      await plain.$.fs.rename(from, to)
+      if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
+    },
+  })
+  const { text, exitCode } = await call(folder, 'open', { work: 'shop', request: ['The members.'] })
+  expect([exitCode, text]).toEqual([1, expect.stringContaining('An unfinished work named "shop" waits in this folder already')])
+  expect(readWork(folder).sessions.map(({ name }) => name)).toEqual(['shop-1', 'shop-2'])
+  expect(folder.files.has(`${shop}/request.md`)).toBe(false)
+})
+
 test('a work that another folder made of this name while this one waited gets no conversation of this one', async () => {
   const plain = folderOf()
   const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))

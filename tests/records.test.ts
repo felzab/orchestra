@@ -172,6 +172,7 @@ const work: Required<Work> = {
       sweptAt: at,
       mayUseCredits: true,
       stages: [stage],
+      nextStage: 'The members.',
     },
   ],
   away: { since: at, told: ['waits'] },
@@ -470,7 +471,7 @@ const cases: readonly Case[] = [
       'sessions.0.stoppedAt',
     ],
     optional: [
-      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'].map(
+      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages', 'nextStage'].map(
         (name) => `sessions.0.${name}`,
       ),
       ...['further', 'fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),

@@ -174,12 +174,19 @@ export const simpleTexts = {
     `Send \`${name}\` one message with the points and the commit ${commit}, which its copy goes to by \`git checkout --detach\`, and call \`end\` again.`,
 
   // What nobody checked, once it has ended
-  /** `minutes` is `null` where nobody worked on it all the while. */
-  ended: (work: string, minutes: number | null): string => {
-    if (minutes === null) return `The work ${work} has ended.`
+  /** `minutes` is `null` where nobody worked on it all the while. `isStage` is whether a further stage was named. */
+  ended: (work: string, minutes: number | null, isStage = false): string => {
+    const over = `${isStage ? 'This stage of the work' : 'The work'} ${work} has ended.`
+    if (minutes === null) return over
     const whole = Math.round(minutes)
-    return `The work ${work} has ended. It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
+    return `${over} It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
   },
+  stageNamed: (work: string): string =>
+    `The next stage is written down. Once this one is in their main version, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
+  /** `numbers` are those of the rulings that hold such a list. */
+  listMayBeOpen: (work: string, numbers: readonly number[], path: string): string =>
+    `They agreed to a list, which stands as ${numbers.length === 1 ? 'ruling' : 'rulings'} ${numbers.join(', ')} in ${path}. Whatever is still open in it has to be opened under the same name, "${work}": ` +
+    'then call `end` once more with what comes next in "nextStage", so that a new conversation finds it too.',
   /** For Claude, with what the week's figure says. */
   ifAsked: (week: string): string => `Only where they ask what it took of their week: ${week}`,
   onlyWords: 'Nobody checked it, since only words or a look changed.',
@@ -215,5 +222,6 @@ export const simpleTexts = {
 export const simpleSteps = {
   writeOrder: 'write the order of whoever checks the work',
   askCheck: 'see that somebody checked the work',
+  nameStage: 'name the next stage of the work',
   giveFresh: 'order a fresh agent in place of one that rests',
 }

@@ -257,6 +257,8 @@ line holds the time, the operation it stands for, what was done or is to be reme
    `{ "at": "2026-01-02T03:04:05+01:00", "how": "done" }` in place of `null` as the `end` outside that list, with
    `stopped` for `done` where you end the work before all of it is built. Read `ledger/` first: no later start shows what
    is still open there.
+5. Where such a work has no `plan.json` and a further stage of it is still to be built, write what that stage builds as
+   `nextStage` into the session.
 
 [`end`](commands.md#end) holds the whole recipe. Once orchestra loads again, `/orchestra:start` goes on with a work that has
 not ended: it reads the note and shows Claude each line of `byhand.md`, which Claude enters where it belongs.
@@ -494,6 +496,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].stages[].further[].of` | text | The name of the agent that had left it |
 | `sessions[].stages[].fixes` | a whole number or `null` | How many times a reader was asked to read a fix |
 | `sessions[].stages[].endedAt` | a time or `null` | When it was closed |
+| `sessions[].nextStage` | text or `null` | What the next stage of the work builds, where a work without a plan goes in stages and Claude named one as this session ended. The next `/orchestra:start` in the folder names it, also in a new conversation, and the work goes on under the same name |
 | `away` | an object or `null` | That you are away. `null` while you are not |
 | `away.since` | a time | Since when |
 | `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `week` at the week's stop, `ended` at the session's end |

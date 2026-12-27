@@ -2,15 +2,16 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { planFile, reportPage, workFolder } from '../core/paths.ts'
-import { asPlan, type Session, type Work } from '../core/records.ts'
-import { isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
+import { planFile, reportPage, rulingsFile, workFolder } from '../core/paths.ts'
+import { asPlan, asRuling, type Session, type Work } from '../core/records.ts'
+import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
+import { standingRulings } from '../core/sources.ts'
 import type { EndFacts, EndPart, Place } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
-import { readJson } from '../io/store.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
@@ -27,6 +28,7 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   return [
     { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
     { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+    { kind: 'section', name: simpleSteps.nameStage, text: (facts) => sayStage($, facts) },
     { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
     { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
@@ -70,9 +72,11 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
+  // A stage is as large as a work, so it is checked as the first build of one is.
+  const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
   if (last === undefined) {
     const whoKnow = await withoutHarm($, folder, all)
-    const known = knownChecker(whoKnow, session)
+    const known = isLaterWish ? knownChecker(whoKnow, session) : null
     return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
   }
   const first = heirOf(all, (whole[0] ?? last).name)
@@ -85,7 +89,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
   // Each check gets one further look at its repairs, and a later wish the one look.
-  const isWish = work.sessions.length > 1 || before !== undefined
+  const isWish = isLaterWish || before !== undefined
   const since = await changesSince($, facts, last.commit)
   if (since === null || last.commit === null) return null
   // Several who go out at once are one check, and the first of them looks at its repairs.
@@ -136,6 +140,26 @@ function laterOf(looks: readonly Look[], commit: string | null) {
   return namesOf(atLast) === namesOf(looks) ? null : { count: namesOf(atLast), isAgain: false }
 }
 
+/** Whether this end, or the one it gives again, named what the next stage builds. */
+const namesStage = ({ call, session }: EndFacts): boolean => call.input.nextStage !== undefined || session.nextStage !== undefined
+
+/**
+ * For Claude: how the next stage begins, or, where none was named, that what is open in a list the person agreed to needs
+ * the same name. No record says what of a list is done.
+ */
+async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, work, endsWork } = facts
+  if (call.caller === 'person') return null
+  if (namesStage(facts)) return texts.stageNamed(work.name)
+  if (endsWork !== null || work.end?.how === 'stopped') return null
+  const { items } = await readLines($, rulingsFile(folder), asRuling)
+  const lists = standingRulings(items).filter(({ ruling }) => ruling.reach === 'work' && isList(ruling.question ?? ''))
+  return lists.length === 0 ? null : texts.listMayBeOpen(work.name, lists.map(({ ruling }) => ruling.number), rulingsFile(folder))
+}
+
+/** Whether a text that was put to the person lists several things, by its lines or its numbers, since it comes in any language. */
+const isList = (text: string): boolean => text.trim().split(/\n\s*/).length > 1 || (text.match(/(?:^|\s)\d+[.):]\s/g) ?? []).length > 1
+
 /** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
 async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const [line] = facts.isAgain ? [] : await findUpdates($, facts)
@@ -178,7 +202,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   // One that another conversation took up lay idle in between.
   const minutes = session.conversations.length > 1 ? null : (endedAt - Date.parse(session.start)) / 60_000
   const facts = [
-    ...[texts.ended(work.name, minutes), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
+    ...[texts.ended(work.name, minutes, namesStage(ending)), ...said, told.length === 0 ? null : texts.toldOf(told), unseen.length === 0 ? null : texts.inNoCommit(unseen)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]

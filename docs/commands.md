@@ -58,9 +58,10 @@ By hand:
 7. Where the person typed /orchestra:start and work.json has the field away, take that field out.
 8. Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.
 9. Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.
-10. Run the precondition commands of the next session and say what was found.
-11. Where no session of the work is open and the project has a remote, run git fetch origin \<base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.
-12. [Write it down](#writing-down-what-was-done-by-hand).
+10. Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.
+11. Run the precondition commands of the next session and say what was found.
+12. Where no session of the work is open and the project has a remote, run git fetch origin \<base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.
+13. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### open
 
@@ -70,7 +71,7 @@ Makes a new work, or begins a planned session of one. Who may call it: Claude an
 | --- | --- | --- | --- |
 | `work` | a text that is not empty | yes | One to three words in lower-case letters and digits, joined by hyphens. |
 | `kind` | build, research, question, review or plan | no | The sort of result asked for. A new work needs it. `review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing as it stands, such as a manual or a page, is `question`. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds. |
-| `request` | a list of at least 1 entry, each a text that is not empty | no | The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers. |
+| `request` | a list of at least 1 entry, each a text that is not empty | no | The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here or whose next stage `begin` names, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers. |
 | `way` | simple or thorough | no | The level the work is checked at. Without it, the one the person set, or else thorough. With a later instruction, the level from then on. A work that goes by a plan is checked thoroughly. |
 | `unchecked` | true or false | no | True where only words or a look change and a mistake shows at once, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing. |
 | `wayReason` | a text | no | Why it is checked at that level. |
@@ -549,6 +550,7 @@ Ends the session, and with the last one the work, and says what came of it and w
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
 | `endsWork` | a text that is not empty | no | The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, "good enough" says so too. Only where they said so. |
+| `nextStage` | a text that is not empty | no | Of a work without a plan that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name. |
 
 By hand:
 
@@ -560,9 +562,10 @@ By hand:
 6. In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.
 7. Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".
 8. Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.
-9. Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.
-10. Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.
-11. [Write it down](#writing-down-what-was-done-by-hand).
+9. Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json.
+10. Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.
+11. Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.
+12. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### remove
 

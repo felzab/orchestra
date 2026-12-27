@@ -64,7 +64,7 @@ export function open($: EngineInterface): Operation {
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           description:
-            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
+            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here or whose next stage `begin` names, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
         way: {
           enum: levels,
@@ -176,7 +176,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
   const known = record.kind === 'found' ? record.value : null
-  const earlier = await endedHere($, call, known, given)
+  const earlier = await findEnded($, call, known, given)
+  const isStage = earlier?.last.nextStage !== undefined
   const kind = given.kind ?? (isAgain ? record.value.kind : (earlier?.work.kind ?? null))
   if (kind === null) return refuse(known !== null && known.end !== null ? workTexts.newWork(name) : workTexts.notOpenHere(name))
   const session = kind === 'plan' ? `${name}-plan` : `${name}-${String((earlier?.work.sessions.length ?? 0) + 1)}`
@@ -196,9 +197,14 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const again = await settleFolder($, call, { kind: 'new' })
   if (again.kind !== 'free') return endUnsettled(again)
   // Another folder's conversation may have made a work of this name since the names were read, and taking the folder
-  // would enter this one there. It is looked for once more behind that, so that its record is never written over.
-  const isFree = async (): Promise<boolean> => earlier !== null || (await readJson($, workFile(folder), asWork)).kind === 'missing'
-  if (!(await isFree())) return refuse(nameTexts.work(name))
+  // would enter this one there. It is looked for once more behind that, so that its record is never written over. The same
+  // holds for a work that ended with a next stage, which any conversation of this folder may begin.
+  const isFree = async (): Promise<boolean> => {
+    const now = await readJson($, workFile(folder), asWork)
+    return earlier === null ? now.kind === 'missing' : now.kind === 'found' && now.value.end !== null
+  }
+  const notFree = refuse(earlier === null ? nameTexts.work(name) : workTexts.madeAlready(name))
+  if (!(await isFree())) return notFree
   // A playback that waited for a yes ended its turn before this call. Every turn that ends later says nothing of one.
   const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
   await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
@@ -214,7 +220,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
       : { ...earlier.work, kind, end: null, sessions: [...earlier.work.sessions, added] }
   const unsaved =
     taken ??
-    ((await isFree()) ? null : refuse(nameTexts.work(name))) ??
+    ((await isFree()) ? null : notFree) ??
     (await save(workSteps.writeRequest, () =>
       // A call that was cut short may have left the request here, so what stands there stays.
       changeText($, call, requestFile(folder), (old) => {
@@ -235,14 +241,15 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, { work: made, wish: earlier === null ? null : request.sentences.join('\n'), playback }) : null,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, { work: made, wish: earlier === null || isStage ? null : request.sentences.join('\n'), playback }) : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
 /**
  * What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. `wish` is what the person
- * wished for once it had ended, which goes to whoever checked the work, since they know it.
+ * wished for once it had ended, which goes to whoever checked the work, since they know it. A next stage is none: it is as
+ * large as a work, and whoever checked the last one may have worked for another conversation.
  */
 async function sayNext(
   $: EngineInterface,
@@ -266,14 +273,15 @@ async function sayNext(
 }
 
 /**
- * The work of this name that ended in this conversation and had no plan, with its last session, or `null`. A later wish
- * goes on with it by a further session, at a level of its own. In another conversation the name is taken, since nobody there has seen the work.
+ * The work of this name that ended and had no plan, with its last session, or `null`. A later wish goes on with it by a
+ * further session, at a level of its own. In another conversation the name is taken, since nobody there has seen the work,
+ * unless its end named a next stage, of which `begin` tells there.
  */
-async function endedHere($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
+async function findEnded($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
   const last = work?.sessions.at(-1)
   if (work === null || last === undefined || work.end === null || !isSimple({ kind: kind ?? work.kind }, null)) return null
   const isMine = last.conversations.some(({ id }) => id === call.place.conversation)
-  if (!isMine || !isSimple(work, null) || !(await isOfHere($, call, work, name))) return null
+  if (!(isMine || last.nextStage !== undefined) || !isSimple(work, null) || !(await isOfHere($, call, work, name))) return null
   return (await readJson($, planFile(workFolder(call.place.roots, name)), asPlan)).kind === 'missing' ? { work, last } : null
 }
 

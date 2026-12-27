@@ -143,6 +143,11 @@ export interface Session {
   readonly mayUseCredits?: boolean
   /** Each call of `review` that ordered readers, in their order. */
   readonly stages?: readonly SessionStage[]
+  /**
+   * What the next stage of a work without a plan builds, as it was written down at this session's end. The next session of
+   * the work builds it, whichever conversation opens it.
+   */
+  readonly nextStage?: string
 }
 
 export const stages = ['slice', 'whole', 'exercise', 'final'] as const
@@ -1021,8 +1026,9 @@ const work = object<Work>(
               ['further', 'fixes', 'endedAt'],
             ),
           ),
+          nextStage: text,
         },
-        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'],
+        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages', 'nextStage'],
       ),
     ),
     away: object<Away>(

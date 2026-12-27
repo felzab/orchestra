@@ -86,6 +86,16 @@ export const workTexts = {
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
     `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${levelOf(way)}.`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
+  /** Beside it, in a work without a plan. */
+  rulings: (path: string): string => `What they decided on the way, with the list of its parts where it has one, stands in ${path}.`,
+  /**
+   * Of a work without a plan that ended with a further stage to build. `stage` is in the person's words or Claude's, so it
+   * stands quoted. `pages` are the sentences on the request and the rulings, and `call` holds the fields of `open`.
+   */
+  nextStage: (work: string, stage: string, pages: readonly string[], call: string): string =>
+    `The work "${work}" goes in stages, and the last one has ended. What the next one builds, as it was written down then:\n${quote(stage)}\n${pages.join('\n')}\n` +
+    `Read that before you ask or build. Where the person wants this stage, begin it by \`open\` with these fields, and where they said more than yes, with their own words behind the text in "request":\n${call}\n` +
+    'Where they want something else, that is a new work with a name of its own.',
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const goesOn = `This conversation goes on with the work "${work}".`
@@ -259,6 +269,7 @@ export const workTexts = {
 export const workSteps = {
   findWorks: 'look for the works of this folder',
   findNames: 'look for the names that are taken',
+  findStages: 'look for works that go on with a further stage',
   findTakenBack: 'look for work that was taken back',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
