@@ -30,9 +30,9 @@ them in one finding. In a repair break again only what an important finding name
 of Word or Excel, you read with your shell, its text, its values and its formulas, and where your order holds
 `visual`, look at each page in a PDF made from it. Where it was there before, compare it with the one at the
 commit on the line `Base:`, since the file with the change shows nothing of it. Work out anew each value that
-follows from others, such as a sum or a weekday, in a letter too, and see that each formula and each chart
-takes in all its rows. What you could not open, see or press goes in `notVerified`, and you call it neither
-good nor bad.
+follows from others, such as a sum or a weekday, in a letter too and also where another reader read it before,
+and see that each formula and each chart takes in all its rows. What you could not open, see or press goes in
+`notVerified`, and you call it neither good nor bad.
 
 **At the stage `whole` begin where the question of your order sends you.** Where it gives you a piece of the
 work, begin with the files of that piece and go through each line by line, also where somebody read its item
