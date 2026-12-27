@@ -992,6 +992,16 @@ test('the lines of a file without an id are added, each gets its id, and every o
   }
 })
 
+test('the lines of a file that name a source or a proof in another form are named by their numbers', async () => {
+  const good = '- One holds · source: sentence 1 · proof: test: a'
+  const others = ['- Two holds, source: sentence 1, proof: test: b', '* Three holds · Source: sentence 1 · Proof: test: c', '- Four holds', '  · proof: test: d', 'The source: a list of theirs.']
+  const folder = folderOf({ [listPath]: [good, ...others].join('\n') })
+  const { text, exitCode } = await callPlan(folder, { from: listPath })
+  expect([exitCode, text]).toEqual([0, [planTexts.requirementsAdded(['REQ-1']), planTexts.otherForm(listPath, [2, 3, 5])].join('\n\n')])
+  const again = await callPlan(folder, { from: listPath })
+  expect(again.text).toBe([planTexts.noNewLine(listPath), planTexts.otherForm(listPath, [2, 3, 5])].join('\n\n'))
+})
+
 test('a call with a file that was cut off behind either write is made good by the same call', async () => {
   const leaky = listOf().replace('It is small.', `It is small, ${secret}.`)
   const whole = listOf('REQ-41', 'REQ-42', 'REQ-43').replace('It is small.', `It is small, ${secret}.`)
