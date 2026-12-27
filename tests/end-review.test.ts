@@ -5,6 +5,7 @@ import type { Plan } from '../mod/core/records.ts'
 import type { EndFacts, EndPart } from '../mod/core/types.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
+import { readOwn } from '../mod/io/likely.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { type Group, lastRepair } from '../mod/core/covered.ts'
@@ -64,6 +65,26 @@ async function done(made: Reviewed): Promise<void> {
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
   await readAll(made, 'W1')
 }
+
+test('a part that comes in behind the reading of the whole has all of it read and tried out anew in the count too', async () => {
+  const made = await reviewed()
+  await add(made, 'S1', 'R1')
+  await add(made, 'S2', 'R2')
+  await readAll(made, 'W1')
+  const count = async (): Promise<number> => {
+    // Each of them has reported, which the count reads in its record.
+    for (const [path, text] of made.files) if (path.startsWith(`${shop}/agents/`)) made.files.set(path, text.replace('"report":null', '"report":"a.md"'))
+    return (await readOwn(made.$, made.scope))?.outlook.forecast.toCome.length ?? -1
+  }
+  expect(await count()).toBe(0)
+  const wish = { items: [{ title: 'The order', paths: ['src/S3.ts'], requirements: [], premises: [] }] }
+  // Its builder, its reader, one who reads the whole and one who tries it out.
+  expect((await made.call('plan', wish)).text).toContain(planTexts.callsFor(4))
+  await add(made, 'S3', 'R3')
+  expect([await count(), await ask(made)]).toEqual([2, unreadAt('whole', 'exercise')])
+  await readAll(made, 'W2')
+  expect([await count(), await ask(made)]).toEqual([0, null])
+})
 
 /** An item was built, read by a reader of its own and landed. */
 async function add(made: Reviewed, item: string, reader: string): Promise<void> {

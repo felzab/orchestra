@@ -4,7 +4,7 @@ import { type Job, jobs, typeOf } from './jobs.ts'
 import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
 import { hasNothingLeft, isOfSession } from './ready.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, SessionStage, Stage, Work } from './records.ts'
 import { isCheckName } from './simple.ts'
 
 /** An agent the level of a session calls for. */
@@ -25,6 +25,11 @@ export interface Stand {
    * before it. Whoever does not look leaves its agents out.
    */
   readonly final?: { readonly hasProofs: boolean } | null
+  /**
+   * The stages over all of the session whose readers did not have each part, as `findOutdated` gives them, so that others read
+   * and try it out anew. Whoever does not look counts each stage as it was ordered.
+   */
+  readonly outdated?: readonly SessionStage[]
   /** Whether a finding is open that somebody still has to mend. Whoever does not look forecasts none of its repair. */
   readonly hasFindings?: boolean
 }
@@ -135,7 +140,7 @@ function readersOfSpecification({ session: { name, way }, helpers }: Stand, plan
  * one the project declares for its data, is not known here, so only the plan's own mark gives an item a second reader.
  */
 function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
-  const { kind, session, helpers, final, hasFindings = false } = stand
+  const { kind, session, helpers, final, hasFindings = false, outdated = [] } = stand
   const isBuilt = kind !== 'review'
   const isCommitted = (item: PlannedItem): boolean => !isBuilt || (kind === 'build' && session.branch !== null && goesIntoGit(item))
   const committed = own.filter(isCommitted)
@@ -166,7 +171,7 @@ function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[])
   const singles = new Set((plan.items ?? []).filter((one) => !isStage(one) || one.stage === 'slice').map(({ id }) => id))
   const line = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
   /** The item of the newest such stage, with a place for each order it holds, whoever took that agent's work up. */
-  const standingAt = (stage: Stage, isOn: (item: string) => boolean): { item: string; places: readonly Place[] } | null => {
+  const standingAt = (stage: Stage, isOn: (item: string) => boolean): { item: string; places: readonly Place[]; isOutdated: boolean } | null => {
     const standing = session.stages?.findLast((one) => one.stage === stage && isOn(one.item))
     if (standing === undefined) return null
     const { item, readers } = standing
@@ -177,7 +182,7 @@ function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[])
       if (agent !== null) taken.add(agent)
       return [{ item, job, agent }]
     })
-    return { item, places }
+    return { item, places, isOutdated: outdated.includes(standing) }
   }
   /** What the orders of a stage say once it has any, and before that whom its level calls for. */
   const readersAt = (stage: Stage, id: string, agents: readonly Helper[], orders: readonly ReaderPlan[]): readonly Place[] => {
@@ -220,6 +225,7 @@ function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[])
     const sizes = { pathsOf: new Map(ids.map((id) => [id, [id]])), linesOf: new Map(ids.map((id) => [id, linesOfItem])) }
     const orders = planReaders({ ...asked, ...sizes, stage })
     const standing = standingAt(stage, (one) => !singles.has(one))
+    if (standing?.isOutdated === true) return placesFor(null, [], orders)
     const holdsIntent = (some: readonly { readonly job: Job }[]): boolean => some.some(({ job }) => job === 'review-intent')
     // What was read before the level was raised is read anew.
     const isLow = standing !== null && holdsIntent(orders) && !holdsIntent(standing.places)
@@ -228,8 +234,10 @@ function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[])
   }
   /** One who runs the proofs of earlier sessions again, where there are any, and the two readers of the whole request. */
   const lastPlaces = (hasProofs: boolean): readonly (readonly Place[])[] => {
-    const agents = ofSession.filter((one) => finals.has(one.item ?? ''))
-    const ordered = standingAt('final', () => true)?.places ?? []
+    const standing = standingAt('final', () => true)
+    const isOutdated = standing?.isOutdated === true
+    const agents = isOutdated ? [] : ofSession.filter((one) => finals.has(one.item ?? ''))
+    const ordered = isOutdated ? [] : (standing?.places ?? [])
     const readers = ordered.length > 0 ? ordered : (['review-intent', 'review-intent'] as const).map((job) => placeOf(null, job, agents))
     return [...(hasProofs ? [[placeOf(null, 'proof', agents)]] : []), readers]
   }

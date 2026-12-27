@@ -51,6 +51,7 @@ import {
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Unreadable } from '../core/types.ts'
+import { findOutdated } from '../ops/end-review.ts'
 import { look, readHeld } from './holder.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
@@ -198,7 +199,8 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
-  const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
+  const outdated = await findOutdated($, scope, { work, session, plan, helpers, log: lines })
+  const known = { kind: work.kind, plan, session, helpers, final, hasFindings, outdated }
   const parts = partsIn(known, asked, rulings)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
