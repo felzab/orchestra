@@ -29,6 +29,6 @@ $ARGUMENTS
    yourself, build nothing before it and nothing behind it in this turn: once the reply stands, orchestra
    wakes you to go on.
 
-Open no dialog, also not for a question that came up just now: enter it with `settle`, as an open
-question with the holder `person`, and name it in the reply. It waits until they write again. One whose
+Open no dialog. Only where a question came up just now, search for `settle`, enter it as an open
+question with the holder `person` and name it in the reply. It waits until they write again. One whose
 dialog stood open as they pressed stop is entered already, so name it in the reply alone.
