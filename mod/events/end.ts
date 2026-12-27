@@ -315,11 +315,11 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
   const { scope, folder, name, round, agentId, place } = ending
   const isTaken = await orFault($, ending, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
-    const { use } = await useOf($, agentId)
+    const { use, ...size } = await useOf($, agentId)
     // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
     const usedBy = ({ use: before = 0 }: Helper) => (use === undefined ? {} : { use: use < before ? before + use : use })
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...usedBy(old) },
+      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...size, ...usedBy(old) },
     )
     await markReportFault($, agentId, false)
     if (written.kind === 'stopped') return true

@@ -37,12 +37,16 @@ const mostToWake = 100_000
  */
 const mostToWakeWriter = 250_000
 
-/** Whether waking this agent costs more than a new one in its place. Of one that Claude Code does not list nothing is known. */
+/**
+ * Whether waking this agent costs more than a new one in its place. Claude Code drops an agent from its list soon after its
+ * end, and one that starts again stands there without a request at first, so then its record tells. Without a figure in either
+ * nothing is known.
+ */
 export async function isDearToWake($: EngineInterface, { helpers }: Pick<Stand, 'helpers'>, name: string, most = mostToWake): Promise<boolean> {
-  const id = helpers.find((one) => one.name === name)?.agentId
-  const agent = id === undefined ? undefined : (await $.agent.list()).find((one) => one.id === id)
-  if (agent?.lastRequest === undefined) return false
-  return agent.tokenCount > most && (await $.clock.now()) - agent.lastRequest.at > staysFor
+  const record = helpers.find((one) => one.name === name)
+  const agent = (await $.agent.list()).find(({ id }) => id === record?.agentId)
+  const [tokens = 0, at] = agent?.lastRequest === undefined ? [record?.tokens, Date.parse(record?.lastEventAt ?? '')] : [agent.tokenCount, agent.lastRequest.at]
+  return tokens > most && (await $.clock.now()) - at > staysFor
 }
 
 /** The order of an agent that nobody has gone out with, for this very commit, or `null`. */

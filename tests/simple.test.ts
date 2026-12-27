@@ -934,6 +934,21 @@ test('a long repair is looked at by a fresh agent where the one who checked is d
   }
 })
 
+test('one that Claude Code lists no longer is judged by its size and its time as it ended', async () => {
+  for (const [tokens, minutes, isHeld] of [[120_000, 6, true], [120_000, 4, false], [90_000, 6, false]] as const) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    await folder.send(text, '')
+    await folder.rest('CHECK', tokens, 0)
+    await folder.answer('CHECK', 'A sum is 2 cents short.')
+    folder.listed.splice(0)
+    for (let gone = 0; gone < minutes; gone += 1) await folder.wait()
+    const held = await folder.wake('CHECK', `Mended at ${folder.change('till.ts', lines(60))}.`)
+    expect([tokens, minutes, held !== null]).toEqual([tokens, minutes, isHeld])
+  }
+})
+
 test('the way past it sends the message to the one who checked, and a question of its own is answered to it', async () => {
   const folder = folderOf()
   await checked(folder, 'A sum is 2 cents short.')
