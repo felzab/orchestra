@@ -9,7 +9,7 @@ import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../c
 import { isFinding, isForPerson, kind as question } from '../core/questions.ts'
 import { asAsked, asLedgerLine, asRuling, asWork, type LedgerEntry, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
-import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf } from '../core/standing-answers.ts'
+import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf, takenBack } from '../core/standing-answers.ts'
 import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -97,6 +97,7 @@ async function recordIn(
   const known = {
     rulings: rulings.items,
     counts: standingRulings(rulings.items),
+    taken: takenBack(rulings.items),
     open: openEntries(ledger.items),
     ended: endedEntries(ledger.items),
   }

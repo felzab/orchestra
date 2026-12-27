@@ -238,6 +238,79 @@ test('an answer given in the chat behind the page stands when the page is sent a
   expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Round', true, null, 3]])
 })
 
+test('an answer that was taken back comes back with no page that is sent once more, and a note or a new mark counts', async () => {
+  const back = { words: 'No, let me think.', withdraw: 1 }
+  const first = { number: 1, question: 'Question 1?', ruling: null }
+  const [taken, asksBack] = [
+    answersTexts.item(first, answersTexts.takenBack, null, false),
+    answersTexts.item(first, answersTexts.open, 'And oval?', false),
+  ]
+  const kinds = [{ name: 'in the ledger', item: { ...choose, entry: 'L-1' }, ids: ['L-1'] }, { name: 'in no entry', item: choose, ids: [] }]
+  for (const { name, item, ids } of kinds) {
+    for (const line of ['1 as recommended', '1 B']) {
+      const desk = deskOf([asks(item, choose)], ids)
+      const ofFirst = () => desk.stored().filter((one) => one.item === 1).slice(1).map(brief)
+      await desk.send(1, line, '2 as recommended')
+      expect((await desk.call('rule', back)).exitCode).toBe(0)
+      for (const time of ['once', 'twice']) {
+        const { text } = await desk.send(1, line, '2 B')
+        const open = (await desk.open()).map((one) => one.text)
+        expect([name, line, time, linesOf(text)[0], ofFirst(), open]).toEqual([name, line, time, taken, [], ['Question 1?']])
+      }
+      expect(linesOf((await desk.send(1, '1 note: And oval?', '2 B')).text)[0]).toBe(asksBack)
+      expect(await desk.open()).toMatchObject([{ text: 'Question 1?', note: 'And oval?' }])
+      await desk.send(1, '1 A', '2 B')
+      expect([name, line, ofFirst(), await desk.open()]).toEqual([name, line, [[1, 'Round', true, null, null]], []])
+    }
+  }
+})
+
+test('an answer that took the place of another, or was given in the chat, stays taken back when the page is sent again', async () => {
+  const withdraw = async (desk: ReturnType<typeof deskOf>, number: number): Promise<void> => {
+    expect((await desk.call('rule', { words: 'No, let me think.', withdraw: number })).exitCode).toBe(0)
+  }
+  const cases: readonly { readonly name: string; readonly line: string; readonly before: (desk: ReturnType<typeof deskOf>) => Promise<unknown> }[] = [
+    {
+      name: 'a mark in the place of the recommendation that closed the question',
+      line: '1 B',
+      before: async (desk) => {
+        await desk.send(1, '1 as recommended')
+        await desk.send(1, '1 B')
+        await withdraw(desk, 2)
+      },
+    },
+    {
+      name: 'words in the chat that closed the question a note had opened',
+      line: '1 as recommended',
+      before: async (desk) => {
+        await desk.send(1, '1 note: And oval?')
+        await desk.settleInChat('L-1', 'Oval.')
+        await withdraw(desk, 1)
+      },
+    },
+    {
+      name: 'words in the chat that name the question',
+      line: '1 as recommended',
+      before: async (desk) => {
+        await desk.call('rule', { question: 'Question 1?', words: 'Oval.', reach: 'question' })
+        await withdraw(desk, 1)
+      },
+    },
+  ]
+  for (const { name, line, before } of cases) {
+    for (const item of [choose, { ...choose, entry: 'L-1' }]) {
+      const desk = deskOf([asks(item)], item === choose ? [] : ['L-1'])
+      await before(desk)
+      const count = desk.stored().length
+      for (const time of ['once', 'twice']) {
+        const { text } = await desk.send(1, line)
+        expect([name, time, text.includes(answersTexts.takenBack), desk.stored().length]).toEqual([name, time, true, count])
+        expect([name, time, (await desk.open()).length]).toEqual([name, time, 1])
+      }
+    }
+  }
+})
+
 test('a word in the chat that says more than the answer to one item goes on counting once that item is marked', async () => {
   const items = asks({ ...choose, entry: 'L-1' }, { ...choose, entry: 'L-2' }, choose)
   const sets = { usageStopPercent: 70 }
@@ -256,6 +329,11 @@ test('a word in the chat that says more than the answer to one item goes on coun
     const standing = standingRulings(desk.stored()).map(({ ruling }) => ruling)
     expect([name, standing[0]?.number, standing[0]?.sets]).toEqual([name, 1, word.sets ?? null])
     expect([name, await rest()]).toEqual([name, before])
+    // Once the mark is taken back, what was said before it stands.
+    await desk.call('rule', { words: 'Not that.', withdraw: own?.number ?? 0 })
+    const count = desk.stored().length
+    const { text } = await desk.send(1, '1 A')
+    expect([name, desk.stored().length, linesOf(text)[0]]).toEqual([name, count, expect.stringContaining(answersTexts.settledBy(word.words as string))])
   }
 })
 

@@ -52,6 +52,8 @@ export const answersTexts = {
   outdated: (answer: string, since: string): string =>
     `${quoted(answer)} was sent before and was not recorded again, since the person's later answer stands: ${quoted(since)}`,
   open: 'not decided, so the question stays open',
+  /** The page as the person sent it before, or a recommendation that they left as it was. */
+  takenBack: 'not recorded, since the person took their answer to this back and marked no new one, so the question is open',
   missing: 'these answers leave it out, so the question stays open',
   /** `answer` is what the person marked there, or `null`. */
   anew: (round: number, later: number, answer: string | null): string =>
