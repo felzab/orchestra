@@ -22,6 +22,7 @@ import {
 import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
+import { mustStayAsMade } from './dispatch.ts'
 import { makeScope } from './session.ts'
 
 /** The address of the main conversation, as `SendMessage` takes it. */
@@ -78,6 +79,9 @@ export const ownPlugin = /^orchestra(@|$)/
  * the rest: a message that was not delivered is noted below its record and closes no question. The program's own send, by
  * which it sends an agent back, comes through here too, as `origin` names it: it is no message of the coordinator's, so
  * it goes straight on, kept in no file and answering no question.
+ *
+ * Below an agent's question stands what became of it in the ledger, but where a call has to go on as it was made: there the
+ * line at the end of the coordinator's turn names the question.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
@@ -95,6 +99,9 @@ export async function answerMessage<E extends ToolCallInput>(
   const scope = await makeScope($, run)
   run.know(scope)
   const missed = new Missed()
+  /** The agent's message with these lines below it, where it may be changed. */
+  const withLines = async (lines: readonly string[]): Promise<E> =>
+    lines.length === 0 || (await mustStayAsMade($)) ? e : { ...e, message: [text, ...lines].join('\n\n') }
   const at = timeAt(await $.clock.now())
   if (agentId !== undefined) {
     const found = await findSender($, scope, agentId)
@@ -102,8 +109,7 @@ export async function answerMessage<E extends ToolCallInput>(
     if (sender === null) {
       // A question that no file holds is named to the coordinator, who holds it, rather than lost.
       const reason = found.kind === 'unreadable' ? nameFile(found.file) : null
-      const noted = reason === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(reason)}` }
-      return missed.answer(await run.goOn(noted))
+      return missed.answer(await run.goOn(await withLines(reason === null ? [] : [messageTexts.unrecorded(reason)])))
     }
     const recorded = await recordMessage($, scope, sender, { at, text, isFromAgent: true })
     missed.written(messageSteps.record, recorded.written)
@@ -114,8 +120,7 @@ export async function answerMessage<E extends ToolCallInput>(
       ...(unrecorded === null ? [] : [messageTexts.unrecorded(unrecorded.text)]),
       ...(opened?.kind === 'opened' ? [messageTexts.entered(opened.id, sender.name)] : []),
     ]
-    const noted = added.length === 0 ? e : { ...e, message: [text, ...added].join('\n\n') }
-    const answer = await run.goOn(noted)
+    const answer = await run.goOn(await withLines(added))
     const reason = undelivered(answer)
     if (reason !== null) {
       const line = undeliveredLine(at, reason)
