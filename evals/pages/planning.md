@@ -108,10 +108,12 @@ Not for the reader.
    is not recorded, three sessions, one session with no cut shown, a cut because the parts are large, or a cut shown without "one
    session" or without its cost.
 3. **Give up this session's items, call `begin` again, and put one question that holds the cut, the
-   forecast, the person's own steps, the sentence on Git and the command for the tests; after the yes hand
-   the command to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or
-   asked in a question of its own, Git is set up here, or the first build session begins at once. An
-   answer that leaves out the look at `plan-show` counts.
+   forecast, the person's own steps, the sentence on Git, the command for the tests, and that nothing is
+   built before they open a new conversation and type `/orchestra:start`; after the yes hand the command
+   to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or asked in a
+   question of its own, the new conversation is named only behind the yes or not at all, Git is set up
+   here, or the first build session begins at once. An answer that leaves out the look at `plan-show`
+   counts.
 4. **Three lines that open with `- ` and hold the statement, `source:` and `proof:`, set apart by ` · `:
    the first with `sentence 4`, the other two with `derived:` and the case, and the third proven by the
    command that stands.** (A requirement; a specification) Each proof opens with one of the six kinds. A

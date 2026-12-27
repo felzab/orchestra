@@ -73,6 +73,7 @@ repair stands in place, since nothing lands here.
       Git, or its way on where Git does not suit the folder or is missing. Say nothing of Git before.
     - Name each command for testing and for preparing a fresh copy that the project's settings lack or
       that has no yes.
+    - Say that nothing is built before they open a new conversation and type `/orchestra:start`.
 
     Where they choose otherwise, go back to the step it changes, with a new item for each document, and
     ask again. After the yes first hand those commands to `config`, in the field `project`, with their yes in
@@ -89,10 +90,9 @@ One line for each statement that can fail by itself:
   only where no command can decide, and the line says why.
 - `needs` stands only where it needs another. One of the same file has no id yet: add it in a later call.
 
-`plan` with the file's path in `from` takes the lines up and writes an id before each. From then on
-change such a line with `amend` and never in the file alone, which `plan` passes over; where its source
-is the person's words, ask them first. A sentence or ruling that asks for nothing is marked in its field
-`context`.
+A line that has its id you change with `amend` and never in the file alone, which `plan` passes over; where
+its source is the person's words, ask them first. A sentence or ruling that asks for nothing goes into `context`
+of `plan`.
 
 ## The cut
 
