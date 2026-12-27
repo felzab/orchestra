@@ -34,6 +34,7 @@ import { answerTool } from './events/tool.ts'
 import { noteTurnEnd } from './events/turn-end.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
+import { stopBuilding } from './events/week-stop.ts'
 import { calledAs } from './core/jobs.ts'
 import { isOwnType } from './io/agents.ts'
 import { afterFault, FailedBeneath, guard } from './io/fault.ts'
@@ -235,6 +236,7 @@ export const register: Register = (on) => {
       const scope = await makeScope($, next)
       know(scope)
       await noteUsage($, readWeek(e), scope)
+      await stopBuilding($, scope)
     })
     return next(e)
   }).catch(async ($, e, next) => {
