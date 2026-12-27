@@ -336,7 +336,8 @@ const mendIt = 'Mend L-1, and leave the drawer alone.'
 test('a repair before the landing goes to a new writer where the one who built it has rested and its conversation is long, and any other message goes out', async () => {
   interface Case { readonly text?: string; readonly rest?: Parameters<typeof letRest>[1]; readonly before?: (made: Reviewed) => unknown; readonly isFresh?: true }
   const cases: Readonly<Record<string, Case>> = {
-    'long and rested': { isFresh: true },
+    // It was held back before, until the person allowed another round.
+    'long and rested': { isFresh: true, before: (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'open', kind: 'message', text: 'Held.', holder: 'coordinator', trigger: 'rounds', agent: 'S1-BUILD' }) } },
     'the finding by its report and number': { isFresh: true, text: `Mend F1 of ${shop}/reports/R1.1.md, and leave the drawer alone.` },
     '200,000 tokens': { rest: { tokenCount: 200_000 } },
     'rested for two minutes': { rest: { minutesAgo: 2 } },
@@ -353,6 +354,7 @@ test('a repair before the landing goes to a new writer where the one who built i
     if (isFresh !== true) continue
     expect(said).toContain(restedWriterTexts.startNew('S1-BUILD'))
     expect(said).toContain('"name": "S1-FIX"')
+    expect([name, (await made.entries()).map(({ id }) => id)]).toEqual([name, ['L-1']])
     const order = made.files.get(`${shop}/briefs/S1-FIX.md`) ?? ''
     expect(readFacts(order, 'S1-FIX')).toMatchObject({ job: 'fix', item: 'S1', succeeds: 'S1-BUILD', findings: ['L-1'], paths: ['src/S1.ts', 'src/more.ts'] })
     for (const part of [briefTexts.mergeFirst('worktree-agent-a1'), briefTexts.earlierTree(made.treeOf('S1-BUILD')), 'node till.js prints 0.', restedWriterTexts.writtenTo('S1-BUILD'), text]) {

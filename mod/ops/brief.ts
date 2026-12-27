@@ -7,7 +7,8 @@
 // up: it is judged as the call is read, so that nothing passes its refusal, and the order then says where that agent's
 // order, reports, messages, questions, tree and branch stand, and the branches of the agents whose work came to it. That
 // an order takes the same agent's work up already is one of the reasons. Once the order is written, the agent's open
-// questions close in the ledger. Behind the first order of a session stands when it will probably be done.
+// questions and the messages held back for it close in the ledger. Behind the first order of a session stands when it will
+// probably be done.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
@@ -292,7 +293,7 @@ type Read =
       readonly requirements: NonNullable<Plan['requirements']>
       /** The agent `after` names, or `null` where the call names none. */
       readonly earlier: Earlier | null
-      /** The ids of its questions open in the ledger, which its successor's order carries. */
+      /** The ids of its questions and of the messages held back for it open in the ledger, which its successor's order carries. */
       readonly handedOn: readonly string[]
     }
 
@@ -378,7 +379,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
 
 /**
  * The agent `after` names in the work `work`, as its record and the files it left give it, with the ids of its open
- * questions in the ledger, or the outcome that refuses the call: no record of that name stands, or the agent runs by
+ * questions in the ledger and of the messages that wait there to start it, which now never will, or the outcome that refuses the call: no record of that name stands, or the agent runs by
  * `runs`. From the record on, the agent bears the name its record gives, which a name typed in another case finds where
  * the disk does not tell case apart.
  */
@@ -417,6 +418,7 @@ async function readEarlier(
   const [shut] = ledger.unreadable
   if (shut !== undefined) return end(endUnreadable(shut))
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
+  const waiting = ledger.items.filter(({ kind, agent }) => kind === 'message' && agent === name)
   const messages = messagesFile(folder, name)
   const [orders, hasMessages, tree] = await Promise.all([
     readAll(),
@@ -441,7 +443,7 @@ async function readEarlier(
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
-    open: open.map(({ id }) => id),
+    open: [...open, ...waiting].map(({ id }) => id),
   }
 }
 
@@ -691,7 +693,7 @@ function readingOf({ stage, commit, reads, requirements, holds, isOfLarge }: Ord
 }
 
 /**
- * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions, with the path of the order
+ * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions and held messages, with the path of the order
  * that now carries them as the evidence. Where one cannot be closed, it and those behind it stay open, and the sentence on
  * that fault is given back in place of a throw, since the order stands by now.
  */
