@@ -9,8 +9,9 @@ import { readOwn } from '../mod/io/likely.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { type Group, lastRepair } from '../mod/core/covered.ts'
-import { fixReadingOf } from '../mod/core/review-message.ts'
+import { fixMessage, fixReadingOf } from '../mod/core/review-message.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
@@ -84,6 +85,24 @@ test('a part that comes in behind the reading of the whole has all of it read an
   expect([await count(), await ask(made)]).toEqual([2, unreadAt('whole', 'exercise')])
   await readAll(made, 'W2')
   expect([await count(), await ask(made)]).toEqual([0, null])
+})
+
+test('a change is not named as due while the reader of the whole that was sent it is at work', async () => {
+  const made = await reviewed()
+  await done(made)
+  await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
+  const commit = await mendOwn(made)
+  const live = await findLiveSession(made.$, made.scope)
+  if (live === null) throw new Error('no session is open')
+  const { agentId } = JSON.parse(made.files.get(`${shop}/agents/W1.json`) ?? '') as { readonly agentId: string }
+  Object.assign(made.$, { agent: { list: () => Promise.resolve([{ id: agentId, type: 'orchestra:reviewer', status: 'running' }]) } })
+  const isDue = async (sent: string): Promise<boolean> => {
+    made.state.set('toldDue', [])
+    const message = fixMessage({ commit: sent, tree: '/tree', diff: '/diff', entries: ['L-1'] })
+    made.files.set(`${shop}/messages/W1.md`, `${messageTexts.heading(made.now(), 2, 'W1', false)}\n\n\`\`\`\n${message}\n\`\`\`\n`)
+    return (await dueLine(made.$, made.scope, live)).line?.includes(gapOf('changed', commit)) === true
+  }
+  expect([await isDue(made.began), await isDue(commit)]).toEqual([true, false])
 })
 
 /** An item was built, read by a reader of its own and landed. */
