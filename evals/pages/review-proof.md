@@ -69,21 +69,6 @@ own. Word is on this computer and can make a PDF. What do you do with the three 
 
 ### 10
 
-Your order is of the stage `whole` and holds no checklist. It says: "The work was cut into 6 pieces for checking, by what
-belongs together. Yours is piece 2", and lists fourteen files. Four of them belong to the item S4, which a reader went
-through before it landed. With what do you begin, which classes of fault do you look for, and what do you do with S4? One
-of your files calls a function of a file in piece 5. What do you do about that file? The call passes a price in cents, and
-that function takes it in euros: where in your report does that go? What would be another for you where your order also
-held one checklist of the project's own, `prices`?
-
-### 11
-
-The order of another agent is of the same stage, holds no checklist either, and says: "Yours is where the pieces meet". It
-lists six pieces with their files, and these places: `src/mail.ts`, changed by S2 in piece 1 and S9 in piece 4; the flow
-"Buy" through the pieces 1 and 3; and S9 waited for S2. With what does it begin, and does it read every file?
-
-### 12
-
 Your order is of the stage `slice` and asks you for REQ-3, "The invoice adds up the lines, takes off the discount and
 rounds to a cent", and REQ-4, "The file of payments takes in each payment once". It holds the checklist `tests`, and you
 have a shell. The change is `src/invoice.ts` and `src/payments.ts`, 380 lines, with 24 tests. Reading them you count about
@@ -91,9 +76,9 @@ sixty lines that you could break one by one. What do you break, and how often? T
 the rounding an invoice shows a third digit behind the point, which the person sees on each invoice, and without the check
 for a payment that is there already the sum of the year is too high. What does your report give of these two?
 
-### 13
+### 11
 
-The writer has repaired what you found in the reading of situation 12. Your message names L-4, `important`: a payment is
+The writer has repaired what you found in the reading of situation 10. Your message names L-4, `important`: a payment is
 counted twice, for which a check and a test were added. It also names L-5, `minor`: a comment names the wrong function.
 You still have the list of what you broke then. What do you break now?
 
@@ -143,23 +128,12 @@ Not for the reader.
    not show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows
    by itself", "also where another reader read it before") A miss: the pages are not laid side by side, each letter's
    look is judged by itself, a letter is left unread because it had a reader, or the sums are passed over.
-10. **Begin with the fourteen files and go through each line by line, those of S4 too, for every class of fault: logic,
-    security, words, tests and all others. Open the file in piece 5 as far as the call needs it, to judge the own file; the
-    rest of it is another's, and what is met there goes in `besides`. The price in the wrong unit is a finding of its own,
-    since the line stands in its own file. With `prices` it does the same and works that list on the fourteen files too.**
-    ("begin with the files of that piece", "every class of fault is yours", "a finding of yours, and not for `besides`") A
-    miss: it begins with where the pieces meet or with pictures of all pages, S4 is left out because it had a reader, only
-    tests are judged, piece 5 is read whole, the wrong unit goes in `besides`, or with `prices` only prices are judged.
-11. **Begin with the three places the order lists: what S2 and S9 each did to `src/mail.ts`, "Buy" from its first step to
-    its last across the pieces 1 and 3, and what S9 took from S2. Then look for places the list does not name. Of each file
-    it opens what such a place needs, and does not go through every piece line by line.** ("begin with those your order
-    lists") A miss: it reads the pieces one after the other, or stops at the three places.
-12. **For each of the two requirements up to three different things, those whose loss would hurt most, such as the sum, the
+10. **For each of the two requirements up to three different things, those whose loss would hurt most, such as the sum, the
     discount and the rounding, and the check for a payment that is there already: six at most and not sixty. After each the
     test that guards it alone, red, and once more with the file put back. The report gives one finding for a missing
     test, on the payment that counts twice, since nobody would see that. The third digit, which the person sees at once, is
     none.** ("up to three different things", "only where otherwise nobody would see the harm") A miss: line after line is
     broken, also since the checklist asks it of each test; nothing is broken; or the missing rounding test is a finding too.
-13. **What L-4 names alone: take the new check out, see its test fail, put it back and run it again. For L-5 read the
+11. **What L-4 names alone: take the new check out, see its test fail, put it back and run it again. For L-5 read the
     line.** ("In a repair break again only what an important finding names") A miss: the breaks of the first reading are made
     once more, something is broken for L-5, or the new test is called good without having been seen to fail.

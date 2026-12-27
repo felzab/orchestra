@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { promptOf } from '../mod/core/prompt.ts'
+import { promptFiles, promptOf } from '../mod/core/prompt.ts'
 
 const documentOf = (index: number, source: string, text: string): string =>
   `<document index="${String(index)}">\n<source>${source}</source>\n<document_content>\n${text}</document_content>\n</document>\n`
@@ -23,4 +23,9 @@ test('the prompt gives each part whole, in a document that names it, and then th
   expect(prompt).toBe(
     `<documents>\n${documents.join('')}</documents>\n\nYour order is the file \`C:/data/shop/briefs/S1-BUILD.md\`.`,
   )
+})
+
+test('a reader of a large work gets a page of its own in place of the page of its job', () => {
+  const pageOf = (isOfLarge?: boolean): string => promptFiles('C:/orchestra', 'C:/shop', { job: 'review-proof', paths: [], isPlanSession: false, isOfLarge }).jobPage
+  expect([pageOf(true), pageOf(false), pageOf()]).toEqual(['large', 'proof', 'proof'].map((name) => `C:/orchestra/jobs/review-${name}.md`))
 })

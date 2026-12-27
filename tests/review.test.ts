@@ -425,6 +425,9 @@ test('an item is read alone only where work on it waits for a reader', async () 
   }
 })
 
+/** The pages of `jobs/` that an order names. */
+const jobPagesIn = (text: string): readonly string[] => [...text.matchAll(/\/jobs\/([\w-]+)\.md`/g)].map(([, name = '']) => name)
+
 /** Lands S<n> with its one file for each number, and gives the paths. */
 const landAll = (shop: ReturnType<typeof project>, ...numbers: readonly number[]): void => {
   for (const number of numbers) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'one\n' })
@@ -455,6 +458,7 @@ test('the whole is read by flow, a file beside the items among it, and what a re
     ['review-proof', ['operations', 'tests'], [], true],
   ])
   const [intent = '', reader = '', words = '', proof = ''] = Object.keys(orders)
+  expect(Object.keys(orders).map((name) => jobPagesIn(shop.textOf(name)))).toEqual(Object.values(orders).map(({ job }) => [job]))
   expect(shop.textOf(intent)).toContain(readerTexts.items([1, 2, 3].map((of) => readerTexts.item(`S${String(of)} "A part"`, ['"Buy"'], [`src/${String(of)}.ts`]))))
   expect(shop.textOf(reader)).toContain(readerTexts.forFiles(['logic']))
   const place = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1'
@@ -522,6 +526,9 @@ test('a large work is read in pieces, each order lists the files of its piece al
   expect(holding(readerTexts.disclosure)).toEqual([second])
   expect(holding(readerTexts.files(beside))).toEqual([second])
   expect(holding('Sell tea.')).toEqual([request])
+  // Five have a page of their own.
+  const five = [first, second, joints, record, path]
+  expect([...five, request].map((name) => jobPagesIn(shop.textOf(name)))).toEqual([...five.map(() => ['review-large']), ['review-intent']])
   const { file, wait, placed } = meetingTexts
   const [one, two, three] = [placed('S1', 1), placed('S2', 2), placed('S3', 1)]
   expect([file('src/1.ts', [one, two]), wait(three, [two])].map(holding)).toEqual([[joints], [joints]])
@@ -536,6 +543,7 @@ test('a large work is read in pieces, each order lists the files of its piece al
   const further = shop.stages().at(-1)?.further ?? []
   expect(further.map(({ of }) => of).sort()).toEqual([first, second, joints].sort())
   const [more = '', other = '', third = ''] = [second, joints, first].map((name) => further.find(({ of }) => of === name)?.name)
+  expect([more, other, third].map((name) => jobPagesIn(shop.textOf(name)))).toEqual([['review-large'], ['review-large'], ['review-large']])
   expect([[...shop.factsOf(third).reads].sort(), shop.textOf(third).includes(pieceTexts.piece({ number: 1, count: 2 }))]).toEqual([['src/1.ts', 'src/3.ts'], true])
   expect([shop.factsOf(more).reads, shop.textOf(more).includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([['src/4.ts'], true])
   expect([[...shop.factsOf(other).reads].sort(), shop.textOf(other).includes(pieceTexts.joints(2, false))]).toEqual([['src/1.ts', 'src/2.ts'], true])
