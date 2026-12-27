@@ -38,14 +38,13 @@ Go the simple way, sections 3 to 6, whatever the size, unless:
 - they ask for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart;
 - they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
-Then name which it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/`
-whole, and go by them in place of sections 3 to 6. Where one holds only later, commit what stands, do the same, and
-make it the plan's first item. "Check it thoroughly" and "make me a plan first" are none of these.
+Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
+and go by them in place of sections 3 to 6. Where one holds only later, commit what stands, do the same, and make it
+the plan's first item. "Check it thoroughly" and "make me a plan first" are none of these.
 
-**A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. The last
-question of section 3 also lists them and what each hands to the next, and after `open` that list goes to `rule` as a
-plan does. Where that shows only later, commit, divide the rest, give `rule` that list with their first yes, and tell
-them.
+**A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. Section 3's
+last question lists them and what each hands to the next, and after `open` that list goes to `rule` as a plan does.
+Where that shows only later, commit, divide the rest, give `rule` that list with their first yes, and tell them.
 
 **The level** is your choice, but one they set, which `begin` names, stands above it, and what they ask now above both:
 `thorough` where a mistake could do real harm that nobody would see in time, or that could not be undone, and `simple`
@@ -99,13 +98,14 @@ this project does such things:
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
-- See each test of what matters fail once, also one for what must not be lost or changed unasked.
+- See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
+  unasked.
 - Open each file in the form they get, such as Word's or Excel's, and work out anew each value that follows from
   others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
-- Asked how long it still takes, call `estimate`, say at once in two short sentences what it says and what is still to
-  do, and build on in the same turn.
+- Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
+  and build on in the same turn.
 
 ## 5. One fresh check
 
@@ -116,14 +116,14 @@ At `thorough` make a second call beside it, the same but for the next number in 
 and behind its prompt the line "Make this happen: " with the one harm.
 
 See each point for yourself, correct in one go all that are true, the small ones too, and name the others to the person
-with the reason. Ask in one dialog what only they can say. Then commit, and send this check's first agent one message:
-the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look
-for what your correction broke. Correct what that brings: nobody looks again.
+with the reason. Ask in one dialog what only they can say. Commit, and send this check's first agent one message: the
+commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for
+what your correction broke. Correct what that brings: nobody looks again.
 
 **In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
 first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
-agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`. There and past a
-compaction, `rulings.jsonl` beside their request holds the list.
+agreed or built, have them begin the next in a new conversation, by `/clear` and `/orchestra:start`.
+There and past a compaction, `rulings.jsonl` beside their request holds the list.
 
 **Above about 5,000 lines in all,** also in one part, one more such call goes beside the last check, with: "Follow each
 thing that is kept, such as <two of this work>, from where it is written to every place that reads it, also where it is
@@ -131,11 +131,11 @@ told late or put right afterwards. Where do two places not agree?"
 
 ## 6. The end
 
-Call `gate` where the project has a check of its own, and then `end`, which names what is missing or unchecked. Once it
-has ended the work, bring its branch into the main version, unless they said otherwise: a yes to building, also in the
+Call `gate` where the project has a check of its own, then `end`, which names what is missing or unchecked. Once it has
+ended the work, bring its branch into the main version, unless they said otherwise: a yes to building, also in the
 request, covers it, as does a wish that needed no question. Where the check left something serious open, ask them
 first. Run `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict
-run `git merge --abort`, switch back to the branch and tell them what Git said.
+run `git merge --abort`, switch back and tell them what Git said.
 
 Then write the closing message, in at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
@@ -149,9 +149,9 @@ file new in theirs that they did not name, say in half a sentence what it is for
 - that they can write here what should be different, and each extra you did not build, with what it gives.
 
 When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their words and the
-level that this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open`
-gives in place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
+level this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open` gives in
+place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
-Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say that
-they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then: build
-on by what you would have recommended, and name that at the end.
+Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say
+they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then:
+build on by what you would have recommended, and name it at the end.
