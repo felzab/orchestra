@@ -647,6 +647,8 @@ test("each piece of a large work gets all of the project's own checklists for wh
   const { text } = await shop.review({ stage: 'whole' })
   expect(shop.orders().map(([, { checklists }]) => [...checklists].sort())).toEqual([['prices', 'runs', 'tone'], ['prices', 'runs', 'tone'], [], [], [], []])
   expect(text.split('checklists: ').slice(1).map((one) => one.startsWith('none'))).toEqual([false, false, true, true, true, true])
+  // Nobody read either item by itself. Whoever has a piece goes through its files, and not through each item that has one there.
+  expect(shop.briefs().filter((name) => shop.textOf(name).includes(readerTexts.unreadItems([])))).toEqual([])
 })
 
 test('what is left of a stage goes on as its orders were written, whatever the size of the work is by now', async () => {
