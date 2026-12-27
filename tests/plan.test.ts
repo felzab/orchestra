@@ -8,7 +8,9 @@ import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
+import { proveTexts } from '../mod/text/prove.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -381,6 +383,11 @@ const sessionOf = (number: number, end: string | null): Work['sessions'][number]
   ...{ number, name: `shop-${String(number)}`, end },
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 })
+const ledgerPath = `${shop}/ledger/0001.jsonl`
+const ledgerOf = (entries: readonly object[]): string => entries.map((one) => `${JSON.stringify(one)}\n`).join('')
+/** What stands in the ledger behind so many lines. */
+const writtenTo = ({ files }: Pick<Engine, 'files'>, count: number): readonly object[] =>
+  (files.get(ledgerPath) ?? '').trim().split('\n').slice(count).map((one) => JSON.parse(one) as object)
 /** The second session of a work is open, two more are planned and a fifth was given up. */
 const cut = {
   [workPath]: JSON.stringify({ ...recorded, sessions: [sessionOf(1, recorded.createdAt), sessionOf(2, null)] }),
@@ -671,6 +678,36 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   const struck = ['S2', 'S3'].map((id) => ({ id, dropped: 'nobody wants it' }))
   const left = await callPlan(folder, { items: [...struck, item({ requirements: [] })] })
   expect([left.exitCode, readPlan(folder).items?.at(-1)?.id]).toEqual([0, 'S5'])
+})
+
+test('what somebody was to do for a requirement ends once a session has it again, and nothing else does', async () => {
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const entries = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It sells tea.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: 'Renew the certificate.' },
+    { ...step, id: 'L-4', text: settleTexts.step('REQ-2', 'It sells tea.'), requirement: 'REQ-2', holder: 'the bank' },
+    { ...step, id: 'L-5', kind: 'finding', text: 'Not yet met.', holder: 'coordinator', class: 'important', requirement: 'REQ-1' },
+  ]
+  for (const [session, input] of [
+    ['shop-2', { sessions: [{ name: 'shop-2', requirements: ['REQ-1'] }] }],
+    ['shop-6', { sessions: [{ builds: 'Printing.', buys: 'A look.', costs: 'A day.', requirements: ['REQ-1'] }] }],
+  ] as const) {
+    const plan = JSON.parse(cut[planPath]) as Plan
+    const requirements = plan.requirements?.map((one) => (one.id === 'REQ-1' ? { ...one, source: 'derived: the till', carried: { holder: 'person', ruling: 1 } } : one))
+    const folder = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    const { exitCode, text } = await callPlan(folder, input)
+    expect([session, exitCode, text.includes(settleTexts.closed([{ id: 'L-1', how: 'moot' }]))]).toEqual([session, 0, true])
+    expect([session, writtenTo(folder, entries.length)]).toMatchObject([session, [{ id: 'L-1', event: 'close', how: 'moot', evidence: session }]])
+    // A call that was cut off before it is made good by the part the answer names, and nothing is closed twice.
+    const held = folderOf({ ...cut, [planPath]: JSON.stringify({ ...plan, requirements }), [ledgerPath]: ledgerOf(entries) })
+    held.holdFile(ledgerPath, 'EPERM', 1000)
+    const cutOff = await callPlan(held, input)
+    expect([session, cutOff.exitCode, cutOff.text.includes(planTexts.ledgerBehind)]).toEqual([session, 1, true])
+    held.holdFile(ledgerPath, 'EPERM', 0)
+    for (let turn = 0; turn < 2; turn += 1) expect((await callPlan(held, { sessions: [{ name: session, requirements: ['REQ-1'] }] })).exitCode).toBe(0)
+    expect(writtenTo(held, entries.length)).toHaveLength(1)
+  }
 })
 
 test('context keeps each sentence and each ruling once, whatever was marked before', async () => {

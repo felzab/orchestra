@@ -176,6 +176,10 @@ export const planTexts = {
   addedNotRecorded:
     'The plan was written, but what was added to it after the first writer went out to build is not recorded. Name each ' +
     'new requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
+  /** Behind the sentence on a write that did not go through, once the plan stands. */
+  ledgerBehind:
+    'The plan was written, but the list of what is still open does not follow it yet. Call plan again with this part alone: the ' +
+    'name of each session of this call that got requirements, with them.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call `open` with this ' +
     "work's name and the person's last words in `request`, which sets it.",
@@ -233,6 +237,7 @@ export const planSteps = {
   writePlan: 'write the plan',
   writeIds: 'write the ids into the file of requirements',
   writeAdded: 'record what was added after the first writer went out to build',
+  writeLedger: 'bring the list of what is still open up to date with the plan',
   writeWay: 'write the level of the session',
   countAgents: 'count the agents the plan calls for',
   findOrders: 'look for orders that are older than the plan now',

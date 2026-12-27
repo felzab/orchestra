@@ -24,6 +24,7 @@ import {
   type GivenReport,
   type Helper,
   isOfKind,
+  type LedgerEntry,
   type LedgerLine,
   type LedgerOpen,
   type LogLine,
@@ -545,18 +546,34 @@ async function rate(
   }
 }
 
-/** Closes the findings of agents that these requirements are not met. The sentence names those that were open. */
+/** What of a requirement an entry waits for: that it is met, that whoever it was carried to does it, or the last look at it. */
+type Awaited = 'finding' | 'carried' | 'look'
+
+/** A step that `settle` opens as it carries the requirement has no note, and one that `prove` leaves names its ruling there. */
+export const awaitedBy = ({ kind, note }: LedgerEntry): Awaited | null =>
+  kind === 'finding' ? 'finding' : kind !== 'step' ? null : note === undefined ? 'carried' : 'look'
+
+/**
+ * Closes what is open on these requirements: the findings of agents that they are not met, and the steps of whoever was to see
+ * to them. `ends` are those that end, without it all but a last look. The sentence names those that were open.
+ */
 export async function closeUnmet(
   $: EngineInterface,
   call: Call,
-  settled: readonly { readonly requirement: string; readonly how: 'fixed' | 'moot'; readonly evidence: string }[],
+  settled: readonly {
+    readonly requirement: string
+    readonly how: 'fixed' | 'moot'
+    readonly evidence: string
+    readonly ends?: readonly Awaited[]
+  }[],
 ): Promise<{ readonly said: string | null; readonly unwritten: ReturnType<typeof endUnwritten> }> {
   if (settled.length === 0) return { said: null, unwritten: null }
   return step(judgeSteps.close, async () => {
     const { items } = await readOpen($, call)
-    const close = items.flatMap(({ id, kind, requirement }) => {
-      const by = kind === 'finding' ? settled.find((one) => one.requirement === requirement) : undefined
-      return by === undefined ? [] : [{ id, how: by.how, evidence: by.evidence }]
+    const close = items.flatMap((entry) => {
+      const awaited = awaitedBy(entry)
+      const by = settled.find(({ requirement, ends = ['finding', 'carried'] }) => requirement === entry.requirement && ends.some((one) => one === awaited))
+      return by === undefined ? [] : [{ id: entry.id, how: by.how, evidence: by.evidence }]
     })
     if (close.length === 0) return { said: null, unwritten: null }
     const entered = (await enter($, call, { close })) ?? stopped

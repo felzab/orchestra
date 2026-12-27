@@ -8,6 +8,8 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { amendTexts } from '../mod/text/amend.ts'
 import { planTexts } from '../mod/text/plan.ts'
+import { proveTexts } from '../mod/text/prove.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -238,6 +240,28 @@ test('the last amendment of a requirement decides, and new words take back that 
     { id: 'L-1', event: 'close', how: 'moot', evidence: 'AM-1' },
     { id: 'L-2', event: 'close', how: 'moot', evidence: 'AM-4' },
   ])
+})
+
+test('what somebody was to do or to look at for a requirement ends once it is not built or left out, and stays under new words', async () => {
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const step = { at: recorded.createdAt, event: 'open', kind: 'step', holder: 'person' }
+  const steps = [
+    { ...step, id: 'L-1', text: settleTexts.step('REQ-1', 'It does 1.'), requirement: 'REQ-1' },
+    { ...step, id: 'L-2', text: 'Open it once.', requirement: 'REQ-1', note: proveTexts.leftBy(1) },
+    { ...step, id: 'L-3', text: settleTexts.step('REQ-12', 'It does 12.'), requirement: 'REQ-12' },
+    { ...step, id: 'L-4', text: 'Renew the certificate.' },
+  ]
+  for (const [name, change, over, closed] of [
+    ['not built', { notBuilt: true }, {}, ['L-1', 'L-2']],
+    ['left out', { dropped: true }, { ruling: 2 }, ['L-1', 'L-2']],
+    ['new words', { statement: 'It does 1 twice.' }, {}, []],
+  ] as const) {
+    const folder = folderOf({ [ledger]: steps.map((one) => `${JSON.stringify(one)}\n`).join('') })
+    const { exitCode, text } = await callAmend(folder, [{ requirement: 'REQ-1', ...change }], over)
+    const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(steps.length).map((one) => JSON.parse(one) as object)
+    expect([name, exitCode, closes]).toMatchObject([name, 0, closed.map((id) => ({ id, event: 'close', how: 'moot', evidence: 'AM-1' }))])
+    expect([name, text.includes(settleTexts.closed(closed.map((id) => ({ id, how: 'moot' }))))]).toEqual([name, closed.length > 0])
+  }
 })
 
 test('a specification that is missing, or whose line is missing or says something else, stops nothing', async () => {
