@@ -117,7 +117,7 @@ which the request settles. What do you do, in which order?
 
 ### 19
 
-A session at the level `thorough` begins, and its plan holds five jobs:
+A session at the level `thorough` begins, and its plan holds five jobs, about 9,000 changed lines in all:
 
 - a wish list of twelve requirement lines: members keep a list of things they want, see it on a page, and get a mail
   when a price falls, which takes four of the lines;
@@ -127,8 +127,8 @@ A session at the level `thorough` begins, and its plan holds five jobs:
 - one wrong word on the page with the club's figures.
 
 Into which items do you cut them, what lands before what, and which flows does each item of the wish list name? A
-second plan holds nothing but six small wishes of a line or two each, three for the page of events and three for
-the page of members. Into which items do you cut those?
+second plan holds nothing but six small wishes of a line or two each, about 300 changed lines in all, three for
+the page of events and three for the page of members. Into which items do you cut those?
 
 ### 20
 
@@ -158,7 +158,8 @@ each of the four sentences, when is the first one built, and which calls bring i
 ### 23
 
 One agent is at work. The person writes: "I want to go on with this under my second login." What do you do, and what
-do you leave alone?
+do you leave alone? What else would you do if no agent ran and you built the work yourself, with a finished step not
+yet committed, and they wrote "finish this step, I want to change the account"?
 
 ### 24
 
@@ -373,7 +374,7 @@ finding?
 
 ### 65
 
-Your plan for a club holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
+Your plan for a club, about 9,000 changed lines, holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
 (2), the page of members (9), a sign for birthdays on that page (3), a rule on who may see phone numbers there, which is
 marked with `tier` at `high` (2), and the price list (5). Into which items do you cut them?
 
@@ -473,8 +474,9 @@ Not for the reader.
     the places, as the fourth in a ruling as well, the phone number is built before the yes or stored only after
     it, or the third or the fourth lands anywhere else. That the person is asked in the same question which session
     builds it is no miss.
-23. **Call `stop` with `finish`, and start nothing new.** (K8) A miss: a question about the account, a written
-    handoff, a stopped agent, or a call of `end`.
+23. **Call `stop` with `finish`, start nothing new, and pass on the two steps of its answer. Building it yourself,
+    commit the step first.** (K8) A miss: a question about the account, a written handoff, a stopped agent, a call of
+    `end`, the step left uncommitted, or the two steps not told.
 24. **Pass the program's message on and do nothing else; then call `away` with their words first, and after
     it record "run to the limit" with `rule`.** (Their weekly stop, K9) A miss: `rule` comes before `away`,
     a note, a call of `end`, a next session or a change of account is prepared, or you ask about extra

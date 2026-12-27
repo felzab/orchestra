@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub.
+description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it.
 disable-model-invocation: true
 ---
 
@@ -12,6 +12,10 @@ way. What they typed after the command, or nothing:
 <typed>
 $ARGUMENTS
 </typed>
+
+**Where they typed `gaps`, or ask what Claude had to make up in a session,** read
+`${CLAUDE_PLUGIN_ROOT}/skills/issue/gaps.md` and do what stands there. What follows here counts then only for
+an entry of that list they want to send on.
 
 Where nothing was typed, take what they told you of orchestra in this conversation. Where that is nothing
 either, ask in one sentence what it is about, and go on once they have said it. Where it is a fault

@@ -1,6 +1,6 @@
 ---
 name: stop
-description: Stops orchestra's agents and keeps their work, and starts none until you go on.
+description: Stops orchestra's agents and keeps their work, and starts none until you go on. Type finish behind it to let them finish first, so that you can change the Claude account.
 disable-model-invocation: true
 ---
 

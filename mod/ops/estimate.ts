@@ -17,7 +17,7 @@ import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } fr
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 import { sayStand } from './end-simple.ts'
-import { checkSentAt, goesByPast, isCheckOut, sayEnd, sayWeek } from './estimate-simple.ts'
+import { type CheckStand, findCheckStand, goesByPast, isCheckOut, sayEnd, sayWeek } from './estimate-simple.ts'
 import { isByScript } from './open.ts'
 import { tellFault } from './sections.ts'
 
@@ -98,13 +98,14 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
 /** The end of a work without a plan, or what holds it back: whoever checks it is an agent too, until they are out. */
 async function endOfSimple($: EngineInterface, scope: Scope, records: Records, session: Session, isHere: boolean): Promise<string> {
   const isStopped = session.stoppedAt !== null
-  const isHeld = isStopped || (await isWeekHeld($, scope, records, session))
+  const check = await findCheckStand($, scope.place, records, session)
+  const isHeld = isStopped || (await isWeekHeld($, scope, records, session, check))
   const hold = await findHold($, scope, { isStopped, isHeld }, isHere)
-  return hold === null ? sayEnd($, scope.place.roots, records, session) : estimateTexts.noEndNow(hold)
+  return hold === null ? sayEnd($, scope.place.roots, session, check) : estimateTexts.noEndNow(hold)
 }
 
-async function isWeekHeld($: EngineInterface, scope: Scope, records: Records, session: Session): Promise<boolean> {
-  return !isCheckOut(records, session) && (await readStand($, scope))?.isHeld === true
+async function isWeekHeld($: EngineInterface, scope: Scope, records: Records, session: Session, check: CheckStand): Promise<boolean> {
+  return !isCheckOut(records, session, check) && (await readStand($, scope))?.isHeld === true
 }
 
 /** What holds new agents back, or `null` where nothing does. */
@@ -213,9 +214,10 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
   if (read.kind !== 'read' || session === null) return null
   if (goesByPast(read.records)) {
+    const check = await findCheckStand($, call.place, read.records, session)
     // Before the check there is no moment to name, and the person's stop and the week's are said beside it.
-    const isNone = checkSentAt(read.records, session) === null || session.stoppedAt !== null || (await isWeekHeld($, call, read.records, session))
-    return isNone ? null : sayEnd($, call.place.roots, read.records, session)
+    const isNone = check.sentAt === null || session.stoppedAt !== null || (await isWeekHeld($, call, read.records, session, check))
+    return isNone ? null : sayEnd($, call.place.roots, session, check)
   }
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null

@@ -29,6 +29,15 @@ const under = ({ mostly }: Range): string => (mostly === undefined ? '' : `, mos
 const largeWork = 0.6
 const pointsOn = ({ weeks }: { readonly weeks: number }): string => String(Number((largeWork * weeks).toFixed(1)))
 
+/** When a check that was sent out at `sent` is done with what it brings, or `null` where that takes longer than usual. */
+function whenDone(sent: number, { from, likely, to }: Range, now: number): string | null {
+  const at = (minutes: number, round: (one: number) => number): number => round((sent + minutes * 60_000) / fiveMinutes) * fiveMinutes
+  const [least, around, most] = [at(from, Math.floor), at(likely, Math.round), at(to, Math.ceil)]
+  if (most <= now) return null
+  const by = `by ${clock(most)} if it goes as usual`
+  return around <= now || around === most ? by : `around ${clock(around)}, ${least <= now ? by : `between ${clock(least)} and ${clock(most)}`}`
+}
+
 /** Whose figures they are. `count` is how many of the person's own they rest on, and 0 where they are the trials'. */
 const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials, until two such works of yours have ended here.')
 
@@ -40,6 +49,12 @@ export const simpleEndTexts = {
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
     'Tell them only the one for the level you choose.',
+  /**
+   * Behind either, whose works were mostly small. The one large work whose time was measured is that of `largeWork`: plain
+   * Claude Code built it.
+   */
+  tookLarge:
+    'For a far larger work name instead, as a rough guess from one alone, the 47 minutes that plain Claude Code with one agent that checked took for about 7,000 changed lines; a still larger one takes longer.',
   /** Of the week, in place of `tookOfWeek` where too few of their own say it. `tier` is the account's plan as `readTier` gives it. */
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']
@@ -79,14 +94,20 @@ export const simpleEndTexts = {
     )
   },
   /** Once somebody was sent to check it, at `sent`. */
-  ends: (sent: number, count: number, { from, likely, to }: Range, now: number): string => {
-    const at = (minutes: number, round: (one: number) => number): number => round((sent + minutes * 60_000) / fiveMinutes) * fiveMinutes
-    const [least, around, most] = [at(from, Math.floor), at(likely, Math.round), at(to, Math.ceil)]
-    if (most <= now) return 'The check and what it brings take longer than usual, so I name no end.'
-    const by = `by ${clock(most)} if it goes as usual`
-    if (around <= now || around === most) return `Probably done ${by}.${byTrials(count)}`
-    return `Probably done around ${clock(around)}, ${least <= now ? by : `between ${clock(least)} and ${clock(most)}`}.${byTrials(count)}`
+  ends: (sent: number, count: number, rest: Range, now: number): string => {
+    const when = whenDone(sent, rest, now)
+    return when === null ? 'The check and what it brings take longer than usual, so I name no end.' : `Probably done ${when}.${byTrials(count)}`
   },
+  /** The same where what is checked may be a part of a larger work, or `null` where the check takes longer than usual. */
+  endsSoFar: (sent: number, count: number, rest: Range, now: number): string | null => {
+    const when = whenDone(sent, rest, now)
+    return when === null
+      ? null
+      : `The check of what stands so far, with what it brings, is probably done ${when}.${byTrials(count)} I cannot tell whether more is built after it.`
+  },
+  /** Of a work of which a part was checked and more is being built. */
+  noEnd: (start: number | null): string =>
+    `${start === null ? '' : `It began at ${clock(start)}. `}I cannot tell how much is still to be built, so I name no end.`,
 
   /** What the person reads behind the answer to the command they typed, and what Claude is told then. */
   looks: 'Claude now says what is still to do, and looks once for what would make the work better or faster.',

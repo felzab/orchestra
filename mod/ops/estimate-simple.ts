@@ -3,9 +3,11 @@ import type { EngineInterface } from 'claude-code'
 import { readingsIn } from '../core/forecast.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session } from '../core/records.ts'
-import { isChecker, isSimple, type Level, levelOf } from '../core/simple.ts'
-import type { Roots, Scope, Section } from '../core/types.ts'
+import { isChecker, isSimple, type Level, levelOf, linesOfOwnSize } from '../core/simple.ts'
+import type { Place, Roots, Scope, Section } from '../core/types.ts'
 import { middle } from '../core/waste.ts'
+import { runs } from '../io/agents.ts'
+import { spanOf } from '../io/frozen-copy.ts'
 import { readRate, type Records } from '../io/likely.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -13,11 +15,17 @@ import { readUsage } from '../io/usage.ts'
 import { findAllWorks } from '../io/works.ts'
 import { estimateTexts } from '../text/estimate.ts'
 import { type Range, simpleEndTexts as texts } from '../text/estimate-simple.ts'
+import { readLooks, tipOfSession } from './check-order.ts'
 
 /** How many ended sessions a figure rests on at most, how many are opened to find them, and from how many on it stands. */
 const counted = 5
 const opened = 20
 const fewest = 2
+/**
+ * From so many changed lines on what is checked first may be the first part of a larger work: half of the 5,000 or so that the
+ * page of `/orchestra:start` gives a part.
+ */
+const fewestInPart = 2500
 /** Above so many times the middle one the computer slept, or a question waited for the person. */
 const tooLong = 4
 
@@ -136,7 +144,7 @@ export function pastSection($: EngineInterface): Section {
       const [past, planWeek] = await Promise.all([readPast($, scope.place.roots), sayPlanWeek($, scope)])
       // No level is chosen before the yes, so whoever chooses it reads both.
       const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole)
-      return [[texts.beforeYes, took, ...(await sayWeekAhead($, past?.points ?? []))].join(' '), ...planWeek]
+      return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, past?.points ?? []))].join(' '), ...planWeek]
     },
   }
 }
@@ -148,7 +156,7 @@ export const goesByPast = ({ work, plan }: Records): boolean => isSimple(work, p
  * When somebody was sent to check the session's work, or `null` before that. A message to whoever knows the work does it for
  * a later wish. What came before the last wish of the session does not count, since `end` asks for a check of that one.
  */
-export function checkSentAt({ helpers, lines }: Records, session: Session): string | null {
+function checkSentAt({ helpers, lines }: Records, session: Session): string | null {
   const ofSession = lines.filter((line) => line.session === session.name)
   const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
   const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
@@ -157,18 +165,52 @@ export function checkSentAt({ helpers, lines }: Records, session: Session): stri
   return firstCheck(helpers.filter((one) => isSince(one.dispatchedAt)), session) ?? ofSession.find(isAsked)?.at ?? null
 }
 
+/** What the check of a session's work says of when it is done. */
+export interface CheckStand {
+  /** When somebody was sent to check what was built last, or `null` while that is still being built. */
+  readonly sentAt: string | null
+  /** Whether more may be built behind what was checked, as the next part of a large work. */
+  readonly isPart: boolean
+}
+
+/**
+ * Where the check of the session's work stands, by its commits and by what was checked of them. No record says which part of
+ * a large work is its last.
+ */
+export async function findCheckStand($: EngineInterface, { roots, workspace }: Place, records: Records, session: Session): Promise<CheckStand> {
+  const firstAt = checkSentAt(records, session)
+  const tip = firstAt === null ? null : await tipOfSession($, workspace, session)
+  if (firstAt === null || tip === null) return { sentAt: firstAt, isPart: false }
+  const { looks, checkers } = await readLooks($, { folder: workFolder(roots, records.work.name), session })
+  const isSince = (at: string): boolean => Date.parse(at) >= Date.parse(firstAt)
+  const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
+  const since = whole.filter(({ askedAt }) => isSince(askedAt))
+  const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : (await spanOf($, workspace, { base, commit })).changedLines)
+  const [first] = since
+  // More than a repair is a part of its own, as for `end`.
+  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) {
+    const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? session.beganAt ?? null
+    return { sentAt: firstAt, isPart: (await linesFrom(before, first?.commit ?? tip)) >= fewestInPart }
+  }
+  const isOut = (await Promise.all(checkers.map((one) => runs($, one)))).includes(true)
+  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true }
+  const sent = checkers.flatMap(({ session: name, dispatchedAt = '' }) => (name === session.name && isSince(dispatchedAt) ? [dispatchedAt] : []))
+  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true }
+}
+
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
-export const isCheckOut = (records: Records, session: Session): boolean =>
-  session.way === 'quick' || (checkSentAt(records, session) !== null && !records.ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
+export const isCheckOut = ({ ledger }: Records, session: Session, { sentAt }: CheckStand): boolean =>
+  session.way === 'quick' || (sentAt !== null && !ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
 
 /** When the session will be done, in a sentence or two. */
-export async function sayEnd($: EngineInterface, roots: Roots, records: Records, session: Session): Promise<string> {
+export async function sayEnd($: EngineInterface, roots: Roots, session: Session, { sentAt, isPart }: CheckStand): Promise<string> {
   if (session.way === 'quick') return texts.quick
   const [past, now] = [(await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }, await $.clock.now()]
-  const sentAt = checkSentAt(records, session)
-  if (sentAt !== null) return texts.ends(Date.parse(sentAt), past.count, past.rest, now)
   // One that another conversation took up lay idle since its start.
-  return texts.building(session.conversations.length > 1 ? null : Date.parse(session.start), past, now)
+  const start = session.conversations.length > 1 ? null : Date.parse(session.start)
+  if (sentAt === null) return isPart ? texts.noEnd(start) : texts.building(start, past, now)
+  const check = [Date.parse(sentAt), past.count, past.rest, now] as const
+  return isPart ? (texts.endsSoFar(...check) ?? texts.noEnd(start)) : texts.ends(...check)
 }
 
 /** What the session took of the week, for its end, or `null` where the account gives no week. Of an ended one the log says it. */

@@ -208,12 +208,12 @@ export const endTexts = {
   notSentBack: (name: string) =>
     `${name} has ended without filing its report, and it was not sent back, so it no longer runs.`,
 
-  // What an end adds after `/orchestra:switch`
+  // What an end adds after `/orchestra:stop finish`
   /** Where nobody can tell whether it is the last end, after the file that could not be read. */
   notCounted:
     "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
   /**
-   * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
+   * The last end after `/orchestra:stop finish`, whoever stopped the agent: what the coordinator does, and what it tells the
    * person, whom the program notifies itself. `steps` are the registry's.
    */
   lastEnded: (steps: string) =>
@@ -224,7 +224,7 @@ export const endTexts = {
       endTexts.canChangeNow,
       steps,
     ].join('\n'),
-  /** What the person is told at the last end after `/orchestra:switch`, by the reply and by a notification. */
+  /** What the person is told at the last end after `/orchestra:stop finish`, by the reply and by a notification. */
   canChangeNow: 'The last agent has ended, so you can change the account now.',
   /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
   sentBack: (name: string) =>
