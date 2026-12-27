@@ -81,13 +81,13 @@ An extra is what they did not ask for, would notice or have to live with, and th
 that dialog, else at the end, with what it gives, and build only what they pick. What the wish cannot work without is
 none: build it and tell them.
 
-A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it,
-with `simple` and `unchecked` at true in `open`.
+A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it
+with `way` at `simple` and `unchecked` at true in `open`.
 
 ## 4. Build
 
-Call `open` with `kind`, which is `build` unless they want an answer or research alone, `way`, the level, its reason in
-`wayReason`, and their words and answers in `request`, one text for each sentence. Then build all of it yourself, as
+Call `open` with `kind` at `build` unless they want an answer or research alone, the level in `way`, its reason in
+`wayReason`, and their words and answers in `request`, one text for each sentence. Then build it all yourself, as
 this project does such things:
 
 - Show drafts of a look only where they ask: then two or three, on a page of `show`, after `open` and before the rest.
