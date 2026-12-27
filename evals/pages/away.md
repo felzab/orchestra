@@ -22,8 +22,9 @@ The person typed the command alone. `away` answers with this:
 
 > Tell the person this in your reply:
 >
-> You count as away now. The approved plan goes on: agents keep working, and what they finish goes into
-> this session's Git branch.
+> You count as away now. The work goes on, and what is finished is kept in Git. Keep this computer on and
+> awake, and this conversation open: otherwise Claude and its agents stop, and nothing goes on until you are
+> back.
 >
 > Two things are held until you are back: every question to you is kept, and every permission prompt is
 > refused and listed for you.
