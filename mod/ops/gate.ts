@@ -57,7 +57,7 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome | Passab
     typeof value === 'string'
       ? [value]
       : await step(gateSteps.findDue, () => findDue($, at, value as unknown as readonly Check[]))
-  if (commands.length === 0) return ran([gateTexts.nothingDue])
+  if (commands.length === 0) return ran([gateTexts.nothingDue, loose.length === 0 ? null : gateTexts.notCounted(loose)])
   const goOn = (): Promise<Outcome> => runAll($, call, bar, { commit, commands })
   if (loose.length === 0) return goOn()
   // The commit lacks what the folder holds besides, so a pass would say nothing of it.

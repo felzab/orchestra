@@ -22,10 +22,11 @@ const counted = 5
 const opened = 20
 const fewest = 2
 /**
- * From so many changed lines on what is checked first may be the first part of a larger work: half of the 5,000 or so that the
- * page of `/orchestra:start` gives a part.
+ * From so many changed lines on the minutes of the ended works, which were mostly small, say nothing of a work, whether it is
+ * checked part by part or once at its end. In proportion to the two large works that were measured, which the text of `begin`
+ * names, one of this size takes 18 to 45 minutes, and the longest of the trials below took 23 and 29.
  */
-const fewestInPart = 2500
+export const fewestInPart = 2500
 /** Above so many times the middle one the computer slept, or a question waited for the person. */
 const tooLong = 4
 
@@ -171,6 +172,8 @@ export interface CheckStand {
   readonly sentAt: string | null
   /** Whether more may be built behind what was checked, as the next part of a large work. */
   readonly isPart: boolean
+  /** Whether what was built is so large that the ended works, which were mostly small, say nothing of its time. */
+  readonly isLarge: boolean
 }
 
 /**
@@ -179,23 +182,22 @@ export interface CheckStand {
  */
 export async function findCheckStand($: EngineInterface, { roots, workspace }: Place, records: Records, session: Session): Promise<CheckStand> {
   const firstAt = checkSentAt(records, session)
-  const tip = firstAt === null ? null : await tipOfSession($, workspace, session)
-  if (firstAt === null || tip === null) return { sentAt: firstAt, isPart: false }
+  const tip = await tipOfSession($, workspace, session)
+  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false }
   const { looks, checkers } = await readLooks($, { folder: workFolder(roots, records.work.name), session })
-  const isSince = (at: string): boolean => Date.parse(at) >= Date.parse(firstAt)
+  const isSince = (at: string): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const since = whole.filter(({ askedAt }) => isSince(askedAt))
   const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : (await spanOf($, workspace, { base, commit })).changedLines)
+  const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? session.beganAt ?? null
+  const isLarge = (await linesFrom(before)) >= fewestInPart
   const [first] = since
   // More than a repair is a part of its own, as for `end`.
-  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) {
-    const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? session.beganAt ?? null
-    return { sentAt: firstAt, isPart: (await linesFrom(before, first?.commit ?? tip)) >= fewestInPart }
-  }
+  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge }
   const isOut = (await Promise.all(checkers.map((one) => runs($, one)))).includes(true)
-  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true }
+  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge }
   const sent = checkers.flatMap(({ session: name, dispatchedAt = '' }) => (name === session.name && isSince(dispatchedAt) ? [dispatchedAt] : []))
-  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true }
+  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge }
 }
 
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
@@ -203,11 +205,12 @@ export const isCheckOut = ({ ledger }: Records, session: Session, { sentAt }: Ch
   session.way === 'quick' || (sentAt !== null && !ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
 
 /** When the session will be done, in a sentence or two. */
-export async function sayEnd($: EngineInterface, roots: Roots, session: Session, { sentAt, isPart }: CheckStand): Promise<string> {
+export async function sayEnd($: EngineInterface, roots: Roots, session: Session, { sentAt, isPart, isLarge }: CheckStand): Promise<string> {
   if (session.way === 'quick') return texts.quick
-  const [past, now] = [(await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }, await $.clock.now()]
   // One that another conversation took up lay idle since its start.
   const start = session.conversations.length > 1 ? null : Date.parse(session.start)
+  if (isLarge) return texts.noEnd(start)
+  const [past, now] = [(await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }, await $.clock.now()]
   if (sentAt === null) return isPart ? texts.noEnd(start) : texts.building(start, past, now)
   const check = [Date.parse(sentAt), past.count, past.rest, now] as const
   return isPart ? (texts.endsSoFar(...check) ?? texts.noEnd(start)) : texts.ends(...check)

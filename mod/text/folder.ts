@@ -1,5 +1,6 @@
 // What `begin` says of the project's folder. The coordinator reads it. What stands behind a `>` goes to the person.
 import { type FolderLook, largeFrom } from '../core/folder.ts'
+import { namedAtMost } from './end-waiting.ts'
 import { openWorkspaceTexts } from './open-workspace.ts'
 
 type Note = FolderLook['notes'][number]
@@ -16,6 +17,12 @@ const amount = (isCut: boolean): string => (isCut ? 'at least' : 'about')
 
 /** Each path in quotes, so that a line break in a name words no line of its own. */
 const listed = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
+
+/** The same, and of many the first few with the number of the rest. */
+function listedInGit(paths: readonly string[]): string {
+  const rest = paths.length - namedAtMost
+  return rest <= 0 ? listed(paths) : `${listed(paths.slice(0, namedAtMost))} and ${String(rest)} more, which \`git status\` shows`
+}
 
 const install = (how: string): string =>
   `Building here needs Git, which this computer lacks. ${how}\n` +
@@ -118,7 +125,7 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
       )
     case 'uncommitted':
       return (
-        `- These files hold changes of the person that are in no Git commit yet: ${listed(found.paths)}. The playback ` +
+        `- These files hold changes of the person that are in no Git commit yet: ${listedInGit(found.paths)}. The playback ` +
         'says in one sentence that they come along uncommitted, and that agents do not see them, since each starts from ' +
         'the last commit. Before an order goes out that would change one of them, or without a plan ' +
         'before you change one yourself, commit that file alone by its path in your own shell. One that Git does not know ' +
