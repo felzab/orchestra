@@ -118,9 +118,9 @@ export async function keepYes(
   const unstored: string[] = []
   for (const command of commands) {
     const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
-    if (isStored) continue
-    unstored.push(command)
-    await noteAnswer($, scope, command, false)
+    if (!isStored) unstored.push(command)
+    // An older no would count again once the stored yes is taken back.
+    await noteAnswer($, scope, command, isStored ? null : false)
   }
   return { unstored, isMasked }
 }
