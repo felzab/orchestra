@@ -31,6 +31,9 @@ export const renderTexts = {
   asks: (path: string): string =>
     `A rule of the person's says that Claude asks before it reads ${path}, and \`render\` cannot ask, so no picture ` +
     'was taken. Read the file first, or have the person type the command.',
+  asksToOpen: (address: string): string =>
+    `A rule of the person's says that Claude asks before it opens ${address}, and \`render\` cannot ask, so no picture ` +
+    'was taken. Have the person type the command.',
   barred: (address: string): string =>
     `The person's permission rules keep Claude from opening ${address}, so no picture was taken of the page.`,
   noBrowser: (names: readonly string[]): string =>

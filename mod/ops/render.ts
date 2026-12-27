@@ -121,7 +121,7 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   const { view, widths, height = 900, scale = 1, scheme } = givenOf(call.input)
   const folder = await step(renderSteps.findFolder, () => findFolder($, call))
   if (typeof folder !== 'string') return folder
-  const address = await step(renderSteps.findView, () => (isAddress(view) ? findPage($, view) : findFile($, call, view)))
+  const address = await step(renderSteps.findView, () => (isAddress(view) ? findPage($, call, view) : findFile($, call, view)))
   if (typeof address !== 'string') return address
   const found = await step(renderSteps.findBrowser, () => findBrowser($))
   if (found.kind === 'missing') return { kind: 'failed', text: renderTexts.noBrowser(found.names) }
@@ -169,11 +169,13 @@ async function findFolder($: EngineInterface, call: Call): Promise<string | Outc
  * The address itself, or the outcome that ends the call where the person's rules bar Claude from it. One of this computer
  * is not asked about, so that a rule against the web leaves the project's own pages.
  */
-async function findPage($: EngineInterface, view: string): Promise<string | Outcome> {
+async function findPage($: EngineInterface, call: Call, view: string): Promise<string | Outcome> {
   const { hostname, pathname } = new URL(view)
   if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
-    const { decision } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
+    const { decision, rule } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
     if (decision === 'deny') return refuse(renderTexts.barred(view))
+    // Without a rule Claude Code gives `ask` for each address no rule names.
+    if (decision === 'ask' && rule !== undefined && !isFromPerson(call.origin)) return refuse(renderTexts.asksToOpen(view))
   }
   return undrawn(pathname) ?? view
 }
