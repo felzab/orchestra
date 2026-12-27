@@ -65,14 +65,18 @@ Claude does so where the work is too large for one conversation, where a part ha
 where you ask for a review. It tells you the plan, and nothing is built before your yes. Such a work takes
 longer and uses more of your week. At the end you are asked once about a look that is new to you.
 
+A very large work can be planned in a conversation of its own. Building then begins only once you open a new
+one in the same folder and type `/orchestra:start`. Claude says so where it asks for your yes to the plan.
+
 If you ask for a plan of a smaller work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
 
 ## How thoroughly it is checked
 
-- **`simple`:** one agent checks everything. This is for what you can see and check at a glance.
-- **`thorough`:** a second agent also looks for the one mistake that would do the most harm. This is for where
-  a mistake could do real harm and nobody would see it in time, or where it could not be undone.
+- **`thorough`:** two agents. One checks everything, and the other looks for the one mistake that would do the
+  most harm. This is for where a mistake could do real harm and nobody would see it in time, or where it could
+  not be undone.
+- **`simple`:** one agent checks everything. This is for all other work.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
 with a plan is always checked at `thorough`.
@@ -105,13 +109,14 @@ their work. Nothing new starts until you type `/orchestra:start` or tell Claude 
 
 ## When you leave
 
-Type `/orchestra:away`, and the work goes on without you. Questions are kept, and requests for permission
-are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
-night.
+Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
+conversation stays open. While Claude is working, press the stop button first, or `Esc` in a terminal.
+Questions are kept, and requests for permission are refused and listed. Your next message ends this, unless
+it says that you stay away or wishes a good night.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
-permissions. The desktop app has no `/config`; there the first answer to `/orchestra:away` says what to do.
+permissions. In the desktop app the first answer to `/orchestra:away` says what to do.
 
 ## After the closing message
 
