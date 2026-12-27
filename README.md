@@ -25,8 +25,9 @@ report, a plan, a design, a program, a review, research, data to analyse or file
 
 Claude asks what your words leave open, and whether to begin. After your yes it does the work. A
 second Claude that did none of it then looks for mistakes, which the first corrects; only a change of
-wording or appearance skips this. A very large task is built in parts, each checked by itself.
-The last message says what you have, what is left for you to do and what nobody checked.
+wording or appearance skips this. A very large task is built in parts and checked at the end, and a
+still larger one also in between. The last message says what you have, what is left for you to do and
+what nobody checked.
 
 For one small thing you can check at a glance,
 [Claude Code alone](docs/start.md#when-claude-code-alone-is-the-better-choice) is quicker.

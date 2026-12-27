@@ -72,8 +72,10 @@ Such a work takes longer and uses more of your week. At the end you are asked on
 to you.
 
 A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
-all that stands is checked after each part. Where a check shows that Claude forgot something that was agreed, it
-asks you to type `/clear` and then `/orchestra:start`, so that the next part begins in a fresh conversation.
+fresh agents check all of it once, after the last part. Before each part Claude reads again what you agreed, so
+that nothing is forgotten on the way. A work of more than about 25,000 lines goes in stages of about 20,000. Each is
+checked and goes into your main version by itself, and the next begins in a new conversation: type `/clear` and
+then `/orchestra:start`, which finds what you agreed and what comes next. `/orchestra:status` names it too.
 
 If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
