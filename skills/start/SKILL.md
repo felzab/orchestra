@@ -9,10 +9,11 @@ sentence that orchestra's program did not load, so `/orchestra:start` did nothin
 reports it, and stop there. Where you had it earlier in this conversation, nothing is broken: Claude Code was started
 anew. Ask them to type `/orchestra:start` once more, with their request behind it.
 
-A name such as `begin` between backticks is a tool of orchestra's. Write all that the person reads, a dialog's tabs and a
-command's description too, in their language and form of address, as somebody of their trade says it: carry over the
-sense and not the word, so a sheet is made and not built. Name a thing of orchestra's or Git's only where they have to
-type it, look for it or agree to it. What they typed after the command, or nothing:
+A name such as `begin` between backticks is a tool of orchestra's. Write all that the person reads, a dialog's tabs,
+its mark on the recommended answer and a command's description too, in their language and form of address, as somebody of
+their trade says it: carry over the sense and not the word, so a sheet is made and not built. Name a thing of
+orchestra's or Git's only where they have to type it, look for it or agree to it. What they typed after the command, or
+nothing:
 
 <typed>
 $ARGUMENTS

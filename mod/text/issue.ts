@@ -69,8 +69,9 @@ export const issueTexts = {
   // What it answers
   /** Above the text, which stands below it to the end. */
   handOn:
-    'Nothing was sent, and the person does not see this answer. Give them all that stands below in your reply, word for word and in ' +
-    'this order, with every character of the link: they read it before they send it. Behind it ask them in one sentence to ' +
+    'Nothing was sent, and the person does not see this answer. Give them all that stands below in your reply and in this order: ' +
+    'the link with every character and the report word for word, since they read it before they send it, and the sentences around ' +
+    'them in the language you speak with them. Behind it ask them in one sentence to ' +
     'open the link and send it on GitHub if it fits.',
   noFault: (signature: string): string =>
     `No fault ${signature} is recorded on this computer. What happened can still be told in words, with the kind report.`,

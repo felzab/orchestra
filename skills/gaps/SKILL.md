@@ -15,6 +15,9 @@ $ARGUMENTS
 
 ## 1. Find the conversations
 
+Before your first command write to the person that Claude Code may ask often whether you and the agent may read
+its folder `projects/` and orchestra's own.
+
 Orchestra keeps a folder for each work, with a `work.json`, in its data folder:
 
 - on Windows, Linux and WSL `~/.local/share/orchestra`, on macOS `~/Library/Application Support/orchestra`;
@@ -38,8 +41,7 @@ of it is left, stop there.
 
 ## 2. Have one fresh agent read them
 
-In the message in which you start the agent, first write to the person that Claude Code may ask whether the
-agent may read its folder `projects/` and orchestra's own. Start one agent of the type `general-purpose`. Its prompt is the path of each file and each
+Start one agent of the type `general-purpose`. Its prompt is the path of each file and each
 folder `subagents` you found, and the text between the two lines, word for word:
 
 ---
