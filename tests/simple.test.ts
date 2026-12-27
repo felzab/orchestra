@@ -72,6 +72,12 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
     await answerSpawn($, e, going(goOn), [], startSteps($))
   }
+  /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
+  const answer = async (name: string, text: string): Promise<string> => {
+    const e = { agentId: `a-${name}`, subagentType: 'orchestra:runner', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
+    const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
+    return (await answerReport($, e, going(goOn))).text ?? ''
+  }
   /** Lets a minute or more go by, for orchestra and for Git. */
   const wait = async (minutes = 1): Promise<void> => {
     await engine.$.clock.sleep(minutes * 60_000)
@@ -83,7 +89,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     return said.map(({ text }) => text)
   }
   return {
-    ...{ files: engine.files, call, typed, change, git, listed, stand, wait },
+    ...{ files: engine.files, call, typed, change, git, listed, stand, answer, wait },
     /** Has the person type `/orchestra:start` in another conversation, once nobody counts as at work in the last one. */
     async moveOn(conversation: string): Promise<void> {
       await wait(6)
@@ -93,8 +99,11 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       values.set('typedStart#', { page: 'start', turnId: 'one' })
       listed.splice(0)
     },
-    /** Sends the call that orchestra gave out, with these lines behind its prompt, and gives its answer and the order. */
-    async send(given: string, own: string, more: { readonly holds?: readonly DispatchHold[]; readonly prompt?: string } = {}) {
+    /**
+     * Sends the call that orchestra gave out, with these lines behind its prompt, and gives its answer and the order. An
+     * agent in the foreground has given its `answer` before the call has its result.
+     */
+    async send(given: string, own: string, more: { readonly holds?: readonly DispatchHold[]; readonly prompt?: string; readonly answer?: string } = {}) {
       const made = JSON.parse(/\{[\s\S]*\}/.exec(given)?.[0] ?? '{}') as Record<string, string>
       const passed: ToolCallInput[] = []
       const e = { tool: 'Agent', tool_use_id: 'u1', ...made, prompt: more.prompt ?? `${made.prompt ?? ''}\n${own}` } as unknown as ToolCallInput
@@ -102,6 +111,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       const goOn = async (input: ToolCallInput): Promise<ToolCallResult> => {
         passed.push(input)
         await start(name, { subagentType: made.subagent_type })
+        if (more.answer !== undefined) await answer(name, more.answer)
         return { result: 'started' }
       }
       const result = await answerAgentCall($, e, going(goOn), more.holds ?? [], startSteps($))
@@ -110,12 +120,6 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
         ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
         order: engine.files.get(`${shop}/briefs/${name}.md`) ?? '',
       }
-    },
-    /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
-    async answer(name: string, text: string): Promise<string> {
-      const e = { agentId: `a-${name}`, subagentType: 'orchestra:runner', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
-      const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
-      return (await answerReport($, e, going(goOn))).text ?? ''
     },
     /** Has Claude Code list an agent with a conversation of this size and its last request so long ago. */
     async rest(name: string, tokenCount = 100_001, minutesAgo = 5.1): Promise<void> {
@@ -1015,6 +1019,10 @@ test('more lines than one check is to reach are named as a check goes out, count
   await folder.answer('CHECK-3', 'It adds up.')
   folder.change('more.ts', lines(mostLines + 1))
   expect(await send('CHECK-4')).toContain(texts.grown(mostLines + 1, true))
+
+  // One that ran in the foreground is back as its call ends.
+  const { context } = await folder.send(text.replaceAll('CHECK', 'CHECK-6'), '', { answer: 'It adds up.' })
+  expect([context.includes('started'), context.includes('Such a check is due')]).toEqual([true, false])
 
   // One with a plan gets no such check.
   await folder.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })

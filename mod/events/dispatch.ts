@@ -262,7 +262,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
     sendings.delete(id)
   }
   const taken = await takeSpawned(id)
-  if (taken !== null) return withContext(result, [...taken, ...(grown === null ? [] : [grown])])
+  if (taken !== null) {
+    // One that ran in the foreground has reported by now, so nothing waits for it.
+    const helper = grown === null ? null : await readJson($, record, asHelper)
+    const isBack = helper?.kind === 'found' && helper.value.report !== null
+    return withContext(result, [...taken, ...(grown === null || isBack ? [] : [grown])])
+  }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
