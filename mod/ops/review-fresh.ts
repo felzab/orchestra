@@ -1,34 +1,43 @@
-// Orders a new agent for the reading of a fix in place of one whose conversation would cost more to wake than a fresh reading.
+// Orders a new agent for a fix or for its reading in place of one whose conversation would cost more to wake than a new one.
 import type { EngineInterface } from 'claude-code'
+import { isNamedIn } from '../core/covered.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { type Earlier, readFacts } from '../core/order.ts'
-import { reportFile } from '../core/paths.ts'
-import { asReport, type PlannedItem, type SessionStage } from '../core/records.ts'
+import { messagesFile, reportFile } from '../core/paths.ts'
+import { asReport, type LedgerEntry, type PlannedItem, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, Outcome, ReadingFacts } from '../core/types.ts'
+import type { Call, JsonObject, Outcome, Passable, ReadingFacts, Scope } from '../core/types.ts'
 import type { Filed } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
-import { recordFirst } from '../io/messages.ts'
-import type { Stand } from '../io/readings.ts'
-import { readJson } from '../io/store.ts'
+import { isUndelivered, messagesOf, recordFirst } from '../io/messages.ts'
+import { FileShut, readStand, type Stand } from '../io/readings.ts'
+import { readJson, readText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { restedWriterTexts } from '../text/rested-writer.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
+import { passes, refuse, withUnsaved } from './do.ts'
+import { findOperation, makeRegistry } from './registry.ts'
 
 /** What an agent wrote stays with Claude for five minutes. Behind that waking it pays for its whole conversation again. */
 const staysFor = 5 * 60_000
 /** The tokens of a conversation up to which waking it costs no more than what a new agent has to read. */
 const mostToWake = 100_000
+/**
+ * The same for a writer with a repair before it. By the two repairs of a large work that were made both ways, a new writer costs
+ * as much as the woken one at about 70,000 tokens for a small repair and at about 280,000 for a large one.
+ */
+const mostToWakeWriter = 250_000
 
 /** Whether waking this agent costs more than a new one in its place. Of one that Claude Code does not list nothing is known. */
-export async function isDearToWake($: EngineInterface, { helpers }: Pick<Stand, 'helpers'>, name: string): Promise<boolean> {
+export async function isDearToWake($: EngineInterface, { helpers }: Pick<Stand, 'helpers'>, name: string, most = mostToWake): Promise<boolean> {
   const id = helpers.find((one) => one.name === name)?.agentId
   const agent = id === undefined ? undefined : (await $.agent.list()).find((one) => one.id === id)
   if (agent?.lastRequest === undefined) return false
-  return agent.tokenCount > mostToWake && (await $.clock.now()) - agent.lastRequest.at > staysFor
+  return agent.tokenCount > most && (await $.clock.now()) - agent.lastRequest.at > staysFor
 }
 
 /** The order of an agent that nobody has gone out with, for this very commit, or `null`. */
@@ -112,4 +121,60 @@ export async function orderFresh(
       rules: [{ name: 'those of its finder', files: () => Promise.resolve({ items: checklists, unreadable: [] }) }],
     },
   )
+}
+
+/** The message that is about to start this agent, or `null` where its file does not hold it, as of one that another agent sent. */
+async function messageTo($: EngineInterface, { folder, log }: Stand, name: string): Promise<string | null> {
+  const file = await readText($, messagesFile(folder, name))
+  const last = file.kind === 'found' ? messagesOf(file.value).at(-1) : undefined
+  if (file.kind !== 'found' || last === undefined || isUndelivered(file.value, last.at)) return null
+  // Its file keeps those of earlier rounds too, each of which came before it reported last.
+  const reported = log.findLast((line) => line.agent === name && (line.kind === 'reported' || line.kind === 'judged'))
+  return Date.parse(last.at) <= Date.parse(reported?.at ?? '') ? null : last.text
+}
+
+/** Whether a message names this finding, by its id or by its report's path and its number there. */
+function isNamedBy(message: string, { id, from = '' }: LedgerEntry): boolean {
+  const [name = '', round = '', number = ''] = from.split(' ')
+  return isNamedIn(message, id) || (number !== '' && message.includes(`${name}.${round}.`) && isNamedIn(message, number))
+}
+
+/**
+ * Orders a new writer in place of this one, where a message asks it to mend what is open on its item before that lands and
+ * waking it costs more. It gives what the coordinator reads in place of the delivery, or `null` where the message goes out: also
+ * where `brief` gives no order, since the writer that rests can mend it all the same.
+ */
+export async function orderFreshWriter($: EngineInterface, scope: Scope, folder: string, name: string): Promise<string | null> {
+  const stand = await readStand($, folder).catch((error: unknown) => {
+    if (error instanceof FileShut) return null
+    throw error
+  })
+  const record = stand?.helpers.find((one) => one.name === name)
+  const item = stand?.plan.items?.find(({ id }) => id === record?.item)
+  if (stand === null || record?.state !== 'reported' || item === undefined || item.landed !== undefined) return null
+  const message = await messageTo($, stand, name)
+  if (message === null) return null
+  const findings = stand.entries.filter((one) => one.kind === 'finding' && one.item === item.id && isNamedBy(message, one)).map(({ id }) => id)
+  if (findings.length === 0 || !(await isDearToWake($, stand, name, mostToWakeWriter))) return null
+
+  const call: Call = { ...scope, input: {}, caller: 'coordinator', agentId: null, origin: null, isTyped: false, notes: [] }
+  const run = async (operation: string, input: JsonObject): Promise<Outcome | Passable | undefined> =>
+    findOperation(makeRegistry($), operation)?.handler({ ...call, input })
+  const waiting = stand.orders.find((one) => one.succeeds === name && !stand.helpers.some((other) => other.name === one.name))
+  const refusal = { reason: restedWriterTexts.rests(name), instead: null, isPassable: true }
+  const unsaved: string[] = []
+  if (await passes($, 'SendMessage', call, [refusal], unsaved)) {
+    // Its order would keep anybody else from taking the work up later.
+    if (waiting !== undefined) await run('discard', { agent: waiting.name, reason: restedWriterTexts.passed(name) })
+    return null
+  }
+  const own = stand.orders.find((one) => one.name === name)?.text ?? ''
+  const notes = `${restedWriterTexts.writtenTo(name)}\n\n${message}`
+  // It may change what the one before might, which can be more than the item names.
+  const paths = readFacts(own, name)?.paths ?? []
+  const ordered = waiting === undefined ? await run('brief', { item: item.id, job: 'fix', after: name, findings, paths, notes }) : { kind: 'ran' as const, text: await callAgain($, call, waiting) }
+  if (ordered?.kind !== 'ran') return null
+  const { text } = withUnsaved(unsaved, await refuse($, 'SendMessage', call, refusal, unsaved))
+  const start = waiting === undefined ? restedWriterTexts.startNew(name) : restedWriterTexts.startWaiting(name)
+  return [text, start, ordered.text].join('\n\n')
 }
