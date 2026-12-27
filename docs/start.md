@@ -156,8 +156,10 @@ you use Git with a server, you need not copy the project's folder: push the work
 `git switch <branch>` there. Then type `/orchestra:start`. If the project now lies in another place, Claude
 asks once which work belongs to it.
 
-**With another account,** the work stays yours. Type `/orchestra:switch`: what runs is finished, nothing new
-begins, and you are told when to change the account. In the desktop app choose **Log out** in the app's menu
-and sign in anew; in a terminal type `/login`. Then type `/orchestra:start`, in the app in a new conversation
-in the same folder. The app, a terminal and Claude Code in WSL, the Linux inside Windows, are each signed in
-for themselves, so change the account where you work.
+**With another account,** the work stays yours. Type `/orchestra:stop finish`: what runs is finished, nothing
+new begins, and you are told when to change the account. While Claude builds the work itself, write "finish
+this step, I want to change the account" as a message instead, since a command waits until Claude's turn has
+ended. Claude then keeps what stands in Git and tells you the same. In the desktop app choose **Log out** in
+the app's menu and sign in anew; in a terminal type `/login`. Then type `/orchestra:start`, in the app in a
+new conversation in the same folder. The app, a terminal and Claude Code in WSL, the Linux inside Windows,
+are each signed in for themselves, so change the account where you work.

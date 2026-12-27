@@ -41,7 +41,7 @@ export interface StopWords {
   readonly button: string
   /** When a command counts that is typed while a turn runs. */
   readonly afterTurn: string
-  /** The two steps of a change of account, for `/orchestra:switch` and the end of the last agent after it. */
+  /** The two steps of a change of account, for `/orchestra:stop finish` and the end of the last agent after it. */
   readonly steps: string
 }
 
@@ -200,7 +200,7 @@ async function nameLeft($: EngineInterface, call: Call, { work, folder, session 
 
 /**
  * Sets the stop, and stops the agents that run, but with `finish`, which lets them end by themselves before a change of
- * account. Whether the stop is such a switch stands beside it as `isSwitching`, which each call sets anew, so that the
+ * account. Whether the stop is such a one stands beside it as `isSwitching`, which each call sets anew, so that the
  * end of the last agent tells the person.
  */
 async function hold(
