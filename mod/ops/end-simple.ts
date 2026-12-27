@@ -166,13 +166,18 @@ const namesStage = ({ call, session }: EndFacts): boolean => call.input.nextStag
  * the same name. No record says what of a list is done.
  */
 async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const { call, folder, work, endsWork } = facts
+  const { call, folder, work, session, endsWork } = facts
   if (call.caller === 'person') return null
   if (namesStage(facts)) return texts.stageNamed(work.name)
   if (endsWork !== null || work.end?.how === 'stopped') return null
+  const before = work.sessions[work.sessions.findIndex(({ name }) => name === session.name) - 1]?.nextStage
   const { items } = await readLines($, rulingsFile(folder), asRuling)
   const lists = standingRulings(items).filter(({ ruling }) => ruling.reach === 'work' && isList(ruling.question ?? ''))
-  return lists.length === 0 ? null : texts.listMayBeOpen(work.name, lists.map(({ ruling }) => ruling.number), rulingsFile(folder))
+  const said = [
+    ...(before === undefined ? [] : [texts.stageMayBeOpen(work.name, before)]),
+    ...(lists.length === 0 ? [] : [texts.listMayBeOpen(work.name, lists.map(({ ruling }) => ruling.number), rulingsFile(folder))]),
+  ]
+  return said.join('\n\n') || null
 }
 
 /** Whether a text that was put to the person lists several things, by its lines or its numbers, since it comes in any language. */

@@ -196,6 +196,8 @@ export const simpleTexts = {
   },
   stageNamed: (work: string): string =>
     `The next stage is written down. Once this one is in their main version, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
+  stageMayBeOpen: (work: string, stage: string): string =>
+    `Before this session the next stage of "${work}" was: ${JSON.stringify(stage)}. Where this session did not build all of it, call \`end\` once more with what is still to be built in "nextStage", or no later start names it.`,
   /** `numbers` are those of the rulings that hold such a list. */
   listMayBeOpen: (work: string, numbers: readonly number[], path: string): string =>
     `They agreed to a list, which stands as ${numbers.length === 1 ? 'ruling' : 'rulings'} ${numbers.join(', ')} in ${path}. Whatever is still open in it has to be opened under the same name, "${work}": ` +

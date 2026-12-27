@@ -17,6 +17,7 @@ import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
 import { mostLines } from '../mod/text/land-direct.ts'
+import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { restedCheckTexts } from '../mod/text/rested-writer.ts'
@@ -219,6 +220,21 @@ test('the order of a check holds each answer that counts once, with its note, in
   const { order } = await folder.send(text, '')
   expect(order).toContain('\n\n---\nAsked: With tax?\nAnswer: Yes.\n\nAsked: Which cups?\nAnswer: change\nTheir note: Large ones, and a lid.\n---\n\n')
   expect(folder.files.get(path)?.trim().split('\n')).toHaveLength(4)
+})
+
+test('an answer that was taken back stands beside its own question, and what it had closed is named', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  await folder.call('settle', { open: [{ kind: 'question', text: 'Round or square?', holder: 'person', options: ['Round', 'Square'], recommended: 'Round' }] })
+  await folder.call('rule', { question: 'Round or square?', words: 'Round.', reach: 'question' })
+  await folder.call('settle', { close: [{ id: 'L-1', how: 'ruled', evidence: 'ruling 1' }] })
+  await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'question' })
+  const back = await folder.call('rule', { words: 'No, not that after all.', withdraw: 1 })
+  expect(back.text).toContain(ruleTexts.closedBy([{ id: 'L-1', text: 'Round or square?' }]))
+  expect((await folder.call('rule', { words: 'Without, then.', withdraw: 2 })).text).not.toContain('had closed')
+  folder.change('till.ts', lines(3))
+  const { order } = await folder.send(text, '')
+  expect(order).toContain('\n\n---\nAsked: Round or square?\nAnswer: No, not that after all.\n\nAsked: With tax?\nAnswer: Without, then.\n---\n\n')
 })
 
 test('in a folder that had no Git the work counts where it stands, also on a branch that Claude made', async () => {
@@ -736,6 +752,18 @@ test('a stage that was named at the end is begun in another conversation, and ch
   expect([again.exitCode, again.text.includes(texts.stageNamed('shop'))]).toEqual([0, true])
   await folder.moveOn('c-last')
   expect(fieldsIn((await folder.call('begin')).text)).toMatchObject({ work: 'shop', request: ['The loans.'] })
+})
+
+test('a wish between two stages does not make the next one vanish unsaid', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  await folder.call('end', { nextStage: 'The members.' })
+  await folder.call('open', { work: 'shop', request: ['Make the heading blue.'], unchecked: true })
+  const { exitCode, text } = await folder.call('end')
+  expect([exitCode, text.includes(texts.stageMayBeOpen('shop', 'The members.'))]).toEqual([0, true])
+  await folder.call('end', { nextStage: 'The members.' })
+  await folder.moveOn('c-later')
+  expect(fieldsIn((await folder.call('begin')).text)).toMatchObject({ work: 'shop', request: ['The members.'] })
 })
 
 test('a stage is named for its own folder alone, and at the level the person set', async () => {
