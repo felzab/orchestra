@@ -342,6 +342,21 @@ test('a change of the coordinator goes whole in one commit, by whichever of its 
   }
 })
 
+test('what is taken back or brought back is named as tried by nobody, with what the one who reads it can do', async () => {
+  const gate = { '.claude/orchestra/config.json': JSON.stringify({ gate: 'pnpm test' }) }
+  for (const [files, caller, does] of [
+    [gate, 'person', "tell Claude to run the project's check"],
+    [gate, 'coordinator', "run the project's check"],
+    [{}, 'person', 'try it out once'],
+  ] as const) {
+    const made = shop()
+    made.commit({ 'c.txt': 'c\n', ...files })
+    made.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+    expect((await made.undo(undefined, caller)).text).toContain(`\n\nNobody has tried the project since, and other parts may use what is gone: ${does}.\n\n`)
+    expect((await made.undo(made.tip(), caller)).text).toContain(`\n\nNobody has tried the project since, and other parts may not fit what is back: ${does}.\n\n`)
+  }
+})
+
 test('an undo takes no commit that a change of an earlier session made for the same item', async () => {
   const { undo, own, texts, lines } = shop()
   own({ 'a.txt': 'one\n2\n3\n' }, 'Till: Open').record('shop-0')
