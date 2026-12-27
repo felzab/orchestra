@@ -10,6 +10,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
@@ -574,6 +575,13 @@ test('a large work is read in pieces, each order lists the files of its piece al
   expect([[...shop.factsOf(third).reads].sort(), shop.textOf(third).includes(pieceTexts.piece({ number: 1, count: 2 }))]).toEqual([['src/1.ts', 'src/3.ts'], true])
   expect([shop.factsOf(more).reads, shop.textOf(more).includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([['src/4.ts'], true])
   expect([[...shop.factsOf(other).reads].sort(), shop.textOf(other).includes(pieceTexts.joints(2, false))]).toEqual([['src/1.ts', 'src/2.ts'], true])
+
+  // So does whoever takes up what one of them began and never reported on.
+  shop.send(record, null)
+  shop.running.pop()
+  const heir = await answerCall(shop.$, makeRegistry(shop.$), callOf('brief', 'coordinator', { item: 'S5', job: 'review-proof', after: record }), run)
+  const [taken = ''] = shop.briefs().filter((name) => shop.textOf(name).includes(briefTexts.takeUp(record)))
+  expect([heir.exitCode, jobPagesIn(shop.textOf(taken))]).toEqual([0, ['review-large']])
 })
 
 test('of a large change that exists the parts are not read again, and what no part holds is read in pieces', async () => {
