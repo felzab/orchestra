@@ -25,7 +25,7 @@ const fewest = 2
  * From so many changed lines on what is checked first may be the first part of a larger work: half of the 5,000 or so that the
  * page of `/orchestra:start` gives a part.
  */
-const fewestInPart = 2500
+export const fewestInPart = 2500
 /** Above so many times the middle one the computer slept, or a question waited for the person. */
 const tooLong = 4
 
