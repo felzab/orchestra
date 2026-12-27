@@ -55,6 +55,8 @@ export const ruleTexts = {
     `The page ${page} still counts as waiting. Call this again with "number" as ${String(number)} and "page" as "${page}" and nothing else.`,
   withdrawn: (number: number, earlier: number): string =>
     `Recorded as ruling ${String(number)}. Ruling ${String(earlier)} counts no more.`,
+  closedBy: (entries: readonly Pick<LedgerEntry, 'id' | 'text'>[]): string =>
+    `That answer had closed ${entries.map(({ id, text }) => `${id} ${JSON.stringify(asOneLine(text))}`).join(', ')}. Open each again with settle, unless these words settle it.`,
   yesWithdrawn: (number: number, command: string): string =>
     `Recorded as ruling ${String(number)}. The yes to this command is taken back, and orchestra shows it again before it runs: ${command}`,
   yesStands: (number: number, command: string): string =>

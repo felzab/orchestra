@@ -3,12 +3,12 @@
 import type { EngineInterface } from 'claude-code'
 import { countsIn, isEntry } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { planFile, policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { ledgerFolder, planFile, policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
-import { asPlan, asPolicy, asRuling, asWork, type Ruling, type Work } from '../core/records.ts'
+import { asLedgerLine, asPlan, asPolicy, asRuling, asWork, type Ruling, type Work } from '../core/records.ts'
 import { isSimple } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
-import { unmarkedFor } from '../core/standing-answers.ts'
+import { endedEntries, unmarkedFor } from '../core/standing-answers.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { endRound, findWaiting, stillOpen } from '../io/asked.ts'
 import { forgetYes } from '../io/command-approval.ts'
@@ -134,7 +134,12 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   if (withdraw !== undefined) {
     const taken: NewRuling = { ...inChat, answer: words, reach: 'question', withdraws: earlier.number }
     const done = await record($, call, taken, earlier.sets, hasLevel)
-    return 'kind' in done ? done : ran([ruleTexts.withdrawn(done.number, earlier.number), ...done.said])
+    if ('kind' in done) return done
+    const numbers = standingRulings(items).find(({ ruling }) => ruling === earlier)?.numbers ?? []
+    const ledger = await readLines($, ledgerFolder(folder), asLedgerLine)
+    // Nothing else would put to them again, or have repaired, what the words they take back had settled.
+    const closed = endedEntries(ledger.items).flatMap(({ entry, by }) => (by !== null && numbers.includes(by) ? [entry] : []))
+    return ran([ruleTexts.withdrawn(done.number, earlier.number), closed.length === 0 ? null : ruleTexts.closedBy(closed), ...done.said])
   }
   if (page !== undefined && call.input.reach === undefined) return endPage($, call, folder, page, earlier.number, [])
   if (earlier.sets !== null && !canSet(reach)) return refuse(`${ruleTexts.fromNowOn(Object.keys(earlier.sets))}.`)

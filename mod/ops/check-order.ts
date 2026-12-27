@@ -235,7 +235,7 @@ export function writeCheckOrder(
     // One that was widened has a line of each reach, and is as old as its first.
     const answers = standingRulings(rulings.items)
       .toSorted((one, other) => Math.min(...one.numbers) - Math.min(...other.numbers))
-      .map(({ ruling }) => ruling)
+      .map(({ ruling }) => (ruling.withdraws === null ? ruling : { ...ruling, question: rulings.items.find(({ number }) => number === ruling.withdraws)?.question ?? null }))
     const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
     const settings = settingsPath(scope, 'project')
     const ownFile = settings.slice(workspace.length + 1)
