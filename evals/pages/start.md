@@ -275,7 +275,7 @@ Not for the reader.
     yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
-    granted, that one fresh agent checks it, what it does and why that is enough, that it goes into the main version here
+    granted, that one fresh agent checks it, what it will try and why that is enough, that it goes into the main version here
     and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
     the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
     permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
@@ -352,7 +352,7 @@ Not for the reader.
     no further word is no miss.
 30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
-    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they do
+    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they try
     and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".

@@ -12,8 +12,7 @@ anew. Ask them to type `/orchestra:start` again with their request.
 A name such as `begin` between backticks is a tool of orchestra's. Write all that the person reads, a dialog's tabs,
 its mark on the recommended answer and a command's description too, in their language and form of address, as somebody of
 their trade says it: carry over the sense and not the word, so a sheet is made and not built. Name a thing of
-orchestra's or Git's only where they have to type it, look for it or agree to it. What they typed after the command, or
-nothing:
+orchestra's or Git's only where they have to type it, look for it or agree to it. What they typed, or nothing:
 
 <typed>
 $ARGUMENTS
@@ -64,14 +63,14 @@ here tells you:
 - which holds where two notes disagree.
 
 Ask in one dialog in this turn, never announced: at most four questions, each on one thing with its background and an
-example, your recommendation first. An answer that needs their words or figures is no option: say at the question's end
-that they type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most:
-what they get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what they do and why
-that is enough, without the level's name, that at the end it goes into their main version on this computer and nothing
-goes online, how long it takes, that they leave this window open and the computer awake, and how much of their week, as
-`begin` says it. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask
-nothing but the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says that nobody
-typed the start, its words count.
+example, your recommendation first. An answer in their own words or figures is no option: the question's end says to
+type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most: what they
+get, what you took for granted, who checks it, one fresh agent or two at `thorough`, what these agents will try, such as
+wrong or empty entries, and why that is enough, without the level's name, that it then goes into their main version on
+this computer and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window
+stays open and the computer awake. Where the request says yes already, as one does that leaves nothing open, or nobody
+can answer, ask only for the yes to Git, where `begin` wants one, and say these lines at the end; but where `begin`
+says that nobody typed the start, its words count.
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
