@@ -45,14 +45,14 @@ export const dueTexts = {
     const isLater = builtOn !== null && builtOn.ids.length === ids.length
     const [each, part] = [ids.length === 1 ? 'it' : 'each', isLater && builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file']
     return (
-      `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}` +
+      `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} ${coveredTexts.offerFirst(builtOn.optional)}`}` +
       `${isLater ? `Give ${each} to ${part} with "fix" of settle, whose order then names it, and call land. Where it cannot stand until then, say` : 'Say'} with settle ` +
       `what becomes of each, or give each to ${item} with "fix" of settle and send ${name} a message.`
     )
   },
-  /** The same of findings that keep no landing back. */
-  lesser: (item: string, name: string, ids: readonly string[]): string =>
-    `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Give ${ids.length === 1 ? 'it' : 'them'} to ${item} with "fix" of settle and send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
+  /** The same of findings that keep no landing back. `optional` are those that may be an idea nobody asked for. */
+  lesser: (item: string, name: string, ids: readonly string[], optional: readonly string[] = []): string =>
+    `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. ${coveredTexts.offerFirst(optional)}Give ${ids.length === 1 ? 'it' : 'them'} to ${item} with "fix" of settle and send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
   /** The same behind the first repair, on an item whose change a person sees. */
   seen: (item: string, name: string, ids: readonly string[]): string =>
     `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, give that the class important with "weigh" of settle, give it to ${item} with "fix" there and send ${name} a message to mend it first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,

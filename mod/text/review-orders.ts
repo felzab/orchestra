@@ -201,6 +201,9 @@ export const soFarTexts = {
   finding: (id: string, weight: string | null, text: string, state: string): string =>
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
   open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
+  /** Of one that the very part was given which its reader reads for the first time. */
+  openHere: (id: string): string =>
+    `open, and the part you read is to mend it: look whether it does, and where it still stands, file it as a finding that names ${id}`,
   withPerson: 'open, and the person decides on it',
   letStand: (ruling: number | undefined): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
   outside: 'left as it is, since it lies outside the request',

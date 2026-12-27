@@ -7,7 +7,7 @@ import { dueLine } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
-import { lastRepair } from '../mod/core/covered.ts'
+import { type Group, lastRepair } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
@@ -151,7 +151,7 @@ test('a session ends once each of the four conditions holds, and names the one t
         await made.find('L-2', 'W1', { stage: 'whole', class: 'optional', item: undefined })
         await made.find('L-3', 'S1-BUILD', { stage: undefined, class: undefined, item: 'S2' })
       },
-      () => stays(texts.together([{ item: 'S2', ids: ['L-3'], unweighed: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'] }], true)),
+      () => stays(texts.together([{ item: 'S2', ids: ['L-3'], unweighed: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'], optional: ['L-2'] }], true)),
     ],
     // Whoever was asked and did not answer holds nothing.
     ...[false, true].map((isAsked): Case => [
@@ -489,7 +489,7 @@ test('what is small is mended together, and what its reading brings a last time 
     made.state.clear()
     return ask(made)
   }
-  const named = (ids: readonly string[], isLast = false): string => stays(texts.together([{ item: 'S1', ids, ...(isLast ? { isLast } : {}) }], true))
+  const named = (ids: readonly string[], isLast = false, more: Partial<Group> = {}): string => stays(texts.together([{ item: 'S1', ids, ...(isLast ? { isLast } : {}), ...more }], true))
   /** The coordinator puts these together as one finding of its own, which no agent found. */
   const join = async (made: Reviewed, ids: readonly string[], id: string): Promise<void> => {
     await made.pass()
@@ -513,7 +513,7 @@ test('what is small is mended together, and what its reading brings a last time 
     await made.readAgain('W1', matters, ['L-4'])
     await landFix(made, 'S1-FIX-2')
 
-    expect(await askAnew(made)).toBe(named(['L-2', 'L-3'], true))
+    expect(await askAnew(made)).toBe(named(['L-2', 'L-3'], true, { optional: ['L-3'] }))
     if (isJoined) {
       await join(made, ['L-2', 'L-3'], 'L-7')
       expect(await askAnew(made)).toBe(named(['L-7'], true))

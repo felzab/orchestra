@@ -149,8 +149,14 @@ export const coveredTexts = {
   /** Why a small finding holds its item. */
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
+  /** In front of what has small findings mended, with a space behind it, or nothing without `ids`, which are those that may be an idea. */
+  offerFirst: (ids: readonly string[] = []): string =>
+    ids.length === 0
+      ? ''
+      : `Where ${ids.length === 1 ? '' : 'one of '}${listed(ids)} would add something nobody asked for, give it to nobody before the person's yes: keep it by \`settle\` as an action ` +
+        "for the last item's landing, to offer it before the end, and close it as `not a defect` with that as the reason. ",
   openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Give ` +
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} ${coveredTexts.offerFirst(builtOn.optional)}Give ` +
     `${builtOn.ids.length === 1 ? 'it' : 'each'} with "fix" of \`settle\` to ${builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file'}, ` +
     `whose order then names it, and call \`land\` again. Where it cannot stand until then, have it mended on ${item} and the repair read. Or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
@@ -204,7 +210,7 @@ export const coveredTexts = {
     const closesAll =
       'A Git commit of your own closes all that its item was given, so before it take off the item, with "leave" of `settle`, what you did not mend.'
     return [
-      ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      ...(small.length === 0 ? [] : [`${coveredTexts.offerFirst(groups.flatMap((group) => group.optional ?? []))}What is small and still open is mended together before the end: ${listed(small)}.`]),
       // Whoever found it called it small while somebody was still to read its repair.
       ...((isLast || isOwnUnread) && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
       ...(unweighed.length === 0

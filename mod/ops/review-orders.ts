@@ -576,6 +576,8 @@ export async function writeSoFar(
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })
+  // Of a repair each finder is asked about its own.
+  const isFirst = stage.stage === 'slice' && asked.length === 0
   const stateOf = (entry: LedgerEntry): string => {
     const { id, holder, ruling, item: given = null } = entry
     if (asked.includes(id)) return soFarTexts.asked
@@ -583,7 +585,9 @@ export async function writeSoFar(
     if (isMended(id) && isByFix(id)) return soFarTexts.byThisFix
     if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
     if (isLetStand(entry)) return holder === nobody ? soFarTexts.outside : soFarTexts.letStand(ruling)
-    return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
+    if (holder === 'person') return soFarTexts.withPerson
+    // The landing closes it as fixed once the part was read, so whoever reads the part first says where that is not so.
+    return isFirst && given === stage.item ? soFarTexts.openHere(id) : soFarTexts.open(given)
   }
   const lines = findings.map((entry) => soFarTexts.finding(entry.id, entry.class ?? null, inShort(entry.text, 200), stateOf(entry)))
   const rulings = standingRulings(filed.items)

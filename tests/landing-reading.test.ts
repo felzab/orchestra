@@ -264,6 +264,27 @@ test('a small finding keeps work from landing only where a part that nobody has 
   await expectLanding(begun, 'its writer is out', 'S1-BUILD', null)
 })
 
+test('an idea of a writer goes to nobody before the yes of the person, and once it is kept to be offered its part lands', async () => {
+  for (const [weight, path] of [['optional', 'src/S2.ts'], ['minor', 'src/S2.ts'], ['optional', 'src/S1.ts'], ['minor', 'src/S1.ts']] as const) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    placeIn(made, 'S1-BUILD', [path])
+    await made.find('L-1', 'S1-BUILD', { class: weight, stage: undefined, item: undefined })
+    const isHeld = path === 'src/S2.ts'
+    const said = [await lineOf(made) ?? '', ...(isHeld ? [(await made.call('land', { agent: 'S1-BUILD' })).text] : [])]
+    // It stands in front of what gives the finding on.
+    const isFirst = said.map((one) => /would add something nobody asked for, give it to nobody before the person's yes: .* Give it /.test(one))
+    expect([weight, path, isFirst]).toEqual([weight, path, said.map(() => weight === 'optional')])
+    if (weight !== 'optional' || !isHeld) continue
+    // The call that it names.
+    const open = [{ kind: 'action', text: 'Offer them a drawer that counts itself.', holder: 'coordinator', trigger: 'landed:S2' }]
+    const close = [{ id: 'L-1', how: 'not a defect', evidence: 'It adds something, and is kept to be offered.' }]
+    expect(await made.call('settle', { open, close })).toMatchObject({ exitCode: 0 })
+    await expectLanding(made, 'kept to be offered', 'S1-BUILD', null)
+    expect((await made.entries()).map(({ kind, trigger }) => [kind, trigger])).toEqual([['action', 'landed:S2']])
+  }
+})
+
 // A finding without a class may matter, so its finder reads the repair as well.
 for (const weight of ['minor', undefined] as const) test(`each who found something that is ${weight ?? 'not weighed'} reads the repair before it lands, and it lands though one calls it open`, async () => {
   const made = await reviewed()

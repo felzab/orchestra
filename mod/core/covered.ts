@@ -419,15 +419,21 @@ export interface Group {
   readonly ids: readonly string[]
   /** Those of them that nobody has weighed, where there are any. */
   readonly unweighed?: readonly string[]
+  /** Those of them that may be an idea nobody asked for, by `ideasIn`, where there are any. */
+  readonly optional?: readonly string[]
   /** Whether nobody reads what mends them. */
   readonly isLast?: true
   /** Whether nobody reads it where the coordinator mends them itself in fewer lines than `linesToRead`. */
   readonly isOwnUnread?: true
 }
 
+/** The findings of the class `optional`, which claim no fault and may be an idea nobody asked for, but those that the person holds already. */
+export const ideasIn = (entries: readonly (Pick<LedgerEntry, 'id' | 'class'> & Partial<Pick<LedgerEntry, 'holder'>>)[]): readonly string[] =>
+  entries.filter((entry) => entry.class === 'optional' && entry.holder !== 'person').map(({ id }) => id)
+
 /** A finding with the file it is about, `null` where it names none. */
 interface Placed {
-  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'>
+  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'> & Partial<Pick<LedgerEntry, 'holder'>>
   readonly path: string | null
 }
 
@@ -461,7 +467,8 @@ export function groupFindings(
   const all = left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
   return all.map((group) => {
     const unweighed = open.flatMap(({ entry }) => (entry.class === undefined && group.ids.includes(entry.id) ? [entry.id] : []))
-    return unweighed.length === 0 ? group : { ...group, unweighed }
+    const optional = ideasIn(open.map(({ entry }) => entry).filter(({ id }) => group.ids.includes(id)))
+    return { ...group, ...(unweighed.length === 0 ? {} : { unweighed }), ...(optional.length === 0 ? {} : { optional }) }
   })
 }
 

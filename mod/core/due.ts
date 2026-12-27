@@ -3,7 +3,7 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
-import type { Gap, Group } from './covered.ts'
+import { type Gap, type Group, ideasIn } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
@@ -110,6 +110,8 @@ export interface DueFacts {
 /** Small findings that hold an item, and the parts not yet begun that build on what they are about. */
 export interface BuiltOn {
   readonly ids: readonly string[]
+  /** Those of them that may be an idea nobody asked for, by `ideasIn`, where there are any. */
+  readonly optional?: readonly string[]
   readonly parts: readonly string[]
 }
 
@@ -453,7 +455,7 @@ function landingOf(
   // The first repair takes in the small ones too, since its writer still knows the work. Behind it they wait for the one
   // before the end, and only the coordinator knows which of them the person is about to see.
   const small = lesser.map(({ id }) => id)
-  if (small.length > 0 && stand?.isMended !== true) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
+  if (small.length > 0 && stand?.isMended !== true) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small, ideasIn(lesser)) }
   if (small.length > 0 && stand?.isSeen === true) return { key: `seen ${state} ${small.join(' ')}`, sentence: dueTexts.seen(item, name, small) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
