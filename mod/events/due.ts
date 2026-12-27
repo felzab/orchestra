@@ -53,10 +53,10 @@ export async function dueLine($: EngineInterface, scope: Scope, live: Live): Pro
   return { line: named.line, signs: waste.filter(({ sentence }) => sentence !== null) }
 }
 
-/** What an agent goes out for as soon as the week lets one start. */
-export async function readWaiting($: EngineInterface, scope: Scope, live: Live): Promise<Waiting> {
+/** What an agent goes out for as soon as the week lets one start, and with `isReset` all that goes on then. */
+export async function readWaiting($: EngineInterface, scope: Scope, live: Live, isReset = false): Promise<Waiting> {
   const facts = await readDue($, scope, live)
-  return findWaiting({ ...facts, together: await readTogether($, scope, live, facts) })
+  return findWaiting({ ...facts, together: await readTogether($, scope, live, facts) }, isReset)
 }
 
 /** Writes the signs into the log of this work, after which none of them is named again in the session. */

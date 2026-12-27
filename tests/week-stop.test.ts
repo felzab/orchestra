@@ -19,6 +19,7 @@ import { endParts } from '../mod/ops/end-parts.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startParts } from '../mod/ops/start-parts.ts'
 import { awayTexts } from '../mod/text/away.ts'
+import { dueTexts } from '../mod/text/due.ts'
 import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
 import { callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -700,6 +701,18 @@ test('after the reset the session goes on by itself where the person lets it and
     expect(text).toContain('S1 can begin')
     // The end of this turn names it and closes it. Named twice, it would go out twice.
     expect(text).not.toContain('L-2')
+  }
+})
+
+test('a work without a plan that the person leaves at the stop goes on by itself after the reset, as the reply says', async () => {
+  for (const [continueAfterReset, goesOn] of [[true, 1], [false, 0]] as const) {
+    const folder = folderOf({ settings: { continueAfterReset }, session: { way: 'simple' } })
+    folder.files.delete(`${shop}/plan.json`)
+    await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
+    await noteTurnEnd(folder.$, ended, run)
+    folder.claude.week = 1
+    await folder.pass(24)
+    expect([continueAfterReset, folder.submitted.length, folder.submitted.join().includes(dueTexts.alone)]).toEqual([continueAfterReset, goesOn, goesOn === 1])
   }
 })
 

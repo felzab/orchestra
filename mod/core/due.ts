@@ -274,9 +274,10 @@ export const isAnyWaiting = ({ entries, items, others }: Waiting): boolean => en
 /**
  * The starts that wait for the week or, silent while it holds, for a free place or since the person's stop was lifted, the
  * items that can begin, and what else an agent goes out for. While the week holds the line at a turn's end names none of
- * them, so what is missing here waits until somebody writes.
+ * them, so what is missing here waits until somebody writes. `isReset` adds a work without a plan that lies still, which holds
+ * no agent back, and of which whoever left has read already that it goes on then.
  */
-export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
+export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>, isReset = false): Waiting {
   const isLifted = facts.session.stoppedAt === null
   const { reading, ready, unsent } = findSteps({ ...facts, isWeekHeld: false })
   const { together = [], session } = facts
@@ -290,6 +291,7 @@ export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
           ...(reading?.sentence == null ? [] : [reading.sentence]),
           ...unsent.map(({ name, items }) => dueTexts.unsent(name, items)),
           ...(together.length === 0 ? [] : [coveredTexts.together(together, session.way !== 'quick')]),
+          ...(isReset ? findAlone(facts) : []).map(() => dueTexts.alone),
         ]
       : [],
   }
