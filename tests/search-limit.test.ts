@@ -17,23 +17,22 @@ async function limit(fields: Record<string, unknown>, settings: Record<string, u
   return { e, limited: await limitSearch($, await makeScope($, run), e) }
 }
 
-/** What each command gets as its limit, so that a failure names the command. */
+/** What each command gets as its limit where that is set to 10 seconds, so that a failure names the command. */
 const limitsOf = (commands: readonly string[]) =>
   Promise.all(
     commands.map(async (command) => {
-      const { limited } = await limit({ command })
+      const { limited } = await limit({ command }, { searchTimeLimitSeconds: 10 })
       return [command, (limited as { timeout?: number } | null)?.timeout ?? null]
     }),
   )
 
-test('a search gets the limit the person set as its own, and nothing else of the call changes', async () => {
+test('a search gets the limit the person set as its own, and nothing of the call changes where Claude Code gives it that one', async () => {
   const command = 'cd \'my src\' &&  grep -r "a  b" . | sort \\\n | head -3'
-  for (const [seconds, timeout] of [
-    [undefined, 120_000],
-    [10, 10_000],
-  ]) {
-    const { e, limited } = await limit({ command }, { searchTimeLimitSeconds: seconds })
-    expect(limited).toEqual({ ...e, timeout })
+  const { e, limited } = await limit({ command }, { searchTimeLimitSeconds: 10 })
+  expect(limited).toEqual({ ...e, timeout: 10_000 })
+  for (const settings of [{}, { searchTimeLimitSeconds: 120 }]) {
+    const given = await limit({ command }, settings)
+    expect(given.limited).toBe(given.e)
   }
 })
 
@@ -52,7 +51,7 @@ test('every program that walks through folders is a search, also beside another 
     ...["find . | sed 's/a/b/' > list", 'find . | sort -o list', 'wc -l $(find . -name a)'],
     ...['git status --short; rg x', 'git -C src log -3 && find .', 'git branch --show-current; git branch -a; rg x'],
   ]
-  expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 120_000]))
+  expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 10_000]))
 })
 
 test('a command that does other work or walks through nothing is left as it is', async () => {
@@ -97,13 +96,13 @@ test('a call with a limit of its own, in the background or of PowerShell is left
 })
 
 /**
- * What a call of a search comes to through the handler of a shell, with the entry at 10: the limit the tool was handed, each
+ * What a call of a search comes to through the handler of a shell, with the entry at `seconds`: the limit the tool was handed, each
  * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`. `mode` is its
  * permission mode.
  */
-async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }, mode = 'default') {
+async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }, mode = 'default', seconds = 10) {
   const engine = makeCaller({
-    files: { ...worked(me).files, [`${data}/my-settings.json`]: '{"searchTimeLimitSeconds":10}' },
+    files: { ...worked(me).files, [`${data}/my-settings.json`]: JSON.stringify({ searchTimeLimitSeconds: seconds }) },
   })
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
@@ -144,9 +143,14 @@ test('a search that reached its limit is stopped, and the model reads what it pr
   })
 })
 
-test('in auto and plan mode a search goes on as it came, and one that reached the limit of Claude Code is stopped and told of too', async () => {
-  for (const mode of ['auto', 'plan']) {
-    const { timeout, calls, answer } = await end({ result: { ...reached, timedOutAfterMs: 120_000 } }, undefined, mode)
+test("a search that goes on as it came and reached Claude Code's own limit is stopped and told of too", async () => {
+  // In auto and plan mode the call is never changed, and with the entry at 120 nowhere.
+  for (const [mode, seconds] of [
+    ['auto', 10],
+    ['plan', 10],
+    ['default', 120],
+  ] as const) {
+    const { timeout, calls, answer } = await end({ result: { ...reached, timedOutAfterMs: 120_000 } }, undefined, mode, seconds)
     expect([mode, timeout, calls]).toEqual([mode, undefined, [{ tool: 'TaskStop', task_id: 'b7' }]])
     expect([mode, answer]).toEqual([mode, { result: { ...output, stderr: told.replace('10 seconds', '120 seconds') } }])
   }

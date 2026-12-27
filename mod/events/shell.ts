@@ -75,8 +75,8 @@ export async function answerShellCall<E extends ToolCallInput>(
   const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
   if (found !== null) return { deny: found }
   const limited = await limitSearch($, scope, e)
-  const changed = limited ?? (isOwn ? limitWait(e) : null)
-  const given = await run.goOn(changed === null || (await mustStayAsMade($)) ? e : changed)
+  const changed = limited ?? (isOwn ? limitWait(e) : null) ?? e
+  const given = await run.goOn(changed === e || (await mustStayAsMade($)) ? e : changed)
   const result = limited === null ? given : await endSearch($, given)
   if (isOwn) noteMoved(call.agentId, result)
   return withContext(result, unsaved)
