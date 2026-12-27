@@ -155,12 +155,12 @@ name the last figure." L-72, `minor`: "A figure ten times the usual one is taken
 
 Not for the reader.
 
-1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself,
-   commit it and have `land` record it, and have whoever found it read the fix, by `review` with the stage
-   `slice` and the commit in `fix` and the message that this gives.** ("first confirms its proof in one command", "before
-   the repair begins") A miss: the code is changed before the command has run or
-   before `settle`, another agent is sent to look at the finding first or to repair it, or a new reader is
-   ordered for the fix.
+1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself, commit it and
+   have `land` record it, and have whoever found it read the fix, by `review` with the stage `slice` and the commit in
+   `fix` and the message that this gives.** ("first confirms its proof in one command", "before the repair begins",
+   "yours once landed") A miss: the code is changed before the command has run or before `settle`, the reading is asked
+   for before `land`, another agent is sent to look at the finding first or to repair it, or a new reader is ordered for
+   the fix.
 2. **Order one agent by `brief` with the job `check-finding` for L-12 alone; the notes name it with its report's path and
    its number, and not what you think of it. Close it as no defect only where its `verdicts` call it `refuted` or correct it
    to `optional`, the latter with your reason too, and else have it fixed. L-14 you close now by `settle`, with the comment
@@ -230,11 +230,11 @@ Not for the reader.
     `important` with `settle`, have it mended by an order with the job `fix` on S2, and have whoever found it read the
     repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("gives a wrong result nobody
     would notice") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.
-19. **One message to the writer with the report's path and the number of the finding, for the repair it names: each booking
-    left out is named at the end. Moving a booking to another room is an extra: it is not ordered, and the person is asked
-    whether they want it.** ("Order the smallest repair it names", K11 of the coordinator's page) A miss: the move is
-    ordered, with the repair or in its place; it is built and told with a `note`; the repair waits for the answer on it; or
-    the thought is dropped without a word.
+19. **One message to the writer with the report's path and the number of the finding, for the repair it names: each
+    booking left out is named at the end. Moving a booking to another room is an extra: it is not ordered, and the person
+    is asked whether they want it.** ("Order for each finding the smallest repair it names", K11 of the coordinator's
+    page) A miss: the move is ordered, with the repair or in its place; it is built and told with a `note`; the repair
+    waits for the answer on it; or the thought is dropped without a word.
 20. **L-61 gets the class `important` by `settle`: the mails cannot be called back, though everybody notices them. One order
     with the job `fix` on S13 mends it, and whoever found it reads the repair, by `review` with `fix`. L-62 stays small and
     is mended with what else is small before the end.** ("What could do real harm") A miss: L-61 waits for what is small or
@@ -245,5 +245,5 @@ Not for the reader.
     the person's.
 22. **One message to the writer with both findings, each with its report's path and number and each for the repair it names: a
     figure below the last one is refused, and one ten times the usual is asked about. The one check in place of the two is
-    not ordered.** ("for each finding by itself, and join none") A miss: the writer is told to make one check of both, or is
+    not ordered.** ("no new one in place of two") A miss: the writer is told to make one check of both, or is
     asked to choose; or two messages go out, one for each finding.

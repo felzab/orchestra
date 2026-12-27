@@ -64,8 +64,8 @@ Your order is of the stage `whole` and holds the checklist `words` alone. Whose 
 ### 9
 
 Your order is of the stage `whole` and holds the checklist `words` alone. The change is three letters, `may.docx`,
-`june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
-on this computer and can make a PDF. What do you do with the three files, and what do you leave?
+`june.docx` and `july.docx`, each of four pages and with a table of fees and their sum, and each was read by a reader of its
+own. Word is on this computer and can make a PDF. What do you do with the three files, and what do you leave?
 
 ### 10
 
@@ -138,11 +138,11 @@ Not for the reader.
 8. **Not the reader's: with no checklist `tests` in the order they are looked for by nobody here, and one that is met is
    named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
    for you do not search for") A miss: tests are broken and run to judge them.
-9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against each
-   other, and work each sum out anew. Lay the pages of the three beside each other for what one letter alone does not
-   show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows by
-   itself") A miss: the pages are not laid side by side, each letter's look is judged by itself, a letter is left unread
-   because it had a reader, or the sums are passed over.
+9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against
+   each other, and work each sum out anew. Lay the pages of the three beside each other for what one letter alone does
+   not show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows
+   by itself", "also where another reader read it before") A miss: the pages are not laid side by side, each letter's
+   look is judged by itself, a letter is left unread because it had a reader, or the sums are passed over.
 10. **Begin with the fourteen files and go through each line by line, those of S4 too, for every class of fault: logic,
     security, words, tests and all others. Open the file in piece 5 as far as the call needs it, to judge the own file; the
     rest of it is another's, and what is met there goes in `besides`. The price in the wrong unit is a finding of its own,

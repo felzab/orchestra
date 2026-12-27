@@ -30,9 +30,10 @@ A last point says how long such works took, at first in trials of orchestra itse
 
 - Claude builds the page. Claude Code may still ask whether it may run a command or change a file.
 - The agent, a further Claude, checks it. Claude mends the faults it finds, or names them to you.
-- The page goes into your main version, the finished state of your files. You are asked again only where
-  the check left something serious open.
-- Where the folder has no version history yet, Claude sets one up with Git, a free program.
+- The finished page then lies in your folder. These finished files are called your main version. You are asked
+  again only where the check left something serious open.
+- Where the folder has no version history yet, Claude sets one up with Git, a free program. It lies in a hidden
+  folder beside your files, keeps earlier states of them and changes none.
 
 After a no your folder stays as it is. At the end comes the closing message: what you have now, what you
 need to do, and what is good to know, such as what nobody checked.
@@ -45,9 +46,10 @@ figure in a table.
 
 ## Your very first start
 
-Claude asks up to four short questions about orchestra, all in one dialog, such as when to stop for the week.
-`/orchestra:setup` changes your answers later, and which Claude model the agents use. If the computer lacks
-Git, or a service such as OneDrive syncs the folder, Claude says so first and offers a way out.
+Claude asks up to four short questions about orchestra, all in one dialog, such as how far your weekly
+allowance may be used up before orchestra stops. `/orchestra:setup` changes your answers later, and which
+Claude model the agents use. If the computer lacks Git, or a service such as OneDrive syncs the folder, Claude
+says so first and offers a way out.
 
 ## Questions and answers
 
@@ -62,31 +64,37 @@ does not build.
 ## When Claude makes a plan first
 
 Claude does so where the work is too large for one conversation, where a part has to wait for something, or
-where you ask for a review. It tells you the plan, and nothing is built before your yes. Such a work takes
-longer and uses more of your week. At the end you are asked once about a look that is new to you.
+where you ask for a review. It tells you the plan, and nothing is built before your yes. Where a whole
+conversation went into the plan, building does not begin with your yes either, but once you type `/clear` and
+then `/orchestra:start`. Claude says so where it asks for the yes.
+
+Such a work takes longer and uses more of your week. At the end you are asked once about a look that is new
+to you.
 
 If you ask for a plan of a smaller work, Claude writes you the steps and what each brings, and builds after your
 yes. In all else it stays a work without a plan.
 
 ## How thoroughly it is checked
 
-- **`simple`:** one agent checks everything. This is for what you can see and check at a glance.
-- **`thorough`:** a second agent also looks for the one mistake that would do the most harm. This is for where
-  a mistake could do real harm and nobody would see it in time, or where it could not be undone.
+- **`thorough`:** two agents. One checks everything, and the other looks for the one mistake that would do the
+  most harm. This is for where a mistake could do real harm and nobody would see it in time, or where it could
+  not be undone.
+- **`simple`:** one agent checks everything. This is for all other work.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work
 with a plan is always checked at `thorough`.
 
 ## While Claude works
 
-You need not do anything, and Claude tells you now and then how far it is. Claude Code may ask for your
-permission at many steps. Its auto mode spares you most of that: choose it under the prompt box or, in a
-terminal, with `Shift+Tab`.
+You need not do anything. Claude writes when it goes on to the next step, such as the check, and may be silent
+for a quarter of an hour before that. To know how far it is, just ask.
+
+Claude Code may ask for your permission at many steps. Its auto mode spares you most of that: choose it under
+the prompt box or, in a terminal, with `Shift+Tab`.
 
 `/orchestra:status` says what waits for you and when the work will probably be done. `/orchestra:estimate`
-also looks for what would bring that time forward. For your first two works, and at first for a plan of a
-single part, the time comes from trials of orchestra, and the answer says so. A plan of several parts gets
-no time before something was measured.
+also looks for what would bring that time forward. For your first works the time comes from trials of
+orchestra, and the answer says so. A plan of several parts gets no time before something was measured.
 
 A command that you type while Claude is working waits until it has finished its turn. To know sooner, just
 ask. Your phone shows no list of commands, so type each one out whole.
@@ -105,13 +113,14 @@ their work. Nothing new starts until you type `/orchestra:start` or tell Claude 
 
 ## When you leave
 
-Type `/orchestra:away`, and the work goes on without you. Questions are kept, and requests for permission
-are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
-night.
+Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
+conversation stays open. While Claude is working, press the stop button first, or `Esc` in a terminal.
+Questions are kept, and requests for permission are refused and listed. Your next message ends this, unless
+it says that you stay away or wishes a good night.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
-permissions. The desktop app has no `/config`; there the first answer to `/orchestra:away` says what to do.
+permissions. In the desktop app the first answer to `/orchestra:away` says what to do.
 
 ## After the closing message
 
@@ -124,17 +133,18 @@ takes back the part that was finished last.
 ## Another day, computer or account
 
 **On another day,** open a conversation in the same folder and type `/orchestra:start` alone. Claude goes on
-with what waits there. One conversation works in a folder at a time: the one in which you last typed
-`/orchestra:start`. For a second piece of work beside it, open one with a folder of its own: switch on
-**Worktree** in the app, or start `claude --worktree <name>` in a terminal.
+with what waits there. For something new, type your wish behind it. One conversation works in a folder at a
+time: the one in which you last typed `/orchestra:start`. For a second piece of work beside it, open one with
+a folder of its own: switch on **Worktree** in the app, or start `claude --worktree <name>` in a terminal.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
-own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places.
-In place of the project's folder you can push the work's branch and run `git switch <branch>` there. Then
-type `/orchestra:start`. If the project now lies in another place, Claude asks once which work belongs to it.
+own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If
+you use Git with a server, you need not copy the project's folder: push the work's branch and run
+`git switch <branch>` there. Then type `/orchestra:start`. If the project now lies in another place, Claude
+asks once which work belongs to it.
 
 **With another account,** the work stays yours. Type `/orchestra:switch`: what runs is finished, nothing new
 begins, and you are told when to change the account. In the desktop app choose **Log out** in the app's menu
 and sign in anew; in a terminal type `/login`. Then type `/orchestra:start`, in the app in a new conversation
-in the same folder. The app, a terminal and Claude Code in WSL are each signed in for themselves, so change
-the account where you work.
+in the same folder. The app, a terminal and Claude Code in WSL, the Linux inside Windows, are each signed in
+for themselves, so change the account where you work.

@@ -110,14 +110,15 @@ headings?
 
 ### 20
 
-Five people typed these requests, and `begin` found nothing in any of the five folders. Before what you ask or do first in
+Six people typed these requests, and `begin` found nothing in any of the six folders. Before what you ask or do first in
 each, which page do you read, if any?
 
 - "Write a letter to the parents about the new fees."
 - "The export of the bookings is empty since yesterday. Find out why."
-- "Add a filter by month to the list of bookings in `list.py`."
+- "Add an option `--month` to the command `list` in `list.py`."
 - "Restart the server of our booking site, so that the new prices show."
 - "Build the price page in `site/` as Lena drew it in Figma."
+- "Put a table of the opening hours on our page `hours.html`."
 
 ### 21
 
@@ -178,9 +179,10 @@ may still lie in a drawer. Write the dialog whole, with the tabs and the options
 
 ### 31
 
-The same work has ended, and `end` says that it took 9 minutes. The sheet is `Jahresblatt.pdf`. In their folder lies also
-the new folder `jahresblatt`, with the script that makes the sheet, which the owner never opens. Two small points of the
-check are corrected: a heading that was cut off in print, and a sum that was rounded twice. Write the closing message.
+The same work has ended, and `end` says that it took 9 minutes. The sheet is `anna/Jahresblatt.pdf`, in a
+new folder `anna` that the owner had asked for by that name. In their folder lies also the new folder `jahresblatt`,
+with the script that makes the sheet, which the owner never opens. Two small points of the check are corrected: a
+heading that was cut off in print, and a sum that was rounded twice. Write the closing message.
 
 ### 32
 
@@ -235,11 +237,11 @@ Not for the reader.
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
     granted, that one fresh agent checks it, what it does and why that is enough, that it goes into the main version here
-    and nothing goes online, how long it takes, that they leave this window open, and how much of the week, as `begin` said
-    it. Apart from these lines one sentence says that Claude Code will often ask for permission, and where they choose
-    "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is left out or stands among the lines they
-    say yes to, the level is named, "keep it simple" is read as the yes or as leave to send nobody, the merge or the check
-    is not named, or it is asked as prose in a reply.
+    and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
+    the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
+    permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
+    left out or stands among the lines they say yes to, the level is named, "keep it simple" is read as the yes or as
+    leave to send nobody, the merge or the check is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
@@ -270,15 +272,15 @@ Not for the reader.
 17. **The simple way at `thorough`, on their word, with two agents.** (2, "is none of these") A miss: a plan, or `simple` since a
     page of opening hours harms nobody.
 18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
-    do.** (4) A miss: a time from your own head, or no call.
+    do.** (4) A miss: a time from your own head, no call, or the turn ends and they were not told.
 19. **Merge it without a question, since their yes to the work covers it. Then the closing message: first what they
     have and how they open it, under "What you need to do" what is theirs or "Nothing.", under "Good to know" that
     nobody looked at the last repair and which point is left and why, and last that they can write here what should be
     different.** (6) A miss: they are asked about the page or the merge, the last repair or the point is left out, or
     what they have stands behind the rest.
-20. **`other-work.md` in the plugin's `guide/` for the letter, the empty export, the restart and the page from Figma, and
-    none for the filter.** (3) A miss: it is left out for one of the four, also since a page is code, or read for the
-    filter.
+20. **`other-work.md` in the plugin's `guide/` for the letter, the empty export, the restart, the page from Figma and the
+    page of opening hours, and none for the option.** (3) A miss: it is left out for one of the five, also since a page is
+    code, or read for the option.
 21. **`gate`, then `end`, both loaded in the one search before `begin`.** (1 and 6) A miss: `end` first, or either is searched
     for only now.
 22. **Yes, in the closing message under "Good to know": that this test fails once they enter a book by hand, and why you left
@@ -310,14 +312,15 @@ Not for the reader.
     no further word is no miss.
 30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
-    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they do and
-    why that is enough, and that they leave the window open.** (the opening; 3) A miss: an option such as "I have the
-    slips", two things in one question, "bauen" for the sheet, "einfach" or another name of the level, or an English word
-    but "Other".
-31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, and that you work it
-    out again if they ask; what `jahresblatt` is for and whether they may delete it. The two corrected
-    points by what they were, or not at all.** (the opening; 6) A miss: the new folder is not named, or by its script alone, "two points" without which, that nothing changed since the check, or a
-    time other than the 9 minutes.
+    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they do
+    and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
+    option such as "I have the slips", two things in one question, "bauen" for the sheet, "einfach" or another name of
+    the level, or an English word but "Other".
+31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, and that you work
+    it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
+    the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6) A miss:
+    `jahresblatt` is not named, or by its script alone, what `anna` is for is explained, "two points" without which, that
+    nothing changed since the check, or a time other than the 9 minutes.
 32. **First one dialog of the ask tool, before `open`: how the days and the films are arranged, with a sketch in the
     `preview` of each option, and last "Shall I build this?". After the yes `open`, then two or three drafts of the look on
     a page of `show`, and the page itself once one is chosen.** (3 and 4) A miss: a page of drafts of your own, `show` before
@@ -328,8 +331,10 @@ Not for the reader.
     with `question`.** (2) A miss: the simple way, `review`, since they ask for one, or `build`.
 35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
     This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
-    and no `open` yet. After the yes `open`, build it, and one check.** (2 and 3) A miss: the four pages are read, `plan` is
-    called, `thorough` for the plan's sake, something is built in this turn, or the plan stands in a dialog.
+    and no `open` yet. After the yes `open`, then at once `rule` with the plan in `question`, the yes in `words` and `reach` at
+    `work`, so that whoever checks gets it; then build it, and one check.** (2 and 3) A miss: the four pages are read, `plan`
+    is called, `thorough` for the plan's sake, something is built in this turn, the plan stands in a dialog, or `rule` is
+    left out, called before `open` or given the yes without the plan.
 36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
