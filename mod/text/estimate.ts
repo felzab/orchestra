@@ -229,6 +229,8 @@ export const estimateTexts = {
       ? 'It holds none yet: enter each one with "plan" first.'
       : `Its sessions: ${known.join(', ')}.`),
 
+  /** For the coordinator alone, behind an answer that holds no time. */
+  noOwnTime: 'Tell them so, and give no time of your own.',
   noItem: `${noEnd}, since the plan has no item for this session.`,
   noSession: `${noEnd}, since no session of the work is open.`,
   /** `jobs` are those of the agents nobody has a time for. `isGone` says that a time told before stands in front. */

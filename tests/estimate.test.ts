@@ -225,7 +225,7 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
     // The other two reviewers took 5 and 25, so 15 stands in, and 7.5 for a second look. Whoever uses the whole beside its
     // reader takes 30, and 15 for the second look.
     ['a job nobody has measured', { lines: unread }, [ends(40.5 + 52.5 + 55, 5, 4, true), estimateTexts.toCome([...reads, 'review-code', 'exercise'], unknownShare, readers), weekUnknown]],
-    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build'), 'exercise']), weekUnknown]],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build'), 'exercise']), estimateTexts.noOwnTime, weekUnknown]],
     [
       'the same while the stop stands',
       { change: stopped, lines: unread, plan: some('S1', 'S2') },
@@ -239,8 +239,8 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
       { ...over, kind: 'review', change: {}, plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
       [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare), weekUnknown],
     ],
-    ['no item', { plan: {} }, [estimateTexts.noItem]],
-    ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession]],
+    ['no item', { plan: {} }, [estimateTexts.noItem, estimateTexts.noOwnTime]],
+    ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession, estimateTexts.noOwnTime]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // The level calls for no repair, and one waits all the same.
     ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
@@ -274,6 +274,10 @@ test('the end is twice the one the plan gives by hand, with the repairs of what 
   ]
   for (const [name, given, said] of cases) {
     expect([name, await shop({ ...planted, ...given }).estimate()]).toEqual([name, said.join('\n\n')])
+  }
+  // Who typed it is told of no other person.
+  for (const given of [{ lines: [] }, { plan: {} }, { change: { end: at(0) } }]) {
+    expect(await shop({ ...planted, ...given }).estimate('person')).not.toContain(estimateTexts.noOwnTime)
   }
   const cut = shop(planted)
   cut.files.set(`${data}/shop/agents/CUT.json`, '{')
