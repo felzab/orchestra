@@ -117,10 +117,10 @@ is in no commit, say behind its prompt where each stands.
 At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
 and behind its prompt the line "Make this happen: " with the one harm.
 
-See each point for yourself, correct in one go all that are true, the small ones too, and name the others to the person
-with the reason. Ask in one dialog what only they can say. Commit, and send this check's first agent one message: the
-commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for
-what your correction broke. Correct what that brings: nobody looks again.
+See each point for yourself and correct in one go all that are true, small ones too. Ask in one dialog what only they
+can say. Commit, and send this check's first agent one message: the commit, which its copy goes to by
+`git checkout --detach`, the points to try again, the others' too, and to look for what your correction broke. Correct
+what that brings: nobody looks again.
 
 **In parts,** do all this after each and before the next, over all that stands: each call with the next number and,
 first behind its prompt, a line naming the newest part. Where a check finds that a later part forgot or broke what was
@@ -139,15 +139,15 @@ request, covers it, as does a wish that needed no question. Where the check left
 first. Run `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict
 run `git merge --abort`, switch back and tell them what Git said.
 
-Then write the closing message, in at most 15 lines and 200 words, without files they never open; but of each folder or
+Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
 - what they have now and how they use it; with figures from data, how many rows were read of how many, the place of the
   file with the command behind them, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
-- "Good to know": what `end` says that nobody checked, and what of the check, or of what you saw yourself, you left as
-  it is, with the reason: each by what it was or not at all, never how many; and where their request was the yes, the
-  lines of "Shall I build this?", with the time that `end` names;
+- "Good to know": what the check tried, such as tests or a command, and why that is enough; what `end` says that nobody
+  checked; what of the check, or of what you saw yourself, you left as it is, and why: each by what it was or not at all,
+  never how many; where their request was the yes, the lines of "Shall I build this?", with the time `end` names;
 - that they can write here what should be different, and each extra you did not build, with what it gives.
 
 When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their words and the
