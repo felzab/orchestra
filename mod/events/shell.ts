@@ -9,6 +9,7 @@ import { isOwnAgent } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { type Run, settleRefusal, withContext } from '../ops/do.ts'
 import { pushTexts } from '../text/push-check.ts'
+import { mustStayAsMade } from './dispatch.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
@@ -74,7 +75,8 @@ export async function answerShellCall<E extends ToolCallInput>(
   const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
   if (found !== null) return { deny: found }
   const limited = await limitSearch($, scope, e)
-  const given = await run.goOn(limited ?? (isOwn ? limitWait(e) : null) ?? e)
+  const changed = limited ?? (isOwn ? limitWait(e) : null)
+  const given = await run.goOn(changed === null || (await mustStayAsMade($)) ? e : changed)
   const result = limited === null ? given : await endSearch($, given)
   if (isOwn) noteMoved(call.agentId, result)
   return withContext(result, unsaved)

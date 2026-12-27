@@ -98,14 +98,16 @@ test('a call with a limit of its own, in the background or of PowerShell is left
 
 /**
  * What a call of a search comes to through the handler of a shell, with the entry at 10: the limit the tool was handed, each
- * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`.
+ * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`. `mode` is its
+ * permission mode.
  */
-async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }) {
+async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }, mode = 'default') {
   const engine = makeCaller({
     files: { ...worked(me).files, [`${data}/my-settings.json`]: '{"searchTimeLimitSeconds":10}' },
   })
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
+  engine.state.set('mode', mode)
   const calls: unknown[] = []
   const call = (input: unknown) => {
     calls.push(input)
@@ -140,6 +142,14 @@ test('a search that reached its limit is stopped, and the model reads what it pr
     calls: stops,
     answer: { result: { ...output, stderr: `find: a: denied\n${told}` }, context: ['a reminder'] },
   })
+})
+
+test('in auto and plan mode a search goes on as it came, and one that reached the limit of Claude Code is stopped and told of too', async () => {
+  for (const mode of ['auto', 'plan']) {
+    const { timeout, calls, answer } = await end({ result: { ...reached, timedOutAfterMs: 120_000 } }, undefined, mode)
+    expect([mode, timeout, calls]).toEqual([mode, undefined, [{ tool: 'TaskStop', task_id: 'b7' }]])
+    expect([mode, answer]).toEqual([mode, { result: { ...output, stderr: told.replace('10 seconds', '120 seconds') } }])
+  }
 })
 
 test('every other end of the call, and one whose search could not be stopped, stays as Claude Code told it', async () => {

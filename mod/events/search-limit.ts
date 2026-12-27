@@ -7,6 +7,9 @@
 // is kept for five minutes from its last request, and behind that it pays for its whole conversation again. By that same
 // move nothing is cut short: the command runs on, and its result reaches the agent once it ends.
 //
+// Where a call has to go on as it was made (`mustStayAsMade`), neither limit is written into it: a search then has Claude
+// Code's own, and is stopped there, and an agent waits as long as it asked to.
+//
 // A command that Claude Code moved to the background is an agent's to wait for, and is stopped as the agent files
 // its report: it would hold the agent as at work, so that its work could be neither judged nor given up.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
