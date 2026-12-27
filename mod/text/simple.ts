@@ -143,6 +143,8 @@ export const simpleTexts = {
     const whole = Math.round(minutes)
     return `The work ${work} has ended. It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
   },
+  /** For Claude, with what the week's figure says. */
+  ifAsked: (week: string): string => `Only where they ask what it took of their week: ${week}`,
   onlyWords: 'Nobody checked it, since only words or a look changed.',
   notChecked: 'Nobody who did not build it has checked it.',
   /** Behind either of the two, for Claude. */

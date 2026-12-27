@@ -162,6 +162,14 @@ export async function sayEnd($: EngineInterface, roots: Roots, records: Records,
   return texts.building(session.conversations.length > 1 ? null : Date.parse(session.start), past, now)
 }
 
+/** What the session took of the week, for its end, or `null` where the account gives no week. Of an ended one the log says it. */
+export async function sayWeekAtEnd($: EngineInterface, lines: readonly LogLine[], session: Session): Promise<string | null> {
+  const week = session.end === null ? await readUsage($) : null
+  if (week !== null && week.kind !== 'read') return null
+  const points = week === null ? pointsOf(lines, session) : pointsOf(lines, session, { at: '', agents: 0, ...week })
+  return points === null ? null : texts.ofWeek(points)
+}
+
 /** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */
 export async function sayWeek($: EngineInterface, roots: Roots, { lines }: Records, session: Session): Promise<string | null> {
   const week = await readUsage($)

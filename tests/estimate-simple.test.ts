@@ -12,6 +12,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { simpleEndTexts as texts } from '../mod/text/estimate-simple.ts'
+import { simpleTexts } from '../mod/text/simple.ts'
 import { callOf, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const now = Date.parse('2026-01-02T14:02:00Z')
@@ -147,6 +148,14 @@ test('it says what the work and the last ones took of the week, in the whole poi
     [43, own.toSpliced(1, 1), 'about 3 % of your week was used, with all else you used Claude for. The last 2 took less than 1 % of the week each.'],
   ]
   for (const [share, past, says] of cases) expect(await folderOf(past, { start: -10 }, { share }).type()).toContain(says)
+})
+
+test('the end tells Claude what the work took of the week, for a person who asks', async () => {
+  const asked = simpleTexts.ifAsked(texts.ofWeek(3))
+  for (const [share, isSaid] of [[43, true], ['none', false]] as const) {
+    const said = await folderOf([], { start: -10, session: { way: 'quick' } }, { share }).call('end')
+    expect([share, said.includes(simpleTexts.onlyWords), said.includes(asked)]).toEqual([share, true, isSaid])
+  }
 })
 
 test('Claude reads the same end by a call and in status, and a start says beforehand what such works took', async () => {

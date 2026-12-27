@@ -18,6 +18,7 @@ import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { callOfCheck, findTold, harmOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
+import { sayWeekAtEnd } from './estimate-simple.ts'
 import { findUpdates, sayPages } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
@@ -68,6 +69,7 @@ async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts,
     looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
+    lines: log.items,
     /** Whether somebody went out in this session, and not a message alone. */
     isByNew: own.length > 0,
     all,
@@ -176,7 +178,7 @@ async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string |
 /** That the work has ended, and what of it nobody checked, for the closing message. */
 async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
-  const { looks } = await readLooks($, ending)
+  const { looks, lines } = await readLooks($, ending)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const last = whole.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
@@ -194,6 +196,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'
   const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
+  const week = isPerson ? null : await sayWeekAtEnd($, lines, session)
   const said =
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
@@ -210,5 +213,5 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
     refused.length === 0 ? null : gateTexts.saidNo(refused),
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
-  return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
+  return [facts.filter((one) => one !== null).join(' '), ...(week === null ? [] : [texts.ifAsked(week)]), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }
