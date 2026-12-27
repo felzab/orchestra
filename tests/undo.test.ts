@@ -277,9 +277,9 @@ test('an item that holds another landing keeps it when an earlier one goes or co
   await undo(tip())
   expect(landedOf('S1')).toBe(fix)
   // Without the later one the item holds the earlier again, and with it what was proven for that one.
-  expect((await undo(fix)).text).toContain(`Another part of S1 still stands, by the Git commit ${first}`)
+  expect((await undo(fix)).text).toContain(`Another part of S1 still stands, by the Git commit ${first}, so the plan goes on counting S1 as done: "The till".`)
   expect(landedOf('S1')).toBe(first)
-  expect((await undo(tip())).text).toContain(`The plan counts S1 as done again, by the Git commit ${fix}`)
+  expect((await undo(tip())).text).toContain(`The plan counts S1 as done again, by the Git commit ${fix}: "The till".`)
   expect(landedOf('S1')).toBe(fix)
 
   // One that was landed by hand stands in no line of the log.
