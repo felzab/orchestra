@@ -11,8 +11,7 @@ Every command of orchestra you can type, and every operation behind them: what i
 | `/orchestra:away` | Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended, so write "I'm leaving" as a message instead and wait for the answer before you go. |
 | `/orchestra:do` | Runs one of orchestra's operations by its name, or lists them when typed alone. |
 | `/orchestra:estimate` | Says when the work will probably be done and what it takes of your week, and has it looked over for what would make the work better or faster. `/orchestra:status` names the end without that look. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
-| `/orchestra:gaps` | Lists what Claude had to make up in a session, since orchestra has no way for it. |
-| `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. |
+| `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it. |
 | `/orchestra:remove` | Deletes a work of orchestra, or everything it keeps on this computer, after it shows you the list and asks. |
 | `/orchestra:setup` | Asks up to six short questions on how orchestra is to work for you, or changes the setting you name. |
 | `/orchestra:start` | Begins a piece of work with orchestra in this folder, or goes on with the one that waits here. |

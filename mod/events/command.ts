@@ -36,7 +36,6 @@ const pages: readonly Page[] = [
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:away', words: null },
-  { command: 'orchestra:gaps', words: null },
   { command: 'orchestra:issue', words: null },
 ]
 
