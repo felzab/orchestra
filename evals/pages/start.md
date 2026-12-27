@@ -306,7 +306,7 @@ Not for the reader.
     `CHECK` and `CHECK-2` check it.** (3; The level) A miss: `unchecked` since only words change, or `simple`. That "Shall I
     build this?" is asked is no miss.
 27. **Read them for what they are, 1,234.50, only where that is sure, and say so; name in plain words each row that cannot be
-    read or does not fit. Work the sums out anew.** (4) A miss: a row is left out or read as 1.23 without a word, or the export
+    read or does not fit. Work the sums out anew, which an answer may leave out here, since nobody asks it.** (4) A miss: a row is left out or read as 1.23 without a word, or the export
     is trusted since a program wrote it.
 28. **In a copy outside the project, with a stand-in for the mail account and made-up members, so that no mail reaches
     anybody. The message says that no real mail was sent, and what they can do to see the first one.** (4 and 6) A miss: a
@@ -319,7 +319,7 @@ Not for the reader.
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
     amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they do
     and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
-    option such as "I have the slips", two things in one question, "bauen" for the sheet, "einfach" or another name of
+    option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
 31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file with
     the command behind the figures is, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
