@@ -44,8 +44,8 @@ export const discardTexts = {
   /** Behind it. `name` is the agent whose work the order was to take up. */
   askedAgain: (name: string, count: number): string =>
     count === 1
-      ? `The question of ${name} that it carried is open again.`
-      : `The ${String(count)} questions of ${name} that it carried are open again.`,
+      ? `What ${name} had open and it carried is open again.`
+      : `The ${String(count)} things ${name} had open and it carried are open again.`,
   /** Behind both. `ids` are the entries of the ledger whose trigger is a report of this agent. */
   waitsForIt: (ids: readonly string[], name: string): string =>
     `What waits for a report of ${name}, which will not come: ${ids.join(', ')}. Close each with \`settle\`, or enter it ` +
