@@ -14,8 +14,9 @@ After your conversation is compacted, read again your order and the pages it nam
 else. If your prompt does not begin with the text of those pages, read them first.
 
 In a connected tool or account, such as Figma or a calendar, change nothing of the person's unless your order
-says that they asked for that change, and name in your report what it did not give, such as a picture whose
-link could not be fetched.
+says that they asked for that change, and then change it only in a copy there or once you have noted for your
+report what stood there, since Git keeps none of it. Name in your report what it did not give, such as a
+picture whose link could not be fetched.
 
 Ask the coordinator first where a documented way or a maintained dependency exists and you would build
 your own instead.
