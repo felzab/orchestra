@@ -69,8 +69,9 @@ runs one prompt and ends with Claude Code's own exit code. A prompt that a model
 in and counts against your usage.
 
 `scripts/drive.sh` runs one of the proofs that GitHub's machines run for `.github/workflows/drives.yml`, and
-ends with exit code 0 where it holds. Give it a folder that does not exist yet. It needs no sign-in, and its
-heading lists the proofs. This one tests that orchestra can keep its files on your computer:
+ends with exit code 0 where it holds. Give it a folder that does not exist yet. Its heading lists the proofs.
+Of them `session` alone needs a sign-in and counts against your usage. This one tests that orchestra can keep
+its files on your computer:
 
 ```sh
 scripts/drive.sh ../orchestra-doctor doctor
@@ -400,7 +401,8 @@ line gives to the maintainer answers only to an account that administers the rep
   by default, so a release reaches a person by itself only once they switch it on.
 - **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs the checks, and the
   proofs that need no model, with the newest release of Claude Code. GitHub mails a failed run to whoever last
-  changed the schedule. A run in which only a Mac is red, with no step run, found no free machine: start it
-  again with **Re-run failed jobs**. GitHub switches the schedule off after 60 days without activity in the
-  repository. One click switches it on again: open the repository's **Actions** tab, choose `watch` in the left
-  sidebar and click **Enable workflow**.
+  changed the schedule or switched the job on again, where their notification settings say so. A run in which
+  only a Mac is red, with no step run, and the jobs that wait for it, found no free machine: start it again with
+  **Re-run failed jobs**. GitHub switches the schedule off after 60 days without activity in the repository. One
+  click switches it on again: open the repository's **Actions** tab, choose `watch` in the left sidebar and
+  click **Enable workflow**.
