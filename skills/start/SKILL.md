@@ -151,7 +151,8 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 ## 6. The end
 
 Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, leave its branch as it is
-where the project takes changes in by pull requests, as its pages or history show: say so and offer one.
+where the project takes changes in by pull requests, as its pages or history show: say so and offer one, or, where one of
+this work is open, to bring the new commits into its branch.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back, since
