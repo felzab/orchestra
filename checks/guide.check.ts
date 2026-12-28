@@ -1,5 +1,5 @@
-// Holds each guide page to its size, since every agent that gets a page pays for its length, and each checklist to the
-// one form the program reads, since a file it cannot read falls out of an order.
+// Holds each guide page and the start page to its size, since every agent that gets a page pays for its length, and each
+// checklist to the one form the program reads, since a file it cannot read falls out of an order.
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
@@ -11,11 +11,16 @@ const root = new URL('../', import.meta.url)
 /**
  * The most bytes a page may have where its size was decided. The coordinator pays for the two of `guide/` in each conversation,
  * and the readers of a large work found more by a few plain lines than by a long page.
+ *
+ * Of the start page Claude Code puts the first 5,000 tokens back behind a compaction (https://code.claude.com/docs/en/skills),
+ * and what orchestra says there counts on it. A token was measured at about 3.05 bytes of these pages, so the bound leaves some
+ * 1,200 bytes for the request, which stands in the page.
  */
 const ceilings: Record<string, number> = {
   'guide/asking.md': 3000,
   'guide/coordinator.md': 13_499,
   'jobs/review-large.md': 3000,
+  'skills/start/SKILL.md': 14_000,
 }
 
 /** The size of every other page in bytes. A page may outgrow its figure by a tenth. */
@@ -34,11 +39,11 @@ const pageSizes: Record<string, number> = {
   'guide/writing.md': 1183,
 }
 
-const pages = globSync(['guide/**/*.md', 'jobs/review-large.md'], { cwd: root })
+const pages = globSync(['guide/**/*.md', 'jobs/review-large.md', 'skills/start/SKILL.md'], { cwd: root })
   .map((path) => path.replaceAll('\\', '/'))
   .sort()
 
-test('each guide page keeps to its size', () => {
+test('each guide page and the start page keep to their size', () => {
   assert.deepEqual(pages, [...Object.keys(ceilings), ...Object.keys(pageSizes)].sort())
   const grown = pages
     .map((path) => ({
