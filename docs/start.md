@@ -134,7 +134,8 @@ conversation stays open. While Claude is working, write "I'm leaving" as a messa
 answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
 be undone, Claude builds on by what it recommends and names that to you afterwards. Requests for permission
 are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
-night.
+night. Orchestra starts nothing at a set hour; Claude Code's own
+[scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
