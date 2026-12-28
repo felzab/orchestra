@@ -74,7 +74,7 @@ lines, what these agents will try, such as wrong or empty entries, and why that 
 that it then lies in their folder, or where they use Git themselves in their main version or on its branch, by section 6,
 and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and
 the computer awake, and that they tell you before they leave it alone. Where the request says yes already, as one does
-that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; but where `begin`
+that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; where `begin`
 says that nobody typed the start, its words count.
 
 For a wholly new look, such as a website or slides, that question has a third answer, a yes too: "Show me two or three
@@ -98,18 +98,18 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
 `wayReason`, and their words and answers in `request`. Then build it yourself, as this project does such things and
 by its `.claude/orchestra/goals.md`, where it has one:
 
-- Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
+- Show drafts of a look only on their word: two or three, on a page of `show`, after `open` and before the rest.
   Where the arrangement is open too, ask for it in the dialog, with a sketch in each option's `preview`.
 - What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
-  first does what their words wish. Press what can be pressed, and walk it once by the Tab key alone. Start a
+  first does what their words wish. Press what can be pressed, and walk it by the Tab key alone. Start a
   browser with `--headless --disable-gpu`, for pressing also with
   `--remote-debugging-port=0 --user-data-dir=<new folder> --disable-features=msImplicitSignin` and a script of your own,
   and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
-- Write no test for what another test or check already catches. See each test of what matters fail once, at most three
+- Write no test for what another test or check catches. See each test of what matters fail once, at most three
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
   they go on changing fails later. Where many states follow in any order, as money paid, returned and disputed, one
   plays random orders of them, failures too, and holds what stays true.
@@ -132,7 +132,7 @@ the line "Make this happen: " with the one harm.
 
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. A
 report gets no more words by it, nor does its first page: count them, and take out what matters least. For a case that
-will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what only they
+will hardly ever come and nobody asked about, build nothing: name it at the end. Ask in one dialog what only they
 can say. Load `SendMessage` as you commit the corrections, and send this check's first agent one message: the commit,
 which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for what your
 correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that was serious, whoever
@@ -140,13 +140,13 @@ looked last, by one more message. Each time run what you touched.
 
 **In parts,** do all this once, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
-try with the newest part what the parts before it do with it.
+try with the newest part what the parts before it do with it. Where something agreed was forgotten, put it right.
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
 builds. After that have them begin that one in a new conversation, by `/clear` and `/orchestra:start`; while they are
 away, `open` it here by the work's name. Their first yes covers every stage: ask there only what is new.
 
-**Where a check looks at more than about 5,000 lines,** also in one part, all go out at once, each with the next number:
+**Where a check looks at more than about 5,000 lines,** all go out at once, each with the next number:
 
 1. The first call gets the line "Follow each thing that is kept, such as <two of this work>, from where it is written to
    every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
@@ -163,8 +163,8 @@ this work is open, to bring the new commits into its branch.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back. Where
-Git says that another folder has it already, run nothing there, but ask them to write in a conversation in that folder,
-before they close this one: "Merge the Git branch <branch>." On any other refusal or a conflict run `git merge --abort`,
+Git says that another folder has it already, run nothing there: ask them to write in a conversation in that folder,
+before they close this one: "Merge the Git branch <branch>." On any other refusal or conflict run `git merge --abort`,
 switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 250 words, without files they never open; but of each folder or
