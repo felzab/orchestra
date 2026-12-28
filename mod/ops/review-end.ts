@@ -125,19 +125,6 @@ export async function leftUnread(
   return left.items.length > 0 ? nothing : unread
 }
 
-/** All that the readers of the session left and nobody has read since, for the message that closes it. */
-export async function allUnread($: EngineInterface, call: Call, live: Live): Promise<Unread> {
-  const items: Unread['items'][number][] = []
-  const unreadable: Unreadable[] = []
-  for (const stage of live.session.stages ?? []) {
-    const { chains } = await lookAtReaders($, live, stage)
-    const left = await stillUnread($, call, live, stage, await unreadOf($, live.folder, chains.filter((chain) => !isHandedOn(stage, chain))))
-    items.push(...left.items)
-    unreadable.push(...left.unreadable)
-  }
-  return { items, unreadable }
-}
-
 /**
  * What of this is still unread that the readers of a stage left: none of it where a later stage reads the same anew, or where
  * nothing is left of what they read.

@@ -4,9 +4,9 @@ import type { EngineInterface, SessionUsage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
-import type { Helper, LogLine, PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
+import type { Helper, LogLine, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, EndFacts, JsonObject } from '../mod/core/types.ts'
+import type { Call, JsonObject } from '../mod/core/types.ts'
 import { isHeld, type WeekFacts } from '../mod/core/week-stop.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
@@ -15,12 +15,10 @@ import { stopBuilding, weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { holdsWorkBack, readStand } from '../mod/io/week-held.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { endParts } from '../mod/ops/end-parts.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startParts } from '../mod/ops/start-parts.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts } from '../mod/text/due.ts'
-import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -837,29 +835,7 @@ test('a work without a plan that the person leaves at the stop goes on by itself
   }
 })
 
-// The handback and the start
-
-test('the handback says how much of the week is used where a next session is planned whose agents would wait', async () => {
-  const next: PlannedSession = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] }
-  const isUsed = 'of your weekly limit is used, and your stop is 95 %.'
-  const unless = 'unless you say "run to the limit" there.'
-  const cases = [
-    [96, next, `96 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then, ${unless}`],
-    [95, next, `95 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then, ${unless}`],
-    // At the limit itself no word lets them start.
-    [100, next, `100 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then.`],
-    [94, next, null],
-    ['none', next, null],
-    [96, null, null],
-  ] as const
-  for (const [week, planned, sentence] of cases) {
-    const { $, asked } = folderOf({ week })
-    const part = endParts($).find(({ name }) => name === endWeekStopStep)
-    const call = await makeScope($, run)
-    const facts = { call, next: planned } as unknown as EndFacts
-    expect([week, part?.kind === 'section' ? await part.text(facts) : part, asked]).toEqual([week, sentence, []])
-  }
-})
+// The start
 
 test('a start names the stop from 10 points below it on, says above it what still goes out, and where no limit can be read', async () => {
   const change = 'To change that, type `/orchestra:setup`."'

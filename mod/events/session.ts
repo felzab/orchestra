@@ -136,7 +136,7 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
   if (held === null) return
-  // Behind a recorded end too, since the person answers the handback here.
+  // Behind a recorded end too, since the person answers the closing message here.
   await setOffered($, true)
   // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
   if (isLive) await markGone($, scope, held)

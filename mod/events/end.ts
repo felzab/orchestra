@@ -183,7 +183,7 @@ async function orFault<T>(
 
 /**
  * What an end adds while the person's stop stands: whether it stands, and the lines. It is `null` where that is not known,
- * and where no session is open, as behind the handback, since no agent is to go on or start then.
+ * and where no session is open, as behind the closing message, since no agent is to go on or start then.
  */
 interface WhileStopped {
   readonly stands: boolean | null

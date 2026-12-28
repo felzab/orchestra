@@ -15,8 +15,6 @@ export const endTexts = {
   notEnded: (session: string, told: string): string =>
     `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
 
-  /** Where `nextStage` was given for a work that goes by a plan. */
-  stageOfPlan: `This work goes by a plan, which holds its further sessions: \`plan\` takes the next one, and \`nextStage\` is not for it. ${unchanged} Call \`end\` again without that field.`,
   /** `told` is the sentence on why `work.json` was not written, once the session had ended. */
   stageNotKept: (told: string): string => `${told} So the next stage is not written down. Make the same call again.`,
 
@@ -61,10 +59,6 @@ export const endTexts = {
   /** In front of what became of the files of a runner whose order names no path. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
-  /** `told` is the sentence on why `plan.json` was not written. */
-  notInPlan: (told: string): string =>
-    `${told} The session has ended all the same; only the plan does not say so yet. To put that right, type ` +
-    '`/orchestra:do end`.',
   /** Behind the sentences on what did not reach the project's list. */
   listNotWhole: (session: string): string =>
     `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +

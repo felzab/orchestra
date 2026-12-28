@@ -6,7 +6,6 @@ import { findOpenSession } from '../core/holder.ts'
 import { listParts, partsIn } from '../core/likely.ts'
 import {
   agentsFolder,
-  handbackFile,
   heldFile,
   ledgerFolder,
   logFolder,
@@ -46,15 +45,14 @@ import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { wholeRulings } from '../io/likely.ts'
 import { findPagesFolder } from '../io/page-file.ts'
-import { reach, readEntries, readJson, readLines } from '../io/store.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { readStand, type WeekStand } from '../io/week-held.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
-import { entryTexts } from '../text/entries.ts'
-import { listEntries } from '../text/handback.ts'
+import { entryTexts, listLeftEntries } from '../text/entries.ts'
 import { plainText, statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
@@ -70,7 +68,7 @@ import { findToDecide, findUndecided, type Unfinished, unlandedSection } from '.
 export function status($: EngineInterface): Operation {
   return {
     name: 'status',
-    summary: 'Prints where the work stands, and names the file that holds the last closing message in full',
+    summary: 'Prints where the work stands',
     input: {
       type: 'object',
       properties: { full: { type: 'boolean', description: statusTexts.fullField } },
@@ -145,11 +143,8 @@ async function describeHere(
   // Begun before the other files are read, so that one that does not come back costs one wait.
   const naming = endBeside($, scope, 'status')
   const here = await findHere($, scope, works)
-  if (here.kind === 'closed') {
-    return [here.said, ...(here.ended === null ? [] : await findHandback($, here.ended, workFolder(scope.place.roots, here.ended.name)))]
-  }
+  if (here.kind === 'closed') return [here.said]
   const { work, title, isThisOne } = here
-  const kept = await findHandback($, work, workFolder(scope.place.roots, work.name))
   const open = findOpenSession(work)
   const isStopped = (open?.stoppedAt ?? null) !== null
   // Of the two stops the person's own is said alone, and only the conversation that works here knows how the week stands.
@@ -173,7 +168,6 @@ async function describeHere(
     `- ${describeWork(state, scope)}`,
     statusTexts.worksHere(title, isThisOne),
     ...(isPlain ? [] : [await stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
-    ...kept,
   ]
 }
 
@@ -259,16 +253,6 @@ async function countParts($: EngineInterface, { place }: Scope, work: Work): Pro
   const own = helpers.items.map(({ value }) => value)
   const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null }, [], wholeRulings(rulings))
   return parts === null || parts.all === 0 ? null : statusTexts.partsIn(parts.all - parts.open, parts.all)
-}
-
-/** Where the last closing message of the work lies with nothing left out, also once a later session is open. */
-async function findHandback($: EngineInterface, work: Work, folder: string): Promise<readonly string[]> {
-  for (const { name } of work.sessions.toReversed()) {
-    const path = handbackFile(folder, name)
-    const kept = await reach($, path, $.fs.exists(path))
-    if (kept.kind === 'found' && kept.value) return [statusTexts.handbackAt(name, path)]
-  }
-  return []
 }
 
 /** The job of each agent of the work that runs, `null` where its record names none, and whether every record was read. */
@@ -627,7 +611,7 @@ export async function listLeft(
 ): Promise<{ readonly waits: readonly string[]; readonly letStand: readonly string[] }> {
   const { items, faults } = await findLeft($, scope)
   const { waiting, letStand, ownFaults } = sortLeft(items.map(inPlainText))
-  const lines = [...listEntries(waiting, statusTexts.leftEntry, { isOver: true }), ...sayOwnFaults(ownFaults.length)]
+  const lines = [...listLeftEntries(waiting, statusTexts.leftEntry), ...sayOwnFaults(ownFaults.length)]
   return {
     waits: [...lines, ...faults, ...(lines.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson])],
     letStand: letStand.map(statusTexts.leftEntry),

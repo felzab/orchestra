@@ -35,7 +35,7 @@ type IsOver = (session: Session, since: string) => boolean
  * Removes the working files that are old enough and, of the works of this folder alone, the branches of discarded work,
  * and has `settleBranch` look at the branch of each of their sessions, the one that has just ended among them. It gives
  * the sentences on what stays. What a deletion cut short leaves is taken by the next one, since the session's recorded end
- * decides and not what its folder holds. `isStart` is whether `begin` asks, whose reader has no handback beside it.
+ * decides and not what its folder holds. `isStart` is whether `begin` asks, whose reader has no closing message beside it.
  */
 export async function sweep($: EngineInterface, call: Call, isStart = false): Promise<readonly string[]> {
   const { roots, workspace } = call.place

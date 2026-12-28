@@ -562,7 +562,7 @@ test('a start the person typed says that the set-up is due while their file is m
     expect([name, text.includes(texts.due)]).toEqual([name, isDue])
     // Each call that changes the work takes the folder once more, and the window may come behind one.
     if (has.files !== undefined) {
-      expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
+      expect((await call(desk, 'rule', { question: 'Is the till old?', words: 'Yes.', reach: 'question' })).exitCode).toBe(0)
     }
     const given = await ask(desk)
     expect([name, dialogIn(given).length, listsIn(given)]).toEqual([name, has.isUntyped === true ? 0 : 4, has.isUntyped === true])

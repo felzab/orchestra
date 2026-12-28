@@ -182,7 +182,7 @@ interface Judged {
 }
 
 /** `plan` is `null` where the work has none. */
-export async function judgePlan(
+async function judgePlan(
   $: EngineInterface,
   folder: string,
   work: Work,
@@ -269,7 +269,7 @@ function describePlainly({ sessions }: Plan, rows: readonly TableRow[]): readonl
  * answers no requirement cites and the marks nobody said: `end` asks without them, since the answer by which the person
  * approves the plan would bar it, and a mark is of use only before the readers go out.
  */
-export async function nameGaps(
+async function nameGaps(
   $: EngineInterface,
   folder: string,
   judged: Judged,

@@ -75,6 +75,3 @@ export const finalTexts = {
     return `The first time named for its end${isPaused ? ', without the pause at your weekly stop,' : ''} was ${String(forecast)}; it ended on ${String(real)}.`
   },
 }
-
-/** Each step, as the log and the stored report of a fault name it. */
-export const askAboutFinal = 'see whether the whole work was read once more'

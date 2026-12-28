@@ -3,9 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import {
   begunAt,
   findGap,
-  findStage,
-  type Gap,
-  type Group,
+  findStage, type Group,
   groupFindings,
   isReadBy,
   isReadByNone,
@@ -15,10 +13,9 @@ import {
   repairOf,
   replacedBy,
   sortEntries,
-  toMend,
+  toMend
 } from '../core/covered.ts'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
-import { asOneLine } from '../core/one-line.ts'
 import { briefFile } from '../core/paths.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import { isForFinding, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
@@ -26,11 +23,10 @@ import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { type Helper, isOfKind, type LedgerEntry, openEntries, type Plan, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import { isSavingsProposal } from '../core/savings.ts'
-import type { EndFacts, EndPart, Scope } from '../core/types.ts'
+import type { Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
-import { whyNoFinal } from '../io/last-reading.ts'
 import { chainOf, enter } from '../io/ledger.ts'
 import {
   FileShut,
@@ -46,56 +42,12 @@ import {
   type Stand,
 } from '../io/readings.ts'
 import { unlandedWork } from '../io/unlanded.ts'
-import { nameFile } from '../io/work.ts'
 import { spanOf } from './check-order.ts'
-import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
-import { countLastReaders, sayEnough } from './end-final.ts'
+import { coveredTexts as texts } from '../text/covered.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
-import { whysOfGate } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, mayBeUnread, type Missing, movedSince } from './landing-reading.ts'
-import { allUnread } from './review-end.ts'
+import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, mayBeUnread, type Missing, movedSince } from './landing-reading.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
-
-export function reviewParts($: EngineInterface): readonly EndPart[] {
-  return [{ kind: 'bar', name: askAboutReading, ask: (facts) => askReview($, facts) }]
-}
-
-/** Behind a recorded end nobody can read or mend any more, so then it keeps nothing open. */
-async function askReview($: EngineInterface, { call, folder, session }: EndFacts): Promise<string | null> {
-  if (session.end !== null) return null
-  try {
-    const stand = await letStand($, call, await readStand($, folder))
-    const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
-    // What is small waits until nothing of weight is left to be read or mended, so that a repair takes in all of it.
-    if (whys.length === 0) whys.push(...(await whysOfSmall($, call, stand)))
-    if (whys.length > 0 && (await whysOfFindings($, call, stand)).length === 0) whys.push(...sayEnough(stand))
-    // A repair makes a commit of its own, so the project's check is asked for once all else is done.
-    if (whys.length === 0) whys.push(...(await whysOfGate($, call, stand)))
-    return whys.length === 0 ? null : texts.stays(session.name, whys)
-  } catch (error) {
-    if (error instanceof FileShut) return texts.stays(session.name, [nameFile(error.file)])
-    throw error
-  }
-}
-
-/**
- * Whether something is still to be read or mended before the session ends, for the question about the agents that run. It
- * writes nothing, where `askReview` notes in which repair each finding is mended. The project's own check is not asked for:
- * it comes last, and holds up nobody who wants to end now.
- */
-export async function isReviewLeft($: EngineInterface, { call, folder, session }: EndFacts): Promise<boolean> {
-  if (session.end !== null) return false
-  try {
-    const stand = await readStand($, folder)
-    const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
-    const { mend, unweighed, unasked } = smallOf(stand)
-    return whys.length + mend.length + unweighed.length + unasked.length > 0
-  } catch (error) {
-    if (error instanceof FileShut) return true
-    throw error
-  }
-}
 
 async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
   const isReview = stand.work.kind === 'review'
@@ -261,17 +213,6 @@ async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small:
   const isWeighed = groups.every(({ unweighed = [] }) => unweighed.length === 0)
   const isShort = isWeighed && (await mayBeUnread($, scope, stand))
   return isShort ? groups.map((group) => ({ ...group, isOwnUnread: true as const })) : groups
-}
-
-async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
-  const small = smallOf(stand)
-  const { unweighed, unasked } = small
-  const groups = await nameRepair($, scope, stand, small)
-  return [
-    ...(groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick', stand.work.kind === 'build' && stand.session.branch !== null)]),
-    ...(unweighed.length === 0 ? [] : [texts.weigh(unweighed)]),
-    ...(unasked.length === 0 ? [] : [texts.unasked(unasked)]),
-  ]
 }
 
 /**
@@ -537,44 +478,4 @@ export async function findOutside(
   const outside = changed.filter((path) => path !== settings && (strays.includes(path) || through.includes(path) || !held.includes(path)))
   const passed = outside.filter((path) => through.includes(path) && !strays.includes(path))
   return { outside: outside.filter((path) => !passed.includes(path)), passed }
-}
-
-/** The part of the handback on what nobody read, or `null` where all was. */
-export async function describeUnread($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const lines = await linesOf($, facts).catch((error: unknown) => {
-    if (error instanceof FileShut) return [nameFile(error.file)]
-    throw error
-  })
-  return lines.length === 0 ? null : [`## ${texts.heading}`, '', ...lines.map((line) => `- ${asOneLine(line)}`)].join('\n')
-}
-
-async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
-  const { call, folder, plan } = facts
-  const stand = await readStand($, folder)
-  const { gaps, outside, passed, isLastUnread = false } = await findUnread($, call, stand)
-  const files = [...outside, ...passed]
-  // `end` asks for it before the work ends, unless the person ends it earlier.
-  const last = stand.session.way === 'quick' ? null : await lastUnread($, call, stand)
-  const isLastMissing = (await whyNoFinal($, call, stand)) === null && (await countLastReaders($, facts)) === 0
-  const left = await allUnread($, call, { work: stand.work.name, folder, kind: stand.work.kind, session: stand.session })
-  const [shut] = left.unreadable
-  if (shut !== undefined) throw new FileShut(shut)
-  return [
-    ...gaps.map(({ gap }) => sayGap(gap, plan ?? {})),
-    ...(isLastMissing ? [texts.notReadAtLast] : []),
-    ...(last === 'tested' ? [texts.lastByTests] : last === 'untested' || isLastUnread ? [texts.lastByNobody] : []),
-    ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
-    // A reader names an item it left by its id.
-    ...left.items.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),
-  ]
-}
-
-function sayGap(gap: Gap | null, { items = [], requirements = [] }: Pick<Plan, 'items' | 'requirements'>): string {
-  if (gap === null) return texts.wholeNotRead
-  const isUse = gap.kind !== 'changed' && gap.stage === 'exercise'
-  if (gap.item === null) return isUse ? texts.wholeNotTried : texts.wholeNotRead
-  const title = items.find(({ id }) => id === gap.item)?.title ?? gap.item
-  if (gap.kind === 'changed') return gap.ids === undefined ? texts.notReadLast(title) : texts.notReadByFinder(title)
-  if ('given' in gap) return texts.notReadSince(title, gap.given.map((id) => requirements.find((one) => one.id === id)?.statement ?? id))
-  return isUse ? texts.notTried(title) : texts.notRead(title)
 }

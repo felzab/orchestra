@@ -218,15 +218,6 @@ test('a finished work and one of another folder do not stand in the folder', asy
   const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
   const text = await printStatus(makeStatus(finished))
   expect(text).toStartWith('The work "cart" ended on 2026-02-02 at 03:00. Type /orchestra:start for something new.\n\n')
-  // Where its closing message lies is a path, which the short version leaves out.
-  const path = `${data}/cart/handbacks/cart-1.md`
-  const told = `ended on 2026-02-02 at 03:00. Type /orchestra:start for something new.\nThe closing message of the session "cart-1" with everything in detail: ${path}\n`
-  const kept = { ...change(`${data}/cart/work.json`, { sessions: [session('cart-1', { end: today })], end: { at: today, how: 'done' } }), [path]: 'All of it.' }
-  expect([await printStatus(makeStatus(kept)), await printStatus(makeStatus(kept), 'person', true)]).toEqual([expect.stringContaining(told), expect.stringContaining(told)])
-  expect(await printStatus(makeStatus(kept), 'person')).not.toContain(path)
-  // Also once a later session is open.
-  const later = { ...change(`${data}/cart/work.json`, { sessions: [session('cart-1', { end: today }), session('cart-2')] }), [path]: 'All of it.' }
-  expect(await printStatus(makeStatus(later))).toContain(path)
   // What it left open stands in `waiting/` by then.
   expect(text).not.toContain('delete the folder')
   expect(text).toContain('Ask for the logo')

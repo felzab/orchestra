@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { leaveForProject } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
+import { entryTexts } from '../mod/text/entries.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
@@ -108,10 +109,8 @@ test('what a work leaves is one file each, and any conversation of the project c
   })
   // The person ends it before what is small was mended.
   const ended = await call('end', undefined, { endsWork: 'Stop here.' })
-  // The message names no name of the list, which the full version does.
-  expect([ended.exitCode, ended.text.match(/shop-L-\d+/g)]).toEqual([0, null])
-  const whole = files.get(`${data}/shop/handbacks/shop-1.md`) ?? ''
-  expect([...new Set(whole.match(/shop-L-\d+/g))].sort()).toEqual(['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6'])
+  expect(ended.exitCode).toBe(0)
+  expect([...new Set(ended.text.match(/shop-L-\d+/g))].sort()).toEqual(['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6'])
   // Another work left an entry of the same id before.
   const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-10.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
   expect(listed().sort()).toEqual(all)
@@ -145,26 +144,22 @@ test('what a work leaves is one file each, and any conversation of the project c
   expect((await call('begin')).text).toContain('- shop-L-10: "Found again after it had been settled: A value is open."')
 })
 
-test('a second end adds what a first one could not write, and nothing is left where a session comes next', async () => {
+test('a second end adds what a first one could not write', async () => {
   const entries = [open('L-1', 'step', 'person'), open('L-2', 'step', 'person')]
-  const { $, files, list, listed, holdFile } = await conversationIn('/again', '/again', await shopIn('/again', entries))
+  const { $, files, list, holdFile } = await conversationIn('/again', '/again', await shopIn('/again', entries))
   const work = { ...recorded, workspace: '/again' }
-  const leave = async (next: object | null) => {
+  const leave = async () => {
     const call = { ...(await makeScope($, run)), notes: [] }
-    return leaveForProject($, { call, work, next } as unknown as EndFacts)
+    return leaveForProject($, { call, work } as unknown as EndFacts)
   }
-  expect(await leave({ name: 'shop-2' })).toEqual({ text: null, isWhole: true })
-  expect(listed()).toEqual(['old-L-1.json', 'cut.json'])
-
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
-  const half = await leave(null)
+  const half = await leave()
   expect(half.isWhole).toBe(false)
-  expect(half.text).toStartWith(endWaitingTexts.notLeft(['shop-L-1']))
+  expect(half.text).toContain(endWaitingTexts.notLeft(['shop-L-1']))
   const second = files.get(`${list}/shop-L-2.json`)
   expect(second).toBeDefined()
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
-  // The handback of a work with a plan names what is left.
-  expect((await leave(null)).text).toBe(null)
+  expect(await leave()).toEqual({ text: endWaitingTexts.left(['shop-L-1', 'shop-L-2'].map((name) => entryTexts.listedYours('The step of person.', false, name))), isWhole: true })
   expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
   expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

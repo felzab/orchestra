@@ -494,7 +494,7 @@ const damaged = { [`${data}/started/b9.json`]: '{' }
 /** The states of the folder, by the files that make each. */
 const folders = {
   free: {},
-  // As behind the handback, where the work goes on with nobody and nothing that waited is to start.
+  // As behind the closing message, where the work goes on with nobody and nothing that waited is to start.
   ended: { ...worked(me, { end: '2026-01-02T03:10:00+00:00' }).files, [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n` },
   plain: stoppedFiles(false),
   switch: { ...stoppedFiles(true), ...damaged },

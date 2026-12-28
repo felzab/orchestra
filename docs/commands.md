@@ -36,7 +36,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 "By hand" says how the same is done without the operation, as where it broke or where orchestra [does not load](state.md#where-orchestra-does-not-load). [The page on the files](state.md) describes each file it names.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`prove`](#prove), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`note`](#note), [`away`](#away), [`stop`](#stop), [`land`](#land), [`gate`](#gate), [`discard`](#discard), [`undo`](#undo), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`prove`](#prove), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`stop`](#stop), [`land`](#land), [`gate`](#gate), [`discard`](#discard), [`undo`](#undo), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -95,7 +95,7 @@ By hand:
 
 ### status
 
-Prints where the work stands, and names the file that holds the last closing message in full. Who may call it: Claude and you.
+Prints where the work stands. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
@@ -401,28 +401,6 @@ By hand:
 4. Close with the operation "settle" each open question that was answered, and put one with a note alone to the person again.
 5. [Write it down](#writing-down-what-was-done-by-hand).
 
-### note
-
-Files one entry for the note of the session, at the moment a thing happens. Who may call it: Claude and you.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `kind` | most-important, mishap, rejected, by-hand or unasked | yes | most-important: the one thing the next session must know. mishap: something went wrong or could have gone better. rejected: a way that was looked at and not taken. by-hand: work done by hand while an operation was broken. unasked: something done that nobody ordered. |
-| `text` | a text | yes | What happened, on one line, and only what no file says. For by-hand: the operation, what was done and the evidence. |
-| `mechanism` | a text | no | For a mishap: how it came about, on one line. |
-| `cost` | a text | no | For a mishap: what it cost, on one line. |
-| `rule` | a text | no | For a mishap: the rule it leaves, on one line. |
-| `reason` | a text | no | For rejected: why the way was not taken, on one line. |
-| `reopenedBy` | a text | no | For rejected: what would make it worth another look, on one line. |
-| `job` | build, fix, research, exercise, proof, measure, review-proof, check-finding, review-code, review-words, review-intent, read-plan or check | no | For a mishap that a later agent could repeat, as where the same fault came in a second part: the job of that agent. Each later order for this job in this session then holds the rule, so it has to hold for every part. |
-| `replaces` | a whole number of at least 1 | no | The number of an earlier entry of this session whose place this one takes. |
-
-By hand:
-
-1. Write no key, password or other secret into byhand.md, and put "[removed: looked like a secret]" in its place.
-2. Give the entry its kind and its text, for a mishap also how it came about, what it cost and the rule it leaves, and for a rejected way why and what would reopen it, all in the line below.
-3. [Write it down](#writing-down-what-was-done-by-hand).
-
 ### away
 
 Notes that the person is away, or that they are back. Who may call it: Claude and you.
@@ -539,22 +517,20 @@ Ends the session, and with the last one the work, and says what came of it and w
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
 | `endsWork` | a text that is not empty | no | The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, "good enough" says so too. Between two stages it takes the next one away. Only where they said so. |
-| `nextStage` | a text that is not empty | no | Of a work without a plan that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name. |
+| `nextStage` | a text that is not empty | no | Of a work that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name. |
 
 By hand:
 
 1. Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.
-2. Name each requirement in plan.json that has no evidence and was neither carried, dropped nor amended as not built. Go on only where there is none, or where the person said that the work ends here.
+2. Go on only once somebody who did not build it has checked what stands, or where the person said that the work ends here.
 3. Name each agent's tree that git worktree list prints, and leave it.
-4. Where a next session is planned, write what was noted in this one, the lines of the kind noted in the log, into notes/\<session>.md in the work's folder.
-5. Where none is, name each finding, step, fault of a dependency and question to the person that the ledger holds open, and say that no later start shows them.
-6. In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.
-7. Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".
-8. Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.
-9. Where a further stage of a work without a plan is still to be built, write what it builds into the session's nextStage in work.json. Where the person no longer wants it, take that field out.
-10. Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.
-11. Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.
-12. [Write it down](#writing-down-what-was-done-by-hand).
+4. Name each step, fault of a dependency and question to the person that the ledger holds open, and say that no later start shows them.
+5. In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.
+6. Write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.
+7. Where a further stage of the work is still to be built, write what it builds into the session's nextStage in work.json. Where the person no longer wants it, take that field out.
+8. Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.
+9. Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it.
+10. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### remove
 
@@ -604,4 +580,4 @@ By hand: Read `skills/issue/SKILL.md` in the folder the plugin orchestra is inst
 
 ## Writing down what was done by hand
 
-Record what you did with the operation `note`, kind `by-hand`, and so each line for byhand.md that you were not allowed to write. Where `note` does not take it, write it as one line into byhand.md in the work's folder, as [docs/state.md](state.md) describes it. Once the operation works again, enter it there too.
+Write what you did as one line into byhand.md in the work's folder, as [docs/state.md](state.md) describes it, and where you may not write there, say it in your reply.

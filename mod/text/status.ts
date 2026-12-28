@@ -8,7 +8,8 @@ import type { Unreadable } from '../core/types.ts'
 import { doing } from './estimate.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { sentence, withoutStop } from './entries.ts'
-import { became, inBrief } from './handback.ts'
+import { inBrief } from './entries.ts'
+import { became } from './requirement-table.ts'
 import { inConversation, moment } from './holder.ts'
 import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
@@ -291,9 +292,6 @@ export const statusTexts = {
   forPerson:
     'Claude: these lines are for the person, and "you" in them is the person. Call `status` for each entry with its name, by which `settle` closes it.',
   fullField: 'True for everything in detail. Only the person who types the command gets the short version without it.',
-  /** In the full one. `path` is the file. */
-  handbackAt: (session: string, path: string): string =>
-    `The closing message of the session ${quoted(session)} with everything in detail: ${path}\nTo read it here, tell Claude: "Show me the full version."`,
 
   // The work
   workHeading: 'The work in this folder:',

@@ -825,7 +825,7 @@ test('what the work had left for the project is its own again with a later wish,
   const listed = (): readonly string[] => [...folder.files.keys()].filter((path) => path.startsWith(`${data}/waiting/`)).map((path) => path.split('/').at(-1) ?? '')
   await checked(folder, 'It adds up.')
   await folder.call('settle', { open: ['Ask for the logo.', 'Ring the bank.'].map((text) => ({ kind: 'step', text, holder: 'person' })) })
-  // No handback stands behind it that would name them.
+  // No closing message stands behind it that would name them.
   const { text } = await folder.call('end')
   for (const [id, step] of [['1', 'Ask for the logo.'], ['2', 'Ring the bank.']] as const) expect(text).toContain(`- ${step} It is in this project's list as \`shop-L-${id}\`.`)
   expect(text).not.toContain('stands below')
@@ -1034,7 +1034,7 @@ test('of two next stages none is taken away unasked, and none while another work
   expect([text.includes('> More of the shop.'), text.includes('> More of the menu.')]).toEqual([true, false])
 })
 
-test('the end speaks of a list only where the person agreed to one, and takes no next stage of a work with a plan', async () => {
+test('the end speaks of a list only where the person agreed to one', async () => {
   const cases = [
     [list, 'work', true],
     ['First the till, 1. small, 2. large?', 'work', true],
@@ -1052,12 +1052,6 @@ test('the end speaks of a list only where the person agreed to one, and takes no
   await stopped.call('open', { ...wish, way: 'simple' })
   await stopped.call('rule', { question: list, words: 'Yes.', reach: 'work' })
   expect((await stopped.call('end', { endsWork: 'Leave the rest.' })).text).not.toContain('They agreed to a list')
-
-  const planned = folderOf()
-  await planned.call('open', { ...wish, way: 'simple' })
-  await planned.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
-  expect(await planned.call('end', { nextStage: 'The members.' })).toEqual({ exitCode: 1, text: expect.stringContaining(closeTexts.stageOfPlan) })
-  expect(planned.work().end).toBe(null)
 })
 
 test('whoever goes on with a work without a plan is given the call for its next check, and where the answers stand', async () => {

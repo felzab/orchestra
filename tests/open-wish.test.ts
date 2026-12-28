@@ -64,22 +64,6 @@ test('a wish on a work that left something open names it by the number that clos
   expect((await shop.call('open', { ...wish, request: ['And cocoa.'] })).text).not.toContain('is its own again')
 })
 
-test('a look through a thing as it stands, opened as a review, ends by the call its refusal names, and a review of a range does not', async () => {
-  const opening = { work: 'look', way: 'thorough', wayReason: 'Harm.', request: ['Please go through my manual.'] }
-  for (const isOfRange of [false, true]) {
-    const shop = await endedShop()
-    await shop.call('open', { ...opening, kind: 'review' })
-    await shop.call('plan', { context: [1] })
-    const refused = await shop.call('end')
-    expect([refused.exitCode, refused.text.includes('call `open` with the name of this work, "kind" as `question` and the last words of the person in "request", and then `end` again.')]).toEqual([1, true])
-    if (isOfRange) expect((await shop.call('review', { stage: 'slice', harm: 'a wrong sum', span: { range: 'main..shop-1' } })).exitCode).toBe(0)
-    expect((await shop.call('open', { ...opening, kind: 'question' })).exitCode).toBe(0)
-    const { exitCode } = await shop.call('end')
-    const { kind, end } = JSON.parse(shop.files.get(`${data}/look/work.json`) ?? '') as Work
-    expect([isOfRange, exitCode, kind, end === null]).toEqual([isOfRange, isOfRange ? 1 : 0, isOfRange ? 'review' : 'question', isOfRange])
-  }
-})
-
 test('a wish begins at the base that holds the work by a merge on this computer, whatever became of its pull request', async () => {
   for (const [pull, isMerged] of [['OPEN', true], ['CLOSED', true], ['OPEN', false]] as const) {
     const shop = await endedShop()

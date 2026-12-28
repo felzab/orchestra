@@ -43,7 +43,7 @@ export async function orderFinal($: EngineInterface, call: Call, lists: OrderLis
 }
 
 /** Whether a commit holds what was built in this session. A repair behind it is read by whoever found the fault. */
-export async function holdsAll($: EngineInterface, scope: Scope, stand: Readings, commit: string | null): Promise<boolean> {
+async function holdsAll($: EngineInterface, scope: Scope, stand: Readings, commit: string | null): Promise<boolean> {
   return (await laterThan($, scope, stand, commit)).length === 0
 }
 

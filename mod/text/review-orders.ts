@@ -66,9 +66,6 @@ export const pieceTexts = {
 export const isOfLarge = (order: string): boolean =>
   [cutInto, pieceTexts.record, pieceTexts.path, pieceTexts.request].some((one) => order.includes(`## ${readerTexts.questions}\n\n${one}`))
 
-/** Whether it is that of whoever reads one piece of it, and none that follows something through all of them. */
-export const isOfPiece = (order: string): boolean => isOfLarge(order) && order.includes(yours)
-
 /** Where the pieces of a large work meet, for the one who reads just that. */
 export const meetingTexts = {
   heading: 'Where the pieces meet',

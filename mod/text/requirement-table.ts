@@ -1,7 +1,16 @@
 // The lines of the requirement table, which `status` and `plan-show` print.
 import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { RequirementState, TableRow } from '../core/requirement-table.ts'
-import { became } from './handback.ts'
+
+/** What became of a requirement. The table says it of one, and the handback behind their number. */
+export const became: Readonly<Record<RequirementState, string>> = {
+  proven: 'shown to hold',
+  built: 'built and not shown to hold',
+  open: 'still open',
+  carried: 'passed on',
+  amended: 'left out by a change of the plan',
+  dropped: 'given up on your word',
+}
 
 /** As many characters of a statement as a line shows, so that a hundred lines stay readable. */
 const shown = 80

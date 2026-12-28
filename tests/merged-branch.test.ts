@@ -326,7 +326,7 @@ test('after the end the branch goes here where nothing on it can be lost, and th
   }
 })
 
-test('a start says how work that is not merged gets into the base, and the end leaves that to its handback', async () => {
+test('a start says how work that is not merged gets into the base, and the end leaves that to its closing message', async () => {
   const shop = makeShop({ pull: null, session: ended })
   const { text } = await answerCall(shop.$, makeRegistry(shop.$), callOf('begin', 'coordinator'), run)
   expect(text).toContain(`main does not hold all its commits. ${branchTexts.toMerge('main')}`)

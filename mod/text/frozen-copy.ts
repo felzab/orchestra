@@ -48,11 +48,6 @@ export const frozenTexts = {
   notRead: (stage: string, left: readonly { readonly of: string; readonly what: string }[], names: string): string =>
     `Left unread and given to nobody: ${left.map(({ of, what }) => `${what} (${of})`).join('; ')}. Call \`review\` once more with ` +
     `the stage \`${stage}\`${names}, which ${stage === 'slice' ? 'has it read anew' : 'orders one more reader for just that'}.`,
-  /** The words of the bar at the end of a session, which stand before the person too. */
-  sessionStaysOpen: (session: string, names: readonly string[]): string =>
-    `The session ${session} was not ended, since a part of its review is still open: ${listed(names)}. Tell Claude to ` +
-    'close what is open of the review, which also removes the copy of the project that was read for it, and then to end ' +
-    'the session.',
 
   // The reading of a fix
   noStage: (stage: string): string => `This session has given nothing to readers at the stage "${stage}", so nobody can read a fix there.`,

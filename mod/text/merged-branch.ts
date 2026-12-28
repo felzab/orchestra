@@ -18,7 +18,7 @@ const here = 'this computer'
 export const branchTexts = {
   stays: (branch: string, reason: string): string =>
     `The Git branch ${branch} stays on this computer, since ${reason}.`,
-  /** Behind it at a start, for work that is not in the base. The handback of the session has a sentence of its own. */
+  /** Behind it at a start, for work that is not in the base. The closing message of the session has a sentence of its own. */
   toMerge: (base: string): string => `If you want that work in ${base}, tell Claude to merge it with Git.`,
   refused: (branch: string, words: string): string =>
     `The Git branch ${branch} stays on this computer, since Git did not allow it to go. It said:\n${workTexts.quote(words.trim())}`,

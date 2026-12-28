@@ -284,7 +284,7 @@ export const simpleTexts = {
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
-  /** `line` is the one the handback of a work with a plan has. */
+  /** `line` is one of `updates`. */
   howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
   /** How to switch them on. */
   updates: {
@@ -312,7 +312,10 @@ export const simpleSteps = {
   writeOrder: 'write the order of whoever checks the work',
   askCheck: 'see that somebody checked the work',
   nextCheck: 'name the call by which the work is checked',
+  sayOutcome: 'say what came of the session',
   nameStage: 'name the next stage of the work',
+  namePages: "say what is the person's to do",
+  sayUpdates: 'say how updates come',
   giveFresh: 'order a fresh agent in place of one that rests',
 }
 

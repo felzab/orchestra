@@ -147,11 +147,3 @@ export function tableOf(facts: TableFacts): readonly TableRow[] {
     }
   })
 }
-
-/** Those a session that has begun still owes, so that nobody may call the work done. */
-export function owedIn(rows: readonly TableRow[], work: Work): readonly TableRow[] {
-  const begun = work.sessions.map(({ name }) => name)
-  return rows.filter(
-    ({ state, session }) => (state === 'open' || state === 'built') && (session === null || begun.includes(session)),
-  )
-}

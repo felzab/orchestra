@@ -6,7 +6,7 @@ import { planFile, reportPage, rulingsFile, workFolder } from '../core/paths.ts'
 import { asPlan, asRuling, type Session, type Work } from '../core/records.ts'
 import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
-import type { EndFacts, EndPart, Place, Scope } from '../core/types.ts'
+import type { EndFacts, Place, Scope } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
 import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { listStatus } from '../io/commit-own.ts'
@@ -18,24 +18,11 @@ import { nameFile } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
 import { gateTexts } from '../text/gate.ts'
 import { entryTexts, sentence } from '../text/entries.ts'
-import { handbackSteps } from '../text/handback.ts'
-import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, spanOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { gateStand, whysOfGate } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
 import { statusTexts } from '../text/status.ts'
-
-export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
-
-export function simpleParts($: EngineInterface): readonly EndPart[] {
-  return [
-    { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
-    { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
-    { kind: 'section', name: simpleSteps.nameStage, text: (facts) => sayStage($, facts) },
-    { kind: 'section', name: handbackSteps.yours, text: async (facts) => (await sayPages($, facts)).join('\n') || null },
-    { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
-  ]
-}
 
 /** Whose session it is about, and where. */
 interface Where {
@@ -191,7 +178,7 @@ const namesStage = ({ call, session }: EndFacts): boolean => call.input.nextStag
  * For Claude: how the next stage begins, or, where none was named, that what is open in a list the person agreed to needs
  * the same name. No record says what of a list is done.
  */
-async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
+export async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, session, endsWork } = facts
   if (call.caller === 'person') return null
   if (namesStage(facts)) return texts.stageNamed(work.name)
@@ -210,7 +197,7 @@ async function sayStage($: EngineInterface, facts: EndFacts): Promise<string | n
 const isList = (text: string): boolean => text.trim().split(/\n\s*/).length > 1 || (text.match(/(?:^|\s)\d+[.):]\s/g) ?? []).length > 1
 
 /** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
-async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
+export async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const [line] = facts.isAgain ? [] : await findUpdates($, facts)
   if (line === undefined) return null
   const plain = line.replace(/^- /, '')
@@ -218,7 +205,7 @@ async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string |
 }
 
 /** That the work has ended, and what of it nobody checked, for the closing message. */
-async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
+export async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
   const { looks, lines } = await readLooks($, ending)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
@@ -259,11 +246,8 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   return [facts.filter((one) => one !== null).join(' '), ...(week === null ? [] : [texts.ifAsked(week)]), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }
 
-/** The person ended the work between two sessions, when the last one was handed back long ago. */
-export const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
-
 /** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
-export async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
+export async function sayPages($: EngineInterface, { call, folder, work, session }: EndFacts): Promise<readonly string[]> {
   const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
   const pages = await Promise.all(
     items.map(async (page) => {
@@ -272,21 +256,19 @@ export async function sayPages($: EngineInterface, { call, folder, work, session
       // A later round that was not published leaves the link at an earlier one, and no file says so.
       const file = page.link !== null && page.round === 1 ? null : await findPageFile($, call.place, work.name, page)
       const waits = statusTexts.pageWaits(left.length, page.link, file, { isHere: true, isOfEarlier: page.session !== session.name, isWhole: true, mayBeAnswered: true })
-      return [entryTexts.page(waits, left, next === null)]
+      return [entryTexts.page(waits, left)]
     }),
   )
   return [...unreadable.map((file) => `- ${sentence(nameFile(file))}`), ...pages.flat()]
 }
 
 /** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
-export async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, work, session } = facts
   const { items: works } = await findAllWorks($, call.place.roots)
-  const isFirst =
-    !isBetween(facts) &&
-    works.every((one) =>
-      one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
-    )
+  const isFirst = works.every((one) =>
+    one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
+  )
   return isFirst && !(await areUpdatesOn($)) ? [texts.updates[await findWay($)]] : []
 }
 

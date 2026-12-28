@@ -114,15 +114,18 @@ export async function clearTrees(
       stays.push({ agent: agent?.name ?? null, text: endTexts.stays(agent?.name ?? null, removed.why) })
       continue
     }
+    const giving = { isThrough: false }
     said.push(
       ...(await tried($, call, endSteps.giveUp, async () => {
         const outcome = await giveUp($, call, open, agent.name, endReason(open.session))
         const text = outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text
         const isLeft = outcome.kind === 'failed' && (await isGivenUp($, call, open, { tree, agent }))
         if (isLeft) stays.push({ agent: agent.name, text })
+        giving.isThrough = true
         return [endTexts.changedNothing(agent.name), isLeft ? null : text]
       })),
     )
+    if (!giving.isThrough) stays.push({ agent: agent.name, text: endTexts.stays(agent.name, removed.why) })
   }
   return { said, stays }
 }

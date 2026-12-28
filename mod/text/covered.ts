@@ -67,8 +67,6 @@ const goesOut =
 /** How a reader is asked where the repair is in no Git commit, of which `review` could tell what changed. */
 const byMessage = 'by a message of your own that names the files and the findings'
 
-const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
-
 /** What a call of `review` names beside its stage. */
 export const naming = ({ item, span }: Pick<Gap, 'span'> & { readonly item: string | null }, isReview = false): string => {
   if (span !== undefined) return ` and "span" as ${JSON.stringify(span)}`
@@ -172,17 +170,6 @@ export const coveredTexts = {
     ].join(' ')
   },
 
-  // Why a session stays open
-  stays: (session: string, whys: readonly string[]): string =>
-    [
-      `The session ${session} was not ended, since something is still to be read, mended or checked. Orchestra itself starts none of it. ` +
-        'If you typed this yourself, tell Claude to do the following and then to end the session:',
-      ...whys,
-    ].join(' '),
-  /** Behind what is still missing, where that is only readings and what is small. */
-  enough:
-    'All that was planned is built. Where the person has said that it is enough, do nothing of this and call `end` with their words ' +
-    'in "endsWork": the closing message then names what nobody has read and what stays open.',
   outside: (paths: readonly string[]): string =>
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',
@@ -250,36 +237,9 @@ export const coveredTexts = {
     'give it with "leave" of `settle` to nobody, and the closing message names it. What touches the wish or could do anybody real harm is never left so.',
   /** What an agent met beside its task, behind the list of it in the answer of `judge`. Weighed as important it holds a landing. */
   weighMet: (ids: readonly string[]): string => weighFirst(ids, 'before you go on'),
-  /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
-  weigh: (ids: readonly string[]): string =>
-    `${weighFirst(ids, 'else `minor`')} No further repair of what is small begins, and the closing message names what is left open.`,
-  /** Findings that are to be put to the person, and that nobody has tried to put to them. */
-  unasked: (ids: readonly string[]): string =>
-    `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the person's answer and ${ids.length === 1 ? 'was' : 'were'} not put to them ` +
-    `yet: put ${ids.length === 1 ? 'it' : 'each'} to them with the ask tool.`,
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',
-
-  // In the handback, for the person
-  heading: 'What nobody has read',
-  notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
-  /** Of an item that was read before it had these requirements, or these words of them. */
-  notReadSince: (title: string, added: readonly string[]): string =>
-    `${closed(title)} ${added.length === 1 ? 'This was added or changed later, and nobody but whoever made it has looked at it yet' : 'These were added or changed later, and nobody but whoever made them has looked at them yet'}: ` +
-    added.map(closed).join(' '),
-  notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
-  notReadByFinder: (title: string): string => `${closed(title)} Not everybody who found a fault in it has looked at its repair.`,
-  notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
-  wholeNotRead: 'Nobody has looked at everything together.',
-  wholeNotTried: 'Nobody has tried out the result as a whole.',
-  lastByTests: "The last small repairs were checked by the project's own checks alone: nobody but whoever made them has read them.",
-  /** The same where no check of the project has run and passed since, as for a result in no Git commit. */
-  lastByNobody: 'Nobody but whoever made them has looked at the last small repairs.',
-  notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',
-  outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
-  /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
-  notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,
 
   // The question behind the last round of fixes
   /**
@@ -360,6 +320,3 @@ export const coveredTexts = {
     `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +
     `fix of it starts. ${why}`,
 }
-
-/** The name of the step, as the log and the stored report of a fault give it. */
-export const askAboutReading = 'see that everything was read and nothing important is open'

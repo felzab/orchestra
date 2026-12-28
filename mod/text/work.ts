@@ -9,12 +9,11 @@ import { secretStrings } from './secrets.ts'
 export const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
 /**
  * The last step of a recipe for a part that writes into a work. While the person is away, a write of Claude's into the
- * work's folder is refused in a mode that asks, and `note` is not. `note` takes nothing once the session has ended.
+ * work's folder is refused in a mode that asks.
  */
 export const noteByHand =
-  'Record what you did with the operation `note`, kind `by-hand`, and so each line for byhand.md that you were not ' +
-  `allowed to write. Where \`note\` does not take it, write it as one line into byhand.md in the work's folder, as ${statePage} describes it. ` +
-  'Once the operation works again, enter it there too.'
+  `Write what you did as one line into byhand.md in the work's folder, as ${statePage} describes it, and where you may not write there, say it in your reply.`
+
 /** What to do about a damaged file, behind the sentence that names it. */
 export const howToMend = `${statePage}#mending-a-file says how a damaged file is repaired; then type the command again`
 

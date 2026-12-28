@@ -7,7 +7,7 @@
 // whose entries need it is built by a function that takes it, each entry closing over it.
 import type { History } from './folder.ts'
 import type { ReaderPlan } from './readers.ts'
-import type { Helper, LedgerEntry, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
+import type { Helper, LedgerEntry, LogLine, PlannedItem, Session, Stage, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -457,34 +457,14 @@ export interface EndFacts {
   readonly work: Work
   /** Where none is open, the one that ended last. */
   readonly session: Session
-  /** `null` where none stands. One that cannot be read keeps the session open, and no part is asked. */
-  readonly plan: Plan | null
-  /** `null` too where `endsWork` is set, so that no part needs a rule of its own. */
-  readonly next: PlannedSession | null
   readonly lines: readonly LogLine[]
   /** The person's words that the work ends here. */
   readonly endsWork: string | null
-  /** Whether the end stands recorded already and this call gives the handback again. */
+  /** Whether the end stands recorded already and this call says again what came of it. */
   readonly isAgain: boolean
   /**
    * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
-   * of the tree. Only a section is given it.
+   * of the tree. Only what is said behind the end is given it.
    */
   readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
-}
-
-/**
- * What `end` asks before it changes anything, or prints behind its own sentences. A bar gives the sentence that keeps the
- * session open, or `null`.
- */
-export type EndPart =
-  | { readonly kind: 'bar'; readonly name: string; readonly ask: (facts: EndFacts) => Promise<string | null> }
-  | { readonly kind: 'section'; readonly name: string; readonly text: (facts: EndFacts) => Promise<string | null> }
-  | { readonly kind: 'question'; readonly name: string; readonly ask: (facts: EndFacts) => Promise<EndQuestion | null> }
-
-interface EndQuestion {
-  readonly question: string
-  readonly options: readonly string[]
-  /** A text keeps the session open. */
-  readonly settle: (words: string) => Promise<string | null>
 }

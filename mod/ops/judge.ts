@@ -360,7 +360,7 @@ function questionsOf({ questions }: GivenReport, { name }: Helper, lines: readon
  * How many things each of these reports of one agent, the newest first, says it could not check. A thing counts once, for
  * the newest that names it, and a report with none of its own is left out.
  */
-export function untriedIn(reports: readonly Report[]): readonly { readonly round: number; readonly count: number }[] {
+function untriedIn(reports: readonly Report[]): readonly { readonly round: number; readonly count: number }[] {
   const counted = new Set<string>()
   return reports.flatMap((one) => {
     const before = counted.size

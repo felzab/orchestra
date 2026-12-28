@@ -468,7 +468,7 @@ export async function withSpan(
  * end: as a copy, or by its name where it may be private and was not copied. Whoever tries the result out, or reads what
  * somebody left, has the file named too and is not asked to read it.
  */
-export function handedOver({ ordered, readings, orders }: Pick<Stand, 'ordered' | 'readings' | 'orders'>): (path: string) => boolean {
+function handedOver({ ordered, readings, orders }: Pick<Stand, 'ordered' | 'readings' | 'orders'>): (path: string) => boolean {
   const names = ordered
     .filter((one) => ['whole', 'final'].includes(one.stage.stage) && isReadBy(one.readers.length, one, readings))
     .flatMap(({ stage: { readers, further = [] } }) => readers.filter((reader) => !further.some(({ name }) => name === reader)))
@@ -531,7 +531,7 @@ const isOfProgram = (name: string): boolean => name.startsWith('.') || name.star
  * The file that a path names, or each in a folder that changed since then or that Git does not hold as it is, since what was
  * copied in, also in place of another file, can keep the date it had before.
  */
-export async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
+async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
   // As Git and an order name it. The project's own folder is the empty name.
   const top = path.replaceAll('\\', '/').replace(/\/$/, '').replace(/^\.(?:\/|$)/, '')
   const at = (own: string): string => (own === '' ? workspace : `${workspace}/${own}`)

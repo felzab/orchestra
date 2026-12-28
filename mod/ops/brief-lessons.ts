@@ -12,7 +12,7 @@ import { noteTexts } from '../text/note.ts'
 const most = 5
 
 /** The rules that stand in each order for this job, and the last one that newer ones pushed out, or `null`. */
-export function lessonsOf(lines: readonly LogLine[], session: string, job: string) {
+function lessonsOf(lines: readonly LogLine[], session: string, job: string) {
   const rules = standingNotes(lines, session)
     .filter((one) => one.note === 'mishap' && one.job === job)
     .flatMap(({ number, rule }) => (typeof rule === 'string' ? [{ number, rule: asOneLine(rule) }] : []))

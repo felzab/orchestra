@@ -5,13 +5,12 @@ import { expect, test } from 'claude-code/testing'
 import { type Reach, saidIn, toldAt } from '../mod/core/likely.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, Caller, EndFacts, JsonObject, OrderFacts } from '../mod/core/types.ts'
+import type { Call, Caller, JsonObject, OrderFacts } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { savingsPart } from '../mod/ops/brief-savings.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { describeFigures } from '../mod/ops/end-final.ts'
 import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
@@ -130,14 +129,12 @@ const tells = (one: ReturnType<typeof shop>, said: JsonObject): void => {
   one.files.set(`${data}/shop/log/0001.jsonl`, lines.map((told) => `${JSON.stringify(told)}\n`).join(''))
 }
 
-/** What the reader of savings and the note of the ending are told of the end. */
-async function toldOf({ $, files }: ReturnType<typeof shop>): Promise<{ readonly order: string; readonly ending: string }> {
+/** What the reader of savings is told of the end. */
+async function toldOf({ $, files }: ReturnType<typeof shop>): Promise<{ readonly order: string }> {
   const [folder, scope] = [`${data}/shop`, await makeScope($, run)]
   const session = (JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work).sessions[1] as Session
-  const lines = linesOf({ files } as ReturnType<typeof shop>)
   return {
     order: await savingsPart($).text({ session, folder, scope } as unknown as OrderFacts),
-    ending: String(await describeFigures($, { call: scope, session, folder, lines } as unknown as EndFacts)),
   }
 }
 
@@ -500,8 +497,8 @@ test('the least a work can take is told once, also once Claude Code was closed, 
   // With a second part landed a time is told for the first time, and the ending holds that one against the real end.
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], ...first(2, []).plan }))
   expect(await one.notice()).toStartWith(estimateTexts.nameEnd('As a rough guess, this is done today around 18:00').slice(0, -1))
-  const { order, ending } = await toldOf(one)
-  expect([order, ending].map((text) => /18:00/.test(text) && !/15:00/.test(text))).toEqual([true, true])
+  const { order } = await toldOf(one)
+  expect(/18:00/.test(order) && !/15:00/.test(order)).toBe(true)
 })
 
 interface Ended {

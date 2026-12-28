@@ -38,7 +38,6 @@ import { brief, pathRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { discard } from './discard.ts'
 import { doctor } from './doctor.ts'
-import { endParts } from './end-parts.ts'
 import { end } from './end.ts'
 import { estimate } from './estimate.ts'
 import { fixRefusal, roundsHold } from './fix-rounds.ts'
@@ -49,7 +48,6 @@ import { land, landHold } from './land.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { deniedCheck } from './landing-denied.ts'
 import { openFindingCheck, unreadCheck } from './landing-reading.ts'
-import { note } from './note.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
 import { planShow } from './plan-show.ts'
@@ -91,14 +89,13 @@ function operations($: EngineInterface): readonly Operation[] {
     rule($),
     show($),
     answers($),
-    note($),
     away($),
     stop($, stopWords()),
     land($, landingChecks($)),
     gate($),
     discard($),
     undo($, undoParts($)),
-    end($, endParts($)),
+    end($),
     remove($),
     render($),
     issue($),

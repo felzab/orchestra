@@ -6,7 +6,6 @@ import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asHelper, asLogLine, asWaitingEntry, type LedgerEntry } from '../core/records.ts'
 import { isSavingsProposal } from '../core/savings.ts'
-import { isSimple } from '../core/simple.ts'
 import type { Call, EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import type { Live } from '../io/holder.ts'
@@ -31,15 +30,14 @@ interface LeftForProject {
   readonly isWhole: boolean
 }
 
-/** One entry as the handback of a work with a plan words it. */
+/** One entry in the words the person reads. */
 const lineOf = (work: string, { id, kind, text, holder }: LedgerEntry): string =>
   holder === 'person'
     ? entryTexts.listedYours(text, kind === 'question', leftName(work, id))
     : entryTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work, id))
 
-/** With a session planned next the work goes on, and so does its ledger. */
-export async function leaveForProject($: EngineInterface, { call, work, next, plan }: EndFacts): Promise<LeftForProject> {
-  if (next !== null) return { text: null, isWhole: true }
+/** Puts what is still open into the project's list. */
+export async function leaveForProject($: EngineInterface, { call, work }: EndFacts): Promise<LeftForProject> {
   const { items, unreadable } = await readOpen($, call, work.name)
   const outliving = items.filter(outlives)
   const left = await leaveOpen($, call, work.name, outliving)
@@ -50,8 +48,7 @@ export async function leaveForProject($: EngineInterface, { call, work, next, pl
   // What the person let stand and what is wrong with orchestra stand in the list too, and are nothing to be done here.
   const standing = told.filter(({ name, why }) => why === null && waiting.includes(name))
   const missing = told.filter(({ why }) => why !== null)
-  // The handback of a work with a plan holds them itself.
-  const lines = isSimple(work, plan) ? outliving.filter(({ id }) => standing.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry)) : []
+  const lines = outliving.filter(({ id }) => standing.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry))
   const { text } = ran([
     ...unreadable.map(nameFile),
     lines.length === 0 ? null : endWaitingTexts.left(lines),
