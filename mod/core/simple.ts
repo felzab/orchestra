@@ -8,7 +8,8 @@ export const isSimple = ({ kind }: Pick<Work, 'kind'>, plan: Plan | null): boole
 export const levels = ['simple', 'thorough'] as const
 export type Level = (typeof levels)[number]
 
-/** The level by its name. A record holds `quick` for a simple work that nobody checks, since only words or a look change. */
+/** The level by its name. A record holds `quick` for a simple work that nobody checks, since only a few words or a single
+ * thing of the look change. */
 export const levelOf = (way: Session['way']): Level => (way === 'thorough' ? way : 'simple')
 
 /** The name of an agent that checks such a work: the first one's, and with a number each further one's of the same work. */

@@ -474,7 +474,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
 | `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. `/orchestra:do end` writes it, and the next one can then be opened |
-| `sessions[].way` | one of `quick`, `simple`, `thorough` | The level its work is checked at. `quick` stands for a `simple` work that nobody checks, since only words or a look change, unless more than about 300 lines change |
+| `sessions[].way` | one of `quick`, `simple`, `thorough` | The level its work is checked at. `quick` stands for a `simple` work that nobody checks, since only a few words or a single thing of the look change, unless more than about 300 lines change |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].stoppedAt` | a time or `null` | When you stopped the session's agents or let them finish. While it is set no agent starts; `null` once you went on |
 | `sessions[].isSwitching` | true, false or `null` | Whether you let the agents finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
