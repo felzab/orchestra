@@ -1185,6 +1185,20 @@ test('a check of more than about 5,000 lines gets one agent more, for what is mi
   }
 })
 
+test('of two with a harm beside a large check the one that never answered is asked for again', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  folder.change('till.ts', lines(6000))
+  for (const [name, own] of [['CHECK', ''], ['CHECK-2', 'Make this happen: a wrong sum.'], ['CHECK-3', texts.missingHarm]] as const) await folder.send(text.replaceAll('CHECK', name), own)
+  for (const name of ['CHECK', 'CHECK-2']) await folder.answer(name, 'It adds up.')
+  const early = await folder.call('end')
+  // Each of the two went out, so the words go by the answers.
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringMatching(/Make this call, unless one with its harm has answered beside this check, [^]*"name": "CHECK-4"/)])
+  await folder.send(early.text, '')
+  await folder.answer('CHECK-4', 'Nothing is missing.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
 test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')

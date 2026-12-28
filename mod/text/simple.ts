@@ -186,11 +186,11 @@ export const simpleTexts = {
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** The harm that somebody is to make happen beside each large check, in the words of the start page. */
   missingHarm: 'Make this happen: I am told that everything is finished, and I rely on it, although something I asked for is missing and nobody says so.',
-  /** `isHarmful` is whether one with this work's own harm goes out too. Nothing tells which of the two did. */
+  /** `isHarmful` is whether one with this work's own harm goes out too. Nothing tells which of the two has answered. */
   largeCheck: (call: string, isHarmful: boolean): string =>
     `The check looked at more than about ${String(linesOfLargeCheck)} lines, so ${isHarmful ? 'two more are' : 'one more is'} asked for beside it. Of a stage, say before the last line of the prompt what only a later one brings. ` +
     (isHarmful
-      ? `Make this call, unless one with its harm has gone out, and one with the next number and this work's own harm in its place, unless that one has:\n${call}`
+      ? `Make this call, unless one with its harm has answered beside this check, and one with the next number and this work's own harm in its place, unless that one has:\n${call}`
       : `Make this call:\n${call}`),
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>
