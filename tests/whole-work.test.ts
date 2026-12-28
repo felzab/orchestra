@@ -1760,6 +1760,16 @@ test('in a review the points on how it is made change nothing, and once it build
   }
 })
 
+test("the person's yes to a large check that nobody read before holds until the check goes out", async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(6000))
+  await folder.call('override', { reason: 'Most of it is a table.' })
+  const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+  expect((await folder.send(text, '', { holds: [hold] })).deny).toBe('The week is full.')
+  expect((await folder.send(text, '')).deny).toBeNull()
+})
+
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
   for (const isLogged of [true, false]) {
     const folder = folderOf()
