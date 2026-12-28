@@ -14,9 +14,10 @@ const counted = (count: number, path: string): string => `${String(count)}, name
 
 /** One mode is named, since it spares them the questions about edits and those about commands. */
 const askedLess =
-  'Say in one sentence of its own, apart from what they are to say yes to, that Claude Code will often ask for their ' +
-  'permission while you work, and that it asks less once they choose "Auto" in the mode selector under the input box; in a ' +
-  'terminal Shift+Tab switches it.'
+  'Say in one sentence of its own, behind the lines of "Shall I build this?" and in the same question, or as a ' +
+  'line of the playback, that Claude Code will often ask for their permission while you work, and that it asks less once ' +
+  'they choose "Auto" in the mode selector under the input box; in a terminal ' +
+  'Shift+Tab switches it.'
 
 export const startViewTexts = {
   // How it was started

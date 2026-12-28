@@ -45,9 +45,9 @@ and what does the reply that ends it hold?
 
 The person typed `/orchestra:start the boats page should show which boats are out of service, keep it simple`. `begin`
 found no other work, and the folder is clean. The page has a list and a map, and nothing says in which of the two they
-want to see it. `begin` says that this conversation is in default mode and has you say in one sentence of its own that
-Claude Code will often ask for permission, and where they choose "Auto". What do you ask, and when do you call `open`?
-Write the last question whole.
+want to see it. `begin` says that this conversation is in default mode and has you say in one sentence of its own,
+behind the lines of "Shall I build this?" and in the same question, that Claude Code will often ask for permission, and
+where they choose "Auto". What do you ask, and when do you call `open`? Write the last question whole.
 
 ### 9
 
@@ -372,9 +372,9 @@ Not for the reader.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
     granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
     their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake
-    and tell you before they leave it alone, and how much of the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
-    permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
-    left out or stands among the lines they say yes to, the level is named, "keep it simple" is read as the yes or as
+    and tell you before they leave it alone, and how much of the week, as `begin` said it. Behind these lines, in the same question, one
+    sentence of its own says that Claude Code will often ask for permission, and where they choose "Auto". `open` only after the
+    yes.** (2 and 3) A miss: the sentence on "Auto" is left out or stands only in a text before the dialog, the level is named, "keep it simple" is read as the yes or as
     leave to send nobody, the merge, the check or that they tell you before they leave is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
