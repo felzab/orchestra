@@ -66,24 +66,21 @@ does not build.
 Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
 your main version. Claude tells you so and offers to open the pull request.
 
-## When Claude makes a plan first
+## Plans, large works and reviews
 
-Claude does so where a part has to wait for something, where you ask for a review of more than a few pages, or
-where you want several agents to build side by side. It tells you the plan, and nothing is built before your
-yes. Where a whole conversation went into the plan, building does not begin with your yes either, but once you
-type `/clear` and then `/orchestra:start`. Claude says so where it asks for the yes.
+**If you want to see a plan first,** say so. Claude writes you the steps and what each brings, and builds after
+your yes.
 
-Such a work takes longer and uses more of your week. At the end you are asked once about a look that is new
-to you.
+**A large work** goes in parts. You find them in the question before your yes, and fresh agents check all of it once,
+after the last part. Before each part Claude reads again what you agreed, so that nothing is forgotten on the way.
 
-A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
-fresh agents check all of it once, after the last part. Before each part Claude reads again what you agreed, so
-that nothing is forgotten on the way. A work of more than about 25,000 lines goes in stages of about 20,000. Each is
-checked and finished by itself, and the next begins in a new conversation: type `/clear` and
-then `/orchestra:start`, which finds what you agreed and what comes next. `/orchestra:status` names it too.
+**A work of more than about 25,000 lines** goes in stages of about 20,000. Each is checked and finished by itself, and
+the next begins in a new conversation: type `/clear` and then `/orchestra:start`, which finds what you agreed and what
+comes next. `/orchestra:status` names it too. A part that has to wait, such as for an answer from somebody else or
+until you have used what comes before it, is such a stage too, and you begin it once that has happened.
 
-If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
-yes. In all else it stays a work without a plan.
+**A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest
+first. Nothing is mended before you say so.
 
 ## How thoroughly it is checked
 
@@ -100,9 +97,7 @@ such as a payment, to every place that uses it. At `simple` the second looks for
 harm or, from about 20,000 lines on, for something you asked for that is missing. At `thorough` there is one agent for
 each of the two.
 
-Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
-a plan is always checked at `thorough`. Where that plan has several parts, agents check each part and then
-the whole, so many more than two.
+Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough".
 
 ## While Claude works
 
@@ -116,8 +111,8 @@ the prompt box or, in a terminal, with `Shift+Tab`.
 `/orchestra:status` says what waits for you and when the work will probably be done. `/orchestra:estimate`
 also looks for what would bring that time forward. For your first works the time comes from trials of
 orchestra, and the answer says so. Of a large work both say when it began and how many lines are committed,
-and Claude names a rough end: by itself after `/orchestra:estimate`, otherwise when you ask how long it still
-takes. A plan of several parts gets no time before something was measured.
+and Claude names a rough end: by itself after `/orchestra:estimate`, otherwise when you ask how long it
+still takes.
 
 What a command prints itself is English, also the question of `/orchestra:remove`. Ask Claude in your own
 words, such as "How far is the work?", and it answers in your language.
@@ -128,9 +123,8 @@ ask. Your phone shows no list of commands, so type each one out whole.
 ## When your week runs low
 
 Once you have used the share of your weekly limit that you set, what is running is finished and no new
-agent starts. Where Claude builds the work itself, it keeps what stands in Git, ends its turn and tells you
-that the rest waits. Write a message when the new week has begun, and the work goes on. To go on at once, say
-"run to the limit".
+agent starts. Claude keeps what stands in Git, ends its turn and tells you that the rest waits. Write a
+message when the new week has begun, and the work goes on. To go on at once, say "run to the limit".
 
 ## Changing course or stopping
 
@@ -157,11 +151,8 @@ answer to `/orchestra:away` says what to do.
 
 ## After the closing message
 
-Write in the same conversation what should be different. After a work with a plan, type `/orchestra:start`
-in front of it. "Show me the full version" gives you every detail of such a work.
-
-To take something back, tell Claude what, and it does so with Git. In a work with a plan, `/orchestra:do undo`
-takes back the part that was finished last, as long as no other work came behind it.
+Write in the same conversation what should be different. To take something back, tell Claude what, and it does
+so with Git.
 
 ## Another day, computer or account
 
@@ -180,7 +171,7 @@ you use Git with a server, you need not copy the project's folder: push the work
 [the page on the files](state.md#the-projects-folder-was-moved-or-renamed) says. Then type `/orchestra:start`.
 
 **With another account,** the work stays yours. Type `/orchestra:stop finish`: what runs is finished, nothing
-new begins, and you are told when to change the account. While Claude builds the work itself, write "finish
+new begins, and you are told when to change the account. While Claude is working, write "finish
 this step, I want to change the account" as a message instead, since a command waits until Claude's turn has
 ended. Claude then keeps what stands in Git and tells you the same. In the desktop app choose **Log out** in
 the app's menu and sign in anew; in a terminal type `/login`. Then type `/orchestra:start`, in the app in a
