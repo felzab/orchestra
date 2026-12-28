@@ -18,6 +18,7 @@ import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { readEntries, readLines, removeFile } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { workFiles } from '../io/work-files.ts'
 import { shownAs } from '../text/command-approval.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { ruleSteps, ruleTexts } from '../text/rule.ts'
@@ -104,7 +105,7 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   if (typeof withdraw === 'string') return withdrawYes($, call, words, withdraw)
   if (page !== undefined) {
     // Before the words are recorded, so that the call without it records them once.
-    const asked = await step(ruleSteps.readQuestions, () => findWaiting($, folder, sessionsOf(work)))
+    const asked = await step(ruleSteps.readQuestions, () => findWaiting(workFiles($, folder), sessionsOf(work)))
     if (!asked.items.some((one) => one.page === page)) return asked.unreadable[0] ? endUnreadable(asked.unreadable[0]) : refuse(ruleTexts.noPage(page))
   }
   const known = number ?? withdraw
@@ -158,7 +159,7 @@ async function findLeft(
   number: number,
   named: string | undefined,
 ): Promise<readonly string[]> {
-  const [open, asked] = await Promise.all([readOpen($, call), findWaiting($, folder, sessionsOf(work))])
+  const [open, asked] = await Promise.all([readOpen($, call), findWaiting(workFiles($, folder), sessionsOf(work))])
   const questions = open.items.filter(isForPerson)
   const pages = await Promise.all(
     asked.items

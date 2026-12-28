@@ -1,18 +1,19 @@
 // Orders a new agent for a further look at the work, in place of one whose conversation would cost more to wake than a new
 // one.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, messagesFile } from '../core/paths.ts'
-import { asHelper, type Helper } from '../core/records.ts'
+import { messagesFile } from '../core/paths.ts'
+import type { Helper } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { findListed, nextCheckName, runs } from '../io/agents.ts'
 import { findLiveSession } from '../io/at-hand.ts'
 import { enter, readOpen } from '../io/ledger.ts'
 import { messagesOf, type Party } from '../io/messages.ts'
-import { readEntries, readText } from '../io/store.ts'
+import { readText } from '../io/store.ts'
 import { freshCheckTexts } from '../text/fresh-check.ts'
 import { checkOrderTexts } from '../text/check.ts'
-import { callOfCheck, reportedBy, tipOfSession } from './check-order.ts'
+import { callOfCheck, reportedBy } from './check-order.ts'
 import { settleRefusal } from './do.ts'
+import { progressOf } from './progress.ts'
 
 /** What an agent wrote stays with Claude for five minutes. Behind that waking it pays for its whole conversation again. */
 const staysFor = 5 * 60_000
@@ -48,13 +49,14 @@ export async function orderFreshCheck($: EngineInterface, scope: Scope, receiver
   if (record.state !== 'reported' || !(await isDearToWake($, record)) || (await runs($, record))) return null
   const live = await findLiveSession($, scope)
   if (live === null || live.folder !== folder) return null
-  const [{ seen }, tip] = await Promise.all([reportedBy($, folder, name), tipOfSession($, scope.place.workspace, live.session)])
+  const progress = progressOf($, scope.place.workspace, live)
+  const [{ seen }, tip] = await Promise.all([reportedBy(progress, name), progress.tip()])
   if (seen === null || tip === null || seen === tip) return null
   const reason = freshCheckTexts.rests(name)
   const { deny } = await settleRefusal($, scope, 'SendMessage', null, { reason, instead: null, isPassable: true })
   if (deny === null) return null
   await closeHeld($, scope, receiver, message, reason)
-  const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
+  const { items: helpers } = await progress.files.agents()
   const next = await nextCheckName($, folder, helpers.map(({ value }) => value.name))
   const given = await callOfCheck($, scope, live, next, checkOrderTexts.inPlace(name))
   return { reason, text: [deny, freshCheckTexts.start(name, next, given)].join('\n\n') }

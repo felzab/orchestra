@@ -18,7 +18,7 @@ import { isWeekHeld } from '../io/week-held.ts'
 import { changeSession } from '../io/work-record.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
-import { endBeside } from './estimate.ts'
+import { endBeside, findAtWork } from './estimate.ts'
 
 export function stop($: EngineInterface): Operation {
   return {
@@ -128,7 +128,7 @@ async function goOnHere($: EngineInterface, call: Call, live: Live): Promise<Out
   if (lifted === null) return ran([stopTexts.noStop])
   if (lifted.isLifted && call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
   if (!lifted.isLifted) return lifted.outcome
-  return { ...lifted.outcome, text: ran([lifted.outcome.text, await endBeside($, call, 'stop')]).text }
+  return { ...lifted.outcome, text: ran([lifted.outcome.text, await endBeside($, call, 'stop', findAtWork($, call))]).text }
 }
 
 /**

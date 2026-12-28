@@ -1,11 +1,12 @@
 // What becomes of the agents' trees as a session ends.
 import type { EngineInterface } from 'claude-code'
 import { type Helper, isOfKind, type LogLine } from '../core/records.ts'
-import type { AgentTree, Call, EndFacts } from '../core/types.ts'
+import type { AgentTree, Call } from '../core/types.ts'
 import { hasEnded } from '../io/agents.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { findStanding, treeIn } from '../io/tree-record.ts'
 import { endTexts } from '../text/end.ts'
+import type { EndFacts } from './progress.ts'
 
 /**
  * Removes the tree of each agent of the work, and gives a sentence on each that stays. One that the log alone names is

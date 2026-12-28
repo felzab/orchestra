@@ -4,28 +4,8 @@
 import type { EngineInterface } from 'claude-code'
 import { messageOf } from '../core/fault.ts'
 import { countFaults, releaseIn, isOlder } from '../core/health.ts'
-import {
-  agentsFolder,
-  askedFolder,
-  issuesFolder,
-  ledgerFolder,
-  logFolder,
-  policiesFolder,
-  reportsFolder,
-  workFolder,
-  writtenFolder,
-} from '../core/paths.ts'
-import {
-  asAsked,
-  asHelper,
-  asIssue,
-  asLedgerLine,
-  asPolicy,
-  asReport,
-  asWaitingEntry,
-  asWrittenThing,
-  type Work,
-} from '../core/records.ts'
+import { issuesFolder, logFolder, policiesFolder, workFolder, writtenFolder } from '../core/paths.ts'
+import { asIssue, asPolicy, asWaitingEntry, asWrittenThing, type Work } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
@@ -37,19 +17,22 @@ import { refusedTools } from './refused-tools.ts'
 import { isSandboxed } from './sandbox.ts'
 import { readEntries, readLines } from './store.ts'
 import { waitingPlace } from './waiting.ts'
+import { type WorkFiles, workFiles } from './work-files.ts'
 import { findWorks } from './works.ts'
 
-/** `status` hands over the works and the settings, which it reads for its other sections too. */
-export function health($: EngineInterface, works?: Promise<Gathered<Work>>, settings?: Promise<Settings>): Section {
-  return { name: 'health', lines: (scope) => describeHealth($, scope, works, settings) }
+/** What somebody read for the same answer, so that it is not read again. */
+interface Known {
+  readonly works?: Gathered<Work> | Promise<Gathered<Work>>
+  readonly settings?: Promise<Settings>
+  /** What lies in the folder of the work at hand. */
+  readonly files?: Promise<WorkFiles | null>
 }
 
-async function describeHealth(
-  $: EngineInterface,
-  scope: Scope,
-  works?: Promise<Gathered<Work>>,
-  settings?: Promise<Settings>,
-): Promise<readonly string[]> {
+export function health($: EngineInterface, known: Known = {}): Section {
+  return { name: 'health', lines: (scope) => describeHealth($, scope, known) }
+}
+
+async function describeHealth($: EngineInterface, scope: Scope, known: Known): Promise<readonly string[]> {
   const { data, cache } = scope.place.roots
   const folders = statusTexts.folders(data, cache)
   const tools = refusedTools().map(({ operation, reason }) => statusTexts.toolRefused(operation, reason))
@@ -57,8 +40,8 @@ async function describeHealth(
     partOf(statusTexts.partVersions, () => describeVersions($)),
     partOf(statusTexts.partRefusals, () => describeRefusals($)),
     partOf(statusTexts.partFaults, () => describeFaults($, scope)),
-    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope, works)).map(statusTexts.fileUnreadable)),
-    partOf(statusTexts.partValues, () => describePassedOver(settings ?? readSettings($, scope))),
+    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope, known)).map(statusTexts.fileUnreadable)),
+    partOf(statusTexts.partValues, () => describePassedOver(known.settings ?? readSettings($, scope))),
     partOf(statusTexts.partSettings, () => describeSettings($)),
   ])
   return [statusTexts.health, ...versions, ...folders, ...tools, ...refusals, ...faults, ...files, ...values, ...own]
@@ -117,17 +100,14 @@ const asIs: Form<unknown> = (value) => ({ kind: 'fits', value })
 
 /**
  * Reads every file of orchestra's that concerns this folder, and gives those that cannot be read. `status` and `begin` both
- * name these. Whoever has looked for the works already hands them over, since that look reads every work there is.
+ * name these.
  */
-export async function findUnreadable(
-  $: EngineInterface,
-  scope: Scope,
-  found?: Gathered<Work> | Promise<Gathered<Work>>,
-): Promise<readonly Unreadable[]> {
+export async function findUnreadable($: EngineInterface, scope: Scope, known: Known = {}): Promise<readonly Unreadable[]> {
   const { roots } = scope.place
   const held = await readHeld($, scope)
   const standing = held.kind === 'found' ? held.value.work : null
-  const works = found ? Promise.resolve(found) : findWorks($, scope)
+  const works = Promise.resolve(known.works ?? findWorks($, scope))
+  const files = standing === null ? null : ((await known.files) ?? workFiles($, workFolder(roots, standing)))
   const gathered: readonly Gathered<unknown>[] = await Promise.all([
     works,
     works.then(({ items }) => readWaiting($, scope, items, standing)),
@@ -135,7 +115,7 @@ export async function findUnreadable(
     readEntries($, writtenFolder(roots), asWrittenThing),
     readWaitingList($, scope),
     readEntries($, issuesFolder(roots), asIssue),
-    ...(standing === null ? [] : readWorkFiles($, workFolder(roots, standing))),
+    ...(files === null ? [] : readWorkFiles($, files)),
   ])
   return [...(held.kind === 'unreadable' ? [held.file] : []), ...gathered.flatMap(({ unreadable }) => unreadable)]
 }
@@ -157,18 +137,12 @@ async function readWaiting(
   standing: string | null,
 ): Promise<Gathered<unknown>> {
   const waiting = works.filter(({ name, workspace }) => workspace === place.workspace && name !== standing)
-  const files = await Promise.all(waiting.flatMap(({ name }) => readWorkFiles($, workFolder(place.roots, name))))
+  const files = await Promise.all(waiting.flatMap(({ name }) => readWorkFiles($, workFiles($, workFolder(place.roots, name)))))
   return { items: [], unreadable: files.flatMap(({ unreadable }) => unreadable) }
 }
 
 /** The files of a work but `work.json`, which is read among the works, and the rulings, among the settings. */
-function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gathered<unknown>>[] {
-  return [
-    readEntries($, agentsFolder(folder), asHelper),
-    // The page beside each report is no `.json` file, so it stays out.
-    readEntries($, reportsFolder(folder), asReport),
-    readEntries($, askedFolder(folder), asAsked),
-    readLines($, ledgerFolder(folder), asLedgerLine),
-    readLines($, logFolder(folder), asIs),
-  ]
+function readWorkFiles($: EngineInterface, { folder, agents, reports, asked, ledger }: WorkFiles): readonly Promise<Gathered<unknown>>[] {
+  // The page beside each report is no `.json` file, so it stays out.
+  return [agents(), reports(), asked(), ledger(), readLines($, logFolder(folder), asIs)]
 }

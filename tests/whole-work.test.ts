@@ -1,13 +1,13 @@
 // A whole work, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
 import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { fewestInPart, mostLines } from '../mod/core/check.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { fewestInPart } from '../mod/ops/likely-end.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dispatchRefusals, holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts as closeTexts } from '../mod/text/end.ts'
@@ -19,7 +19,7 @@ import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { freshCheckTexts } from '../mod/text/fresh-check.ts'
-import { checkOrderTexts, mostLines, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
+import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -1140,6 +1140,14 @@ test('behind a check a part gets somebody fresh at once, and what is smaller a m
     folder.change('last.ts', lines(more))
     expect([more, (await folder.call('end')).exitCode]).toEqual([more, isPart ? 1 : 0])
   }
+})
+
+test('`end` and `estimate` both take 800 lines behind a check for its repair', async () => {
+  const folder = folderOf()
+  await checked(folder, 'A sum is 2 cents short.')
+  const tip = folder.change('more.ts', lines(800))
+  expect((await folder.call('end')).text).toContain(texts.lookAgain('CHECK', 800, tip))
+  expect((await folder.call('estimate')).text).toContain('Probably done ')
 })
 
 test('a second harm is tried in what came since the first and in what stood before', async () => {

@@ -1,29 +1,22 @@
 // When a work will be done and what it takes of the week, by the ended ones on this computer.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, ledgerFolder, logFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLedgerLine, asLogLine, type Helper, type LedgerEntry, type LogLine, openEntries, type Session, type Work } from '../core/records.ts'
-import { type Level, levelOf, linesOfOwnSize } from '../core/check.ts'
-import type { Place, Roots, Scope, Section, Unreadable } from '../core/types.ts'
+import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, type Helper, type LedgerLine, type LogLine, openEntries, type Session, type Work } from '../core/records.ts'
+import { fewestInPart, hasOneHarm, isNewPart, type Level, levelOf, wholeLooks } from '../core/check.ts'
+import type { Roots, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
-import { readAtHand } from '../io/at-hand.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { readStand } from '../io/week-held.ts'
 import { findAllWorks } from '../io/works.ts'
 import { estimateTexts as texts, plans, type Range } from '../text/estimate.ts'
-import { readLooks, sizeOf, tipOfSession } from './check-order.ts'
+import { readCheckFacts, type Progress } from './progress.ts'
 
 /** How many ended sessions a figure rests on at most, how many are opened to find them, and from how many on it stands. */
 const counted = 5
 const opened = 20
 const fewest = 2
-/**
- * From so many changed lines on the minutes of the ended works, which were mostly small, say nothing of a work, whether it is
- * checked part by part or once at its end. In proportion to the two large works that were measured, which the text of `begin`
- * names, one of this size takes 18 to 45 minutes, as long as the longest of the trials below.
- */
-export const fewestInPart = 2500
 /** Above so many times the middle one the computer slept, or a question waited for the person. */
 const tooLong = 4
 
@@ -133,8 +126,8 @@ export function pastSection($: EngineInterface): Section {
  * When somebody was sent to check the session's work, or `null` before that. A message to whoever knows the work does it for
  * a later wish. What came before the last wish of the session does not count, since `end` asks for a check of that one.
  */
-function checkSentAt({ helpers, lines }: Records, session: Session): string | null {
-  const ofSession = lines.filter((line) => line.session === session.name)
+function checkSentAt(helpers: readonly Helper[], log: readonly LogLine[], session: Session): string | null {
+  const ofSession = log.filter((line) => line.session === session.name)
   const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
   const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
   const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at)
@@ -160,33 +153,37 @@ const isLater = ({ sessions }: Pick<Work, 'sessions'>, { name }: Session): boole
 
 /**
  * Where the check of the session's work stands, by its commits and by what was checked of them. No record says which part of
- * a large work is its last.
+ * a large work is its last. Whether more than a repair stands behind the last look is asked as `end` asks it.
  */
-export async function findCheckStand($: EngineInterface, { roots, workspace }: Place, records: Records, session: Session): Promise<CheckStand> {
-  const firstAt = checkSentAt(records, session)
-  const tip = await tipOfSession($, workspace, session)
-  const isPartOfWork = isLater(records.work, session)
-  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false, lines: 0, isPartOfWork }
-  const { looks, checkers } = await readLooks($, { folder: workFolder(roots, records.work.name), session })
-  const isSince = (at: string): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
-  const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
-  const since = whole.filter(({ askedAt }) => isSince(askedAt))
-  const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : sizeOf($, workspace, base, commit))
+export async function findCheckStand($: EngineInterface, progress: Progress, work: Work): Promise<CheckStand> {
+  const { session, files } = progress
+  const [facts, log] = await Promise.all([readCheckFacts(progress, work), files.log()])
+  const { looks, checkers } = facts
+  const firstAt = checkSentAt(checkers, log.items, session)
+  const isPartOfWork = isLater(work, session)
+  if ((await progress.tip()) === null) return { sentAt: firstAt, isPart: false, isLarge: false, lines: 0, isPartOfWork }
+  const isSince = (at = ''): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
+  const whole = wholeLooks(looks)
+  const linesSince = async (commit: string | null): Promise<number> => (await progress.since(commit))?.size ?? 0
   const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? null
-  const lines = await linesFrom(session.beganAt ?? before)
-  const isLarge = (before === null ? lines : await linesFrom(before)) >= fewestInPart
-  const [first] = since
-  // More than a repair is a part of its own, as for `end`.
-  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge, lines, isPartOfWork }
+  const lines = await linesSince(session.beganAt ?? before)
+  const isLarge = (before === null ? lines : await linesSince(before)) >= fewestInPart
+  const stand = { isLarge, lines, isPartOfWork }
+  const first = whole.find(({ askedAt }) => isSince(askedAt))
+  if (first === undefined) return { ...stand, sentAt: firstAt, isPart: false }
   const isOut = (await Promise.all(checkers.map((one) => runs($, one)))).includes(true)
-  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge, lines, isPartOfWork }
-  const sent = checkers.flatMap(({ session: name, dispatchedAt = '' }) => (name === session.name && isSince(dispatchedAt) ? [dispatchedAt] : []))
-  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge, lines, isPartOfWork }
+  if (!isOut && isNewPart(facts)) return { ...stand, sentAt: null, isPart: true }
+  const sent = checkers.filter((one) => one.session === session.name && isSince(one.dispatchedAt))
+  // Somebody fresh who was given a later commit than the first got a part of its own.
+  const isOfPart = sent.some((one) => !hasOneHarm(one) && (one.errand?.succeeds ?? null) === null && (one.reads ?? first.commit) !== first.commit)
+  if (!isOfPart && (await linesSince(first.commit)) < fewestInPart) return { ...stand, sentAt: firstAt, isPart: false }
+  const lastAt = sent.map(({ dispatchedAt = '' }) => dispatchedAt).sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1)
+  return { ...stand, sentAt: lastAt ?? firstAt, isPart: true }
 }
 
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
-export const isCheckOut = ({ ledger }: Records, session: Session, { sentAt }: CheckStand): boolean =>
-  session.way === 'quick' || (sentAt !== null && !ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
+export const isCheckOut = (ledger: readonly LedgerLine[], session: Session, { sentAt }: CheckStand): boolean =>
+  session.way === 'quick' || (sentAt !== null && !openEntries(ledger).some(({ kind }) => kind === 'dispatch' || kind === 'message'))
 
 /** When the session will be done, in a few sentences. Where no record can say it, `namedBy` is who does. */
 export async function sayEnd(
@@ -212,18 +209,18 @@ export async function sayEnd(
 }
 
 /** What the session took of the week, for its end, or `null` where the account gives no week. Of an ended one the log says it. */
-export async function sayWeekAtEnd($: EngineInterface, { work, lines }: Pick<Records, 'work' | 'lines'>, session: Session): Promise<string | null> {
+export async function sayWeekAtEnd($: EngineInterface, work: Work, log: readonly LogLine[], session: Session): Promise<string | null> {
   const week = session.end === null ? await readUsage($) : null
   if (week !== null && week.kind !== 'read') return null
-  const points = week === null ? pointsOf(lines, session) : pointsOf(lines, session, week)
+  const points = week === null ? pointsOf(log, session) : pointsOf(log, session, week)
   return points === null ? null : texts.ofWeek(points, isLater(work, session))
 }
 
 /** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */
-export async function sayWeek($: EngineInterface, roots: Roots, { work, lines }: Records, session: Session): Promise<string | null> {
+export async function sayWeek($: EngineInterface, roots: Roots, work: Work, log: readonly LogLine[], session: Session): Promise<string | null> {
   const week = await readUsage($)
   if (week.kind !== 'read') return null
-  const soFar = pointsOf(lines, session, week)
+  const soFar = pointsOf(log, session, week)
   const points = (await readPast($, roots))?.points ?? []
   const said = [...(soFar === null ? [] : [texts.ofWeek(soFar, isLater(work, session))]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
   return said.length === 0 ? null : said.join(' ')
@@ -250,39 +247,4 @@ function middle(figures: readonly number[]): number {
   const sorted = figures.toSorted((one, other) => one - other)
   const [low = 0, high = 0] = [sorted[Math.ceil(sorted.length / 2) - 1], sorted[Math.floor(sorted.length / 2)]]
   return (low + high) / 2
-}
-
-/** What the work's folder holds, read once for one answer. */
-export interface Records {
-  readonly work: Work
-  readonly helpers: readonly Helper[]
-  readonly lines: readonly LogLine[]
-  readonly ledger: readonly LedgerEntry[]
-}
-
-/** The records of the work that stands in the folder, whichever conversation holds it. */
-export async function readRecords(
-  $: EngineInterface,
-  scope: Scope,
-): Promise<
-  | { readonly kind: 'read'; readonly records: Records }
-  /** `ended` is the folder's last work, where that is over. */
-  | { readonly kind: 'noWork'; readonly ended: Work | null }
-  | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
-> {
-  const found = await readAtHand($, scope, 'anyones')
-  if (found.kind === 'unreadable') return { kind: 'unreadable', files: [found.file] }
-  if (found.kind !== 'found') return { kind: 'noWork', ended: null }
-  const { folder, work } = found
-  if (work.end !== null) return { kind: 'noWork', ended: work }
-  const [agents, log, ledger] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-    readLines($, ledgerFolder(folder), asLedgerLine),
-  ])
-  // A figure from half of the records would be a wrong one.
-  const files = [...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
-  if (files.length > 0) return { kind: 'unreadable', files }
-  const records = { work, helpers: agents.items.map(({ value }) => value), lines: log.items, ledger: openEntries(ledger.items) }
-  return { kind: 'read', records }
 }

@@ -5,7 +5,6 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
-import type { Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -266,23 +265,4 @@ export type Written =
 export interface Gathered<T> {
   readonly items: readonly T[]
   readonly unreadable: readonly Unreadable[]
-}
-
-/** What an end of a session is judged by and told from, as the files stood before this call changed anything. */
-export interface EndFacts {
-  readonly call: Call
-  /** The work's folder. */
-  readonly folder: string
-  readonly work: Work
-  /** Where none is open, the one that ended last. */
-  readonly session: Session
-  /** The person's words that the work ends here. */
-  readonly endsWork: string | null
-  /** Whether the end stands recorded already and this call says again what came of it. */
-  readonly isAgain: boolean
-  /**
-   * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
-   * of the tree. Only what is said behind the end is given it.
-   */
-  readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
 }

@@ -34,7 +34,8 @@ import { statusTexts } from '../text/status.ts'
 import { workSteps, workTexts } from '../text/work.ts'
 import { sayNextCheck, sayStand } from './end-check.ts'
 import { pastSection } from './likely-end.ts'
-import { endBeside } from './estimate.ts'
+import { endBeside, findAtWork } from './estimate.ts'
+import { progressOf } from './progress.ts'
 import { browserSection } from './render.ts'
 import { attempt, printSections, sayOrFault } from './sections.ts'
 import { parts, startParts, type View } from './start-parts.ts'
@@ -91,7 +92,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     // Side by side, so that a file that does not come back costs the wait of one.
     const [states, files] = await Promise.all([
       Promise.all(waiting.map((work) => readState($, call, work))),
-      findUnreadable($, call, both.here),
+      findUnreadable($, call, { works: both.here }),
     ])
     const view: View = { states, goesOn: false, isUntyped, unreadable: files }
     const sections = [...first, ...parts($, view), ...startParts($, view)]
@@ -200,7 +201,7 @@ async function goOn(
   const { work, session: open } = found
   if (open === null) return refuse(workTexts.workEnded(name))
 
-  const [state, files] = await Promise.all([readState($, call, work), findUnreadable($, call, here)])
+  const [state, files] = await Promise.all([readState($, call, work), findUnreadable($, call, { works: here })])
   // The folder's file names this conversation before the log does, so a call that was cut short left the line out.
   const logged =
     isHolder && state.lastLine?.conversation === call.place.conversation
@@ -218,7 +219,8 @@ async function goOn(
   }
 
   const taking = await attempt($, call, 'begin', workSteps.takeWork, () => tookWork($, call))
-  const end = call.isTyped ? await endBeside($, call, 'begin') : null
+  const progress = progressOf($, call.place.workspace, { folder, session: open })
+  const end = call.isTyped ? await endBeside($, call, 'begin', findAtWork($, call)) : null
   const view: View = {
     states: [state],
     goesOn: true,
@@ -226,8 +228,8 @@ async function goOn(
     unreadable: files,
   }
   const unlogged = endUnwritten(logged)
-  const stand = await sayStand($, call.place, work).catch(() => null)
-  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, { folder, session: open }))
+  const stand = await sayStand($, progress).catch(() => null)
+  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, progress))
   const said = ran([
     [
       workTexts.goesOnInSession(name, open.name, open.way),

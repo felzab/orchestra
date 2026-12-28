@@ -1,6 +1,7 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
+import type { Changes } from '../core/changed-lines.ts'
 import { fenceOf } from '../core/report.ts'
-import { type Level, linesOfOwnSize } from '../core/check.ts'
+import { type Level, linesOfLargeCheck, linesOfOwnSize } from '../core/check.ts'
 import type { Errand } from '../core/records.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
@@ -130,16 +131,6 @@ export const wishTexts = {
     `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
-/** Above so many changed lines that one check looks at, one more agent goes out beside it: section 5 of the start page. */
-export const linesOfLargeCheck = 5000
-
-/**
- * Up to so many lines that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the
- * first named 12 of 25 known faults and the second 5 and 3, and at 39,000 the second held. Nothing was measured between the
- * two, so the bound is a judgement.
- */
-export const linesForOwnHarm = 20_000
-
 /** Behind the message to somebody who may be gone, as one that worked for an earlier conversation is. */
 const orElse = (call: string): string => `Where it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`
 
@@ -155,13 +146,6 @@ function files(paths: readonly string[]): string {
 
 const changedIn = (count: number | null, paths: readonly string[]): string =>
   count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`
-
-interface Changes {
-  readonly paths: readonly string[]
-  readonly changedLines: number
-  /** Whether one changed in which Git counts no lines. */
-  readonly hasUncounted: boolean
-}
 
 /** Those who looked at the last commit that was checked, where not all looked at that one alone. */
 interface Later {
@@ -211,11 +195,11 @@ export const checkTexts = {
 
   // Why `end` keeps the session open
   /** `what` is all of it, a wish that somebody fresh checks for its size, or what was built after the last check. */
-  unchecked: (call: string, what: 'all' | 'wish' | 'further' = 'all'): string =>
+  unchecked: (call: string, what: 'all' | 'wish' | 'part'): string =>
     `Nobody who did not build it has checked ${{
       all: 'it yet',
       wish: `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines`,
-      further: `what was built after the last check yet, more than about ${String(linesOfOwnSize)} lines`,
+      part: `what was built after the last check yet, more than about ${String(linesOfOwnSize)} lines`,
     }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
@@ -302,6 +286,3 @@ export const checkSteps = {
   sayUpdates: 'say how updates come',
   giveFresh: 'order a fresh agent in place of one that rests',
 }
-
-/** Above so many changed lines Claude asks itself whether one conversation can still hold the work. */
-export const mostLines = 7000

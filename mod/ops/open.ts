@@ -10,7 +10,7 @@ import { refuseName, refuseTaken } from '../core/names.ts'
 import { agentsFolder, logFolder, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asWork, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
-import { knownChecker, type Level, levelOf, levels } from '../core/check.ts'
+import { knownChecker, type Level, levelOf, levels, linesOfOwnSize } from '../core/check.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { nextCheckName } from '../io/agents.ts'
@@ -75,7 +75,7 @@ export function open($: EngineInterface): Operation {
         unchecked: {
           type: 'boolean',
           description:
-            'True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about 300 lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
+            `True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about ${String(linesOfOwnSize)} lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.`,
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         place: {

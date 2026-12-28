@@ -6,18 +6,16 @@
 // recorded end, since both stay for as long as the record names none. Each step does nothing twice, so a call that was cut
 // off is taken up by the next one.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine } from '../core/records.ts'
+import { workFolder } from '../core/paths.ts'
 import { stagesOf } from '../core/stages.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, EndFacts, Operation, Outcome } from '../core/types.ts'
+import type { Call, Operation, Outcome } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import { readAtHand } from '../io/at-hand.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { takeBranch } from '../io/own-changes.ts'
-import { readEntries, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
 import { takeWindowBack } from '../io/window.ts'
@@ -35,6 +33,7 @@ import { askAboutAgents } from './end-agents.ts'
 import { clearTrees } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 import { attempt, sayOrFault } from './sections.ts'
+import { type EndFacts, progressOf } from './progress.ts'
 import { checkSteps } from '../text/check.ts'
 import { askAgentsStep } from '../text/end-agents.ts'
 
@@ -88,24 +87,14 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const session = found.session ?? work.sessions.at(-1)
   if (session === undefined) return failed(endTexts.noSession)
 
-  const [lines, agents, running] = await Promise.all([
-    readLines($, logFolder(folder), asLogLine),
-    readEntries($, agentsFolder(folder), asHelper),
-    findRunning($, held.work, folder),
-  ])
+  const progress = progressOf($, call.place.workspace, { folder, session })
+  const [lines, agents, running] = await Promise.all([progress.files.log(), progress.files.agents(), findRunning($, held.work, folder)])
   // A work that has ended keeps the end it has.
   const words =
     given === undefined || work.end !== null ? null : await step(endSteps.maskWords, () => maskWords($, call, given))
   const stage = nextStage === undefined ? null : await step(endSteps.maskWords, () => maskWords($, call, nextStage))
-  const facts: EndFacts = {
-    call,
-    folder,
-    work,
-    session,
-    endsWork: words?.text ?? null,
-    isAgain: work.end !== null,
-  }
-  const { isAgain } = facts
+  const isAgain = work.end !== null
+  const facts: EndFacts = { ...progress, call, work, endsWork: words?.text ?? null, isAgain }
 
   /** What stands in front of what came of it. */
   const isMasked = words?.isMasked === true || stage?.isMasked === true
@@ -127,7 +116,7 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     if (files.size > 0) return [...files].map((told) => endTexts.notKnown(session.name, told))
     if (words !== null) await note(endSteps.endsWork, words.text)
     // One that breaks ends the call and so keeps the session open too, on purpose.
-    const { why, answer } = await step(askAgentsStep, () => askAboutAgents($, facts))
+    const { why, answer } = await step(askAgentsStep, () => askAboutAgents($, facts, running.agents))
     if (answer !== undefined) await note(askAgentsStep, answer)
     if (why !== null) return [why]
     const unchecked = words === null ? await step(checkSteps.askCheck, () => askCheck($, facts)) : null
@@ -136,14 +125,9 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const bars = isAgain ? [] : await findBars()
   if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
 
-  // Read again, since the person may have answered, and agents may have ended, since this call began.
-  const [records, { items: told }] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-  ])
   // A tree that such a file names may stand unseen.
-  said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
-  const stays = await clearTrees($, call, { records: records.items.map(({ value }) => value), lines: told })
+  said.push(...[...lines.unreadable, ...agents.unreadable].map(nameFile))
+  const stays = await clearTrees($, call, { records: agents.items.map(({ value }) => value), lines: lines.items })
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)

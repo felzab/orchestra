@@ -3,14 +3,13 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
+import { type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { WaitsFor } from '../core/silence.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
 import { hasEnded, isUnderWay, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import type { WorkFiles } from '../io/work-files.ts'
 import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
@@ -20,8 +19,9 @@ export function agentsSection(
   $: EngineInterface,
   works: Promise<Gathered<Work>>,
   settings: Promise<Settings>,
+  atHand: Promise<WorkFiles | null>,
 ): Section {
-  return { name: 'agents', lines: (call) => describeAgents($, call, works, settings) }
+  return { name: 'agents', lines: (call) => describeAgents($, call, works, settings, atHand) }
 }
 
 /**
@@ -34,14 +34,14 @@ async function describeAgents(
   call: Call,
   works: Promise<Gathered<Work>>,
   settings: Promise<Settings>,
+  atHand: Promise<WorkFiles | null>,
 ): Promise<readonly string[]> {
-  const [held, { items }] = await Promise.all([readHeld($, call), works])
+  const [held, { items }, files] = await Promise.all([readHeld($, call), works, atHand])
   if (held.kind !== 'found' || held.value.conversation !== call.place.conversation) return []
   const work = items.find(({ name }) => name === held.value.work)
-  if (work === undefined) return []
-  const folder = workFolder(call.place.roots, work.name)
+  if (work === undefined || files === null) return []
   const isPlain = call.caller === 'person'
-  const [{ running, ended }, ledger, { layers }] = await Promise.all([findAgents($, folder), readLines($, ledgerFolder(folder), asLedgerLine), settings])
+  const [{ running, ended }, ledger, { layers }] = await Promise.all([findAgents($, files), files.ledger(), settings])
   const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   // The person reads what an agent does in place of its name.
@@ -78,9 +78,9 @@ interface BrokenOff {
 /** The agents of a work that run, and those that broke off. `isWhole` is whether each of their records could be read. */
 export async function findAgents(
   $: EngineInterface,
-  folder: string,
+  files: WorkFiles,
 ): Promise<{ readonly running: readonly AtWork[]; readonly ended: readonly BrokenOff[]; readonly isWhole: boolean }> {
-  const [records, ledger, now] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, ledgerFolder(folder), asLedgerLine), $.clock.now()])
+  const [records, ledger, now] = await Promise.all([files.agents(), files.ledger(), $.clock.now()])
   // One that waits to start takes up the work too. Of two that do, the newest is named, by the number in its name.
   const sent = [...records.items.map(({ value }) => value), ...openEntries(ledger.items).map(({ agent: name = '', errand }) => ({ name, errand }))]
   const successors = new Map(

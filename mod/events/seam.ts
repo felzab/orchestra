@@ -2,7 +2,6 @@
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { ledgerFolder, requestFile, rulingsFile } from '../core/paths.ts'
-import { type LedgerEntry } from '../core/records.ts'
 import type { GoingOn, Run, Scope } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
@@ -14,6 +13,7 @@ import { tellModel } from '../io/tell-model.ts'
 import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import { sayNextCheck } from '../ops/end-check.ts'
+import { progressOf } from '../ops/progress.ts'
 import { seamTexts } from '../text/seam.ts'
 import { workToLose } from './holder.ts'
 
@@ -51,27 +51,30 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
     hasTried = true
     const before = timesTold
     await $.command.run({ command: 'compact' })
-    hasTried = await isFull($, live)
+    hasTried = await isFull($, (await findRunning($, live.work, live.folder)).agents.length)
     // Claude Code's built-in guard passes over the hook on `session.compact` on a company's login: docs/platform.md, D2.
     if (timesTold === before && !hasTried) await tellPages($, scope, live)
   })
 }
 
 async function isDue($: EngineInterface, scope: Scope, live: Live): Promise<boolean> {
-  if (!(await isFull($, live))) {
+  const { agents } = await findRunning($, live.work, live.folder)
+  if (!(await isFull($, agents.length))) {
     hasTried = false
     return false
   }
-  return !hasTried && !(await waitsForCoordinator($, scope, live))
+  return !hasTried && !(await waitsForCoordinator($, scope, live.work, agents.map(({ name }) => name)))
 }
 
-/** Whether the context has passed one of the two figures. Where the person switched compaction off, there is none. */
-async function isFull($: EngineInterface, { work, folder }: Live): Promise<boolean> {
+/**
+ * Whether the context has passed one of the two figures, with what the agents at work will add to it. Where the person
+ * switched compaction off, there is none.
+ */
+async function isFull($: EngineInterface, atWork: number): Promise<boolean> {
   const { breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
   if (breakdown?.autoCompactThreshold === undefined) return false
   const { totalTokens, autoCompactThreshold } = breakdown
-  const { agents } = await findRunning($, work, folder)
-  if (totalTokens + agents.length * perAnswer > autoCompactThreshold) return true
+  if (totalTokens + atWork * perAnswer > autoCompactThreshold) return true
   return totalTokens > ownLimit && (await isOwnWindow($))
 }
 
@@ -79,18 +82,9 @@ async function isFull($: EngineInterface, { work, folder }: Live): Promise<boole
  * Whether an agent at work waits for the coordinator's answer. For the question of one that has ended nobody waits: the
  * ledger holds it, which the text after a compaction names.
  */
-async function waitsForCoordinator(
-  $: EngineInterface,
-  scope: Scope,
-  live: Live,
-): Promise<boolean> {
-  const [{ items: entries }, { agents }] = await Promise.all([
-    readOpen($, scope, live.work),
-    findRunning($, live.work, live.folder),
-  ])
-  const isAsking = ({ kind, holder, agent }: LedgerEntry): boolean =>
-    kind === 'question' && holder === 'coordinator' && agents.some(({ name }) => name === agent)
-  return entries.some(isAsking)
+async function waitsForCoordinator($: EngineInterface, scope: Scope, work: string, atWork: readonly string[]): Promise<boolean> {
+  const { items } = await readOpen($, scope, work)
+  return items.some(({ kind, holder, agent = '' }) => kind === 'question' && holder === 'coordinator' && atWork.includes(agent))
 }
 
 /**
@@ -126,7 +120,7 @@ async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<
   const { text } = ran([
     seamTexts.goOnBy(`${$.plugin.root}/skills/start/SKILL.md`, requestFile(folder), rulingsFile(folder), ledgerFolder(folder)),
     // The page counts for more than the call, which `end` gives too.
-    await sayNextCheck($, scope, live).catch(() => null),
+    await sayNextCheck($, scope, progressOf($, scope.place.workspace, live)).catch(() => null),
     await tellWaiting($, scope, live),
   ])
   await tellModel($, text)

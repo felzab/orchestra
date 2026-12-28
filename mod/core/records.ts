@@ -277,7 +277,7 @@ export interface Ruling {
 }
 
 /** What a page that put decisions to the person asked, in `asked/`. */
-interface Asked {
+export interface Asked {
   readonly format: 1
   readonly page: string
   readonly session: string

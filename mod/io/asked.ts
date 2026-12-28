@@ -11,6 +11,7 @@ import type { Live } from './at-hand.ts'
 import { readOpen } from './ledger.ts'
 import { findPagesFolder } from './page-file.ts'
 import { changeJson, readEntries, readJson, readLines } from './store.ts'
+import { type WorkFiles, workFiles } from './work-files.ts'
 
 /** The session's one page, as its next round finds it. */
 interface NextRound {
@@ -63,12 +64,8 @@ export interface WaitingPage {
 }
 
 /** The pages of these sessions that wait, in their order, with each file that cannot be read and may be the page of one. */
-export async function findWaiting(
-  $: EngineInterface,
-  folder: string,
-  sessions: readonly string[],
-): Promise<Gathered<WaitingPage>> {
-  const { items, unreadable } = await readEntries($, askedFolder(folder), asAsked)
+export async function findWaiting({ asked }: WorkFiles, sessions: readonly string[]): Promise<Gathered<WaitingPage>> {
+  const { items, unreadable } = await asked()
   const own = sessions.flatMap((session) => items.find(({ value }) => value.session === session)?.value ?? [])
   return {
     items: own.flatMap(({ page, session, link, rounds }) => {
@@ -164,7 +161,7 @@ export async function tellWaiting(
   scope: Scope,
   { work, folder, session }: Pick<Live, 'work' | 'folder' | 'session'>,
 ): Promise<string | null> {
-  const [own] = (await findWaiting($, folder, [session.name])).items
+  const [own] = (await findWaiting(workFiles($, folder), [session.name])).items
   if (own === undefined) return null
   const { page, round, link } = own
   const count = (await stillOpen($, folder, own, await readOpen($, scope, work))).length
