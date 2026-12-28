@@ -96,8 +96,10 @@ export const checkOrderTexts = {
   changedOfHarm: (seen: string): string => `Begin with what changed since the commit ${seen} and with what the message names.`,
   /** The same harm as an order of either form holds it. */
   harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
-  answer:
+  /** `browser` is the path of the one that stands here, or `null` where none was found. */
+  answer: (browser: string | null): string =>
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
+    (browser === null ? '' : `The browser here is \`${browser}\`, so look for no other. `) +
     'Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
 

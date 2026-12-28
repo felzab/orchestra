@@ -24,6 +24,7 @@ import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { mostLines } from '../text/land-direct.ts'
 import { checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts } from '../text/simple.ts'
+import { lookForBrowser } from './render.ts'
 
 /**
  * The `Agent` call that sends somebody out to check the work, whose order is written as the call is made. `behind` is a line
@@ -217,10 +218,11 @@ export function writeCheckOrder(
 ): Promise<{ readonly grown: string | null } | null> {
   return step(simpleSteps.writeOrder, async () => {
     const { workspace } = scope.place
-    const [request, rulings, commit] = await Promise.all([
+    const [request, rulings, commit, browser] = await Promise.all([
       readText($, requestFile(folder)),
       readLines($, rulingsFile(folder), asRuling),
       tipOfSession($, workspace, session),
+      lookForBrowser($),
     ])
     // An order without their words would have somebody check what nobody asked for.
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
@@ -278,7 +280,7 @@ export function writeCheckOrder(
           ? [seen === null || commit === null ? texts.all : texts.allSince(seen, commit)]
           : [texts.oneHarm(harm, span?.paths.some(isTest) === true), ...(seen === null || commit === null ? [] : [texts.harmSince(seen, commit)])]
         : harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]),
-      texts.answer,
+      texts.answer(browser?.kind === 'found' ? browser.browser.path : null),
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)

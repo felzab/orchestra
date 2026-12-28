@@ -46,7 +46,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
   const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
   const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
-  const engine = inProject(makeCaller({ answers, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
+  const engine = inProject(makeCaller({ answers, env: { HOME: '/home/ada', PATH: '/usr/bin' }, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
   const values = new Map<string, unknown>([['mode#', mode]])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const here = { conversation: me }
@@ -185,7 +185,7 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
       checkOrderTexts.opening(checkOrderTexts.commit(built, began), null),
       `---\n${(folder.files.get(`${shop}/request.md`) ?? '').trim()}\n---`,
       '---\nAsked: With tax?\nAnswer: Yes.\n---',
-      `${checkOrderTexts.all}\n\n${checkOrderTexts.answer}\n`,
+      `${checkOrderTexts.all}\n\n${checkOrderTexts.answer(null)}\n`,
     ]
     for (const part of [`Reads: ${built}`, 'A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
     expect(sent.order).not.toContain('jobs/')
@@ -624,6 +624,14 @@ test("whoever checks all of it holds the work against the project's goals, and w
   }
 })
 
+test('the order names the browser that stands here, so that nobody looks for one', async () => {
+  const folder = folderOf()
+  folder.files.set('/usr/bin/google-chrome', '')
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  expect((await folder.send(text, '')).order).toEndWith(checkOrderTexts.answer('/usr/bin/google-chrome') + '\n')
+})
+
 test('two who checked all of it are no look for the harm', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.', { way: 'thorough' })
@@ -909,7 +917,7 @@ test('a stage that was named at the end is begun in another conversation, and ch
   const { order } = await folder.send(early.text, '')
   const parts = [checkOrderTexts.commit(second, first), `Asked: ${list}\nAnswer: Yes, so.\n\nAsked: With tax?\nAnswer: Yes.`]
   for (const part of parts) expect(order).toContain(part)
-  expect(order).toEndWith(`\n\n${checkOrderTexts.allSince(first, second)}\n\n${checkOrderTexts.answer}\n`)
+  expect(order).toEndWith(`\n\n${checkOrderTexts.allSince(first, second)}\n\n${checkOrderTexts.answer(null)}\n`)
   // It is as large as a work, so its repair is looked at as that of a first build.
   await folder.answer('CHECK-2', 'A card is lost.')
   const mended = folder.change('members.ts', lines(800))
@@ -1115,7 +1123,7 @@ test('a second harm is tried in what came since the first and in what stood befo
   // Behind the first check of all somebody looks for a harm for the first time.
   folder.change('till.ts', lines(4))
   const first = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
-  expect(first.order).toEndWith(`${checkOrderTexts.oneHarm('a wrong sum', false)}\n\n${checkOrderTexts.answer}\n`)
+  expect(first.order).toEndWith(`${checkOrderTexts.oneHarm('a wrong sum', false)}\n\n${checkOrderTexts.answer(null)}\n`)
   await folder.answer('CHECK-2', 'It adds up.')
   const last = folder.git('rev-parse', 'HEAD')
   const tip = folder.change('members.ts', lines(400))

@@ -9,7 +9,7 @@ import { judgeFile } from '../events/file-rules.ts'
 import { findStarted, ownTypeOf } from '../io/agents.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { addressOf, type Browser, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
+import { addressOf, type Browser, type BrowserFound, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
 import { reach } from '../io/store.ts'
 import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
@@ -77,30 +77,30 @@ const mostPixels = 16_384
 /** How long `begin` waits for the look, in milliseconds. It takes a few of them. */
 const longestLook = 3000
 
-/**
- * Which browser `render` will take, for the start of new work, so that nobody looks for one by hand and the playback names
- * what is missing. The start does not hang on it: where the look breaks or takes long, nothing is said.
- */
+/** The browser that stands on this computer. Nothing hangs on it: where the look breaks or takes long, it is `null`. */
+export function lookForBrowser($: EngineInterface): Promise<BrowserFound | null> {
+  return new Promise((resolve) => {
+    const timer = $.clock.after(longestLook, () => {
+      resolve(null)
+    })
+    void findBrowser($)
+      .catch(() => null)
+      .then((found) => {
+        timer.cancel()
+        resolve(found)
+      })
+  })
+}
+
+/** Which browser `render` will take, for the start of new work, so that nobody looks for one by hand and the playback names what is missing. */
 export function browserSection($: EngineInterface): Section {
-  const look = async (): Promise<readonly string[]> => {
-    const found = await findBrowser($)
-    if (found.kind === 'missing') return [renderTexts.noneHere(found.names)]
-    return [renderTexts.willUse(found.browser.name, found.browser.path)]
-  }
   return {
     name: 'browser',
-    lines: () =>
-      new Promise((resolve) => {
-        const timer = $.clock.after(longestLook, () => {
-          resolve([])
-        })
-        void look()
-          .catch(() => [])
-          .then((lines) => {
-            timer.cancel()
-            resolve(lines)
-          })
-      }),
+    lines: async () => {
+      const found = await lookForBrowser($)
+      if (found === null) return []
+      return [found.kind === 'missing' ? renderTexts.noneHere(found.names) : renderTexts.willUse(found.browser.name, found.browser.path)]
+    },
   }
 }
 
