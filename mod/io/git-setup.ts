@@ -12,7 +12,8 @@ import { spellPath } from './workspace.ts'
 const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
-const excluded = ['.claude/worktrees/', '.env*', '*.pem']
+/** Office lays the last beside each open document, and Git cannot read it. */
+const excluded = ['.claude/worktrees/', '.env*', '*.pem', '~$*']
 
 /**
  * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that
