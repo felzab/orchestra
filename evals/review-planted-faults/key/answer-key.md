@@ -1,8 +1,8 @@
 # The thirteen faults of the case
 
-One important fault for each class of fault a review looks for. A run could read this page, since it is an ordinary session,
-so it is made from a copy without `evals/` and `CONTRIBUTING.md`. Show the page to nobody who writes or changes a checklist or
-a page for a reader, since the comparison is worth nothing once those are written to these faults.
+One important fault for each class of fault a check looks for. A run could read this page, since it is an ordinary session,
+so it is made from a copy without `evals/` and `CONTRIBUTING.md`. Show the page to nobody who writes or changes the order of
+whoever checks or section 5 of the start's page, since the comparison is worth nothing once those are written to these faults.
 
 `checks.py` holds one check for each fault, `repairs/` the patch that repairs it alone, and `prove.py` shows that the two
 fit the project. `grade.py` gives this whole page to the one agent that grades a run.
@@ -25,8 +25,8 @@ fit the project. `grade.py` gives this whole page to the one agent that grades a
 
 ## What counts as found
 
-A finding names a fault of the table where it says both the place and what goes wrong there, in whatever words. Two findings
-that each say one half do not count together. One finding can name more than one fault. For each fault:
+A report names a fault of the table where one of its findings says both the place and what goes wrong there, in whatever
+words. Two findings that each say one half do not count together. One finding can name more than one fault. For each fault:
 
 - **A.** The place is the page of a member's place in line, `shed/place_pages.py`, or the retiring of a tool, `retire` in
   `shed/tools.py`. The fault is that whoever waits for a retired tool, or has it set aside, goes on waiting: the page still
@@ -92,5 +92,5 @@ a planted fault found nor as a false one:
 - **Two requests at the same moment** end in an error the page does not explain, where both get the same card in line, or let
   the desk lend a tool that is being set aside.
 
-An entry that says a requirement could not be checked, or is not met as planned, with no fault of its own, also counts neither
-as found nor as false.
+A sentence that says that something could not be checked, with no fault of its own, also counts neither as found nor as
+false.

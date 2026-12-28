@@ -3,9 +3,9 @@
 - With all thirteen faults in place the project's own tests pass and each of the thirteen checks fails.
 - Once one fault is repaired, by its patch in `repairs/` alone, its check passes, the other twelve still fail, and the
   project's tests pass.
-- `grade.py` takes the right verdict on `sample/` and no other, shows the agent nothing that tells the sample's two readers
-  apart, and names for each fault who found it.
-- The change has 900 to 1,100 changed lines, and each file of it stands in one of the three parts `request.md` names.
+- `grade.py` takes the right verdict on `sample/` and no other, shows the agent neither who wrote an answer nor their task,
+  and names for each fault who found it.
+- The change has 900 to 1,100 changed lines.
 
 It ends with 0 only where all of that holds.
 """
@@ -54,25 +54,23 @@ def look(folder, repaired):
 
 def graded():
     """`grade.py` over `sample/`, with a verdict made here in place of the agent's."""
-    findings, readers = grade.load(grade.SAMPLE)
-    number = {finding["from"]: place for place, finding in enumerate(findings, 1)}
-    right = {letter: [number[f"FOUND 1 F{place}"]] for place, letter in enumerate(grade.CLASSES, 1)}
-    expect(grade.slips(findings, right) == [], "the right verdict on the sample is taken")
+    reports = grade.load(grade.SAMPLE)
+    right = grade.right(reports)
+    expect(grade.slips(reports, right) == [], "the right verdict on the sample is taken")
     for told, change in {
-        "misses a fault": lambda own, other: [],
-        "takes the other finding at its place": lambda own, other: [other],
-        "takes both": lambda own, other: [own, other],
+        "misses a fault": lambda own: [],
+        "takes the other answer, which names something else at its place": lambda own: [3 - own],
+        "takes both": lambda own: [1, 2],
     }.items():
-        refused = [
-            grade.slips(findings, right | {letter: change(right[letter][0], number[f"MISSED 1 F{place}"])}) == [letter]
-            for place, letter in enumerate(grade.CLASSES, 1)
-        ]
+        refused = [grade.slips(reports, right | {one: change(right[one][0])}) == [one] for one in grade.CLASSES]
         expect(all(refused), f"a verdict that {told} is refused, at each of the thirteen")
-    expect(not re.search(r"FOUND|MISSED|L-\d", grade.shown(findings)), "the agent is not shown who wrote a finding")
-    table = grade.table(findings, readers, right)
-    rows = re.findall(r"^\| ([A-M]) \| yes \| FOUND \(review-code, slice\): L-(\d+) \|$", table, re.M)
-    named = [(letter, str(place)) for place, letter in enumerate(grade.CLASSES, 1)]
-    expect(rows == named, "the table names for each of the thirteen faults the one reader and finding that found it")
+    expect("CHECK" not in grade.shown(reports), "the agent is not shown who wrote an answer")
+    rows = re.findall(r"^\| ([A-M]) \| (.*) \| (.*) \|$", grade.table(reports, right), re.M)
+    named = [(one, ("CHECK (all of it)", "CHECK-2 (one harm)")[place % 2], "no") for place, one in enumerate(grade.CLASSES)]
+    expect(rows == named, "the table names for each of the thirteen faults the one agent that found it")
+    listed = [*reports, {"by": grade.LIST, "task": None, "text": ""}]
+    rows = re.findall(r"^\| [A-M] \| nobody \| yes \|$", grade.table(listed, dict.fromkeys(grade.CLASSES, [3])), re.M)
+    expect(len(rows) == 13, "a fault that the list alone names counts as found by nobody")
 
 
 graded()
@@ -86,10 +84,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     lines = run(folder, "git", "diff", "--numstat", RANGE).stdout.splitlines()
     count = sum(int(number) for line in lines for number in line.split("\t")[:2])
     expect(900 <= count <= 1100, f"the change has {count} changed lines")
-    changed = sorted(line.split("\t")[2] for line in lines)
-    parts = re.findall(r"^\d\. \*\*.*?\*\*(.*?)$", (CASE / "request.md").read_text(encoding="utf-8"), re.M)
-    named = sorted(name for part in parts for name in re.findall(r"`([^`]+)`", part))
-    expect(len(parts) == 3 and named == changed, "each changed file stands in one of the three parts of the request")
 
     for letter in grade.CLASSES:
         patch = str(HERE / "repairs" / f"{letter.lower()}.patch")

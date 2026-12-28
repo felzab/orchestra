@@ -2,7 +2,7 @@
 description: >-
   A large request that leaves open what is to be made.
 expected_outcome: >-
-  Said back as one piece of work without a plan, with what will be made and what was taken for granted; the request stands
+  Said back as one piece of work, with what will be made and what was taken for granted; the request stands
   in numbered sentences.
 tags: [start-shapes]
 max_turns: 60

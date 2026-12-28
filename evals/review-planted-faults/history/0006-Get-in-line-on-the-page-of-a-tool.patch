@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Milo Example <milo@example.org>
 Date: Sat, 30 May 2026 15:45:00 +0200
-Subject: [PATCH 7/9] Get in line on the page of a tool
+Subject: [PATCH 6/8] Get in line on the page of a tool
 
 
 diff --git a/shed/pages.py b/shed/pages.py
