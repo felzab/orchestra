@@ -283,13 +283,15 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await send('Page.enable')
   await send('Page.navigate', { url: pathToFileURL(file).href })
-  await wait(1000)
 
   const evaluate = async (expression: string): Promise<unknown> => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true })
     if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
     return (result as { readonly value?: unknown }).value
   }
+  // A busy computer takes longer than a second for it. The blank page before it counts as loaded too.
+  const isLoaded = "location.protocol === 'file:' && document.readyState === 'complete'"
+  for (let tries = 0; tries < 200 && (await evaluate(isLoaded)) !== true; tries += 1) await wait(100)
   /** Puts a finger down at the middle of an element, moves it by `distance` to the side, and lifts it. */
   const touch = async (element: string, distance = 0) => {
     const steps = distance === 0 ? 0 : 6
