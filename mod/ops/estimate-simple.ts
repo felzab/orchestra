@@ -7,7 +7,6 @@ import { isChecker, isNextStage, isSimple, type Level, levelOf, linesOfOwnSize }
 import type { Place, Roots, Scope, Section } from '../core/types.ts'
 import { middle } from '../core/waste.ts'
 import { runs } from '../io/agents.ts'
-import { spanOf } from '../io/frozen-copy.ts'
 import { readRate, type Records } from '../io/likely.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -15,7 +14,7 @@ import { readUsage } from '../io/usage.ts'
 import { findAllWorks } from '../io/works.ts'
 import { estimateTexts } from '../text/estimate.ts'
 import { type Range, simpleEndTexts as texts } from '../text/estimate-simple.ts'
-import { readLooks, tipOfSession } from './check-order.ts'
+import { readLooks, sizeOf, tipOfSession } from './check-order.ts'
 
 /** How many ended sessions a figure rests on at most, how many are opened to find them, and from how many on it stands. */
 const counted = 5
@@ -193,7 +192,7 @@ export async function findCheckStand($: EngineInterface, { roots, workspace }: P
   const isSince = (at: string): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const since = whole.filter(({ askedAt }) => isSince(askedAt))
-  const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : (await spanOf($, workspace, { base, commit })).changedLines)
+  const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : sizeOf($, workspace, base, commit))
   const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? null
   const lines = await linesFrom(session.beganAt ?? before)
   const isLarge = (before === null ? lines : await linesFrom(before)) >= fewestInPart
@@ -234,11 +233,11 @@ export async function sayEnd(
 }
 
 /** What the session took of the week, for its end, or `null` where the account gives no week. Of an ended one the log says it. */
-export async function sayWeekAtEnd($: EngineInterface, lines: readonly LogLine[], session: Session): Promise<string | null> {
+export async function sayWeekAtEnd($: EngineInterface, { work, lines }: Pick<Records, 'work' | 'lines'>, session: Session): Promise<string | null> {
   const week = session.end === null ? await readUsage($) : null
   if (week !== null && week.kind !== 'read') return null
   const points = week === null ? pointsOf(lines, session) : pointsOf(lines, session, { at: '', agents: 0, ...week })
-  return points === null ? null : texts.ofWeek(points)
+  return points === null ? null : texts.ofWeek(points, isNextStage(work, session))
 }
 
 /** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */

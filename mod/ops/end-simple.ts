@@ -237,7 +237,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'
   const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
-  const week = isPerson ? null : await sayWeekAtEnd($, lines, session)
+  const week = isPerson ? null : await sayWeekAtEnd($, { work, lines }, session)
   const changed = since === null || since.paths.length === 0 ? null : ([since.hasUncounted ? null : since.changedLines, since.paths] as const)
   const said =
     last === undefined

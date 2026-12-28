@@ -101,7 +101,7 @@ export const simpleEndTexts = {
     const all = points.reduce((sum, one) => sum + one, 0)
     return `The last ${String(points.length)} took ${all === 0 ? 'less than 1 % of the week each' : `about ${String(all)} % of the week together`}.`
   },
-  ofWeek: (points: number, isStage = false): string =>
+  ofWeek: (points: number, isStage: boolean): string =>
     `Since this ${isStage ? 'stage of the work' : 'work'} began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
 
   quick: 'Only words or a look change here, so it is done once it is built. Above about 300 changed lines somebody checks it first.',

@@ -122,7 +122,7 @@ test('the typed estimate names the end of a work without a plan by the ended one
 })
 
 /** At this minute against now: so many lines were built, this agent was sent out, or answered, or a wish came. */
-type Step = readonly [number, 'built', number] | readonly [number, 'sent' | 'answered' | 'wished', string]
+type Step = readonly [number, 'built', number] | readonly [number, 'locked', number] | readonly [number, 'sent' | 'answered' | 'wished', string]
 
 /** A work in Git of which this much was built and checked. An agent that has not answered is still at it. */
 function inParts(steps: readonly Step[], { share = 41, start = -200, holder = me, isStage = false } = {}) {
@@ -133,8 +133,8 @@ function inParts(steps: readonly Step[], { share = 41, start = -200, holder = me
   const sessions = [...(isStage ? before : []), ...work.sessions.map((one) => ({ ...one, branch: 'main', isBranchOurs: false, beganAt: git('rev-parse', 'HEAD') }))]
   files.set(`${data}/shop/work.json`, JSON.stringify({ ...work, sessions }))
   for (const [index, [minutes, what, which]] of steps.entries()) {
-    if (what === 'built') {
-      files.set(`/shop/${String(index)}.ts`, `line of ${String(index)}\n`.repeat(which))
+    if (what === 'built' || what === 'locked') {
+      files.set(`/shop/${what === 'built' ? `${String(index)}.ts` : 'pnpm-lock.yaml'}`, `line of ${String(index)}\n`.repeat(which))
       git('add', '-A')
       git('commit', '-m', 'more')
     } else if (what === 'sent') {
@@ -171,6 +171,7 @@ test('a work built in parts names no end that is only that of the part checked l
     // Of so many lines the times of small works say nothing, whether a check is out or not.
     ['many lines are built and nobody checks them yet', [[-9, 'built', 2500]], byClaude('2,500'), true],
     ['one line fewer is', [[-9, 'built', 2499]], building, false],
+    ['a lock file came with it', [[-10, 'built', 2499], [-9, 'locked', 6000]], building, false],
     ['the check of many lines is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], byClaude('2,500'), true],
     ['that of one line fewer is', [[-9, 'built', 2499], [-4, 'sent', 'CHECK']], `P${usual}`, true],
     ['the check of a part is out behind which many lines stand', [...first, [-9, 'built', 1600], [-4, 'sent', 'CHECK-2']], byClaude('2,500'), true],
@@ -232,7 +233,7 @@ test('it says what the work and the last ones took of the week, in the whole poi
 })
 
 test('the end tells Claude what the work took of the week, for a person who asks', async () => {
-  const asked = simpleTexts.ifAsked(texts.ofWeek(3))
+  const asked = simpleTexts.ifAsked(texts.ofWeek(3, false))
   for (const [share, isSaid] of [[43, true], ['none', false]] as const) {
     const said = await folderOf([], { start: -10, session: { way: 'quick' } }, { share }).call('end')
     expect([share, said.includes(simpleTexts.onlyWords), said.includes(asked)]).toEqual([share, true, isSaid])
