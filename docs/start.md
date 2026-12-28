@@ -58,8 +58,8 @@ a page, which marks the recommended answer too.
 
 Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, or
 where your request leaves nothing open. If you want to look before the work goes into your main version, write
-that into your request. Drafts of a look come only if you ask for them. What you did not ask for, Claude offers and
-does not build.
+that into your request. Drafts of a look come only if you ask for them; where the whole look is new, the question
+whether to build it offers them too. What you did not ask for, Claude offers and does not build.
 
 ## When Claude makes a plan first
 

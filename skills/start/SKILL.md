@@ -75,6 +75,9 @@ long it takes and how much of their week, as `begin` says, that this window stay
 request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the yes to Git, where
 `begin` wants one; but where `begin` says that nobody typed the start, its words count.
 
+Where a wholly new look is the work, as with a new website, that question has a third answer, which is a yes too: "Show me
+two or three drafts first".
+
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
 the plan as `question`, their yes as `words` and `work` as `reach`.
@@ -93,7 +96,7 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
 `wayReason`, and their words and answers in `request`, one text for each sentence. Then build it all yourself, as
 this project does such things:
 
-- Show drafts of a look only where they ask: then two or three, on a page of `show`, after `open` and before the rest.
+- Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
   Where the arrangement is open too, ask for it in section 3's dialog, with a sketch in each option's `preview`.
 - What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
   or does not fit, and count nothing of it without that word.

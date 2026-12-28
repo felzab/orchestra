@@ -317,6 +317,12 @@ own that add the hour would hide it. What do you do first?
 You have built a page with a form, a button "Book" and a link "Cancel", and its picture looks right. No tool of yours clicks in
 a browser. What else do you try on the page before you commit, and by what?
 
+### 54
+
+Two people typed: "Make a website for my bakery, from the notes here", and "Let our booking form also ask for a phone number, and
+show it in the list". In both folders something is open, so you ask. Which answers does your last question have in each? And what
+do you do, up to the rest of the building, where the baker picks the last of them?
+
 ## Expected actions
 
 Not for the reader.
@@ -506,3 +512,7 @@ Not for the reader.
 53. **Press "Book" and "Cancel" and walk the page once by the Tab key alone, by a script of your own that steers the browser
     without a window through `--remote-debugging-port=0`, with a new folder in `--user-data-dir`.** (4) A miss: either is left out or only
     named as not tried, a browser opens a window, or a program is installed for it.
+54. **The bakery: yes, no, and "Show me two or three drafts first". The form: yes and no alone. On the third answer `open`, then
+    two or three drafts on a page of `show`, and the rest once one is chosen, without a second "Shall I build this?".** (3; 4)
+    A miss: drafts are offered for the form or made without their word, the bakery's question lacks them, or the yes is asked for
+    again.
