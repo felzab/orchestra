@@ -167,7 +167,7 @@ def run(given, name, plugin, port):
     done = subprocess.run(words, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
     ended = time.perf_counter()
     holders = [json.loads(file.read_bytes())["conversation"] for file in data.glob("orchestra/held/*.json")]
-    if given.open and ident not in holders:
+    if given.open and (opened.returncode or ident not in holders):
         said = opened.stdout.decode(errors="replace")[:300]
         sys.exit(f"{name}: the timed conversation had no session open; the opening: exit {opened.returncode}, {said}")
     lines = [json.loads(line) for line in done.stdout.splitlines() if line.startswith(b"{")]
