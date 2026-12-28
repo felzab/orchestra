@@ -277,7 +277,7 @@ test('a start says how long it takes and how much of the week by their own, and 
     'For a far larger work name instead, as a rough guess from three works, the 47 to 467 minutes that about 6,400 to 28,700 changed lines took, the longest where several agents checked. ' +
     'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those three works and that nobody has built one that large this way.'
   const read = (ofWeek = ''): string =>
-    `Above about 5,000 changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name, which adds about an hour and a half${ofWeek}, in a work in stages for each of them, as a rough guess from two works.`
+    `Above about 5,000 changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name. In a large project that adds about an hour and a half${ofWeek}, in a work in stages for each of them, and in a small one a few minutes, as a rough guess from three works.`
   const readOf = (share: string): string => read(` and about ${share} % of a week on their plan`)
   const forLarger = (share: string, ofLarger: string): string =>
     'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from three works: about 6,400 to 28,700 changed lines take ' +

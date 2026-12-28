@@ -111,8 +111,9 @@ const shareOfFarLarger = ({ weeks }: Plan): string =>
 
 /**
  * What it takes to have somebody read how a work is made and to correct what they name, in points as above. In December 2026
- * four readers took 16 to 26 minutes and mostly about 2 million weighted tokens each, whatever the size of the change, and the
- * one correction that was measured took 75 minutes and 2.1 million.
+ * four readers of large projects took 16 to 26 minutes and mostly about 2 million weighted tokens each, whatever the size of the
+ * change, and the one correction of theirs that was measured took 75 minutes and 2.1 million. In a project of one command both
+ * together took under two minutes.
  */
 const pointsOfReading = 4.1 / 6.7
 
@@ -156,7 +157,7 @@ export const estimateTexts = {
   addsReading: (tier: string | null): string => {
     const plan = plans[tier ?? '']
     const ofWeek = plan === undefined ? '' : ` and about ${inPercent(pointsOfReading * plan.weeks)} % of a week on their plan`
-    return `Above about ${grouped(linesOfLargeCheck)} changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name, which adds about an hour and a half${ofWeek}, in a work in stages for each of them, as a rough guess from two works.`
+    return `Above about ${grouped(linesOfLargeCheck)} changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name. In a large project that adds about an hour and a half${ofWeek}, in a work in stages for each of them, and in a small one a few minutes, as a rough guess from three works.`
   },
   /** Of the week, in place of `tookOfWeek` where too few of their own say it. */
   reckonedOfWeek: (tier: string | null): string => {

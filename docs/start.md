@@ -99,7 +99,8 @@ each of the two.
 
 Before all of these, an agent that checks nothing reads how such a large work is made: what stands in it twice, what goes
 round a problem and does not mend it, and what nobody needs. Claude corrects that first, so that the check sees the
-finished state. In a smaller work this happens where you ask for the best code. It adds about an hour and a half.
+finished state. In a smaller work this happens where you ask for the best code. It adds about an hour and a half
+in a large project and a few minutes in a small one.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough".
 
