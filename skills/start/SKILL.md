@@ -161,7 +161,7 @@ Else bring it into the main version, unless they said otherwise: a yes to buildi
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back, since
 no other folder can take the main version meanwhile. Where Git says that another folder has it already, run nothing in
-that folder, but ask them to write in a conversation there: "Merge the Git branch <branch>." On any other refusal or a
+that folder, but ask them to write in a conversation there, before they close this one: "Merge the Git branch <branch>." On any other refusal or a
 conflict run `git merge --abort`, switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or

@@ -59,13 +59,13 @@ Where they answer an open question after it, record the answer with `rule`, clos
 and begin nothing else. Where the work has ended, use `settle` alone, and say that `/orchestra:start` with
 their words begins what they want.
 
-To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
-worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
-`git merge <branch>`. Where one refuses, run no other but
-`git switch --no-overwrite-ignore <the branch you came from>`, and tell them what Git said. Where the merge
-stops at a conflict, run `git merge --abort` before that, and tell them which files met. Where another folder
-has `<base>`, have them write in a conversation there: "Merge the Git branch <branch>." A merge alone
-silently overwrites a file that Git ignores, such as a `.env`; the first switch refuses there.
+To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's
+worktree may have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
+`git merge <branch>`. In a Git worktree last, and where one refuses, run only
+`git switch --no-overwrite-ignore <the branch you came from>`; of a refusal tell them what Git said.
+Where the merge stops at a conflict, run `git merge --abort` before that, and tell them which files met.
+Where another folder has `<base>`, have them write in a conversation there: "Merge the Git branch
+<branch>." A merge alone overwrites an ignored file, such as a `.env`; the first switch refuses there.
 
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
 

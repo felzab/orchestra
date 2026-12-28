@@ -1,7 +1,8 @@
 # What the finished work is like
 
 These decide between two results that both work. The person's rulings and the project's own goals
-stand above them. Where two pull apart and neither of those settles it, the person chooses.
+(`.claude/orchestra/goals.md`) stand above them. Where two pull apart and neither of those settles
+it, the person chooses.
 
 ## Floors, which no goal may go below
 
