@@ -303,7 +303,7 @@ repair of it before the next release. So release soon after a merge that changes
    command reads that file, and `pnpm run types` never does. An error names a test that still gives a tool the
    old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it there as
    well. The type check cannot see each field, so compare with the file by eye what `mod/core/tool-calls.ts`
-   reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of `Bash`, and `kept` in
+   reads of `Grep`, `Glob` and the shells, what `mod/events/agent-wait.ts` reads of `Bash`, and `kept` in
    `mod/events/dispatch.ts`, the fields of `Agent`.
 3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
    which this lists:

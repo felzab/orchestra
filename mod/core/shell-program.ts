@@ -34,7 +34,7 @@ interface Started {
 }
 
 /** The last part of the path a word names a program by, without `.exe`. */
-export const programName = (word: string): string => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
+const programName = (word: string): string => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
 
 /** The program that the words of a command start, behind any that only starts another, as `timeout 20` does. */
 export function startedBy([first = '', ...args]: readonly string[]): Started {
