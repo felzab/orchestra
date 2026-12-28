@@ -126,24 +126,25 @@ export interface CheckOrder {
 }
 
 /**
- * What the agent of this name goes out for. A call that waited can come again without a part of it, as past a compaction,
- * and its entry in the ledger holds that. Whoever takes another's place takes over its harm and what it was asked about too.
- * Whoever reads how the work is made has nothing of a check.
+ * What the agent of this name goes out for. A call that waited can come again without the lines behind its prompt, as past a
+ * compaction, and its entry in the ledger holds them; one that says itself what it is for goes by that alone. Whoever takes
+ * another's place takes over its harm and what it was asked about too. Whoever reads how the work is made has nothing of a
+ * check.
  */
 async function errandOf({ files }: Progress, name: string, behind: string): Promise<Errand> {
   const given = errandIn(behind)
   const [ledger, agents] = await Promise.all([files.ledger(), files.agents()])
   const waited = openEntries(ledger.items).findLast((entry) => entry.kind === 'dispatch' && entry.agent === name)?.errand
   const where = given.where || (waited?.where ?? '')
-  const asks = given.asks ?? waited?.asks ?? null
+  const saysWhat = [given.harm, given.asks, given.further, given.succeeds].some((one) => one !== null)
+  const { harm, asks, further, succeeds } = saysWhat ? given : (waited ?? given)
   if (asks !== null) return { where, harm: null, asks, further: null, succeeds: null }
-  const succeeds = given.succeeds ?? waited?.succeeds ?? null
   const older = agents.items.find(({ value }) => value.name === succeeds)?.value.errand
   return {
     where,
-    harm: given.harm ?? waited?.harm ?? older?.harm ?? null,
+    harm: harm ?? older?.harm ?? null,
     asks,
-    further: given.further ?? waited?.further ?? older?.further ?? null,
+    further: further ?? older?.further ?? null,
     succeeds,
   }
 }

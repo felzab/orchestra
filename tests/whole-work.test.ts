@@ -1730,6 +1730,22 @@ test('a reader that was cut off is named with the call that sends another, until
   expect(await isNamed()).toBe(false)
 })
 
+test('a harm goes before what an earlier call by the same name had waited for', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  folder.change('till.ts', lines(3))
+  const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+  const second = text.replaceAll('CHECK', 'CHECK-2')
+  await folder.send(second, howMadeLine, { holds: [hold] })
+  await folder.send(text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  expect((await folder.call('end')).text).toBe(texts.oneMore('CHECK-2'))
+  const { order } = await folder.send(second, 'Make this happen: a wrong sum.')
+  expect([order.includes(checkOrderTexts.oneHarm('a wrong sum', false)), order.includes(checkOrderTexts.howMade)]).toEqual([true, false])
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
   for (const isLogged of [true, false]) {
     const folder = folderOf()
