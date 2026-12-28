@@ -3,11 +3,10 @@ import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { logLine } from '../mod/io/log.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, now } from './engine.ts'
 
 const root = '/data/orchestra'
 const logPath = `${root}/shop/log/0001.jsonl`
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const start = timeAt(now - 3_600_000)
 
 const session = (name: string, end: string | null) => ({
@@ -49,7 +48,6 @@ const scope: Scope = {
 /** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
 function folderOf(conversation: string, record: string | null): Engine {
   return makeEngine({
-    now,
     files: {
       [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
       ...(record === null ? {} : { [`${root}/shop/work.json`]: record }),
@@ -89,7 +87,7 @@ test('nothing is written by a conversation that is not named, nor for a work wit
   await none(folderOf('old', work([session('shop-1', null)])))
   await none(folderOf('me', null))
   await none(folderOf('me', work([session('shop-1', null)]).replace('"/shop"', '"/elsewhere"')))
-  await none(makeEngine({ now }))
+  await none(makeEngine())
 })
 
 test('a line that could not be logged since a file does not open is told to the caller', async () => {

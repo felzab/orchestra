@@ -5,18 +5,18 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, callOf, data, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const fresh = { work: 'shop', kind: 'research', request: ['Which till fits us?'] }
 
 /** The work has ended in this conversation, with what the person said on the level for it. */
 function ended(thoroughness: string): Readonly<Record<string, string>> {
-  const conversations = [{ id: me, title: null, since: recorded.createdAt }]
-  const sessions = recorded.sessions.map((session) => ({ ...session, conversations, end: recorded.createdAt }))
+  const conversations = [{ id: me, title: null, since: at }]
+  const sessions = recorded.sessions.map((session) => ({ ...session, conversations, end: at }))
   const ruling = {
     number: 1,
-    at: recorded.createdAt,
+    at,
     session: 'shop-1',
     question: null,
     options: [],
@@ -28,13 +28,13 @@ function ended(thoroughness: string): Readonly<Record<string, string>> {
     sets: { thoroughness },
   }
   return {
-    [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions, end: { at: recorded.createdAt, how: 'done' } }),
+    [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions, end: { at, how: 'done' } }),
     [`${shop}/rulings.jsonl`]: `${JSON.stringify(ruling)}\n`,
   }
 }
 
 test('a new level for the open session is written with its reason and said, and the same one is not', async () => {
-  const conversations = [{ id: me, title: null, since: recorded.createdAt }]
+  const conversations = [{ id: me, title: null, since: at }]
   for (const [way, isNew] of [['thorough', true], ['simple', false]] as const) {
     const plugin = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
     const engine = inProject(makeCaller({ files: { ...plugin, ...worked(me, { way: 'simple', wayReason: null, conversations }).files } }))

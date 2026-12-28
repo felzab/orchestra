@@ -6,11 +6,10 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answersTexts } from '../mod/text/answers.ts'
-import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, recorded, run, started, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
 
 /** A window: orchestra's own, or another, with the point at which Claude Code compacts, absent where that is off. */
@@ -228,11 +227,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
 test('after a compaction the coordinator of a live session reads where to go on, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
   const engine = makeCaller({ files: { ...files, ...agent() } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.parse(at) })
-  on('agent.list', () => ({ value: [] }))
-  on('tool.register', () => ({ deny: 'it is only listed' }))
+  answerFrom(engine, on)
   const { appended } = mock.session(on)
   const messages: SessionMessage[] = [{ role: 'user', text: 'What came before.', toolUses: [] }]
   // What stands once it has run, so that a text that came ahead of it, and would be compacted too, goes red.
@@ -249,7 +244,7 @@ test('after a compaction the coordinator of a live session reads where to go on,
   }
   expect(await compact({ trigger: 'auto' })).toBe(0)
   // From here on the conversation holds the work.
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   for (const [e, rows] of [
     [{ trigger: 'manual' }, 1],
     [{ trigger: 'auto' }, 1],

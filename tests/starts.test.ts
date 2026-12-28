@@ -7,7 +7,7 @@ import { makeScope } from '../mod/io/scope.ts'
 import { keepSetUp } from '../mod/io/tree-setup.ts'
 import { approvalTexts } from '../mod/text/command-approval.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
-import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -137,7 +137,7 @@ test('an agent that checks nothing asks for the yes where its call wants a tree 
   const defined = folderOf()
   const said = await dispatch(defined, 'looker', { isolation: null })
   expect([defined.asked, said.context]).toEqual([['start'], [noteOn(null)]])
-  const ended = folderOf({ files: worked(me, { end: recorded.createdAt }).files })
+  const ended = folderOf({ files: worked(me, { end: at }).files })
   expect([await dispatch(ended, 'looker'), ended.asked]).toEqual([{ result: 'started' }, ['start']])
   // A chat without a work reads no file for it.
   const plain = folderOf()

@@ -1,14 +1,14 @@
 // The end of whoever checks the work: what Claude receives, the answer that is filed, the end by error and the dispatch that
 // waits for a free place. The payloads are those recorded with Claude Code 2.1.352, with the agent's id made orchestra's.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -33,7 +33,7 @@ const endOf = (status: AgentReportInput['status']): AgentReportInput => ({
 
 const answer = `${marker}: finished`
 /** The answer of round 1 as an earlier end of the same round filed it. */
-const answered = (text = answer) => ({ [stored]: JSON.stringify({ name: 'CHECK', round: 1, at: '2026-01-02T03:04:05+00:00', unstructured: text }) })
+const answered = (text = answer) => ({ [stored]: JSON.stringify({ name: 'CHECK', round: 1, at, unstructured: text }) })
 
 /**
  * The work `shop`, held by this conversation, in which CHECK of `agentId` runs in round 1, with the record's fields
@@ -57,7 +57,7 @@ function folderOf({
     name: 'CHECK',
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: '2026-01-02T03:04:05+00:00',
+    dispatchedAt: at,
   }
   const helper = { name: 'CHECK', session: 'shop-1', state: 'running', report: null, agentId, rounds: 1 }
   const engine = makeCaller({
@@ -199,7 +199,7 @@ test("an end by error whose stored answer cannot be read, or whose record cannot
 const waitingEntry = (id: string, agent: string, trigger = 'slot') =>
   JSON.stringify({
     id,
-    at: '2026-01-02T03:04:05+00:00',
+    at,
     event: 'open',
     kind: 'dispatch',
     text: holdTexts.dispatch(agent),
@@ -278,9 +278,7 @@ test('the answer of one that the conversation before a clear sent out is filed t
 
 test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  answerFrom(engine, on)
   on('agent.report', (_$, e) => ({ text: e.text }))
   const reported = await $.agent.report(endOf('completed'))
   expect(reported.text).toBe(`${marker}: finished`)
@@ -306,7 +304,7 @@ function stoppedFiles(
       name,
       session: 'shop-1',
       conversation: me,
-      dispatchedAt: '2026-01-02T03:04:05+00:00',
+      dispatchedAt: at,
     })
     files[`${shop}/agents/${name}.json`] = JSON.stringify({ name, session: 'shop-1', state, report: null, agentId: id })
   }

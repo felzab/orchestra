@@ -2,11 +2,10 @@ import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { changeEntry, closeEntry, enter, openEntry, readOpen } from '../mod/io/ledger.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, now } from './engine.ts'
 
 const root = '/data/orchestra'
 const ledger = `${root}/shop/ledger`
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
 
 const session = (number: number, end: string | null) => ({
@@ -51,7 +50,6 @@ const held = (conversation: string): string => JSON.stringify({ conversation, ti
 /** The work 'shop', held by this conversation in its first session, with the ledger's files given. */
 function shopWith(ledgerFiles: Readonly<Record<string, string>> = {}): Engine {
   return makeEngine({
-    now,
     files: {
       [`${root}/held/key.json`]: held('me'),
       [`${root}/shop/work.json`]: work([session(1, null)]),

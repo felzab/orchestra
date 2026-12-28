@@ -1,11 +1,12 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
 import type { On } from 'claude-code'
+import { mock } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
-import { type Engine, type Given, makeEngine, standIn } from './engine.ts'
+import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
@@ -122,6 +123,9 @@ export const logged = ({ files }: Pick<Engine, 'files'>): string[] =>
     .flatMap(([path, text]) => (path.includes('/log/') ? text.trim().split('\n') : []))
     .map((line) => (JSON.parse(line) as { kind: string }).kind)
 
+/** The shared `now` in a record. What orchestra writes itself bears the computer's own offset, as `timeAt(now)`. */
+export const at = '2026-01-02T03:04:05+00:00'
+
 export const recorded: Work = {
   format: 1,
   name: 'shop',
@@ -129,7 +133,7 @@ export const recorded: Work = {
   workspace: '/shop',
   remote: null,
   pluginVersion: '1.0.0',
-  createdAt: '2026-01-02T03:04:05+00:00',
+  createdAt: at,
   end: null,
   sessions: [
     {
@@ -137,8 +141,8 @@ export const recorded: Work = {
       name: 'shop-1',
       branch: null,
       base: null,
-      conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
-      start: '2026-01-02T03:04:05+00:00',
+      conversations: [{ id: 'other', title: 'shop-1', since: at }],
+      start: at,
       end: null,
       way: 'thorough',
       wayReason: null,
@@ -187,7 +191,7 @@ export function agentFiles(
     tree,
     branch,
     rounds: 1,
-    dispatchedAt: recorded.createdAt,
+    dispatchedAt: at,
     ...change,
   }
   const index = {
@@ -195,7 +199,7 @@ export function agentFiles(
     name,
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: recorded.createdAt,
+    dispatchedAt: at,
   }
   return {
     [`${data}/started/${agentId}.json`]: JSON.stringify(index),
@@ -207,14 +211,17 @@ export function agentFiles(
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
+/** The start of a conversation in the folder, as Claude Code tells the mod of it. */
+export const started = { cwd: '/shop', surface: null, isInteractive: true } as const
+
 /** An event a test may answer itself, since each takes one answer alone. */
-type OwnEvent = 'session.root' | 'session.start' | 'session.end' | 'prompt.submit' | 'command.run'
+type OwnEvent = 'session.start' | 'session.end' | 'prompt.submit' | 'command.run' | 'tool.register'
 
 /**
- * Answers the mod as Claude Code would, from the files in memory, but for the events of `own`. On Windows `/shop` arrives
- * as `C:\\shop`.
+ * Answers the mod as Claude Code would: each call from the engine, and each event but those of `own` as where nothing
+ * else hears of it. On Windows `/shop` arrives as `C:\\shop`.
  */
-export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string, own: readonly OwnEvent[] = []): void {
+export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, own: readonly OwnEvent[] = []): void {
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
   const tell = <T>(call: Promise<T>) =>
     call.then(
@@ -227,21 +234,29 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('fs.list', (_$, e) => tell($.fs.list(plain(e.path))))
   on('fs.write', (_$, e) => tell($.fs.write(plain(e.path), e.text)))
   on('fs.rename', (_$, e) => tell($.fs.rename(plain(e.from), plain(e.to))))
-  on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
-  on('vcs.detect', () => null)
+  on('fs.remove', (_$, e) => tell($.fs.remove(plain(e.path))))
+  on('process.run', (_$, e) => tell($.process.run(e.argv, e.init)))
+  on('vcs.detect', (_$, e) => $.vcs.detect(e))
+  on('env.get', (_$, e) => tell($.env.get(e.name)))
+  mock.clock(on, { now })
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.log', () => ({ value: undefined }))
-  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
-  on('session.id', () => ({ value: conversation }))
-  if (!own.includes('session.root')) on('session.root', () => ({ value: '/shop' }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('ui.log', (_$, e) => {
+    $.ui.log(e.text, { to: e.to })
+    return { value: undefined }
+  })
+  on('session.info', () => tell($.session.info()))
+  on('session.id', () => tell($.session.id()))
+  on('session.root', () => tell($.session.root()))
+  on('session.cwd', () => tell($.session.cwd()))
+  on('session.usage', () => tell($.session.usage()))
+  on('session.redact', (_$, e) => tell($.session.redact(e.text)))
+  on('agent.list', () => tell($.agent.list()))
   if (!own.includes('session.start')) on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  // No figure of the week yet, as before the first reply.
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
   if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
+  if (!own.includes('tool.register')) on('tool.register', () => ({ deny: 'it is only listed' }))
 }

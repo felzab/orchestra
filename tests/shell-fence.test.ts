@@ -9,7 +9,7 @@ import { answerCheck } from '../mod/events/check.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { cardTexts } from '../mod/text/shell-fence.ts'
-import { agentFiles, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, at, data, held, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a1'
@@ -495,7 +495,7 @@ const script = `${tree}/draw.mjs`
 
 /** Whether a call goes on, as the coordinator's or as an agent's. `before` is what the script holds until then. */
 async function runs(fields: Record<string, unknown>, { agentId, rulings = [], state = {} }: CardSetting = {}, before = '') {
-  const ruling = { at: '2026-01-02T03:04:05+00:00', session: 'shop-1', options: [], recommended: null, reach: 'question' }
+  const ruling = { at, session: 'shop-1', options: [], recommended: null, reach: 'question' }
   const lines = rulings.map((one, at) =>
     JSON.stringify({ number: at + 1, ...ruling, withdraws: null, sets: null, note: null, replaces: null, ...one }),
   )

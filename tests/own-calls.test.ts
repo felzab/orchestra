@@ -7,7 +7,7 @@ import { makeScope } from '../mod/io/scope.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall, askEach } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { agentFiles, broken, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
@@ -43,7 +43,7 @@ async function make(
   fields: Record<string, unknown>,
   { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, isDamaged = false, typed, timeout, mode = 'default' }: Setting = {},
 ) {
-  const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
+  const work = worked(me, { end: hasEnded ? at : null })
   const engine = makeCaller({ files: { ...work.files, ...started } })
   if (isDamaged) engine.files.set(`${data}/shop/work.json`, '{"format":')
   engine.state.set('offered', isOffered)

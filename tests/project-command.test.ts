@@ -4,7 +4,7 @@ import type { ProcessSpawnChunk, ProcessSpawnRequest, ProcessSpawnResult } from 
 import { digestOf } from '../mod/core/time.ts'
 import { runProject } from '../mod/io/project-command.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
 /** What one start of the command comes to. Without `end` it runs on until it is ended. */
@@ -33,7 +33,7 @@ interface Computer {
 /** The person's yes to the command, as `mayRun` looks for it. */
 async function yesTo(text: string): Promise<Given['files']> {
   const digest = await digestOf(text)
-  const entry = { id: 'p1', words: '', question: text, work: 'shop', at: '2026-01-02T03:04:05+00:00' }
+  const entry = { id: 'p1', words: '', question: text, work: 'shop', at }
   return { [`${data}/policies/p1.json`]: JSON.stringify({ ...entry, workspace: '/shop', digest }) }
 }
 

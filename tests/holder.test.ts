@@ -7,9 +7,8 @@ import type { Call } from '../mod/core/types.ts'
 import { look, noteEnd, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { writeText } from '../mod/io/store.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { type Engine, makeEngine, standIn } from './engine.ts'
+import { type Engine, makeEngine, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minutesAgo = (minutes: number): number => now - minutes * 60_000
 
 const session: Session = {
@@ -365,7 +364,7 @@ test('where another program holds the file that names who works here, or the rec
 })
 
 test('where no work stands, a call that changes the folder takes nothing', async () => {
-  const { $, files } = makeEngine({ now })
+  const { $, files } = makeEngine()
   expect(await settleFolder($, callIn($), { kind: 'here' })).toEqual({ kind: 'free', work: null, note: null })
   expect([...files]).toEqual([])
   const finished = beside({ work: { end: { at: shop.createdAt, how: 'done' } } })

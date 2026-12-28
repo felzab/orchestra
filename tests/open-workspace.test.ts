@@ -8,7 +8,7 @@ import { timeAt } from '../mod/core/time.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, recorded, run, withGit } from './caller.ts'
-import { type Given, standIn } from './engine.ts'
+import { type Given, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const cloud = '/home/ada/Library/CloudStorage/OneDrive-Personal/shop'
@@ -146,7 +146,7 @@ test('a work that only reads is opened anywhere and leaves the folder alone', as
   }
 })
 
-const at = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
+const at = timeAt(now)
 
 /** The record of a session this conversation opened. */
 const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({

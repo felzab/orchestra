@@ -13,14 +13,13 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { agentFiles, callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, data, faultsIn, held, logged, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
 const log = `${shop}/log/0001.jsonl`
-const at = recorded.createdAt
 const isAway: Away = { since: at }
 
 interface Setting {

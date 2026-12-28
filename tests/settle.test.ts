@@ -10,12 +10,10 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { settleTexts } from '../mod/text/settle.ts'
-import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
-const at = recorded.createdAt
-
 const ruling = (number: number, given: object = {}) => ({
   ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes.' },
   ...{ reach: 'work', source: 'chat', withdraws: null, sets: null, note: null, replaces: null, ...given },

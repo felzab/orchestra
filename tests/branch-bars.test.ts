@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { barOf } from '../mod/io/branch-bars.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { at, cutAt, data, held, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -46,7 +46,7 @@ test("where git was cut off while it wrote, nothing begins on files that would c
 })
 
 test('where the session has no branch, has ended or was never opened, the way on is "open"', async () => {
-  const ended = { ...cutAt('0a1b2c3'), end: recorded.createdAt }
+  const ended = { ...cutAt('0a1b2c3'), end: at }
   const research = worked(me)
   const file = `${data}/shop/work.json`
   const files = { ...research.files, [file]: (research.files?.[file] ?? '').replace('"build"', '"research"') }

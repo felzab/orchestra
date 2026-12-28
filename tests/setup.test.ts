@@ -7,7 +7,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
 import { setUpTexts as texts } from '../mod/text/setup.ts'
-import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
+import { at, callOf, data, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const mine = `${data}/my-settings.json`
@@ -433,7 +433,7 @@ test('a word for this session or work is no setting: the window marks the own va
   const withWord = (reach: 'session' | 'work', stored?: JsonObject) => {
     const ruling = {
       number: 1,
-      at: '2026-01-02T03:04:05+00:00',
+      at,
       session: 'shop-1',
       question: null,
       options: [],

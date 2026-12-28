@@ -6,7 +6,7 @@ import { makeScope } from '../mod/io/scope.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { at, callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
 type Session = Work['sessions'][0]
@@ -29,7 +29,7 @@ const days = (value: number) => ({ [settings]: JSON.stringify({ keepWorkingFiles
 const rulingOf = (value: number, change: Partial<Ruling> = {}) =>
   JSON.stringify({
     number: 1,
-    at: recorded.createdAt,
+    at,
     session: 'till-1',
     answer: 'yes',
     options: [],

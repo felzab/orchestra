@@ -4,7 +4,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
 import { readUsage, readWeek } from '../mod/io/usage.ts'
-import { makeEngine, standIn } from './engine.ts'
+import { makeEngine, now, standIn } from './engine.ts'
 
 const resetsAt = '2030-01-01T00:00:00.000Z'
 const weekAt = (percentUsed: number): SessionRateLimit => ({ kind: 'seven_day', percentUsed, resetsAt })
@@ -35,7 +35,6 @@ test('where no week is read, an account without a weekly window is told from one
 
 // The log
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const since = timeAt(now)
 const root = '/data/orchestra'
 const conversation = 'c1'
@@ -68,7 +67,6 @@ function logOf(end: string | null = null) {
     sessions: [session],
   }
   const { $, files } = makeEngine({
-    now,
     files: {
       [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
       [`${root}/shop/work.json`]: JSON.stringify(work),

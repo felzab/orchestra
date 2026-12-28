@@ -13,10 +13,10 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { watchTexts } from '../mod/text/watch.ts'
 import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import { standIn } from './engine.ts'
+import { now, standIn } from './engine.ts'
 
 const minute = 60_000
-const began = Date.UTC(2026, 0, 2, 3, 4, 5)
+const began = now
 
 interface Listed {
   readonly id: string

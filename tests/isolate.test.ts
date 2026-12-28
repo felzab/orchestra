@@ -13,7 +13,7 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerIsolate, startInTurn } from '../mod/events/isolate.ts'
-import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, at, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -97,7 +97,7 @@ test("a session's own tree, and any tree where no session is live, are Claude Co
   for (const one of [
     { e: { for: 'session', agentId: undefined } },
     { given: {}, isHeld: false },
-    { given: worked(me, { end: recorded.createdAt }) },
+    { given: worked(me, { end: at }) },
   ] as const) {
     const { isolate, calls, answers, steps } = project(one)
     expect([await isolate(), calls, steps]).toEqual([answers[0], ['made'], []])
@@ -139,7 +139,7 @@ test("a dispatch from another checkout than the session's gets a tree of the ses
 })
 
 test('a refusal is handed on as it came without git, and for an agent of no record that had a tree before', async () => {
-  const noted = { at: recorded.createdAt, kind: 'treeMade', session: 'shop-1', conversation: me, agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
+  const noted = { at, kind: 'treeMade', session: 'shop-1', conversation: me, agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
   const log = { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(noted)}\n` }
   for (const given of [
     { hasGit: false, beneath: refusal },

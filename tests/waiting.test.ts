@@ -11,12 +11,12 @@ import type { EndFacts } from '../mod/ops/progress.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { entryTexts } from '../mod/text/entries.ts'
 import { settleTexts } from '../mod/text/settle.ts'
-import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { at, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const left = {
   id: 'L-1',
-  at: recorded.createdAt,
+  at,
   kind: 'step',
   text: 'Ask for the logo',
   holder: 'person',

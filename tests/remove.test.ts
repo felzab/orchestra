@@ -10,14 +10,13 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
-import { standIn } from './engine.ts'
+import { at, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
+import { now, standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
 
 const { answers } = removeTexts
 const cache = '/home/ada/.cache/orchestra'
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minutesAgo = (minutes: number): string =>
   new Date(now - minutes * 60_000).toISOString().replace('.000Z', '+00:00')
 
@@ -42,7 +41,7 @@ const lineAt = (work: string, minutes: number): Files => ({
 
 /** An entry that was open when this work ended. */
 const leftBy = (work: string): string => {
-  const entry = { id: 'L-1', at: recorded.createdAt, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
+  const entry = { id: 'L-1', at, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
   return JSON.stringify({ ...entry, work })
 }
 
@@ -59,7 +58,7 @@ interface Computer {
 
 /** A computer with these files. `kept` holds each path that cannot be removed, and `shut` each that cannot be listed. */
 function computer({ files = {}, links = {}, answers: given = [], closed, listed = [], meanwhile = {} }: Computer) {
-  const engine = makeCaller({ files, links, answers: given, now })
+  const engine = makeCaller({ files, links, answers: given })
   const kept = new Set<string>()
   const shut = new Set<string>()
   const { fs, ui } = engine.$
@@ -133,7 +132,7 @@ const lineNoted: Files = {
     target: exclude,
     value: line,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
   }),
 }
@@ -141,7 +140,7 @@ const lineNoted: Files = {
 test('each name orchestra keeps is on the list, and each answer deletes what it says and nothing else', async () => {
   const files = {
     ...everything(),
-    ...workOf('till', { workspace: '/till', end: { at: recorded.createdAt, how: 'done' } }),
+    ...workOf('till', { workspace: '/till', end: { at, how: 'done' } }),
     [`${data}/held/till.json`]: holding('till'),
     [`${data}/waiting/workspace/till-L-1.json`]: leftBy('till'),
     ...lineNoted,

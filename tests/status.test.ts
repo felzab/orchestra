@@ -14,6 +14,7 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { momentOf } from '../mod/text/week-stop.ts'
 import { workTexts } from '../mod/text/work.ts'
+import { at } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const me = 'this-conversation'
@@ -21,7 +22,7 @@ const data = '/home/ada/.local/share/orchestra'
 const key = await keyOf('/shop')
 const now = Date.UTC(2026, 1, 2, 3, 4, 5)
 const today = '2026-02-02T03:00:00+00:00'
-const longAgo = '2026-01-02T03:04:05+00:00'
+const longAgo = at
 
 const session = (name: string, change: Partial<Work['sessions'][0]> = {}): Work['sessions'][0] => ({
   number: 1,

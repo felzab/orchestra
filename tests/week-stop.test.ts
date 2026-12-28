@@ -1,7 +1,7 @@
 // The person's stop for the week: when it holds new agents, what is said of it, and what goes on after the reset. The
 // ledger's part of a hold stands in tests/holds.test.ts, and the yes to usage credits in tests/extra-usage.test.ts.
 import type { EngineInterface, SessionUsage } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -20,7 +20,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
-import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { answerFrom, at, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, started, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 45)
@@ -461,22 +461,15 @@ test('where the session was to go on by itself and cannot, or can after all, the
 const endsNow = 'Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "'
 
 test('at the stop a conversation that builds by itself is told to end its turn as soon as Claude Code names the new share', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller({ ...worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }), now })
+  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 81, resetsAt: inHours(23) }] }
-  on('session.usage', () => ({ value: usage }))
-  const others = ((event: string, ...rest: []) =>
-    event === 'session.usage' ? undefined : (on as (...args: unknown[]) => unknown)(event, ...rest)) as unknown as typeof on
-  answerFrom(engine, others, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
-  on('agent.list', () => ({ value: [] }))
-  on('tool.register', () => ({ deny: 'it is only listed' }))
+  answerFrom({ $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
   const told: string[] = []
   on('session.append', (_$, e, next) => {
     told.push(JSON.stringify(e.message))
     return next(e)
   })
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   for (const time of [1, 2]) {
     await $.session.measure({ ...usage, changed: ['rateLimits'] })
     expect([time, told, faultsIn(engine)]).toEqual([time, [expect.stringContaining('commit what stands, end this turn')], []])

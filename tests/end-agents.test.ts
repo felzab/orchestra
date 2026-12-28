@@ -9,11 +9,10 @@ import { endAgentTexts } from '../mod/text/end-agents.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { agentFiles, callOf, cutAt, data, faultsIn, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, cutAt, data, faultsIn, inProject, logged, makeCaller, me, run, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
 const jsonLines = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 

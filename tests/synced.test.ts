@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/io/scope.ts'
 import { isAnswered, syncedOf } from '../mod/io/synced.ts'
-import { data, makeCaller, recorded, run } from './caller.ts'
+import { at, data, makeCaller, recorded, run } from './caller.ts'
 import { type Given, makeEngine, standIn } from './engine.ts'
 
 interface Computer extends Pick<Given, 'platform'> {
@@ -79,7 +79,7 @@ test('the whole name of a trace, in the folder or above one nobody may list, is 
 })
 
 test('the person has answered for a folder where a work that builds names it, ended or not', async () => {
-  const end = { at: recorded.createdAt, how: 'done' } as const
+  const end = { at, how: 'done' } as const
   for (const [work, answer] of [
     [{ kind: 'build' }, true],
     [{ kind: 'build', end }, true],

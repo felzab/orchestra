@@ -2,11 +2,11 @@ import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
 import { nextCheckName, runs } from '../mod/io/agents.ts'
-import { data, makeCaller, me, recorded, worked } from './caller.ts'
+import { at, data, makeCaller, me, worked } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 test('a name that another work of the same conversation gave is given to nobody else', async () => {
-  const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+  const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
   const beside = (name: string, conversation: string, ...orders: readonly string[]) => {
     const text = (files[`${data}/shop/work.json`] ?? '').replaceAll('"shop"', `"${name}"`).replaceAll(me, conversation)
     return { [`${data}/${name}/work.json`]: text, ...Object.fromEntries(orders.map((order) => [`${data}/${name}/briefs/${order}`, ''])) }

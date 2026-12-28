@@ -8,7 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { approvalTexts } from '../mod/text/command-approval.ts'
 import { partTexts } from '../mod/text/long-question.ts'
-import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { at, callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
 import { type Calls, loadLimit } from './engine.ts'
 import { type Given, standIn } from './engine.ts'
 
@@ -81,7 +81,7 @@ const yesTo = (change: JsonObject): string =>
     words: 'Run it',
     question: install,
     work: 'shop',
-    at: '2026-01-02T03:04:05+00:00',
+    at,
     workspace: '/shop',
     digest,
     ...change,

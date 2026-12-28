@@ -6,6 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { storeTexts } from '../mod/text/store.ts'
+import { at } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
@@ -27,9 +28,9 @@ function workNamed(name: string, fields: Partial<Work> = {}): string {
     workspace: '/home/me/shop',
     remote: null,
     pluginVersion: '1.0.0',
-    createdAt: '2026-01-02T03:04:05+00:00',
+    createdAt: at,
     end: null,
-    sessions: [{ number: 1, name: `${name}-1`, branch: null, base: null, conversations: [], start: '2026-01-02T03:04:05+00:00', end: null, way: 'simple', wayReason: null, stoppedAt: null }],
+    sessions: [{ number: 1, name: `${name}-1`, branch: null, base: null, conversations: [], start: at, end: null, way: 'simple', wayReason: null, stoppedAt: null }],
     ...fields,
   }
   return JSON.stringify(work)

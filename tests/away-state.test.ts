@@ -2,10 +2,9 @@ import { expect, test } from 'claude-code/testing'
 import type { Away, Session } from '../mod/core/records.ts'
 import { readAway, tellWhileAway } from '../mod/io/away.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
-const at = recorded.createdAt
 const workPath = `${data}/shop/work.json`
 
 const went = (): Promise<object> => Promise.resolve({ output: 'Sent.' })

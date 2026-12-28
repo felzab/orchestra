@@ -7,7 +7,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
-import { agentFiles, callOf, cutAt, data, faultsIn, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, at, callOf, cutAt, data, faultsIn, held, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -27,7 +27,7 @@ const ended = /^The work shop has ended\. It took [^.]*\. Nobody checked it\. Sa
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. It asks for no check. */
 const session = (change: Partial<Work['sessions'][0]> = {}) =>
-  worked(me, { way: 'quick', conversations: [{ id: me, title: null, since: recorded.createdAt }], ...change })
+  worked(me, { way: 'quick', conversations: [{ id: me, title: null, since: at }], ...change })
 
 /** A project with git, in whose open session agents have had trees of their own. */
 function shop(change: Partial<Work['sessions'][0]> = {}) {
@@ -65,7 +65,7 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
   })
   const standsAt = (path: string): boolean => [...files.keys()].some((one) => `${one}/`.startsWith(`${path}/`))
   const append = (kind: string, fields: JsonObject): void => {
-    const line = { at: recorded.createdAt, kind, session: 'shop-1', conversation: me, ...fields }
+    const line = { at, kind, session: 'shop-1', conversation: me, ...fields }
     files.set(log, `${files.get(log) ?? ''}${JSON.stringify(line)}\n`)
   }
   return {

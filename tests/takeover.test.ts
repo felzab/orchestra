@@ -19,9 +19,8 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { planted } from './caller.ts'
-import { makeEngine, standIn } from './engine.ts'
+import { makeEngine, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
 const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const start = timeAt(now - 3_600_000)

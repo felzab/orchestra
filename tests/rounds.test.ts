@@ -15,7 +15,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { data, makeCaller, me, worked } from './caller.ts'
+import { at, data, makeCaller, me, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -43,7 +43,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
     name: 'CHECK',
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: '2026-01-02T03:04:05+00:00',
+    dispatchedAt: at,
   }
   const helper = { name: 'CHECK', session: 'shop-1', state: 'running', report: null, agentId, rounds: 1 }
   const engine = makeCaller({

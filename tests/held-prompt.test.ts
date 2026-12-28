@@ -5,7 +5,7 @@ import { parseLines } from '../mod/core/segments.ts'
 import { holdPrompt } from '../mod/events/away.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { agentFiles, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, data, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -26,7 +26,7 @@ function shopWith({ isAway = true, holder = me, sentBy = me } = {}) {
   const { files = {} } = worked(holder)
   const path = `${shop}/work.json`
   const record = JSON.parse(files[path] ?? '') as object
-  const left = isAway ? { away: { since: recorded.createdAt } } : {}
+  const left = isAway ? { away: { since: at } } : {}
   const engine = makeCaller({
     files: { ...files, ...agentFiles('a1', 'CHECK'), ...startedBy(sentBy), [path]: JSON.stringify({ ...record, ...left }) },
   })

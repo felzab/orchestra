@@ -6,7 +6,7 @@ import type { JsonObject, Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
-import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -81,7 +81,7 @@ const setUp: WrittenThing = {
   target: '/shop/.git',
   value: null,
   work: 'shop',
-  at: recorded.createdAt,
+  at,
   takenBack: null,
 }
 

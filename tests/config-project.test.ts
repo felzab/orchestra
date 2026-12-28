@@ -9,7 +9,7 @@ import { approvalTexts } from '../mod/text/command-approval.ts'
 import { configProjectTexts as texts } from '../mod/text/config-project.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, cutAt, data, logged, makeCaller, me, run, shownIn, withGit, worked } from './caller.ts'
+import { at, callOf, cutAt, data, logged, makeCaller, me, run, shownIn, withGit, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -191,7 +191,7 @@ test('a command that Claude sets is asked about at once and committed after a ye
   expect([await declined.may('npm test'), declined.asked]).toEqual(['refused', [question]])
 
   const alone = shop({}, 'shop-1', [yes])
-  alone.files.set(record, JSON.stringify({ ...(JSON.parse(alone.files.get(record) ?? '') as object), away: { since: '2026-01-02T03:04:05+00:00' } }))
+  alone.files.set(record, JSON.stringify({ ...(JSON.parse(alone.files.get(record) ?? '') as object), away: { since: at } }))
   const kept = await alone.call(set)
   expect([kept.exitCode, kept.text.split('\n').slice(1), alone.branch(), alone.asked]).toEqual([0, [texts.withoutYes(['npm test'])], ['', 0], []])
 })

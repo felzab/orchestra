@@ -10,7 +10,7 @@ import type {
   ToolCallResult,
   TurnStepInput,
 } from 'claude-code'
-import { type Engine as Mod, expect, mock, test } from 'claude-code/testing'
+import { type Engine as Mod, expect, test } from 'claude-code/testing'
 import { briefFile } from '../mod/core/paths.ts'
 import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -20,28 +20,15 @@ import { answerReport } from '../mod/events/end.ts'
 import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
-import {
-  answerFrom,
-  data,
-  faultsIn,
-  held,
-  inProject,
-  logged,
-  makeCaller,
-  me, shownIn,
-  withGit,
-  worked
-} from './caller.ts'
-import { loadLimit, standIn } from './engine.ts'
+import { answerFrom, at, data, faultsIn, held, inProject, logged, makeCaller, me, shownIn, started, withGit, worked } from './caller.ts'
+import { loadLimit, now, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
 const cache = '/home/ada/.cache/orchestra'
 const personal = `${data}/my-settings.json`
-const at = '2026-01-02T03:04:05+00:00'
 /** The time the made-up engine's clock gives, as orchestra writes it. */
-const now = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
 
 /**
  * The call that sends out whoever checks. The folder's Git holds no change of the session's, so what stands behind the
@@ -332,7 +319,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       tree: null,
       branch: null,
       rounds: 1,
-      dispatchedAt: now,
+      dispatchedAt: timeAt(now),
       lastEventAt: null,
       errand: { where: 'The till stands in src/till.ts.', harm: null, further: null, succeeds: null },
       reads: null,
@@ -345,14 +332,14 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     model: 'claude-opus-5-5',
     tree,
     branch: 'worktree-agent-a7',
-    lastEventAt: now,
+    lastEventAt: timeAt(now),
   })
   const index = { work: 'shop', name: 'CHECK', session: 'shop-1', conversation: me }
   expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
   // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
   // last heard of stands in the state alone, for the next write of the record.
   await step(folder.$, 'a7', 'high')
-  expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high', lastEventAt: now })
+  expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high', lastEventAt: timeAt(now) })
   await folder.$.clock.sleep(60_000)
   const written = [...folder.files]
   await step(folder.$, 'a7', 'low')
@@ -633,9 +620,9 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
   const { result } = await dispatch(folder.$, ordered, { beneath })
   expect(result).toEqual({ result: 'started' })
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
-  const evidence = `The agent CHECK started at ${now}.`
+  const evidence = `The agent CHECK started at ${timeAt(now)}.`
   // Another agent's entries, and a question, stay open.
-  expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: now, event: 'close', how: 'started', evidence })))
+  expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: timeAt(now), event: 'close', how: 'started', evidence })))
   // The agent ends, and no dispatch waits for a free place any more.
   const submitted: string[] = []
   const submit = ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text }))
@@ -662,22 +649,15 @@ async function registered(
   on: On,
   {
     answer = () => ({ result: 'started' }),
-    planted = {},
+    detect = () => Promise.resolve(null),
   }: {
     answer?: (e: ToolCallInput) => ToolCallResult | Promise<ToolCallResult>
-    planted?: Readonly<Record<string, () => unknown>>
+    /** Claude Code's look at the folder by git. */
+    detect?: () => Promise<null>
   } = {},
 ) {
   const engine = makeCaller({ files: { ...worked(me).files, [`${shop}/request.md`]: 'A till that adds up tea.\n' } })
-  // What a test plants in place of Claude Code's own answer.
-  const others = ((event: string, ...rest: unknown[]) =>
-    Object.hasOwn(planted, event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
-  answerFrom(engine, others, me)
-  for (const [event, handler] of Object.entries(planted)) (on as (...all: unknown[]) => unknown)(event, handler)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.parse(at) })
-  on('agent.list', () => ({ value: [] }))
-  on('tool.register', () => ({ deny: 'it is only listed' }))
+  answerFrom({ $: standIn(engine.$, { vcs: { detect } }) }, on)
   /** Each `Agent` call that reached Claude Code beneath the mod. */
   const reached: Record<string, unknown>[] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
@@ -685,7 +665,7 @@ async function registered(
     return answer(e)
   })
   // The start of the conversation notes the work that it holds.
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   return { engine, reached }
 }
 
@@ -745,14 +725,13 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
 })
 
 test('where the handler throws before it goes on, the call goes on once as it was made, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
-  // Claude Code's look at the folder by git gives no answer at the call.
   const looks = { isBroken: false }
-  const look = () => {
-    if (!looks.isBroken) return null
+  const detect = () => {
+    if (!looks.isBroken) return Promise.resolve(null)
     looks.isBroken = false
-    throw new Error('did not answer within 10000ms')
+    return Promise.reject(new Error('did not answer within 10000ms'))
   }
-  const { engine, reached } = await registered($, on, { planted: Object.fromEntries([['vcs.detect', look]]) })
+  const { engine, reached } = await registered($, on, { detect })
   looks.isBroken = true
   await $.tool.call({ tool: 'Agent', ...ordered })
   expect(reached).toEqual([expect.objectContaining(ordered)])
@@ -763,10 +742,7 @@ test('where the handler throws before it goes on, the call goes on once as it wa
 
 test("where the step's handler throws, the request goes on once, and one fault is recorded", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...sentOutBy(me, me) } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.parse(at) })
-  on('agent.list', () => ({ value: [] }))
+  answerFrom(engine, on)
   on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
   let steps = 0
   const done = { turnId: 't1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null } as const

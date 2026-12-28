@@ -8,9 +8,8 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
-import { standIn } from './engine.ts'
+import { now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
 const folder = `${data}/shop`
 const ledger = `${folder}/ledger/0001.jsonl`
@@ -46,7 +45,6 @@ const listed = (id: string, status: AgentInfo['status'] = 'running', type = 'gen
 /** The work 'shop', held by this conversation, with its agents CART and SHELF, and Claude Code's list of agents. */
 function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: Readonly<Record<string, string>> = {}) {
   const engine = makeCaller({
-    now,
     files: {
       ...worked(me).files,
       [`${folder}/agents/CART.json`]: record('CART', 'a1'),

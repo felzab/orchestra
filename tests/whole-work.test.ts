@@ -22,7 +22,7 @@ import { freshCheckTexts } from '../mod/text/fresh-check.ts'
 import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
+import { at, callOf, data, inProject, makeCaller, me, run } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -729,7 +729,7 @@ test('a further look whose message names no commit counts for what stood as it w
   await folder.wake('CHECK', 'The sums are mended.')
   // What it writes itself meanwhile names nothing it was sent to.
   const messages = `${shop}/messages/CHECK.md`
-  const own = `${messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'CHECK', true)}\n\n\`\`\`\nI began at ${built}.\n\`\`\`\n`
+  const own = `${messageTexts.heading(at, 2, 'CHECK', true)}\n\n\`\`\`\nI began at ${built}.\n\`\`\`\n`
   folder.files.set(messages, `${folder.files.get(messages) ?? ''}\n${own}`)
   await folder.wait()
   folder.change('till.ts', lines(363))
@@ -1585,7 +1585,7 @@ test('the way past it sends the message to the one who checked, and a question o
   await checked(asking, 'A sum is 2 cents short.')
   asking.change('till.ts', lines(60))
   await asking.rest('CHECK')
-  asking.files.set(`${shop}/ledger/0001.jsonl`, `${JSON.stringify({ id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'With tax?', holder: 'coordinator', agent: 'CHECK' })}\n`)
+  asking.files.set(`${shop}/ledger/0001.jsonl`, `${JSON.stringify({ id: 'L-1', at, event: 'open', kind: 'question', text: 'With tax?', holder: 'coordinator', agent: 'CHECK' })}\n`)
   expect(await asking.wake('CHECK', 'With tax.')).toBe(null)
 })
 
@@ -1617,7 +1617,7 @@ test('a message that a hold kept back closes once a fresh agent has it, and anot
   await checked(folder, 'A sum is 2 cents short.')
   const message = `Mended at ${folder.change('till.ts', lines(60))}.`
   const file = `${shop}/messages/CHECK.md`
-  const [earlier, other] = ['2026-01-02T03:04:05+00:00', '2026-01-02T03:05:05+00:00']
+  const [earlier, other] = [at, '2026-01-02T03:05:05+00:00']
   folder.files.set(file, [[earlier, message], [other, 'Is it dear?']].map(([at = '', text = '']) => `## ${at} · round 2 · coordinator\n\n\`\`\`\n${text}\n\`\`\`\n`).join(''))
   const entry = (id: string, at: string): string =>
     `${JSON.stringify({ id, at, event: 'open', kind: 'message', text: holdTexts.message('CHECK', file, at), holder: 'coordinator', trigger: 'go-on', agent: 'CHECK', messageAt: at })}\n`
@@ -1629,7 +1629,6 @@ test('a message that a hold kept back closes once a fresh agent has it, and anot
 })
 
 test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
-  const at = '2026-01-02T03:04:05+00:00'
   const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
     ...{ round: number, at, state, ruling: null },
     items: [{ number: 1, kind: 'approve', question: `Is header ${String(number)} right?` }, { number: 2, kind: 'choose', question: 'Blue or red?', entry: 'L-1' }],

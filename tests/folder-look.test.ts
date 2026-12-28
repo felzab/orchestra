@@ -9,7 +9,7 @@ import { folderSection } from '../mod/ops/folder-section.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
+import { at, faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -171,7 +171,7 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     target: '/shop/.git',
     value: null,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
   }
   const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }

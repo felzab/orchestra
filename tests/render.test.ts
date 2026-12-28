@@ -5,7 +5,7 @@ import type { Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { render } from '../mod/ops/render.ts'
 import { renderTexts } from '../mod/text/render.ts'
-import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { type Calls, type Given, standIn } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -81,7 +81,7 @@ test('a picture is made for the conversation that works here, in the folder of i
     ['coordinator', {}, true],
     ['agent', { files: agentFiles(agentId, 'CHECK') }, false],
     // No session is open.
-    ['coordinator', worked(me, { end: '2026-01-02T03:04:05+00:00' }), false],
+    ['coordinator', worked(me, { end: at }), false],
   ] as const) {
     const shop = computer(given)
     const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390] }, caller)

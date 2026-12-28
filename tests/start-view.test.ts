@@ -12,10 +12,9 @@ import { folderTexts } from '../mod/text/folder.ts'
 import { setUpTexts } from '../mod/text/setup.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { agentFiles, at, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const bytes = (text: string): number => new TextEncoder().encode(text).length
 
 /** The first session of the work `shop` in this conversation, or in the one `change` names. */

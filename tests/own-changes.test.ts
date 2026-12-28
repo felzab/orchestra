@@ -9,7 +9,7 @@ import { folderTexts } from '../mod/text/folder.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const whose = { work: 'shop', branch: 'shop-1' }
@@ -128,7 +128,7 @@ test('without git that answers going on stops, and git is asked nothing for a se
   ] as const) {
     expect(await seeTo(engine, onBranch)).toEqual(ends)
   }
-  for (const change of [{ branch: null }, { ...onBranch, end: recorded.createdAt }]) {
+  for (const change of [{ branch: null }, { ...onBranch, end: at }]) {
     expect(await seeTo(failing(refusal), change)).toEqual(goes)
   }
 })

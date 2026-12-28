@@ -5,7 +5,7 @@ import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
+import { agentFiles, at, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
 import { type Engine, type Given, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
@@ -25,7 +25,7 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
     target: file,
     value: line,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
     ...change,
   }),
@@ -67,7 +67,7 @@ const deleteFolder = (files: Engine['files'], path: string): void => {
 
 test('the excluded line goes where nothing needs it any more, and otherwise it stays and the reason is said', async () => {
   const noted = { ...workOf('shop'), ...written('one', {}), [file]: `*.log\n${line}\n` }
-  const ended = { end: { at: recorded.createdAt, how: 'done' as const } }
+  const ended = { end: { at, how: 'done' as const } }
   const addTree =
     (path: string, isDeleted = false): Project['made'] =>
     (git, { files }) => {
@@ -116,7 +116,7 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
     ['the line changed', `/${line}*\n`, {}, 'no longer reads as orchestra wrote it'],
     ['the line taken out', '*.log\n', {}, undefined],
     ['the file gone', null, {}, undefined],
-    ["the person's own line", `${line}\n`, { files: written('one', { takenBack: recorded.createdAt }) }, undefined],
+    ["the person's own line", `${line}\n`, { files: written('one', { takenBack: at }) }, undefined],
     ['not saved as UTF-8', `# B\uFFFDro\n${line}\n`, {}, 'not saved as UTF-8'],
     ['no git', `${line}\n`, { hasNoGit: true }, 'orchestra could not find out'],
   ]
@@ -160,7 +160,7 @@ test('a line in a file that another program holds stays and is named', async () 
 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
   const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
-  const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other' }
+  const inLog = { at, session: 'shop-1', conversation: 'other' }
   const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
   const config = '/shop/.claude/orchestra/config.json'
   const { $: whole } = project({
@@ -371,7 +371,7 @@ test('the name orchestra wrote into the repository it set up is said while new c
 
 test('of a work whose linked worktree is gone, all is named that its agents left in the main checkout', async () => {
   const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
-  const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
+  const inLog = { at, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
   for (const noted of [
     agentFiles('a1', 'CHECK'),
     { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },

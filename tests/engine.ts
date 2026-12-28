@@ -9,6 +9,9 @@ import type { EngineInterface } from 'claude-code'
  */
 export const loadLimit = 30_000
 
+/** What the clock shows as a test begins, unless it says otherwise. */
+export const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+
 /** Calls a test makes up, by their names in `$`. What they are given and answer stands open, their names do not. */
 export type Calls = {
   readonly [Group in keyof EngineInterface]?: { readonly [Name in keyof EngineInterface[Group]]?: unknown }
@@ -24,6 +27,7 @@ export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
   readonly links?: Readonly<Record<string, string | null>>
+  /** What the clock shows, by default `now`. */
   readonly now?: number
   readonly cwd?: string
   /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
@@ -78,7 +82,7 @@ export function makeEngine(given: Given = {}): Engine {
   const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
   const timers = new Set<{ at: number; run: () => void }>()
-  let now = given.now ?? Date.UTC(2026, 0, 2, 3, 4, 5)
+  let time = given.now ?? now
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
   const refusal = (code: string, words: string): string => `${code}: ${words} failed: ${code}`
@@ -97,7 +101,7 @@ export function makeEngine(given: Given = {}): Engine {
   }
   const put = (path: string, text: string): void => {
     files.set(landed(path), text)
-    changedAt.set(landed(path), now)
+    changedAt.set(landed(path), time)
   }
   const take = (path: string): string => {
     const text = files.get(landed(path))
@@ -193,27 +197,27 @@ export function makeEngine(given: Given = {}): Engine {
       list: (folder: string) => answer(() => list(folder)),
     },
     clock: {
-      now: () => answer(() => now),
+      now: () => answer(() => time),
       sleep: (milliseconds: number) =>
         answer(() => {
-          now += milliseconds
-          for (const timer of [...timers].filter(({ at }) => at <= now)) {
+          time += milliseconds
+          for (const timer of [...timers].filter(({ at }) => at <= time)) {
             timers.delete(timer)
             timer.run()
           }
         }),
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
-        const timer = { at: now + milliseconds, run }
+        const timer = { at: time + milliseconds, run }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
       // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
       every: (milliseconds: number, run: () => void) => {
         const timer = {
-          at: now + milliseconds,
+          at: time + milliseconds,
           run: () => {
-            timer.at = now + milliseconds
+            timer.at = time + milliseconds
             timers.add(timer)
             run()
           },

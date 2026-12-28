@@ -4,6 +4,7 @@ import { keyOf } from '../mod/core/paths.ts'
 import { isOffered, setOffered } from '../mod/io/offered.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { findHeldWork } from '../mod/events/session.ts'
+import { at } from './caller.ts'
 import { loadLimit, makeEngine } from './engine.ts'
 
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
@@ -66,7 +67,7 @@ test('each page for a model brings the tools to the conversation and to no agent
 
 const me = 'this-conversation'
 const data = '/home/ada/.local/share/orchestra'
-const since = '2026-01-02T03:04:05+00:00'
+const since = at
 
 async function folderOf(conversation: string, sessionEnd: string | null) {
   const session = {

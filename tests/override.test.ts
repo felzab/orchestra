@@ -7,14 +7,12 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { planted } from './caller.ts'
+import { at, planted } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const me = 'this-conversation'
 const data = '/home/ada/.local/share/orchestra'
 const workPath = `${data}/shop/work.json`
-const at = '2026-01-02T03:04:05+00:00'
-
 const session = (number: number, end: string | null): Work['sessions'][0] => ({
   number,
   name: `shop-${String(number)}`,

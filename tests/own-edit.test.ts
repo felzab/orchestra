@@ -5,18 +5,7 @@ import type { Work } from '../mod/core/records.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { takePrompt } from '../mod/events/turn.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import {
-  data,
-  faultsIn,
-  held,
-  inProject,
-  makeCaller,
-  me,
-  recorded,
-  run,
-  shownIn,
-  worked
-} from './caller.ts'
+import { at, data, faultsIn, held, inProject, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -74,7 +63,6 @@ test('once another conversation has taken the folder, the change under way is re
 })
 
 test('a conversation whose work or session has ended, or that never held one, takes a prompt and changes a file without a word', async () => {
-  const at = recorded.createdAt
   const sessions = recorded.sessions.map((session) => ({ ...session, end: at }))
   for (const [label, record, isTaken] of [
     ['its session ended', { sessions }, false],

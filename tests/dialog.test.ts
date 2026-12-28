@@ -12,10 +12,9 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
-import { type Engine, type Given, standIn } from './engine.ts'
+import { at, callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { type Engine, type Given, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minute = 60_000
 const rulingsPath = `${data}/shop/rulings.jsonl`
 const ledgerPath = `${data}/shop/ledger/0001.jsonl`
@@ -31,7 +30,6 @@ interface Recorded {
 /** A folder whose conversation holds the work `shop`, unless the test gives another. */
 function folderOf(given: Given = worked(me)) {
   const engine = makeCaller({
-    now,
     ...given,
     files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...given.files },
   })
@@ -205,7 +203,7 @@ test('a question left open holds what its options mean once, above what the pers
 })
 
 test('two answers of one dialog are two rulings on their question alone, each with what was offered', async () => {
-  const folder = folderOf(worked(me, { end: '2026-01-02T03:04:05+00:00' }))
+  const folder = folderOf(worked(me, { end: at }))
   const options = ['Red', 'Blue (recommended)']
   const dialog = dialogOf({ 'Which wall?': 'Red', 'Which door?': 'Blue (recommended)' }, options)
   expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([1, 2])))

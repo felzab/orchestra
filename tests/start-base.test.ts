@@ -3,7 +3,7 @@ import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
+import { at, callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
 import { standIn } from './engine.ts'
 
 type Git = (...args: readonly string[]) => string
@@ -73,7 +73,7 @@ const setUp = {
   target: '/shop/.git',
   value: null,
   work: 'shop',
-  at: recorded.createdAt,
+  at,
   takenBack: null,
 }
 

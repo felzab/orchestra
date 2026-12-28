@@ -9,7 +9,7 @@ import type {
   ToolCallInput,
   ToolCallResult,
 } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import type { Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -41,12 +41,11 @@ import {
   shownIn,
   worked,
 } from './caller.ts'
-import { loadLimit, standIn } from './engine.ts'
+import { type Calls, loadLimit, now, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 
 /** An agent of orchestra's of the work `shop`, by its id and name, with its index and its record. */
 const agentOf = (agentId: string, name: string, state = 'running'): Record<string, string> => ({
@@ -546,21 +545,14 @@ function registered(
   {
     stoppedAt = null as string | null,
     files = {} as Record<string, string>,
-    // What a test answers in place of Claude Code.
-    planted = {} as Record<string, () => unknown>,
+    calls = {} as Calls,
   },
   beneath: { agent?: () => ToolCallResult; spawn?: () => void } = {},
 ) {
   const engine = ordered({ stoppedAt })
   for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
-  const others = ((event: string, ...rest: unknown[]) =>
-    Object.hasOwn(planted, event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
-  answerFrom(engine, others, me)
-  for (const [event, handler] of Object.entries(planted)) (on as (...all: unknown[]) => unknown)(event, handler)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
+  answerFrom({ $: standIn(engine.$, calls) }, on)
   on('state.get', { plugin: 'orchestra', key: 'heldWork' }, () => ({ value: { value: 'shop', version: 1 } }))
-  on('agent.list', () => ({ value: [] }))
   const reached = { agent: 0, spawn: 0 }
   on('tool.call', { tool: 'Agent' }, () => {
     reached.agent += 1
@@ -593,13 +585,16 @@ test("while the stop stands, a start of orchestra's whose handler breaks before 
   const { engine, reached } = registered(on, {
     stoppedAt: timeAt(now),
     files: brokenIndex,
-    planted: Object.fromEntries([
-      // The first look for the folder, before any hold is asked, is not answered once.
-      [
-        'session.root',
-        () => (root.isOut ? ((root.isOut = false), { deny: 'did not answer within 10000ms' }) : { value: '/shop' }),
-      ],
-    ]),
+    calls: {
+      session: {
+        // The first look for the folder, before any hold is asked, is not answered once.
+        root: () => {
+          if (!root.isOut) return Promise.resolve('/shop')
+          root.isOut = false
+          return Promise.reject(new Error('did not answer within 10000ms'))
+        },
+      },
+    },
   })
   // Read during a switch too, so they say nothing of who stopped what.
   const fault = 'Nothing new starts until the person goes on, and orchestra had a fault of its own, so'
@@ -639,7 +634,7 @@ test("a start whose handler breaks after it went on keeps Claude Code's answer, 
     on,
     {
       files: agentOf('a7', 'CHECK-8', 'reported'),
-      planted: Object.fromEntries([['fs.remove', () => ({ deny: 'did not answer within 10000ms' })]]),
+      calls: { fs: { remove: () => Promise.reject(new Error('did not answer within 10000ms')) } },
     },
     {
       agent: () => {

@@ -1,12 +1,12 @@
 // The title of a conversation: which one it gets, when it is set, and that one the person gave stays.
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import type { Held, Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
 import { noteTitleEnd, titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, recorded, run, started, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const fileOf = (work: string): string => `${data}/${work}/work.json`
@@ -48,7 +48,7 @@ function openWindow() {
     const work = text === undefined ? { ...recorded, name, sessions: [] } : (JSON.parse(text) as Work)
     const [first] = recorded.sessions
     const number = work.sessions.length + 1
-    const since = recorded.createdAt
+    const since = at
     const conversations = [{ id: conversation, title: null, since }]
     const added = { ...first, number, name: `${name}-${String(number)}`, conversations }
     const sessions = [...work.sessions.map((one) => ({ ...one, end: since })), added]
@@ -219,14 +219,12 @@ test("the folder's file bears the title in force without its secrets, and anothe
 
 test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', { timeoutMs: loadLimit }, async ($, on) => {
   noteTitleEnd(me, 'other')
-  const since = recorded.createdAt
+  const since = at
   const conversations = [{ id: me, title: null, since }]
   const engine = makeCaller(worked(me, { conversations }))
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  answerFrom(engine, on)
   on('classic.UserPromptSubmit', () => ({ additionalContext: ['from beneath'] }))
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   expect(await $.classic.UserPromptSubmit({ prompt: 'go on' })).toEqual({
     additionalContext: ['from beneath'],
     sessionTitle: 'shop-1',

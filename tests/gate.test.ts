@@ -7,7 +7,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { gateStand } from '../mod/ops/gate-stand.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { gateTexts } from '../mod/text/gate.ts'
-import { callOf, cutAt, data, held, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { at, callOf, cutAt, data, held, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -21,7 +21,7 @@ const twoProjects = [
 ]
 
 const lineOf = (kind: string, fields: JsonObject, session = 'shop-1'): string =>
-  JSON.stringify({ at: '2026-01-02T03:04:05+00:00', kind, session, conversation: me, ...fields })
+  JSON.stringify({ at, kind, session, conversation: me, ...fields })
 /** A gate in which these commands ended so. */
 const gated = (codes: Readonly<Record<string, number>>, session?: string, commit = 'c0'): string => {
   const commands = Object.entries(codes).map(([command, exitCode]) => ({ command, exitCode, seconds: 1, output: 'o' }))

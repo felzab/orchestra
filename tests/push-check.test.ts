@@ -14,7 +14,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
-import { agentFiles, broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { agentFiles, at, broken, callOf, cutAt, data, inProject, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import { type Calls, type Given, standIn } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
@@ -404,7 +404,7 @@ test('a key in a commit goes out on the answer to its one question alone, and th
 test('a push that met a key while the person was away is kept for them, and asks them once they are back', async () => {
   const { files = {} } = worked(me)
   const record = `${data}/shop/work.json`
-  const away = { ...(JSON.parse(files[record] ?? '') as object), away: { since: recorded.createdAt } }
+  const away = { ...(JSON.parse(files[record] ?? '') as object), away: { since: at } }
   const engine = shop({ log: leaking, answers: [pushTexts.yes], files: { ...files, [record]: JSON.stringify(away) } })
   engine.state.set('heldWork', 'shop')
   const { deny } = await engine.call('git push')

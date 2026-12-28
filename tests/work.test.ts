@@ -14,9 +14,8 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
-import { type Calls, type Engine, type Given, makeEngine, standIn } from './engine.ts'
+import { type Calls, type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
 const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const shop = `${data}/shop`
@@ -38,7 +37,6 @@ type Programs = (
 /** A folder `/shop` in which the conversation `me` runs, with no git unless `programs` says otherwise. */
 function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => null): Folder {
   const engine = makeEngine({
-    now,
     conversation: 'me',
     env: { HOME: '/home/ada' },
     ...given,

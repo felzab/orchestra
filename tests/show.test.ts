@@ -4,12 +4,10 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
-import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { at, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
-const at = '2026-01-02T03:04:05+00:00'
-
 const opened = (id: string, holder: string): object => ({ event: 'open', id, at, kind: 'question', text: 'Which?', holder })
 const ledger = [
   opened('L-1', 'person'),
