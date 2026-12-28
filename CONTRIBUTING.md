@@ -286,9 +286,9 @@ follows its merge. Whoever updates gets the new version from that merge on, so e
 Whoever installs between two releases gets the newest commit of `main` under the old version's number, and no
 repair of it before the next release. So release soon after a merge that changes what people run.
 
-1. **Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
-   Node in `.node-version`, and with a new major release of Node `@types/node`. `pnpm install` then brings the
-   lockfile in line.
+1. **Move these development tools by hand:** pnpm in `packageManager` of `package.json`, Node in
+   `.node-version`, and with a new major release of Node `@types/node`, for which Dependabot's own proposal is
+   closed until then. `pnpm install` brings the lockfile in line.
 2. **Look whether the fields of Claude Code's own tools still have their names,** such as `file_path` of
    `Edit`. No published file holds them, but Claude Code writes them down when it starts in a terminal with a
    plugin's folder. Start its latest release so in your clone, on Windows in Git Bash, and leave it with `/exit`:
