@@ -110,7 +110,8 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
   they go on changing fails later. Name at the end an older one of theirs that does.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
-- Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
+- Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
+  to somebody.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
   and build on in the same turn.
@@ -172,6 +173,8 @@ When they do, ask first what is open, by section 3. Then call `open` with the wo
 level this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open` gives in
 place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
-Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say
-they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then:
-build on by what you would have recommended, where that can be undone, and name it at the end.
+Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Before a push look
+through all that the remote lacks, older commits and the folder's first one too, since the program looks for keys alone,
+and ask about what is secret or private in it. Where they say they leave, call `away` with their words and end the turn
+with all it has you tell them. Orchestra wakes you then: build on by what you would have recommended, where that can be
+undone, and name it at the end.
