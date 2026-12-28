@@ -26,16 +26,15 @@ Then call `begin` before any other tool of orchestra's:
 - **Nothing was typed, or words that only say yes or go on:** without fields.
 - **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
 
-Where it refuses, say what it says and stop. Where it names anything that waits here or has to be settled first,
-read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it. For a next stage alone, with nothing
-typed, `begin` itself says all.
+Where it refuses, say what it says and stop. Where it names anything that waits here, but for a next stage alone with
+nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
 
 ## 2. Which way
 
 Go the simple way, sections 3 to 6, whatever the size, unless:
 
 - a part waits for something outside, or they are to use it before the rest is built on it;
-- they ask for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart;
+- they ask for a review, of a change or of a thing as it stands;
 - they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
 Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
@@ -54,15 +53,14 @@ for all else, such as what they check at a glance.
 ## 3. Ask before you build
 
 Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as a letter, a report, slides, a flyer or a
-translation, for a page people look at, a tool or account the work names, such as Figma, a request to find the cause of a
-fault, and before a step that interrupts a service others use.
+translation, for a page people look at, a tool or account the work names, a request to find the cause of a fault, and
+before a step that interrupts a service others use.
 
 Read all that is there first, data, notes and old pages too. Then ask what they would notice in the result and nothing
 here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
-- of a text or a look: whom it is for, what it shall bring about with them, and how it reaches them, such as on a phone,
-  in print or read aloud;
+- of a text or a look: whom it is for, what it shall bring about with them, and how it reaches them, such as in print;
 - a fact that stands nowhere: whom to call, where a thing lies;
 - whether something private may stand where others see it, such as a name or a lock's number;
 - which holds where two notes disagree.
@@ -72,11 +70,10 @@ example, your recommendation first. An answer in their own words or figures is n
 type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most: what they
 get, what you took for granted, who checks it, one fresh agent or two at `thorough` and one more above about 5,000
 lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
-that it then lies in their folder on this computer, or in their main version where they use Git themselves, and nothing
-goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and the computer
-awake. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the
-yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says that nobody typed the start,
-its words count.
+that it then lies in their folder, or in their main version where they use Git themselves, and nothing goes online, how
+long it takes and how much of their week, as `begin` says, that this window stays open and the computer awake. Where the
+request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the yes to Git, where
+`begin` wants one; but where `begin` says that nobody typed the start, its words count.
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -138,8 +135,8 @@ try with the newest part what the parts before it do with it. Where something ag
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
 builds. Once a stage is in their main version, have them begin that one in a new conversation, by `/clear` and
-`/orchestra:start`, which finds all that was agreed; while they are away, `open` it here by the work's name. Their
-first yes covers every stage: ask there only what is new.
+`/orchestra:start`; while they are away, `open` it here by the work's name. Their first yes covers every stage: ask
+there only what is new.
 
 **Where a check looks at more than about 5,000 lines,** also in one part, all go out at once, each with the next number:
 
@@ -151,11 +148,11 @@ first yes covers every stage: ask there only what is new.
 
 ## 6. The end
 
-Call `gate` where the project has a check of its own, then `end`, which names what is missing or unchecked. Once it has
-ended the work, bring its branch into the main version, unless they said otherwise: a yes to building, also in the
-request, covers it, as does a wish that needed no question. Where the check left something serious open, ask them
-first. Run `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict
-run `git merge --abort`, switch back and tell them what Git said.
+Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, bring its branch into
+the main version, unless they said otherwise: a yes to building, also in the request, covers it, as does a wish that
+needed no question. Where the check left something serious open, ask them first. Run
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict run
+`git merge --abort`, switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
@@ -165,7 +162,8 @@ file new in theirs that they did not name, say in half a sentence what it is for
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what the check tried, such as tests or a command, and why that is enough; what `end` says that nobody
   checked; what of the check, or of what you saw yourself, you left as it is, and why: each by what it was or not at all,
-  never how many; where their request was the yes, the lines of "Shall I build this?", with the time `end` names;
+  never how many; where their request was the yes, or nobody could answer, the lines of "Shall I build this?", with the
+  time `end` names;
 - that they can write here what should be different, and each extra you did not build, with what it gives.
 
 When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their words and the
