@@ -39,6 +39,8 @@ export const checkOrderTexts = {
   isFollowing: /\bFollow each thing that is kept\b/i,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
+  /** Of the project's own goals. Whoever has one harm alone gets none, since its order says to leave all else. */
+  goals: (path: string): string => `What holds for everything in this project stands in \`${path}\`: hold the work against it too.`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
   settings: (path: string, faults: readonly string[]): string =>
     `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,

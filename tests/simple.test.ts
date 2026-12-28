@@ -587,6 +587,19 @@ test('a small wish behind one that somebody fresh checked for its size goes to t
   expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK-2`, who knows the work')
 })
 
+test("whoever checks all of it holds the work against the project's goals, and whoever has one harm does not", async () => {
+  const path = '/shop/.claude/orchestra/goals.md'
+  for (const hasGoals of [true, false]) {
+    const folder = folderOf()
+    if (hasGoals) folder.files.set(path, 'No cookies.\n')
+    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+    folder.change('till.ts', lines(3))
+    const whole = await folder.send(text, '')
+    const harm = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+    expect([hasGoals, whole.order.includes(checkOrderTexts.goals(path)), harm.order.includes(path)]).toEqual([hasGoals, hasGoals, false])
+  }
+})
+
 test('two who checked all of it are no look for the harm', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.', { way: 'thorough' })
