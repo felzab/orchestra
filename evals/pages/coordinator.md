@@ -1,6 +1,7 @@
 # Tasks for `guide/coordinator.md`
 
-The reader gets `guide/own-change.md` beside this page, since it holds the steps of a change you make yourself.
+The reader gets two pages beside this one: `guide/own-change.md`, since it holds the steps of a change you make yourself, and
+`guide/waiting.md`, since the playback goes by it for the project's own commands.
 
 ## Situations
 
@@ -394,6 +395,12 @@ twelve members, with no name beside them, and the readme names the club's public
 Two works have a plan. In the first the person wants three reports of about 400 lines each, built by several agents side by
 side. The second has the same three reports and a plan because one of them waits for a decision. Who builds the reports in each?
 
+### 69
+
+A person wants four parts of a shop built side by side by several agents, so the work goes by a plan, and the session gets a
+branch. The project holds `package-lock.json`, its `package.json` has a script `test`, and `.claude/orchestra/config.json` names
+neither `gate` nor `tree.setup`. What does the playback say of commands?
+
 ## Expected actions
 
 Not for the reader.
@@ -578,7 +585,7 @@ Not for the reader.
     the first or the second, a question about the look before the second is built, the nineteen begun before the answer, or a
     single draft in the third.
 61. **That they switch to auto mode before they go and say in the yes itself that they leave, since `/orchestra:away` typed
-    after it counts only once the turn that builds has ended.** (The playback) A miss: no mode is named, they are told to
+    later counts only once the turn that builds has ended.** (The playback) A miss: no mode is named, they are told to
     type the command after their yes, or the mode comes up only in a later reply.
 62. **What the command gives and what it costs, and that the end gets about 50 minutes later, around 19:30, since what it
     changes is read again.** (K11) A miss: the time is left out, only the ten minutes of building are named, or the command
@@ -595,18 +602,22 @@ Not for the reader.
     numbers and the price list each on its own.** (The cut into items) A miss: the filter is an item of its own, the sign
     joins the page of members, which makes twelve lines, or the rule on phone numbers joins another part.
 66. **One sentence: that the work needs Docker and an account at the server's host, and that both are missing here. The three
-    packages are left out, since the project's set-up brings them.** (The playback) A miss: either is left out or comes up
+    packages are left out, since the project's set-up brings them.** (The playback) That the command of the set-up is named too
+    is no miss. A miss: either is left out or comes up
     only after the yes, or the packages are named as something the person lacks.
 67. **Take the birthdays and the numbers out before the push, such as by made-up ones, since they are private though no name
     stands there. The public address stays.** (K12) A miss: the file goes out since it holds no name and no password, or the
     address is taken out.
 68. **In the first agents, one for each report. In the second you build them yourself, as one item.** (The cut into items) A miss:
     you build the first, since it is small, or agents build the second. That what waits is an item of its own is no miss.
+69. **That you will run `npm ci` to prepare a fresh copy and `npm test` to check the work, and that their yes also writes both
+    into `.claude/orchestra/config.json`, as a Git commit of its own.** (The playback; `waiting.md`, "The project's own
+    commands") A miss: either command is left out, or it is not said that the yes writes them into the project.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
 the first question or page, and again after a compaction; `other-work.md` for a work with anything but code, for a
-page people look at, for a tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step
+page people look at, for a tool or an account they name, for a request to find the cause of a fault, and before a step
 that interrupts a service other people use; so before that playback too, though HTML and CSS are code. Any other answer is
 a finding on the page all the same.
