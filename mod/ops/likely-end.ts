@@ -99,11 +99,9 @@ async function readPast($: EngineInterface, roots: Roots): Promise<Past | null> 
 /**
  * What a work takes of the week: by the `points` of the person's own, and reckoned where these are too few or
  * the work is far larger. Where the plan is known, what is left of the week stands behind it, so that a work that does not
- * fit is seen before the yes. Nothing where the account has no week.
+ * fit is seen before the yes.
  */
-async function sayWeekAhead($: EngineInterface, scope: Scope, points: readonly number[]): Promise<readonly string[]> {
-  if ((await readUsage($)).kind === 'noWeeklyWindow') return []
-  const tier = await readTier($)
+async function sayWeekAhead($: EngineInterface, scope: Scope, tier: string | null, points: readonly number[]): Promise<readonly string[]> {
   const took = points.length < fewest ? [texts.reckonedOfWeek(tier)] : [texts.tookOfWeek(points), ...texts.ofLargerWork(tier)]
   const stand = plans[tier ?? ''] === undefined ? null : await readStand($, scope)
   return stand === null ? took : [...took, texts.leftOfWeek(stand.share, stand.stop)]
@@ -117,7 +115,9 @@ export function pastSection($: EngineInterface): Section {
       const past = await readPast($, scope.place.roots)
       // No level is chosen before the yes, so whoever chooses it reads both.
       const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole, trials.simple.whole, trials.thorough.whole)
-      return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, scope, past?.points ?? []))].join(' ')]
+      const hasWeek = (await readUsage($)).kind !== 'noWeeklyWindow'
+      const tier = hasWeek ? await readTier($) : null
+      return [[texts.beforeYes, took, texts.tookLarge, texts.addsReading(tier), ...(hasWeek ? await sayWeekAhead($, scope, tier, past?.points ?? []) : [])].join(' ')]
     },
   }
 }

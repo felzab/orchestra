@@ -1,5 +1,5 @@
 // What Claude or the person reads of the end of a work and of what it takes of the week.
-import { linesOfOwnSize } from '../core/check.ts'
+import { linesOfLargeCheck, linesOfOwnSize } from '../core/check.ts'
 import { timeAt } from '../core/time.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
 
@@ -103,11 +103,18 @@ const linesOfLarge = fromTo(largeWorks.map(({ lines }) => Math.round(lines / 100
 const hoursOfFarLarger = fromTo(largeWorks.map(({ lines, minutes }) => ((farLarger / lines) * minutes) / 60), (hours) => hours.toFixed(0))
 
 type Plan = Pick<NonNullable<(typeof plans)[string]>, 'weeks'>
+const inPercent = (share: number): string => String(Number(share.toFixed(share < 10 ? 1 : 0)))
 /** What each took of a week on this plan, in percent. */
-const shareOfLarge = ({ weeks }: Plan): string =>
-  fromTo(largeWorks.map(({ points }) => points * weeks), (share) => String(Number(share.toFixed(share < 10 ? 1 : 0))))
+const shareOfLarge = ({ weeks }: Plan): string => fromTo(largeWorks.map(({ points }) => points * weeks), inPercent)
 const shareOfFarLarger = ({ weeks }: Plan): string =>
   fromTo(largeWorks.map(({ lines, points }) => (farLarger / lines) * points * weeks), (share) => share.toFixed(0))
+
+/**
+ * What it takes to have somebody read how a work is made and to correct what they name, in points as above. In December 2026
+ * four readers took 16 to 26 minutes and mostly about 2 million weighted tokens each, whatever the size of the change, and the
+ * one correction that was measured took 75 minutes and 2.1 million.
+ */
+const pointsOfReading = 4.1 / 6.7
 
 /** When a check that was sent out at `sent` is done with what it brings, or `null` where that takes longer than usual. */
 function whenDone(sent: number, { from, likely, to }: Range, now: number): string | null {
@@ -145,7 +152,13 @@ export const estimateTexts = {
     `For a far larger work name instead, as a rough guess from three works, the ${fromTo(largeWorks.map(({ minutes }) => minutes), String)} minutes that about ${linesOfLarge} changed lines took, the longest where several agents checked. ` +
     `A still larger one takes longer in proportion to its size: ${grouped(farLarger)} changed lines would take some ${hoursOfFarLarger} hours. ` +
     'Say of such a one that this is reckoned from those three works and that nobody has built one that large this way.',
-  /** Of the week, in place of `tookOfWeek` where too few of their own say it. `tier` is the account's plan as `readTier` gives it. */
+  /** Behind that. `tier` is the account's plan as `readTier` gives it. */
+  addsReading: (tier: string | null): string => {
+    const plan = plans[tier ?? '']
+    const ofWeek = plan === undefined ? '' : ` and about ${inPercent(pointsOfReading * plan.weeks)} % of a week on their plan`
+    return `Above about ${grouped(linesOfLargeCheck)} changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name, which adds about an hour and a half${ofWeek}, in a work in stages for each of them, as a rough guess from two works.`
+  },
+  /** Of the week, in place of `tookOfWeek` where too few of their own say it. */
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']
     if (plan === undefined) return 'Say nothing of their week, since nobody can tell how much their plan holds.'

@@ -276,22 +276,25 @@ test('a start says how long it takes and how much of the week by their own, and 
   const large =
     'For a far larger work name instead, as a rough guess from three works, the 47 to 467 minutes that about 6,400 to 28,700 changed lines took, the longest where several agents checked. ' +
     'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those three works and that nobody has built one that large this way.'
+  const read = (ofWeek = ''): string =>
+    `Above about 5,000 changed lines, and at any size where they ask for the best code, one agent first reads how it is made and you correct what they name, which adds about an hour and a half${ofWeek}, in a work in stages for each of them, as a rough guess from two works.`
+  const readOf = (share: string): string => read(` and about ${share} % of a week on their plan`)
   const forLarger = (share: string, ofLarger: string): string =>
     'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from three works: about 6,400 to 28,700 changed lines take ' +
     `about ${share} % of a week on their plan, and 50,000 would take about ${ofLarger} %.`
   // Without a reading of the week they say how long such a work takes alone.
   const unread = Object.fromEntries(own.map((_, index) => [`${data}/old-${String(index)}/log/0001.jsonl`, '']))
   const cases: readonly (readonly [string, string | null, readonly Made[], number | 'none', string, Record<string, string>?])[] = [
-    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${opening}${order('4 to 11')}${left(95)}`],
-    ['Max', 'max_5x', [], 41, `${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.1 to 13 %.${order('9 to 22')}${left(80)}`],
-    ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 5.4 to 64 %.${order('43 to 111')}${left(80)}`],
-    ['no plan known', null, [], 41, `${trials} ${large} ${nobody}`],
-    ['no weekly limit', 'pro', [], 'none', `${trials} ${large}`],
-    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large} ${opening}${order('4 to 11')}${left(95)}`, unread],
-    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${newLook} ${large} The last 2 such works took about 1 % of the week together. ${forLarger('0.5 to 6.4', '4 to 11')}${left(95)}`],
+    ['Ultra', 'max_20x', [], 41, `${texts.beforeYes} ${trials} ${large} ${readOf('0.6')} ${opening}${order('4 to 11')}${left(95)}`],
+    ['Max', 'max_5x', [], 41, `${readOf('1.2')} ${opening} By Anthropic's own figures a week on Max holds half as much as one on Ultra. So on their plan it takes about 1.1 to 13 %.${order('9 to 22')}${left(80)}`],
+    ['Pro', 'pro', [], 41, `${readOf('6.1')} ${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 5.4 to 64 %.${order('43 to 111')}${left(80)}`],
+    ['no plan known', null, [], 41, `${trials} ${large} ${read()} ${nobody}`],
+    ['no weekly limit', 'pro', [], 'none', `${trials} ${large} ${read()}`],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large} ${readOf('0.6')} ${opening}${order('4 to 11')}${left(95)}`, unread],
+    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${newLook} ${large} ${readOf('0.6')} The last 2 such works took about 1 % of the week together. ${forLarger('0.5 to 6.4', '4 to 11')}${left(95)}`],
     ['their own say it, on Pro', 'pro', own, 41, `The last 3 such works took about 1 % of the week together. ${forLarger('5.4 to 64', '43 to 111')}${left(80)}`],
-    ['their own say it, with no plan known', null, own, 41, `${large} The last 3 such works took about 1 % of the week together.`],
-    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large}`],
+    ['their own say it, with no plan known', null, own, 41, `${large} ${read()} The last 3 such works took about 1 % of the week together.`],
+    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large} ${read()}`],
   ]
   for (const [name, planTier, past, share, says, files] of cases) {
     await setPlan(planTier)

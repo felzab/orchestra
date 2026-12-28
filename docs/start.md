@@ -97,6 +97,10 @@ such as a payment, to every place that uses it. At `simple` the second looks for
 harm or, from about 20,000 lines on, for something you asked for that is missing. At `thorough` there is one agent for
 each of the two.
 
+Before all of these, an agent that checks nothing reads how such a large work is made: what stands in it twice, what goes
+round a problem and does not mend it, and what nobody needs. Claude corrects that first, so that the check sees the
+finished state. In a smaller work this happens where you ask for the best code. It adds about an hour and a half.
+
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough".
 
 ## While Claude works

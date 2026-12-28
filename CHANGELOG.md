@@ -15,6 +15,8 @@ built none of it checks the result.
 - **One command for a whole task:** `/orchestra:start` and your wish. Claude asks what your words leave open and
   whether to begin, does the work, has it checked and tells you what you have.
 - **A check by somebody else:** one agent, or two where a mistake could do real harm. A large work gets one more.
+- **A look at how it is made:** in a large work, and wherever you ask for the best code, an agent first reads only how
+  the work is made, and Claude corrects that before the check.
 - **Large works in parts and stages,** each stage checked and finished by itself.
 - **A page for questions** that need a look, such as two designs side by side, also for your phone.
 - **A stop for your week:** nothing new begins once a share of your weekly limit is used, which you set.

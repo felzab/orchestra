@@ -1055,7 +1055,7 @@ test('a next stage that is no longer wanted is taken away by one call from any c
 
     await folder.moveOn('c-last')
     const said = [await folder.call('begin'), await folder.typed('status'), await folder.call('status')].map(({ text }) => text).join('\n')
-    expect([said.includes(workTexts.noneWaits), said.includes('stage'), said.includes('The members.')]).toEqual([true, false, false])
+    expect([said.includes(workTexts.noneWaits), said.includes('next stage'), said.includes('The members.')]).toEqual([true, false, false])
     // Without a stage the call finds nothing to end here, as before.
     expect(await folder.call('end', { endsWork: 'Enough.' })).toEqual({ exitCode: 1, text: closeTexts.noSession })
   }
