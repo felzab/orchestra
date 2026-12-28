@@ -80,7 +80,7 @@ export async function sayNextCheck($: EngineInterface, scope: Scope, progress: P
   const running = await Promise.all(own.map((one) => runs($, one)))
   const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, [...checkers, ...readers].map(({ name }) => name)))
   const isFirst = wholeLooks(looks).length === 0 && !running.includes(true)
-  const next = isFirst ? texts.makeCall(call) : texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
+  const next = isFirst ? texts.makeCall(call) : texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)), kind)
   const isLost = unanswered !== null && !(await runs($, unanswered))
   const before = toCorrect !== null ? texts.correctFirst(reportPage(folder, toCorrect.name, toCorrect.round), kind) : isLost ? texts.readerLost(unanswered.name) : null
   return before === null ? next : `${before}\n\n${next}`

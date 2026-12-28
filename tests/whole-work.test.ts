@@ -1762,6 +1762,18 @@ test('in a review the points on how it is made change nothing, and once it build
   }
 })
 
+test('what was found is to be corrected where the work builds, and changes nothing in a review', async () => {
+  for (const kind of ['question', 'build']) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, kind, way: 'simple' })
+    if (kind === 'build') folder.change('till.ts', lines(20))
+    await folder.send(text, '')
+    await folder.answer('CHECK', 'The till adds up twice.')
+    const said = (await folder.call('begin')).text
+    expect([kind, said.includes('and correct what of it is true'), said.includes('and change nothing')]).toEqual([kind, kind === 'build', kind !== 'build'])
+  }
+})
+
 test("the person's yes to a large check that nobody read before holds until the check goes out", async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
