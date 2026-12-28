@@ -1,6 +1,6 @@
 // What is said of the end and the week of a work without a plan, which has no parts to reckon with.
 import { timeAt } from '../core/time.ts'
-import { plans } from './estimate.ts'
+import { plans, sameDay, span as lasting } from './estimate.ts'
 
 /** The shortest, the middle and the longest, in minutes. */
 export interface Range {
@@ -131,24 +131,25 @@ export const simpleEndTexts = {
    * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it.
    */
   soFar: (start: number, lines: number, now: number): string =>
-    `It began at ${clock(start)}, ${grouped(Math.round((now - start) / 60_000))} minutes ago, and ${grouped(lines)} changed lines are committed so far. ` +
-    'The minutes also hold any time in which the computer slept or a question waited.',
+    `It began ${sameDay(timeAt(start), now)}, ${lasting((now - start) / 60_000)} ago, and ${grouped(lines)} changed lines are committed so far. ` +
+    'That includes any time in which nobody worked on it, as while the computer slept, a question waited, the work was stopped or the week was used up.',
   /** Who names the end then, by who reads it: Claude, a person whose command Claude goes on from, or one who has to ask. */
   namesEnd: {
     claude:
-      'Tell the person that, and name one rough time when it will be done, with an earliest and a latest. Reckon it from what is still open of what was agreed and from the pace so far, ' +
-      'with the check and what it brings behind it, and say that it is a guess.',
+      'Where they ask how long it takes, name first one rough time when it will be done, with an earliest and a latest, as a guess; in a work in stages that of this stage, and say so. ' +
+      'Then say in half a sentence what it rests on. Reckon it from what is still open of what was agreed for it and from the pace so far without such pauses, with the check and what it brings behind it.',
     claudeNext: 'Claude now names a rough time when it will be done.',
-    onceAsked: 'For a rough time when it will be done, ask Claude how long it still takes.',
+    onceAsked: 'For a rough time when it will be done, ask Claude in the conversation the work belongs to.',
   },
   /** For Claude behind `building`, since no record says of a work with few lines so far that it is to be a large one. */
-  toldBefore: 'Where you told them a longer time before their yes, name that one instead, as a guess.',
+  toldBefore: 'Where you told them a longer time for what is being built now, reckon the end from that, counted from its start, as a guess; where it has passed, say so.',
 
   /** What the person reads behind the answer to the command they typed, and what Claude is told then. */
   looks: 'Claude now says what is still to do, and looks once for what would make the work better or faster.',
   look: [
-    'The person typed `/orchestra:estimate` and has read when the work will be done and what it takes of the week. Tell them in their language, in one line each, what is still to do. ' +
-      'Where the answer left the end to you, or you told them a longer time before their yes, call `estimate` and name the end as it says. Then look once, for real:',
+    'The person typed `/orchestra:estimate` and has read its answer. Write in their language. ' +
+      'Where that answer left the end to you, or you told them a longer time for what is being built now, call `estimate` and name the end first, as it says. ' +
+      'Then tell them, in one line each, what is still to do, and look once, for real:',
     '- What are you about to make that no word of theirs asks for?',
     '- What could they see or decide now, so that nothing is built twice?',
     '- What runs twice, or one after the other without need?',
