@@ -1,4 +1,4 @@
-// What bars a landing.
+// What bars a `gate` and a commit of the project's settings.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
@@ -23,13 +23,13 @@ function shop(given: Given = worked(me, cutAt('0a1b2c3'))) {
   return { ...withGit(engine, git), git }
 }
 
-/** The text a landing is barred with, or `null` where nothing bars it. */
+/** The text such a call is barred with, or `null` where nothing bars it. */
 async function bar($: EngineInterface): Promise<string | null> {
   const phase = await barOf($, await makeScope($, run))
   return phase.kind === 'stops' ? phase.text : null
 }
 
-test("a landing goes on where the session's branch is checked out, and names both where another or none is", async () => {
+test("the call goes on where the session's branch is checked out, and names both where another or none is", async () => {
   const { $, git } = shop()
   expect(await bar($)).toBe(null)
   git.run('/shop', ['switch', 'main'])
@@ -60,7 +60,7 @@ test('where the session has no branch, has ended or was never opened, the way on
   }
 })
 
-test('a git that is missing or refuses the folder bars a landing with its own words', async () => {
+test('a git that is missing or refuses the folder bars the call with its own words', async () => {
   const { $ } = shop()
   const scope = await makeScope($, run)
   const answering = (answer: () => Promise<unknown>) =>
@@ -76,7 +76,7 @@ test('a git that is missing or refuses the folder bars a landing with its own wo
   })
 })
 
-test('a file that does not say who holds the folder bars a landing and is named', async () => {
+test('a file that does not say who holds the folder bars the call and is named', async () => {
   const { $, files, state } = shop()
   state.set('heldWork', 'shop')
   files.set(held, '{')

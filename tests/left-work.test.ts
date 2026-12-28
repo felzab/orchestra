@@ -1,4 +1,4 @@
-// The work of agents that is neither landed nor discarded, and what `status` says of it.
+// The work of agents that is neither merged nor given up, and what `status` says of it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { briefFile } from '../mod/core/paths.ts'
@@ -207,7 +207,7 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
   },
 }
 
-test('each agent that left something neither landed nor discarded is listed with it, and no other', async () => {
+test('each agent that left something neither merged nor given up is listed with it, and no other', async () => {
   const shop = makeShop()
   // The session's branch is checked out beside, so that the checkout stands on the base, which has moved on.
   shop.git('/shop', 'switch', 'main')

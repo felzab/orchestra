@@ -16,7 +16,7 @@ interface Setting {
   readonly hasTree?: boolean
 }
 
-/** An engine in which `a1`, a writer with the order CHECK, runs. On Windows every folder stands on the drive C:. */
+/** An engine in which `a1`, which has the order CHECK, runs. On Windows every folder stands on the drive C:. */
 async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = true }: Setting = {}) {
   const drive = platform === 'windows' ? 'C:' : ''
   const workspace = root ?? `${drive}/shop`
@@ -48,7 +48,7 @@ async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = t
   } as unknown as EngineInterface
 }
 
-test("a writer's list holds its tree, its scratch folder and the scratchpad, however the folders are reached", async () => {
+test("an agent's list holds its tree, its scratch folder and the scratchpad, however the folders are reached", async () => {
   const places = (drive = '') => [
     `${drive}/shop/.claude/worktrees/agent-a1`,
     `${drive}/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK`,

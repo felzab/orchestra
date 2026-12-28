@@ -391,7 +391,7 @@ test('a second call leaves where the session began, and one that was cut short f
     const tip = shop.made.commitOf(start) ?? ''
     shop.files.set('/shop/c.txt', 'mine\n')
     expect((await open(shop, input)).exitCode).toBe(0)
-    commit('landed\n')
+    commit('later\n')
     shop.files.set('/shop/b.txt', 'mine\n')
     const before = workIn(shop)
     expect(before.sessions).toMatchObject([{ beganAt: tip, carried: ['c.txt'] }])

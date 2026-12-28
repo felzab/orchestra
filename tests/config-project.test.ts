@@ -146,7 +146,7 @@ test('one yes covers each command that is handed over, which stand in one commit
   }
 })
 
-test('the steps of a landing are saved in the order that was agreed, and one that was not named stays behind the one before it', async () => {
+test('the commands of a check are saved in the order that was agreed, and one that was not named stays behind the one before it', async () => {
   const [install, types, build, docs] = ['npm ci', 'npm run types', 'npm run build', 'npm run docs'].map((command) => ({ command, paths: ['src/**'] }))
   for (const [name, before, agreed, after] of [
     ['a new one in front', [types], [install, types], [install, types]],
@@ -212,7 +212,7 @@ test('a command that has its yes already is committed by the call that sets it, 
       expect((await desk.call(set)).exitCode).toBe(1)
       return () => desk.ask('switch', 'shop-1')
     }],
-    ['a yes from the session that planned', async (desk) => {
+    ['a yes from a session without a branch', async (desk) => {
       const branched = desk.files.get(record) ?? ''
       desk.files.set(record, branched.replace('"branch":"shop-1"', '"branch":null'))
       expect((await desk.call({ project: set.set, words: 'Yes.' })).text).toContain(texts.noBranch)
@@ -250,11 +250,11 @@ test("the person's own change of the file is told where it is committed too, as 
   expect(text).toContain(`${texts.committed('shop-1')} ${texts.alsoHeld}`)
 })
 
-test('a session that plans keeps the yes alone, and the one that builds commits and asks nothing', async () => {
+test('a session without a branch keeps the yes alone, and one that builds commits and asks nothing', async () => {
   const desk = shop({}, null)
-  const planned = await desk.call({ project: both, words: 'Approved.' })
-  expect([planned.exitCode, desk.branch(), desk.held(), desk.yes().length]).toEqual([0, ['', 0], null, 2])
-  expect(planned.text).toContain(texts.noBranch)
+  const kept = await desk.call({ project: both, words: 'Approved.' })
+  expect([kept.exitCode, desk.branch(), desk.held(), desk.yes().length]).toEqual([0, ['', 0], null, 2])
+  expect(kept.text).toContain(texts.noBranch)
   expect(shownIn(desk)).toEqual(['npm ci', 'npm test'].map(texts.noted))
   desk.files.set(record, (desk.files.get(record) ?? '').replace(/"branch": ?null/, '"branch":"shop-1"'))
   // Another command by now is none they agreed to.

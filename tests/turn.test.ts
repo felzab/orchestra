@@ -89,7 +89,7 @@ test('one message answers a page and ends being away, and what it answered count
   on('prompt.submit', (_$, given) => (arrived.push(given), { text: given.text }))
   await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
   await $.prompt.submit(e)
-  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, landed: [], isCut: false }
+  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, isCut: false }
   expect(arrived[0]?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
   expect(arrived[0]?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
 })

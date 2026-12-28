@@ -128,7 +128,7 @@ test('the reply says what goes on and what is held, and more where it is the fir
   expect((await typed.call(words, 'person')).text).toContain(awayTexts.heldQuestions)
   typed.state.set('hearsClassic', true)
   expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
-  // A session that plans or researches has no Git branch.
+  // A session that only reads has no Git branch.
   expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
   // "Stop everything, good night": nothing goes on then.
   const stopped = await reply(shopWith({ away: null, session: { stoppedAt: at } }))

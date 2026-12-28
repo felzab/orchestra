@@ -143,7 +143,7 @@ test('what an agent left is kept on its branch, which the log names with its las
     ['commits alone', ({ commit }) => commit('a.ts'), [[branch, own, ['a.ts']]]],
     ['nothing', () => undefined, []],
     [
-      'work that has landed',
+      'work that was merged',
       ({ commit, does }) => {
         commit('a.ts')
         does('/shop', 'merge', '--no-ff', '--no-edit', branch)

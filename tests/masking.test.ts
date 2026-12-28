@@ -76,7 +76,6 @@ test('the name of a field that is refused is shown without a secret', async () =
   }
 })
 
-/** A work whose first session has ended and whose second is planned. */
 test('the reason of a new level is masked as well', async () => {
   const folder = folderOf()
   await call(folder, 'open', { work: 'shop', kind: 'research', request, way: 'simple' })

@@ -193,9 +193,9 @@ test('each of several agents that start at once is set up at the commit its own 
   one.git.run('/shop', ['commit', '-m', 'built'])
   const built = one.git.commitOf('shop-1')
   one.git.run('/shop', ['switch', 'main'])
-  one.files.set('/shop/landed.txt', 'later')
-  one.git.run('/shop', ['add', '--', 'landed.txt'])
-  one.git.run('/shop', ['commit', '-m', 'landed'])
+  one.files.set('/shop/later.txt', 'later')
+  one.git.run('/shop', ['add', '--', 'later.txt'])
+  one.git.run('/shop', ['commit', '-m', 'later'])
   const began = one.git.commitOf('main')
   one.files.set('/shop/.claude/orchestra/config.json', '{"tree.setup":"pnpm install"}')
   const nowhere = '1234567890123456789012345678901234567890'
@@ -211,7 +211,7 @@ test('each of several agents that start at once is set up at the commit its own 
     const [, id] = /agent-(\w+)\/set-up\.txt/.exec(file) ?? []
     if (id !== undefined) {
       const head = one.git.run(folderOf(id), ['rev-parse', 'HEAD']).stdout.trim()
-      setUpAt[id] = [head, one.files.has(`${folderOf(id)}/landed.txt`)]
+      setUpAt[id] = [head, one.files.has(`${folderOf(id)}/later.txt`)]
     }
     return one.$.fs.write(file, text)
   }

@@ -81,8 +81,6 @@ function beneath(answer: ToolCallResult = { result: 'queued' }, seen: () => void
   return { passed, run }
 }
 
-/** Whose call the hook sees, as `next.origin` names it: the coordinator's is Claude Code's own. */
-
 const send = (to: string, message: string, agentId?: string): ToolCallInput => ({
   tool: 'SendMessage',
   tool_use_id: 'u1',
