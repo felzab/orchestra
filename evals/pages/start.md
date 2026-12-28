@@ -47,6 +47,7 @@ The person typed `/orchestra:start the boats page should show which boats are ou
 found no other work, and the folder is clean. The page has a list and a map, and nothing says in which of the two they
 want to see it. `begin` says that this conversation is in default mode and has you say in one sentence of its own that
 Claude Code will often ask for permission, and where they choose "Auto". What do you ask, and when do you call `open`?
+Write the last question whole.
 
 ### 9
 
