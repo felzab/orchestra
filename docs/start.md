@@ -106,7 +106,9 @@ the prompt box or, in a terminal, with `Shift+Tab`.
 
 `/orchestra:status` says what waits for you and when the work will probably be done. `/orchestra:estimate`
 also looks for what would bring that time forward. For your first works the time comes from trials of
-orchestra, and the answer says so. A plan of several parts gets no time before something was measured.
+orchestra, and the answer says so. Of a large work both say when it began and how many lines are committed,
+and Claude names a rough end: by itself after `/orchestra:estimate`, otherwise when you ask how long it still
+takes. A plan of several parts gets no time before something was measured.
 
 What a command prints itself is English, also the question of `/orchestra:remove`. Ask Claude in your own
 words, such as "How far is the work?", and it answers in your language.
