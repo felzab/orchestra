@@ -30,10 +30,10 @@ Windows, and they stop at a clone in WSL with a message about a folder of Window
 
 Then:
 
-1. Clone the branch `next`, where 1.0 is built:
+1. Clone the repository:
 
    ```sh
-   git clone --branch next https://github.com/felzab/orchestra.git
+   git clone https://github.com/felzab/orchestra.git
    cd orchestra
    ```
 
@@ -103,10 +103,11 @@ to their end where one fails. While you work, the table in [`.claude/CLAUDE.md`]
 which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
 others.
 
-On each pull request CI runs the same checks on Windows and Linux with the latest release of Claude
-Code, and reads the workflows for security faults. Its job `gate` is green only where all of that
-passed. On macOS they run after the merge into `next` and on each pull request into `main`, since GitHub
-often has no Mac free.
+On each pull request into `main`, and again after its merge, CI runs the same checks on Windows, macOS and
+Linux with the latest release of Claude Code, and reads the workflows for security faults. Its job `gate`
+is green only where all of that passed. GitHub often has no Mac free and then gives up on that job after
+about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer starts the job
+again.
 
 ## What the repository does not take
 
@@ -139,7 +140,7 @@ project's name belongs in a file or a commit message.
 
 ## Commits and pull requests
 
-Send one pull request per change, into `next`:
+Send one pull request per change, into `main`:
 
 1. Make a branch in your clone, and commit your change there:
 
@@ -155,8 +156,7 @@ Send one pull request per change, into `next`:
    git push -u fork <branch>
    ```
 
-3. Open the pull request on GitHub and choose `next` as its base branch, since GitHub proposes `main`.
-4. Fill in the template.
+3. Open the pull request on GitHub, which proposes `main` as its base branch, and fill in the template.
 
 On your first pull request the checks start once the maintainer has approved them.
 

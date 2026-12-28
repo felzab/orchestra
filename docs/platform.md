@@ -1,10 +1,9 @@
 # What Claude Code really does
 
-Orchestra 1.0, which is being built, rests on claims about Claude Code: that an event carries a
-field, that a call works on Windows, that a setting is read from one file and not from another. This
-page records what happened when each claim was tried, so that whoever builds on one knows whether it
-was seen or only read. It is no guide to orchestra: [the page of commands](commands.md) says what
-orchestra does.
+Orchestra rests on claims about Claude Code: that an event carries a field, that a call works on
+Windows, that a setting is read from one file and not from another. This page records what happened
+when each claim was tried, so that whoever builds on one knows whether it was seen or only read. It is
+no guide to orchestra: [the page of commands](commands.md) says what orchestra does.
 
 **How to read it.**
 
@@ -30,10 +29,10 @@ orchestra does.
   drivable before holds. The cell names each part that does not hold, with that part's own verdict.
 - "Recorded:" in a claim opens a measurement or an open question. It is answered, and never makes a
   row refuted.
-- "Moved to S5's sitting:" opens a part that a person tries later, when the real program stands in the
-  probe's place. S5 is the fifth of the eight sessions that build 1.0. Until then the fallback named beside
-  it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
-- "Not made, the fallback is in force:" opens a part that nobody tries before the release, with the reason
+- "Moved to S5's sitting:" opens a part that was left for a person to try with the real program in the
+  probe's place, and that nobody has tried. S5 is the fifth of the eight sessions that built 1.0. The
+  fallback named beside it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
+- "Not made, the fallback is in force:" opens a part that nobody tried before 1.0.0, with the reason
   and the fallback. Only D13, D74 and D85 may say so.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
   verdict than these, while a row says "waits for", while one of these two clauses stands in the row of another drive, while a place on this page
@@ -42,7 +41,7 @@ orchestra does.
 
 ## The verdict on the runtime
 
-The whole program of 1.0 is meant to be one mod: TypeScript files that Claude Code loads itself, with
+The whole program of 1.0 is one mod: TypeScript files that Claude Code loads itself, with
 no Python and nothing to install but Git, which work that changes a person's files needs. Eight drives decide
 whether that stands.
 
@@ -1714,7 +1713,7 @@ What 1.0 builds on is chosen in this order:
 | Knowing by the tool `mcp__claude-artifacts__publish_files` that a page can be published ([D36](#d36)) | No other sign exists | The person: before the work begins, orchestra says where pages are not available | The file on the computer is used |
 | Mods in a `claude -p` run ([D79](#d79)) | The documentation announces that a bare run, in which no mod loads, will be the default, and names no flag against it | The first step of both workflows that drive Claude Code, at once | No driven run starts until it is repaired |
 | Which surfaces draw the `preview` of an option in the ask tool ([D40](#d40)) | Pictures side by side in the desktop app | The session: the question comes back as an error | The question is put again without it |
-| A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit | The person | They type `/orchestra:start`. Nobody tries the timer after a sleep before the release |
+| A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit | The person | They type `/orchestra:start`. Nobody has tried the timer after a sleep |
 | The installed Edge, its folder and its flags ([D25](#d25)) | Pages are rendered on a machine without another browser | The test that renders a page, which also asserts that the browser's profile holds no account | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache ([D15](#d15)) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | Sending the answers from a published page with `sendToClaude`, where `canSendToClaude()` says that it can, and the frame they arrive in ([D38](#d38)) | One tap brings the answers into the conversation, also from the phone. Only the page tools' own description names the two calls, and nothing describes the frame | The page, where the call is missing, refuses or answers anything but `available`; the person, where the page says "Sent" and no reply comes; the session, where the frame has changed | The button copies the answers, and the person pastes them into the conversation. Where the frame has changed, the message reaches the session as it came, which records the answers from there |
