@@ -79,7 +79,7 @@ jobs:
       - name: The mod loaded
         run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
       # Nothing the model or its agent can call runs a command beside the token: drive.sh names the few tools they have, and
-      # the last step refuses a run that offered another. With no built-in tool at all, Claude Code refuses the plugin's
+      # the last step fails where another was offered. With no built-in tool at all, Claude Code refuses the plugin's
       # tools too. drive.sh also holds the turns, the usage and the wait for the agent.
       - name: A model takes a small work to its agent's report, with the token
         timeout-minutes: 10

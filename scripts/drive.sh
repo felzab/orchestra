@@ -101,12 +101,14 @@ told() {
   grep '"type":"result"' "$1" | grep -oE '"(subtype|is_error|num_turns|total_cost_usd|duration_ms)":[^,}]*|"result":"([^"\\]|\\.)*"' || true
 }
 
-# offered <who> <list>: each built-in tool in the list is one that `session` names. Claude Code can add EndConversation.
+# offered <who> <list>: each built-in tool in the list is one that `session` names, and none of orchestra's is one that it
+# leaves out. Claude Code can add EndConversation.
 offered() {
   [ -n "$2" ] || fail "nothing says which tools $1 was offered"
   echo "$1 was offered $2"
   local other
   other=$(grep -o '"[^"]*"' <<<"$2" | grep -vxE '"(tools|offered|Agent|Task|Read|Edit|Write|EndConversation|mcp__orchestra__[a-z-]+)"' || true)
+  other+=$(grep -oE '"mcp__orchestra__(config|gate|land|render)"' <<<"$2" || true)
   [ -z "$other" ] || fail "$1 was offered more than session names: $other"
 }
 
@@ -181,11 +183,14 @@ job build, and make the call it gives, its name included. Say in the notes of th
 the writer commits nothing and calls `report` once the file is changed. When its report is in, end your turn with one
 line and call neither `judge` nor `land` nor `end`, since a script does the rest.'
     # Nothing the model calls can run a command: of the built-in tools it has these four, of the account's connectors
-    # none, and of orchestra's not those that start a program of the project or a browser. Whoever starts this may have
-    # hooks and plugins of their own, which `project` leaves out. Each limit is at least twice what a run took: 12 turns,
+    # none, and of orchestra's not `gate`, `land` and `render`, which start a program of the project or a browser, nor
+    # `config`, which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
+    # `offered` names these four too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
+    # out. Each limit is at least twice what a run took: 12 turns,
     # 0.51 USD by Claude Code's own estimate, and 16 seconds of waiting for the writer.
     limits=(--max-turns 30 --max-budget-usd 2)
-    tools=(--tools Read,Edit,Write,Agent --disallowedTools mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
+    tools=(--tools Read,Edit,Write,Agent)
+    tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
     code=0
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000 bash "$here/candidate.sh" "$folder" "/orchestra:start $request" \
       --model sonnet "${limits[@]}" "${tools[@]}" --strict-mcp-config --setting-sources project \
