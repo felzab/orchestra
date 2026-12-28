@@ -103,7 +103,7 @@ async function endOfSimple($: EngineInterface, call: Call, records: Records, ses
   const hold = await findHold($, call, { isStopped, isHeld }, isHere)
   if (hold !== null) return estimateTexts.noEndNow(hold)
   // Behind the command that a person types where the work goes on, Claude has the next turn.
-  const byPerson = isHere ? 'claudeNext' : 'onceAsked'
+  const byPerson = isHere ? 'claudeNext' : 'askThere'
   return sayEnd($, call.place.roots, session, check, call.caller === 'person' ? byPerson : 'claude')
 }
 
@@ -220,7 +220,9 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
     const check = await findCheckStand($, call.place, read.records, session)
     // Before the check of a small one there is no moment to name, and the person's stop and the week's are said beside it.
     const isNone = (check.sentAt === null && !check.isLarge) || session.stoppedAt !== null || (await isWeekHeld($, call, read.records, session, check))
-    return isNone ? null : sayEnd($, call.place.roots, session, check, call.caller === 'person' ? 'onceAsked' : 'claude')
+    if (isNone) return null
+    const byPerson = (await holdsFolder($, call)) ? 'askHere' : 'askThere'
+    return sayEnd($, call.place.roots, session, check, call.caller === 'person' ? byPerson : 'claude')
   }
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null

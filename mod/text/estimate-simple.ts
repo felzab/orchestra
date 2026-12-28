@@ -101,17 +101,17 @@ export const simpleEndTexts = {
     const all = points.reduce((sum, one) => sum + one, 0)
     return `The last ${String(points.length)} took ${all === 0 ? 'less than 1 % of the week each' : `about ${String(all)} % of the week together`}.`
   },
-  ofWeek: (points: number): string =>
-    `Since this work began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
+  ofWeek: (points: number, isStage = false): string =>
+    `Since this ${isStage ? 'stage of the work' : 'work'} began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
 
-  quick: 'Only words or a look change here and nobody checks it, so it is done once it is built.',
+  quick: 'Only words or a look change here, so it is done once it is built. Above about 300 changed lines somebody checks it first.',
   /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
   building: (start: number | null, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
     const took = `${count > 0 ? `Your last ${String(count)} such works mostly` : 'Such works'} took ${span(whole)} in all${under(whole)}`
     const isLonger = start !== null && now > start + whole.to * 60_000
     return (
-      `${took}${start === null ? '' : `, and this one began at ${clock(start)}`}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +
-      ` Once it is built, the check and what it brings mostly take ${span(rest)} more.${byTrials(count)}`
+      `${took}${start === null ? '' : `, and this one began ${sameDay(timeAt(start), now).replace(/^around/, 'at')}`}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +
+      ` Once ${start === null ? 'this one' : 'it'} is built, the check and what it brings mostly take ${span(rest)} more.${byTrials(count)}`
     )
   },
   /** Once somebody was sent to check it, at `sent`. */
@@ -128,21 +128,23 @@ export const simpleEndTexts = {
   },
   /**
    * Of a large work, and of one of which a part was checked and more is being built. No record says how much is still to
-   * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it.
+   * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it. `isStage` is whether an
+   * earlier stage of the work has ended, whose time and lines are not in it.
    */
-  soFar: (start: number, lines: number, now: number): string =>
-    `It began ${sameDay(timeAt(start), now)}, ${lasting((now - start) / 60_000)} ago, and ${grouped(lines)} changed lines are committed so far. ` +
-    'That includes any time in which nobody worked on it, as while the computer slept, a question waited, the work was stopped or the week was used up.',
-  /** Who names the end then, by who reads it: Claude, a person whose command Claude goes on from, or one who has to ask. */
+  soFar: (start: number, lines: number, now: number, isStage: boolean): string =>
+    `${isStage ? 'This stage of the work' : 'The work'} began ${sameDay(timeAt(start), now)}, ${lasting((now - start) / 60_000)} ago, and ${grouped(lines)} changed lines are committed so far. ` +
+    'The time since includes every pause, as while the computer slept, a question waited, the work was stopped or the week was used up.',
+  /** Who names the end then, by who reads it: Claude, a person whose command Claude goes on from, or one who has to ask, here or elsewhere. */
   namesEnd: {
     claude:
       'Where they ask how long it takes, name first one rough time when it will be done, with an earliest and a latest, as a guess; in a work in stages that of this stage, and say so. ' +
       'Then say in half a sentence what it rests on. Reckon it from what is still open of what was agreed for it and from the pace so far without such pauses, with the check and what it brings behind it.',
-    claudeNext: 'Claude now names a rough time when it will be done.',
-    onceAsked: 'For a rough time when it will be done, ask Claude in the conversation the work belongs to.',
+    claudeNext: 'Claude now names a rough time for the end.',
+    askHere: 'For a rough time, ask Claude how long it still takes.',
+    askThere: 'For a rough time, ask Claude in the conversation the work belongs to how long it still takes.',
   },
   /** For Claude behind `building`, since no record says of a work with few lines so far that it is to be a large one. */
-  toldBefore: 'Where you told them a longer time for what is being built now, reckon the end from that, counted from its start, as a guess; where it has passed, say so.',
+  toldBefore: 'Where you told them a longer time for what is being built now, name one rough end by that instead, as a guess, counted from its start and with each pause since then added; where that has passed, say so and name a new one from what is still open.',
 
   /** What the person reads behind the answer to the command they typed, and what Claude is told then. */
   looks: 'Claude now says what is still to do, and looks once for what would make the work better or faster.',
