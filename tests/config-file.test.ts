@@ -130,6 +130,7 @@ test('with no file at all the list holds every entry with its default, and nothi
       'thoroughness: auto (default)',
       'reviewFixRounds: 2 (default)',
       'agentModel: opus (default)',
+      'searchTimeLimitSeconds: 120 (default)',
       'keepWorkingFilesDays: 7 (default)',
       'base: trunk (default)',
       'gate: none (default)',

@@ -32,7 +32,7 @@ import { hasReportFault, markReportFault } from '../ops/report.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { watchTexts } from '../text/watch.ts'
-import { endMoved } from './agent-wait.ts'
+import { endMoved } from './search-limit.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The agent whose end this is, in its own work. */

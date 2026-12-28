@@ -30,6 +30,7 @@ const readers: Readonly<Record<string, readonly [string, string?]>> = {
   thoroughness: ['ops/open.ts'],
   reviewFixRounds: ['ops/fix-rounds.ts'],
   agentModel: ['core/model.ts'],
+  searchTimeLimitSeconds: ['events/search-limit.ts'],
   keepWorkingFilesDays: ['io/sweep.ts'],
   base: ['io/session-cut.ts'],
   gate: ['ops/gate.ts'],

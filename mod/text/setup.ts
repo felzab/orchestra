@@ -91,6 +91,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
     `How thoroughly work is checked: ${value === 'auto' ? 'Claude chooses for each piece of work' : plain(value)}`,
   reviewFixRounds: (value) => `Rounds of fixes before I ask you: ${plain(value)}`,
   agentModel: (value) => `Agents use: ${raised(plain(value))}`,
+  searchTimeLimitSeconds: (value) => `Searches are stopped after: ${plain(value)} seconds`,
   keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,
   // Without a known branch the folder may have no Git at all, and nothing has explained Git by then.
   base: (value) => (value === null ? null : `Sessions start from the Git branch: ${asOneLine(plain(value))}`),
