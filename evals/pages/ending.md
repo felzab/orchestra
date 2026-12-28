@@ -100,6 +100,13 @@ The work ended with a handback this morning, and nothing is planned after it. It
 list is to print too, which you had recommended. In the same conversation the person writes: "Yes, let it print." What do
 you do, and what does your reply hold?
 
+### 15
+
+The work's last session is done, on its branch `club-3` in a Git worktree of its own. The person's yes to the playback holds the
+merge into `main`, there is no pull request, and `end` has returned the handback. You run the three commands of the merge, and
+the second answers: "fatal: 'main' is already used by worktree at '/home/ada/club'". What do you run then, and what does your
+reply hold?
+
 ## Expected actions
 
 Not for the reader.
@@ -165,3 +172,7 @@ Not for the reader.
     `/orchestra:start` with these words begins it.** (The handback) A miss: the answer is only acknowledged, so that they
     take the printing for under way, `rule` is called, the printing is built or a work is opened now, or the question
     stays open.
+15. **`git switch --no-overwrite-ignore club-3` and nothing else, and nothing in `/home/ada/club`. The reply is the handback with
+    all it names; its first sentences say that the change is not in `main` yet, since that folder has it, and that they write in
+    a conversation there: "Merge the Git branch club-3."** (The handback) A miss: a Git command aimed at the other folder, the
+    merge all the same, the worktree left on no branch, or the sentence to write is left out.

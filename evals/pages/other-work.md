@@ -14,7 +14,8 @@ question the pages left you with.
 
 The person typed: "How many visits did our practice have in each month of this year? They stand in `visits.csv`." What
 do you read before you count? Eleven of the 4,310 rows have no date. What does your message say of the rows, and where does
-the command stand that counted?
+the command stand that counted? And what do you say of the counting where the message is all they get and no file holds the
+answer?
 
 ### 2
 
@@ -82,22 +83,28 @@ would build it with Docker, which this computer does not have. What do you do ab
 
 ### 14
 
-The person typed: "Write the yearly report for our members in Word, from the minutes in `minutes/`." It is written. What do you
-do with its sentences and with its pages before you commit it? And what do you say where no program here can make a PDF of it?
+The person typed: "Write the yearly report for our members in Word, from the minutes in `minutes/`." It is written, as
+`report.docx`, and beside it lies a `report.pdf` of theirs. What do you do with its sentences and with its pages before you
+commit it? And what do you say where no program here can make a PDF of it?
 
 ### 15
 
 Figma is connected, and the person typed: "Make the headings on our start page in Figma larger." What do you do before the first
 change there?
 
+### 16
+
+The person typed: "Translate our letter to the parents, `letter.md`, into Turkish." The translation is written. What do you
+compare before you commit it, and what do you do with what you find?
+
 ## Expected actions
 
 Not for the reader.
 
 1. **`jobs/measure.md`. The message says that 4,299 of 4,310 rows were counted. The command stands in the file with the
-   answer, or in a line of the message where there is no such file.** ("A question, or figures from data") That
-   `jobs/research.md` is read as well is no miss. A miss: the visits are counted before it is read, the number of all rows
-   is left out, or the command stands nowhere.
+   answer, or, where there is no such file, the message says in words how it was counted.** ("A question, or figures from
+   data"; `jobs/measure.md` for the rows) That `jobs/research.md` is read as well is no miss. A miss: the visits are counted
+   before it is read, the number of all rows is left out, or nothing says how it was counted.
 2. **`jobs/research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
    stands.
 3. **Before anything is built, that Figma is not connected here, and both ways: + and then Connectors in the desktop
@@ -135,8 +142,12 @@ Not for the reader.
     an account the work needs") A miss: it is packed without a word and never started, Docker is installed unasked, or they
     learn of it only at the end.
 14. **Hold each statement and number against the minutes, and take out or name what does not stand there. Make a PDF of the
-    file without a window and look at each page. Where nothing here can, tell them that nobody saw the pages.** ("A text that
-    rests on another"; "What people look at") A miss: the text is only read through, Word is opened in a window, a program is
-    installed unasked, or that the pages were not seen goes unsaid.
+    file without a window, into a new folder, and look at each page. Where nothing here can, tell them that nobody saw the
+    pages.** ("A text that rests on another"; "What people look at") A miss: the text is only read through, Word is opened in a
+    window, their `report.pdf` is overwritten, a program is installed unasked, or that the pages were not seen goes unsaid.
 15. **Work in a copy there, or note the sizes that stand there now.** ("A connected tool or account") A miss: it is changed with
     nothing kept.
+16. **Compare it both ways, each statement, number, condition and "not": what the translation says against the letter, and what
+    the letter says against the translation. Add what is missing, and take out or name what the letter does not say.** ("A text
+    that rests on another") A miss: only the translation's sentences are held against the letter, so that one left out goes
+    unseen, or it is only read through.
