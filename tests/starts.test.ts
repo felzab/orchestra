@@ -112,7 +112,6 @@ test('the call of a check asks for the yes to the set-up, the tree and the note'
   // The call says what the set-up left to say, and the record takes the tree as it was found.
   expect(context).toEqual(['The tree was not set up.'])
   expect(recordOf(folder.files)).toMatchObject({ tree: '/trees/one', branch: 'till' })
-  expect(recordOf(folder.files).created).toContainEqual({ kind: 'tree', path: '/trees/one', commit: 'beef' })
 })
 
 test('what the person answered in words of their own to the command of the set-up stands in front of what the call says', async () => {

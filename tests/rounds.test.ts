@@ -38,16 +38,13 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
  */
 function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {}) {
   const index = {
-    agentId,
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
-  const helper = { name: 'CHECK', session: 'shop-1', state: 'running', report: null, agentId, item: 'shop-1', rounds: 1 }
+  const helper = { name: 'CHECK', session: 'shop-1', state: 'running', report: null, agentId, rounds: 1 }
   const engine = makeCaller({
     files: {
       ...worked(me, session).files,

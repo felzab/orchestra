@@ -67,7 +67,7 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
       call('rule', { words: 'run to the limit', reach: 'session', sets: { usageStopPercent: 100 } }),
     isHeld: async () => {
       const scope = await makeScope($, run)
-      const answers = await Promise.all(makeRegistry($).dispatchHolds.map((hold) => hold.ask(scope, 'S1-BUILD')))
+      const answers = await Promise.all(makeRegistry($).dispatchHolds.map((hold) => hold.ask(scope, 'CHECK')))
       return answers.some((answer) => answer !== null)
     },
   }

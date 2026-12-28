@@ -170,7 +170,7 @@ test('with agents at work the person says what becomes of them, and without an a
     for (const [index, agent] of names.entries()) {
       const agentId = `a${String(index + 7)}`
       // An agent that this session does not need.
-      one.addAgent(agentId, agent, { item: 'shop-0' })
+      one.addAgent(agentId, agent, { session: 'shop-0' })
       one.listed.push({ id: agentId, status: 'running', type: 'general-purpose' })
     }
     // The first has changed something, the second nothing.
@@ -201,12 +201,12 @@ test('with agents at work the person says what becomes of them, and without an a
 test('nobody is stopped for a session that would stay open all the same', async () => {
   const { wait, stop, stay } = endAgentTexts
   // Of an earlier session of the work, which this one does not wait for.
-  const earlier = { item: 'shop-0', session: 'shop-0' }
+  const earlier = { session: 'shop-0' }
   const endsWork = 'Stop here.'
   /** The last says that the agents may be stopped, or why the session stays open without them. */
   const cases: readonly (readonly [string, Partial<Helper>, Given, JsonObject, 'stop' | 'needed' | 'anyway'])[] = [
-    ['whoever checks this session', { item: 'shop-1' }, {}, {}, 'needed'],
-    ['the same, and the whole work ends', { item: 'shop-1' }, {}, { endsWork }, 'stop'],
+    ['whoever checks this session', {}, {}, {}, 'needed'],
+    ['the same, and the whole work ends', {}, {}, { endsWork }, 'stop'],
     ['one of an earlier session', earlier, {}, {}, 'stop'],
     ['the same, and nobody has checked this one', earlier, { session: { way: 'simple' } }, {}, 'anyway'],
     ['the same, and the whole work ends', earlier, { session: { way: 'simple' } }, { endsWork }, 'stop'],
@@ -214,7 +214,7 @@ test('nobody is stopped for a session that would stay open all the same', async 
   for (const [name, change, given, input, how] of cases) {
     const hold = how === 'stop' ? null : how
     const one = project({ ...given, answers: [hold === null ? stop : wait] })
-    one.addAgent('a7', 'CHECK', { job: 'check', ...change })
+    one.addAgent('a7', 'CHECK', change)
     one.listed.push({ id: 'a7', status: 'running', type: 'general-purpose' })
     const options: unknown[] = []
     const { ask } = one.$.ui
@@ -246,8 +246,6 @@ test('a work ends once it was checked or on the word of the person, who then nee
     ['nobody has to check it', {}, {}, 'done'],
     ['nobody has checked it yet', { session: { way: 'simple' } }, {}, undefined],
     ['on their word', { session: { way: 'simple' } }, { endsWork: words }, 'stopped'],
-    // As between two sessions of a work that went by a plan.
-    ['on their word, once its session has ended', { session: over }, { endsWork: words }, 'stopped'],
     ['on their word, once it has ended', { session: over, work: { end: { at, how: 'done' } } }, { endsWork: words }, 'done'],
   ]
   for (const [name, given, input, how] of cases) {

@@ -184,7 +184,6 @@ test('a tree that somebody locked, whose agent runs or that git does not list as
   }
   for (const [name, arrange, says] of [
     ['a lock of the person', lock('my notes'), 'for this reason: my notes'],
-    ['the lock of a copy that the person said to keep', lock('you told orchestra to keep it'), 'for this reason: you told orchestra to keep it'],
     ['its agent runs', start('running'), 'Its agent runs'],
     ['its agent waits for its own work', start('waiting'), 'Its agent runs'],
     [

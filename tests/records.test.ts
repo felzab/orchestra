@@ -66,7 +66,7 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `class` and `ruling`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
@@ -81,17 +81,14 @@ const waiting: Required<WaitingEntry> = {
   text: 'Publish the page.',
   holder: 'person',
   ...besideEntry,
-  class: 'minor',
   askedAt: at,
-  ruling: 3,
   work: 'shop',
   movedAt: at,
 }
 const held: Required<Held> = { conversation: 'c1', title: 'Shop', work: 'shop' }
 const started: Required<Started> = {
   work: 'shop',
-  name: 'S1-BUILD',
-  type: 'orchestra:writer',
+  name: 'CHECK',
   session: 'shop-1',
   conversation: 'c1',
 }
@@ -146,9 +143,6 @@ const work: Required<Work> = {
 const helper: Required<Helper> = {
   name: 'CHECK-2',
   agentId: 'a1',
-  type: 'general-purpose',
-  job: 'check',
-  item: 'shop-1',
   session: 'shop-1',
   model: 'opus',
   effort: 'high',
@@ -159,15 +153,13 @@ const helper: Required<Helper> = {
   dispatchedAt: at,
   lastEventAt: at,
   report: 'reports/CHECK-2.1.md',
-  created: ['/shop/.claude/worktrees/agent-a1'],
   succeeds: 'CHECK',
-  keptAt: at,
   use: 0.42,
   tokens: 120_000,
 }
 const reported: Required<Report> = { name: 'CHECK', round: 2, at, commit: '0123abc', unstructured: 'Nothing is wrong.' }
-/** Without the three fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'class' | 'ruling'> = {
+/** Without the field whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -176,7 +168,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'class' | 'ruling'> = {
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, class: 'minor', ruling: 3 }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -254,7 +246,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'class', 'ruling'],
+    optional: [...Object.keys(besideEntry), 'askedAt'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -282,7 +274,7 @@ const cases: readonly Case[] = [
       'away.told',
     ],
   },
-  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: reported, optional: ['commit', 'unstructured'] },
+  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: reported, optional: ['commit'] },
   {
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
@@ -290,7 +282,7 @@ const cases: readonly Case[] = [
     nullable: ['report'],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'class', 'ruling'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt'] },
   {
     file: ledger,
     form: asLedgerLine,
@@ -405,7 +397,6 @@ test('a word outside its list and a number outside its range are refused, and so
       [asWrittenThing, written, 'kind', writtenKinds, ['page']],
       [asHelper, helper, 'effort', ['high', 32_000], [true]],
       [asLedgerLine, opened, 'id', ['L-12'], ['L-0', 'L-1a', '12']],
-      [asLedgerLine, opened, 'class', ['important', 'minor', 'optional'], ['other']],
     ]
   for (const [form, value, path, fitting, other] of fields) {
     const taken = [...fitting, ...other].filter((one) => takes(form, value, path, one))
@@ -434,12 +425,6 @@ test('a work of a later format is named as newer with its version, and any other
   }
 })
 
-test('a work of a kind that an earlier version had reads as a question, which it ran as', () => {
-  for (const kind of ['review', 'plan']) {
-    expect(asWork({ ...plain(work), kind })).toEqual({ kind: 'fits', value: { ...work, kind: 'question' } })
-  }
-})
-
 test('a wrong time or id is refused in words that show a right one', () => {
   const time = '"createdAt" takes a time such as 2026-01-02T03:04:05+01:00'
   expect(reasonOf(asWork(changeAt(work, ['createdAt'], 'yesterday')))).toBe(time)
@@ -464,7 +449,7 @@ test('an entry stays open over the sessions of a work until a line closes it', (
   }
   const open = { event: 'open', holder: 'coordinator' }
   const first = [
-    line({ ...open, id: 'L-1', kind: 'finding', text: 'The total is wrong.', severity: 'high' }),
+    line({ ...open, id: 'L-1', kind: 'action', text: 'Mend the total.', addedLater: 'high' }),
     line({ ...open, id: 'L-2', kind: 'step', text: 'Ask for the key.' }),
   ]
   const second = [
@@ -473,7 +458,7 @@ test('an entry stays open over the sessions of a work until a line closes it', (
     line({ id: 'L-2', event: 'close', how: 'done', evidence: 'The key is there.' }),
   ]
   expect(openEntries([...first, ...second])).toEqual([
-    { id: 'L-1', at, kind: 'finding', text: 'The total is wrong.', severity: 'high', holder: 'CART' },
+    { id: 'L-1', at, kind: 'action', text: 'Mend the total.', addedLater: 'high', holder: 'CART' },
     { id: 'L-3', at, kind: 'of-a-later-release', text: 'Something new.', holder: 'coordinator', trigger: 'go-on' },
   ])
 })

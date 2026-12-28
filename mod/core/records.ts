@@ -65,8 +65,6 @@ export interface Started {
   readonly work: string
   /** Its name, by which its record and its order stand in the work. */
   readonly name: string
-  /** As the `Agent` call named it, such as `general-purpose`. */
-  readonly type: string
   /** The session that sent it out. */
   readonly session: string
   /**
@@ -166,9 +164,6 @@ export interface Helper {
   readonly state: 'dispatched' | 'running' | 'reported' | 'ended' | 'failed' | 'stopped'
   readonly report: string | null
   readonly agentId?: string | null
-  readonly type?: string
-  readonly job?: string | null
-  readonly item?: string | null
   readonly model?: string
   /** As the agent's first `turn.step` carries it: a word such as `high`, or a number. */
   readonly effort?: string | number
@@ -177,12 +172,8 @@ export interface Helper {
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** Its tree, with the `commit` it began at where that is known. */
-  readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
-  /** When a start named its tree as one that stays, or, in an earlier version, when the person said to keep it. */
-  readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
   /** The tokens of its conversation as it last ended. */
@@ -198,12 +189,10 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `class` and `ruling`, which `null` takes off.
+ * for `askedAt`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'class' | 'ruling'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt'>> {
   readonly askedAt?: string | null
-  readonly class?: LedgerEntry['class'] | null
-  readonly ruling?: number | null
   readonly id: string
   readonly at: string
   readonly event: 'change'
@@ -224,7 +213,7 @@ export interface LedgerEntry {
   readonly at: string
   /**
    * `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
-   * `finding` from an earlier version, or one this release does not know.
+   * or one this release does not know.
    */
   readonly kind: string
   readonly text: string
@@ -243,10 +232,6 @@ export interface LedgerEntry {
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
-  // For a finding of an earlier version
-  readonly class?: 'important' | 'minor' | 'optional'
-  /** The number of the ruling by which the person let it stay open. */
-  readonly ruling?: number
 }
 
 /** One question and its answer. */
@@ -302,8 +287,8 @@ export interface Report {
   readonly at: string
   /** The commit it looked at, which the program takes from the order or from the message that began the round. */
   readonly commit?: string
-  /** Its last message, as it stands. Missing in a report that an earlier version filed in fields. */
-  readonly unstructured?: string
+  /** Its last message, as it stands. */
+  readonly unstructured: string
 }
 
 /**
@@ -484,8 +469,6 @@ const besideEntry = {
   recommended: text,
   note: text,
   askedAt: time,
-  class: { enum: ['important', 'minor', 'optional'] },
-  ruling: ordinal,
 }
 const namesBeside = Object.keys(besideEntry) as (keyof typeof besideEntry)[]
 const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, ...besideEntry }
@@ -494,7 +477,7 @@ const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt:
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
-const started = object<Started>({ work: text, name: text, type: text, session: text, conversation: text })
+const started = object<Started>({ work: text, name: text, session: text, conversation: text })
 
 const issue = object<Issue>(
   {
@@ -514,14 +497,11 @@ const issue = object<Issue>(
   ['isShown', 'newer'],
 )
 
-/** Kinds that an earlier version wrote. Each ran as a question does. */
-const formerKinds = ['review', 'plan']
-
 const work = object<Work>(
   {
     format: { enum: [1] },
     name: text,
-    kind: { enum: ['build', 'research', 'question', ...formerKinds] },
+    kind: { enum: ['build', 'research', 'question'] },
     workspace: text,
     remote: textOrNull,
     pluginVersion: text,
@@ -567,9 +547,6 @@ const helper = object<Helper>(
     state: { enum: ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped'] },
     report: textOrNull,
     agentId: text,
-    type: text,
-    job: text,
-    item: text,
     model: text,
     effort: { type: ['string', 'number'] },
     tree: text,
@@ -577,17 +554,12 @@ const helper = object<Helper>(
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
     lastEventAt: time,
-    created: { type: 'array' },
     succeeds: text,
-    keptAt: time,
     use: { type: 'number', minimum: 0 },
     tokens: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
-    'type',
-    'job',
-    'item',
     'model',
     'effort',
     'tree',
@@ -595,9 +567,7 @@ const helper = object<Helper>(
     'rounds',
     'dispatchedAt',
     'lastEventAt',
-    'created',
     'succeeds',
-    'keptAt',
     'use',
     'tokens',
   ],
@@ -691,7 +661,7 @@ const asked = object<Asked>({
   ),
 })
 
-const report = object<Report>({ name: text, round: ordinal, at: time, commit: text, unstructured: text }, ['commit', 'unstructured'])
+const report = object<Report>({ name: text, round: ordinal, at: time, commit: text, unstructured: text }, ['commit'])
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {
@@ -759,12 +729,7 @@ export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
 export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
-const asAnyWork: Form<Work> = versioned(formOf(work))
-/** A work of a kind that is no more reads as a question. */
-export const asWork: Form<Work> = (value) => {
-  const read = asAnyWork(value)
-  return read.kind === 'fits' && formerKinds.includes(read.value.kind) ? { ...read, value: { ...read.value, kind: 'question' } } : read
-}
+export const asWork: Form<Work> = versioned(formOf(work))
 export const asHelper: Form<Helper> = formOf(helper)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAsked: Form<Asked> = versioned(formOf(asked))
@@ -784,13 +749,10 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-const emptied = ['askedAt', 'class', 'ruling'] as const
-/** Leaves a `null` of the fields in `emptied` standing, by which a change takes the field off. */
+/** Leaves a `null` in `askedAt` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
-  if (read.kind !== 'fits' || !isObject(value)) return read
-  const off = Object.fromEntries(emptied.filter((name) => value[name] === null).map((name) => [name, null]))
-  return { kind: 'fits', value: { ...read.value, ...off } }
+  return read.kind === 'fits' && isObject(value) && value.askedAt === null ? { kind: 'fits', value: { ...read.value, askedAt: null } } : read
 }
 const asLedgerClose = formOf(ledgerClose)
 

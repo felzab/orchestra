@@ -178,7 +178,6 @@ test('a work is built, checked once by a fresh agent, looked at again and ended 
     const [head = '', ...body] = sent.order.split('\n\n')
     expect([sent.went.subagent_type, sent.went.isolation, head.split('\n')[1]]).toEqual(['general-purpose', 'worktree', `Reads: ${built}`])
     if (mode !== 'auto') expect(sent.went.prompt).toBe(body.join('\n\n'))
-    for (const file of ['started/a-CHECK', 'shop/agents/CHECK']) expect(folder.files.get(`${data}/${file}.json`)).toContain('general-purpose')
     // The person's words and answers stand whole in it, and nothing says how to check.
     const parts = [
       checkOrderTexts.opening(checkOrderTexts.commit(built, began), null),

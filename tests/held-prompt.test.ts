@@ -16,7 +16,7 @@ const asked = { tool_name: 'Bash', tool_input: { command: "python -c \"open('rul
 /** The index of the agent `a1` with the conversation that sent it out. */
 function startedBy(conversation: string): Record<string, string> {
   const path = `${data}/started/a1.json`
-  const index = JSON.parse(agentFiles('a1', 'S1-BUILD')[path] ?? '') as object
+  const index = JSON.parse(agentFiles('a1', 'CHECK')[path] ?? '') as object
   return { [path]: JSON.stringify({ ...index, conversation }) }
 }
 
@@ -27,7 +27,7 @@ function shopWith({ isAway = true, holder = me, sentBy = me } = {}) {
   const record = JSON.parse(files[path] ?? '') as object
   const left = isAway ? { away: { since: recorded.createdAt } } : {}
   const engine = makeCaller({
-    files: { ...files, ...agentFiles('a1', 'S1-BUILD'), ...startedBy(sentBy), [path]: JSON.stringify({ ...record, ...left }) },
+    files: { ...files, ...agentFiles('a1', 'CHECK'), ...startedBy(sentBy), [path]: JSON.stringify({ ...record, ...left }) },
   })
   if (holder === me) engine.state.set('heldWork', 'shop')
   const redact = (text: string) => Promise.resolve(text.replaceAll('the-word', '[REDACTED]'))
@@ -48,7 +48,7 @@ function shopWith({ isAway = true, holder = me, sentBy = me } = {}) {
 test('a prompt is refused while the person is away, and listed with its tool, what it was about and who asked', async () => {
   const cases: readonly (readonly [Parameters<typeof holdPrompt>[1], string, string | null])[] = [
     [asked, asked.tool_input.command, null],
-    [{ ...asked, agent_id: 'a1' }, asked.tool_input.command, 'S1-BUILD'],
+    [{ ...asked, agent_id: 'a1' }, asked.tool_input.command, 'CHECK'],
     [{ tool_name: 'Write', tool_input: { file_path: '/etc/a', content: 'long' }, agent_id: 'a9' }, '/etc/a', 'a9'],
     [{ tool_name: 'mcp__mail__send', tool_input: { to: ['Ada'] } }, '{"to":["Ada"]}', null],
     [{ tool_name: 'Bash', tool_input: { command: 'x'.repeat(501) } }, `${'x'.repeat(500)}…`, null],
@@ -79,7 +79,7 @@ test("after a clear an agent's prompt is refused and listed too, but where anoth
   const before = 'before-the-clear'
   const cleared = shopWith({ holder: before, sentBy: before })
   expect(await holdPrompt(cleared.$, ofAgent, run)).toBe(awayTexts.noPrompt(true))
-  expect(cleared.listed()).toEqual([['heldPrompt', 'Bash', asked.tool_input.command, 'S1-BUILD']])
+  expect(cleared.listed()).toEqual([['heldPrompt', 'Bash', asked.tool_input.command, 'CHECK']])
   for (const [setting, e] of [
     [{ holder: 'other', sentBy: before }, ofAgent],
     [{ holder: before, sentBy: before, isAway: false }, ofAgent],

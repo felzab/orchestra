@@ -87,24 +87,22 @@ test('where git refuses the folder, status shows all else that waits, and begin 
 
 test('what a work leaves is one file each, and any conversation of the project closes one there and in its ledger', async () => {
   const entries = [
-    open('L-1', 'finding', 'coordinator', { class: 'minor' }),
-    open('L-2', 'claim', 'S1-BUILD'),
-    open('L-3', 'question', 'coordinator', { agent: 'S1-BUILD' }),
+    open('L-1', 'step', 'coordinator'),
+    open('L-2', 'claim', 'CHECK'),
+    open('L-3', 'question', 'coordinator', { agent: 'CHECK' }),
     open('L-4', 'question', 'person', { options: ['Red', 'Blue'], recommended: 'Red' }),
     open('L-5', 'step', 'person'),
     open('L-6', 'upstream', 'https://example.org/issues/7'),
     open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
     open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
-    open('L-10', 'finding', 'coordinator', { text: 'A value is open.' }),
+    open('L-10', 'step', 'coordinator', { text: 'Order the sign.' }),
   ]
   const { $, call, list, listed, files, holdFile } = await conversationIn('/trees/left', '/kept', {
     ...(await shopIn('/trees/left', entries)),
-    [`${data}/shop/plan.json`]: '{"format":1,"sessions":[]}',
     // Another conversation is at work on another work in the main checkout.
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
     [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
   })
-  // The person ends it before what is small was mended.
   const ended = await call('end', undefined, { endsWork: 'Stop here.' })
   expect(ended.exitCode).toBe(0)
   expect([...new Set(ended.text.match(/shop-L-\d+/g))].sort()).toEqual(['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6'])
@@ -136,8 +134,8 @@ test('what a work leaves is one file each, and any conversation of the project c
   expect(line).toMatchObject({ id: 'L-1', event: 'close', how: 'moot', evidence: 'It is gone.' })
   const { text } = await call('status', there)
   expect(text).toContain('- shop-L-5: "The step of person."')
-  expect(text).not.toContain('"The finding of coordinator."')
-  expect((await call('begin')).text).toContain('- shop-L-10: "A value is open."')
+  expect(text).not.toContain('"The step of coordinator."')
+  expect((await call('begin')).text).toContain('- shop-L-10: "Order the sign."')
 })
 
 test('a second end adds what a first one could not write', async () => {

@@ -41,8 +41,8 @@ const kinds: Readonly<Record<string, readonly string[]>> = {
   question: ['options', 'recommended'],
 }
 const heldBack: readonly string[] = ['dispatch', 'message']
-/** What a call closes. A finding stands in the ledger of a work that began with an earlier version of orchestra. */
-const closable: readonly string[] = [...Object.keys(kinds), 'finding', ...heldBack]
+/** What a call closes. */
+const closable: readonly string[] = [...Object.keys(kinds), ...heldBack]
 
 /** How an entry ends. "handed off" is none of them: what is not done stays open. */
 const ends: readonly string[] = ['fixed', 'not a defect', 'moot', 'ruled']

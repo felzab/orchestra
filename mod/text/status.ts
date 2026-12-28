@@ -1,6 +1,5 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
-import { isLetStand, nobody } from '../core/left-entries.ts'
 import { onOneLine } from '../core/one-line.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
@@ -36,8 +35,6 @@ const awaited = { command: 'waits for a command of its own', agent: 'waits for a
 interface Waits {
   readonly questions: number
   readonly steps: number
-  /** What was found and is the person's to decide on. */
-  readonly findings: number
   readonly isWhole: boolean
   readonly isBesidePage: boolean
   readonly work: string | null
@@ -64,7 +61,6 @@ const until = (trigger: string | null): string => {
 
 /** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
 const plainKinds: Readonly<Record<string, string>> = {
-  finding: 'something found',
   action: 'to do',
   step: 'to do',
   upstream: 'a fault in a program this project uses',
@@ -72,11 +68,9 @@ const plainKinds: Readonly<Record<string, string>> = {
 
 const plainKind = (kind: string): string => plainKinds[kind] ?? kind
 
-/** Who has an entry, or that the person let it stand and it waits for nobody. */
-const whoHas = (entry: LedgerEntry, ofClaude: string): string => {
-  if (isLetStand(entry)) return entry.holder === nobody ? 'left as it is by Claude, since it lies outside what you asked for' : 'left as it is, as you decided'
-  return entry.holder === 'coordinator' ? ofClaude : entry.holder === 'person' ? 'waits for you' : `with: ${entry.holder}`
-}
+/** Who has an entry. */
+const whoHas = ({ holder }: LedgerEntry, ofClaude: string): string =>
+  holder === 'coordinator' ? ofClaude : holder === 'person' ? 'waits for you' : `with: ${holder}`
 
 const leftWords = (entry: WaitingEntry, isPlain = false): string => {
   const { kind, text, work, note } = entry
@@ -107,11 +101,6 @@ const shortTexts = {
   need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
   /** `work` is the ended work that left it, and `null` for the one at hand. */
   of: (text: string, work: string | null): string => `${sentence(text)}${work === null ? '' : ` (from the work "${work}")`}`,
-  /** Something a check found, which they decide on. */
-  toDecide: (text: string, work: string | null): string => `Say whether this is to be repaired: ${shortTexts.of(inBrief(text), work)}`,
-  manyToDecide: (count: number, important: number): string =>
-    `Say which of ${String(count)} things that checks found are to be repaired` +
-    `${important === 0 ? '' : `; ${important === count ? 'all' : String(important)} of them ${important === 1 ? 'is' : 'are'} important`}. Claude names them if you ask.`,
   /** What ended works left with Claude. */
   onceSaid: (texts: readonly string[]): string => {
     const [text = ''] = texts
@@ -180,14 +169,13 @@ export const statusTexts = {
     ].join('\n')
   },
   /** `isWhole` is whether every file was read that could name more. */
-  waitsForYou: ({ questions, steps, findings, isWhole, isBesidePage, work }: Waits): string | null => {
+  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
     const parts = [
       ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
       ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
-      ...(findings === 0 ? [] : [`${String(findings)} ${findings === 1 ? 'finding' : 'findings'} to decide on`]),
     ]
     if (parts.length > 0) {
-      const waits = `${listed(parts)} ${questions + steps + findings === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
+      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
       return isWhole ? waits : `At least ${waits}`
     }
     if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
@@ -263,9 +251,6 @@ export const statusTexts = {
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
   plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(entry, true)}`,
-  /** The heading of the same in the view of a start, which Claude reads. */
-  letStand:
-    'Left as they are, by the decision of the person or, with the holder nobody, by Claude since they lie outside the request, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /** `here` is the folder the person typed the command in, `null` where Claude called. */
   policy: ({ words, question, workspace, work, at }: Policy, here: string | null = null): string => {

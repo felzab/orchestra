@@ -11,7 +11,7 @@ import { changeExclude } from './exclude-line.ts'
 import { ask, askLines, git } from './git.ts'
 import { linksIn } from './remove-tree.ts'
 import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
-import { isBranchOf, listTrees } from './tree-record.ts'
+import { listTrees } from './tree-record.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -288,7 +288,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   }
   const branches = refs
     .map((ref) => ref.replace('refs/heads/', ''))
-    .filter((branch) => [...going.branches.keys()].some((own) => isBranchOf(branch, own)) && !ofMoved.has(branch))
+    .filter((branch) => going.branches.has(branch) && !ofMoved.has(branch))
   return [
     ...(await Promise.all(trees.map((tree) => judgeTree($, folder, tree)))),
     ...moved,

@@ -200,8 +200,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       made.run(treeOf('a1'), ['add', '--', 'kept'])
       git('config', 'user.name', 'Orchestra')
       git('config', 'user.email', 'ada@shop.example')
-      // An earlier version kept there what an agent had left on no branch, whose own is gone.
-      git('switch', '-c', 'worktree-agent-a2-detached')
+      git('switch', '-c', 'worktree-agent-a2')
       git('switch', '-c', 'worktree-agent-x')
       git('switch', '-c', 'mine')
       git('switch', '-c', 'till-1')
@@ -218,17 +217,17 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...workOf('shop', {
         sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
       }),
-      ...agentFiles('a1', 'S1-BUILD'),
-      ...agentFiles('a2', 'S2-BUILD'),
-      // Its tree and its branch are gone by now.
-      ...agentFiles('a5', 'S5-BUILD'),
-      ...agentFiles('a6', 'S6-BUILD'),
-      ...agentFiles('a7', 'S7-BUILD'),
-      ...agentFiles('a8', 'S8-BUILD'),
-      ...agentFiles('a9', 'S9-BUILD'),
-      ...agentFiles('b1', 'S10-BUILD'),
-      ...agentFiles('b2', 'S11-BUILD'),
-      ...agentFiles('c2', 'S12-BUILD'),
+      ...agentFiles('a1', 'CHECK'),
+      ...agentFiles('a2', 'CHECK-2'),
+      // Of this one nothing stands any more.
+      ...agentFiles('a5', 'CHECK-5'),
+      ...agentFiles('a6', 'CHECK-6'),
+      ...agentFiles('a7', 'CHECK-7'),
+      ...agentFiles('a8', 'CHECK-8'),
+      ...agentFiles('a9', 'CHECK-9'),
+      ...agentFiles('b1', 'CHECK-10'),
+      ...agentFiles('b2', 'CHECK-11'),
+      ...agentFiles('c2', 'CHECK-12'),
       [`${treeOf('c2')}/.git`]: 'gitdir: /old/.git/worktrees/agent-c2\n',
       [`${data}/shop/log/0001.jsonl`]: [
         { ...inLog, kind: 'opened' },
@@ -303,7 +302,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ],
     ],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
-    ['the Git branch worktree-agent-a2-detached', ['Git commits. If you want to keep that work', `To delete the branch, and ${branch('worktree-agent-a2-detached')}`]],
+    ['the Git branch worktree-agent-a2', ['Git commits. If you want to keep that work', `To delete the branch, and ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
     ['the Git branch worktree-agent-a8', [gone(treeOf('a8')), branch('worktree-agent-a8')]],
     ['the Git branch worktree-agent-a9', [unlock('a9'), gone(treeOf('a9')), branch('worktree-agent-a9')]],
@@ -375,7 +374,7 @@ test('of a work whose linked worktree is gone, all is named that its agents left
   const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
   const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
   for (const noted of [
-    agentFiles('a1', 'S1-BUILD'),
+    agentFiles('a1', 'CHECK'),
     { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },
   ]) {
     const { $ } = project({
@@ -392,7 +391,7 @@ test('of a work whose linked worktree is gone, all is named that its agents left
 })
 
 test('where git cannot be asked, that is said in place of the branches', async () => {
-  const files = { ...workOf('shop'), ...agentFiles('a1', 'S1-BUILD') }
+  const files = { ...workOf('shop'), ...agentFiles('a1', 'CHECK') }
   const { $ } = project({ files, hasNoGit: true })
   expect((await list($, 'shop'))[0]).toMatchObject({ thing: '/shop' })
 })

@@ -24,11 +24,8 @@ const startedOf = (agentId: string): string => `${data}/started/${agentId}.json`
 /** What the spawn of an agent of the work 'shop', sent out by the conversation given, noted of it. */
 const indexOf = (agentId: string, name: string, conversation = me) =>
   JSON.stringify({
-    agentId,
-    workspace: '/shop',
     work: 'shop',
     name,
-    type: 'general-purpose',
     session: 'shop-1',
     conversation,
     dispatchedAt: '2026-01-02T03:04:05+00:00',

@@ -108,11 +108,8 @@ const ended = {
     agentId: 'a1',
   }),
   [`${data}/started/a1.json`]: JSON.stringify({
-    agentId: 'a1',
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',

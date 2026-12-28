@@ -11,7 +11,7 @@ import { data, held, makeCaller, me, recorded, run } from './caller.ts'
 
 const at = '2026-01-02T12:00:00+01:00'
 const session = recorded.sessions[0] as Session
-const helper = (name: string, state: Helper['state']): Helper => ({ name, session: session.name, state, report: null, job: 'check' })
+const helper = (name: string, state: Helper['state']): Helper => ({ name, session: session.name, state, report: null })
 const entry = (id: string, kind: string, given: Partial<LedgerEntry> = {}): LedgerEntry => ({
   ...{ id, at, kind, text: `Text of ${id}`, holder: 'coordinator' },
   ...given,

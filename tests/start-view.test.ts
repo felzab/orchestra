@@ -12,7 +12,6 @@ import { awayTexts } from '../mod/text/away.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { setUpTexts } from '../mod/text/setup.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
-import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -95,15 +94,13 @@ test('the view leaves out nothing of the person, and counts what else would pass
 })
 
 test('of a session that stopped the view names what waits, who was cut off and what was left, each once and in its place', async () => {
-  const finding = { kind: 'finding', text: 'The till is slow', holder: 'coordinator' }
-  // Nothing the person has to do, since they decided on it.
-  const stand = { kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 }
-  const view = async (...more: readonly (typeof finding & { ruling?: number })[]) => {
+  const asked = { kind: 'question', text: 'Which till?', holder: 'coordinator', agent: 'CHECK' }
+  const view = async (...more: readonly (typeof asked)[]) => {
     const { text } = await begin(
       engineOf({
         [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
         [`${shop}/ledger/0001.jsonl`]: ledgerOf([
-          { kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' },
+          { kind: 'claim', text: 'src/till.ts', holder: 'CHECK' },
           { kind: 'step', text: 'Pay the invoice', holder: 'person' },
           { kind: 'question', text: 'Which colour?', holder: 'person' },
           { kind: 'dispatch', text: 'Send CHECK-3', holder: 'coordinator', agent: 'CHECK-3', trigger: 'reset' },
@@ -111,8 +108,8 @@ test('of a session that stopped the view names what waits, who was cut off and w
           { kind: 'action', text: 'Turn on the lights', holder: 'coordinator' },
           ...more,
         ]),
-        ...agentFiles('a1', 'CHECK', { job: 'check', state: 'reported', report: `${shop}/reports/CHECK.1.md` }),
-        ...agentFiles('a2', 'CHECK-2', { job: 'check', state: 'running' }),
+        ...agentFiles('a1', 'CHECK', { state: 'reported', report: `${shop}/reports/CHECK.1.md` }),
+        ...agentFiles('a2', 'CHECK-2', { state: 'running' }),
       }),
     )
     return viewIn(text)
@@ -125,21 +122,18 @@ test('of a session that stopped the view names what waits, who was cut off and w
     '- L-3 (question): "Which colour?"',
   ]
   const held = 'These agents wait to go out: CHECK-3, CHECK. Where this answer says to make one of these calls again, make it now. Otherwise orchestra names each once it may go out.'
-  expect((await view(finding, stand)).split('\n')).toEqual([
+  expect((await view(asked)).split('\n')).toEqual([
     ...before,
     startViewTexts.undecided,
-    '- L-7 (finding, Claude has it): "The till is slow"',
-    statusTexts.letStand,
-    '- L-8 (finding): "The sign is grey"',
+    '- L-7 (question, Claude has it): "Which till?"',
     held,
   ])
-  // What would pass 2,000 bytes is a number, and so is much that the person let stand, however much room there is.
-  const full = await view(...Array.from({ length: 40 }, () => finding), ...Array.from({ length: 6 }, () => stand))
+  // What would pass 2,000 bytes is a number.
+  const full = await view(...Array.from({ length: 40 }, () => asked))
   expect(bytes(full)).toBeLessThan(2001)
   expect(full.split('\n')).toEqual([
     ...before,
     `${startViewTexts.undecided} 40, named in ${shop}/ledger.`,
-    `${statusTexts.letStand} 6, named in ${shop}/ledger.`,
     held,
   ])
 })

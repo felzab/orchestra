@@ -28,7 +28,7 @@ test('a project without a command sets up nothing and leaves no file', async () 
 })
 
 test('a command the person has not said yes to does not run, asks nobody, and is named in the folder of the session the agent belongs to', async () => {
-  const earlier = agentFiles('a7', 'S1-BUILD')
+  const earlier = agentFiles('a7', 'CHECK')
   const index = Object.entries(earlier).find(([path]) => path.includes('/started/')) ?? ['', '']
   for (const [session, files] of [
     // While the tree of a new agent is made, no entry names it.
@@ -134,8 +134,8 @@ test('the reply names the agent, the command and how it ended, once, and says no
   }
   // Its spawn names it once the tree stands.
   await one.keep(ended(1))
-  for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD'))) one.files.set(path, text)
-  expect(await note()).toStartWith("The agent S1-BUILD's copy of the project was not set up")
+  for (const [path, text] of Object.entries(agentFiles('a7', 'CHECK'))) one.files.set(path, text)
+  expect(await note()).toStartWith("The agent CHECK's copy of the project was not set up")
   await one.keep(ended(0))
   expect(await note()).toBe(null)
 })

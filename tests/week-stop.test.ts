@@ -39,8 +39,8 @@ const said = (hours: number, between = ' at '): string => {
 const shop = `${data}/shop`
 const settingsFile = `${data}/my-settings.json`
 const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
-  ...{ name, session: 'shop-1', state: 'running', report: null, type: 'general-purpose', job: 'check', rounds: 1 },
-  ...{ item: 'shop-1', agentId: `a-${name}` },
+  ...{ name, session: 'shop-1', state: 'running', report: null, rounds: 1 },
+  ...{ agentId: `a-${name}` },
   ...given,
 })
 const waits = (id: string, agent: string, trigger = 'reset'): JsonObject => ({
@@ -85,7 +85,7 @@ function folderOf(given: Given = {}) {
               `${data}/started/a-${one.name}.json`,
               JSON.stringify({
                 ...{ agentId: `a-${one.name}`, workspace: '/shop', work: 'shop', name: one.name, conversation: me },
-                ...{ type: 'general-purpose', session: 'shop-1', dispatchedAt: timeAt(now) },
+                ...{ session: 'shop-1', dispatchedAt: timeAt(now) },
               }),
             ],
           ]),

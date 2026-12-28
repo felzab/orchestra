@@ -57,8 +57,7 @@ By hand:
 6. Where the person typed /orchestra:start and work.json has the field away, take that field out.
 7. Read work.json and the open entries in ledger/ in the work's folder, and say what waits for the person.
 8. Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.
-9. Where a work of this folder has no end and its folder holds a plan.json, an earlier orchestra built it by that plan, and nothing goes on with it: write the time into work.json as its end, with how at stopped, tell the person that its files and its Git branch stay, and begin what is left of it as new work.
-10. [Write it down](#writing-down-what-was-done-by-hand).
+9. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### open
 

@@ -49,36 +49,18 @@ export const treeIn = ({ agentId = null, tree = null, branch = null }: Helper): 
   agentId === null || tree === null || branch === null ? null : { agentId, path: tree, branch, commit: null }
 
 /**
- * Whether a branch is that of an agent's tree, or one that an earlier version put beside it, as `<branch>-detached`, for
- * what the agent had left on none.
- */
-export const isBranchOf = (branch: string, own: string): boolean => branch === own || branch.startsWith(`${own}-detached`)
-
-/** What still stands of an agent's tree. */
-interface Standing {
-  readonly hasFolder: boolean
-  readonly branches: readonly string[]
-}
-
-/**
- * Those of which the folder or a branch still stands, with what does. Most agents a work ever had lost both long ago, so one
- * look at all branches comes first. Where git refuses it or does not answer, the folder alone decides.
+ * Those of which the folder or the branch still stands. Most agents a work ever had lost both long ago, so one look at all
+ * branches comes first. Where git refuses it or does not answer, the folder alone decides.
  */
 export async function findStanding<T extends { readonly tree: AgentTree }>(
   $: EngineInterface,
   workspace: string,
   all: readonly T[],
-): Promise<readonly (T & Standing)[]> {
+): Promise<readonly T[]> {
   if (all.length === 0) return []
-  const { branches } = await listBranches($, workspace).catch(() => ({ branches: [] }))
-  const looked = await Promise.all(
-    all.map(async (one) => ({
-      ...one,
-      hasFolder: await $.fs.exists(one.tree.path),
-      branches: branches.filter((branch) => isBranchOf(branch, one.tree.branch)),
-    })),
-  )
-  return looked.filter((one) => one.hasFolder || one.branches.length > 0)
+  const { branches } = await listBranches($, workspace).catch(() => ({ branches: [] as readonly string[] }))
+  const looked = await Promise.all(all.map(async ({ tree }) => branches.includes(tree.branch) || (await $.fs.exists(tree.path))))
+  return all.filter((_one, index) => looked[index])
 }
 
 /** A checkout as `git worktree list` names it. */

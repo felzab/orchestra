@@ -49,7 +49,7 @@ function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40]
   return {
     [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
-    ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, job: 'check', rounds: 1, dispatchedAt: at(check) }) }),
+    ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, rounds: 1, dispatchedAt: at(check) }) }),
   }
 }
 
@@ -137,7 +137,7 @@ function inParts(steps: readonly Step[], { share = 41, start = -200, holder = me
       git('commit', '-m', 'more')
     } else if (what === 'sent') {
       running.push(which)
-      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, job: 'check', rounds: 1, dispatchedAt: at(minutes) }))
+      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, rounds: 1, dispatchedAt: at(minutes) }))
     } else if (what === 'wished') {
       const log = `${data}/shop/log/0001.jsonl`
       files.set(log, `${files.get(log) ?? ''}${JSON.stringify({ session: 'shop-1', conversation: me, at: at(minutes), kind: 'wentOn', operation: 'open' })}\n`)

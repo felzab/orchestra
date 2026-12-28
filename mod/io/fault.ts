@@ -7,6 +7,7 @@
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { describeFault, isDiskFull, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
+import { checkType } from '../core/model.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -260,14 +261,14 @@ function readMode($: EngineInterface): Promise<string | null> {
   return orNull(async () => (await $.state.get({ plugin: 'engine', key: 'mode' })).value ?? null)
 }
 
-/** The type of the agent of this id: as Claude Code lists it, and where it lists none, as its spawn noted it. */
+/** The type of the agent of this id: as Claude Code lists it, and where it lists none, that of each one orchestra sends out. */
 function readAgentType($: EngineInterface, agentId: string | null): Promise<string | null> {
   if (agentId === null) return Promise.resolve(null)
   return orNull(async () => {
     const listed = (await $.agent.list()).find(({ id }) => id === agentId)?.type
     if (listed !== undefined) return listed
     const started = await findStarted($, agentId)
-    return started.kind === 'found' ? started.value.type : null
+    return started.kind === 'found' ? checkType : null
   })
 }
 

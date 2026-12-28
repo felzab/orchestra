@@ -1,6 +1,5 @@
 // What becomes of the agents' trees as a session ends.
 import type { EngineInterface } from 'claude-code'
-import { isChecker } from '../core/check.ts'
 import { type Helper, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Call, EndFacts } from '../core/types.ts'
 import { hasEnded } from '../io/agents.ts'
@@ -28,10 +27,9 @@ export async function tried(
 }
 
 /**
- * Removes the tree of each agent that checked, and gives a sentence on each that stays. One that the log alone names is
+ * Removes the tree of each agent of the work, and gives a sentence on each that stays. One that the log alone names is
  * named and left: orchestra made it for an agent of the person's or of Claude's, which may have built something there, or
- * was ended before the agent had a record. That of an agent that built, as an earlier version sent one out, is no concern
- * of an end: the next start names it.
+ * was ended before the agent had a record.
  */
 export async function clearTrees(
   $: EngineInterface,
@@ -43,7 +41,7 @@ export async function clearTrees(
   const passed = new Set([...records.map(({ agentId }) => agentId), ...listed.map(({ id }) => id)])
   // Of several lines on one agent the last counts.
   const noted = new Map(lines.flatMap((line) => (isOfKind(line, 'treeMade') ? [[line.agentId, line] as const] : [])))
-  const known = records.filter(isChecker).flatMap((agent): { readonly agent: string | null; readonly tree: AgentTree }[] => {
+  const known = records.flatMap((agent): { readonly agent: string | null; readonly tree: AgentTree }[] => {
     const tree = treeIn(agent)
     return tree === null ? [] : [{ agent: agent.name, tree }]
   })

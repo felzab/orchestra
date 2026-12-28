@@ -71,7 +71,7 @@ function synced(
     return [
       `- ${service} syncs this folder. Ask this first, and open no work here, whatever the answer:`,
       `> ${service} syncs this folder, and orchestra does not work in synced folders. Shall I copy it to \`${copyTo}\`? ` +
-        'Several agents make and delete many files while they work. The service would upload and delete them all, ' +
+        'Claude and the agent that checks make and delete many files while they work. The service would upload and delete them all, ' +
         damage,
       `> - Yes, copy it (recommended). ${copy}`,
       '> - No. Then I stop here, and nothing is changed. Claude itself works here as before: just write what you ' +

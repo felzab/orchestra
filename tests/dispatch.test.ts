@@ -333,9 +333,6 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       state: 'dispatched',
       report: null,
       agentId: null,
-      type: 'general-purpose',
-      job: 'check',
-      item: 'shop-1',
       tree: null,
       branch: null,
       rounds: 1,
@@ -352,9 +349,8 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     tree,
     branch: 'worktree-agent-a7',
     lastEventAt: now,
-    created: [{ kind: 'tree', path: tree }],
   })
-  const index = { work: 'shop', name: 'CHECK', type: 'general-purpose', session: 'shop-1', conversation: me }
+  const index = { work: 'shop', name: 'CHECK', session: 'shop-1', conversation: me }
   expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
   // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
   // last heard of stands in the state alone, for the next write of the record.
@@ -383,7 +379,7 @@ test("the spawn writes the agent's index and its record's id before anything tha
   expect(broke).toBe('Error: planted')
   expect(await findStarted(folder.$, 'a7')).toMatchObject({
     kind: 'found',
-    value: { name: 'CHECK', type: 'general-purpose' },
+    value: { name: 'CHECK' },
   })
   // Its record holds its id, so nothing takes the agent for one that never started.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7', model: 'claude-opus-5-5' })
@@ -403,7 +399,7 @@ test('in a linked worktree the record names the tree under the main checkout, wh
   const $ = { ...folder.$, vcs: { detect: () => Promise.resolve(checkout) } } as unknown as EngineInterface
   await dispatch($, ordered, { beneath: starting($) })
   const tree = '/main/.claude/worktrees/agent-a7'
-  expect(readRecord(folder.files)).toMatchObject({ tree, created: [{ kind: 'tree', path: tree }] })
+  expect(readRecord(folder.files)).toMatchObject({ tree })
 })
 
 test('where the call does not start the agent, however it ends, its record goes, so that its name is free again', async () => {
@@ -595,11 +591,8 @@ test("outside a session the call is the person's own and goes on as made", async
 const sentOutBy = (holder: string, by: string): Record<string, string> => ({
   [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
   [`${data}/started/a7.json`]: JSON.stringify({
-    agentId: 'a7',
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: by,
     dispatchedAt: at,

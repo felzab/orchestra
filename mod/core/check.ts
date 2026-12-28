@@ -26,8 +26,6 @@ export function freeCheckName(taken: readonly string[]): string {
 export const isNextStage = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick<Session, 'name'>): boolean =>
   sessions[sessions.findIndex((one) => one.name === name) - 1]?.nextStage !== undefined
 
-export const isChecker = ({ job }: Pick<Helper, 'job'>): boolean => job === 'check'
-
 const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
 
 /**
@@ -36,7 +34,7 @@ const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedA
  * has no report.
  */
 export const knownChecker = (helpers: readonly Helper[], session: Session): string | null =>
-  helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).toSorted((one, other) => sentAt(one) - sentAt(other)).at(-1)?.name ?? null
+  helpers.filter((one) => one.session !== session.name && one.report !== null).toSorted((one, other) => sentAt(one) - sentAt(other)).at(-1)?.name ?? null
 
 /** A later wish of more changed lines than these is a work of its own size, and somebody fresh checks it. */
 export const linesOfOwnSize = 300

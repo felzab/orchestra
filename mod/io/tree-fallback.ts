@@ -2,14 +2,13 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
-import type { AgentTree, JsonValue, Scope } from '../core/types.ts'
+import { asWork, type Helper } from '../core/records.ts'
+import type { AgentTree, Scope } from '../core/types.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
-import { findStarted, recordFile } from './agents.ts'
 import { git } from './git.ts'
 import { look } from './holder.ts'
 import { mainCheckoutOf } from './own-places.ts'
-import { changeJson, readJson } from './store.ts'
+import { readJson } from './store.ts'
 import { branchOf, commitOf, listTrees, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
@@ -94,7 +93,7 @@ async function remake(
   const note = hasBranch ? treeFallbackTexts.again(branch) : treeFallbackTexts.anew(branch)
   // Before the tree stands, so that it is told of one made past a fault too.
   notes.set(agentId, note)
-  const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, agent, tree)
+  const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, tree)
   if ('refusal' in made) {
     notes.delete(agentId)
     return made
@@ -152,30 +151,14 @@ async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Prom
   return add($, scope, tree, ['--force', path, branch], treeFallbackTexts.unfinishedAgain)
 }
 
-/** On a new branch, at the commit the session's checkout stands on, which the log and the record then name. */
-async function addAnew(
-  $: EngineInterface,
-  scope: Scope,
-  { name }: Helper,
-  gone: AgentTree,
-): Promise<AgentTree | NoTree> {
-  const { agentId, path, branch } = gone
+/** On a new branch, at the commit the session's checkout stands on, which the log then names. */
+async function addAnew($: EngineInterface, scope: Scope, gone: AgentTree): Promise<AgentTree | NoTree> {
+  const { path, branch } = gone
   const head = await ask($, scope.place.workspace, ['rev-parse', '--verify', 'HEAD'])
   if ('refusal' in head) return head
   const commit = head.printed.trim()
   const tree = { ...gone, commit }
   await noteTree($, scope, tree)
-  const started = await findStarted($, agentId)
-  if (started.kind !== 'found') throw new Error(started.kind)
-  const file = recordFile(workFolder(scope.place.roots, started.value.work), name)
-  const isTree = (one: JsonValue): boolean =>
-    typeof one === 'object' && one !== null && 'kind' in one && one.kind === 'tree' && one.path === path
-  const written = await changeJson($, scope, file, asHelper, (old) =>
-    old === null
-      ? null
-      : { created: [...(old.created ?? []).filter((one) => !isTree(one)), { kind: 'tree', path, commit }] },
-  )
-  if (written.kind !== 'written') throw new Error(written.kind)
   return add($, scope, tree, ['--force', '-b', branch, path, commit], treeFallbackTexts.unfinishedAgain)
 }
 

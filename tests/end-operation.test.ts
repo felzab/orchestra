@@ -122,13 +122,7 @@ const withAgent = (one: Shop): void => {
   one.record('a7', name)
 }
 
-/** The same of an agent that built, as an earlier version sent one out. */
-const withWriter = (one: Shop): void => {
-  one.makeTree()
-  one.record('a7', 'S1-BUILD', { type: 'orchestra:writer', job: 'build', item: 'S1' })
-}
-
-test('the tree of an agent that checked goes with all it left there and its branch, however it ended, and no other goes', async () => {
+test('the tree of each agent of the work goes with all it left there and its branch, however it ended, and no other goes', async () => {
   interface Left {
     readonly hasTree: boolean
     readonly hasBranch: boolean
@@ -160,12 +154,12 @@ test('the tree of an agent that checked goes with all it left there and its bran
     ['one that ended with an error', checked({ state: 'failed' }), gone],
     ['one that was not seen to end, as after a kill', checked({ state: 'running' }), gone],
     [
-      'the person had an earlier version keep it',
+      'the person locked it',
       (one) => {
-        checked({ keptAt: recorded.createdAt })(one)
-        one.does('/shop', 'worktree', 'lock', '--reason', 'you told orchestra to keep it', tree)
+        checked({})(one)
+        one.does('/shop', 'worktree', 'lock', '--reason', 'my notes', tree)
       },
-      { ...stands, says: 'for this reason: you told orchestra to keep it' },
+      { ...stands, says: 'for this reason: my notes' },
     ],
     [
       'a folder is left that Git no longer knows',
@@ -184,23 +178,6 @@ test('the tree of an agent that checked goes with all it left there and its bran
       // Git's own words.
       { hasTree: true, hasBranch: false, says: 'failed to delete' },
     ],
-    [
-      'an agent that built, with a file in no commit',
-      (one) => {
-        withWriter(one)
-        one.write('own.ts')
-      },
-      stands,
-    ],
-    [
-      'an agent that built, with a commit',
-      (one) => {
-        withWriter(one)
-        one.commit()
-      },
-      stands,
-    ],
-
     // Of an agent that the log alone names
     [
       'orchestra made it for whoever',

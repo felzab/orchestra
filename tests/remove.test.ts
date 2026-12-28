@@ -23,12 +23,12 @@ const minutesAgo = (minutes: number): string =>
 const workOf = (name: string, change: Partial<Work> = {}): Files => ({
   [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
   [`${data}/${name}/request.md`]: '1. A till.',
-  [`${cache}/${name}/${name}-1/scratch/S1-BUILD/notes.txt`]: 'notes',
+  [`${cache}/${name}/${name}-1/scratch/CHECK/notes.txt`]: 'notes',
 })
 const holding = (work: string): string => JSON.stringify({ conversation: 'other', title: null, work })
 const agentOf = (work: string, state: Helper['state'], agentId = 'a7'): Files => ({
-  [`${data}/${work}/agents/S1-BUILD.json`]: JSON.stringify({
-    name: 'S1-BUILD',
+  [`${data}/${work}/agents/CHECK.json`]: JSON.stringify({
+    name: 'CHECK',
     session: `${work}-1`,
     state,
     report: null,
@@ -98,8 +98,7 @@ function everything(): Files {
     'held/<workspace>.json': holding('shop'),
     'started/<agentId>.json': JSON.stringify({
       work: 'shop',
-      name: 'S1-BUILD',
-      type: 'orchestra:writer',
+      name: 'CHECK',
       session: 'shop-1',
       conversation: 'other',
     }),
@@ -366,9 +365,9 @@ test('where a folder cannot be listed nothing is asked or deleted, and where the
 
 test('beside an agent at work nothing is asked or deleted, and what helps is said', async () => {
   const running = agentOf('shop', 'running')
-  const torn = { [`${data}/shop/agents/S1-BUILD.json`]: '{"name": "S1' }
+  const torn = { [`${data}/shop/agents/CHECK.json`]: '{"name": "S1' }
   const noLog = { [`${data}/shop/log/0001.jsonl`]: '{"at": ' }
-  const agent = 'S1-BUILD, of the work "shop"'
+  const agent = 'CHECK, of the work "shop"'
   const unread = { [`${data}/torn/work.json`]: '{', ...agentOf('torn', 'running'), ...lineAt('torn', 1) }
   const cases: readonly (readonly [string, Computer, string | null, JsonObject?])[] = [
     [
@@ -380,9 +379,9 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     ['one that was only sent out', { files: { ...agentOf('shop', 'dispatched'), ...lineAt('shop', 59) } }, agent],
     ['one that a crash left, or that works on', { files: { ...running, ...lineAt('shop', 60) } }, null],
     ['one that has reported', { files: { ...agentOf('shop', 'reported'), ...lineAt('shop', 1) } }, null],
-    ['a damaged record', { files: { ...torn, ...lineAt('shop', 90) } }, `${data}/shop/agents/S1-BUILD.json`],
+    ['a damaged record', { files: { ...torn, ...lineAt('shop', 90) } }, `${data}/shop/agents/CHECK.json`],
     ['a damaged log', { files: { ...running, ...noLog } }, `${data}/shop/log/0001.jsonl`],
-    ['one of a work that cannot be read', { files: unread }, 'S1-BUILD, of the work "torn"'],
+    ['one of a work that cannot be read', { files: unread }, 'CHECK, of the work "torn"'],
     ['one of such a work beside the named one', { files: unread }, null, { work: 'till' }],
     ['one that a crash left in a work that stays', { files: { ...unread, ...lineAt('torn', 60) } }, null],
     ['one of another work', { files: { ...running, ...lineAt('shop', 1) } }, null, { work: 'till' }],
@@ -401,8 +400,8 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     expect(text).toContain(said)
     expect([name, text.includes('/orchestra:stop'), text.includes('Repair them first')]).toEqual([
       name,
-      said.startsWith('S1-BUILD'),
-      !said.startsWith('S1-BUILD'),
+      said.startsWith('CHECK'),
+      !said.startsWith('CHECK'),
     ])
   }
 })
@@ -438,7 +437,7 @@ test('the whole list comes on an answer of its own, and the question names the f
   const { text, exitCode } = await remove(engine)
   expect(exitCode).toBe(0)
   const [rows, question] = [text.split('\n'), engine.asked[0] ?? '']
-  const isAgent = (row: string): boolean => row.startsWith('- S1-BUILD, of the work ')
+  const isAgent = (row: string): boolean => row.startsWith('- CHECK, of the work ')
   // The works and the settings.
   expect([namesIn(text).length, rows.filter(isAgent).length]).toEqual([101, 100])
   expect(question).toContain('- 100 works, work-0, work-1, work-10, work-11, work-12 and 95 more, with their requests')
@@ -455,7 +454,7 @@ test('what began while the question stood open is never deleted, and a work or a
   const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/issues/a.json`]: '{}' }
   const cases = [
     [{ ...workOf('fresh'), [held]: holding('fresh') }, removeTexts.newWork],
-    [{ ...agentOf('shop', 'dispatched'), ...lineAt('shop', 0) }, 'S1-BUILD, of the work "shop"'],
+    [{ ...agentOf('shop', 'dispatched'), ...lineAt('shop', 0) }, 'CHECK, of the work "shop"'],
   ] as const
   for (const [meanwhile, said] of cases) {
     const engine = computer({ files, answers: [answers.everything], meanwhile })
@@ -488,8 +487,8 @@ test('a removal that a held file cut short keeps the records of the work, and th
   const cases: readonly (readonly [string, readonly string[]])[] = [
     [`${data}/shop/request.md`, [`${data}/shop/request.md`, ...records]],
     [
-      `${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`,
-      [`${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`, ...records],
+      `${cache}/shop/shop-1/scratch/CHECK/notes.txt`,
+      [`${cache}/shop/shop-1/scratch/CHECK/notes.txt`, ...records],
     ],
     // Without this one the folder would name a work that is half gone.
     [held, Object.keys(files)],

@@ -101,7 +101,7 @@ test('the conversation is compacted at a seam past one of the two figures, and n
     ['a question of an agent at work', 0, 301_000, own, { ...agent(), ...asked('coordinator') }, 'a1'],
     ['a question of one that has ended', 1, 301_000, own, { ...agent({ state: 'reported' }), ...asked('coordinator') }],
     ["the person's question", 1, 301_000, own, asked('person')],
-    ['a finding', 1, 301_000, own, asked('coordinator', 'finding')],
+    ['a step', 1, 301_000, own, asked('coordinator', 'step')],
   ]
   for (const [what, compactions, tokens, size, files, running] of rows) {
     const { endAt, ...engine } = await sessionWith(size, files, running)

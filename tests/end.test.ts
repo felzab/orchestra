@@ -53,11 +53,8 @@ function folderOf({
   readonly push?: () => Promise<unknown>
 } = {}) {
   const index = {
-    agentId,
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
@@ -307,11 +304,8 @@ function stoppedFiles(
   const files: Record<string, string> = { ...worked(me, { stoppedAt, isSwitching }).files }
   for (const [id, [name, state]] of Object.entries(others)) {
     files[`${data}/started/${id}.json`] = JSON.stringify({
-      agentId: id,
-      workspace: '/shop',
       work: 'shop',
       name,
-      type: 'general-purpose',
       session: 'shop-1',
       conversation: me,
       dispatchedAt: '2026-01-02T03:04:05+00:00',

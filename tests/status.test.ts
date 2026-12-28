@@ -284,7 +284,6 @@ const agent = (name: string, fields: Partial<Helper> = {}): Files => ({
     state: 'running',
     report: null,
     agentId: `id-${name}`,
-    job: 'check',
     model: 'opus',
     effort: 'high',
     dispatchedAt: longAgo,
@@ -594,10 +593,6 @@ test('the short answer says what is true, what the person has to do, each thing 
   const page = { format: 1, page: 'ab12', session: 'cart-1', link: 'https://claude.ai/artifact/cart' }
   const asked = [{ question: 'Which colour?', entry: 'L-9' }]
   const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
-  /** What an agent of an earlier orchestra found and an ended work left. */
-  const found = (id: number, more: Partial<LedgerOpen> = {}): Files => ({
-    [`${data}/waiting/${key}/old-L-${String(id)}.json`]: JSON.stringify({ ...left, id: `L-${String(id)}`, kind: 'finding', text: `Nobody has seen page ${String(id)} in Brave (/tmp/check.py :: EDGE)`, ...more }),
-  })
   const question = { kind: 'question', text: 'Do the three pages look right?' }
   const ofWork = (change: Partial<Work['sessions'][0]>) => ({ [`${data}/cart/work.json`]: work('cart', session('cart-1', change)) })
   const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
@@ -608,8 +603,6 @@ test('the short answer says what is true, what the person has to do, each thing 
       'each of these waits for them, the same question twice',
       typeShort({
         ...inLedger(question, { ...question, id: 'L-2' }, { id: 'L-3', kind: 'step', text: 'Set up a printer' }, { ...question, id: 'L-9', text: 'Which colour?' }),
-        // Nobody has to do anything about the last two.
-        ...{ ...found(4), ...found(6, { ruling: 1 }), ...found(7, { holder: 'nobody' }) },
         [`${data}/cart/asked/ab12.json`]: JSON.stringify({ ...page, rounds: [{ round: 1, at: today, state: 'waiting', items: asked }] }),
         [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left),
       }),
@@ -619,16 +612,8 @@ test('the short answer says what is true, what the person has to do, each thing 
         'Do the three pages look right?',
         'Set up a printer.',
         'Ask for the logo. (from the work "old")',
-        'Say whether this is to be repaired: Nobody has seen page 4 in Brave. (from the work "old")',
       ],
       `${nobody} Once you have seen to that, the work goes on.`,
-    ],
-    [
-      'more to decide on than a list holds',
-      typeShort(Object.assign({}, ...[1, 2, 3, 4, 5, 6].map((id) => found(id, { class: id === 1 ? 'important' : 'minor' }))) as Files),
-      stands,
-      ['Say which of 6 things that checks found are to be repaired; 1 of them is important. Claude names them if you ask.'],
-      writeOn,
     ],
     [
       'agents at work, one of them without a sign',
@@ -668,17 +653,15 @@ test('the short answer says what is true, what the person has to do, each thing 
   // In a folder without a work the heading on what is next has nothing to stand over, and with nothing that waits one line says it all.
   expect(await printStatus(makeStatus(), 'person')).toBe(statusTexts.noWork)
   const leftWith = async (...holders: readonly string[]): Promise<string> => {
-    const files = holders.map((holder, at) => [`${data}/waiting/${key}/old-L-${String(at + 1)}.json`, JSON.stringify({ ...left, id: `L-${String(at + 1)}`, kind: 'finding', holder })])
+    const files = holders.map((holder, at) => [`${data}/waiting/${key}/old-L-${String(at + 1)}.json`, JSON.stringify({ ...left, id: `L-${String(at + 1)}`, holder })])
     return printStatus(makeStatus(Object.fromEntries(files) as Files), 'person')
   }
   const needs = (need: string): string => [statusTexts.noWork, `**What I need from you**\n1. ${need}`, details].join('\n\n')
   for (const [holders, says] of [
-    [['person'], needs('Say whether this is to be repaired: Ask for the logo. (from the work "old")')],
+    [['person'], needs('Ask for the logo. (from the work "old")')],
     // Claude sees to it only once they say so.
     [['coordinator'], needs('Say whether Claude is to see to this, which is left from work that has ended: Ask for the logo.')],
     [['coordinator', 'coordinator'], needs('Say whether Claude is to see to the 2 things left from work that has ended. The details name them.')],
-    // It waits for nobody, and the full version names it.
-    [['nobody'], `${statusTexts.noWork}\n\n${details}`],
   ] as const) expect([holders, await leftWith(...holders)]).toEqual([holders, says])
 })
 

@@ -249,13 +249,13 @@ test('a write into a work and each new try of one is asked for first, and no oth
 
 test('of two callers that make one file at once, one makes it and the other finds it taken, and a held one is tried again', async () => {
   const { $, files, steps, holdFile } = makeEngine()
-  const path = `${work}/briefs/S1-BUILD.md`
+  const path = `${work}/briefs/CHECK.md`
   const made = await Promise.all(['first', 'second'].map((text) => createText($, makeScope(), path, text)))
   expect(made).toEqual([{ kind: 'written' }, { kind: 'taken' }])
   expect(files.get(path)).toBe('first')
   expect(steps.filter((one) => one.startsWith('rename '))).toHaveLength(1)
   expect([...files.keys()].filter(isUnfinished)).toEqual([])
-  const held = `${work}/briefs/S2-BUILD.md`
+  const held = `${work}/briefs/CHECK-2.md`
   holdFile(held, 'EPERM', 1)
   expect(await createText($, makeScope(), held, 'text')).toEqual({ kind: 'written' })
 })

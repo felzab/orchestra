@@ -14,9 +14,7 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
-import { inProject } from './caller.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
-import { plannedWork } from './planned-work.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
@@ -557,41 +555,6 @@ test('for new work begin names the browser there is, or none, and nothing where 
     expect([what, text.includes(says ?? '`render`')]).toEqual([what, says !== null])
     expect([what, text.includes('left out') || text.includes('it broke')]).toEqual([what, false])
   }
-})
-
-test('a work that went by a plan is ended and named, its files stay, and nothing of it is gone on with', async () => {
-  const inputs: JsonObject[] = [{}, { new: true }, { work: 'shop' }]
-  for (const input of inputs) {
-    const folder = inProject(folderOf(plannedWork, { conversation: 'this-conversation' }))
-    folder.made.run('/shop', ['switch', '-c', 'shop-1'])
-    folder.files.set('/shop/till.ts', 'built\n')
-    folder.made.run('/shop', ['add', '-A'])
-    folder.made.run('/shop', ['commit', '-m', 'The sum'])
-    const { text, exitCode } = await call(folder, 'begin', input)
-    // Whoever names it is told that it waits no more.
-    expect([input, exitCode]).toEqual([input, 'work' in input ? 1 : 0])
-    expect(text).toContain(workTexts.wentByPlan('shop', shop, 'shop-1'))
-    expect(text).not.toContain('This conversation goes on with')
-    expect(readWork(folder)).toMatchObject({ end: { at: timeAt(now), how: 'stopped' }, sessions: [{ end: timeAt(now) }] })
-    const own = changedSince(folder, plannedWork).filter((path) => path.startsWith(`${shop}/`))
-    expect(own).toEqual([`${shop}/work.json`])
-    expect(folder.made.commitOf('refs/heads/shop-1')).not.toBeNull()
-    // What waited for the person waits in the list of their project, and the work is named this once.
-    const again = await call(folder, 'begin', {})
-    expect(again.text).toContain('Pay the invoice')
-    expect(again.text).not.toContain('went by a written plan')
-    // Every other call reads its files without a fault, and what is left of it can begin anew.
-    for (const [operation, more] of [['status', { full: true }], ['doctor', {}], ['estimate', {}]] as const) {
-      const said = await call(folder, operation, more)
-      expect([operation, said.text.includes('fault'), said.text.includes('cannot be read')]).toEqual([operation, false, false])
-    }
-    expect((await call(folder, 'open', { ...newShop, work: 'till' })).exitCode).toBe(0)
-  }
-
-  // Another conversation may still build it by the orchestra it was started with.
-  const others = folderOf({ ...plannedWork, [heldPath]: heldBy('old') })
-  expect((await call(others, 'begin', {}, 'sdk')).exitCode).toBe(1)
-  expect(others.steps).toEqual([])
 })
 
 test('the one work that was stopped is gone on with, and the answer says where it was left', async () => {

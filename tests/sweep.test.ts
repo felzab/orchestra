@@ -6,7 +6,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { agentFiles, callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 import type { Given } from './engine.ts'
 
 type Session = Work['sessions'][0]
@@ -39,7 +39,7 @@ const rulingOf = (value: number, change: Partial<Ruling> = {}) =>
     ...change,
   }) + '\n'
 const filesOf = (work: string, session: string) => ({
-  [`${cache}/${work}/${session}/scratch/S1-BUILD/a.txt`]: 'a',
+  [`${cache}/${work}/${session}/scratch/CHECK/a.txt`]: 'a',
   [`${cache}/${work}/${session}/gate/b.txt`]: 'b',
 })
 
@@ -115,7 +115,7 @@ test('the record notes the date once the folder is gone, and the log of the open
 
 test('a link goes and what it leads to stays', async () => {
   const mine = { '/mine/c.txt': 'c' }
-  const links = { [`${cache}/shop/shop-1/scratch/S1-BUILD/out`]: '/mine' }
+  const links = { [`${cache}/shop/shop-1/scratch/CHECK/out`]: '/mine' }
   const folder = makeFolder({ ...workOf('shop', [sessionOf('shop-1')]), ...filesOf('shop', 'shop-1'), ...mine }, links)
   expect(await sweepIn(folder.$)).toEqual([])
   expect(standing(folder.files, 'shop', 'shop-1')).toBe(false)
@@ -145,17 +145,6 @@ test('nothing goes while the settings cannot be read', async () => {
   files.delete(settings)
   await sweepIn($)
   expect(standing(files, 'shop', 'shop-1')).toBe(false)
-})
-
-test('what an agent of an earlier version left in Git is never deleted, however long ago it was put aside', async () => {
-  const branch = 'worktree-agent-a1'
-  const shop = inProject(makeFolder({ ...workOf('shop', [sessionOf('shop-1')]), ...agentFiles('a1', 'S1-BUILD', { type: 'orchestra:writer', job: 'build', state: 'reported' }) }))
-  shop.made.run('/shop', ['switch', '-c', branch])
-  const tip = shop.made.commitOf(branch)
-  const line = { at: ago(9), kind: 'discarded', session: 'shop-1', conversation: me, agent: 'S1-BUILD', branches: [{ branch, tip }], reason: 'no' }
-  shop.files.set(`${data}/shop/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
-  await sweepIn(shop.$)
-  expect(shop.made.commitOf(branch)).toBe(tip)
 })
 
 test('a sweep that has taken long leaves the next session to the next sweep', async () => {
