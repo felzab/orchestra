@@ -1717,8 +1717,6 @@ this page tries it.
 | `canUseTool` of the Agent SDK | [Handle clarifying questions](https://code.claude.com/docs/en/agent-sdk/user-input) | 1.0.59 | D78 |
 | `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN` | [Generate a long-lived token](https://code.claude.com/docs/en/authentication) | | D33, D80 |
 | `/login`, and `claude auth status` | [Log in to Claude Code](https://code.claude.com/docs/en/authentication) | 2.1.41 for `claude auth status` | D13, The account named in WSL |
-| `/doctor prompt-audit` | [Check your setup with `/doctor`](https://code.claude.com/docs/en/skills) | 2.1.283 | D53 |
-| `/claude-api harness-audit` | [Work on Claude API projects](https://code.claude.com/docs/en/skills) | 2.1.335 | none |
 | The folder of a session's transcripts under `projects/` | [Where transcripts are stored](https://code.claude.com/docs/en/sessions) | | D79 |
 | `--no-session-persistence`, for a run whose transcript nobody reads | [CLI flags](https://code.claude.com/docs/en/cli-reference) | | `claude purge` for one folder |
 
@@ -1737,16 +1735,14 @@ this page tries it.
 | `turn.start`, at which the text an agent was given is compared | [`'turn.start'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.299 for a subagent's turn | D20, D29, The first request of a turn |
 | `turn.complete` | [Follow a turn](https://code.claude.com/docs/en/plugins/mods/events) | | D12 |
 | `prompt.attachment`, by which Claude Code's reminder after silent steps is left out | [`'prompt.attachment'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | Claude Code's reminder after silent steps left out |
-| `prompt.context`, whose block `userEmail` names the signed-in account | [`'prompt.context'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The signed-in account |
 | `settings.read`, by which a mod gives `worktree.baseRef` with no settings file | [Change one setting from a `settings.read` hook](https://code.claude.com/docs/en/plugins/mods/events) | 2.1.304 for Claude Code's own read | A worktree Claude Code makes for an agent |
 | `command.run`, which answers a mod's command | [Add a command](https://code.claude.com/docs/en/plugins/mods/api) | | D6, D18, D82, A typed stop, How long a handler may run, A command whose handler fails, A line beside a prompt |
 | `session.start` | [`'session.start'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29, A change of conversation |
 | `session.end` | [`'session.end'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D12, D70, Two writes at a session's end, How long a handler may run, The conversation before a clear |
 | `session.compact`, at which the pages to read again are named | [`'session.compact'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D2 |
 | `session.measure` | [`'session.measure'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D13, D74 |
-| `mcp.connect`, which gives the name the person chose for a server | [`'mcp.connect'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D19 |
-| `vcs.isolate`, `vcs.status` and `vcs.release` | [`'vcs.isolate'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D77, A worktree Claude Code makes for an agent, A writer continued after a restart, What makes Claude Code see new git |
-| `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61, The permission mode, the sandbox and the compaction variable |
+| `vcs.isolate` and `vcs.release` | [`'vcs.isolate'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D77, A worktree Claude Code makes for an agent, A writer continued after a restart, What makes Claude Code see new git |
+| `$.state.get` for the permission mode | [`state: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61, The permission mode, the sandbox and the compaction variable |
 | `classic.PermissionRequest`, which comes right before a person is asked | [PermissionRequest decision control](https://code.claude.com/docs/en/hooks) | 2.0.45 | Who decides an `ask` in each mode, The event right before a person is asked |
 | `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [UserPromptSubmit decision control](https://code.claude.com/docs/en/hooks) | 2.1.94 for `sessionTitle` | D75 |
 | `custom-title.json` beside a conversation's transcript, and the transcript's rows `user` and `custom-title` | no page describes either; where one cannot be read so, a title counts as the person's | | D75 |
@@ -1766,13 +1762,11 @@ this page tries it.
 | `$.fs`: `rename`, `copy` and `remove` | [`fs: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D21, D22, D81 |
 | `$.state`, for the program's own values that have to outlast a reload of the mod | [Keep state](https://code.claude.com/docs/en/plugins/mods/interface) | 2.1.292 | State kept over a reload |
 | `$.process` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D17, D32 |
-| `$.mcp.call` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D19 |
 | `$.settings.read` | [Read all settings, one source, or one key](https://code.claude.com/docs/en/plugins/mods/api) | 2.1.304 for one key | D9, The permission mode, the sandbox and the compaction variable |
 | `$.env.set` of `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which sets the compaction window of a running session | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) for the call, [Set the auto-compact window](https://code.claude.com/docs/en/model-config) for the variable | 2.1.292, and 2.1.301 for its answer | D83 |
 | `$.clock` | [Run work in the background](https://code.claude.com/docs/en/plugins/mods/api) | | D74 |
 | `$.ui.ask` | [Hold a tool call until the user decides](https://code.claude.com/docs/en/plugins/mods/events) | | D32, D78, The program's own dialog from a typed command, The mod's own dialog and its own handler, A turn while a dialog is open, A push held by a dialog |
 | `$.ui.invalidate` | [Send a changed tool list](https://code.claude.com/docs/en/plugins/mods/reference) | 2.1.299 | D15, First turn after a clear |
-| `$.ui.notify` | [`ui: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.295 | D32 |
 | `$.session.usage` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D13 |
 | `$.session.turns`, which tells whether another turn has begun | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | What `$.session.turns()` counts |
 | `$.session.version` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29 |
@@ -1782,7 +1776,6 @@ this page tries it.
 | `$.session.info`, whose `platform` names the system and whose `scratchpadDir` is the session's scratchpad folder | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | What a mod learns of its session |
 | `$.session.surfaces()`, for the words on automatic updates and on notifications to the phone | [`surfaces`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
 | `$.session.redact`, which masks the secrets in a text | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | Masking the secrets in a text |
-| `$.session.load` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D70, D71 |
 | `$.session.send` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D29 |
 | `$.session.messages` with an `agentId`, for what an agent's own `mktemp` printed | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
 | `$.session.append`, whose `user` row the model reads and the person does not see | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The first request of a turn |
@@ -1815,14 +1808,12 @@ describes, since a title set by `sessionTitle` shows in the app ([D75](#d75)).
 | `.worktreeinclude` | [Copy gitignored files into worktrees](https://code.claude.com/docs/en/worktrees) | | D88 |
 | The refusal of a write to the main checkout | [How Claude Code enforces isolation](https://code.claude.com/docs/en/worktrees) | | D84 |
 | `.claude/settings.local.json` | [Settings files and who they affect](https://code.claude.com/docs/en/settings) | | D24, D83 |
-| `autoCompactWindow` | [`autoCompactWindow`](https://code.claude.com/docs/en/settings-reference) | | D83 |
 | Deny rules on paths | [How path patterns match](https://code.claude.com/docs/en/permissions) | | D9 |
 | Deny rules on shell commands | [Wildcard patterns](https://code.claude.com/docs/en/permissions) | | D80, D91 |
 | The permission modes | [Available modes](https://code.claude.com/docs/en/permission-modes) | | D14, D60, D61, D85 |
 | The sandbox | [Commands that Bash sandboxing covers](https://code.claude.com/docs/en/sandboxing) | | D85, A sandboxed command in an agent's tree, An agent's own commit in the sandbox |
 | The session's scratchpad folder, `scratchpad_dir` | [Common input fields](https://code.claude.com/docs/en/hooks) | 2.1.257 | D44 |
 | The model aliases | [Model aliases](https://code.claude.com/docs/en/model-config) | | D30, D34 |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL`, which says what `sonnet` names | [Environment variables](https://code.claude.com/docs/en/model-config) | 1.0.88 | none |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL`, which says what `opus` names | [Environment variables](https://code.claude.com/docs/en/model-config) | | none |
 
 ### Tools, pages and apps
@@ -1834,7 +1825,6 @@ describes, since a title set by `sessionTitle` shows in the app ([D75](#d75)).
 | The `Edit`, `Write` and `NotebookEdit` tools | [Tools reference](https://code.claude.com/docs/en/tools-reference) | | D9 |
 | `AskUserQuestion`, the ask tool | [AskUserQuestion tool behavior](https://code.claude.com/docs/en/tools-reference) | | D11, D46, D78, The fields of the ask tool's result, A dialog of the ask tool that is closed, The ask tool's own timeout, Five options or five questions, Agents beside an open dialog |
 | The `preview` of an option in the ask tool | [Option previews (TypeScript)](https://code.claude.com/docs/en/agent-sdk/user-input) | | D40 |
-| `SendUserFile` | [Tools reference](https://code.claude.com/docs/en/tools-reference) | | D39, D46 |
 | `PushNotification` | [Tools reference](https://code.claude.com/docs/en/tools-reference) | 2.1.110 | D32, `PushNotification` at the permission check |
 | A page published on the person's account | [Create an artifact](https://code.claude.com/docs/en/artifacts) | | D36, D42, D43 |
 | The question before a page is published | [When Claude Code asks before publishing](https://code.claude.com/docs/en/artifacts) | | D44 |
