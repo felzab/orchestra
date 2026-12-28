@@ -60,13 +60,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub often has no Mac free, so a pull request into `next` waits for none: the push that its merge makes runs
-        # there too, and so does each pull request into `main`.
+        # A Mac with Intel, since GitHub is short of those with Apple's own chip and cancels a job that gets none within
+        # some 15 minutes: https://github.com/orgs/community/discussions/211885. It means to have more of them from January
+        # 2027 on. Take `macos-latest` again then, since most people have such a Mac.
+        # A pull request into `next` waits for no Mac: the push that its merge makes runs there too, and so does each pull
+        # request into `main`.
         os: >-
           ${{ fromJSON(github.base_ref == 'next'
           && '["ubuntu-latest", "windows-latest"]'
-          || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
-        # Called from `drives.yml`, this reads `drives`: a Mac is rare, so there one proves and none tests.
+          || '["ubuntu-latest", "windows-latest", "macos-15-intel"]') }}
+        # Called from `drives.yml`, this reads `drives`: there the proofs run and the tests do not.
         part: ${{ fromJSON(github.workflow == 'drives' && '["proofs"]' || '["system", "proofs"]') }}
         include:
           # It gives the same answer on every system.

@@ -48,10 +48,11 @@ jobs:
 
   # One small work from the request to its end, checked by a fresh agent, on the system no maintainer has at hand.
   session:
-    name: session (macos-latest)
+    name: session (macos-15-intel)
     needs: gate
     environment: drives
-    runs-on: macos-latest
+    # As in `gate.yml`, which says why.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

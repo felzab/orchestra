@@ -112,7 +112,7 @@ they stand.
 On each pull request into `main`, and again after its merge, CI runs all of this with the latest release of Claude
 Code: the checks, the validation, the tests and the proofs on Windows, macOS and Linux, and the type check, the
 linter and knip on Linux alone, since they give the same answer everywhere. It also reads the workflows for
-security faults. Its job `gate` is green only where all of that passed. GitHub often has no Mac free and then gives
+security faults. Its job `gate` is green only where all of that passed. GitHub sometimes has no Mac free and then gives
 up on that job after about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer
 starts the job again.
 
