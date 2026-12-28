@@ -1,5 +1,6 @@
 // The set-up of git in a folder that has none.
 import type { EngineInterface } from 'claude-code'
+import { treesLine } from '../core/agent-tree.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
@@ -13,7 +14,7 @@ const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
 /** Office lays the last beside each open document, and Git cannot read it. */
-const excluded = ['.claude/worktrees/', '.env*', '*.pem', '~$*']
+const excluded = [treesLine, '.env*', '*.pem', '~$*']
 
 /**
  * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that

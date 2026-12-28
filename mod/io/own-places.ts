@@ -8,7 +8,7 @@ import { asWork, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
-import { canBeOwn, findStarted, lookFor } from './agents.ts'
+import { canBeOwn, findListed, findStarted, lookFor } from './agents.ts'
 import { historyOf } from './history.ts'
 import { findRoots, readJson } from './store.ts'
 import { treeOf } from './tree-record.ts'
@@ -37,7 +37,7 @@ interface OwnPlace {
  * then asks, and the person is told once which file keeps the agent's reads shut.
  */
 export async function placesOf($: EngineInterface, scope: Scope, agentId: string): Promise<OwnPlaces | null> {
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   if (listed !== undefined && !canBeOwn(listed.type)) return null
   const started = await findStarted($, agentId)
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))

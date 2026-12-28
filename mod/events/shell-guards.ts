@@ -1,6 +1,7 @@
 // The four guards against a shell command that does harm. Of one that cannot be read to its end the parts before the fault
 // are judged, since the shell runs those, and the rest by what it names.
 import type { EngineInterface } from 'claude-code'
+import { treeFolder } from '../core/agent-tree.ts'
 import { liesIn } from '../core/places.ts'
 import { type GitCall, gitCallOf, startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
@@ -179,7 +180,7 @@ async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Pro
   const checkout = await $.vcs.detect({ path: folder })
   const acted = checkout === null ? folder : await spellPath($, checkout.root)
 
-  const name = `/.claude/worktrees/agent-${agentId}`
+  const name = treeFolder('', agentId)
   const here = await spellPath($, cwd)
   const end = `${here}/`.indexOf(`${name}/`)
   if (end >= 0 && liesIn(acted, here.slice(0, end + name.length))) return true

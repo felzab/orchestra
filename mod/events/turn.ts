@@ -6,6 +6,7 @@ import { endAway } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { noteTurn } from '../io/holder.ts'
 import { makeScope } from '../io/scope.ts'
+import { tellModel } from '../io/tell-model.ts'
 import { takeNote } from '../io/tree-fallback.ts'
 import { awayTexts } from '../text/away.ts'
 import { takeBlock } from './answers.ts'
@@ -29,7 +30,7 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
   if (agentId !== undefined) {
     const text = takeNote(agentId)
     if (text !== null) {
-      await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] }, agentId })
+      await tellModel($, text, agentId)
     }
     return
   }

@@ -2,6 +2,7 @@
 //
 // Its parts stand side by side: one that cannot be found out says so, and the others are printed all the same.
 import type { EngineInterface } from 'claude-code'
+import { messageOf } from '../core/fault.ts'
 import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
   agentsFolder,
@@ -31,6 +32,7 @@ import { statusTexts } from '../text/status.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
+import { readManifest } from './manifest.ts'
 import { refusedTools } from './refused-tools.ts'
 import { isSandboxed } from './sandbox.ts'
 import { readEntries, readLines } from './store.ts'
@@ -70,15 +72,11 @@ async function partOf(name: string, find: () => Promise<readonly string[]>): Pro
   }
 }
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 async function describeVersions($: EngineInterface): Promise<readonly string[]> {
   const { plugin, claudeCode, system } = await readVersions($)
   const lines = [statusTexts.versions(plugin, claudeCode, system)]
-  const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as {
-    engines?: Readonly<Record<string, string>>
-  }
-  const floor = releaseIn(manifest.engines?.['claude-code'] ?? '')
+  const { engines } = await readManifest($)
+  const floor = releaseIn(engines?.['claude-code'] ?? '')
   if (floor !== null && isOlder(claudeCode, floor)) lines.push(statusTexts.tooOld(claudeCode, floor))
   return lines
 }

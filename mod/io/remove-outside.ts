@@ -1,5 +1,7 @@
 // What orchestra left outside its own two folders, as it is removed for good.
 import type { EngineInterface } from 'claude-code'
+import { treesFolder, treesLine } from '../core/agent-tree.ts'
+import { messageOf } from '../core/fault.ts'
 import { agentsFolder, logFolder, workFolder, writtenFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asWrittenThing, isOfKind, type Work, type WrittenThing } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -25,7 +27,6 @@ interface Outside {
 }
 
 /** The one line that goes. The others keep secrets out of a repository orchestra set up, and stay with it. */
-const treesLine = '.claude/worktrees/'
 
 /**
  * Each thing outside that orchestra made for this work, or for every work where `work` is `null`, and a sentence on what
@@ -187,7 +188,7 @@ async function judgeLine($: EngineInterface, path: string, found: Gathered): Pro
   const judged = (stays: string | null): readonly Outside[] => [{ thing: outsideTexts.line(treesLine, path), stays }]
   if (read.kind === 'unreadable') return judged(lineReasons.notChangeable(read.file.reason))
   if (withoutLine(read.value) === null) {
-    return read.value.includes(treesLine.slice(0, -1)) ? judged(lineReasons.changed) : []
+    return read.value.includes(treesFolder) ? judged(lineReasons.changed) : []
   }
   if (read.value.includes('\uFFFD')) return judged(lineReasons.notChangeable(notUtf8))
   const repository = path.slice(0, -excludeOf('').length)
@@ -198,7 +199,7 @@ async function judgeLine($: EngineInterface, path: string, found: Gathered): Pro
   const isTree = ({ path: tree, isThere }: Checkout): boolean => isThere && tree.includes(`/${treesLine}`)
   if (checkouts?.some(isTree)) return judged(lineReasons.treeStands)
   // Git lists one no longer whose removal broke off, and its folder is left.
-  const place = `${checkouts?.[0]?.path ?? folder}/.claude/worktrees`
+  const place = `${checkouts?.[0]?.path ?? folder}/${treesFolder}`
   const listed = await reach($, place, $.fs.list(place))
   if (listed.kind === 'found' && listed.value.some((one) => one.kind === 'dir')) return judged(lineReasons.treeStands)
   return judged(checkouts === null || listed.kind === 'unreadable' ? lineReasons.notAsked : null)
@@ -300,9 +301,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
 }
 
 async function judgeTree($: EngineInterface, folder: string, { path, head, branch, lock }: Checkout): Promise<Outside> {
-  const links = await findLinks($, path).catch((error: unknown) =>
-    error instanceof Error ? error.message : String(error),
-  )
+  const links = await findLinks($, path).catch(messageOf)
   // Git removes a tree on no branch without a word, also where its commit is on none.
   const holding =
     branch === null

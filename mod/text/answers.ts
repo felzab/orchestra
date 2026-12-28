@@ -1,6 +1,7 @@
 // What is said of the answers a person gave on a page. Claude reads it, and the person sees it in place of their message.
 import { inConversation } from './holder.ts'
 import { secretStrings } from './secrets.ts'
+import { storeTexts } from './store.ts'
 import { noteByHand, statePage } from './work.ts'
 
 /** A text of the person's or of the page's on one line, with its line breaks and quotation marks told apart. */
@@ -102,8 +103,7 @@ export const answersTexts = {
     'call the operation "answers" with these same answers, which closes them.',
 
   // What kept a file from being read or written
-  held: (path: string): string =>
-    `Orchestra could not change ${path}: another program holds it, or this account may not change it.`,
+  held: storeTexts.notChanged,
   unopened: (path: string, reason: string): string => `Orchestra could not read ${path}: ${reason}.`,
   damaged: (path: string, reason: string): string =>
     `Orchestra could not read ${path}: ${reason}. ${statePage}#mending-a-file says how a damaged file is repaired.`,

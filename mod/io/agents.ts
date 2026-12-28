@@ -6,6 +6,7 @@ import { succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started, type Work } from '../core/records.ts'
 import { freeCheckName, isCheckName } from '../core/check.ts'
+import { messageOf } from '../core/fault.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readJson, readText } from './store.ts'
@@ -113,13 +114,20 @@ const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 /** Whether `$.agent.list()` gives an agent with this status as one that has ended. */
 export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
 
+type Listed = Awaited<ReturnType<EngineInterface['agent']['list']>>[number]
+
+/** The agent of this id as Claude Code lists it, which drops one soon after its end. */
+export async function findListed($: EngineInterface, agentId: string): Promise<Listed | undefined> {
+  return (await $.agent.list()).find(({ id }) => id === agentId)
+}
+
 /**
  * Whether an agent runs, by Claude Code's own list, which names each agent at work from its first turn on, after a
  * compaction and after a `/clear` too. One the list does not name does not run, as an agent of an earlier process.
  */
 export async function runs($: EngineInterface, { agentId = null }: Pick<Helper, 'agentId'>): Promise<boolean> {
   if (agentId === null) return false
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   return listed !== undefined && !hasEnded(listed.status)
 }
 
@@ -131,7 +139,7 @@ export const mayBeCheck = (type: unknown, name: unknown): boolean => canBeOwn(ty
 
 /** Whether the agent of this id is orchestra's. By the type Claude Code lists, a call of most other agents reads no file. */
 export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   if (listed !== undefined && !canBeOwn(listed.type)) return false
   return (await findStarted($, agentId)).kind !== 'missing'
 }
@@ -199,7 +207,7 @@ export async function stopOne($: EngineInterface, taskId: string): Promise<strin
     const result = await $.tool.call({ tool: 'TaskStop', task_id: taskId })
     return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return messageOf(error)
   }
 }
 

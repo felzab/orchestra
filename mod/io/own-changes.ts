@@ -2,6 +2,7 @@
 // or overwrites them.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { systemOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Call, Phase, Scope } from '../core/types.ts'
 import { folderTexts } from '../text/folder.ts'
@@ -98,5 +99,5 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
 /** That Git is missing, with what installs it on this system. */
 export async function sayInstall($: EngineInterface): Promise<string> {
   const { platform } = await $.session.info()
-  return folderTexts.install[platform === 'windows' || platform === 'macos' ? platform : 'linux']
+  return folderTexts.install[systemOf(platform)]
 }

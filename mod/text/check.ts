@@ -280,23 +280,8 @@ export const checkTexts = {
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
-  /** `line` is one of `updates`. */
+  /** `line` is one of `updateTexts`. */
   howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
-  /** How to switch them on. */
-  updates: {
-    terminal:
-      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
-    app:
-      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-    /** Where Claude Code does not say which of the two it is. */
-    either:
-      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
-      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-  },
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>

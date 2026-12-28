@@ -22,6 +22,7 @@ import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { readManifest } from '../io/manifest.ts'
 import { findBase, baseBelow } from '../io/session-cut.ts'
 import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
@@ -170,7 +171,7 @@ async function openWork($: EngineInterface, call: Call, given: Wish): Promise<Ou
   if (bar !== null) return bar
   const judged = await judge($, call, { work: name, kind })
   if (judged.kind !== 'judged') return judged
-  const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
+  const { version: pluginVersion } = await step(workSteps.readVersion, () => readManifest($))
   const request = await mask()
   const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
 
@@ -510,11 +511,6 @@ function maskReason(
   reason: string | null,
 ): Promise<Omit<Masked, 'text'> & { readonly text: string | null }> {
   return reason === null ? Promise.resolve({ text: null, isMasked: false, fault: null }) : maskWords($, call, reason)
-}
-
-async function readVersion($: EngineInterface): Promise<string> {
-  const manifest = await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)
-  return (JSON.parse(manifest) as { readonly version: string }).version
 }
 
 function sessionOf(call: Call, name: string, number: number, at: string, { way, wayReason }: Way): Session {

@@ -1,5 +1,6 @@
 // The making of a tree, before the agent that works in it takes its first turn.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
+import { branchOf, treesLine } from '../core/agent-tree.ts'
 import { StepFailed } from '../core/fault.ts'
 import { briefFile, workFolder } from '../core/paths.ts'
 import { commitIn } from '../core/order.ts'
@@ -14,14 +15,13 @@ import { historyOf } from '../io/history.ts'
 import { makeScope } from '../io/scope.ts'
 import { readJson, readText } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
-import { branchOf, findNoted, noteTree } from '../io/tree-record.ts'
+import { findNoted, noteTree } from '../io/tree-record.ts'
 import { setUpTree } from '../io/tree-setup.ts'
 import { findWorkspace, spellPath } from '../io/workspace.ts'
 import { isolateSteps } from '../text/isolate.ts'
 import { workToLose } from './holder.ts'
 
 /** The folder of Claude Code's own trees and of orchestra's, as the project's git is told to pass it over. */
-const treesLine = '.claude/worktrees/'
 
 /** For git's change of a very large tree, as for its making. In milliseconds. */
 const longest = 10 * 60 * 1000

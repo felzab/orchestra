@@ -1,6 +1,6 @@
 // The start of a session.
 import type { EngineInterface } from 'claude-code'
-import { refusedCallIn } from '../core/fault.ts'
+import { messageOf, refusedCallIn } from '../core/fault.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
@@ -23,7 +23,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
     try {
       await $.tool.register({ name, description: summary, inputSchema: { ...input } })
     } catch (error) {
-      found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
+      found.push({ operation: name, reason: messageOf(error) })
       const place = { event: 'session.start', operation: name, tool: null, agentId: null }
       // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
       if (refusedCallIn(error) !== null) continue

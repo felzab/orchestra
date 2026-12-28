@@ -1,5 +1,6 @@
 // Tries on the real disk what the store rests on, with the store's own functions, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
+import { messageOf } from '../core/fault.ts'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
@@ -87,7 +88,7 @@ async function reasonOf(folder: string, run: () => Promise<string | null>): Prom
   try {
     return await run()
   } catch (error) {
-    return statusTexts.threw(folder, error instanceof Error ? error.message : String(error))
+    return statusTexts.threw(folder, messageOf(error))
   }
 }
 

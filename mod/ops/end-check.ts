@@ -24,6 +24,7 @@ import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, s
 import { gateStand, whysOfGate } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './likely-end.ts'
 import { statusTexts } from '../text/status.ts'
+import { updateTexts } from '../text/updates.ts'
 
 /** Whose session it is about, and where. */
 interface Where {
@@ -268,7 +269,7 @@ async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonl
   const isFirst = works.every((one) =>
     one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
   )
-  return isFirst && !(await areUpdatesOn($)) ? [texts.updates[await findWay($)]] : []
+  return isFirst && !(await areUpdatesOn($)) ? [`- ${updateTexts[await findWay($)]}`] : []
 }
 
 /**

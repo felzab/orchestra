@@ -10,6 +10,7 @@ import { findLiveSession, type Live } from '../io/at-hand.ts'
 import { orFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { makeScope } from '../io/scope.ts'
+import { tellModel } from '../io/tell-model.ts'
 import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import { sayNextCheck } from '../ops/end-check.ts'
@@ -128,6 +129,6 @@ async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<
     await sayNextCheck($, scope, live).catch(() => null),
     await tellWaiting($, scope, live),
   ])
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+  await tellModel($, text)
   timesTold += 1
 }

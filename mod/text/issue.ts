@@ -1,5 +1,6 @@
 // What stands in a text for orchestra's own tracker and around it. The person reads all of it but what `issue` is asked
 // for and the first part of its answer.
+import { updateTexts } from './updates.ts'
 
 /** The repository, whose forms in `.github/ISSUE_TEMPLATE/` the links fill in. */
 export const repository = 'felzab/orchestra'
@@ -48,9 +49,7 @@ export const issueTexts = {
     `Before you send it, look for an update of orchestra, which may ${kind === 'report' ? 'hold the repair' : 'already bring what you ask for'}: ${howToUpdate(isApp)}`,
   newer: (isApp: boolean, newest: string, installed: string): string =>
     `Before you send it: orchestra ${newest} is out, and you have ${installed}. The new one may hold the repair, so ${howToUpdate(isApp)}` +
-    (isApp
-      ? ''
-      : " Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update."),
+    (isApp ? '' : ` ${updateTexts.terminal}`),
 
   // The fields of `issue`
   kind:

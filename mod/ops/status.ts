@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
+import { messageOf, StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, policiesFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asPolicy, asWaitingEntry, openEntries, type LedgerEntry, type WaitingEntry, type Work } from '../core/records.ts'
@@ -428,7 +428,7 @@ async function findLeft(
     return { items: (await readLeft($, place)).items, faults: [] }
   } catch (error) {
     const cause = error instanceof StepFailed ? error.cause : error
-    const words = cause instanceof Error ? cause.message : String(cause)
+    const words = messageOf(cause)
     return { items: [], faults: [statusTexts.notFound(healthTexts.partLeft, words.trim().replace(/\s+/g, ' '))] }
   }
 }

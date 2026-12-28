@@ -6,7 +6,7 @@ import type {
   ToolCallResult,
   TurnStepInput
 } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
+import { messageOf, StepFailed } from '../core/fault.ts'
 import { checkCallOf, modelOf } from '../core/model.ts'
 import { briefFile, briefsFolder, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, type Helper, type Started } from '../core/records.ts'
@@ -390,7 +390,7 @@ async function holdBack(
     const opened = await enter($, scope, entry, work)
     return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
   } catch (error) {
-    return holdTexts.unrecorded(who, error instanceof Error ? error.message : String(error))
+    return holdTexts.unrecorded(who, messageOf(error))
   }
 }
 

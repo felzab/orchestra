@@ -1,12 +1,15 @@
 // The trees orchestra makes itself: where Claude Code can make none, and where a recorded one is gone.
 import type { EngineInterface } from 'claude-code'
+import { branchOf, treeFolder } from '../core/agent-tree.ts'
+import { messageOf } from '../core/fault.ts'
 import type { Helper } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
 import { readAtHand } from './at-hand.ts'
 import { commitAt, git, tell } from './git.ts'
 import { mainCheckoutOf } from './own-places.ts'
-import { branchOf, listTrees, noteTree } from './tree-record.ts'
+import { tellModel } from './tell-model.ts'
+import { listTrees, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
 
@@ -67,7 +70,7 @@ export async function remakeTree(
   if ('refusal' in made) {
     // Claude Code answers such a message in words of its own, and hands the reason of a `deny` to nobody.
     const text = treeFallbackTexts.notContinued(agent.name, made.refusal)
-    await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+    await tellModel($, text)
   }
   return made
 }
@@ -119,7 +122,7 @@ export function takeNote(agentId: string): string | null {
  */
 async function whatBars($: EngineInterface, scope: Scope, path: string, branch: string): Promise<NoTree | null> {
   const listed = await listTrees($, scope.place.workspace).catch((error: unknown): NoTree => ({
-    refusal: wordError(error),
+    refusal: messageOf(error),
   }))
   if ('refusal' in listed) return listed
   // Git lists where a path leads, and the record may hold it through a link.
@@ -169,7 +172,7 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   // Without a recorded branch, what the session's checkout stands on.
   const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
   const commit = await commitAt($, workspace, start).catch(() => null)
-  const path = `${root}/.claude/worktrees/agent-${agentId}`
+  const path = treeFolder(root, agentId)
   return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
 }
 
@@ -191,7 +194,7 @@ async function add(
     return refusal === null ? tree : { refusal }
   } catch (error) {
     // It outlasted its time. What it left stands noted, and nothing is deleted here.
-    return { refusal: unfinished(tree.path, wordError(error)) }
+    return { refusal: unfinished(tree.path, messageOf(error)) }
   }
 }
 
@@ -220,12 +223,12 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
         if (!(await $.fs.exists(`${tree.path}/${path}`))) await copyFile($, `${main}/${path}`, `${tree.path}/${path}`)
       } catch (error) {
         // Those behind it still come.
-        failed ??= wordError(error)
+        failed ??= messageOf(error)
       }
     }
     return failed === null ? null : treeFallbackTexts.notCopied(failed)
   } catch (error) {
-    return treeFallbackTexts.notCopied(wordError(error))
+    return treeFallbackTexts.notCopied(messageOf(error))
   }
 }
 
@@ -240,5 +243,3 @@ async function copyFile($: EngineInterface, from: string, to: string): Promise<v
   const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], longest)
   if (exitCode !== 0) throw new Error(stderr.trim())
 }
-
-const wordError = (error: unknown): string => (error instanceof Error ? error.message : String(error))

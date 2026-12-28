@@ -4,6 +4,7 @@ import { type Level, levelOf } from '../core/check.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { secretStrings } from './secrets.ts'
+import { storeTexts } from './store.ts'
 
 /** The page that describes each file, by its address: it does not lie in the person's folder. */
 export const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
@@ -174,9 +175,7 @@ export const workTexts = {
     if (cause === 'broken') return ` ${howToMend}.`
     return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
-  notTaken: (path: string): string =>
-    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So the ` +
-    'call ended there. Try again in a moment.',
+  notTaken: (path: string): string => `${storeTexts.notChanged(path)} So the call ended there. Try again in a moment.`,
   stopped:
     'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
     '/orchestra:status shows where the work stands.',

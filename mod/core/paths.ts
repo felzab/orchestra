@@ -1,11 +1,17 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
-import { toHex } from './time.ts'
+import { digestOf } from './time.ts'
+
+type System = 'windows' | 'macos' | 'linux'
+
+/** The system by the name `$.session.info()` gives its platform. Any other kind of Unix counts as Linux. */
+export const systemOf = (platform: string | undefined): System =>
+  platform === 'windows' || platform === 'macos' ? platform : 'linux'
 
 /** What decides the two roots, each `null` where it is not set. */
 export interface Surroundings {
-  readonly system: 'windows' | 'macos' | 'linux'
+  readonly system: System
   readonly home: string
   readonly dataHome: string | null
   readonly cacheHome: string | null
@@ -34,8 +40,7 @@ export function rootsOf({ system, home, dataHome, cacheHome }: Surroundings): Ro
 
 /** The first 16 hex digits of the SHA-256 of a path, so that no path becomes a file's name. */
 export async function keyOf(path: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path))
-  return toHex(new Uint8Array(digest)).slice(0, 16)
+  return (await digestOf(path)).slice(0, 16)
 }
 
 // Under the data root

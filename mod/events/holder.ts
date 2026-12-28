@@ -6,6 +6,7 @@ import type { Scope } from '../core/types.ts'
 import { stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
+import { tellModel } from '../io/tell-model.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 
 /**
@@ -50,7 +51,7 @@ export async function stepBack($: EngineInterface, scope: Scope): Promise<string
 async function tell($: EngineInterface, sentence: string): Promise<void> {
   $.ui.log(sentence)
   const text = takeoverStrings.forModel(sentence)
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+  await tellModel($, text)
 }
 
 /**

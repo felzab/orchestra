@@ -1,5 +1,6 @@
 // The fence over the tools that change a file.
 import type { EngineInterface } from 'claude-code'
+import { treesFolder } from '../core/agent-tree.ts'
 import { StepFailed } from '../core/fault.ts'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
@@ -48,7 +49,7 @@ export async function copyFor(
  * lies below `.git` is the repository's, which every worktree shares.
  */
 const isFileOf = (checkout: string, path: string): boolean =>
-  liesIn(path, checkout) && !['.claude/worktrees', '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
+  liesIn(path, checkout) && ![treesFolder, '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
 
 /**
  * Where the session runs in a linked worktree and the path is a file of the main checkout, that file's copy in the

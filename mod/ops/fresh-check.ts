@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { agentsFolder, messagesFile } from '../core/paths.ts'
 import { asHelper, type Helper } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
-import { nextCheckName, runs } from '../io/agents.ts'
+import { findListed, nextCheckName, runs } from '../io/agents.ts'
 import { findLiveSession } from '../io/at-hand.ts'
 import { enter, readOpen } from '../io/ledger.ts'
 import { messagesOf, type Party } from '../io/messages.ts'
@@ -26,7 +26,7 @@ const mostToWake = 100_000
  * nothing is known.
  */
 async function isDearToWake($: EngineInterface, record: Helper): Promise<boolean> {
-  const agent = (await $.agent.list()).find(({ id }) => id === record.agentId)
+  const agent = await findListed($, record.agentId ?? '')
   const [tokens = 0, at] = agent?.lastRequest === undefined ? [record.tokens, Date.parse(record.lastEventAt ?? '')] : [agent.tokenCount, agent.lastRequest.at]
   return tokens > mostToWake && (await $.clock.now()) - at > staysFor
 }

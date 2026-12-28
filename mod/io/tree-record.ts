@@ -1,5 +1,6 @@
 // Which tree belongs to which agent: the one whose id its folder and its branch bear. And which trees stand.
 import type { EngineInterface } from 'claude-code'
+import { branchOf, treeFolder } from '../core/agent-tree.ts'
 import { logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isOfKind } from '../core/records.ts'
 import type { AgentTree, AskedTree, Scope, Written } from '../core/types.ts'
@@ -7,9 +8,6 @@ import { askLines, commitAt } from './git.ts'
 import { logLine } from './log.ts'
 import { readLines } from './store.ts'
 import { listBranches } from './workspace.ts'
-
-/** The branch of the tree of the agent of this id, as Claude Code names it and orchestra after it. */
-export const branchOf = (agentId: string): string => `worktree-agent-${agentId}`
 
 /**
  * Notes in the log that an agent's tree is about to be set up, by its id, since no record knows the tree yet. A commit
@@ -40,7 +38,7 @@ export async function findNoted($: EngineInterface, folder: string, agentId: str
 export async function treeOf($: EngineInterface, asked: AskedTree): Promise<AgentTree> {
   const { agentId, root, folder } = asked
   const noted = await findNoted($, folder, agentId)
-  const path = `${root}/.claude/worktrees/agent-${agentId}`
+  const path = treeFolder(root, agentId)
   return noted ?? { agentId, path, branch: branchOf(agentId), commit: null }
 }
 

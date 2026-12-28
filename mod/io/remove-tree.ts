@@ -1,5 +1,7 @@
 // The one way an agent's copy of the project goes, which no handler of an event takes.
 import type { EngineInterface } from 'claude-code'
+import { branchOf, treeFolder } from '../core/agent-tree.ts'
+import { messageOf } from '../core/fault.ts'
 import { takeInGroups } from '../core/groups.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeReasons, treeTexts } from '../text/remove-tree.ts'
@@ -7,7 +9,7 @@ import { runs } from './agents.ts'
 import { commitAt, tell } from './git.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { reach } from './store.ts'
-import { branchOf, listTrees } from './tree-record.ts'
+import { listTrees } from './tree-record.ts'
 import { spellPath } from './workspace.ts'
 
 /** The most `$.process.run` takes, in milliseconds: a tree with its packages holds tens of thousands of files. */
@@ -27,7 +29,7 @@ export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTr
     const left = await takeAway($, scope, tree.agentId)
     return left.length === 0 ? null : left.join('\n')
   } catch (error) {
-    const words = error instanceof Error ? error.message : String(error)
+    const words = messageOf(error)
     return treeTexts.stays(tree.path, error instanceof Stays ? words : treeReasons.failed(words))
   }
 }
@@ -38,7 +40,7 @@ async function takeAway($: EngineInterface, scope: Scope, agentId: string): Prom
   const { workspace } = scope.place
   // By the agent's id and never by its record, which somebody may have changed to name the person's own checkout. Git's
   // list names a folder within `.git` for a project that is itself a submodule, so it does not give the main checkout.
-  const path = `${await mainCheckoutOf($, workspace)}/.claude/worktrees/agent-${agentId}`
+  const path = treeFolder(await mainCheckoutOf($, workspace), agentId)
   const branch = branchOf(agentId)
   let entry: Listed | undefined
   for (const one of await listTrees($, workspace)) {

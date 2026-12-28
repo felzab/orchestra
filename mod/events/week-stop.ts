@@ -9,6 +9,7 @@ import { readSettings } from '../io/config.ts'
 import { readDue } from '../io/due.ts'
 import { orFault } from '../io/fault.ts'
 import { makeScope } from '../io/scope.ts'
+import { tellModel } from '../io/tell-model.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { noteStand, readStand, untilReset } from '../io/week-held.ts'
 import { findMessage, wasStopped, weekOf } from '../io/week-message.ts'
@@ -75,7 +76,7 @@ export async function stopBuilding($: EngineInterface, scope: Scope): Promise<vo
   const found = await findMessage($, scope, live, { stand, isNear, told, isTurnRunning: true })
   if (found === null) return
   const text = weekStopTexts.stopBuilding(found.message)
-  const { deny } = await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+  const { deny } = await tellModel($, text)
   if (deny !== undefined) return
   await noteTold($, found.told)
   await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand, stand.continueAfterReset && isNear))

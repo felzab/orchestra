@@ -5,7 +5,7 @@
 // twice, and a handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the
 // failure is Claude Code's own: it is recorded nowhere, and nothing beneath runs again.
 import type { EngineInterface, HookFailure } from 'claude-code'
-import { describeFault, isDiskFull, refusedCallIn, StepFailed } from '../core/fault.ts'
+import { describeFault, isDiskFull, messageOf, refusedCallIn, StepFailed } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
 import { checkType } from '../core/model.ts'
 import { issueFile } from '../core/paths.ts'
@@ -14,9 +14,10 @@ import { timeAt } from '../core/time.ts'
 import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { issueTexts } from '../text/issue.ts'
-import { findStarted } from './agents.ts'
+import { findListed, findStarted } from './agents.ts'
 import { readFaultReports } from './config.ts'
 import { logLine } from './log.ts'
+import { readManifest } from './manifest.ts'
 import { describeLook, describeUpdate } from './newer-release.ts'
 import { changeJson, findRoots } from './store.ts'
 
@@ -26,7 +27,7 @@ import { changeJson, findRoots } from './store.ts'
  */
 export class FailedBeneath extends Error {
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(messageOf(cause), { cause })
   }
 }
 
@@ -127,7 +128,7 @@ export async function guard<T>(
       : await recordFault($, known.scope, error, place)
     // A `.catch` of `tool.call` on one of Claude Code's own tools, as `Agent`, is handed `String(error)`, such as
     // `Error: planted`, where every other is handed the message.
-    for (const message of [error instanceof Error ? error.message : String(error), String(error)]) {
+    for (const message of [messageOf(error), String(error)]) {
       toldOf.set(keyOfThrow(place, message), told.text)
     }
     showFault($, place, told)
@@ -295,7 +296,7 @@ function readMode($: EngineInterface): Promise<string | null> {
 function readAgentType($: EngineInterface, agentId: string | null): Promise<string | null> {
   if (agentId === null) return Promise.resolve(null)
   return orNull(async () => {
-    const listed = (await $.agent.list()).find(({ id }) => id === agentId)?.type
+    const listed = (await findListed($, agentId))?.type
     if (listed !== undefined) return listed
     const started = await findStarted($, agentId)
     return started.kind === 'found' ? checkType : null
@@ -304,10 +305,7 @@ function readAgentType($: EngineInterface, agentId: string | null): Promise<stri
 
 /** Each is `unknown` where it cannot be read. */
 export async function readVersions($: EngineInterface): Promise<FaultReport['versions']> {
-  const plugin = await orNull(async () => {
-    const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as { version: string }
-    return manifest.version
-  })
+  const plugin = await orNull(async () => (await readManifest($)).version)
   const claudeCode = await orNull(async () => (await $.session.version()).version)
   return { plugin: plugin ?? 'unknown', claudeCode: claudeCode ?? 'unknown', system: await readSystem($) }
 }

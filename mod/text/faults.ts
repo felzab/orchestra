@@ -1,5 +1,6 @@
 // What a person reads of a fault of orchestra's own. None of it holds the text of an error: that may be anybody's, and a
 // model would read it as well.
+import { storeTexts } from './store.ts'
 
 const broke = (operation: string | null, isAnswered = false): string => {
   if (operation !== null) {
@@ -25,7 +26,6 @@ export const faultTexts = {
       : `The disk is full, so "${operation}" did not finish. The same call works once there is space.`,
   /** `call` is Claude Code's own name for it, such as `$.env.set`. */
   refused: (call: string) => `Claude Code did not carry out ${call} for orchestra.`,
-  held: (file: string) =>
-    `Orchestra could not change "${file}": another program holds it, or this account may not change it. Try again soon.`,
+  held: (file: string) => `${storeTexts.notChanged(`"${file}"`)} Try again soon.`,
   stopped: 'Orchestra was stopped before it was done.',
 }
