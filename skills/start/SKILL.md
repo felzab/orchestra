@@ -70,10 +70,10 @@ example, your recommendation first. An answer in their own words or figures is n
 type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most: what they
 get, what you took for granted, who checks it, one fresh agent or two at `thorough` and one more above about 5,000
 lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
-that it then lies in their folder, or in their main version where they use Git themselves, and nothing goes online, how
-long it takes and how much of their week, as `begin` says, that this window stays open and the computer awake. Where the
-request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the yes to Git, where
-`begin` wants one; but where `begin` says that nobody typed the start, its words count.
+that it then lies in their folder, or where they use Git themselves in their main version or on its branch, by section 6,
+and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and
+the computer awake. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask
+only for the yes to Git, where `begin` wants one; but where `begin` says that nobody typed the start, its words count.
 
 Where a wholly new look is the work, as with a new website, that question has a third answer, which is a yes too: "Show me
 two or three drafts first".
@@ -137,9 +137,8 @@ past a compaction, read again their request and what was agreed, the list among 
 try with the newest part what the parts before it do with it. Where something agreed was forgotten, put it right first.
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
-builds. Once a stage is in their main version, have them begin that one in a new conversation, by `/clear` and
-`/orchestra:start`; while they are away, `open` it here by the work's name. Their first yes covers every stage: ask
-there only what is new.
+builds. After that have them begin that one in a new conversation, by `/clear` and `/orchestra:start`; while they are
+away, `open` it here by the work's name. Their first yes covers every stage: ask there only what is new.
 
 **Where a check looks at more than about 5,000 lines,** also in one part, all go out at once, each with the next number:
 
@@ -151,9 +150,10 @@ there only what is new.
 
 ## 6. The end
 
-Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, bring its branch into
-the main version, unless they said otherwise: a yes to building, also in the request, covers it, as does a wish that
-needed no question. Where the check left something serious open, ask them first. Run
+Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, leave its branch as it is
+where the project takes changes in by pull requests, as its pages or its history show: say so and offer the pull request.
+Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
+does a wish that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict run
 `git merge --abort`, switch back and tell them what Git said.
 
