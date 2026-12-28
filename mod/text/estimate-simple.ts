@@ -22,13 +22,15 @@ const span = ({ from, to }: Range): string => {
 const under = ({ mostly }: Range): string => (mostly === undefined ? '' : `, mostly under ${String(mostly)}`)
 
 /**
- * The two large works that were measured, in December 2026. Plain Claude Code built each in one conversation, and one agent
- * checked it. `lines` are those added and removed, without what lay there at the start, and `points` those of a normal week
- * on Ultra, of which one holds about 6.7 million weighted tokens.
+ * The three large works that were measured, in December 2026. Plain Claude Code built the first two in one conversation each,
+ * and one agent checked them. The third is a whole shop that orchestra built in two stages, and several agents checked each.
+ * `lines` are those added and removed, without what lay there at the start, and `points` those of a normal week on Ultra, of
+ * which one holds about 6.7 million weighted tokens.
  */
 const largeWorks = [
   { lines: 6391, minutes: 47, points: 3.65 / 6.7 },
   { lines: 8404, minutes: 152, points: 9.89 / 6.7 },
+  { lines: 28_681, minutes: 467, points: 42.65 / 6.7 },
 ]
 /** The changed lines of a far larger one, whose figures Claude can pass on. Nobody has built one that large. */
 const farLarger = 50_000
@@ -74,19 +76,19 @@ export const simpleEndTexts = {
     'Tell them only the one for the level you choose, as it stands and with no guess of your own.',
   /** Behind either, whose works were mostly small. */
   tookLarge:
-    `For a far larger work name instead, as a rough guess from two works, the ${fromTo(largeWorks.map(({ minutes }) => minutes), String)} minutes that plain Claude Code with one agent that checked took for about ${linesOfLarge} changed lines. ` +
+    `For a far larger work name instead, as a rough guess from three works, the ${fromTo(largeWorks.map(({ minutes }) => minutes), String)} minutes that about ${linesOfLarge} changed lines took, the longest where several agents checked. ` +
     `A still larger one takes longer in proportion to its size: ${grouped(farLarger)} changed lines would take some ${hoursOfFarLarger} hours. ` +
-    'Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.',
+    'Say of such a one that this is reckoned from those three works and that nobody has built one that large this way.',
   /** Of the week, in place of `tookOfWeek` where too few of their own say it. `tier` is the account's plan as `readTier` gives it. */
   reckonedOfWeek: (tier: string | null): string => {
     const plan = plans[tier ?? '']
     if (plan === undefined) return 'Say nothing of their week, since nobody can tell how much their plan holds.'
     const onTheirs = plan.weeks === 1 ? '' : ` So on their plan it takes about ${shareOfLarge(plan)} %.`
     return (
-      `Reckoned from two works, one of about ${linesOfLarge} changed lines with one agent that checks takes about ${shareOfLarge({ weeks: 1 })} % of a week on Ultra.` +
+      `Reckoned from three works, one of about ${linesOfLarge} changed lines takes about ${shareOfLarge({ weeks: 1 })} % of a week on Ultra, and for its size the most where several agents check.` +
       `${plan.holds}${onTheirs} A smaller one takes less and a larger one more, in proportion to its size: ` +
       `${grouped(farLarger)} changed lines would take about ${shareOfFarLarger(plan)} % of a week on their plan. ` +
-      'Tell them, as a rough guess from two works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
+      'Tell them, as a rough guess from three works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
     )
   },
   /** Behind `tookOfWeek`, whose works were mostly small, or nothing where nobody can tell what their plan holds. */
@@ -94,8 +96,8 @@ export const simpleEndTexts = {
     const plan = plans[tier ?? '']
     if (plan === undefined) return []
     return [
-      'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from two works: ' +
-        `about ${linesOfLarge} changed lines with one agent that checks take about ${shareOfLarge(plan)} % of a week on their plan, ` +
+      'For a work far larger than those, tell them instead what this makes for its size, as a rough guess from three works: ' +
+        `about ${linesOfLarge} changed lines take about ${shareOfLarge(plan)} % of a week on their plan, ` +
         `and ${grouped(farLarger)} would take about ${shareOfFarLarger(plan)} %.`,
     ]
   },
