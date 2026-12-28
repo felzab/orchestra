@@ -3,7 +3,7 @@
 // The order is: the fields, who calls, the folder, the handler. Nothing is read or changed for a call whose fields are
 // wrong, but by an operation that names each field at fault itself.
 import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
+import { isDiskFull, StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import { workFile, workFolder } from '../core/paths.ts'
@@ -19,6 +19,7 @@ import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
+import { noteByHand } from '../text/work.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
@@ -132,6 +133,10 @@ export async function answerCall(
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
+    // Steps by hand that end in a line in a file fail on a full disk too, and some have changed Git by then.
+    if (isDiskFull(error) && operation.byHand.includes(noteByHand)) {
+      return finish({ text: faultTexts.full(operation.name), exitCode: exitCodes.failed })
+    }
     const broken = error instanceof StepFailed ? error.step : null
     return finish({
       text: commandStrings.broke(operation.name, told, broken, operation.byHand),

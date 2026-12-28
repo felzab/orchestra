@@ -60,6 +60,10 @@ export function refusedCallIn(error: unknown): string | null {
   return null
 }
 
+/** Whether a write failed for want of space, which is no fault of orchestra's either. */
+export const isDiskFull = (error: unknown): boolean =>
+  causesOf(error).some(({ message }) => readFailed(message)?.code === 'ENOSPC')
+
 export async function describeFault(
   error: unknown,
   place: FaultPlace,

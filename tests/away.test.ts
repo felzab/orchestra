@@ -1,6 +1,6 @@
 // Being away: how a person leaves, what is held for them, and what they hear as they are back. A refused permission prompt
 // has its cases in tests/held-prompt.test.ts, and a typed command in tests/command.test.ts.
-import type { AgentInfo, EngineInterface, PromptOrigin, ToolCallInput } from 'claude-code'
+import type { AgentInfo, EngineInterface, PromptOrigin, SessionRateLimit, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Away, LedgerEntry, Session, Work } from '../mod/core/records.ts'
 import { asLedgerLine, openEntries } from '../mod/core/records.ts'
@@ -30,11 +30,12 @@ interface Setting {
   readonly files?: Readonly<Record<string, string>>
   readonly agents?: readonly Partial<AgentInfo>[]
   readonly surfaces?: readonly string[]
+  readonly rateLimits?: readonly SessionRateLimit[]
 }
 
 /** The work `shop`, which this conversation holds with the person away, unless the case says otherwise. */
 function shopWith(setting: Setting = {}) {
-  const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [] } = setting
+  const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [], rateLimits = [] } = setting
   const mine = { conversations: [{ id: me, title: null, since: at }], ...session }
   const { files: made = {} } = worked(holder, mine)
   const record = { ...(JSON.parse(made[workPath] ?? '') as object), ...work, ...(absence === null ? {} : { away: absence }) }
@@ -51,7 +52,7 @@ function shopWith(setting: Setting = {}) {
       ...engine.$.session,
       turns: () => Promise.resolve(1),
       surfaces: () => Promise.resolve(surfaces),
-      usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
+      usage: () => Promise.resolve({ context: {}, rateLimits }),
     },
     agent: { list: () => Promise.resolve(agents) },
     tool: { ...engine.$.tool, call: push },
@@ -402,5 +403,31 @@ test('a person who is away is told that nothing goes on without them once Claude
     await noteTurnEnd(folder.$, end, run)
     await noteTurnEnd(folder.$, end, run)
     expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what.startsWith("a wave's") ? 0 : 1, []])
+  }
+})
+
+test('a person who is away is told once that nothing goes on where turns break, and again once the limit is over', async () => {
+  const end = { answer: '', durationMs: 1, isAborted: false, turnId: 't1' } as const
+  const resetsAt = '2026-01-02T15:45:00+00:00'
+  const fiveHours = (percentUsed: number) => ({ kind: 'five_hour', percentUsed })
+  const waits = awayTexts.waits('shop', 0)
+  // At the limit Claude Code may go on by itself, and the work may stop for good after that.
+  const cases: readonly (readonly [Setting, string, readonly string[]])[] = [
+    [{ rateLimits: [{ ...fiveHours(99), resetsAt }] }, waits, []],
+    [{ rateLimits: [{ ...fiveHours(100), resetsAt }] }, awayTexts.atLimit('shop', resetsAt), [waits]],
+    [{ rateLimits: [fiveHours(100)] }, awayTexts.atLimit('shop', null), [waits]],
+  ]
+  for (const [setting, sentence, later] of cases) {
+    const folder = shopWith(setting)
+    await noteTurnEnd(folder.$, { ...end, reason: 'answer' }, run)
+    // Who stopped a turn by hand is there.
+    await noteTurnEnd(folder.$, { ...end, isAborted: true, reason: 'aborted' }, run)
+    expect([folder.sent, folder.submitted.length]).toEqual([[], 1])
+    for (let round = 0; round < 2; round += 1) await noteTurnEnd(folder.$, { ...end, reason: 'error' }, run)
+    // A text of its own would begin the next turn that fails.
+    expect([folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([[sentence], 1, []])
+    const after = { ...folder.$, session: { ...folder.$.session, usage: () => Promise.resolve({ context: {}, rateLimits: [] }) } }
+    await noteTurnEnd(after as unknown as EngineInterface, { ...end, reason: 'answer' }, run)
+    expect(folder.sent).toEqual([sentence, ...later])
   }
 })

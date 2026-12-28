@@ -36,7 +36,7 @@ import type { Given } from './engine.ts'
 /** The same engine on a disk that takes no file whose path holds `part`. */
 const onFullDisk = (engine: ReturnType<typeof makeCaller>, part: string): ReturnType<typeof makeCaller> => {
   const write = (path: string, text: string): Promise<unknown> =>
-    path.includes(part) ? Promise.reject(new Error('ENOSPC: no space left')) : engine.$.fs.write(path, text)
+    path.includes(part) ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: ENOSPC`)) : engine.$.fs.write(path, text)
   return { ...engine, $: { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface }
 }
 
@@ -295,11 +295,27 @@ test('each way a call can stay refused prints no recipe, is no fault and uses up
   }
 })
 
-test('a log that cannot be written takes nothing from a call, and the person is shown the fault beside its answer', async () => {
+test('a log that cannot be written takes nothing from a call, and the person is shown beside its answer what was not saved', async () => {
   const engine = onFullDisk(makeCaller(worked(me)), '/log/')
   const answer = await call(engine, answering(forGood), 'person')
   expect(answer).toEqual({ text: 'Orchestra refused "planted". The folder is shut.', exitCode: 1 })
-  expect([shownIn(engine).length, faultsIn(engine).length]).toEqual([1, 1])
+  // The call itself did not break off, and stays refused also once there is space.
+  expect([shownIn(engine), faultsIn(engine)]).toEqual([[faultTexts.full(null)], []])
+})
+
+test('on a full disk the agents can still be stopped by hand, and an agent still gives its report', async () => {
+  const engine = onFullDisk(makeCaller(worked(me)), '/')
+  const { operations } = makeRegistry(engine.$)
+  const stopped = await answerCall(engine.$, { operations }, callOf('stop', 'coordinator'), run)
+  const { byHand = [] } = findOperation({ operations }, 'report') ?? {}
+  const unfiled = planted(() => engine.$.fs.write('/a', '').then(() => ({ kind: 'ran', text: '' })))
+  const filed = await call(engine, { ...unfiled, byHand }, 'agent')
+  for (const [{ text }, says] of [
+    [stopped, "with Claude Code's own TaskStop"],
+    [filed, 'End your turn with your report as your final text'],
+  ] as const) {
+    expect([text.includes(faultTexts.full(null)), text.includes(says)], text).toEqual([true, true])
+  }
 })
 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {

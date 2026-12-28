@@ -11,13 +11,15 @@ import { type Live, look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { holdForPerson, type PersonQuestion, readForPerson, readQuestions } from '../io/questions.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
-import { holdsWorkBack } from '../io/week-held.ts'
+import { holdsWorkBack, readStand } from '../io/week-held.ts'
 import { maskValue } from '../io/words.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
 import { awaySteps, awayTexts, type RefusedPrompt } from '../text/away.ts'
+import { weekStopTexts } from '../text/week-stop.ts'
 import { workToLose } from './holder.ts'
 import { makeScope } from './session.ts'
+import { goesOnByItself } from './week-stop.ts'
 
 /** How many different refused prompts are named as the person is back. The rest is a number. */
 const named = 10
@@ -204,12 +206,28 @@ async function isAwayFor($: EngineInterface, scope: Scope, { conversation, work 
 
 /**
  * Notifies a person who is away, once in an absence, that nothing goes on without them. It is asked at a turn's end at
- * which nothing is due. Where the week holds work back, the message on the week's stop says so in its place. An agent of
- * another type counts too, since its end begins the next turn.
+ * which nothing is due, and at one that broke, where a limit may be why. Claude Code may go on by itself after the
+ * five-hour one, so its message leaves the other to come. Where the week holds work back, or its limit broke the turn, the
+ * message on the week says so in its place. An agent of another type counts too, since its end begins the next turn.
  */
-export async function tellNothingRuns($: EngineInterface, scope: Scope, { work }: Live): Promise<void> {
-  if ((await readAway($, scope)) === null || (await holdsWorkBack($, scope))) return
-  if ((await $.agent.list()).some(({ status }) => !hasEnded(status))) return
+export async function tellNothingRuns(
+  $: EngineInterface,
+  scope: Scope,
+  { work }: Live,
+  isAnswered: boolean,
+): Promise<void> {
+  const away = await readAway($, scope)
+  if (away === null || (await $.agent.list()).some(({ status }) => !hasEnded(status))) return
+  const week = await readStand($, scope)
+  if (week?.isHeld === true) {
+    const isAtLimit = !isAnswered && week.share >= 100
+    if (isAtLimit) await tellWhileAway($, scope, 'week', weekStopTexts.phone(work, week, await goesOnByItself($, week)))
+    if (isAtLimit || away.told?.includes('week') === true || (await holdsWorkBack($, scope))) return
+  }
+  const limit = isAnswered
+    ? undefined
+    : (await $.session.usage()).rateLimits.find(({ kind, percentUsed }) => kind === 'five_hour' && percentUsed >= 100)
+  if (limit !== undefined) return tellWhileAway($, scope, 'limit', awayTexts.atLimit(work, limit.resetsAt ?? null))
   const { items } = await readForPerson($, scope)
   await tellWhileAway($, scope, 'waits', awayTexts.waits(work, items.length))
 }

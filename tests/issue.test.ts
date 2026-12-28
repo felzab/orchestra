@@ -184,7 +184,7 @@ test('ten throws offer one report and leave the count 10, and it holds no path a
 test('a failed call is named in the title by the operation and the call, and not by the helper around each step or part', async () => {
   const desk = sit()
   const failed = (): Error =>
-    Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: ENOSPC'), { name: 'HooksError', stack: '' })
+    Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: EIO'), { name: 'HooksError', stack: '' })
   const inStep = (name: string, error = failed()): Promise<unknown> =>
     step(name, () => Promise.reject(Object.assign(error, { stack: '' }))).catch((caught: unknown) => caught)
   const titleOf = async (of: Desk): Promise<string> =>

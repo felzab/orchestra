@@ -109,8 +109,8 @@ export interface Work {
 
 export interface Away {
   readonly since: string
-  /** Which of the three notifications this absence has had. */
-  readonly told?: readonly ('waits' | 'week' | 'ended')[]
+  /** Which of the four notifications this absence has had. */
+  readonly told?: readonly ('waits' | 'limit' | 'week' | 'ended')[]
 }
 
 export interface Session {
@@ -1032,7 +1032,7 @@ const work = object<Work>(
       ),
     ),
     away: object<Away>(
-      { since: time, told: listOf({ enum: ['waits', 'week', 'ended'] }) },
+      { since: time, told: listOf({ enum: ['waits', 'limit', 'week', 'ended'] }) },
       ['told'],
     ),
   },

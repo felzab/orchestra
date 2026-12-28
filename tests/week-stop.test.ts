@@ -634,6 +634,14 @@ test('at the limit itself, where the turns fail, a person who is away hears of i
     ])
   }
   expect(await folder.turn()).toContain('orchestra stops at 100 %')
+  // So does one whose work has no plan, once, whether the share moved during a turn before or not.
+  for (const isMoved of [false, true]) {
+    const own = builtHere({ ...given, week: 99, settings: { usageStopPercent: 100 } })
+    if (isMoved) await own.moves(100)
+    own.claude.week = 100
+    await noteTurnEnd(own.$, failed, run)
+    expect([isMoved, own.pushed]).toEqual([isMoved, folder.pushed])
+  }
   // Below it the next turn that is answered says so, and what runs may still go on.
   const below = folderOf({ ...given, week: 99 })
   await noteTurnEnd(below.$, failed, run)
@@ -732,6 +740,8 @@ test('it hears the message on the stop once for each week and stop, and the end 
   // Whoever is away hears of it on the phone.
   const away = builtHere({ work: { away: { since: timeAt(now) } } })
   await away.moves(96)
+  // The end of that turn, at which nothing else is due, does not say something else of the same standstill.
+  for (let round = 0; round < 2; round += 1) await noteTurnEnd(away.$, ended, run)
   expect(away.pushed).toEqual(['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'])
 })
 
