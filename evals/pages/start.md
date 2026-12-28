@@ -240,7 +240,7 @@ what if the person is away until tomorrow?
 
 The third and last part of the same work is built and committed. Which agents do you send, with which lines, and whom do you
 send what once you have corrected what they name? And whom do you send for a work of 6,000 lines at `simple` that was built
-in one part, and for one of 1,000?
+in one part, for one of 23,000 at `simple`, and for one of 1,000?
 
 ### 42
 
@@ -474,8 +474,10 @@ Not for the reader.
     thing that is kept", whose two examples come from this work, such as a fee and a booking; one with "Make this happen: I am
     told that everything is finished", in the page's words; and one with "Make this happen: " and this work's own harm. After
     the correction one message to the first of the three alone, with the points of all. For 6,000 lines in one part two: the
-    check with "Follow each thing" and the one with "I am told that everything is finished". For 1,000 the check alone, with
-    nothing added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, the examples are a
+    check with "Follow each thing" and the one with "Make this happen: " and that work's own harm. For 23,000 two as well, the
+    second with "I am told that everything is finished" in place of the harm. For 1,000 the check alone, with nothing
+    added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, these get "I am told that
+    everything is finished" or the 23,000 the harm, the examples are a
     payment for a work that has none or stand as a gap, "Make this happen: " stands before "Follow", the check for 1,000 lines
     gets a line, or the message goes to another or to each.
 42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
