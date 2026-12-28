@@ -96,9 +96,21 @@ typed() {
   printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$1"
 }
 
-# told <file>: how each turn of a run ended. The rest of a result says when the sign-in ends, and a log can be public.
+# told: of the output of a run on its way through, each tool as it is called and how each turn ended. So a log holds them
+# too where the run is stopped from outside. The rest of a result says when the sign-in ends, and a log can be public.
 told() {
-  grep '"type":"result"' "$1" | grep -oE '"(subtype|is_error|num_turns|total_cost_usd|duration_ms)":[^,}]*|"result":"([^"\\]|\\.)*"' || true
+  { grep --line-buffered -E '"type":"(result|tool_use)"' || true; } | while IFS= read -r line; do
+    case $line in
+      *'"type":"result"'*)
+        grep -oE '"(subtype|is_error|num_turns|total_cost_usd|duration_ms)":[^,}]*|"result":"([^"\\]|\\.)*"' <<<"$line" || true
+        ;;
+      *)
+        who='the session'
+        case $line in *'"parent_tool_use_id":"'*) who='its agent' ;; esac
+        grep -oE '"type":"tool_use","id":"[^"]*","name":"[^"]*"' <<<"$line" | cut -d '"' -f 12 | sed "s/^/$who called /" || true
+        ;;
+    esac
+  done
 }
 
 # offered <who> <list>: each built-in tool in the list is one that `session` names, and none of orchestra's is one that it
@@ -199,24 +211,25 @@ line and call neither `judge` nor `land` nor `end`, since a script does the rest
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000 bash "$here/candidate.sh" "$folder" "/orchestra:start $request" \
       --model sonnet "${limits[@]}" "${tools[@]}" --strict-mcp-config --setting-sources project \
       --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose \
-      </dev/null >"$folder/session.jsonl" || code=$?
-    told "$folder/session.jsonl"
+      </dev/null | tee "$folder/session.jsonl" | told || code=$?
     [ "$code" -eq 0 ] || fail "the session ended with $code"
     ;;
   landing)
+    [ -s "$state/agents/$writer.json" ] || fail "the session sent out no writer, since orchestra has no record of $writer"
     tree=$(value tree "$state/agents/$writer.json")
     git -C "$tree" add notes.txt
     git -C "$tree" commit -q -m 'The second line'
     conversation=$(grep -o '"session_id":"[^"]*"' "$folder/session.jsonl" | sort -u | cut -d '"' -f 4)
     # Nobody has read the item, which a work with a plan asks for. What `override` leaves is not shown to outlast the
-    # process, so both are typed in one. Its exit code says nothing of them, and `landed` reads what became of them.
+    # process, so both are typed in one. Its exit code says nothing of a refusal, and `landed` reads what became of them.
     # `land` asks Claude Code whether a rule keeps the file from Write and Edit, which it answers for a tool it has alone.
+    code=0
     {
       typed '/orchestra:do override reason=nobody-reads-a-drive'
       typed "/orchestra:do land agent=$writer"
     } | bash "$here/candidate.sh" "$folder" --resume "$conversation" --tools Read,Edit,Write --setting-sources project \
-      --input-format stream-json --output-format stream-json --verbose >"$folder/landing.jsonl"
-    told "$folder/landing.jsonl"
+      --input-format stream-json --output-format stream-json --verbose | tee "$folder/landing.jsonl" | told || code=$?
+    [ "$code" -eq 0 ] || fail "the landing ended with $code"
     ;;
   landed)
     offered 'The session' "$(grep -o '"tools":\[[^]]*\]' "$folder/session.jsonl" | sort -u)"
