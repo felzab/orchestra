@@ -47,7 +47,6 @@ Start `claude` and type each line:
 ```text
 /plugin marketplace add felzab/orchestra
 /plugin install orchestra@orchestra
-/orchestra:setup
 ```
 
 If asked where to install, choose **Install for you (user scope)**. For
@@ -70,7 +69,7 @@ If asked where to install, choose **Install for you (user scope)**. For
 3. Click **+** beside the prompt box, then
    [**Add plugins**](https://code.claude.com/docs/en/plugins/install#install-a-plugin), or **Plugins** and
    **Browse plugins**.
-4. Choose `orchestra` and your user account, then type `/orchestra:setup`.
+4. Choose `orchestra` and your user account.
 
 ## Where it runs
 
