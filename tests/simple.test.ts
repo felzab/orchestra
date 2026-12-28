@@ -36,7 +36,7 @@ interface Updates {
   readonly inList?: boolean
 }
 
-/** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
+/** A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's permission mode. */
 function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
   const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
@@ -47,8 +47,13 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const here = { conversation: me }
   const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
+  const spawn = () => {
+    const parts = [{ done: true, value: { code: 0, signal: null } }]
+    return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
+  }
   const $ = {
     ...engine.$,
+    process: { ...engine.$.process, spawn },
     plugin: { name: 'orchestra', root: plugin },
     settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
     state: {
@@ -255,6 +260,100 @@ test('in a folder that had no Git the work counts where it stands, also on a bra
   expect([ended.exitCode, ended.text.includes(texts.nothingSince), ended.text.includes('which nobody has looked at')]).toEqual([0, true, false])
 })
 
+test('a branch that Claude named as the project does is checked where it stands, and a check of nothing does not go out', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const began = folder.git('rev-parse', 'HEAD')
+  folder.git('switch', '-c', 'feat/till')
+  const built = folder.change('till.ts', lines(400))
+  const sent = await folder.send(text, '')
+  expect([sent.order.includes(checkOrderTexts.commit(built, began)), sent.deny]).toEqual([true, null])
+  await folder.answer('CHECK', 'It adds up.')
+  folder.change('more.ts', lines(400))
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
+
+  // Nothing is committed, and only a line that names a place says where to look.
+  for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false]] as const) {
+    const empty = folderOf()
+    const opened = await empty.call('open', { ...wish, way: 'simple' })
+    const early = await empty.send(opened.text, own, { answer: 'Nothing is here.' })
+    expect([own, early.deny, empty.files.has(`${shop}/agents/CHECK.json`)]).toEqual([own, isSaid ? expect.stringContaining(texts.nothingToCheck) : null, !isSaid])
+    if (!isSaid) continue
+    // The same call goes out once there is something, as the first check.
+    empty.change('till.ts', lines(400))
+    const later = await empty.send(opened.text, own)
+    expect([own, later.deny, later.order.includes(checkOrderTexts.all), later.order.includes('It was checked before')]).toEqual([own, null, true, false])
+  }
+})
+
+test('a session taken up anew on a branch that goes on with its own keeps that one to the end, and on any other it moves back', async () => {
+  const begin = async (meet: (folder: Folder) => void, input: JsonObject = {}) => {
+    const folder = folderOf()
+    // Before the session, so that its commit is older.
+    folder.git('switch', '-c', 'develop')
+    folder.change('older.ts', lines(2))
+    folder.git('switch', 'main')
+    await folder.wait()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    meet(folder)
+    await folder.moveOn('c-later')
+    const began = await folder.call('begin', input)
+    expect(began.exitCode).toBe(0)
+    return { folder, text, began: began.text, on: folder.git('branch', '--show-current'), noted: folder.work().sessions[0]?.branch }
+  }
+  const goOn = (folder: Folder): void => {
+    folder.change('till.ts', lines(3))
+    folder.git('switch', '-c', 'feat/till')
+    folder.change('more.ts', lines(3))
+  }
+  const { folder, text, ...taken } = await begin(goOn)
+  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1', true))]).toEqual(['feat/till', 'feat/till', true])
+  expect(folder.git('for-each-ref', '--format=%(refname)', 'refs/heads')).not.toContain('shop-1')
+  const { order } = await folder.send(text, '')
+  expect(order).toContain(`Base: feat/till at ${folder.git('rev-parse', 'feat/till')}`)
+  await folder.answer('CHECK', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  folder.git('switch', 'main')
+  folder.git('merge', '--ff-only', 'feat/till')
+  expect((await folder.call('end')).text).toContain('Nothing on the Git branch feat/till is left to merge, so it was deleted')
+
+  const others: readonly (readonly [string, (folder: Folder) => void, JsonObject?])[] = [
+    ['the main version that holds it', (one) => { one.change('till.ts', lines(3)); one.git('switch', 'main'); one.git('merge', '--ff-only', 'shop-1') }],
+    ['no branch', (one) => { one.change('till.ts', lines(3)); one.git('switch', '--detach', 'shop-1') }],
+    ['a branch from before the session', (one) => one.git('switch', 'develop')],
+    ['one without a commit since', (one) => one.git('switch', '-c', 'feat/till')],
+    ['one that does not hold it', (one) => { one.change('till.ts', lines(3)); one.git('switch', '-c', 'feat/till', 'main'); one.change('more.ts', lines(3)) }],
+    ['the branch of another session', (one) => {
+      goOn(one)
+      const sessions = one.work().sessions.map((session) => ({ ...session, name: 'other-1', branch: 'feat/till' }))
+      one.files.set(`${data}/other/work.json`, JSON.stringify({ ...one.work(), name: 'other', sessions }))
+    }, { work: 'shop' }],
+  ]
+  for (const [name, meet, input] of others) {
+    const { on, noted } = await begin(meet, input)
+    expect([name, on, noted]).toEqual([name, 'shop-1', 'shop-1'])
+  }
+})
+
+test("the project's own check runs on the branch that Claude named in the same conversation, whether end or gate comes first", async () => {
+  for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
+    for (const isEndFirst of [true, false]) {
+      const folder = folderOf('default', ['Run it'])
+      folder.change('.claude/orchestra/config.json', JSON.stringify({ gate }))
+      const { text } = await folder.call('open', { ...wish, way: 'simple' })
+      folder.git('switch', '-c', 'feat/till')
+      folder.change('till.ts', lines(40))
+      await folder.send(text, '')
+      await folder.answer('CHECK', 'It adds up.')
+      const what = [gate, isEndFirst]
+      if (isEndFirst) expect([what, await folder.call('end')]).toEqual([what, { exitCode: 1, text: expect.stringContaining(coveredTexts.gateDue(['make till'])) }])
+      const ran = await folder.call('gate')
+      expect([what, ran.exitCode, ran.text.includes(gateTexts.ranOn(folder.git('rev-parse', 'feat/till')))]).toEqual([what, 0, true])
+      expect([what, (await folder.call('end')).exitCode, folder.work().sessions[0]?.branch]).toEqual([what, 0, 'feat/till'])
+    }
+  }
+})
+
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
   for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
     const folder = folderOf('default', ['Do not run it'])
@@ -272,6 +371,7 @@ test('the same agent looks again after a longer repair or one that Git counts no
     ['nothing', () => null, null],
     ['a short repair', (folder) => folder.change('till.ts', lines(53)), null],
     ['a longer one', (folder) => folder.change('till.ts', lines(54)), (tip) => texts.lookAgain('CHECK', 51, tip)],
+    ['a lock file written anew', (folder) => folder.change('web/pnpm-lock.yaml', lines(2600)), null],
     ['a workbook', (folder) => folder.change('sums.xlsx', 'PK\0\0'), (tip) => texts.lookAgain('CHECK', null, tip)],
   ]
   for (const [name, repair, why] of cases) {
@@ -542,7 +642,17 @@ test('where a mistake does harm a second agent is asked for, and where only word
   const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })
   expect(opened.text).not.toContain('CHECK')
   words.change('a.txt', 'new\n')
-  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop', 0), texts.onlyWords].join(' ')) })
+  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop', 0), texts.onlyWords, 'Since the start 2 lines changed in `a.txt`.', texts.saySo].join(' ')) })
+
+  // Of 400 lines nobody can say that they are only words.
+  const much = folderOf()
+  await much.call('open', { ...wish, way: 'simple', unchecked: true })
+  much.change('till.ts', lines(400))
+  const early = await much.call('end')
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining('Nobody who did not build it has checked it yet.')])
+  await much.send(early.text, '')
+  await much.answer('CHECK', 'It adds up.')
+  expect((await much.call('end')).exitCode).toBe(0)
 
   // A later wish is checked, unless the call says of it too that only words change.
   const more = folderOf()
@@ -1146,6 +1256,82 @@ test('of two who check all of a first build at once the first by its number look
   await folder.answer('CHECK', 'It adds up.')
   folder.change('till.ts', lines(120))
   expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('a check of more than about 5,000 lines gets one agent more, for the harm that its size asks for, and one of fewer gets none', async () => {
+  const theirs = 'Make this happen: a wrong sum.'
+  for (const [way, count, isAsked] of [['simple', 6000, true], ['simple', 21_000, true], ['thorough', 6000, true], ['simple', 4000, false]] as const) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way })
+    const what = [way, count]
+    const isOwn = way === 'simple' && count === 6000
+    // Sends all of one check but the one that is asked for then, and has the repair looked at, before the end is called at all.
+    const check = async (path: string, first: string, second: string): Promise<void> => {
+      folder.change(path, lines(count))
+      // No lock file makes a work large.
+      if (!isAsked) folder.change('pnpm-lock.yaml', lines(folder.files.has('/shop/pnpm-lock.yaml') ? 0 : 6000))
+      await folder.send(text.replaceAll('CHECK', first), '')
+      if (way === 'thorough') await folder.send(text.replaceAll('CHECK', second), theirs)
+      for (const name of way === 'thorough' ? [first, second] : [first]) await folder.answer(name, 'A sum is 2 cents short.')
+      await folder.wait()
+      await folder.wake(first, `Mended at ${folder.change(path, lines(count + 60))}.`)
+      await folder.answer(first, 'It adds up.')
+      await folder.wait()
+    }
+    const askedFor = async (name: string): Promise<void> => {
+      const early = await folder.call('end')
+      expect([what, early.exitCode, early.text.includes(`"name": "${name}"`), early.text.includes(texts.missingHarm)]).toEqual([what, 1, true, !isOwn])
+      expect([what, early.text.includes("this work's own harm")]).toEqual([what, isOwn || way === 'thorough'])
+      const { order } = await folder.send(early.text, isOwn ? theirs : '')
+      expect([what, order.includes(`make this happen: ${isOwn ? 'a wrong sum' : 'I am told that everything is finished'}`), order.includes(checkOrderTexts.all)]).toEqual([what, true, false])
+      await folder.answer(name, 'It holds.')
+      await folder.wait()
+    }
+    await check('till.ts', 'CHECK', 'CHECK-2')
+    if (isAsked) await askedFor(way === 'thorough' ? 'CHECK-3' : 'CHECK-2')
+    // It counts from the last check of all, and whoever looked beside that one looked at nothing of what came later.
+    await check('more.ts', 'CHECK-5', 'CHECK-6')
+    if (isAsked) await askedFor(way === 'thorough' ? 'CHECK-4' : 'CHECK-3')
+    expect([what, (await folder.call('end')).exitCode]).toEqual([what, 0])
+  }
+})
+
+test('of two with a harm beside a large check the one that never answered is asked for again', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+  folder.change('till.ts', lines(6000))
+  for (const [name, own] of [['CHECK', ''], ['CHECK-2', 'Make this happen: a wrong sum.'], ['CHECK-3', texts.missingHarm]] as const) await folder.send(text.replaceAll('CHECK', name), own)
+  for (const name of ['CHECK', 'CHECK-2']) await folder.answer(name, 'It adds up.')
+  const early = await folder.call('end')
+  // Each of the two went out, so the words go by the answers.
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringMatching(/Make this call, unless one with its harm has answered beside this check, [^]*"name": "CHECK-4"/)])
+  await folder.send(early.text, '')
+  await folder.answer('CHECK-4', 'Nothing is missing.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('the order of a large check has its reader follow each thing that is kept, once, and no other order has', async () => {
+  const theirs = 'Follow each thing that is kept, such as a payment, from where it is written to every place that reads it. Where do two places not agree?'
+  const cases = [
+    [6000, '', checkOrderTexts.follow],
+    [6000, theirs, theirs],
+    [5000, '', null],
+    [6000, 'Make this happen: a wrong sum.', null],
+  ] as const
+  for (const [count, own, line] of cases) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(count))
+    const { order } = await folder.send(text, own)
+    expect([count, own, order.match(/^Follow each thing .*$/gm)]).toEqual([count, own, line === null ? null : [line]])
+    if (own !== '') continue
+    // Whoever looks at the repair in place of the first is no such reader, however long it is.
+    await folder.answer('CHECK', 'A sum is 2 cents short.')
+    const mended = folder.change('more.ts', lines(6000))
+    await folder.rest('CHECK')
+    const again = await folder.send((await folder.wake('CHECK', `Mended at ${mended}.`)) ?? '', '')
+    expect([count, again.order.includes('\nSucceeds: CHECK\n'), again.order.includes('Follow each thing')]).toEqual([count, true, false])
+  }
 })
 
 test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {

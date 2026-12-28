@@ -12,7 +12,7 @@ import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { bringHere, findMoved, isGone, lastDayOf } from '../io/moved-folder.ts'
-import { seeToBranch } from '../io/own-changes.ts'
+import { seeToBranch, takeBranch } from '../io/own-changes.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
@@ -301,6 +301,7 @@ async function goOn(
     const said = back.filter((text) => text !== '')
     if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
   }
+  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)

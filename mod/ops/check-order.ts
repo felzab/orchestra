@@ -4,16 +4,18 @@ import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
 import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { isLockFile } from '../core/pieces.ts'
 import { isTest } from '../core/readers.ts'
 import { asHelper, asLogLine, asPlan, asReport, asRuling, type Helper, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
+import { countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { ask, commitAt } from '../io/git.ts'
+import { ask, commitAt, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
@@ -21,7 +23,7 @@ import { readEntries, readJson, readLines, readText, writeText } from '../io/sto
 import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { mostLines } from '../text/land-direct.ts'
-import { checkOrderTexts as texts, simpleSteps, simpleTexts } from '../text/simple.ts'
+import { checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts } from '../text/simple.ts'
 
 /**
  * The `Agent` call that sends somebody out to check the work, whose order is written as the call is made. `behind` is a line
@@ -36,13 +38,21 @@ export async function callOfCheck($: EngineInterface, scope: Scope, { folder, se
 
 /**
  * The commit at which the session's work stands. Where orchestra cut no branch for it, as in a folder without Git before,
- * the work may stand on one that Claude made since, and a branch of its own is gone once it was merged. `null` where the
- * session has no Git.
+ * the work may stand on one that Claude made since, and a branch of its own is gone once it was merged. Where the folder
+ * stands on a commit that holds that branch, the work goes on there, as on a branch that Claude named as the project does.
+ * `null` where the session has no Git.
  */
 export async function tipOfSession($: EngineInterface, workspace: string, { branch, isBranchOurs }: Pick<Session, 'branch' | 'isBranchOurs'>): Promise<string | null> {
   if (branch === null) return null
   const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
-  return own ?? (await commitAt($, workspace, 'HEAD'))
+  const head = await commitAt($, workspace, 'HEAD')
+  return own === null || (head !== null && (await isIn($, workspace, own, head))) ? head : own
+}
+
+/** How many lines changed between two commits that say something of the size of the work, as those of a lock file do not. */
+export async function sizeOf($: EngineInterface, workspace: string, base: string, commit: string): Promise<number> {
+  const counts = await countByPath($, workspace, base, commit)
+  return [...counts].reduce((sum, [path, count]) => sum + (isLockFile(path) ? 0 : count), 0)
 }
 
 /** What the coordinator wrote behind the prompt it was given, or all it wrote where that is not in it. */
@@ -202,14 +212,15 @@ async function leftBy($: EngineInterface, folder: string, name: string) {
 
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
- * says besides. Only for an agent that has not started.
+ * says besides. A first check that covers no change and names no place gets none, and the answer is `null`. Only for an agent
+ * that has not started.
  */
 export function writeCheckOrder(
   $: EngineInterface,
   scope: Scope,
   { folder, work, session }: Live,
   { name, notes }: { readonly name: string; readonly notes: string | null },
-): Promise<string | null> {
+): Promise<{ readonly grown: string | null } | null> {
   return step(simpleSteps.writeOrder, async () => {
     const { workspace } = scope.place
     const [request, rulings, commit] = await Promise.all([
@@ -244,6 +255,10 @@ export function writeCheckOrder(
     const isRead = listed?.kind === 'done' && listed.changes.length === 0
     const last = isInCommit && left === null ? await seenBefore($, folder, harm !== null) : null
     const seen = last === commit ? null : last
+    const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
+    const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
+    if (checked === null && left === null && span?.paths.length === 0 && !texts.namesPlace.test(where)) return null
+    const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -255,6 +270,7 @@ export function writeCheckOrder(
       header.join('\n'),
       texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
+      ...(isToFollow ? [texts.follow] : []),
       ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),
       texts.request(request.value),
       ...(answers.length === 0 ? [] : [texts.answers(answers)]),
@@ -268,11 +284,7 @@ export function writeCheckOrder(
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    if (span === null || commit === null) return null
-    const { looks } = await readLooks($, { folder, session })
-    const checked = looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
-    const { changedLines } = checked === null ? span : await spanOf($, workspace, { base: checked, commit })
-    return changedLines > mostLines ? simpleTexts.grown(changedLines, checked !== null) : null
+    return { grown: size > mostLines ? simpleTexts.grown(size, checked !== null) : null }
   })
 }
 

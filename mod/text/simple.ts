@@ -30,6 +30,15 @@ export const checkOrderTexts = {
    */
   whereIn: (order: string): string =>
     order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
+  /**
+   * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
+   * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
+   */
+  follow:
+    'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
+  isFollowing: /\bFollow each thing that is kept\b/i,
+  /** Whether what Claude wrote behind the prompt can name a file, a folder or an address. */
+  namesPlace: /[\\/]|\w\.\w/,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
@@ -106,6 +115,16 @@ export const wishTexts = {
     `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
 
+/** Above so many changed lines that one check looks at, one more agent goes out beside it: section 5 of the start page. */
+export const linesOfLargeCheck = 5000
+
+/**
+ * Up to so many lines that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the
+ * first named 12 of 25 known faults and the second 5 and 3, and at 39,000 the second held. Nothing was measured between the
+ * two, so the bound is a judgement.
+ */
+export const linesForOwnHarm = 20_000
+
 /** Behind the message to somebody who may be gone, as one that worked for an earlier conversation is. */
 const orElse = (call: string): string => `Where it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`
 
@@ -118,6 +137,9 @@ function files(paths: readonly string[]): string {
   const rest = paths.length - named.length
   return [...named, ...(rest === 0 ? [] : [`${String(rest)} more`])].join(', ')
 }
+
+const changedIn = (count: number | null, paths: readonly string[]): string =>
+  count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`
 
 interface Changes {
   readonly paths: readonly string[]
@@ -154,6 +176,10 @@ export const simpleTexts = {
   grown: (count: number, isSince: boolean): string =>
     `${lines(count)} changed since ${isSince ? 'all of it was last checked' : 'the start, and no check of all of it has come back yet'}. Such a check is due: build nothing more on them until it is back and what it names is corrected.`,
 
+  /** Why a first check that covers no change does not go out, as where the work stands on another branch or in no commit. */
+  nothingToCheck:
+    'This check has nothing to look at: the commit it would get holds no change since the start, and no line behind the prompt names a file, so commit the result where this folder stands, or write behind the prompt where it is, and make the same call again.',
+
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
   built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,
@@ -181,6 +207,20 @@ export const simpleTexts = {
     `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\n${orElse(call)}`,
   orElse,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
+  /** What somebody is to make happen beside a check above `linesForOwnHarm`, and at `thorough` beside each large one. */
+  missingHarm: 'Make this happen: I am told that everything is finished, and I rely on it, although something I asked for is missing and nobody says so.',
+  /**
+   * `harm` is which one is asked for: this work's own, which Claude writes, or `missingHarm`, which the call holds, as it does
+   * for both. Nothing tells which of the two has answered.
+   */
+  largeCheck: (call: string, harm: 'own' | 'missing' | 'both'): string => {
+    const ofStage = 'Of a stage, say before the last line of the prompt what only a later one brings.'
+    return `The check looked at more than about ${String(linesOfLargeCheck)} lines, so ${harm === 'both' ? 'two more are' : 'one more is'} asked for beside it. ${{
+      own: "Make this call with one line more behind its prompt, \"Make this happen: \" and this work's own harm",
+      missing: `${ofStage} Make this call`,
+      both: `${ofStage} Make this call, unless one with its harm has answered beside this check, and one with the next number and this work's own harm in its place, unless that one has`,
+    }[harm]}:\n${call}`
+  },
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>
     `Since the check ${changed === null ? 'a file changed in which Git counts no lines' : `${lines(changed)} changed`}. ` +
@@ -195,7 +235,7 @@ export const simpleTexts = {
     return `${over} It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
   },
   stageNamed: (work: string): string =>
-    `The next stage is written down. Once this one is in their main version, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
+    `The next stage is written down. Once this one is brought in, or left on its branch for a pull request, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
   stageMayBeOpen: (work: string, stage: string): string =>
     `Before this session the next stage of "${work}" was: ${JSON.stringify(stage)}. Where this session did not build all of it, call \`end\` once more with what is still to be built in "nextStage", or no later start names it.`,
   /** `numbers` are those of the rulings that hold such a list. */
@@ -204,7 +244,10 @@ export const simpleTexts = {
     'then call `end` once more with what comes next in "nextStage", so that a new conversation finds it too.',
   /** For Claude, with what the week's figure says. */
   ifAsked: (week: string): string => `Only where they ask what it took of their week: ${week}`,
-  onlyWords: 'Nobody checked it, since only words or a look changed.',
+  /** Of a session opened as one that changes only words or a look. The program does not know whether that held. */
+  onlyWords: 'Nobody checked it.',
+  /** Behind it. `count` is as in `since`. */
+  sinceStart: (count: number | null, paths: readonly string[]): string => `Since the start ${changedIn(count, paths)}.`,
   notChecked: 'Nobody who did not build it has checked it.',
   /** Behind either of the two, for Claude. */
   saySo: 'Say so.',
@@ -219,7 +262,7 @@ export const simpleTexts = {
   nothingSince: 'Nothing changed since then.',
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>
-    `Since then ${count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`}, which nobody has looked at.`,
+    `Since then ${changedIn(count, paths)}, which nobody has looked at.`,
   /** Of files that nobody was told of. */
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */

@@ -16,6 +16,7 @@ import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { look, readHeld, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { takeBranch } from '../io/own-changes.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
@@ -91,6 +92,8 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   const name = atHand ?? (await takeFinished($, call))
   if (name === null) return failed(endTexts.noSession)
   const folder = workFolder(call.place.roots, name)
+  // Before the record is read, by which the project's own check, the closing message and the merge go.
+  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return failed(nameFile(record.file))
   const work = record.kind === 'found' ? record.value : null

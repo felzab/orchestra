@@ -132,12 +132,14 @@ async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
 async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<void> {
   const { folder, kind } = live
   const plan = await readJson($, planFile(folder), asPlan)
-  const names = ['coordinator', 'goals', 'method', 'traps', ...(kind === 'plan' ? ['planning'] : [])]
+  const guide = ['coordinator', 'goals', 'method', 'traps', ...(kind === 'plan' ? ['planning'] : [])]
+  const beside = [requestFile(folder), rulingsFile(folder), ledgerFolder(folder)] as const
   // Without a plan the start's own page is all there is to go by.
   const isBySelf = plan.kind === 'missing' && isSimple(live, null)
-  const pages = isBySelf ? [`${$.plugin.root}/skills/start/SKILL.md`] : names.map((page) => `${$.plugin.root}/guide/${page}.md`)
   const { text } = ran([
-    seamTexts.readAgain(pages, requestFile(folder), rulingsFile(folder), ledgerFolder(folder)),
+    isBySelf
+      ? seamTexts.goOnBy(`${$.plugin.root}/skills/start/SKILL.md`, ...beside)
+      : seamTexts.readAgain(guide.map((page) => `${$.plugin.root}/guide/${page}.md`), ...beside),
     // The pages count for more than the call, which `end` gives too.
     await sayNextCheck($, scope, live).catch(() => null),
     await tellWaiting($, scope, live),
