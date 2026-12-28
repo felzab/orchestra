@@ -23,7 +23,7 @@ import { readEntries, readJson, readLines, readText, writeText } from '../io/sto
 import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { mostLines } from '../text/land-direct.ts'
-import { checkOrderTexts as texts, simpleSteps, simpleTexts } from '../text/simple.ts'
+import { checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts } from '../text/simple.ts'
 
 /**
  * The `Agent` call that sends somebody out to check the work, whose order is written as the call is made. `behind` is a line
@@ -254,6 +254,7 @@ export function writeCheckOrder(
     const seen = last === commit ? null : last
     const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
     const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
+    const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -265,6 +266,7 @@ export function writeCheckOrder(
       header.join('\n'),
       texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
+      ...(isToFollow ? [texts.follow] : []),
       ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),
       texts.request(request.value),
       ...(answers.length === 0 ? [] : [texts.answers(answers)]),

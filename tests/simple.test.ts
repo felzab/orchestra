@@ -1199,6 +1199,30 @@ test('of two with a harm beside a large check the one that never answered is ask
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
+test('the order of a large check has its reader follow each thing that is kept, once, and no other order has', async () => {
+  const theirs = 'Follow each thing that is kept, such as a payment, from where it is written to every place that reads it. Where do two places not agree?'
+  const cases = [
+    [6000, '', checkOrderTexts.follow],
+    [6000, theirs, theirs],
+    [5000, '', null],
+    [6000, 'Make this happen: a wrong sum.', null],
+  ] as const
+  for (const [count, own, line] of cases) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(count))
+    const { order } = await folder.send(text, own)
+    expect([count, own, order.match(/^Follow each thing .*$/gm)]).toEqual([count, own, line === null ? null : [line]])
+    if (own !== '') continue
+    // Whoever looks at the repair in place of the first is no such reader, however long it is.
+    await folder.answer('CHECK', 'A sum is 2 cents short.')
+    const mended = folder.change('more.ts', lines(6000))
+    await folder.rest('CHECK')
+    const again = await folder.send((await folder.wake('CHECK', `Mended at ${mended}.`)) ?? '', '')
+    expect([count, again.order.includes('\nSucceeds: CHECK\n'), again.order.includes('Follow each thing')]).toEqual([count, true, false])
+  }
+})
+
 test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')

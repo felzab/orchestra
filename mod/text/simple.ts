@@ -30,6 +30,13 @@ export const checkOrderTexts = {
    */
   whereIn: (order: string): string =>
     order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
+  /**
+   * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
+   * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
+   */
+  follow:
+    'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
+  isFollowing: /\bFollow each thing that is kept\b/i,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
