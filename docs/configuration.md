@@ -194,6 +194,7 @@ passes none of an agent's.
 These refusals can be passed:
 
 - a call that names the order of a check and is not made as one;
+- a check of more than about 5,000 lines before an agent has read how they are made;
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that on Windows starts Python with nothing to run or `cat` with no file, that holds backticks in double
   quotes, that prints every environment variable, or that throws away uncommitted changes or commits, as

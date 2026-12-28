@@ -8,7 +8,7 @@ import { asHelper, asRuling, type Errand, type Helper, openEntries } from '../co
 import { hasOneHarm, linesOfLargeCheck, lookOf, mostLines, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
-import { recordFile } from '../io/agents.ts'
+import { recordFile, runs } from '../io/agents.ts'
 import type { Live } from '../io/at-hand.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { eachFile, listStatus } from '../io/commit-own.ts'
@@ -115,6 +115,8 @@ export interface CheckOrder {
   readonly errand: Errand
   /** The commit at which the work stands as the order goes out, or `null` for a work without one. */
   readonly commit: string | null
+  /** Why it is not to go out before somebody has read how the work is made, or `null`. */
+  readonly unread: string | null
   /** What the answer to the call says besides, or `null` for nothing. */
   readonly grown: string | null
 }
@@ -140,6 +142,19 @@ async function errandOf({ files }: Progress, name: string, behind: string): Prom
     further: given.further ?? waited?.further ?? older?.further ?? null,
     succeeds,
   }
+}
+
+/**
+ * Why a large check of this session waits, or `null` once somebody has answered on how the work is made. Where a check of all
+ * of it went out before that, as past this refusal, nothing holds the others.
+ */
+async function whyUnread($: EngineInterface, { session, checked }: Progress): Promise<string | null> {
+  const { checkers, readers } = await checked()
+  const isOwn = (one: Helper): boolean => one.session === session.name
+  const own = readers.filter(isOwn)
+  if (own.some(({ report }) => report !== null) || checkers.some((one) => isOwn(one) && !hasOneHarm(one))) return null
+  const atWork = await Promise.all(own.map(async (one) => ((await runs($, one)) ? [one.name] : [])))
+  return checkTexts.unread(atWork.flat()[0] ?? null)
 }
 
 /**
@@ -216,6 +231,7 @@ export function writeCheckOrder(
       text,
       errand,
       commit: isInCommit ? commit : null,
+      unread: size > linesOfLargeCheck && left === null ? await whyUnread($, progress) : null,
       grown: size > mostLines ? checkTexts.grown(size, checked !== null) : null,
     }
   })

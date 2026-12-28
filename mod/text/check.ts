@@ -205,6 +205,13 @@ export const checkTexts = {
   nothingToCheck:
     'This check has nothing to look at: the commit it would get holds no change since the start, and nothing behind the prompt says where to look, so commit the result where this folder stands, or write behind the prompt where it is, or the text itself, and make the same call again.',
 
+  /** Why a large check waits, where nobody has answered yet on how the work is made. `reader` is who reads it now, or `null`. */
+  unread: (reader: string | null): string =>
+    reader === null
+      ? `More than about ${linesOfLargeCheck.toLocaleString('en-US')} lines are to be checked, and nobody has read how they are made. First make this call once, alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt. ` +
+        'Correct what its answer names, and then make this one again. Where most of these lines are data or were written by a program, that reading can be left out.'
+      : `\`${reader}\` is still reading how it is made. Wait for its answer, correct what it names, and then make this call again.`,
+
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
   built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,
