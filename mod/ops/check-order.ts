@@ -150,13 +150,16 @@ async function errandOf({ files }: Progress, name: string, behind: string): Prom
 }
 
 /**
- * Why a large check of this session waits, or `null` once somebody has answered on how the work is made. Where a check of all
- * of it went out before that, as past this refusal, nothing holds the others.
+ * Why a large check of this session waits, or `null` once somebody has answered on how the work is made since the last check of
+ * all, from which its lines are counted. Where another check of all went out since, as past this refusal, nothing holds the
+ * others.
  */
 async function whyUnread($: EngineInterface, { session, checked }: Progress): Promise<string | null> {
-  const { checkers, readers, read } = await checked()
+  const { looks, checkers, readers, read } = await checked()
+  const last = wholeLooks(looks).at(-1)
+  const isSince = (at = ''): boolean => last === undefined || Date.parse(at) > Date.parse(last.askedAt)
   const isOwn = (one: Helper): boolean => one.session === session.name
-  if (read !== null || checkers.some((one) => isOwn(one) && !hasOneHarm(one))) return null
+  if ((read !== null && isSince(read.at)) || checkers.some((one) => isOwn(one) && !hasOneHarm(one) && isSince(one.dispatchedAt))) return null
   const atWork = await Promise.all(readers.filter(isOwn).map(async (one) => ((await runs($, one)) ? [one.name] : [])))
   return checkTexts.unread(atWork.flat()[0] ?? null)
 }

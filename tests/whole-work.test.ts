@@ -127,9 +127,9 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       }
     },
     /** Has somebody read how the work is made, as the check of a large one waits for. `given` holds the call that orchestra gave. */
-    async read(given: string): Promise<void> {
-      await this.send(given.replaceAll('CHECK', 'CHECK-9'), howMadeLine)
-      await answer('CHECK-9', 'Nothing is worth a change.')
+    async read(given: string, name = 'CHECK-9'): Promise<void> {
+      await this.send(given.replaceAll('CHECK', name), howMadeLine)
+      await answer(name, 'Nothing is worth a change.')
     },
     /** Has Claude Code list an agent with a conversation of this size and its last request so long ago. */
     async rest(name: string, tokenCount = 100_001, minutesAgo = 5.1): Promise<void> {
@@ -1356,8 +1356,10 @@ test('more lines than one check is to reach are named as a check goes out, count
   folder.change('till.ts', lines(mostLines + 1))
   expect(await send('CHECK-2')).toContain(texts.grown(mostLines + 1, false))
   await folder.answer('CHECK-2', 'It adds up.')
+  await folder.wait()
 
   folder.change('more.ts', lines(mostLines))
+  await folder.read(text, 'CHECK-8')
   // One who had a harm alone reached none of it.
   expect(await send('CHECK-3', 'Make this happen: a wrong sum.')).not.toContain('Such a check is due')
   await folder.answer('CHECK-3', 'It adds up.')
@@ -1401,7 +1403,7 @@ test('a check of more than about 5,000 lines gets one agent more, for the harm t
       folder.change(path, lines(count))
       // No lock file makes a work large.
       if (!isAsked) folder.change('pnpm-lock.yaml', lines(folder.files.has('/shop/pnpm-lock.yaml') ? 0 : 6000))
-      else if (first === 'CHECK') await folder.read(text)
+      else await folder.read(text, first === 'CHECK' ? 'CHECK-9' : 'CHECK-8')
       await folder.send(text.replaceAll('CHECK', first), '')
       if (way === 'thorough') await folder.send(text.replaceAll('CHECK', second), theirs)
       for (const name of way === 'thorough' ? [first, second] : [first]) await folder.answer(name, 'A sum is 2 cents short.')
@@ -1768,6 +1770,24 @@ test("the person's yes to a large check that nobody read before holds until the 
   const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
   expect((await folder.send(text, '', { holds: [hold] })).deny).toBe('The week is full.')
   expect((await folder.send(text, '')).deny).toBeNull()
+})
+
+test('a check that is large by itself waits for a reader of its own, also where an earlier part was read and checked', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(300))
+  await folder.read(text)
+  await folder.wait()
+  await folder.send(text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  await folder.wait()
+  await folder.call('open', { work: 'shop', request: ['And the whole warehouse.'] })
+  folder.change('more.ts', lines(6000))
+  const due = (await folder.call('end')).text
+  expect((await folder.send(due, '')).deny).toContain(texts.unread(null))
+  await folder.send(due.replaceAll('CHECK-2', 'CHECK-3'), howMadeLine)
+  await folder.answer('CHECK-3', 'The warehouse counts twice.')
+  expect((await folder.send(due, '')).deny).toBeNull()
 })
 
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
