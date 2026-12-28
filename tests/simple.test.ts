@@ -307,7 +307,8 @@ test('a session taken up anew on a branch that goes on with its own keeps that o
     folder.change('more.ts', lines(3))
   }
   const { folder, text, ...taken } = await begin(goOn)
-  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1'))]).toEqual(['feat/till', 'feat/till', true])
+  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1', true))]).toEqual(['feat/till', 'feat/till', true])
+  expect(folder.git('for-each-ref', '--format=%(refname)', 'refs/heads')).not.toContain('shop-1')
   const { order } = await folder.send(text, '')
   expect(order).toContain(`Base: feat/till at ${folder.git('rev-parse', 'feat/till')}`)
   await folder.answer('CHECK', 'It adds up.')

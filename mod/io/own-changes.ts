@@ -24,7 +24,8 @@ const stops = (text: string): Phase => ({ kind: 'stops', text })
  * Has the open session in this record take the branch that is checked out where its work went on there, as under a name the
  * project's rules ask for, notes that for the answer and gives its name, or else `null`. That branch holds the session's own,
  * and its commits since the start are all younger than the session. An older one is of a branch that was there before, which
- * would count as orchestra's own from here on and be deleted once it is merged. While that one is checked out Git is asked for the branch alone.
+ * would count as orchestra's own from here on and be deleted once it is merged. The session's first branch goes, since no
+ * record names it any more. While that one is checked out Git is asked for the branch alone.
  */
 export async function takeBranch($: EngineInterface, scope: Scope & Partial<Pick<Call, 'notes'>>, file: string): Promise<string | null> {
   const { roots, workspace } = scope.place
@@ -50,7 +51,9 @@ export async function takeBranch($: EngineInterface, scope: Scope & Partial<Pick
   )
   const unwritten = endUnwritten(written)
   if (unwritten !== null) throw new Error(unwritten.text)
-  scope.notes?.push(workTexts.branchTaken(branch, own))
+  // Without force, so that Git keeps it where a commit would be lost.
+  const deleted = await git($, workspace, ['branch', '-d', own])
+  scope.notes?.push(workTexts.branchTaken(branch, own, deleted !== 'missing' && deleted.exitCode === 0))
   return branch
 }
 
