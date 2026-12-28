@@ -68,7 +68,7 @@ const written: Required<WrittenThing> = {
 const besideEntry = {
   trigger: 'slot',
   agent: 'CART',
-  errand: { where: 'It stands in /till.', harm: 'a wrong sum', further: '4d5e6f7', succeeds: 'CHECK' },
+  errand: { where: 'It stands in /till.', harm: 'a wrong sum', asks: 'howMade', further: '4d5e6f7', succeeds: 'CHECK' },
   messageAt: at,
   options: ['Yes', 'No'],
   recommended: 'Yes',
@@ -151,7 +151,7 @@ const helper: Required<Helper> = {
   dispatchedAt: at,
   lastEventAt: at,
   report: 'reports/CHECK-2.1.md',
-  errand: { where: '', harm: null, further: null, succeeds: 'CHECK' },
+  errand: { where: '', harm: null, asks: null, further: null, succeeds: 'CHECK' },
   reads: '4d5e6f7',
   tokens: 120_000,
 }
@@ -227,7 +227,7 @@ const ledger = '<work>/ledger/<k>.jsonl'
 const fieldsIn = (named: readonly string[], kind: string): readonly string[] =>
   named.filter((one) => one.endsWith(` of ${kind}`)).map((one) => one.split(' of ')[0] ?? '')
 /** The fields of an errand that read as `null` where they are `null` or missing. */
-const nullInErrand = ['errand.harm', 'errand.further', 'errand.succeeds']
+const nullInErrand = ['errand.harm', 'errand.asks', 'errand.further', 'errand.succeeds']
 const cases: readonly Case[] = [
   {
     file: 'policies/<id>.json',

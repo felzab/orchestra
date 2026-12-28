@@ -4,14 +4,17 @@ import { fenceOf } from '../core/report.ts'
 import { type Level, linesOfLargeCheck, linesOfOwnSize } from '../core/check.ts'
 import type { Errand } from '../core/records.ts'
 import { namedAtMost } from './end-waiting.ts'
+import { grouped } from './estimate.ts'
 import { moment } from './holder.ts'
 
 const block = (text: string): string => `---\n${text.trim()}\n---`
 
 /** How a line behind the prompt opens that gives an agent one harm alone. */
 const harmOpening = 'Make this happen:'
-/** How a line opens by which whoever checks a large work follows each thing. The start page has Claude write one of its own. */
-const followOpening = 'Follow each thing that is kept'
+/** How the line behind the prompt opens that names two things the work keeps, each of which whoever checks is to follow. */
+const keptOpening = 'Two things kept here:'
+/** The line behind the prompt that has an agent read how the work is made and check nothing. */
+export const howMadeLine = 'How is it made?'
 
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
@@ -28,11 +31,12 @@ export const checkOrderTexts = {
     `The work to check stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   /**
-   * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
-   * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
+   * For whoever checks more than `linesOfLargeCheck`, behind two examples of the work that Claude names, and behind these in a
+   * review too, of whose size orchestra knows nothing. Readers with it named 16 and 13 of 25 known faults, and the general
+   * order alone none of those 16.
    */
   follow:
-    `${followOpening}, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?`,
+    'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of the project's own goals. Whoever has one harm alone gets none, since its order says to leave all else. */
@@ -68,6 +72,27 @@ export const checkOrderTexts = {
             'Name a missing test only where otherwise nobody would see the harm.',
         ].join('\n\n')
       : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
+  /**
+   * For whoever reads how the work is made. In one work a reader with these words named 37 points, 28 of them worth the
+   * change. Asked for both at once, a check named 10 of those 28 and fewer faults.
+   */
+  howMade: [
+    'Please read only how this work is made, and leave its faults to somebody else. You will have to keep all of it for years: the front end and the back end, its data, its tests and checks, the build and CI, how it is set up and run, and its documents. What follows holds for all of it.',
+    '',
+    'First learn what the project has: its own instructions, its helpers, the settings of its checkers and the versions installed. Then read each file that changed, or all where none did. Last, look across all of it, older parts too, since each piece may be well made by itself. Look for:',
+    '',
+    '1. the same logic or the same fact in more than one place, also in other words, and a list kept by hand that has to match another;',
+    '2. what the language and its standard library, the platform, a library here or a helper of the project already does, such as quoting a table, sorting or making an id;',
+    '3. a way round something: a symptom mended and the cause left, text written only to be read back, an answer made up, a check switched off;',
+    "4. a function or file that does several things, a name or comment that misleads, a part in the wrong place, such as a server's setting that a release needs and does not carry;",
+    '5. an outdated interface, or a tool used in another way than its documentation says;',
+    '6. work that grows faster than the data, such as a query for each row, or that is done twice, or waits though nothing makes it wait, such as the steps of CI: take their times from a run that is over, as `gh run view` shows it, and start none;',
+    '7. a test that stays green when what it names breaks, or that holds how and not what, and a step of set-up, release or restore that no script or CI job ever runs.',
+    '',
+    'Then a pass of its own, from the wishes and the answers above: go through the pages, options, special cases, layers, stored fields and documents that this work made, and ask of each which wish or which likely harm needs it. Name what none needs, and everywhere what nobody uses or reads, even if a repair brought it in or you see no simpler form, and say what would be lost without it.',
+    '',
+    'Name a point only where you would make the change yourself. Leave out taste, whatever saves a line or two, and what only looks alike. What guards against real harm stays. Check each point: search for every caller, or try the change in your copy with the tests that touch it. For each, the weightiest first: all its places, what it costs whoever changes this next or what could go wrong unseen, what stands there instead in a few lines, and what the change could break. Put a point whose change the people would notice into a list of its own. If nothing is worth a change, say so.',
+  ].join('\n'),
   /** For whoever `end` has sent out for what was built after an earlier check, as a line behind the prompt, by which `errandIn` knows them, and in their order. */
   further: (commit: string): string => `The newest part is all that changed since the commit ${commit}, and no check has reached it yet.`,
   /** Behind the prompt of whoever goes out in place of one that checked and would cost more to wake. `errandIn` reads it. */
@@ -85,9 +110,11 @@ export const checkOrderTexts = {
     'and look for what the change broke elsewhere. The rest was checked before, so read of it only what this needs.',
   /** Behind the one harm, in place of one that had it. */
   changedOfHarm: (seen: string): string => `Begin with what changed since the commit ${seen} and with what the message names.`,
-  /** `browser` is the path of the one that stands here, or `null` where none was found. */
   answer: (browser: string | null): string =>
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
+    checkOrderTexts.closing(browser),
+  /** `browser` is the path of the one that stands here, or `null` where none was found. */
+  closing: (browser: string | null): string =>
     (browser === null ? '' : `The browser here is \`${browser}\`, so look for no other. `) +
     'Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
@@ -101,7 +128,7 @@ function gapIn(lines: readonly string[], sentence: (gap: string) => string): str
 
 /**
  * What the lines behind the prompt of a call send an agent out for. The two sentences that orchestra gives stand each on a
- * line of its own, and behind the opening of the harm all is the harm.
+ * line of its own, the line on how it is made anywhere, and behind the opening of the harm all is the harm.
  */
 export function errandIn(behind: string): Errand {
   const lines = behind.split(/\r?\n/)
@@ -109,13 +136,14 @@ export function errandIn(behind: string): Errand {
   const further = gapIn(lines, since)
   const succeeds = gapIn(lines, inPlace)
   const given = [...(further === null ? [] : [since(further)]), ...(succeeds === null ? [] : [inPlace(succeeds)])]
-  const own = lines.filter((line) => !given.includes(line)).join('\n')
+  const rest = lines.filter((line) => !given.includes(line)).join('\n')
+  const own = rest.replace(howMadeLine, '')
   const [, where = own, harm] = new RegExp(`^([^]*?)\\b${harmOpening}\\s*([^]+?)[\\s.]*$`).exec(own) ?? []
-  return { where: where.trim(), harm: harm?.replace(/\s+/g, ' ') ?? null, further, succeeds }
+  return { where: where.trim(), harm: harm?.replace(/\s+/g, ' ') ?? null, asks: own === rest ? null : 'howMade', further, succeeds }
 }
 
-/** Whether Claude wrote with two examples of the work what to follow, so that the general sentence is not needed. */
-export const isFollowing = (where: string): boolean => where.toLowerCase().includes(followOpening.toLowerCase())
+/** Whether Claude named two things the work keeps, as section 5 of the start page has it do for a large check. */
+export const namesKept = (where: string): boolean => where.includes(keptOpening)
 
 /** What is said of a later wish. */
 export const wishTexts = {
@@ -179,11 +207,27 @@ export const checkTexts = {
   nothingToCheck:
     'This check has nothing to look at: the commit it would get holds no change since the start, and nothing behind the prompt says where to look, so commit the result where this folder stands, or write behind the prompt where it is, or the text itself, and make the same call again.',
 
+  /** Why a large check waits, where nobody has answered yet on how the work is made. `reader` is who reads it now, or `null`. */
+  unread: (reader: string | null): string =>
+    reader === null
+      ? `More than about ${grouped(linesOfLargeCheck)} lines are to be checked, and nobody has read how they are made. First make this call once, alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt. ` +
+        'Correct what its answer names, and then make this one again. Where most of these lines are data or were written by a program, that reading can be left out.'
+      : `\`${reader}\` is still reading how it is made. Wait for its answer, correct what it names, and then make this call again.`,
+
+  /** Behind the answer of whoever read how the work is made. Its bound on tests was tried, the one on growing work was not. */
+  correct:
+    'Of each point above decide: change it in all its places, or leave it, and say in one line of the closing message what you left and why. Points with one cause get one change. Nothing changes for whoever uses it: no page, sum, mail or permission, and data stored before is still read, so a stored field stays where the program may be in use. What they would notice the person decides: ask all of that in one dialog before the check goes out, and build none of it before. No change may add work that grows with the data: one query stays one. Run the tests that touch a point, then commit it by itself. After the last run all tests once, and compare once with the state before the first of these commits: every page, sum, mail and file, also over data that the old version wrote. Change a test that a point names, and any other only where it checked how something is done and not what comes out. Leave a point whose change would need a special case of its own. Then send out the check.',
+  /** The same for whoever goes on with the work later, in front of the call. `page` holds that answer. */
+  correctFirst: (page: string): string =>
+    `Somebody has read how the work is made, and what they named stands in \`${page}\`. Work off what of it is still open before you make the call below. ${checkTexts.correct}`,
+
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
   built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,
   uncheckedYet: 'Nobody has checked it yet.',
   checking: (count: number): string => (count === 1 ? 'One agent is checking it.' : `${String(count)} agents are checking it.`),
+  /** Behind any of these. */
+  reading: 'An agent is reading how it is made.',
   /** `since` is `null` where the result is in no commit. */
   checkedAt: (at: string, since: Changes | null): string => {
     if (since === null) return `Checked ${moment(at)}.`

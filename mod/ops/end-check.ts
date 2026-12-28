@@ -2,7 +2,7 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { reportPage, rulingsFile } from '../core/paths.ts'
-import { asRuling } from '../core/records.ts'
+import { asRuling, type Helper } from '../core/records.ts'
 import { type CheckFacts, type Due, dueOf, hasOneHarm, lastFresh, linesOfOwnSize, type Look, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
@@ -44,8 +44,8 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
 }
 
 /** What is still to be checked, with the call or the message that has it checked. */
-async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers, built }: CheckFacts): Promise<string> {
-  const name = await nextCheckName($, facts.folder, checkers.map((one) => one.name))
+async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers, readers, built }: CheckFacts): Promise<string> {
+  const name = await nextCheckName($, facts.folder, [...checkers, ...readers].map((one) => one.name))
   const next = (behind: string | null = null): Promise<string> => callOfCheck($, facts.call, facts, name, behind)
   const tip = (await facts.tip()) ?? ''
   switch (due.kind) {
@@ -69,17 +69,18 @@ async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers,
 
 /**
  * The call by which what is built next is checked, for whoever goes on with a work and no longer has what `open` said, or
- * `null` where nobody is to check it.
+ * `null` where nobody is to check it. What a reader named and is to be corrected before stands in front of it.
  */
 export async function sayNextCheck($: EngineInterface, scope: Scope, progress: Progress): Promise<string | null> {
   const { folder, session } = progress
   if (session.way === 'quick') return null
-  const { looks, checkers } = await progress.checked()
+  const { looks, checkers, readers, toCorrect } = await progress.checked()
   const own = checkers.filter((one) => one.session === session.name && !hasOneHarm(one))
   const running = await Promise.all(own.map((one) => runs($, one)))
-  const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, checkers.map(({ name }) => name)))
-  if (wholeLooks(looks).length === 0 && !running.includes(true)) return texts.makeCall(call)
-  return texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
+  const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, [...checkers, ...readers].map(({ name }) => name)))
+  const isFirst = wholeLooks(looks).length === 0 && !running.includes(true)
+  const next = isFirst ? texts.makeCall(call) : texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
+  return toCorrect === null ? next : `${texts.correctFirst(reportPage(folder, toCorrect.name, toCorrect.round))}\n\n${next}`
 }
 
 /** How far a session's work is, in a sentence or two, or `null` where Git holds nothing of it. */
@@ -87,19 +88,23 @@ export async function sayStand($: EngineInterface, progress: Progress): Promise<
   const { session } = progress
   const tip = session.beganAt == null ? null : await progress.tip()
   if (session.beganAt == null || tip === null) return null
-  const { looks, checkers } = await progress.checked()
+  const { looks, checkers, readers } = await progress.checked()
   const last = wholeLooks(looks).at(-1)
-  const [listed, running, since] = await Promise.all([
+  const countRunning = async (some: readonly Helper[]): Promise<number> => (await Promise.all(some.map((one) => runs($, one)))).filter(Boolean).length
+  const [listed, checking, reading, since] = await Promise.all([
     ask($, progress.workspace, ['rev-list', '--count', `${session.beganAt}..${tip}`]),
-    Promise.all(checkers.map((one) => runs($, one))),
+    countRunning(checkers),
+    countRunning(readers),
     progress.since(last?.commit ?? null),
   ])
   const count = Number(listed)
-  if (count === 0) return texts.noneYet
-  const checking = running.filter(Boolean).length
-  if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
-  if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
-  return texts.checkedAt(last.at, since)
+  const sayChecked = (): string => {
+    if (count === 0) return texts.noneYet
+    if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
+    if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
+    return texts.checkedAt(last.at, since)
+  }
+  return reading === 0 ? sayChecked() : `${sayChecked()} ${texts.reading}`
 }
 
 /** Who looked at this commit behind an earlier look, or `null` where all looked at it once and at nothing else. */

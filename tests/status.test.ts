@@ -366,7 +366,7 @@ const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
 })
 /** The entry of an agent that waits to go out in the place of `succeeds`. */
 const waits = (agent: string, succeeds: string): Partial<LedgerOpen> => {
-  return { kind: 'dispatch', holder: 'coordinator', agent, trigger: 'reset', errand: { where: '', harm: null, further: null, succeeds } }
+  return { kind: 'dispatch', holder: 'coordinator', agent, trigger: 'reset', errand: { where: '', harm: null, asks: null, further: null, succeeds } }
 }
 const theWork = [
   'The work in this folder:',
@@ -384,7 +384,7 @@ test('the person who asks for everything reads the short answer first, with the 
       { ...agent('CHECK'), ...agent('CHECK-2') },
       ['CHECK', 'CHECK-2'],
       12,
-      [theWork, ['Agents of this work:', ...[1, 2].map(() => `- An agent that checks the work ${heard}`)].join('\n')],
+      [theWork, ['Agents of this work:', ...[1, 2].map(() => `- An agent that looks at the work ${heard}`)].join('\n')],
     ],
     [
       'what waits for them and for others',
@@ -401,7 +401,7 @@ test('the person who asks for everything reads the short answer first, with the 
         'Waiting in this folder:\n- "Ask once more" (to do, Claude has it)\n- "The printer fails" (a fault in a program this project uses, with: the printer project)',
       ],
     ],
-    ['at the weekly stop', atStop, [], 96, [theWork, 'Agents of this work:\n- An agent that checks the work waits to start, held at your weekly stop']],
+    ['at the weekly stop', atStop, [], 96, [theWork, 'Agents of this work:\n- An agent that looks at the work waits to start, held at your weekly stop']],
     ['another work in the folder', { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }, [], 12, [theWork, `Waiting in this folder:\n${ofAnother}`]],
   ]
   const pointer = '\n\nAll details: `/orchestra:status full`'
@@ -487,7 +487,7 @@ test('that nothing waits or nobody works is said only where every file was read,
   const isCut = { [`${data}/cart/agents/CHECK-2.json`]: cut }
   for (const [what, text, needs, next] of [
     ["an agent's record", typeStatus(isCut, ['CHECK-2']), 'Nothing.', notKnown],
-    ['the same beside one that works', typeStatus({ ...agent('CHECK', { lastEventAt: twelveMinutesBack }), ...isCut }, ['CHECK', 'CHECK-2']), 'Nothing.', `One agent is at work: it checks the work. ${notKnown}`],
+    ['the same beside one that works', typeStatus({ ...agent('CHECK', { lastEventAt: twelveMinutesBack }), ...isCut }, ['CHECK', 'CHECK-2']), 'Nothing.', `One agent is at work: it looks at the work. ${notKnown}`],
     ['the ledger', typeStatus({ [`${data}/cart/ledger/0001.jsonl`]: `${cut}\n` }), unsure, nobody],
     [
       'a part of the ledger',
@@ -549,7 +549,7 @@ test('the short answer says what is true, what the person has to do, each thing 
       typeShort({ ...agent('CHECK', { lastEventAt: today }), ...agent('CHECK-2') }, ['CHECK', 'CHECK-2']),
       stands,
       ['Ask Claude to look at an agent at work: no sign has come for 30 minutes.'],
-      `2 agents are at work: they check the work. ${estimateTexts.quick}`,
+      `2 agents are at work: they look at the work. ${estimateTexts.quick}`,
     ],
     ['an agent broke off', typeShort(agent('CHECK', { state: 'failed' })), stands, [], `${writeOn} ${estimateTexts.quick}`],
     // What ended works left with Claude asks for no yes beside a work, which may be that very yes.
@@ -814,8 +814,8 @@ test('what the person reads of agents that ended or wait, of another conversatio
   })
   expect(text.split('\n\n').at(-1)?.split('\n')).toEqual([
     'Agents of this work:',
-    '- A message to an agent that checks the work waits, until you go on',
-    '- An agent that checks the work was stopped before it answered; another agent takes its work up',
+    '- A message to an agent that looks at the work waits, until you go on',
+    '- An agent that looks at the work was stopped before it answered; another agent takes its work up',
   ])
   const left = { ...entry('Ask for the logo'), work: 'old' }
   const allowed = { id: 'a', words: 'Yes', question: 'make test', work: 'old', at: longAgo, digest: 'd1' }

@@ -1,6 +1,7 @@
 // Orders a new agent for a further look at the work, in place of one whose conversation would cost more to wake than a new
 // one.
 import type { EngineInterface } from 'claude-code'
+import { isReader } from '../core/check.ts'
 import { messagesFile } from '../core/paths.ts'
 import type { Helper } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
@@ -42,11 +43,11 @@ async function closeHeld($: EngineInterface, scope: Scope, { folder, name, work 
 /**
  * The call of a fresh agent in place of whoever checked the work, where a message would wake that one and waking it costs
  * more, with the reason the message is held for. `null` where the message goes out: also where no commit tells the new one
- * what changed since. The message stands in the older one's file by now, from which the order takes it.
+ * what changed since, and to whoever read how the work is made, since somebody in their place would check it. The message stands in the older one's file by now, from which the order takes it.
  */
 export async function orderFreshCheck($: EngineInterface, scope: Scope, receiver: Party, message: string): Promise<{ readonly reason: string; readonly text: string } | null> {
   const { folder, name, record } = receiver
-  if (record.state !== 'reported' || !(await isDearToWake($, record)) || (await runs($, record))) return null
+  if (isReader(record) || record.state !== 'reported' || !(await isDearToWake($, record)) || (await runs($, record))) return null
   const live = await findLiveSession($, scope)
   if (live === null || live.folder !== folder) return null
   const progress = progressOf($, scope.place.workspace, live)

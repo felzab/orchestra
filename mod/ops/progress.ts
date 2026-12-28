@@ -54,8 +54,8 @@ export function progressOf(
     },
     checked: once(async () => {
       const [agents, reports, log] = await Promise.all([files.agents(), files.reports(), files.log()])
-      const [checkers, answers] = [agents.items.map(({ value }) => value), reports.items.map(({ value }) => value)]
-      return { ...checkedIn(session, checkers, answers, log.items), unreadable: [agents, reports, log].flatMap(({ unreadable }) => unreadable) }
+      const [helpers, answers] = [agents.items.map(({ value }) => value), reports.items.map(({ value }) => value)]
+      return { ...checkedIn(session, helpers, answers, log.items), unreadable: [agents, reports, log].flatMap(({ unreadable }) => unreadable) }
     }),
   }
 }

@@ -164,13 +164,16 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const deny = async (refusal: Refusal): Promise<ToolCallResult> => ({
     deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved, live.work)).text,
   })
+  /** The refusal for this reason, or `null` where `override` passes it. */
+  const denyOnce = async (reason: string): Promise<ToolCallResult | null> => {
+    const refusal: Refusal = { reason, instead: null, isPassable: true }
+    return (await passes($, tool, call, refusal, unsaved, live.work)) ? null : deny(refusal)
+  }
   const given = typeof fields.prompt === 'string' ? fields.prompt : ''
   if (!isCheck) {
     // Such an agent would read an order that is not its own, as where the name was left out.
     const namesOrder = given.includes(`${briefsFolder(live.folder)}/CHECK`)
-    const refusal: Refusal = { reason: dispatchRefusals.noCheck, instead: null, isPassable: true }
-    if (namesOrder && !(await passes($, tool, call, refusal, unsaved, live.work))) return deny(refusal)
-    return goOnOther($, e, run, scope, unsaved)
+    return (namesOrder ? await denyOnce(dispatchRefusals.noCheck) : null) ?? goOnOther($, e, run, scope, unsaved)
   }
   const name = String(fields.name)
   // Two agents would write one record, so `override` does not pass this.
@@ -179,6 +182,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const orderLine = dispatchTexts.orderLine(path)
   const order = await writeCheckOrder($, scope, live, { name, behind: linesBehind(given, orderLine) })
   if (order === null) return deny(standing(checkTexts.nothingToCheck))
+  const unread = order.unread === null ? null : await denyOnce(order.unread)
+  if (unread !== null) return unread
 
   const held = await findHold(holds, scope, name)
   if (held !== null) return { deny: await holdBack($, scope, dispatchEntry(name, held.trigger, order.errand), { ...held, who: name }) }
@@ -232,7 +237,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     // One that ran in the foreground has reported by now, so nothing waits for it.
     const helper = order.grown === null ? null : await readJson($, record, asHelper)
     const isBack = helper?.kind === 'found' && helper.value.report !== null
-    return withContext(result, [...answered, ...taken, ...(order.grown === null || isBack ? [] : [order.grown])])
+    return withContext(result, [...unsaved, ...answered, ...taken, ...(order.grown === null || isBack ? [] : [order.grown])])
   }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()

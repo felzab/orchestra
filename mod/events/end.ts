@@ -2,6 +2,7 @@
 // One that ends with an error is recorded as failed, with no word of the error. After `/orchestra:stop finish` the last end
 // tells the person, by Claude's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
+import { isReader } from '../core/check.ts'
 import { StepFailed } from '../core/fault.ts'
 import { reportFile, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asReport, type Report } from '../core/records.ts'
@@ -19,6 +20,7 @@ import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { readRecord } from '../io/work-record.ts'
 import { commitOfRound } from '../ops/check-order.ts'
+import { checkTexts } from '../text/check.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { stopTexts } from '../text/stop.ts'
 import { watchTexts } from '../text/watch.ts'
@@ -87,7 +89,8 @@ export async function answerReport(
   const answer = e.text.length < before.length ? `${before}\n\n${e.text}` : e.text
   const filed = await fileAnswer($, ending, answer, commit)
   if (filed === null) return { text: endTexts.notKept(name) }
-  return closeEnd($, ending, { state: 'reported', report: page }, { text: endTexts.answered(name, filed, page) })
+  const answered = endTexts.answered(name, filed, page)
+  return closeEnd($, ending, { state: 'reported', report: page }, { text: isReader(record.value) ? `${answered}\n\n${checkTexts.correct}` : answered })
 }
 
 /** What an end says, which `closeEnd` tells. */

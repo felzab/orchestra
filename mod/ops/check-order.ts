@@ -8,7 +8,7 @@ import { asHelper, asRuling, type Errand, type Helper, openEntries } from '../co
 import { hasOneHarm, linesOfLargeCheck, lookOf, mostLines, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
-import { recordFile } from '../io/agents.ts'
+import { recordFile, runs } from '../io/agents.ts'
 import type { Live } from '../io/at-hand.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { eachFile, listStatus } from '../io/commit-own.ts'
@@ -17,7 +17,7 @@ import { historyOf } from '../io/history.ts'
 import { messagesTo } from '../io/messages.ts'
 import { readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
-import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, isFollowing } from '../text/check.ts'
+import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, namesKept } from '../text/check.ts'
 import { type Progress, progressOf } from './progress.ts'
 import { lookForBrowser } from './render.ts'
 
@@ -76,11 +76,22 @@ const isNamed = (text: string, name: string, before = ''): boolean =>
  * The commit that whoever checked the work last had seen, in whichever session, or `null` where nobody did or no commit held
  * the result. One who had a harm alone has checked nothing whole, so each of the two kinds counts for its own.
  */
-async function seenBefore({ files }: Progress, isOneHarm: boolean): Promise<string | null> {
-  const [helpers, reports] = await Promise.all([files.agents(), files.reports()])
-  const names = helpers.items.flatMap(({ value }) => (hasOneHarm(value) === isOneHarm ? [value.name] : []))
+async function seenBefore({ files, checked }: Progress, isOneHarm: boolean): Promise<string | null> {
+  const [{ checkers }, reports] = await Promise.all([checked(), files.reports()])
+  const names = checkers.flatMap((one) => (hasOneHarm(one) === isOneHarm ? [one.name] : []))
   const looks = reports.items.flatMap(({ value }) => (names.includes(value.name) ? [lookOf(value)] : []))
   return looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)).findLast(({ commit }) => commit !== null)?.commit ?? null
+}
+
+/** What whoever goes out to check is to do. `seen` is the commit up to which somebody looked for the same, or `null`. */
+function taskOf(
+  { harm }: Errand,
+  { left, seen, commit, hasTests }: { readonly left: Awaited<ReturnType<typeof leftBy>> | null; readonly seen: string | null; readonly commit: string | null; readonly hasTests: boolean },
+): readonly string[] {
+  if (left !== null && commit !== null) return harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]
+  const isSeen = seen !== null && commit !== null
+  if (harm === null) return [isSeen ? texts.allSince(seen, commit) : texts.all]
+  return [texts.oneHarm(harm, hasTests), ...(isSeen ? [texts.harmSince(seen, commit)] : [])]
 }
 
 /** What in this file of settings does not count, each in one sentence. */
@@ -104,6 +115,8 @@ export interface CheckOrder {
   readonly errand: Errand
   /** The commit at which the work stands as the order goes out, or `null` for a work without one. */
   readonly commit: string | null
+  /** Why it is not to go out before somebody has read how the work is made, or `null`. */
+  readonly unread: string | null
   /** What the answer to the call says besides, or `null` for nothing. */
   readonly grown: string | null
 }
@@ -111,24 +124,43 @@ export interface CheckOrder {
 /**
  * What the agent of this name goes out for. A call that waited can come again without a part of it, as past a compaction,
  * and its entry in the ledger holds that. Whoever takes another's place takes over its harm and what it was asked about too.
+ * Whoever reads how the work is made has nothing of a check.
  */
 async function errandOf({ files }: Progress, name: string, behind: string): Promise<Errand> {
   const given = errandIn(behind)
   const [ledger, agents] = await Promise.all([files.ledger(), files.agents()])
   const waited = openEntries(ledger.items).findLast((entry) => entry.kind === 'dispatch' && entry.agent === name)?.errand
+  const where = given.where || (waited?.where ?? '')
+  const asks = given.asks ?? waited?.asks ?? null
+  if (asks !== null) return { where, harm: null, asks, further: null, succeeds: null }
   const succeeds = given.succeeds ?? waited?.succeeds ?? null
   const older = agents.items.find(({ value }) => value.name === succeeds)?.value.errand
   return {
-    where: given.where || (waited?.where ?? ''),
+    where,
     harm: given.harm ?? waited?.harm ?? older?.harm ?? null,
+    asks,
     further: given.further ?? waited?.further ?? older?.further ?? null,
     succeeds,
   }
 }
 
 /**
+ * Why a large check of this session waits, or `null` once somebody has answered on how the work is made. Where a check of all
+ * of it went out before that, as past this refusal, nothing holds the others.
+ */
+async function whyUnread($: EngineInterface, { session, checked }: Progress): Promise<string | null> {
+  const { checkers, readers } = await checked()
+  const isOwn = (one: Helper): boolean => one.session === session.name
+  const own = readers.filter(isOwn)
+  if (own.some(({ report }) => report !== null) || checkers.some((one) => isOwn(one) && !hasOneHarm(one))) return null
+  const atWork = await Promise.all(own.map(async (one) => ((await runs($, one)) ? [one.name] : [])))
+  return checkTexts.unread(atWork.flat()[0] ?? null)
+}
+
+/**
  * Writes the order anew at each call, since what was built goes on while a call waits. A first check that covers no change,
- * with nothing behind its prompt, gets none, and the answer is `null`. Only for an agent that has not started.
+ * with nothing behind its prompt, gets none, and the answer is `null`: whoever reads how the work is made then reads all of
+ * it. Only for an agent that has not started.
  */
 export function writeCheckOrder(
   $: EngineInterface,
@@ -150,6 +182,7 @@ export function writeCheckOrder(
     if (request.kind !== 'found') throw new Error(request.kind === 'unreadable' ? request.file.cause : request.kind)
     const errand = await errandOf(progress, name, behind)
     const { where, harm, succeeds } = errand
+    const isToRead = errand.asks !== null
     const left = succeeds === null ? null : await leftBy($, progress, succeeds)
     // Whoever takes such a one's place looks at what changed since that one looked.
     const further = left === null ? errand.further : null
@@ -173,9 +206,11 @@ export function writeCheckOrder(
     const last = isInCommit && left === null ? await seenBefore(progress, harm !== null) : null
     const seen = last === commit ? null : last
     const checked = wholeLooks((await progress.checked()).looks).at(-1)?.commit ?? null
-    const size = isInCommit ? (await progress.changes(checked ?? base, commit)).size : 0
-    if (checked === null && left === null && span?.paths.length === 0 && where === '') return null
-    const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !isFollowing(where)
+    // What a check has to look at.
+    const size = isInCommit && !isToRead ? (await progress.changes(checked ?? base, commit)).size : 0
+    if (!isToRead && checked === null && left === null && span?.paths.length === 0 && where === '') return null
+    const isToFollow = (size > linesOfLargeCheck || namesKept(where)) && harm === null && left === null
+    const browserPath = browser?.kind === 'found' ? browser.browser.path : null
     const parts = [
       // Where nothing was committed since the start, that commit does not hold the result.
       texts.opening(isInCommit && commit !== base ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
@@ -187,12 +222,7 @@ export function writeCheckOrder(
       ...(answers.length === 0 ? [] : [texts.answers(answers)]),
       ...(hasGoals ? [texts.goals(goals)] : []),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
-      ...(left === null || commit === null
-        ? harm === null
-          ? [seen === null || commit === null ? texts.all : texts.allSince(seen, commit)]
-          : [texts.oneHarm(harm, span?.paths.some(isTest) === true), ...(seen === null || commit === null ? [] : [texts.harmSince(seen, commit)])]
-        : harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]),
-      texts.answer(browser?.kind === 'found' ? browser.browser.path : null),
+      ...(isToRead ? [texts.howMade, texts.closing(browserPath)] : [...taskOf(errand, { left, seen, commit, hasTests: span?.paths.some(isTest) === true }), texts.answer(browserPath)]),
     ]
     const text = `${parts.join('\n\n')}\n`
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), text))
@@ -201,6 +231,7 @@ export function writeCheckOrder(
       text,
       errand,
       commit: isInCommit ? commit : null,
+      unread: size > linesOfLargeCheck && left === null ? await whyUnread($, progress) : null,
       grown: size > mostLines ? checkTexts.grown(size, checked !== null) : null,
     }
   })

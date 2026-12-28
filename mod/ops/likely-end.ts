@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, type Helper, type LedgerLine, type LogLine, openEntries, type Session, type Work } from '../core/records.ts'
-import { fewestInPart, hasOneHarm, isNewPart, type Level, levelOf, wholeLooks } from '../core/check.ts'
+import { fewestInPart, hasOneHarm, isNewPart, isReader, type Level, levelOf, wholeLooks } from '../core/check.ts'
 import type { Roots, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { readTier } from '../io/plan-tier.ts'
@@ -45,7 +45,7 @@ const minutesFrom = (from: string, to: string): number => (Date.parse(to) - Date
 
 /** When the first of those who check it was sent out, or `null` before that. */
 function firstCheck(helpers: readonly Helper[], { name }: Session): string | null {
-  const sent = helpers.flatMap((one) => (one.session === name ? (one.dispatchedAt ?? []) : []))
+  const sent = helpers.flatMap((one) => (one.session === name && !isReader(one) ? (one.dispatchedAt ?? []) : []))
   return sent.sort((one, other) => Date.parse(one) - Date.parse(other))[0] ?? null
 }
 
@@ -99,11 +99,9 @@ async function readPast($: EngineInterface, roots: Roots): Promise<Past | null> 
 /**
  * What a work takes of the week: by the `points` of the person's own, and reckoned where these are too few or
  * the work is far larger. Where the plan is known, what is left of the week stands behind it, so that a work that does not
- * fit is seen before the yes. Nothing where the account has no week.
+ * fit is seen before the yes.
  */
-async function sayWeekAhead($: EngineInterface, scope: Scope, points: readonly number[]): Promise<readonly string[]> {
-  if ((await readUsage($)).kind === 'noWeeklyWindow') return []
-  const tier = await readTier($)
+async function sayWeekAhead($: EngineInterface, scope: Scope, tier: string | null, points: readonly number[]): Promise<readonly string[]> {
   const took = points.length < fewest ? [texts.reckonedOfWeek(tier)] : [texts.tookOfWeek(points), ...texts.ofLargerWork(tier)]
   const stand = plans[tier ?? ''] === undefined ? null : await readStand($, scope)
   return stand === null ? took : [...took, texts.leftOfWeek(stand.share, stand.stop)]
@@ -117,7 +115,9 @@ export function pastSection($: EngineInterface): Section {
       const past = await readPast($, scope.place.roots)
       // No level is chosen before the yes, so whoever chooses it reads both.
       const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole, trials.simple.whole, trials.thorough.whole)
-      return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, scope, past?.points ?? []))].join(' ')]
+      const hasWeek = (await readUsage($)).kind !== 'noWeeklyWindow'
+      const tier = hasWeek ? await readTier($) : null
+      return [[texts.beforeYes, took, texts.tookLarge, texts.addsReading(tier), ...(hasWeek ? await sayWeekAhead($, scope, tier, past?.points ?? []) : [])].join(' ')]
     },
   }
 }
@@ -130,7 +130,7 @@ function checkSentAt(helpers: readonly Helper[], log: readonly LogLine[], sessio
   const ofSession = log.filter((line) => line.session === session.name)
   const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
   const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
-  const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at)
+  const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at) && helpers.some(({ name }) => name === line.agent)
   return firstCheck(helpers.filter((one) => isSince(one.dispatchedAt)), session) ?? ofSession.find(isAsked)?.at ?? null
 }
 

@@ -27,7 +27,7 @@ that is committed with it.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen. In a work above about 5,000 lines one more agent joins at either level. | `auto`, `simple`, `thorough` | `auto` | `person` |
+| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen. In a work above about 5,000 lines one more agent joins at either level, and before all of them one reads how the work is made, which Claude corrects first; so it does in any work where you ask for the best code. | `auto`, `simple`, `thorough` | `auto` | `person` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 
 ### What is kept
@@ -194,6 +194,7 @@ passes none of an agent's.
 These refusals can be passed:
 
 - a call that names the order of a check and is not made as one;
+- a check of more than about 5,000 lines before an agent has read how they are made;
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that on Windows starts Python with nothing to run or `cat` with no file, that holds backticks in double
   quotes, that prints every environment variable, or that throws away uncommitted changes or commits, as
