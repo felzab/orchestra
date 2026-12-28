@@ -80,8 +80,8 @@ function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder
   return {
     ...{ submitted, running, files: engine.files, git: (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim() },
     call: async (operation: string, input: JsonObject = {}) => (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text,
-    async type(): Promise<string> {
-      const typed = { command: 'orchestra:estimate', args: '', origin: { kind: 'composer' } } as const
+    async type(command = 'estimate', args = ''): Promise<string> {
+      const typed = { command: `orchestra:${command}`, args, origin: { kind: 'composer' } } as const
       const answer = await answerCommand($, { ...typed, presentation: { isFullscreen: false, columns: 80 } }, run)
       await $.clock.sleep(1)
       return answer?.text ?? ''
@@ -147,34 +147,47 @@ function inParts(steps: readonly Step[], share = 41) {
   return folder
 }
 
-test('a work built in parts names no end that is only that of the part checked last, and a large one none by the times of small ones', async () => {
+test('a work built in parts names no end that is only that of the part checked last, and a large one has Claude name it by what is measured', async () => {
   const usual = `robably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`
   const soFar = `The check of what stands so far, with what it brings, is p${usual} I cannot tell whether more is built after it.`
-  const noEnd = `It began at ${clock(-200)}. I cannot tell how much is still to be built, so I name no end.`
+  const measured = (lines: string): string =>
+    `It began at ${clock(-200)}, 200 minutes ago, and ${lines} changed lines are committed so far. The minutes also hold any time in which the computer slept or a question waited.`
+  const byClaude = (lines: string): string =>
+    `${measured(lines)} Tell the person that, and name one rough time when it will be done, with an earliest and a latest. Reckon it from what is still open of what was agreed and from the pace so far, with the check and what it brings behind it, and say that it is a guess.`
   const building = `Your last 3 such works mostly took 12 to 47 minutes in all, and this one began at ${clock(-200)}. It takes longer than they did, so I name no end. Once it is built, the check and what it brings mostly take 5 to 9 minutes more.`
   const first: readonly Step[] = [[-150, 'built', 900], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK']]
   const second: readonly Step[] = [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 301]]
-  /** What `estimate` says, and whether `status` says it too, which is silent on the end while more is being built. */
+  /** What `estimate` says, and whether `status` says it too, which is silent on the end while more of a small work is being built. */
   const cases: readonly (readonly [string, readonly Step[], string, boolean])[] = [
     ['one part, its repair under way', [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], `P${usual}`, true],
-    ['the second part is being built', second, noEnd, false],
+    ['the second part is being built', second, byClaude('1,201'), false],
     ['the check of the second part is out', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2']], soFar, true],
     ['that one has answered', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 20]], soFar, true],
-    ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], noEnd, true],
+    ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], byClaude('1,700'), true],
     // Of so many lines the times of small works say nothing, whether a check is out or not.
-    ['many lines are built and nobody checks them yet', [[-9, 'built', 2500]], noEnd, false],
+    ['many lines are built and nobody checks them yet', [[-9, 'built', 2500]], byClaude('2,500'), true],
     ['one line fewer is', [[-9, 'built', 2499]], building, false],
-    ['the check of many lines is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], noEnd, true],
+    ['the check of many lines is out', [[-9, 'built', 2500], [-4, 'sent', 'CHECK']], byClaude('2,500'), true],
     ['that of one line fewer is', [[-9, 'built', 2499], [-4, 'sent', 'CHECK']], `P${usual}`, true],
-    ['the check of a part is out behind which many lines stand', [...first, [-9, 'built', 1600], [-4, 'sent', 'CHECK-2']], noEnd, true],
+    ['the check of a part is out behind which many lines stand', [...first, [-9, 'built', 1600], [-4, 'sent', 'CHECK-2']], byClaude('2,500'), true],
     ['that of one line fewer in all is', [...first, [-9, 'built', 1599], [-4, 'sent', 'CHECK-2']], soFar, true],
+    ['nothing is committed yet', [], `${building} Where you told them a longer time before their yes, name that one instead, as a guess.`, false],
     // What a check saw before the last wish is no part of what that one brought.
     ['a small wish came into a large work', [[-150, 'built', 2500], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK'], [-20, 'wished', 'a colour'], [-9, 'built', 400]], building, false],
+    ['a large wish came into a large work', [[-150, 'built', 2500], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK'], [-20, 'wished', 'a colour'], [-9, 'built', 2600]], byClaude('5,100'), true],
   ]
   for (const [name, steps, says, isInStatus] of cases) {
     const folder = inParts(steps)
     expect([name, (await folder.call('estimate')).split('\n\n')[1]]).toEqual([name, says])
     expect([name, (await folder.call('status')).includes(`\n- ${says}\n`)]).toEqual([name, isInStatus])
+  }
+  // Whoever types a command reads what is measured, and who names the end: Claude by itself only behind `estimate`.
+  const large = inParts([[-9, 'built', 6000]])
+  const typed = await large.type()
+  expect(typed).toContain(`${measured('6,000')} Claude now names a rough time when it will be done.`)
+  expect(typed).not.toContain('name no end')
+  for (const args of ['', 'full']) {
+    expect([args, await large.type('status', args)]).toEqual([args, expect.stringContaining(`${measured('6,000')} For a rough time when it will be done, ask Claude how long it still takes.`)])
   }
   // The check of the second part is still to go out, so the weekly stop holds it back.
   expect(await inParts(second, 94).call('estimate')).toContain('There is no end to tell now')

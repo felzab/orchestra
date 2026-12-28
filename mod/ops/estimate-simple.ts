@@ -174,6 +174,8 @@ export interface CheckStand {
   readonly isPart: boolean
   /** Whether what was built is so large that the ended works, which were mostly small, say nothing of its time. */
   readonly isLarge: boolean
+  /** How many changed lines the session has committed in all, and 0 where it has no Git. */
+  readonly lines: number
 }
 
 /**
@@ -183,37 +185,49 @@ export interface CheckStand {
 export async function findCheckStand($: EngineInterface, { roots, workspace }: Place, records: Records, session: Session): Promise<CheckStand> {
   const firstAt = checkSentAt(records, session)
   const tip = await tipOfSession($, workspace, session)
-  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false }
+  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false, lines: 0 }
   const { looks, checkers } = await readLooks($, { folder: workFolder(roots, records.work.name), session })
   const isSince = (at: string): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const since = whole.filter(({ askedAt }) => isSince(askedAt))
   const linesFrom = async (base: string | null, commit = tip): Promise<number> => (base === null ? 0 : (await spanOf($, workspace, { base, commit })).changedLines)
-  const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? session.beganAt ?? null
-  const isLarge = (await linesFrom(before)) >= fewestInPart
+  const before = whole.findLast(({ askedAt }) => !isSince(askedAt))?.commit ?? null
+  const lines = await linesFrom(session.beganAt ?? before)
+  const isLarge = (before === null ? lines : await linesFrom(before)) >= fewestInPart
   const [first] = since
   // More than a repair is a part of its own, as for `end`.
-  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge }
+  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge, lines }
   const isOut = (await Promise.all(checkers.map((one) => runs($, one)))).includes(true)
-  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge }
+  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge, lines }
   const sent = checkers.flatMap(({ session: name, dispatchedAt = '' }) => (name === session.name && isSince(dispatchedAt) ? [dispatchedAt] : []))
-  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge }
+  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge, lines }
 }
 
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
 export const isCheckOut = ({ ledger }: Records, session: Session, { sentAt }: CheckStand): boolean =>
   session.way === 'quick' || (sentAt !== null && !ledger.some(({ kind }) => kind === 'dispatch' || kind === 'message'))
 
-/** When the session will be done, in a sentence or two. */
-export async function sayEnd($: EngineInterface, roots: Roots, session: Session, { sentAt, isPart, isLarge }: CheckStand): Promise<string> {
+/** When the session will be done, in a few sentences. Where no record can say it, `namedBy` is who does. */
+export async function sayEnd(
+  $: EngineInterface,
+  roots: Roots,
+  session: Session,
+  { sentAt, isPart, isLarge, lines }: CheckStand,
+  namedBy: keyof typeof texts.namesEnd,
+): Promise<string> {
   if (session.way === 'quick') return texts.quick
-  // One that another conversation took up lay idle since its start.
-  const start = session.conversations.length > 1 ? null : Date.parse(session.start)
-  if (isLarge) return texts.noEnd(start)
-  const [past, now] = [(await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }, await $.clock.now()]
-  if (sentAt === null) return isPart ? texts.noEnd(start) : texts.building(start, past, now)
+  const [began, now] = [Date.parse(session.start), await $.clock.now()]
+  const soFar = `${texts.soFar(began, lines, now)} ${texts.namesEnd[namedBy]}`
+  if (isLarge) return soFar
+  const past = (await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }
+  if (sentAt === null) {
+    if (isPart) return soFar
+    // One that another conversation took up lay idle since its start.
+    const building = texts.building(session.conversations.length > 1 ? null : began, past, now)
+    return namedBy === 'claude' && lines === 0 ? `${building} ${texts.toldBefore}` : building
+  }
   const check = [Date.parse(sentAt), past.count, past.rest, now] as const
-  return isPart ? (texts.endsSoFar(...check) ?? texts.noEnd(start)) : texts.ends(...check)
+  return isPart ? (texts.endsSoFar(...check) ?? soFar) : texts.ends(...check)
 }
 
 /** What the session took of the week, for its end, or `null` where the account gives no week. Of an ended one the log says it. */

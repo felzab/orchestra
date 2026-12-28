@@ -126,14 +126,29 @@ export const simpleEndTexts = {
       ? null
       : `The check of what stands so far, with what it brings, is probably done ${when}.${byTrials(count)} I cannot tell whether more is built after it.`
   },
-  /** Of a work of which a part was checked and more is being built. */
-  noEnd: (start: number | null): string =>
-    `${start === null ? '' : `It began at ${clock(start)}. `}I cannot tell how much is still to be built, so I name no end.`,
+  /**
+   * Of a large work, and of one of which a part was checked and more is being built. No record says how much is still to
+   * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it.
+   */
+  soFar: (start: number, lines: number, now: number): string =>
+    `It began at ${clock(start)}, ${grouped(Math.round((now - start) / 60_000))} minutes ago, and ${grouped(lines)} changed lines are committed so far. ` +
+    'The minutes also hold any time in which the computer slept or a question waited.',
+  /** Who names the end then, by who reads it: Claude, a person whose command Claude goes on from, or one who has to ask. */
+  namesEnd: {
+    claude:
+      'Tell the person that, and name one rough time when it will be done, with an earliest and a latest. Reckon it from what is still open of what was agreed and from the pace so far, ' +
+      'with the check and what it brings behind it, and say that it is a guess.',
+    claudeNext: 'Claude now names a rough time when it will be done.',
+    onceAsked: 'For a rough time when it will be done, ask Claude how long it still takes.',
+  },
+  /** For Claude behind `building` while nothing is committed, since no record says yet that the work is to be a large one. */
+  toldBefore: 'Where you told them a longer time before their yes, name that one instead, as a guess.',
 
   /** What the person reads behind the answer to the command they typed, and what Claude is told then. */
   looks: 'Claude now says what is still to do, and looks once for what would make the work better or faster.',
   look: [
-    'The person typed `/orchestra:estimate` and has read when the work will be done and what it takes of the week. Tell them in their language, in one line each, what is still to do. Then look once, for real:',
+    'The person typed `/orchestra:estimate` and has read when the work will be done and what it takes of the week. Tell them in their language, in one line each, what is still to do. ' +
+      'Where the answer left the end to you, or you told them a longer time before their yes and nothing is committed yet, call `estimate` and name the end as it says. Then look once, for real:',
     '- What are you about to make that no word of theirs asks for?',
     '- What could they see or decide now, so that nothing is built twice?',
     '- What runs twice, or one after the other without need?',
