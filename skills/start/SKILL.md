@@ -36,7 +36,7 @@ Go the simple way, sections 3 to 6, whatever the size, unless:
 - a part waits for something outside, or they are to use it before the rest is built on it;
 - they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page, or a
   review of a few pages, is none;
-- they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
+- they ask for several agents side by side: say that it once took 29 times the tokens.
 
 Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
 and go by them in place of sections 3 to 6. Where one holds only later, commit what stands, do the same, and make it
@@ -57,14 +57,13 @@ Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as 
 translation, for a page people look at, a tool or account the work names, a request to find the cause of a fault, and
 before a step that interrupts a service others use.
 
-Read all that is there first, data, notes and old pages too. Then ask what they would notice in the result and nothing
-here tells you:
+Read all that is there first, old pages too. Then ask what they would notice in the result and nothing here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
-- whom a text or a look is for and what it shall bring about with them;
-- how it reaches them, such as in print;
+- whom a text or a look is for, what it shall bring about with them, and how it reaches them, such as in print;
 - a fact that stands nowhere: whom to call, where a thing lies;
-- whether something private may stand where others see it, such as a name or a lock's number;
+- whether something private may stand where others see it, such as a name or a lock's number; where the result needs it,
+  recommend asking that person;
 - which holds where two notes disagree.
 
 Ask in one dialog in this turn, never announced: at most four questions, each on one thing with its background and an
@@ -78,8 +77,8 @@ the computer awake, and that they tell you before they leave it alone. Where the
 that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; but where `begin`
 says that nobody typed the start, its words count.
 
-For a wholly new look, such as a website, a poster or slides, that question has a third answer, a yes too: "Show me two
-or three drafts first".
+For a wholly new look, such as a website or slides, that question has a third answer, a yes too: "Show me two or three
+drafts first".
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -112,32 +111,32 @@ by its `.claude/orchestra/goals.md`, where it has one:
   reaches no person.
 - Write no test for what another test or check already catches. See each test of what matters fail once, at most three
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
-  they go on changing fails later. Name at the end an older one of theirs that does. Where many states follow in any
-  order, as money paid, returned and disputed, one plays random orders of them, failures too, and holds what stays true.
+  they go on changing fails later. Where many states follow in any order, as money paid, returned and disputed, one
+  plays random orders of them, failures too, and holds what stays true.
 - Work out anew each value that follows from others.
+- On the way tell them only what they must do or what changes for them, nothing of tools.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
   to somebody.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
-- Asked how long it takes, call `estimate`, say in two short sentences what it says and what is left, and build on at
-  once.
-- For another Claude account ask nothing: finish the step you are in, commit it, call `stop` with `finish`, and pass on its steps.
+- Asked how long it takes, call `estimate`, say in two short sentences what it says and what is left, and build on.
+- For another Claude account ask nothing: finish your step, commit it, call `stop` with `finish`, and pass on its steps.
 
 ## 5. One fresh check
 
 Once all is committed, make the call that `open` gave and wait for it. Only where the result, or what it was made from,
 is in no commit, say behind its prompt where each stands.
 
-At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
-and behind its prompt the line "Make this happen: " with the one harm.
+At `thorough` make a second call beside it, the same but for the next number in its name and path, and behind its prompt
+the line "Make this happen: " with the one harm.
 
-See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change, and a
-report by taking out as much as you put in. For a case that will hardly ever come and that nobody asked about, build
-nothing: name it at the end. Ask in one dialog what only they can say. Load `SendMessage` as you commit the corrections,
-and send this check's first agent one message: the commit, which its copy goes to by `git checkout --detach`, the points
-to try again, the others' too, and to look for what your correction broke. Correct what that brings: nobody looks again,
-but at `thorough`, where that was serious, whoever looked last, by one more message. Each time run what you
-touched.
+See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. A
+report gets no more words by it, nor does its first page: count them, and take out what matters least. For a case that
+will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what only they
+can say. Load `SendMessage` as you commit the corrections, and send this check's first agent one message: the commit,
+which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for what your
+correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that was serious, whoever
+looked last, by one more message. Each time run what you touched.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
@@ -169,7 +168,7 @@ before they close this one: "Merge the Git branch <branch>." On any other refusa
 switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 250 words, without files they never open; but of each folder or
-file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
+file new in theirs that they did not name, say what it is for and whether they may delete it:
 
 - what they have now, the answer to what they asked, with what you would choose and why, and how they use it; with
   figures from data, how many rows were read of how many, where they see how each came about, its formula or the file
@@ -186,7 +185,6 @@ level this wish needs by itself, or with `unchecked`. Build it by section 4, sen
 place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Before a push look
-through all that the remote lacks, older commits and the folder's first one too, since the program looks for keys alone,
-and ask about what is secret or private in it. Where they say they leave, call `away` with their words and end the turn
-with all it has you tell them. Orchestra wakes you then: build on by what you would have recommended, where that can be
-undone, and name it at the end.
+through all that the remote lacks, older commits and the folder's first one too, and ask about what is secret or private
+in it. Where they say they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra
+wakes you then: build on by what you would have recommended, where that can be undone, and name it at the end.
