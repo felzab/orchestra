@@ -202,14 +202,13 @@ line and call neither `judge` nor `land` nor `end`, since a script does the rest
     # none, and of orchestra's not `gate`, `land` and `render`, which start a program of the project or a browser, nor
     # `config`, which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
     # `offered` names these four too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
-    # out. Each limit is at least twice what a run took: 12 turns,
-    # 0.51 USD by Claude Code's own estimate, and 16 seconds of waiting for the writer.
-    limits=(--max-turns 30 --max-budget-usd 2)
+    # out. Each limit is at least twice what a run took: 0.51 USD by Claude Code's own estimate, and 16 seconds of waiting
+    # for the writer.
     tools=(--tools Read,Edit,Write,Agent)
     tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
     code=0
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000 bash "$here/candidate.sh" "$folder" "/orchestra:start $request" \
-      --model sonnet "${limits[@]}" "${tools[@]}" --strict-mcp-config --setting-sources project \
+      --model sonnet --max-budget-usd 2 "${tools[@]}" --strict-mcp-config --setting-sources project \
       --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose \
       </dev/null | tee "$folder/session.jsonl" | told || code=$?
     [ "$code" -eq 0 ] || fail "the session ended with $code"
