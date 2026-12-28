@@ -21,7 +21,9 @@ export function weekParts($: EngineInterface, _view: View): readonly Section[] {
         const message = await takeStopMessage($, call, stand)
         if (message !== null) return [startWeekTexts.stopped(message)]
         const { share, stop, resetsAt, isHeld } = stand
-        return [share < stop ? startWeekTexts.near(share, stop) : startWeekTexts.reached(share, stop, resetsAt, isHeld)]
+        if (share < stop) return [startWeekTexts.near(share, stop)]
+        // Beyond the limit itself the person's yes to usage credits lets everything go on.
+        return isHeld ? [startWeekTexts.reached(share, stop, resetsAt)] : []
       },
     },
   ]

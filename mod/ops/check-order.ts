@@ -11,7 +11,7 @@ import { isChecker, type Look, lookOf } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
-import { behindDashes, changedPaths, countByPath } from '../io/changed-count.ts'
+import { changedPaths, countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
@@ -312,11 +312,10 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   return made?.[1] ?? ordered
 }
 
-/** What was changed between two commits, in these paths alone where some are given. */
+/** Two commits, between which something was changed. */
 export interface Span {
   readonly base: string
   readonly commit: string
-  readonly paths?: readonly string[]
 }
 
 /**
@@ -326,11 +325,11 @@ export interface Span {
 export async function spanOf(
   $: EngineInterface,
   folder: string,
-  { base, commit, paths = [] }: Span,
+  { base, commit }: Span,
 ): Promise<{ readonly paths: readonly string[]; readonly changedLines: number; readonly hasUncounted: boolean }> {
-  const counting = ['--literal-pathspecs', 'diff', '--numstat', base, commit, ...behindDashes(paths)]
+  const counting = ['diff', '--numstat', base, commit]
   const [changed, counts] = await Promise.all([
-    changedPaths($, folder, base, commit, paths),
+    changedPaths($, folder, base, commit),
     ask($, folder, counting, 'throws'),
   ])
   return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }

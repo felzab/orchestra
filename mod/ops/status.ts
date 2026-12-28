@@ -5,7 +5,7 @@ import { findOpenSession } from '../core/holder.ts'
 import {
   agentsFolder,
   heldFile,
-  ledgerFolder, policiesFolder, sessionCacheFolder,
+  ledgerFolder, policiesFolder,
   workFile,
   workFolder
 } from '../core/paths.ts'
@@ -20,11 +20,10 @@ import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from 
 import { longest } from '../events/watch.ts'
 import { goesOnByItself } from '../events/week-stop.ts'
 import { runs } from '../io/agents.ts'
-import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
+import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
-import { findPagesFolder } from '../io/page-file.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { readStand, type WeekStand } from '../io/week-held.ts'
@@ -261,17 +260,6 @@ async function readForPerson($: EngineInterface, place: Scope['place'], work: Wo
   }
 }
 
-/** The file of a page, or `null` where another conversation built it in a folder of its own. */
-async function findPageFile(
-  $: EngineInterface,
-  { roots }: Scope['place'],
-  work: string,
-  { page, session, round }: WaitingPage,
-): Promise<string | null> {
-  const path = `${await findPagesFolder($, sessionCacheFolder(roots, work, session))}/${page}-${String(round)}.html`
-  return (await $.fs.exists(path)) ? path : null
-}
-
 /** The health block, without the versions and the folders for the person, who reads of one only where a line names its fault. */
 async function describeHealth(call: Call, block: Section): Promise<readonly string[]> {
   const lines = await block.lines(call)
@@ -460,7 +448,7 @@ async function describeWaiting(
 }
 
 /** The notes on orchestra, which wait for nobody here. */
-const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [entryTexts.ownFaults(count, [])])
+const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [entryTexts.ownFaults(count)])
 
 /** What ended works left, sorted as the closing message does, each work by itself, since each counts its entries anew. */
 function sortLeft(items: readonly WaitingEntry[]) {

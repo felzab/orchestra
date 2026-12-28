@@ -42,7 +42,7 @@ test("the call goes on where the session's branch is checked out, and names both
 test("where git was cut off while it wrote, nothing begins on files that would count as the person's changes", async () => {
   const { $, files } = shop()
   files.set('/shop/.git/index.lock', '')
-  expect(await bar($)).toBe(workTexts.gitCutOff('/shop', '/shop/.git/index.lock', 'person'))
+  expect(await bar($)).toBe(workTexts.gitCutOff('/shop', '/shop/.git/index.lock'))
 })
 
 test('where the session has no branch, has ended or was never opened, the way on is "open"', async () => {

@@ -80,10 +80,7 @@ export const entryTexts = {
   listedYours: (text: string, isQuestion: boolean, name: string): string =>
     [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
   /** What a work noted of orchestra itself, which is nothing to do in this project. */
-  ownFaults: (count: number, lines: readonly string[]): string =>
-    [
-      `- ${count === 1 ? '1 note is' : `${String(count)} notes are`} about orchestra itself and not about your project. Nothing of ` +
-        'that was sent: `/orchestra:issue` writes a report, and you send it.',
-      ...lines.map((one) => `  ${one}`),
-    ].join('\n'),
+  ownFaults: (count: number): string =>
+    `- ${count === 1 ? '1 note is' : `${String(count)} notes are`} about orchestra itself and not about your project. Nothing of ` +
+    'that was sent: `/orchestra:issue` writes a report, and you send it.',
 }

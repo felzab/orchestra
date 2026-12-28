@@ -152,16 +152,13 @@ export const workTexts = {
     'Git will not read this folder, so a work of the kind "build" cannot be opened here, while one of another kind can. ' +
     `Git said:\n${quote(words)}\n\nOnce git reads the folder, open the work again.`,
   /** Where git was killed while it wrote, the files it had reached look like changes of the person's. */
-  gitCutOff: (folder: string, lock: string, whose: 'person' | 'agent'): string =>
+  gitCutOff: (folder: string, lock: string): string =>
     `Git holds the folder ${folder}: its lock file ${lock} stands, so nothing was changed. If a Git command still runs there, make ` +
     'the same call again once it has ended. If none does, one was cut off, and some files can hold what it was writing ' +
     'and no work of the person. Then delete that one lock file, and run each Git command that follows in that folder. For each file that ' +
     'git -c core.quotePath=false status --short -uall names, run git log --all -m --oneline ' +
     '--find-object=$(git hash-object <its path>). Where that prints a commit, Git holds the content already. A file that stands there as deleted (D) or is empty now can have been deleted by that command or ' +
-    'been written at that moment. ' +
-    (whose === 'person'
-      ? 'Show the person both kinds. After their yes bring each back by '
-      : "That folder is an agent's copy, so nobody has to be asked. Bring each back by ") +
+    'been written at that moment. Show the person both kinds. After their yes bring each back by ' +
     'git checkout -- <its path>, or delete it where it is new. Leave every other file ' +
     'as it is, and make the same call again.',
   /** The same before the first commit, as in a large folder whose first one was cut off: Git had written none of the files. */

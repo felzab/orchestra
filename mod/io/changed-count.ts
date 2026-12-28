@@ -2,21 +2,16 @@
 import type { EngineInterface } from 'claude-code'
 import { ask } from './git.ts'
 
-/** Each path that differs between two commits, both of a moved file, by its name as it is, of `only` where some are given. */
+/** Each path that differs between two commits, both of a moved file, by its name as it is. */
 export async function changedPaths(
   $: EngineInterface,
   folder: string,
   from: string,
   to: string,
-  only: readonly string[] = [],
 ): Promise<readonly string[]> {
-  const options = ['--literal-pathspecs', 'diff', '--name-only', '--no-renames', '-z']
-  const listed = await ask($, folder, [...options, from, to, ...behindDashes(only)], 'throws')
+  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to], 'throws')
   return listed.split('\0').filter((path) => path !== '')
 }
-
-/** The paths a call of git is about, or nothing for all of them. */
-export const behindDashes = (paths: readonly string[]): readonly string[] => (paths.length === 0 ? [] : ['--', ...paths])
 
 /**
  * How many lines of each file changed between two commits, by its name as it is, 0 for one whose lines git does not count. A moved

@@ -67,7 +67,7 @@ export async function judgeWorkspace(
         : openWorkspaceTexts.insideRefused(place, below(workspace, '.git')),
     )
   }
-  const holds = await whatHolds($, workspace, 'person')
+  const holds = await whatHolds($, workspace)
   if (holds !== null) return no(holds)
   const history = await historyOf($, workspace)
   switch (history.git) {

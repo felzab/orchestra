@@ -616,9 +616,11 @@ test('a start names the stop from 10 points below it on, says above it when new 
     [{ week: 91, resetsAt: null }, above(91, 'so no new agent starts before the week begins anew.')],
     [{ week: 'none' }, expect.stringContaining('"Shall I build this?": "No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents you expect and their model too.')],
     [{ week: 'unread' }, null],
+    // With their yes to usage credits everything goes on, so nothing is said of a stop.
+    [{ week: 100, settings: { usageStopPercent: 100 }, session: { mayUseCredits: true } }, null],
   ]
   for (const [given, line] of cases) {
-    const { $ } = folderOf({ ...given, settings: { usageStopPercent: 90 } })
+    const { $ } = folderOf({ settings: { usageStopPercent: 90 }, ...given })
     const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
     const part = startParts($, view).find(({ name }) => name === 'the week')
     const lines = await part?.lines((await makeScope($, run)) as Call)

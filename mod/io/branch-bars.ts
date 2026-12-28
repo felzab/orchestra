@@ -40,7 +40,7 @@ export async function barOf($: EngineInterface, scope: Scope & Partial<Pick<Call
   if (work.kind === 'missing' || session === null) return stops(branchBarTexts.noSession)
   if (session.branch === null) return stops(branchBarTexts.noBranch(session.name, work.value.kind))
 
-  const holds = await whatHolds($, scope.place.workspace, 'person')
+  const holds = await whatHolds($, scope.place.workspace)
   if (holds !== null) return stops(holds)
   const at = await branchAt($, scope.place.workspace)
   if (at.kind === 'stops') return at
