@@ -1,7 +1,7 @@
 // The fence over the shell commands of orchestra's agents: what publishes is refused in both shells, and in Bash what would
 // change a file outside the agent's places by a path or a folder the command writes out. Everything else goes on. And the
 // one that keeps programs off the graphics card, for a command and for a script that is written. No case starts a program.
-import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
+import type { AgentInfo, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Ruling } from '../mod/core/records.ts'
@@ -9,7 +9,8 @@ import { answerCheck } from '../mod/events/check.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { cardTexts } from '../mod/text/shell-fence.ts'
-import { agentFiles, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, at, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a1'
 const neighbour = '/shop/.claude/worktrees/agent-a10'
@@ -67,17 +68,14 @@ async function refusalOf(command: string, setting: Setting = {}) {
     return Promise.resolve(calls[id] === undefined ? { deny: `no agent ${id}` } : [{ role: 'assistant', text: '', toolUses }])
   }
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (letter) => letter.toUpperCase())
-  const own = {
-    ...$,
+  const own = standIn($, {
     agent: { list: () => Promise.resolve(agents) },
-    plugin: { root: '/plugins/orchestra' },
     fs: {
-      ...$.fs,
       stat: (path: string) => (path === '/' ? Promise.resolve(root) : $.fs.stat(onDisk(path))),
       list: (path: string) => $.fs.list(onDisk(path)),
     },
-    session: { ...$.session, messages, info: () => Promise.resolve(info), root: () => Promise.resolve(`${drive}/shop`) },
-  } as unknown as EngineInterface
+    session: { messages, info: () => Promise.resolve(info), root: () => Promise.resolve(`${drive}/shop`) },
+  })
   const e = { tool, input: { command }, agentId, ...(isReadOnly === undefined ? {} : { isReadOnly }) }
   const verdict = await answerCheck(own, e, {
     ...run,
@@ -497,7 +495,7 @@ const script = `${tree}/draw.mjs`
 
 /** Whether a call goes on, as the coordinator's or as an agent's. `before` is what the script holds until then. */
 async function runs(fields: Record<string, unknown>, { agentId, rulings = [], state = {} }: CardSetting = {}, before = '') {
-  const ruling = { at: '2026-01-02T03:04:05+00:00', session: 'shop-1', options: [], recommended: null, reach: 'question' }
+  const ruling = { at, session: 'shop-1', options: [], recommended: null, reach: 'question' }
   const lines = rulings.map((one, at) =>
     JSON.stringify({ number: at + 1, ...ruling, withdraws: null, sets: null, note: null, replaces: null, ...one }),
   )
@@ -507,11 +505,11 @@ async function runs(fields: Record<string, unknown>, { agentId, rulings = [], st
   })
   for (const [key, value] of Object.entries({ offered: true, heldWork: 'shop', ...state })) engine.state.set(key, value)
   const agents = [{ id: 'a1', type: 'general-purpose' }]
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(agents) }, plugin: { root: '/plugins/orchestra' } }
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve(agents) } })
   const e = { tool_use_id: 'u1', ...fields, ...(agentId === undefined ? {} : { agentId }) } as unknown as ToolCallInput
   const answer = 'command' in fields ? answerShellCall : answerFileCall
   const goOn = () => Promise.resolve({ result: 'done' })
-  const { deny } = await answer($ as unknown as EngineInterface, e, { ...run, goOn })
+  const { deny } = await answer($, e, { ...run, goOn })
   if (deny !== undefined) expect(deny).toContain(cardTexts.refused)
   return deny === undefined
 }

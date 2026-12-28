@@ -4,10 +4,9 @@ import type { Answer } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { cache, data, run } from './caller.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
-const cache = '/home/ada/.cache/orchestra'
-const data = '/home/ada/.local/share/orchestra'
 
 /** Resolves `.`, `..` and a separator at the end, as a system does. */
 function plain(path: string): string {
@@ -37,14 +36,12 @@ function makeDisk(faults: (fs: Fs) => Partial<Record<keyof Fs, unknown>> = () =>
     engine.steps.push('closed')
     await Promise.resolve()
   }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     fs: { ...fs, ...faults(fs) },
-    plugin: { name: 'orchestra', root: '/plugin' },
-    session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
+    session: { version: () => Promise.resolve({ version: '2.1.352' }) },
     settings: { read: () => Promise.resolve(undefined) },
-    process: { spawn: read, run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
-  } as unknown as EngineInterface
+    process: { spawn: read },
+  })
   return { ...engine, $ }
 }
 
@@ -53,7 +50,7 @@ const runDoctor = ({ $ }: Pick<Engine, '$'>): Promise<Answer> =>
     $,
     makeRegistry($),
     { operation: 'doctor', input: {}, caller: 'person', agentId: null, origin: 'composer' },
-    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+    run,
   )
 
 /** The lines of the self-test without its heading. */

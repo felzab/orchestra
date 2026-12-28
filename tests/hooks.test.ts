@@ -1,8 +1,9 @@
 // A commit and a merge with the project's own hooks.
 import { expect, test } from 'claude-code/testing'
-import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import type { ProcessRunInit } from 'claude-code'
 import { gitWithHooks } from '../mod/io/hooks.ts'
 import { makeCaller } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 interface Answer {
@@ -41,7 +42,7 @@ function shopWithHooks(values: string, given: Readonly<Record<string, Answer | '
     languages.push([env?.LC_ALL, env?.LANGUAGE])
     return Promise.resolve(refused)
   }
-  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, commits, languages }
+  return { $: standIn(engine.$, { process: { run } }), commits, languages }
 }
 
 test('a commit runs with the hooks in the folder git keeps, given as a whole path, and has ten minutes', async () => {

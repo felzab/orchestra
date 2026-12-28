@@ -2,7 +2,7 @@
 // operation itself. Held elsewhere: the dispatch by dispatch.test.ts, the person's rules on an agent's copy by
 // file-rules.test.ts, an agent's change outside its places by edit-fence.test.ts, and a folder another conversation took by
 // do.test.ts and takeover.test.ts.
-import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
+import type { AgentInfo, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -11,7 +11,8 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { agentFiles, callOf, cutAt, data, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, makeCaller, me, run, sessionRecord, withGit, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a7'
@@ -26,12 +27,8 @@ interface Setting {
 /** A session on `shop-1`, whose agent `a7` has committed `src/till.ts` in its tree. */
 async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
   const drive = isWindows ? 'C:' : ''
-  const [session] = recorded.sessions
-  const record = {
-    ...recorded,
-    workspace: `${drive}${root}`,
-    sessions: [{ ...session, ...cutAt('0a1b2c3', { way: 'quick' }) }],
-  }
+  const session = sessionRecord(cutAt('0a1b2c3', { way: 'quick' }))
+  const record = workRecord({ workspace: `${drive}${root}`, sessions: [session] })
   const files: Record<string, string> = {
     '/shop/a.txt': '',
     [`${data}/held/${await keyOf(record.workspace)}.json`]: JSON.stringify({
@@ -67,12 +64,10 @@ async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
   const agents = [{ id: 'a7', type: 'general-purpose', status: 'completed' }]
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(agents as unknown as AgentInfo[]) },
-    plugin: { root: '/plugins/orchestra' },
-    session: { ...engine.$.session, root: () => Promise.resolve(`${drive}${root}`) },
-  } as unknown as EngineInterface
+    session: { root: () => Promise.resolve(`${drive}${root}`) },
+  })
   return { ...engine, $, does }
 }
 type Shop = Awaited<ReturnType<typeof shop>>
@@ -137,9 +132,9 @@ test('override passes no refused place and no publishing agent', async () => {
     [
       'where orchestra never sets up Git',
       ({ $, ...rest }) => {
-        const session = { ...$.session, root: () => Promise.resolve('/home/ada') }
-        const atHome = { ...rest, $: { ...$, session, vcs: { detect: () => Promise.resolve(null) } } }
-        return operate(atHome as unknown as Shop, 'open', { work: 'home', kind: 'build', request: ['Make it.'] })
+        const session = { root: () => Promise.resolve('/home/ada') }
+        const atHome = standIn($, { session, vcs: { detect: () => Promise.resolve(null) } })
+        return operate({ ...rest, $: atHome }, 'open', { work: 'home', kind: 'build', request: ['Make it.'] })
       },
     ],
     [

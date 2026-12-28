@@ -1,8 +1,7 @@
 // A folder deleted with all that lies in it.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { removeFolder } from '../mod/io/remove-folder.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 /** The files of a session's folder, with a link at its top and one further down, and a file outside that both lead to. */
 function sessionFolder() {
@@ -27,7 +26,7 @@ test('a path that cannot go is named with the reason, and the rest goes', async 
   const held = '/cache/shop-1/deep/er/b.txt'
   const remove = (path: string) =>
     path === held ? Promise.reject(new Error(`$.fs.remove(${path}) failed: EBUSY`)) : $.fs.remove(path)
-  const stayed = await removeFolder({ ...$, fs: { ...$.fs, remove } } as unknown as EngineInterface, '/cache/shop-1')
+  const stayed = await removeFolder(standIn($, { fs: { remove } }), '/cache/shop-1')
   expect(stayed.map(({ path }) => path)).toEqual([held])
   expect(stayed[0]?.reason).toContain('EBUSY')
   expect([[...files.keys()].sort(), links.size]).toEqual([[held, '/mine/c.txt'], 0])
@@ -55,8 +54,8 @@ test('many files go side by side, and never more calls run at once than Claude C
       atOnce -= 1
       return work(path)
     }
-  const fs = { ...$.fs, list: slowly((path) => $.fs.list(path)), remove: slowly((path) => $.fs.remove(path)) }
-  expect(await removeFolder({ ...$, fs } as unknown as EngineInterface, '/cache/shop-1')).toEqual([])
+  const slow = standIn($, { fs: { list: slowly((path) => $.fs.list(path)), remove: slowly((path) => $.fs.remove(path)) } })
+  expect(await removeFolder(slow, '/cache/shop-1')).toEqual([])
   expect([files.size, most]).toEqual([0, 50])
   expect(milliseconds).toBeLessThan(300)
 })

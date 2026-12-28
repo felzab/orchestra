@@ -1,9 +1,9 @@
 // How the checkout follows to a newer commit of its base: what that leaves of the person's own changes, and what is put
 // back where it stops.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { bringIn } from '../mod/io/merge.ts'
 import { makeCaller, withGit } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 /** Another checkout, in which the newer commits are made. */
@@ -47,7 +47,7 @@ function project(first: Files, newer: Files) {
     }
     return answer
   }
-  const $ = { ...engine.$, process: { run } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { process: { run } })
   const commits = { tip: git.commitOf('main') ?? '', commit: git.commitOf('newer') ?? '' }
   return {
     ...{ files, git, commit, after, status, steps, commits },

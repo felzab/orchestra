@@ -1,26 +1,14 @@
 // The operation `end`: which trees go and which stay, and in which order the session comes to its end.
-import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Work } from '../mod/core/records.ts'
+import type { Helper, Session, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
-import {
-  agentFiles,
-  callOf,
-  cutAt,
-  data,
-  faultsIn,
-  held,
-  makeCaller,
-  me,
-  recorded,
-  run,
-  withGit,
-  worked,
-} from './caller.ts'
+import { agentFiles, at, callOf, cutAt, data, faultsIn, held, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const name = 'CHECK'
@@ -38,11 +26,10 @@ const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const ended = /^The work shop has ended\. It took [^.]*\. Nobody checked it\. Say so\.$/
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. It asks for no check. */
-const session = (change: Partial<Work['sessions'][0]> = {}) =>
-  worked(me, { way: 'quick', conversations: [{ id: me, title: null, since: recorded.createdAt }], ...change })
+const session = (change: Partial<Session> = {}) => worked(me, { way: 'quick', ...change })
 
 /** A project with git, in whose open session agents have had trees of their own. */
-function shop(change: Partial<Work['sessions'][0]> = {}) {
+function shop(change: Partial<Session> = {}) {
   // Its branch was there before, so that it stays out of what is said.
   const made = makeCaller(session(cutAt('0a1b2c3', { isBranchOurs: false, ...change })))
   const { files } = made
@@ -63,26 +50,21 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
   const listed: { id: string; status: string; type: string }[] = []
   /** What happens as git is called with this command, before git answers. */
   const beside: { call: (args: readonly string[]) => void } = { call: () => undefined }
-  const process = {
-    run: async (argv: readonly string[], init: ProcessRunInit) => {
-      beside.call(argv)
-      return $.process.run([...argv], init)
-    },
+  const runGit = async (argv: readonly string[], init: ProcessRunInit) => {
+    beside.call(argv)
+    return $.process.run(argv, init)
   }
-  const engine = {
-    ...$,
+  const engine = standIn($, {
     // The made-up disk keeps a folder whose last file git took.
-    fs: { ...$.fs, exists: (path: string) => Promise.resolve(standsAt(path)) },
-    process,
-    plugin: { root: '/plugin' },
+    fs: { exists: (path: string) => Promise.resolve(standsAt(path)) },
+    process: { run: runGit },
     // New versions come by themselves, so nothing is said of them.
     settings: { read: () => Promise.resolve({ orchestra: { autoUpdate: true } }) },
     agent: { list: () => Promise.resolve(listed) },
-    session: { ...$.session, surfaces: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
+  })
   const standsAt = (path: string): boolean => [...files.keys()].some((one) => `${one}/`.startsWith(`${path}/`))
   const append = (kind: string, fields: JsonObject): void => {
-    const line = { at: recorded.createdAt, kind, session: 'shop-1', conversation: me, ...fields }
+    const line = { at, kind, session: 'shop-1', conversation: me, ...fields }
     files.set(log, `${files.get(log) ?? ''}${JSON.stringify(line)}\n`)
   }
   return {

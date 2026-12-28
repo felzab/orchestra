@@ -1,7 +1,6 @@
 // What `begin` says of the work it goes on with, and of how it was started.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Session, Work } from '../mod/core/records.ts'
+import type { Work } from '../mod/core/records.ts'
 import { composeView, type ViewPart } from '../mod/core/start-view.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
@@ -13,43 +12,19 @@ import { folderTexts } from '../mod/text/folder.ts'
 import { setUpTexts } from '../mod/text/setup.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { agentFiles, at, callOf, cutAt, data, held, inProject, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const bytes = (text: string): number => new TextEncoder().encode(text).length
 
-/** The first session of the work `shop` in this conversation, or in the one `change` names. */
-const session = (change: Partial<Session> = {}): Session => ({
-  number: 1,
-  name: 'shop-1',
-  branch: null,
-  base: null,
-  conversations: [{ id: me, title: null, since: at }],
-  start: at,
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-  beganAt: '0a1b2c3',
-  ...change,
-})
 const inOther = { conversations: [{ id: 'other', title: null, since: at }] }
-const recordOf = (change: Partial<Work>): string => JSON.stringify({ ...recorded, ...change })
+const recordOf = (change: Partial<Work>): string => JSON.stringify(workRecord(change))
 
 /** The ledger's lines, each an open entry with the next number. */
 const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number; from?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 
-const engineOf = (files: Readonly<Record<string, string>>) => {
-  const engine = makeCaller({ files })
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
-  return { ...engine, $ }
-}
+const engineOf = (files: Readonly<Record<string, string>>) => makeCaller({ files })
 type Folder = Pick<ReturnType<typeof engineOf>, '$' | 'state' | 'files'>
 
 /** The model's call of `begin`, by default in the turn of a start the person typed. */
@@ -69,7 +44,7 @@ test('a page that waits for answers is named behind the questions to the person'
   const path = `${shop}/asked/k3f2.json`
   const { text } = await begin(
     engineOf({
-      [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
+      [`${shop}/work.json`]: recordOf({}),
       [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Which colour?', holder: 'person' }]),
       [path]: JSON.stringify(asked),
     }),
@@ -98,7 +73,7 @@ test('of a session that stopped the view names what waits, who was cut off and w
   const view = async (...more: readonly (typeof asked)[]) => {
     const { text } = await begin(
       engineOf({
-        [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
+        [`${shop}/work.json`]: recordOf({}),
         [`${shop}/ledger/0001.jsonl`]: ledgerOf([
           { kind: 'claim', text: 'src/till.ts', holder: 'CHECK' },
           { kind: 'step', text: 'Pay the invoice', holder: 'person' },
@@ -149,7 +124,7 @@ test('what changed after the work began is told apart from what the person had c
     return git('rev-parse', 'HEAD')
   }
   git('switch', '-c', 'shop-1')
-  const open = session(cutAt(git('rev-parse', 'HEAD'), { carried: ['sign.ts'] }))
+  const open = sessionRecord(cutAt(git('rev-parse', 'HEAD'), { carried: ['sign.ts'] }))
   files.set(`${shop}/work.json`, recordOf({ sessions: [open] }))
   commit('/shop/a.ts', 'two\n')
   for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
@@ -168,7 +143,7 @@ test('what changed after the work began is told apart from what the person had c
 test("where begin did not lift the person's stop the view opens with it, and where it did the view is silent", async () => {
   const files = {
     [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-    [`${shop}/work.json`]: recordOf({ sessions: [session({ stoppedAt: at })] }),
+    [`${shop}/work.json`]: recordOf({ sessions: [sessionRecord({ stoppedAt: at })] }),
   }
   const view = viewIn((await begin(engineOf(files), {}, false)).text)
   expect(view).toStartWith(startViewTexts.stopStands)
@@ -184,8 +159,8 @@ test('the set-up that a start puts first is not noted as one the person typed', 
 test('begin says where the files of each work stand that waits and is not gone on with', async () => {
   const till = `${data}/till`
   const works = {
-    [`${shop}/work.json`]: recordOf({ sessions: [session(inOther)] }),
-    [`${till}/work.json`]: JSON.stringify({ ...recorded, name: 'till', sessions: [session({ ...inOther, name: 'till-1' })] }),
+    [`${shop}/work.json`]: recordOf({ sessions: [sessionRecord(inOther)] }),
+    [`${till}/work.json`]: JSON.stringify(workRecord({ name: 'till', sessions: [sessionRecord({ ...inOther, name: 'till-1' })] })),
   }
   const shops = startViewTexts.filesOf('shop', shop)
   const tills = startViewTexts.filesOf('till', till)
@@ -216,13 +191,13 @@ test('begin names what spares the person questions in default and in accept-edit
 })
 
 test("the line on the person's return is Claude's to pass on where Claude called", async () => {
-  const work = recordOf({ away: { since: at }, sessions: [session(inOther)] })
+  const work = recordOf({ away: { since: at }, sessions: [sessionRecord(inOther)] })
   const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
   expect(text).toStartWith(`${awayTexts.tell}\n\nYou count as back.`)
 })
 
 test('begin says that nobody can answer where a script typed the start, and never to a person who is there', async () => {
-  const files = { [`${shop}/work.json`]: recordOf({ sessions: [session(inOther)] }) }
+  const files = { [`${shop}/work.json`]: recordOf({ sessions: [sessionRecord(inOther)] }) }
   const mine = { ...files, [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }) }
   type Kind = 'composer' | 'sdk'
   const cases: [string, Readonly<Record<string, string>>, JsonObject, readonly [string, Kind][], boolean][] = [

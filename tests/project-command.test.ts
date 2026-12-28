@@ -1,11 +1,11 @@
 // The commands of the project's own file.
 import { expect, test } from 'claude-code/testing'
-import type { EngineInterface, ProcessSpawnChunk, ProcessSpawnRequest, ProcessSpawnResult } from 'claude-code'
+import type { ProcessSpawnChunk, ProcessSpawnRequest, ProcessSpawnResult } from 'claude-code'
 import { digestOf } from '../mod/core/time.ts'
 import { runProject } from '../mod/io/project-command.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 
 /** What one start of the command comes to. Without `end` it runs on until it is ended. */
 interface Child {
@@ -33,7 +33,7 @@ interface Computer {
 /** The person's yes to the command, as `mayRun` looks for it. */
 async function yesTo(text: string): Promise<Given['files']> {
   const digest = await digestOf(text)
-  const entry = { id: 'p1', words: '', question: text, work: 'shop', at: '2026-01-02T03:04:05+00:00' }
+  const entry = { id: 'p1', words: '', question: text, work: 'shop', at }
   return { [`${data}/policies/p1.json`]: JSON.stringify({ ...entry, workspace: '/shop', digest }) }
 }
 
@@ -76,12 +76,11 @@ async function shopThatRuns(children: readonly Child[], computer: Computer = {})
     execPath === null
       ? Promise.reject(new Error('$.process.run(git) failed to start: ENOENT'))
       : Promise.resolve({ exitCode: 0, stdout: `${execPath}\n`, stderr: '' })
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     process: { run: answerGit, spawn },
-    session: { ...engine.$.session, info: () => Promise.resolve({ transcriptPath: '', platform }) },
+    session: { info: () => Promise.resolve({ transcriptPath: '', platform }) },
     settings: { read: () => Promise.resolve(sandbox) },
-  } as unknown as EngineInterface
+  })
   // The folders of the made-up disk are spelled as on Linux.
   return { ...engine, $, scope: await makeScope(engine.$, run), started, firstStart }
 }
@@ -183,7 +182,7 @@ test('a command keeps its exit code and its last lines where its file cannot be 
       { pieces: [['stdout', 'two failed\n']], end: { code: 3, signal: null } },
     ])
     if (!isFull) holdFile(output, 'EBUSY', Infinity)
-    const barred = isFull ? { ...$, fs: { ...$.fs, write: full } } : $
+    const barred = isFull ? standIn($, { fs: { write: full } }) : $
     const ended = await runProject(barred, scope, command, { ...toTheEnd, output })
     const tail = `two failed\nWhat it printed could not be kept in ${output}.`
     expect(ended).toEqual({ kind: 'ran', exitCode: 3, seconds: 0, tail })

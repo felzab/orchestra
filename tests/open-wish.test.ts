@@ -1,5 +1,5 @@
 // A later wish on a work: what `open` finds of the work so far, and what it says of it.
-import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -7,6 +7,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
 
@@ -20,8 +21,7 @@ async function endedShop(base = 'main') {
     // Whether it got a commit there behind that one, and the commit it ended at where the branch here went on.
     ...{ isUpdated: false, tip: null },
   }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     process: {
       run: (argv: string[], init?: ProcessRunInit) => {
         if (argv.includes('fetch') && !argv.includes('.')) {
@@ -33,10 +33,8 @@ async function endedShop(base = 'main') {
         return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: hub.pull, headRefOid: commits.at(-1)?.oid, commits }), stderr: '' })
       },
     },
-    plugin: { name: 'orchestra', root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
-  } as unknown as EngineInterface
+    session: { usage: () => Promise.resolve({ rateLimits: [] }) },
+  })
   const git = (...args: readonly string[]): string => {
     const { exitCode, stdout, stderr } = made.run('/shop', args)
     if (exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)

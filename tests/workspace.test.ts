@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { findWorkspace, listBranches, spellPath } from '../mod/io/workspace.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 interface Computer {
   readonly platform: 'windows' | 'macos' | 'wsl' | 'linux'
@@ -47,11 +47,10 @@ function on(computer: Computer): EngineInterface {
     const made = folders.find((folder) => folder.toLowerCase() === path.toLowerCase())
     return $.fs.list(computer.platform === 'wsl' ? (made ?? path) : path)
   }
-  return {
-    ...$,
-    fs: { ...$.fs, stat, list },
+  return standIn($, {
+    fs: { stat, list },
     process: { run },
-  } as unknown as EngineInterface
+  })
 }
 
 const windows = {
@@ -187,7 +186,7 @@ test('git is asked for its words untranslated', async () => {
     asked.push(given)
     return $.process.run(argv)
   }
-  await findWorkspace({ ...$, process: { run } } as unknown as EngineInterface, 'C:\\Shop\\Site')
+  await findWorkspace(standIn($, { process: { run } }), 'C:\\Shop\\Site')
   expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } }])
 })
 

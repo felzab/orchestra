@@ -2,11 +2,12 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { isSandboxed } from '../mod/io/sandbox.ts'
+import { standIn } from './engine.ts'
 
 const settingsOf = (read: () => Promise<unknown>): EngineInterface =>
-  ({
+  standIn({}, {
     settings: { read: ({ key }: { key?: string }) => (key === 'sandbox' ? read() : Promise.resolve({})) },
-  }) as unknown as EngineInterface
+  })
 
 test("the sandbox counts as on where the person's settings say so alone, and as unknown where they cannot be read", async () => {
   const cases: readonly (readonly [unknown, boolean])[] = [

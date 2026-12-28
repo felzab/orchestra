@@ -1,15 +1,15 @@
 // The end of whoever checks the work: what Claude receives, the answer that is filed, the end by error and the dispatch that
 // waits for a free place. The payloads are those recorded with Claude Code 2.1.352, with the agent's id made orchestra's.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -33,7 +33,7 @@ const endOf = (status: AgentReportInput['status']): AgentReportInput => ({
 
 const answer = `${marker}: finished`
 /** The answer of round 1 as an earlier end of the same round filed it. */
-const answered = (text = answer) => ({ [stored]: JSON.stringify({ name: 'CHECK', round: 1, at: '2026-01-02T03:04:05+00:00', unstructured: text }) })
+const answered = (text = answer) => ({ [stored]: JSON.stringify({ name: 'CHECK', round: 1, at, unstructured: text }) })
 
 /**
  * The work `shop`, held by this conversation, in which CHECK of `agentId` runs in round 1, with the record's fields
@@ -57,7 +57,7 @@ function folderOf({
     name: 'CHECK',
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: '2026-01-02T03:04:05+00:00',
+    dispatchedAt: at,
   }
   const helper = { name: 'CHECK', session: 'shop-1', state: 'running', report: null, agentId, rounds: 1 }
   const engine = makeCaller({
@@ -71,10 +71,8 @@ function folderOf({
   engine.state.set(`lastEventAt#${agentId}`, heardAt)
   const submitted: string[] = []
   const called: unknown[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     tool: {
-      ...engine.$.tool,
       call: (args: unknown) => {
         called.push(args)
         return push()
@@ -87,7 +85,7 @@ function folderOf({
       },
     },
     agent: { list: () => Promise.resolve(listed) },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, submitted, called }
 }
 
@@ -98,8 +96,7 @@ async function end($: EngineInterface, e: AgentReportInput) {
     beneath.push(input)
     return Promise.resolve({ text: input.text, review: 'off' })
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  return { result: await answerReport($, e, run), beneath }
+  return { result: await answerReport($, e, { ...run, goOn }), beneath }
 }
 
 const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
@@ -190,7 +187,7 @@ test("an end by error whose stored answer cannot be read, or whose record cannot
     path.startsWith(`${shop}/agents/`)
       ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
       : folder.$.fs.write(path, text)
-  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { fs: { write } })
   const { result } = await end($, endOf('failed'))
   expect(result).toEqual({ text: `${endTexts.failed('CHECK')}\n${endTexts.lastEnded(stopTexts.steps)}` })
   expect(recordOf(folder.files)).toMatchObject({ state: 'running' })
@@ -201,7 +198,7 @@ test("an end by error whose stored answer cannot be read, or whose record cannot
 const waitingEntry = (id: string, agent: string, trigger = 'slot') =>
   JSON.stringify({
     id,
-    at: '2026-01-02T03:04:05+00:00',
+    at,
     event: 'open',
     kind: 'dispatch',
     text: holdTexts.dispatch(agent),
@@ -243,7 +240,7 @@ test('while the stop stands or the week holds, an end names no waiting dispatch,
   for (const [what, files, percentUsed, isNamed] of cases) {
     const { $ } = folderOf({ files: { ...files, ...waits } })
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
-    const { result } = await end({ ...$, session: { ...$.session, usage } } as unknown as EngineInterface, endOf('failed'))
+    const { result } = await end(standIn($, { session: { usage } }), endOf('failed'))
     expect([what, result.text?.includes('CHECK-2')]).toEqual([what, isNamed])
   }
   const unread = folderOf({ files: { [ledger]: '{\n' } })
@@ -280,9 +277,7 @@ test('the answer of one that the conversation before a clear sent out is filed t
 
 test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  answerFrom(engine, on)
   on('agent.report', (_$, e) => ({ text: e.text }))
   const reported = await $.agent.report(endOf('completed'))
   expect(reported.text).toBe(`${marker}: finished`)
@@ -308,7 +303,7 @@ function stoppedFiles(
       name,
       session: 'shop-1',
       conversation: me,
-      dispatchedAt: '2026-01-02T03:04:05+00:00',
+      dispatchedAt: at,
     })
     files[`${shop}/agents/${name}.json`] = JSON.stringify({ name, session: 'shop-1', state, report: null, agentId: id })
   }

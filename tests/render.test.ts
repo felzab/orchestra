@@ -5,8 +5,8 @@ import type { Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { render } from '../mod/ops/render.ts'
 import { renderTexts } from '../mod/text/render.ts'
-import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { agentFiles, at, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { type Calls, type Given, standIn } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const agentId = 'a0000000000000001'
@@ -40,7 +40,6 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}, o
   const lookOf = (argv: readonly string[]): string => only ?? (flag(argv, 'blink-settings') === 'preferredColorScheme=1' ? 'light' : 'dark')
   const printed = new Set<number>()
   const process = {
-    ...engine.$.process,
     open: ({ argv }: { readonly argv: readonly string[] }) => {
       if (wayOf(argv) === 'does not start') return Promise.reject(new Error('$.process.open failed to start: EACCES'))
       engine.files.set(`${flag(argv, 'user-data-dir')}/Default/Preferences`, '{}')
@@ -69,8 +68,8 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}, o
       closed.push(token)
       return Promise.resolve()
     },
-  }
-  const $ = { ...engine.$, process } as unknown as EngineInterface
+  } satisfies Calls['process']
+  const $ = standIn(engine.$, { process })
   const ask = (input: JsonObject, caller: Caller = 'coordinator') =>
     answerCall($, { operations: [render($)] }, callOf('render', caller, input), run)
   const pictures = () => [...engine.files.keys()].filter((path) => path.startsWith(`${cache}/`)).sort()
@@ -82,7 +81,7 @@ test('a picture is made for the conversation that works here, in the folder of i
     ['coordinator', {}, true],
     ['agent', { files: agentFiles(agentId, 'CHECK') }, false],
     // No session is open.
-    ['coordinator', worked(me, { end: '2026-01-02T03:04:05+00:00' }), false],
+    ['coordinator', worked(me, { end: at }), false],
   ] as const) {
     const shop = computer(given)
     const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390] }, caller)
@@ -188,7 +187,7 @@ test("a rule of the person's bars a file by each of its paths and an address els
     Object.assign(shop.$.tool, {
       check: ({ input }: { readonly input: { readonly file_path?: string; readonly url?: string } }) =>
         Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'ask' }),
-    })
+    } satisfies Calls['tool'])
     const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
     const row = [decision, ruled, view, caller]
     expect([...row, exitCode, shop.started.length]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0])])
@@ -238,7 +237,7 @@ test('a file that is held for a moment is tried again, and a width that breaks c
       (path.endsWith('/picture.png') ? held.read : read)(path, options),
     rename: (from: string, to: string) => (from.endsWith('/picture.png') ? held.rename : rename)(from, to),
     remove: (path: string) => (path.endsWith('/Preferences') ? held.remove : remove)(path),
-  })
+  } satisfies Calls['fs'])
   const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [500, 390] })
   expect([exitCode, shop.pictures()]).toEqual([1, [`${cache}/captures/home-390.png`]])
   expect(text).toContain('No picture at width 500: the run of Chrome broke: $.process.open failed to start')
@@ -251,11 +250,13 @@ test("where the person breaks the call off, the browser's own folder goes a mome
   const { sleep } = shop.$.clock
   // A file is held as the call ends, and Claude Code refuses the wait to a call it has given up on.
   const held = failing(1, '$.fs failed: EBUSY', remove)
-  Object.assign(shop.$.fs, { remove: (path: string) => (path.endsWith('/Preferences') ? held : remove)(path) })
-  Object.assign(shop.$.clock, { sleep: () => Promise.reject(new Error('aborted')) })
+  shop.$.clock.sleep = () => Promise.reject(new Error('aborted'))
+  Object.assign(shop.$.fs, {
+    remove: (path: string) => (path.endsWith('/Preferences') ? held : remove)(path),
+  } satisfies Calls['fs'])
   await shop.ask({ view: '/shop/home.html', widths: [390] })
   expect(shop.pictures().length).toBe(2)
-  Object.assign(shop.$.clock, { sleep })
+  shop.$.clock.sleep = sleep
   await sleep(30_000)
   for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
   expect(shop.pictures()).toEqual([`${cache}/captures/home-390.png`])

@@ -5,10 +5,10 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { type NewRuling, recordRulings } from '../mod/io/rulings.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
+import { now } from './engine.ts'
 
 const path = `${data}/shop/rulings.jsonl`
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 
 const inDialog: NewRuling = {
   question: 'Which colour?',
@@ -38,9 +38,9 @@ const linesIn = (files: ReadonlyMap<string, string>): string[] => (files.get(pat
 
 test('answers from the dialog, the chat and a page stand in the record as given, each under a number of its own', async () => {
   // The session has ended and the next has not begun. The second line was damaged by hand.
-  const given = worked(me, { end: '2026-01-02T03:04:05+00:00' }).files
+  const given = worked(me, { end: at }).files
   const old = [JSON.stringify({ ...inDialog, number: 1, at: timeAt(now), session: 'shop-1' }), '{"number": 2,']
-  const engine = makeCaller({ now, files: { ...given, [path]: `${old.join('\n')}\n` } })
+  const engine = makeCaller({ files: { ...given, [path]: `${old.join('\n')}\n` } })
   const scope = await makeScope(engine.$, run)
   // As where one that was widened is handed on with the fields of the earlier line.
   const earlier = { ...onPage, number: 1, at: '2020-01-01T00:00:00Z', session: 'till-1' }

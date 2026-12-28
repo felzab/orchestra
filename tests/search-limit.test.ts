@@ -1,11 +1,12 @@
 // The time limit on a command that only reads or searches: which commands get it, and what is told of one that reached it. The dear mistake is a limit
 // on a command that does work, which would be cut in the middle. Whether a call is judged at all is held by
 // own-calls.test.ts.
-import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { onlyLooks } from '../mod/events/search-limit.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const callOf = (fields: Record<string, unknown>) =>
   ({ tool: 'Bash', tool_use_id: 'u1', description: 'Look', ...fields }) as unknown as ToolCallInput
@@ -85,7 +86,7 @@ async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {
     calls.push(input)
     return Promise.resolve(stopped)
   }
-  const $ = { ...engine.$, tool: { ...engine.$.tool, call } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { tool: { call } })
   const e = callOf({ command: 'tree', ...fields })
   let timeout: unknown
   const goOn = (given: ToolCallInput) => {

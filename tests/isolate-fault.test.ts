@@ -3,6 +3,7 @@ import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-
 import { expect, test } from 'claude-code/testing'
 import { isolatePastFault } from '../mod/events/isolate-fault.ts'
 import { logged, makeCaller, me, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const event = { name: 'agent-a7', from: '/shop', for: 'agent', agentId: 'a7', base: 'head' } as const
@@ -74,12 +75,10 @@ test("no tree is made past a fault where it is Claude Code's affair or nothing w
     beneath: { beneath: new Error('disk full') },
     git: {
       e: { base: 'fresh' },
-      change: ({ $ }: ReturnType<typeof makeCaller>) =>
-        ({ ...$, process: { run: broken } }) as unknown as EngineInterface,
+      change: ({ $ }: ReturnType<typeof makeCaller>) => standIn($, { process: { run: broken } }),
     },
     state: {
-      change: ({ $ }: ReturnType<typeof makeCaller>) =>
-        ({ ...$, state: { get: broken } }) as unknown as EngineInterface,
+      change: ({ $ }: ReturnType<typeof makeCaller>) => standIn($, { state: { get: broken } }),
     },
   } satisfies Record<string, Case>)) {
     const { made, files } = await pastFault(one)

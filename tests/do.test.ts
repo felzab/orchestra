@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { StepFailed } from '../mod/core/fault.ts'
 import { readTyped } from '../mod/core/fields.ts'
@@ -11,32 +10,14 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workTexts } from '../mod/text/work.ts'
-import {
-  answering,
-  broken,
-  call,
-  callers,
-  callOf,
-  data,
-  faultsIn,
-  held,
-  logged,
-  makeCaller,
-  me,
-  planted,
-  ran,
-  recorded,
-  run,
-  shownIn,
-  worked,
-} from './caller.ts'
-import type { Given } from './engine.ts'
+import { answering, at, broken, call, callers, callOf, data, faultsIn, held, logged, makeCaller, me, planted, ran, run, shownIn, worked, workRecord } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 
 /** The same engine on a disk that takes no file whose path holds `part`. */
 const onFullDisk = (engine: ReturnType<typeof makeCaller>, part: string): ReturnType<typeof makeCaller> => {
   const write = (path: string, text: string): Promise<unknown> =>
     path.includes(part) ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: ENOSPC`)) : engine.$.fs.write(path, text)
-  return { ...engine, $: { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface }
+  return { ...engine, $: standIn(engine.$, { fs: { write } }) }
 }
 
 const usedUp = { reason: 'The week is used up.', instead: null, isPassable: true } as const
@@ -123,7 +104,7 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
 })
 
 test("fields that do not go together take nobody's folder, whoever calls", async () => {
-  const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
+  const beside = worked('other', { end: at })
   for (const caller of callers) {
     for (const [name, input] of [
       ['open', { work: 'shop' }],
@@ -144,7 +125,7 @@ const changing = (changes: Touch) => planted(() => Promise.resolve({ kind: 'ran'
 
 test('only a call that changes the work takes the folder', async () => {
   const conversationAfter = async (changes: Touch) => {
-    const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+    const engine = makeCaller(worked('other', { end: at }))
     const { text, exitCode } = await call(engine, changing(changes), 'person')
     expect(exitCode).toBe(0)
     expect(text).toEndWith('done')
@@ -157,7 +138,7 @@ test('only a call that changes the work takes the folder', async () => {
 })
 
 test('the log says once that a conversation went on with the work', async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  const engine = makeCaller(worked('other', { end: at }))
   await call(engine, changing('the work'), 'person')
   await call(engine, changing('the work'), 'person')
   expect(logged(engine)).toEqual(['wentOn'])
@@ -165,7 +146,7 @@ test('the log says once that a conversation went on with the work', async () => 
 
 test('the waits for a held file fit into the time Claude Code gives the call', async () => {
   for (const remainingMs of [10_000, 40_000]) {
-    const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+    const engine = makeCaller(worked('other', { end: at }))
     engine.holdFile(held, 'EPERM', 10_000)
     const start = await engine.$.clock.now()
     const registry = { operations: [changing('the work')] }
@@ -231,7 +212,7 @@ test('an operation that breaks names its step and is recorded once', async () =>
 test('what breaks before the operation begins names its step too', async () => {
   const homeless = makeCaller({ env: {} })
   expect((await call(homeless, ran)).text).toContain("It broke at this step: find orchestra's folders.")
-  const beside = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  const beside = makeCaller(worked('other', { end: at }))
   const full = onFullDisk(beside, '/held/')
   expect((await call(full, changing('the work'), 'person')).text).toContain('at this step: take the folder.')
 })
@@ -308,7 +289,7 @@ test('on a full disk a stop says that Claude can do the same by hand', async () 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
   const path = `${data}/shop/work.json`
   const { $, files, steps, state } = makeCaller({
-    files: { ...worked(me).files, [path]: JSON.stringify({ ...recorded, format: 2, pluginVersion: '1.4.0' }) },
+    files: { ...worked(me).files, [path]: JSON.stringify({ ...workRecord(), format: 2, pluginVersion: '1.4.0' }) },
   })
   const before = [...files]
   for (const [name, input] of [
@@ -325,7 +306,7 @@ test('in a work of a later orchestra no call that changes the work runs, though 
 
 test('a held log ends a call with 1 and its name, said once, wherever the dispatch writes a line', async () => {
   const log = `${data}/shop/log/0001.jsonl`
-  const ended = { end: '2026-01-02T03:04:05+00:00' }
+  const ended = { end: at }
   const agreed: [string, unknown] = ['passOnce', 'the person agreed']
   const cases: [string, Given, [string, unknown][], Operation][] = [
     ['done', worked('other', ended), [], changing('the work')],

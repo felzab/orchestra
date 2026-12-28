@@ -3,14 +3,14 @@ import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
 import { isHomeBranch } from '../mod/io/home-branch.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const setUp: WrittenThing = {
   kind: 'git',
   target: '/shop/.git',
   value: null,
   work: 'shop',
-  at: recorded.createdAt,
+  at,
   takenBack: null,
 }
 
@@ -21,7 +21,7 @@ test('sessions work on the one branch where orchestra set this very folder up, w
     ["the person's own git", null, null, false],
     ['another folder, as where this one is a copy of it', { ...setUp, target: '/old/shop/.git' }, null, false],
     ['a setting of git alone', { ...setUp, kind: 'gitConfig' }, null, false],
-    ['taken back', { ...setUp, takenBack: recorded.createdAt }, null, false],
+    ['taken back', { ...setUp, takenBack: at }, null, false],
   ] as const) {
     const engine = makeCaller(worked(me))
     if (entry !== null) engine.files.set(`${data}/written/one.json`, JSON.stringify(entry))

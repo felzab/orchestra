@@ -1,6 +1,6 @@
 // A made-up `$` for a test that calls a function of mod/io/ itself. The `$` a test is handed acts as Claude Code and is no
 // engine, so this one stands in for it: files in memory, a clock that moves only by `sleep`, the state, and a dialog whose
-// answers are given beforehand. A test that needs one call more spreads `$` and adds it.
+// answers are given beforehand. A test that needs a call more, or another answer, makes it by `standIn`.
 import type { EngineInterface } from 'claude-code'
 
 /**
@@ -9,10 +9,25 @@ import type { EngineInterface } from 'claude-code'
  */
 export const loadLimit = 30_000
 
+/** What the clock shows as a test begins, unless it says otherwise. */
+export const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+
+/** Calls a test makes up, by their names in `$`. What they are given and answer stands open, their names do not. */
+export type Calls = {
+  readonly [Group in keyof EngineInterface]?: { readonly [Name in keyof EngineInterface[Group]]?: unknown }
+}
+
+/** The engine `$` with these calls in place of its own. No other place in the tests makes up a part of Claude Code. */
+export function standIn($: Partial<EngineInterface>, calls: Calls): EngineInterface {
+  const groups = Object.entries(calls).map(([group, own]) => [group, { ...$[group as keyof EngineInterface], ...own }])
+  return { ...$, ...(Object.fromEntries(groups) as EngineInterface) }
+}
+
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
   readonly links?: Readonly<Record<string, string | null>>
+  /** What the clock shows, by default `now`. */
   readonly now?: number
   readonly cwd?: string
   /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
@@ -67,7 +82,7 @@ export function makeEngine(given: Given = {}): Engine {
   const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
   const timers = new Set<{ at: number; run: () => void }>()
-  let now = given.now ?? Date.UTC(2026, 0, 2, 3, 4, 5)
+  let time = given.now ?? now
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
   const refusal = (code: string, words: string): string => `${code}: ${words} failed: ${code}`
@@ -86,7 +101,7 @@ export function makeEngine(given: Given = {}): Engine {
   }
   const put = (path: string, text: string): void => {
     files.set(landed(path), text)
-    changedAt.set(landed(path), now)
+    changedAt.set(landed(path), time)
   }
   const take = (path: string): string => {
     const text = files.get(landed(path))
@@ -151,7 +166,7 @@ export function makeEngine(given: Given = {}): Engine {
 
   // What throws in `work` rejects, as a call of Claude Code's does.
   const answer = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
-  const engine = {
+  const $ = standIn({}, {
     fs: {
       /** As bytes too, where each sign of a file stands for one. */
       read: (path: string, options: { readonly as?: 'bytes'; readonly offset?: number; readonly length?: number } = {}) =>
@@ -182,27 +197,27 @@ export function makeEngine(given: Given = {}): Engine {
       list: (folder: string) => answer(() => list(folder)),
     },
     clock: {
-      now: () => answer(() => now),
+      now: () => answer(() => time),
       sleep: (milliseconds: number) =>
         answer(() => {
-          now += milliseconds
-          for (const timer of [...timers].filter(({ at }) => at <= now)) {
+          time += milliseconds
+          for (const timer of [...timers].filter(({ at }) => at <= time)) {
             timers.delete(timer)
             timer.run()
           }
         }),
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
-        const timer = { at: now + milliseconds, run }
+        const timer = { at: time + milliseconds, run }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
       // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
       every: (milliseconds: number, run: () => void) => {
         const timer = {
-          at: now + milliseconds,
+          at: time + milliseconds,
           run: () => {
-            timer.at = now + milliseconds
+            timer.at = time + milliseconds
             timers.add(timer)
             run()
           },
@@ -225,6 +240,13 @@ export function makeEngine(given: Given = {}): Engine {
     vcs: {
       detect: () => answer(() => null),
     },
+    process: {
+      run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')),
+    },
+    plugin: { name: 'orchestra', root: '/plugin' },
+    agent: {
+      list: () => answer(() => []),
+    },
     env: {
       get: (name: string) => answer(() => given.env?.[name]),
     },
@@ -235,6 +257,8 @@ export function makeEngine(given: Given = {}): Engine {
       root: () => answer(() => given.root ?? '/shop'),
       // No figure of the week yet, as before the first reply.
       usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
+      // Drawn on nothing, as with nobody there.
+      surfaces: () => answer(() => []),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
     },
@@ -253,9 +277,9 @@ export function makeEngine(given: Given = {}): Engine {
         logged.push({ text, to: options?.to ?? 'transcript' })
       },
     },
-  }
+  })
   return {
-    $: engine as unknown as EngineInterface,
+    $,
     files,
     links,
     changedAt,

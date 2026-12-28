@@ -1,7 +1,7 @@
 // The person's stop for the week: when it holds new agents, what is said of it, and what goes on after the reset. The
 // ledger's part of a hold stands in tests/holds.test.ts, and the yes to usage credits in tests/extra-usage.test.ts.
 import type { EngineInterface, SessionUsage } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -20,8 +20,8 @@ import { awayTexts } from '../mod/text/away.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
-import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 45)
 const hour = 60 * 60_000
@@ -65,11 +65,7 @@ interface Given {
 /** The work `shop`, held by this conversation in a project with git, with a stop of 95. */
 function folderOf(given: Given = {}) {
   const { settings = {}, helpers = [], entries = [], session = {} } = given
-  const work = {
-    ...recorded,
-    ...given.work,
-    sessions: recorded.sessions.map((one) => ({ ...one, way: 'simple', ...session })),
-  }
+  const work = workRecord({ ...given.work, sessions: [sessionRecord({ way: 'simple', ...session })] })
   const engine = inProject(
     makeCaller({
       now,
@@ -100,8 +96,7 @@ function folderOf(given: Given = {}) {
   const submitted: string[] = []
   const pushed: string[] = []
   const appended: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: {
       list: () =>
         Promise.resolve(
@@ -109,10 +104,8 @@ function folderOf(given: Given = {}) {
         ),
     },
     session: {
-      ...engine.$.session,
       id: () => Promise.resolve(claude.id),
       turns: () => Promise.resolve(1),
-      surfaces: () => Promise.resolve([]),
       append: ({ message }: { message: { content: readonly { text: string }[] } }) => (
         appended.push(...message.content.map(({ text }) => text)), Promise.resolve({ message, uuid: 'one' })
       ),
@@ -128,10 +121,9 @@ function folderOf(given: Given = {}) {
     },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
     tool: {
-      ...engine.$.tool,
       call: ({ message }: { message: string }) => (pushed.push(message), Promise.resolve({ result: null })),
     },
-  } as unknown as EngineInterface
+  })
   const folder = { ...engine, $, claude, submitted, pushed, appended }
   return {
     ...folder,
@@ -465,22 +457,15 @@ test('where the session was to go on by itself and cannot, or can after all, the
 const endsNow = 'Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "'
 
 test('at the stop a conversation that builds by itself is told to end its turn as soon as Claude Code names the new share', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller({ ...worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }), now })
+  const engine = makeCaller(worked(me))
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 81, resetsAt: inHours(23) }] }
-  on('session.usage', () => ({ value: usage }))
-  const others = ((event: string, ...rest: []) =>
-    event === 'session.usage' ? undefined : (on as (...args: unknown[]) => unknown)(event, ...rest)) as unknown as typeof on
-  answerFrom(engine, others, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
-  on('agent.list', () => ({ value: [] }))
-  on('tool.register', () => ({ deny: 'it is only listed' }))
+  answerFrom({ $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
   const told: string[] = []
   on('session.append', (_$, e, next) => {
     told.push(JSON.stringify(e.message))
     return next(e)
   })
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   for (const time of [1, 2]) {
     await $.session.measure({ ...usage, changed: ['rateLimits'] })
     expect([time, told, faultsIn(engine)]).toEqual([time, [expect.stringContaining('commit what stands, end this turn')], []])
@@ -567,7 +552,7 @@ test('after the reset the session goes on by itself where the person lets it and
     ['never turned on', { ...left, settings: {} }, () => null, false],
     ['turned on later', { ...left, settings: {} }, (one) => one.change(settingsFile, on), true],
     ['turned off since', left, (one) => one.change(settingsFile, { continueAfterReset: false }), false],
-    ["the person's stop", left, (one) => one.change(`${shop}/work.json`, { sessions: [{ ...recorded.sessions[0], stoppedAt: timeAt(now) }] as unknown as JsonObject[] }), false],
+    ["the person's stop", left, (one) => one.change(`${shop}/work.json`, { sessions: [sessionRecord({ stoppedAt: timeAt(now) })] as unknown as JsonObject[] }), false],
     ['nothing left', { settings: on }, () => null, false],
     ['a clear', left, (one) => ((one.claude.id = 'after-the-clear'), one.change(held, { conversation: 'after-the-clear' })), false],
     ['another conversation', left, (one) => one.change(held, { conversation: 'other' }), false],

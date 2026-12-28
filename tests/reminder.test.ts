@@ -1,6 +1,6 @@
 // Claude Code's reminder to write a word to the person: it stays away from the conversation that holds a work alone.
-import { expect, mock, test } from 'claude-code/testing'
-import { answerFrom, makeCaller, me, recorded, worked } from './caller.ts'
+import { expect, test } from 'claude-code/testing'
+import { answerFrom, makeCaller, me, started, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
 const type = 'silent_turn_reminder'
@@ -15,16 +15,12 @@ for (const { what, isHeld = true, isBroken = false, given = {}, reaches = true }
   { what: 'the reminder where the look for the work breaks', isBroken: true },
 ]) {
   test(`${what} ${reaches ? 'reaches the model as it came' : 'is left out'}`, { timeoutMs: loadLimit }, async ($, on) => {
-    const engine = makeCaller(isHeld ? worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }) : {})
-    answerFrom(engine, on, me)
-    mock.env(on, { HOME: '/home/ada' })
-    mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
-    on('agent.list', () => ({ value: [] }))
-    on('tool.register', () => ({ deny: 'it is only listed' }))
+    const engine = makeCaller(isHeld ? worked(me) : {})
+    answerFrom(engine, on)
     let isStarted = false
     on('state.get', { key: 'heldWork' }, (_$, e, next) => (isBroken && isStarted ? { deny: 'planted' } : next(e)))
     on('prompt.attachment', (_$, e) => ({ text: e.text }))
-    await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+    await $.session.start(started)
     isStarted = true
     expect(await $.prompt.attachment({ type, text, origin, ...given })).toEqual({ text: reaches ? text : null })
   })

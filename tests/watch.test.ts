@@ -1,7 +1,7 @@
 // What an agent leaves hanging: the notice about one that gives no sign, what `status` says of one that waits, and the end
 // of a command of its own that Claude Code moved to the background. The dear mistake of the first is a word on sound work,
 // and of the last a stop of a command that was started in the background on purpose or by somebody else.
-import type { AgentReportInput, AgentSpawnInput, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { AgentReportInput, AgentSpawnInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { holdPrompt } from '../mod/events/away.ts'
@@ -13,9 +13,10 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { watchTexts } from '../mod/text/watch.ts'
 import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { now, standIn } from './engine.ts'
 
 const minute = 60_000
-const began = Date.UTC(2026, 0, 2, 3, 4, 5)
+const began = now
 
 interface Listed {
   readonly id: string
@@ -38,8 +39,7 @@ function folderOf() {
   const submitted: { text: string; wait?: boolean }[] = []
   const tasks = new Set<string>()
   const claude = { drop: undefined as string | undefined, looks: 0 }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => ((claude.looks += 1), Promise.resolve(listed.map((one) => ({ ...one })))) },
     prompt: {
       submit: (given: { text: string }) => {
@@ -48,11 +48,10 @@ function folderOf() {
       },
     },
     tool: {
-      ...engine.$.tool,
       call: ({ task_id: id = '' }: { task_id?: string }) =>
         Promise.resolve(tasks.delete(id) ? { result: {} } : { isError: true, text: `No task found with ID: ${id}` }),
     },
-  } as unknown as EngineInterface
+  })
   const add = (id: string, change: Partial<Listed> = {}): Listed => {
     const one = { id, type: 'general-purpose', status: 'running', startTime: began, lastRequest: { at: began }, ...change }
     listed.push(one)
@@ -61,8 +60,6 @@ function folderOf() {
   return { ...engine, $, listed, submitted, tasks, claude, add }
 }
 type Folder = ReturnType<typeof folderOf>
-
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
 
 /** A message starts the agent again, which is a sign of it. */
 const resume = ({ $ }: Folder, agentId: string) =>
@@ -74,7 +71,7 @@ const resume = ({ $ }: Folder, agentId: string) =>
       subagentType: 'general-purpose',
       resume: { agentId },
     } as unknown as AgentSpawnInput,
-    going(() => Promise.resolve({ model: 'opus', agentId })),
+    { ...run, goOn: () => Promise.resolve({ model: 'opus', agentId }) },
     [],
   )
 
@@ -230,7 +227,7 @@ test('a prompt that is answered before the program has looked at its files is no
       }
       return fs.read(path)
     }
-    await ask({ ...folder, $: { ...folder.$, fs: { ...fs, read } } as unknown as EngineInterface }, 'a1', 'git push')
+    await ask({ ...folder, $: standIn(folder.$, { fs: { read } }) }, 'a1', 'git push')
     expect(agent.lastRequest?.at).toBe(began + 5 * minute + 1000)
     expect((await watch(folder, 30)).map(([, text]) => text)).toEqual([said(watchTexts.silent('CHECK', 20, false))])
   }))
@@ -311,13 +308,13 @@ const moved = (id: string): ToolCallResult => ({ result: { stdout: '', timedOutA
 const shell = ({ $, tasks }: Folder, agentId: string | undefined, id: string, result = moved(id)) => {
   tasks.add(id)
   const e = { tool: 'Bash', tool_use_id: 'u1', command: 'pnpm test', agentId } as unknown as ToolCallInput
-  return answerShellCall($, e, going(() => Promise.resolve(result)))
+  return answerShellCall($, e, { ...run, goOn: () => Promise.resolve(result) })
 }
 
 const end = async ({ $ }: Folder, status: AgentReportInput['status']): Promise<string> => {
   const e = { agentId: 'a1', subagentType: 'general-purpose', status, text: 'Ended.' } as unknown as AgentReportInput
   const goOn = ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const })
-  return (await answerReport($, e, going(goOn))).text ?? ''
+  return (await answerReport($, e, { ...run, goOn })).text ?? ''
 }
 
 test("what Claude Code moved to the background of an agent's commands ends where the agent broke or was stopped, and no other command", async () => {

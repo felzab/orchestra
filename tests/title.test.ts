@@ -1,13 +1,13 @@
 // The title of a conversation: which one it gets, when it is set, and that one the person gave stays.
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import type { Held, Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
 import { noteTitleEnd, titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const fileOf = (work: string): string => `${data}/${work}/work.json`
 
@@ -32,8 +32,7 @@ function openWindow() {
     engine.files.set(transcript(), (rows() === '' ? promptRow : rows()) + titleRow(word))
     engine.files.set(transcript().replace('.jsonl', '/custom-title.json'), JSON.stringify({ customTitle: word, by, at }))
   }
-  const session = { ...engine.$.session, id: () => Promise.resolve(conversation) }
-  const $ = { ...engine.$, session }
+  const $ = standIn(engine.$, { session: { id: () => Promise.resolve(conversation) } })
 
   const take = async (work: string): Promise<void> => {
     await takeFolder($, await makeScope($, run), work)
@@ -46,13 +45,11 @@ function openWindow() {
   /** Begins the next session of a work, as `open` does. */
   const open = async (name: string): Promise<void> => {
     const text = engine.files.get(fileOf(name))
-    const work = text === undefined ? { ...recorded, name, sessions: [] } : (JSON.parse(text) as Work)
-    const [first] = recorded.sessions
+    const work = text === undefined ? workRecord({ name, sessions: [] }) : (JSON.parse(text) as Work)
     const number = work.sessions.length + 1
-    const since = recorded.createdAt
-    const conversations = [{ id: conversation, title: null, since }]
-    const added = { ...first, number, name: `${name}-${String(number)}`, conversations }
-    const sessions = [...work.sessions.map((one) => ({ ...one, end: since })), added]
+    const conversations = [{ id: conversation, title: null, since: at }]
+    const added = sessionRecord({ number, name: `${name}-${String(number)}`, conversations })
+    const sessions = [...work.sessions.map((one) => ({ ...one, end: at })), added]
     engine.files.set(fileOf(name), JSON.stringify({ ...work, sessions }))
     await take(name)
   }
@@ -220,14 +217,10 @@ test("the folder's file bears the title in force without its secrets, and anothe
 
 test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', { timeoutMs: loadLimit }, async ($, on) => {
   noteTitleEnd(me, 'other')
-  const since = recorded.createdAt
-  const conversations = [{ id: me, title: null, since }]
-  const engine = makeCaller(worked(me, { conversations }))
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  const engine = makeCaller(worked(me))
+  answerFrom(engine, on)
   on('classic.UserPromptSubmit', () => ({ additionalContext: ['from beneath'] }))
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   expect(await $.classic.UserPromptSubmit({ prompt: 'go on' })).toEqual({
     additionalContext: ['from beneath'],
     sessionTitle: 'shop-1',
@@ -235,7 +228,7 @@ test('the mod gives the title with the answer to a prompt, and forgets it where 
 
   await $.session.end({ reason: 'resume', sessionId: me, resume: { id: me } })
   // The record as of a conversation in which orchestra has set no title yet.
-  for (const [path, text] of Object.entries(worked(me, { name: 'shop-2', conversations }).files ?? {})) {
+  for (const [path, text] of Object.entries(worked(me, { name: 'shop-2' }).files ?? {})) {
     engine.files.set(path, text)
   }
   expect(await $.classic.UserPromptSubmit({ prompt: 'go on', session_title: 'shop-1' })).toEqual({

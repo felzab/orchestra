@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/io/scope.ts'
 import { isAnswered, syncedOf } from '../mod/io/synced.ts'
-import { data, makeCaller, recorded, run } from './caller.ts'
-import { type Given, makeEngine } from './engine.ts'
+import { at, data, makeCaller, run, workRecord } from './caller.ts'
+import { type Given, makeEngine, standIn } from './engine.ts'
 
 interface Computer extends Pick<Given, 'platform'> {
   /** Files that stand there. */
@@ -31,7 +31,7 @@ function on({ platform = 'linux', files = [], root, barred }: Computer): EngineI
   }
   const list = (path: string) =>
     path === barred ? Promise.reject(new Error(`$.fs.list(${path}) failed: EACCES`)) : $.fs.list(path)
-  return { ...$, fs: { ...$.fs, list }, process: { run } } as unknown as EngineInterface
+  return standIn($, { fs: { list }, process: { run } })
 }
 
 test('what the system says of a folder or one above it is certain, and iCloud on a Mac is a doubt', async () => {
@@ -79,7 +79,7 @@ test('the whole name of a trace, in the folder or above one nobody may list, is 
 })
 
 test('the person has answered for a folder where a work that builds names it, ended or not', async () => {
-  const end = { at: recorded.createdAt, how: 'done' } as const
+  const end = { at, how: 'done' } as const
   for (const [work, answer] of [
     [{ kind: 'build' }, true],
     [{ kind: 'build', end }, true],
@@ -88,7 +88,7 @@ test('the person has answered for a folder where a work that builds names it, en
     [{ kind: 'build', workspace: '/till' }, false],
     [null, false],
   ] as const) {
-    const text = work === null ? '{' : JSON.stringify({ ...recorded, ...work })
+    const text = work === null ? '{' : JSON.stringify(workRecord(work))
     const { $ } = makeCaller({ files: { [`${data}/shop/work.json`]: text } })
     expect([work, await isAnswered($, await makeScope($, run))]).toEqual([work, answer])
   }

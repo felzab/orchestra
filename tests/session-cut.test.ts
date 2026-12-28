@@ -1,12 +1,13 @@
 // The branch of a session.
-import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work, WrittenThing } from '../mod/core/records.ts'
 import type { JsonObject, Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
-import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
@@ -47,20 +48,21 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   const made = withGit(engine, git)
   /** What GitHub says of the pull request of the branch that is checked out, and `null` without `gh`. */
   const hub: { pull: JsonObject | null } = { pull: null }
-  const process = {
-    run: (argv: readonly string[], init: ProcessRunInit) => {
-      if (argv[0] === 'gh' && hub.pull !== null) return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(hub.pull), stderr: '' })
-      const { cwd, timeoutMs } = init
-      calls.push({ words: argv.slice(1).join(' '), cwd, timeoutMs, held: session() })
-      return made.$.process.run([...argv], init)
-    },
+  const runProgram = (argv: readonly string[], init: ProcessRunInit) => {
+    if (argv[0] === 'gh' && hub.pull !== null) return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(hub.pull), stderr: '' })
+    const { cwd, timeoutMs } = init
+    calls.push({ words: argv.slice(1).join(' '), cwd, timeoutMs, held: session() })
+    return made.$.process.run(argv, init)
   }
   const cut = async (base: string | null = null, folder = '/shop'): Promise<Phase> => {
-    const root = { ...made.$.session, root: () => Promise.resolve(folder) }
     engine.files.set(record, (engine.files.get(record) ?? '').replace('"workspace":"/shop"', `"workspace":"${folder}"`))
     // Claude Code's own guess at the default branch, by which no session is cut.
     const detect = async (at: { path: string }) => ({ ...(await made.$.vcs.detect(at)), defaultBranch: 'guessed' })
-    const $ = { ...made.$, process, session: root, vcs: { detect } } as unknown as EngineInterface
+    const $ = standIn(made.$, {
+      process: { run: runProgram },
+      session: { root: () => Promise.resolve(folder) },
+      vcs: { detect },
+    })
     return cutBranch($, await makeScope($, run), 'shop-1', base)
   }
   const switches = (): readonly string[] =>
@@ -79,7 +81,7 @@ const setUp: WrittenThing = {
   target: '/shop/.git',
   value: null,
   work: 'shop',
-  at: recorded.createdAt,
+  at,
   takenBack: null,
 }
 

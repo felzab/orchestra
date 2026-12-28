@@ -1,11 +1,12 @@
 // The verdict at `tool.check`: the one rule for every `allow` of orchestra's, the places an agent of orchestra's reads and
 // writes outside its tree, and a fault, which leaves Claude Code's own verdict standing.
-import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import type { AgentInfo, ToolCheckInput, ToolCheckResult } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { Work } from '../mod/core/records.ts'
 import { answerCheck } from '../mod/events/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { agentFiles, answerFrom, at, cache, data, faultsIn, makeCaller, me, run, worked, workRecord } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -45,7 +46,7 @@ const indexOf = (agentId: string, type: string, name: string, work = 'shop') => 
   type,
   session: `${work}-1`,
   conversation: me,
-  dispatchedAt: '2026-01-02T03:04:05+00:00',
+  dispatchedAt: at,
 })
 const helper = agentOf('a2', 'Explore', 'CHECK')
 
@@ -137,8 +138,7 @@ async function check(
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: {
       list: () => {
         listed += 1
@@ -147,7 +147,6 @@ async function check(
     },
     plugin: { root: isWindows ? onWindows(root) : root },
     fs: {
-      ...engine.$.fs,
       read: (path: string) => {
         looks += 1
         if (path.includes('/started/')) startedRead += 1
@@ -168,14 +167,12 @@ async function check(
         return { ...(await stat(real)), realPath: real }
       },
     },
-  } as unknown as EngineInterface
+  })
   const calls: ToolCheckInput[] = []
   // The coordinator's own call carries no `agentId`.
   const e = agentId === null ? { tool, input } : { tool, input, agentId }
   const verdict = await answerCheck($, e, {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
-    know: () => undefined,
+    ...run,
     goOn: (call) => {
       calls.push(call)
       return Promise.resolve(beneath)
@@ -292,7 +289,7 @@ test("a shell command, another agent's call and a chat's of any other file are l
 test('an agent brings its own copy to a commit it was given by that one command alone, and any other is asked about', async () => {
   const [ordered, sent, own, late] = ['a', 'b', 'c', 'd'].map((sign) => sign.repeat(40)) as [string, string, string, string]
   const copy = '/shop/.claude/worktrees/agent-a1'
-  const message = (text: string, isFromAgent: boolean) => `${messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'CHECK', isFromAgent)}\n\n\`\`\`\n${text}\n\`\`\`\n`
+  const message = (text: string, isFromAgent: boolean) => `${messageTexts.heading(at, 2, 'CHECK', isFromAgent)}\n\n\`\`\`\n${text}\n\`\`\`\n`
   const files = {
     ...agentFiles('a1', 'CHECK', { reads: ordered }),
     [`${work}/messages/CHECK.md`]: [message(`It stands at the commit ${sent}.`, false), message(`I saw ${own}.`, true), message(`Or at ${late.slice(0, 12)}.`, false)].join('\n'),
@@ -332,13 +329,12 @@ const inChat: Setting = { agentId: null }
 const guidePage = { file_path: `${root}/guide/asking.md` }
 
 /** The files of a work beside `shop`, as its record names its folder and its end. */
-const workOf = (name: string, workspace: string, end: object | null = null): Readonly<Record<string, string>> => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end }),
+const workOf = (name: string, workspace: string, end: Work['end'] = null): Readonly<Record<string, string>> => ({
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, workspace, end })),
 })
-const ended = { at: recorded.createdAt, how: 'done' }
+const ended = { at, how: 'done' } as const
 const kiosk = workOf('kiosk', '/shop', ended)
 const others = workOf('other', '/bakery')
-const cache = '/home/ada/.cache/orchestra'
 
 test("in every conversation the plugin, the person's settings and each work of this project are read unasked", async () => {
   const files = [
@@ -442,11 +438,8 @@ test('an agent the list does not name reads and writes its own places by what it
 
 test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...placed, [`${data}/started/a1.json`]: '{' } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  answerFrom(engine, on)
   on('tool.check', () => ({ decision: 'ask' as const }))
-  on('agent.list', () => ({ value: [] }))
   const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
   expect(checked.decision).toBe('ask')
   expect(faultsIn(engine)).toHaveLength(1)

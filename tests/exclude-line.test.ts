@@ -4,7 +4,8 @@ import type { WrittenThing } from '../mod/core/records.ts'
 import { excludeLines } from '../mod/io/exclude-line.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -26,8 +27,7 @@ function project(text: string | null, files: Readonly<Record<string, string>> = 
   const { $ } = withGit(engine, git)
   /** Each answer of so many calls at once, from a session in this folder. */
   const excludeFrom = async (root: string, times = 1) => {
-    const session = { ...$.session, root: () => Promise.resolve(root) }
-    const here = { ...$, session }
+    const here = standIn($, { session: { root: () => Promise.resolve(root) } })
     const scope = await makeScope(here, run)
     return Promise.all(Array.from({ length: times }, () => excludeLines(here, scope, [line])))
   }
@@ -47,7 +47,7 @@ test('the line is noted and then written on a line of its own, and every other b
     takenBack: null,
   }
   // As a call left it that was killed between the note and the line.
-  const left = { [`${data}/written/one.json`]: JSON.stringify({ ...noted, at: recorded.createdAt }) }
+  const left = { [`${data}/written/one.json`]: JSON.stringify({ ...noted, at }) }
   for (const [text, files, after] of [
     [null, {}, `${line}\n`],
     ['# mine\r\n*.log', {}, `# mine\r\n*.log\n${line}\n`],

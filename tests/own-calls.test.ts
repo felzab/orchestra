@@ -1,13 +1,14 @@
 // The two handlers of Claude Code's own tools: which calls orchestra judges, and that each it lets through goes on once and
 // as it came. A case goes red where a handler judges a plain chat or another plugin's agent, or changes a call or its result.
-import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall, askEach } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { agentFiles, broken, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
 const started = {
@@ -42,7 +43,7 @@ async function make(
   fields: Record<string, unknown>,
   { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, isDamaged = false, typed, timeout, mode = 'default' }: Setting = {},
 ) {
-  const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
+  const work = worked(me, { end: hasEnded ? at : null })
   const engine = makeCaller({ files: { ...work.files, ...started } })
   if (isDamaged) engine.files.set(`${data}/shop/work.json`, '{"format":')
   engine.state.set('offered', isOffered)
@@ -61,12 +62,10 @@ async function make(
     if (path.includes('/started/')) startedRead += 1
     return engine.$.fs.read(path)
   }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list },
-    plugin: { root: '/plugins/orchestra' },
-    fs: { ...engine.$.fs, read },
-  } as unknown as EngineInterface
+    fs: { read },
+  })
   if (typed !== undefined) {
     const page = { command: typed, args: '', presentation: { isFullscreen: false, columns: 80 } }
     await answerCommand($, { ...page, origin: { kind: 'composer' } }, run)
@@ -78,8 +77,7 @@ async function make(
   const beneath: ToolCallResult = { result: 'done' }
   const answer = fields.tool === 'Bash' || fields.tool === 'PowerShell' ? answerShellCall : answerFileCall
   const result = await answer($, e, {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
+    ...run,
     know: (scope: Scope) => known.push(scope),
     goOn: (given: ToolCallInput) => {
       made.push(given)

@@ -1,6 +1,5 @@
 // Usage credits: whether the person is asked about them once their word sets the week's stop to 100, and what the answer
 // lets through. The report is stubbed in the form Claude Code 2.1.354 gave it on Windows, with nothing of the account.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -8,7 +7,8 @@ import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
-import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, callOf, data, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const workPath = `${data}/shop/work.json`
 const { stop, goOn } = extraUsageTexts
@@ -30,18 +30,13 @@ interface Given {
 
 /** The work `shop`, whose week is used up. */
 function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} }: Given = {}) {
-  const { files } = worked(me)
-  const record = { ...(JSON.parse(files?.[workPath] ?? '{}') as Work), ...work }
   const engine = makeCaller({
     env: { HOME: '/home/ada', CLAUDE_CODE_EXECPATH: '/opt/claude' },
-    files: { ...files, [workPath]: JSON.stringify(record) },
+    files: { ...worked(me).files, [workPath]: JSON.stringify(workRecord(work)) },
     answers,
   })
   const asked: { readonly argv: readonly string[]; readonly timeoutMs?: number }[] = []
-  const $ = {
-    ...engine.$,
-    agent: { list: () => Promise.resolve([]) },
-    plugin: { name: 'orchestra', root: '/plugin' },
+  const $ = standIn(engine.$, {
     process: {
       run: (argv: readonly string[], init: { readonly timeoutMs?: number }) => {
         if (!argv.includes('/usage')) return Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
@@ -52,11 +47,10 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
       },
     },
     session: {
-      ...engine.$.session,
       usage: () =>
         Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 100, resetsAt: '2026-01-02T20:00:00Z' }] }),
     },
-  } as unknown as EngineInterface
+  })
   const call = async (operation: string, input: JsonObject): Promise<string> =>
     (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text
   return {
@@ -74,7 +68,7 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
 }
 
 test('the person is asked where usage credits are on, and only their yes lets an agent start once the week is used up', async () => {
-  const away = { since: recorded.createdAt }
+  const away = { since: at }
   const cases: readonly (readonly [string, Given, { asks: boolean; isHeld: boolean; says: string | null }])[] = [
     ['yes', { answers: [goOn] }, { asks: true, isHeld: false, says: extraUsageTexts.goesOn }],
     ['no', { answers: [stop] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
@@ -124,10 +118,10 @@ test('the Claude Code that runs is asked for its report without a model, and eac
 })
 
 test('a session that begins with a stop of 100 asks for itself, since the yes to an earlier one is over', async () => {
-  const sessions = recorded.sessions.map((session) => ({ ...session, end: recorded.createdAt }))
+  const ended = { end: { at, how: 'done' }, sessions: [sessionRecord({ end: at })] } as const
   const lamp = { work: 'lamp', kind: 'research', request: ['Which lamp fits us?'] }
   for (const [usageStopPercent, count] of [[100, 1], [99, 0]] as const) {
-    const folder = folderOf({ answers: [goOn, goOn], work: { end: { at: recorded.createdAt, how: 'done' }, sessions } })
+    const folder = folderOf({ answers: [goOn, goOn], work: ended })
     folder.files.set('/plugin/.claude-plugin/plugin.json', '{"version":"1.0.0"}')
     // Nobody could be asked while no session was open.
     await folder.call('config', { set: { usageStopPercent } })
@@ -141,12 +135,10 @@ test('a session that begins with a stop of 100 asks for itself, since the yes to
 })
 
 test("a stop of 100 set in the person's settings asks as their word does, and any other stop or a work without a session does not", async () => {
-  const [session] = recorded.sessions
-  const ended = session === undefined ? [] : [{ ...session, end: recorded.createdAt }]
   const cases: readonly (readonly [string, Given, number, boolean])[] = [
     ['100', {}, 100, true],
     ['99', {}, 99, false],
-    ['no open session', { work: { sessions: ended } }, 100, false],
+    ['no open session', { work: { sessions: [sessionRecord({ end: at })] } }, 100, false],
   ]
   for (const [what, given, usageStopPercent, asks] of cases) {
     const folder = folderOf({ answers: [goOn], ...given })

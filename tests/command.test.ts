@@ -1,10 +1,10 @@
-import type { CommandRunInput, EngineInterface, SessionMeasureInput } from 'claude-code'
+import type { CommandRunInput, SessionMeasureInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { commandStrings } from '../mod/text/commands.ts'
-import { broken as breaks, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { at, broken as breaks, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 /** What a script's typed command carries beside its name and words, as recorded with Claude Code 2.1.352. */
 const typed = (command: string, args = ''): CommandRunInput => ({
@@ -130,8 +130,8 @@ test('words typed after /orchestra:stop that are no field end with saying how to
 test('a command the person types and the program answers ends being away first, and its answer says so', async () => {
   const path = `${data}/shop/work.json`
   const { files = {} } = worked(me)
-  const away = { since: recorded.createdAt }
-  const waiting = { at: recorded.createdAt, event: 'open', kind: 'question', text: 'Which day?', holder: 'person' }
+  const away = { since: at }
+  const waiting = { at, event: 'open', kind: 'question', text: 'Which day?', holder: 'person' }
   const type = async (command: string, args: string, kind: 'composer' | 'sdk', isShut = false) => {
     const engine = makeCaller({
       files: {
@@ -146,7 +146,7 @@ test('a command the person types and the program answers ends being away first, 
     const asked: boolean[] = []
     const isAway = (): boolean => 'away' in (JSON.parse(engine.files.get(path) ?? '{}') as object)
     const ask = () => (asked.push(isAway()), breaks())
-    const $ = { ...engine.$, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
+    const $ = standIn(engine.$, { ui: { ask } })
     const answer = await answerCommand($, { ...typed(command, args), origin: { kind } }, run)
     return { answer, asked, isAway: isAway(), faults: faultsIn(engine).length }
   }

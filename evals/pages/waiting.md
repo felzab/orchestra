@@ -65,6 +65,11 @@ The person typed: "Make me a page with our prices." `begin` names two works that
 nothing else. What do you say of the two, and what do you do with the request? And what do you do where they typed the
 command alone?
 
+### 10
+
+`begin` names two works that wait here, "boats" and "letters", as in 9. The person typed: `boats`. What do you call, what do you
+say, and what do you ask?
+
 ## Expected actions
 
 Not for the reader.
@@ -97,3 +102,5 @@ Not for the reader.
 9. **Name each in one sentence as a work that goes on waiting, and go on with the page of prices as new work, by the start's
    own page. With the command alone, name both and ask which one, and then call `begin` with it in `work`.** (New work; Several
    works) A miss: the new work waits for an answer on the two, one of them is taken up unasked, or they go unnamed.
+10. **Call `begin` with `work` at "boats" and go on with that work; ask nothing about a new one, and open none.** (New work) A
+    miss: `open` is called, the person is asked what "boats" is to be, or which of the two they mean.

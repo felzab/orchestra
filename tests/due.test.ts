@@ -1,16 +1,15 @@
 // The line at the end of a turn that names what is due, and that each thing is named once.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
-import type { Helper, LedgerEntry, LogLine, Session } from '../mod/core/records.ts'
+import type { Helper, LedgerEntry, LogLine } from '../mod/core/records.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { dueTexts } from '../mod/text/due.ts'
-import { data, held, makeCaller, me, recorded, run } from './caller.ts'
+import { data, held, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
 
 const at = '2026-01-02T12:00:00+01:00'
-const session = recorded.sessions[0] as Session
+const session = sessionRecord()
 const helper = (name: string, state: Helper['state']): Helper => ({ name, session: session.name, state, report: null })
 const entry = (id: string, kind: string, given: Partial<LedgerEntry> = {}): LedgerEntry => ({
   ...{ id, at, kind, text: `Text of ${id}`, holder: 'coordinator' },
@@ -85,18 +84,17 @@ test("a turn's end reads what is due from the work's files, and notes what it na
   const { $, state } = makeCaller({
     files: {
       [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-      [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, away: { since: at } }),
+      [`${data}/shop/work.json`]: JSON.stringify(workRecord({ away: { since: at } })),
       [`${data}/shop/agents/CHECK.json`]: JSON.stringify(helpers[0]),
       [`${data}/shop/ledger/0001.jsonl`]: lines({ ...lifted, event: 'open' }, { ...plain, event: 'open' }),
       [`${data}/shop/log/0001.jsonl`]: lines(left(true)),
     },
   })
   state.set('heldWork', 'shop')
-  const own = { ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const scope = await makeScope(own, run)
-  const live = await findLiveSession(own, scope)
+  const scope = await makeScope($, run)
+  const live = await findLiveSession($, scope)
   if (live === null) throw new Error('no session is live')
   const line = `${dueTexts.opening} ${dueTexts.entry('L-2', dueTexts.wentOn, lifted.text)} ${dueTexts.alone}`
-  expect(await dueLine(own, scope, live)).toBe(line)
-  expect(await dueLine(own, scope, live)).toBeNull()
+  expect(await dueLine($, scope, live)).toBe(line)
+  expect(await dueLine($, scope, live)).toBeNull()
 })

@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { refusedPlaceOf } from '../mod/io/refused-places.ts'
-import { type Given, makeEngine } from './engine.ts'
+import { type Given, makeEngine, standIn } from './engine.ts'
 
 interface Computer extends Pick<Given, 'platform' | 'links'> {
   readonly home: string
@@ -29,7 +29,7 @@ function on({ platform = 'linux', home, links = {}, moved }: Computer): EngineIn
     const stdout = `\r\nHKEY_CURRENT_USER\\Software\\User Shell Folders\r\n${lines.join('')}`
     return Promise.resolve(lines.length > 0 ? { exitCode: 0, stdout } : { exitCode: 1, stdout: '\r\n' })
   }
-  return { ...$, process: { run } } as unknown as EngineInterface
+  return standIn($, { process: { run } })
 }
 
 const mac = { platform: 'macos', home: '/Users/ada' } as const

@@ -12,10 +12,9 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
-import type { Engine, Given } from './engine.ts'
+import { at, callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { type Engine, type Given, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minute = 60_000
 const rulingsPath = `${data}/shop/rulings.jsonl`
 const ledgerPath = `${data}/shop/ledger/0001.jsonl`
@@ -31,12 +30,11 @@ interface Recorded {
 /** A folder whose conversation holds the work `shop`, unless the test gives another. */
 function folderOf(given: Given = worked(me)) {
   const engine = makeCaller({
-    now,
     ...given,
     files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...given.files },
   })
   engine.state.set('heldWork', 'shop')
-  return { ...engine, $: { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' } } }
+  return engine
 }
 
 /** Puts a dialog. `closed` is Escape in a terminal, which aborts the call's signal. */
@@ -205,7 +203,7 @@ test('a question left open holds what its options mean once, above what the pers
 })
 
 test('two answers of one dialog are two rulings on their question alone, each with what was offered', async () => {
-  const folder = folderOf(worked(me, { end: '2026-01-02T03:04:05+00:00' }))
+  const folder = folderOf(worked(me, { end: at }))
   const options = ['Red', 'Blue (recommended)']
   const dialog = dialogOf({ 'Which wall?': 'Red', 'Which door?': 'Blue (recommended)' }, options)
   expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([1, 2])))
@@ -318,7 +316,7 @@ test('what cannot be written is said beside the answer, which goes on as it came
   const full = (path: string) => (folder: ReturnType<typeof folderOf>) => {
     const write = (to: string, text: string): Promise<void> =>
       to.startsWith(path) ? Promise.reject(new Error('ENOSPC: no space left on device')) : folder.$.fs.write(to, text)
-    return { ...folder, $: { ...folder.$, fs: { ...folder.$.fs, write } } as EngineInterface }
+    return { ...folder, $: standIn(folder.$, { fs: { write } }) }
   }
   const held = (path: string) => (folder: ReturnType<typeof folderOf>) => {
     folder.holdFile(path, 'EBUSY', Infinity)
@@ -347,7 +345,7 @@ test('what cannot be written is said beside the answer, which goes on as it came
   const shut = (folder: ReturnType<typeof folderOf>) => {
     const read = (path: string): Promise<string> =>
       path.includes('/ledger/') ? Promise.reject(new Error('EBUSY: resource busy, failed: EBUSY')) : folder.$.fs.read(path)
-    return { ...folder, $: { ...folder.$, fs: { ...folder.$.fs, read } } as EngineInterface }
+    return { ...folder, $: standIn(folder.$, { fs: { read } }) }
   }
   for (const spoil of [shut, held(ledgerPath)]) {
     const folder = folderOf()
@@ -397,11 +395,10 @@ test('answers given before a work is open are its first rulings, and none stands
 })
 
 test('answers of a start that ends in a work that stood already are named for rule, and stand in no work', async () => {
-  const mine = { conversations: [{ id: me, title: null, since: timeAt(now) }] }
-  const { files = {} } = worked(me, { ...mine, end: timeAt(now) })
+  const { files = {} } = worked(me, { end: timeAt(now) })
   const ended = { ...(JSON.parse(files[`${data}/shop/work.json`] ?? '') as Work), end: { at: timeAt(now), how: 'done' } }
   const cases: readonly { readonly given: Given; readonly input: JsonObject }[] = [
-    { given: worked(me, mine), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
+    { given: worked(me), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
     { given: { files: { ...files, [`${data}/shop/work.json`]: JSON.stringify(ended) } }, input: { work: 'shop', request: ['It sells tea.'] } },
   ]
   for (const { given, input } of cases) {

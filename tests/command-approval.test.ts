@@ -1,5 +1,4 @@
 // The person's yes to a command of the project's file.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
@@ -9,9 +8,9 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { approvalTexts } from '../mod/text/command-approval.ts'
 import { partTexts } from '../mod/text/long-question.ts'
-import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
-import type { Given } from './engine.ts'
+import { at, callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { type Calls, loadLimit } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 
 const install = 'pnpm install'
 /** The SHA-256 of `install`, by another program. */
@@ -41,10 +40,8 @@ function folderOf(
   engine.state.set('heldWork', 'shop')
   const shown: Shown[] = []
   const programs: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     ui: {
-      ...engine.$.ui,
       ask: (question: string, options: readonly string[]) => {
         shown.push({ question, options })
         // Claude Code refuses a longer one before it opens the dialog.
@@ -61,7 +58,7 @@ function folderOf(
         return { exitCode: 0, stdout: '', stderr: '' }
       },
     },
-  } as unknown as EngineInterface
+  })
   const notes: string[] = []
   const ask = async (command: string, mayAsk?: boolean, signal = run.signal) =>
     mayRun($, { ...(await makeScope($, { ...run, signal })), notes }, command, mayAsk)
@@ -84,7 +81,7 @@ const yesTo = (change: JsonObject): string =>
     words: 'Run it',
     question: install,
     work: 'shop',
-    at: '2026-01-02T03:04:05+00:00',
+    at,
     workspace: '/shop',
     digest,
     ...change,
@@ -360,18 +357,19 @@ test('a yes that cannot be stored counts for this conversation', async () => {
       if (breaks === 'the folder is taken') folder.files.set(held, taken)
       return Promise.resolve('Run it')
     })
-    const { fs } = folder.$ as unknown as { fs: { write: (path: string, text: string) => Promise<void> } }
-    const write = fs.write
-    fs.write = (path, text) =>
-      breaks === 'the disk is full' && path.includes('/policies/')
-        ? Promise.reject(new Error(`$.fs.write(${path}) failed: ENOSPC`))
-        : write(path, text)
+    const { write } = folder.$.fs
+    Object.assign(folder.$.fs, {
+      write: (path: string, text: string) =>
+        breaks === 'the disk is full' && path.includes('/policies/')
+          ? Promise.reject(new Error(`$.fs.write(${path}) failed: ENOSPC`))
+          : write(path, text),
+    } satisfies Calls['fs'])
     expect([await folder.ask(install), await folder.ask(install, false)]).toEqual(['allowed', 'allowed'])
     expect([breaks, folder.stored(), folder.shown.length]).toEqual([breaks, [], 1])
     // `/cd` leads the conversation to another project.
-    const session = { ...folder.$.session, root: () => Promise.resolve('/other') }
     folder.files.set('/other/a.txt', '')
-    const scope = await makeScope({ ...folder.$, session }, run)
+    const there = standIn(folder.$, { session: { root: () => Promise.resolve('/other') } })
+    const scope = await makeScope(there, run)
     expect(await mayRun(folder.$, scope, install, false)).toEqual('unasked')
   }
 })

@@ -3,7 +3,6 @@ import { expect, test } from 'claude-code/testing'
 import type { EntryName } from '../mod/core/config.ts'
 import { jsonFaultAt } from '../mod/core/fields.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
-import { keyOf } from '../mod/core/paths.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { changeSettings, entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
@@ -12,40 +11,17 @@ import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { configProjectTexts } from '../mod/text/config-project.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { data, held, me, run, scopeOf, workRecord } from './caller.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
 const mine = `${data}/my-settings.json`
 const projects = '/shop/.claude/orchestra/config.json'
 const start = '2026-01-02T02:00:00+00:00'
 
 /** A work that this conversation holds in the folder, with the rulings given. */
 const standing = (rulings: readonly JsonObject[] = []): Record<string, string> => ({
-  [`${data}/held/key.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'shop' }),
-  [`${data}/shop/work.json`]: JSON.stringify({
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
-    pluginVersion: '1.0.0',
-    createdAt: start,
-    end: null,
-    sessions: [
-      {
-        number: 1,
-        name: 'shop-1',
-        branch: null,
-        base: null,
-        conversations: [{ id: 'me', title: null, since: start }],
-        start,
-        end: null,
-        way: 'thorough',
-        wayReason: null,
-      },
-    ],
-  }),
+  [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+  [`${data}/shop/work.json`]: JSON.stringify(workRecord()),
   ...(rulings.length === 0
     ? {}
     : { [`${data}/shop/rulings.jsonl`]: rulings.map((one) => `${JSON.stringify(one)}\n`).join('') }),
@@ -75,15 +51,11 @@ interface Desk {
 }
 
 function sit(files: Readonly<Record<string, string>> = {}): Desk {
-  const engine = makeEngine({ files, conversation: 'me' })
+  const engine = makeEngine({ files, conversation: me })
   const copy = { vcs: 'git', root: '/shop', defaultBranch: 'trunk' }
-  const $ = { ...engine.$, vcs: { detect: () => Promise.resolve(copy) } } as unknown as EngineInterface
-  const roots = { data, cache: '/home/ada/.cache/orchestra' }
+  const $ = standIn(engine.$, { vcs: { detect: () => Promise.resolve(copy) } })
   const call: Call = {
-    place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots },
-    signal: new AbortController().signal,
-    patience: { msLeft: 30_000 },
-    whatBars: () => Promise.resolve(null),
+    ...scopeOf(),
     input: {},
     caller: 'person',
     agentId: null,
@@ -277,11 +249,10 @@ test('no working file is deleted while what its entry says may stand in what cou
   // A ruling comes before both files.
   expect(await may(standing([ruling({ agentModel: 99 })]))).toBe(true)
   expect(await may(standing([ruling({ keepWorkingFilesDays: 'all' })]))).toBe(false)
-  for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
+  for (const path of [`${data}/shop/rulings.jsonl`, `${data}/shop/work.json`, held]) {
     const files = standing([ruling({ keepWorkingFilesDays: 30 })])
-    const path = `${data}/${file}`
     const whole = files[path] ?? ''
-    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, false])
+    expect([path, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([path, false])
   }
 })
 
@@ -331,7 +302,7 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
   const run = () => Promise.resolve({ exitCode: 0, stdout: '{"planTier": "max_20x"}', stderr: '' })
   const onUltra = (files: Readonly<Record<string, string>>) => {
     const desk = sit(files)
-    Object.assign(desk.$, { process: { run } })
+    Object.assign(desk.$, standIn(desk.$, { process: { run } }))
     return desk
   }
   const desk = onUltra({})
@@ -348,9 +319,8 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
     )
   } finally {
     // The other tests of this file have no plan.
-    const none = { run: () => Promise.resolve({ exitCode: 1, stdout: '{}', stderr: '' }) }
-    Object.assign(desk.$, { process: none })
-    await readTier(desk.$, true)
+    const none = () => Promise.resolve({ exitCode: 1, stdout: '{}', stderr: '' })
+    await readTier(standIn(desk.$, { process: { run: none } }), true)
   }
 })
 
@@ -447,18 +417,16 @@ test('a change is a line of the log where this conversation holds the folder, an
   expect(parsed(holding, log)).toMatchObject({ kind: 'configured', session: 'shop-1', set: { publishPages: 'ask' } })
 
   const beside = { conversation: 'another', title: null, work: 'shop' }
-  const desk = sit({ ...standing(), [`${data}/held/key.json`]: JSON.stringify(beside) })
+  const desk = sit({ ...standing(), [held]: JSON.stringify(beside) })
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
   expect(desk.engine.files.has(log)).toBe(false)
-  expect(parsed(desk, `${data}/held/key.json`)).toEqual(beside)
+  expect(parsed(desk, held)).toEqual(beside)
 })
 
 // Who may change a value
 
-const heldByAnother = `${data}/held/${await keyOf('/shop')}.json`
-
 const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
-const beside = { ...standing(), [heldByAnother]: another }
+const beside = { ...standing(), [held]: another }
 
 /**
  * A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session unless other
@@ -469,16 +437,13 @@ async function callBeside(origin: string | null, set: JsonObject, files: Readonl
 }
 
 async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: JsonObject) {
-  const $ = {
-    ...desk.$,
+  const $ = standIn(desk.$, {
     env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
-  } as unknown as EngineInterface
+  })
   const caller = origin === null ? 'coordinator' : 'person'
   const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
-  const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
-  const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, run)
-  const holder = (parsed(desk, heldByAnother) as JsonObject | null)?.conversation
+  const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, { ...run, signal: desk.call.signal })
+  const holder = (parsed(desk, held) as JsonObject | null)?.conversation
   const { steps, logged } = desk.engine
   const shown = logged.map((line) => line.text)
   return { text, exitCode, holder, shown, steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
@@ -513,7 +478,7 @@ test("a secret in the other conversation's title does not reach the answer that 
   // Put together as the test runs, so that no scanner takes this file for a leak.
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   const titled = JSON.stringify({ conversation: 'another', title: `Use ${key}`, work: 'shop' })
-  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [heldByAnother]: titled })
+  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [held]: titled })
   expect(exitCode).toBe(1)
   expect(text).toContain(holderStrings.declined('Use [a secret]'))
   expect(text).not.toContain(key)
@@ -536,12 +501,10 @@ test('the person is shown what the coordinator changed, and nothing of what they
 })
 
 test('what the coordinator changed is shown though the next file breaks, and so is a value that did not count', async () => {
-  const desk = sit({ '/shop/a.txt': '' })
-  const { write } = desk.$.fs
-  Object.assign(desk.$.fs, {
-    write: (path: string, text: string) =>
-      path.startsWith(mine) ? Promise.reject(new Error('ENOSPC: no space left')) : write(path, text),
-  })
+  const sound = sit({ '/shop/a.txt': '' })
+  const write = (path: string, text: string) =>
+    path.startsWith(mine) ? Promise.reject(new Error('ENOSPC: no space left')) : sound.$.fs.write(path, text)
+  const desk = { ...sound, $: standIn(sound.$, { fs: { write } }) }
   const set = { gate: 'make', publishPages: 'ask' }
   const shownFirst = configFileTexts.byClaude('gate: was none (default), is now make (project)')
   expect((await callIn(desk, null, set)).shown[0]).toBe(shownFirst)
@@ -566,7 +529,7 @@ test("beside another conversation the person's typed change of a value runs and 
 
 test("a typed change of the project's value takes the folder, and a refused one does not", async () => {
   const changed = await callBeside('composer', { gate: 'make' })
-  expect(changed).toMatchObject({ exitCode: 0, holder: 'me', project: { gate: 'make' } })
+  expect(changed).toMatchObject({ exitCode: 0, holder: me, project: { gate: 'make' } })
   const refused = await callBeside('composer', { gate: 3 })
   expect(refused).toMatchObject({ exitCode: 2, holder: 'another', steps: [] })
 })

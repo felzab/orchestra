@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { historyOf } from '../mod/io/history.ts'
 import { inProject, makeCaller, withGit } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 /** A folder that the repository around it ignores, with signs that a pattern would read. */
@@ -22,7 +23,7 @@ function shop() {
 /** A folder where git ends with 128 and says this. */
 const refusing = (stderr: string, files = {}): EngineInterface => {
   const answer = { exitCode: 128, stdout: '', stderr: `${stderr}\n` }
-  return { ...makeCaller({ files }).$, process: { run: () => Promise.resolve(answer) } } as unknown as EngineInterface
+  return standIn(makeCaller({ files }).$, { process: { run: () => Promise.resolve(answer) } })
 }
 
 test('a folder has git where its repository has a commit and does not ignore it', async () => {
@@ -63,7 +64,7 @@ test('where git is missing, or cannot read what stands there, the folder does no
   const failing = (question: string, stderr: string): EngineInterface => {
     const run = (argv: readonly string[], init: object) =>
       argv.includes(question) ? Promise.resolve({ exitCode: 128, stdout: '', stderr }) : $.process.run(argv, init)
-    return { ...$, process: { run } } as unknown as EngineInterface
+    return standIn($, { process: { run } })
   }
   const broken = 'fatal: failed to resolve HEAD as a valid ref'
   expect(await historyOf(failing('branch', broken), '/shop')).toEqual({ git: 'unreadable', refusal: broken })

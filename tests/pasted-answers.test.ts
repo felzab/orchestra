@@ -1,6 +1,6 @@
 // A page's answers in a prompt: which prompts are recorded without a call, and the text that goes on in the block's place.
 // The events are as Claude Code gave them in recorded runs.
-import type { EngineInterface, PromptOrigin, PromptSubmitInput } from 'claude-code'
+import type { PromptOrigin, PromptSubmitInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Ruling } from '../mod/core/records.ts'
 import { takePrompt } from '../mod/events/turn.ts'
@@ -8,7 +8,7 @@ import { answersTexts } from '../mod/text/answers.ts'
 import { blockTexts } from '../mod/text/block.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 
 const at = '2026-01-01T03:04:05+00:00'
 const rulings = `${data}/shop/rulings.jsonl`
@@ -88,12 +88,10 @@ async function submit(
     ]),
   )
   const append = (one: unknown) => Promise.resolve(void shown.push(one))
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     fs,
-    session: { ...engine.$.session, append },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
+    session: { append },
+  })
   const before = new Map(engine.files)
   const e: PromptSubmitInput = { text, wait: false, origin: { kind: 'composer' }, ...change }
   const changed = await takePrompt($, e, run)

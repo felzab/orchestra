@@ -1,5 +1,4 @@
 // The operation `settle`: what it opens, and what an entry closes by.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf, waitingFolder } from '../mod/core/paths.ts'
 import type { LedgerEntry } from '../mod/core/records.ts'
@@ -11,12 +10,10 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { settleTexts } from '../mod/text/settle.ts'
-import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, callOf, data, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
-const at = recorded.createdAt
-
 const ruling = (number: number, given: object = {}) => ({
   ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes.' },
   ...{ reach: 'work', source: 'chat', withdraws: null, sets: null, note: null, replaces: null, ...given },
@@ -25,7 +22,7 @@ const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSO
 
 /** The work `shop` in its first session, with these entries open as L-1, L-2 and so on, and an order for `CHECK`. */
 function shopWith(entries: readonly object[] = [], more: Readonly<Record<string, string>> = {}) {
-  const mine = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const mine = worked(me)
   const engine = makeCaller({
     files: {
       ...mine.files,
@@ -37,7 +34,7 @@ function shopWith(entries: readonly object[] = [], more: Readonly<Record<string,
       ...more,
     },
   })
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const { $ } = engine
   const call = (operation: string, input: JsonObject = {}) =>
     answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
   return {
@@ -162,7 +159,7 @@ test('a secret in an entry is taken out first, and a work that has ended takes n
   expect([exitCode, text]).toEqual([0, expect.stringContaining('"open[0].text"')])
   expect(await one.open()).toMatchObject([{ text: `Renew ${secretStrings.removed}.` }])
 
-  one.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, end: { at, how: 'done' }, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }))
+  one.files.set(`${shop}/work.json`, JSON.stringify(workRecord({ end: { at, how: 'done' }, sessions: [sessionRecord({ end: at })] })))
   const late = await one.settle({ close: [{ id: 'L-1', how: 'moot', evidence: 'Seen.' }] })
   expect(late).toEqual({ exitCode: 1, text: expect.stringContaining(settleTexts.workEnded('shop')) })
 })

@@ -1,10 +1,11 @@
 // The set-up of a tree by the project's command, and what is kept of it.
-import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
+import type { ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { mayRun } from '../mod/io/command-approval.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { keepSetUp, setUpNote, setUpTree } from '../mod/io/tree-setup.ts'
 import { agentFiles, data, faultsIn, held, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const command = 'pnpm install'
 const tree = { agentId: 'a7', path: `/Läden & mehr/.claude/worktrees/agent-a7`, branch: 'worktree-agent-a7', commit: null }
@@ -71,8 +72,7 @@ test('an allowed command runs in the tree, and is stopped once its ten minutes a
     }
     return { next: () => over, return: stop }
   }
-  const settings = { read: () => Promise.resolve(undefined) }
-  const $ = { ...one.$, process: { ...one.$.process, spawn }, settings } as unknown as EngineInterface
+  const $ = standIn(one.$, { process: { spawn }, settings: { read: () => Promise.resolve(undefined) } })
   const running = setUpTree($, one.scope, tree)
   await hasBegun
   await $.clock.sleep(10 * 60_000 - 1)

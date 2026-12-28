@@ -1,15 +1,7 @@
 // The person's stop: the operation and its command, the hold it registers, and the two places where a fault refuses while
 // it stands.
-import type {
-  AgentReportInput,
-  AgentReportResult,
-  AgentSpawnResult,
-  EngineInterface,
-  On,
-  ToolCallInput,
-  ToolCallResult,
-} from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import type { EngineInterface, On, ToolCallInput, ToolCallResult } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
 import type { Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -26,27 +18,12 @@ import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import {
-  answerFrom,
-  callOf,
-  data,
-  faultsIn,
-  held,
-  inProject,
-  logged,
-  makeCaller,
-  me,
-  recorded,
-  run,
-  shownIn,
-  worked,
-} from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { answerFrom, callOf, data, faultsIn, held, inProject, logged, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
+import { type Calls, loadLimit, now, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 
 /** An agent of orchestra's of the work `shop`, by its id and name, with its index and its record. */
 const agentOf = (agentId: string, name: string, state = 'running'): Record<string, string> => ({
@@ -72,12 +49,9 @@ function folderOf(
 ) {
   const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
   const stops: string[] = []
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
     tool: {
-      ...engine.$.tool,
       call: (input: { tool: string; task_id: string }) => {
         stops.push(input.task_id)
         if (refusing[input.task_id] === 'deny') return Promise.resolve({ deny: 'No task of that id.' })
@@ -87,7 +61,7 @@ function folderOf(
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, stops }
 }
 
@@ -320,7 +294,7 @@ test('of a stop with finish and a plain one typed one after the other the last c
   const told = await answerReport(
     folder.$,
     { ...ended, provider: { plugin: 'orchestra@inline', tier: 'user' } },
-    going((e: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: e.text })),
+    { ...run, goOn: (e) => Promise.resolve({ text: e.text }) },
   )
   expect(told.text).toBe(`${endTexts.failed('CHECK')}\n${endTexts.lastEnded(stopTexts.steps)}`)
   await stopWith(folder, { goOn: true })
@@ -342,22 +316,18 @@ function ordered(session: Partial<Session> = {}) {
   return folder
 }
 
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
-
 /** A message that starts the ended agent of this id again, through the registry's own holds. */
 const resume = ($: EngineInterface, agentId: string, started: () => void = () => undefined) =>
   answerSpawn(
     $,
     { ...resumed, resume: { agentId } },
-    going((): Promise<AgentSpawnResult> => {
-      started()
-      return Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    }),
+    {
+      ...run,
+      goOn: () => {
+        started()
+        return Promise.resolve({ model: 'claude-opus-5-5', agentId })
+      },
+    },
     makeRegistry($).dispatchHolds)
 
 test('the stop of the session holds a message where another conversation holds the folder', async () => {
@@ -388,19 +358,25 @@ test('while the stop stands a check and a message wait in the ledger, and once t
     answerSpawn(
       folder.$,
       { ...resumed, tool_use_id: e.tool_use_id, name: 'CHECK-5', resume: undefined },
-      going((): Promise<AgentSpawnResult> => {
-        starts.push('CHECK-5')
-        return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
-      }),
+      {
+        ...run,
+        goOn: () => {
+          starts.push('CHECK-5')
+          return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
+        },
+      },
       holds)
   const call = () =>
     answerAgentCall(
       folder.$,
       { tool: 'Agent', tool_use_id: 'u1', ...callOfCheck },
-      going(async (e: ToolCallInput): Promise<ToolCallResult> => {
-        await spawnOf(e)
-        return { result: 'started' }
-      }),
+      {
+        ...run,
+        goOn: async (e) => {
+          await spawnOf(e)
+          return { result: 'started' }
+        },
+      },
       holds)
   const startAll = async () => {
     return [(await call()).deny, (await resume(folder.$, 'a1', () => starts.push('a1'))).deny]
@@ -477,7 +453,7 @@ test('what waited for a free place or for the week is named as the stop is lifte
     const reset = { id: 'L-3', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-7' }
     folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${JSON.stringify(reset)}\n`)
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
-    const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
+    const $ = standIn(folder.$, { session: { usage } })
     const { text } = await stopWith({ $ }, { goOn: true })
     expect([percentUsed, [...text.matchAll(/^- (L-\d):/gm)].map(([, id]) => id)]).toEqual([percentUsed, named])
     expect([percentUsed, text.includes(stopTexts.lifted)]).toEqual([percentUsed, percentUsed < 95])
@@ -486,14 +462,14 @@ test('what waited for a free place or for the week is named as the stop is lifte
 
 test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
   const folder = stoppedIn(me)
-  const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
-  const till = { ...recorded, name: 'till', workspace: '/till', sessions: ended }
+  const ended = sessionRecord({ name: 'till-1', end: '2020-01-02T03:04:05+00:00' })
+  const till = workRecord({ name: 'till', workspace: '/till', sessions: [ended] })
   folder.files.set(`${data}/till/work.json`, JSON.stringify(till))
   const swept = '/home/ada/.cache/orchestra/till/till-1'
   folder.files.set(`${swept}/a.txt`, '')
   // A listing that is none breaks the sweep. A refused call would be no fault of orchestra's.
   const list = (path: string) => (path === swept ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path))
-  const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { fs: { list } })
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)
   expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
@@ -549,21 +525,14 @@ function registered(
   {
     stoppedAt = null as string | null,
     files = {} as Record<string, string>,
-    // What a test answers in place of Claude Code.
-    planted = {} as Record<string, () => unknown>,
+    calls = {} as Calls,
   },
   beneath: { agent?: () => ToolCallResult; spawn?: () => void } = {},
 ) {
   const engine = ordered({ stoppedAt })
   for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
-  const others = ((event: string, ...rest: unknown[]) =>
-    Object.hasOwn(planted, event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
-  answerFrom(engine, others, me)
-  for (const [event, handler] of Object.entries(planted)) (on as (...all: unknown[]) => unknown)(event, handler)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
+  answerFrom({ $: standIn(engine.$, calls) }, on)
   on('state.get', { plugin: 'orchestra', key: 'heldWork' }, () => ({ value: { value: 'shop', version: 1 } }))
-  on('agent.list', () => ({ value: [] }))
   const reached = { agent: 0, spawn: 0 }
   on('tool.call', { tool: 'Agent' }, () => {
     reached.agent += 1
@@ -596,13 +565,16 @@ test("while the stop stands, a start of orchestra's whose handler breaks before 
   const { engine, reached } = registered(on, {
     stoppedAt: timeAt(now),
     files: brokenIndex,
-    planted: Object.fromEntries([
-      // The first look for the folder, before any hold is asked, is not answered once.
-      [
-        'session.root',
-        () => (root.isOut ? ((root.isOut = false), { deny: 'did not answer within 10000ms' }) : { value: '/shop' }),
-      ],
-    ]),
+    calls: {
+      session: {
+        // The first look for the folder, before any hold is asked, is not answered once.
+        root: () => {
+          if (!root.isOut) return Promise.resolve('/shop')
+          root.isOut = false
+          return Promise.reject(new Error('did not answer within 10000ms'))
+        },
+      },
+    },
   })
   // Read during a switch too, so they say nothing of who stopped what.
   const fault = 'Nothing new starts until the person goes on, and orchestra had a fault of its own, so'
@@ -642,7 +614,7 @@ test("a start whose handler breaks after it went on keeps Claude Code's answer, 
     on,
     {
       files: agentOf('a7', 'CHECK-8', 'reported'),
-      planted: Object.fromEntries([['fs.remove', () => ({ deny: 'did not answer within 10000ms' })]]),
+      calls: { fs: { remove: () => Promise.reject(new Error('did not answer within 10000ms')) } },
     },
     {
       agent: () => {

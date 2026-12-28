@@ -3,7 +3,7 @@
 import type { SettingsReadInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { layBaseRef } from '../mod/events/settings.ts'
-import { makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 /** What Claude Code read, and what `layBaseRef` answers with it. */
@@ -29,7 +29,7 @@ test('a plain chat, an ended session, a folder another one took and a read of on
   const fresh = { worktree: { baseRef: 'fresh' } }
   for (const { answer, read } of [
     await answered({}, fresh),
-    await answered(worked(me, { end: recorded.createdAt }), fresh),
+    await answered(worked(me, { end: at }), fresh),
     await answered(worked('another'), fresh),
     await answered(worked(me), fresh, { source: 'user', layers: [] }),
   ]) {

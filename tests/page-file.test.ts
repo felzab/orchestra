@@ -1,12 +1,11 @@
 // The file of a page: where it stands, what is in it, and that a long one is whole. The template here is a small one: that
 // the real one shows the data is seen by scripts/page-test.ts in a browser.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { show } from '../mod/ops/show.ts'
 import { callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { type Calls, loadLimit, standIn } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1/pages'
 const scratchpad = '/tmp/claude/scratchpad'
@@ -31,7 +30,6 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
   })
   const limit = 4 * 1024 * 1024
   const fs = {
-    ...engine.$.fs,
     write: (path: string, text: string) =>
       new TextEncoder().encode(text).length > limit
         ? Promise.reject(new Error(`$.fs.write(${path}) failed: over 4 MiB`))
@@ -40,7 +38,7 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
       fault === 'held' && /-1\.html$/.test(to)
         ? Promise.reject(new Error(`EPERM: operation not permitted, rename '${from}' failed: EPERM`))
         : engine.$.fs.rename(from, to),
-  }
+  } satisfies Calls['fs']
   const process = {
     run: (argv: readonly string[], { cwd = '' }: { readonly cwd?: string } = {}) => {
       if (argv[0] === 'git') return Promise.reject(new Error('$.process.run(git) failed to start: ENOENT'))
@@ -52,8 +50,7 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
     },
   }
   const info = async () => ({ ...(await engine.$.session.info()), ...(scratchpadDir === undefined ? {} : { scratchpadDir }) })
-  const session = { ...engine.$.session, info }
-  const $ = { ...engine.$, plugin: { root: '/plugin' }, fs, process, session } as unknown as EngineInterface
+  const $ = standIn(engine.$, { fs, process, session: { info } })
   const askWith = (title: string, ...items: readonly JsonObject[]) =>
     answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', { title, items }), run)
   const ask = (...items: readonly JsonObject[]) => askWith('The header', ...items)

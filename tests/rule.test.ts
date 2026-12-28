@@ -1,5 +1,4 @@
 // What the person decides in the chat, driven through the dispatch as the coordinator calls it.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Ruling } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
@@ -10,14 +9,14 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { at, callOf, data, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 
 const path = `${data}/shop/rulings.jsonl`
 const mine = `${data}/my-settings.json`
 const inDialog: Ruling = {
   number: 1,
-  at: '2026-01-02T03:04:05+00:00',
+  at,
   session: 'shop-1',
   question: 'Which colour?',
   options: ['Blue (Recommended)', 'Red'],
@@ -41,7 +40,7 @@ function deskOf(rulings: readonly Ruling[], files: Given['files'] = {}, answers:
     [...stuck].some((one) => file.startsWith(one)) ? Promise.reject(new Error('EBUSY: failed: EBUSY')) : Promise.resolve()
   const remove = (file: string) => free(file).then(() => engine.$.fs.remove(file))
   const write = (file: string, text: string) => free(file).then(() => engine.$.fs.write(file, text))
-  const $ = { ...engine.$, fs: { ...engine.$.fs, remove, write } } as EngineInterface
+  const $ = standIn(engine.$, { fs: { remove, write } })
   const call = (operation: string, input: JsonObject = {}, caller: Caller | 'script' = 'coordinator'): Promise<Answer> => {
     const incoming = caller === 'script' ? { ...callOf(operation, 'person', input), origin: 'sdk' } : callOf(operation, caller, input)
     return answerCall($, makeRegistry($), incoming, run)
@@ -62,10 +61,9 @@ function deskOf(rulings: readonly Ruling[], files: Given['files'] = {}, answers:
         .map((line) => JSON.parse(line) as Ruling),
     /** The session ends, and the next one of the work begins where `isBegun` says so. */
     goOn: (isBegun = true) => {
-      const [first] = recorded.sessions
-      const next = isBegun ? [{ ...first, number: 2, name: 'shop-2' }] : []
-      const sessions = [{ ...first, end: '2026-01-02T04:04:05+00:00' }, ...next]
-      engine.files.set(`${data}/shop/work.json`, JSON.stringify({ ...recorded, sessions }))
+      const next = isBegun ? [sessionRecord({ number: 2, name: 'shop-2' })] : []
+      const sessions = [sessionRecord({ end: '2026-01-02T04:04:05+00:00' }), ...next]
+      engine.files.set(`${data}/shop/work.json`, JSON.stringify(workRecord({ sessions })))
     },
   }
 }
@@ -251,7 +249,7 @@ test('before a session or a work is open the answer says when the call will be t
   }
   expect(between.stored()).toEqual([inDialog])
   // A wish that comes after the work has ended is read nowhere any more.
-  const ended = { ...recorded, sessions: recorded.sessions.map((one) => ({ ...one, end: recorded.createdAt })), end: { at: recorded.createdAt, how: 'done' } }
+  const ended = workRecord({ sessions: [sessionRecord({ end: at })], end: { at, how: 'done' } })
   between.files.set(`${data}/shop/work.json`, JSON.stringify(ended))
   expect((await between.rule({ words: 'Print it too.', reach: 'work' })).exitCode).toBe(1)
 
