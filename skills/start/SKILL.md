@@ -164,7 +164,7 @@ no other folder can take the main version meanwhile. Where Git says that another
 that folder, but ask them to write in a conversation there, before they close this one: "Merge the Git branch <branch>." On any other refusal or a
 conflict run `git merge --abort`, switch back and tell them what Git said.
 
-Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
+Then write the closing message, at most 15 lines and 250 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
 - what they have now and how they use it; with figures from data, how many rows were read of how many, where they see how
