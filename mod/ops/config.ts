@@ -85,7 +85,7 @@ async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
   const names = Object.keys(set).filter(isEntry)
   const before = await readSettings($, call, null, set.usageStopPercent !== undefined)
   if (names.length > 0) return change($, call, set, names, before)
-  // By this Claude knows which of them to name to the person before the work begins.
+  // By this Claude knows which of them the person has not agreed to yet.
   const isNew = await withoutYes($, call, [...new Set(commandsOf(before.inForce))])
   return { kind: 'ran', text: [listOf(before), ...(isNew.length === 0 ? [] : [configProjectTexts.withoutYes(isNew)])].join('\n') }
 }

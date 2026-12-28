@@ -12,7 +12,7 @@ const short = (text: string): string => {
 }
 
 const toAuto = 'Switch to auto mode now, and then write "I\'m leaving": Claude then takes up what was refused meanwhile.'
-const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
+const asksForAll = `In this mode Claude can change no file and run almost no command until you are back, so hardly anything goes on. ${toAuto}`
 
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
 const toHear =
@@ -69,11 +69,11 @@ export const awayTexts = {
     "Every question to you is kept until you are back, and where it can be undone Claude builds on by what it recommends. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
   held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.',
   endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
-  /** By the permission mode, for each in which Claude Code asks about what an agent does all the time. */
+  /** By the permission mode, for each in which Claude Code asks about the work all the time. */
   modes: {
     default: asksForAll,
     plan: asksForAll,
-    acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
+    acceptEdits: `In this mode Claude can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
   } as Readonly<Partial<Record<string, string>>>,
   /** By where the person changes that setting of Claude Code's, since nothing says that the app's `/config` holds it. */
   phone: {

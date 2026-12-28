@@ -21,10 +21,10 @@ export const startViewTexts = {
     'build this?" would say, and, in that case alone, as its last line /orchestra:start and nothing else.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
   defaultMode:
-    'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
-    `command they have not allowed. ${askedLess}`,
+    'This conversation is in default mode, where Claude Code asks the person about each edit and each command ' +
+    `they have not allowed. ${askedLess}`,
   acceptEditsMode:
-    'This conversation is in accept-edits mode, where Claude Code asks the person about each command of an agent that ' +
+    'This conversation is in accept-edits mode, where Claude Code asks the person about each command ' +
     `they have not allowed. ${askedLess}`,
 
   // A work that waits and is not gone on with
