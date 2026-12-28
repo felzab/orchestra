@@ -207,7 +207,7 @@ export interface LedgerEntry {
   /** When it was opened. */
   readonly at: string
   /**
-   * `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
+   * `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
    * or one this release does not know.
    */
   readonly kind: string
@@ -215,8 +215,8 @@ export interface LedgerEntry {
   /** `coordinator`, `person`, an agent's name or the outside party's. */
   readonly holder: string
   /**
-   * What an action waits for: `reported:<NAME>`, `slot` for a free place among the agents that run at once, `go-on` for the
-   * person to lift a stop, `reset`, or one this release does not know.
+   * With `dispatch` and `message`: what it waits for, which is `slot` for a free place among the agents that run at once,
+   * `go-on` for the person to lift a stop, `reset` for the week, or one this release does not know.
    */
   readonly trigger?: string
   /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */

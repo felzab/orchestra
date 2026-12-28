@@ -156,14 +156,14 @@ Opens entries of the ledger, and closes those that are done with. Who may call i
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `open` | a list, each an object, with `kind`, `text`, `holder`, `trigger`, `options`, `recommended` | no | New entries. Where one is refused none is opened. |
+| `open` | a list, each an object, with `kind`, `text`, `holder`, `options`, `recommended` | no | New entries. Where one is refused none is opened. |
 | `close` | a list, each an object, with `id`, `how`, `evidence` | no | Entries that are done with. Where one is refused none is closed. |
 
 By hand:
 
 1. Write no key, password or other secret into byhand.md, and put "[removed: looked like a secret]" in its place.
 2. For each entry of the ledger that is done with, write its id, how it ended, as fixed, not a defect, moot or ruled, and the evidence.
-3. For each new entry, write its kind, its text and who holds it, and for an action what it waits for.
+3. For each new entry, write its kind, its text and who holds it.
 4. For an entry that an ended work left, such as shop-L-7, write its evidence into the byhand.md of that work, and delete the one file of that name below waiting/ in orchestra's data folder.
 5. [Write it down](#writing-down-what-was-done-by-hand).
 

@@ -587,10 +587,10 @@ the highest number.
 | `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
 | `at` | a time | When the line was written |
 | `event` | one of `open`, `change`, `close` | What the line does |
-| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for an agent's start or a message held back. |
+| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `step`, `upstream`, `question`, or `dispatch` and `message` for an agent's start or a message held back. |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or somebody outside |
-| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `reported:NAME`, for an agent's answer |
+| `trigger` | text or `null` | With `dispatch` and `message`: what it waits for, which is `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |

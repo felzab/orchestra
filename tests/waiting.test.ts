@@ -16,7 +16,7 @@ import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from
 const left = {
   id: 'L-1',
   at: recorded.createdAt,
-  kind: 'action',
+  kind: 'step',
   text: 'Ask for the logo',
   holder: 'person',
   trigger: null,
@@ -92,7 +92,7 @@ test('what a work leaves is one file each, and any conversation of the project c
     open('L-4', 'question', 'person', { options: ['Red', 'Blue'], recommended: 'Red' }),
     open('L-5', 'step', 'person'),
     open('L-6', 'upstream', 'https://example.org/issues/7'),
-    open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
+    open('L-7', 'message', 'coordinator', { trigger: 'reset', agent: 'CHECK' }),
     open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
     open('L-10', 'step', 'coordinator', { text: 'Order the sign.' }),
   ]

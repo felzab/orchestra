@@ -61,7 +61,6 @@ const until = (trigger: string | null): string => {
 
 /** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
 const plainKinds: Readonly<Record<string, string>> = {
-  action: 'to do',
   step: 'to do',
   upstream: 'a fault in a program this project uses',
 }

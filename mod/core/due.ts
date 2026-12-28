@@ -82,14 +82,18 @@ function findCome(facts: DueFacts): readonly Due[] {
   })
 }
 
-function whyCome({ kind, trigger = '' }: LedgerEntry, { isWeekHeld, helpers, running }: DueFacts): string | null {
-  if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
-  // The lift of the stop names it too, and the turn may have ended before it went out.
-  if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
-  // Where an agent runs, the text at its end names what waits for a free place.
-  if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
-  const [, name] = /^reported:(.+)$/.exec(trigger) ?? []
-  const agent = kind === 'action' ? helpers.find((one) => one.name === name) : undefined
-  if (agent === undefined || agent.state === 'dispatched' || agent.state === 'running') return null
-  return agent.state === 'reported' ? dueTexts.reported(agent.name) : dueTexts.unreported(agent.name)
+function whyCome({ trigger }: LedgerEntry, { isWeekHeld, running }: DueFacts): string | null {
+  if (isWeekHeld) return null
+  switch (trigger) {
+    case 'reset':
+      return dueTexts.weekFree
+    // The lift of the stop names it too, and the turn may have ended before it went out.
+    case 'go-on':
+      return dueTexts.wentOn
+    // Where an agent runs, the text at its end names what waits for a free place.
+    case 'slot':
+      return running.length > 0 ? null : dueTexts.slotFree
+    default:
+      return null
+  }
 }

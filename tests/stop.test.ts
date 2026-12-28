@@ -428,7 +428,7 @@ test('while the stop stands a check and a message wait in the ledger, and once t
 
 // Going on by a typed start, which begin uses up where it takes the folder
 
-/** The work `shop` with its stop set, a dispatch and an action that waited for it and a dispatch for a free place, held by `holder`. */
+/** The work `shop` with its stop set, a dispatch that waited for it and one for a free place, held by `holder`. */
 function stoppedIn(holder: string) {
   const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
   folder.files.set(held, JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }))
@@ -442,8 +442,7 @@ function stoppedIn(holder: string) {
     trigger,
     agent,
   })
-  const queued = { ...entry('L-3', '', 'go-on'), kind: 'action', text: 'Tag the release.', agent: undefined }
-  const lines = [entry('L-1', 'CHECK-5', 'go-on'), entry('L-2', 'CHECK-3', 'slot'), queued]
+  const lines = [entry('L-1', 'CHECK-5', 'go-on'), entry('L-2', 'CHECK-3', 'slot')]
   folder.files.set(ledger, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
   return folder
 }
@@ -463,20 +462,19 @@ test('a typed start lifts the stop where begin takes the folder, from another co
     // What waited for a free place was named at no end while the stop stood.
     expect(text).toContain('- L-1: Dispatch CHECK-5: make the same Agent call again.')
     expect(text).toContain('- L-2: Dispatch CHECK-3: make the same Agent call again.')
-    expect(text).toContain('- L-3: Tag the release.')
-    expect(openIn(folder.files)).toEqual(['L-1', 'L-2', 'L-3'])
+    expect(openIn(folder.files)).toEqual(['L-1', 'L-2'])
     expect(logged(folder)).toContain('stopLifted')
   }
 })
 
 test('what waited for a free place or for the week is named as the stop is lifted only where the week lets it start', async () => {
   for (const [percentUsed, named] of [
-    [12, ['L-1', 'L-2', 'L-3', 'L-4']],
+    [12, ['L-1', 'L-2', 'L-3']],
     // Made again now, a start would be held once more and stand in the ledger twice.
-    [96, ['L-3']],
+    [96, []],
   ] as const) {
     const folder = stoppedIn(me)
-    const reset = { id: 'L-4', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-7' }
+    const reset = { id: 'L-3', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-7' }
     folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${JSON.stringify(reset)}\n`)
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
     const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface

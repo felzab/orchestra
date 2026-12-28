@@ -11,8 +11,8 @@ import { endWaitingTexts } from '../text/end-waiting.ts'
 import { entryTexts } from '../text/entries.ts'
 
 /**
- * Whether an entry is still owed once its work has ended. A call held back, an action and an agent's question all wait for
- * agents of that work.
+ * Whether an entry is still owed once its work has ended. A call held back and an agent's question both wait for agents
+ * of that work.
  */
 export const outlives = (entry: LedgerEntry): boolean => ['step', 'upstream'].includes(entry.kind) || isForPerson(entry)
 

@@ -226,12 +226,10 @@ async function lift(
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
   // What waited for a free place or for the week was named at no end while the stop stood. While the week holds new agents
-  // no start is named: made again now, it would be held once more and stand in the ledger twice. The end of a turn names it
+  // none is named: made again now, it would be held once more and stand in the ledger twice. The end of a turn names it
   // once the week is free.
   const isHeld = await step(stopSteps.week, () => isWeekHeld($, scope))
-  const waiting = items.filter(({ kind, trigger = '' }) =>
-    isHeld ? trigger === 'go-on' && kind === 'action' : ['go-on', 'slot', 'reset'].includes(trigger),
-  )
+  const waiting = isHeld ? [] : items.filter(({ trigger }) => trigger !== undefined)
   const answer = ran([
     isHeld ? stopTexts.liftedWhileHeld : stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),

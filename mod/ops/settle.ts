@@ -3,7 +3,7 @@
 // A call is done whole or not at all: everything in it is judged first, against the ledger and the rulings as they stand, and
 // the ledger's lines then go out in one write.
 import type { EngineInterface } from 'claude-code'
-import { briefFile, rulingsFile } from '../core/paths.ts'
+import { rulingsFile } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asRuling, type LedgerEntry, type Ruling } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
@@ -34,7 +34,6 @@ const givenIn = (fields: JsonObject): Given => fields
 
 /** What Claude opens, each kind with the fields it needs beside those of every entry. Any other field is another kind's. */
 const kinds: Readonly<Record<string, readonly string[]>> = {
-  action: ['trigger'],
   step: [],
   upstream: [],
   question: ['options', 'recommended'],
@@ -65,7 +64,6 @@ const listOf = (description: string, properties: Readonly<Record<string, Schema>
 })
 
 const besides: Readonly<Record<string, Schema>> = {
-  trigger: formed('^(?:reported:[^\\s/\\\\]+|slot|reset|go-on)$', settleFields.trigger),
   options: { type: 'array', items: text(), minItems: 2, description: settleFields.options },
   recommended: text(settleFields.recommended),
 }
@@ -205,7 +203,6 @@ async function settleOwn($: EngineInterface, call: Call, { open = [], close = []
   if (work.end !== null) return refuse(settleTexts.workEnded(work.name))
 
   const [ledger, rulings] = await Promise.all([readOpen($, call), readLines($, rulingsFile(folder), asRuling)])
-  const strangers = await Promise.all(open.map(({ trigger = '' }) => findStranger($, folder, trigger)))
   const refusals = [
     ...judgeCloses(close, (ruling) => standingRulings(rulings.items).some(({ numbers }) => numbers.includes(ruling))),
     ...close.flatMap(({ id, how }) => {
@@ -214,7 +211,6 @@ async function settleOwn($: EngineInterface, call: Call, { open = [], close = []
       if (!closable.includes(kind)) return [settleTexts.notTaken(id, kind)]
       return heldBack.includes(kind) && how !== 'moot' ? [settleTexts.onlyMoot(id)] : []
     }),
-    ...strangers.flatMap((one) => (one === null ? [] : [settleTexts.noAgent(one)])),
   ]
   if (refusals.length > 0) {
     // What a call names may stand in a line that cannot be read.
@@ -232,10 +228,4 @@ async function settleOwn($: EngineInterface, call: Call, { open = [], close = []
     close.length > 0 ? settleTexts.closed(close) : null,
     ...sayAskedLater(close, ledger.items, rulings.items),
   ])
-}
-
-/** The trigger that names an agent without an order, or `null`. */
-async function findStranger($: EngineInterface, folder: string, trigger: string): Promise<string | null> {
-  const [, agent] = /^reported:(.+)$/.exec(trigger) ?? []
-  return agent === undefined || (await $.fs.exists(briefFile(folder, agent))) ? null : trigger
 }

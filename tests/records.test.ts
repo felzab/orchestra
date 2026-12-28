@@ -66,7 +66,7 @@ const written: Required<WrittenThing> = {
 }
 /** What an entry of the ledger can hold beside what it always has, but for `askedAt`. */
 const besideEntry = {
-  trigger: 'reported:CART',
+  trigger: 'slot',
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
@@ -75,7 +75,7 @@ const besideEntry = {
 const waiting: Required<WaitingEntry> = {
   id: 'L-1',
   at,
-  kind: 'action',
+  kind: 'step',
   text: 'Publish the page.',
   holder: 'person',
   ...besideEntry,
@@ -159,7 +159,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt'> = {
   id: 'L-1',
   at,
   event: 'change',
-  kind: 'action',
+  kind: 'step',
   text: 'Land the cart.',
   holder: 'coordinator',
   ...besideEntry,
@@ -442,7 +442,7 @@ test('an entry stays open over the sessions of a work until a line closes it', (
   }
   const open = { event: 'open', holder: 'coordinator' }
   const first = [
-    line({ ...open, id: 'L-1', kind: 'action', text: 'Mend the total.', addedLater: 'high' }),
+    line({ ...open, id: 'L-1', kind: 'step', text: 'Mend the total.', addedLater: 'high' }),
     line({ ...open, id: 'L-2', kind: 'step', text: 'Ask for the key.' }),
   ]
   const second = [
@@ -451,7 +451,7 @@ test('an entry stays open over the sessions of a work until a line closes it', (
     line({ id: 'L-2', event: 'close', how: 'done', evidence: 'The key is there.' }),
   ]
   expect(openEntries([...first, ...second])).toEqual([
-    { id: 'L-1', at, kind: 'action', text: 'Mend the total.', addedLater: 'high', holder: 'CART' },
+    { id: 'L-1', at, kind: 'step', text: 'Mend the total.', addedLater: 'high', holder: 'CART' },
     { id: 'L-3', at, kind: 'of-a-later-release', text: 'Something new.', holder: 'coordinator', trigger: 'go-on' },
   ])
 })

@@ -11,7 +11,6 @@ export const settleFields = {
   open: 'New entries. Where one is refused none is opened.',
   text: 'What is to be done. For a question, the question as it is put to the person.',
   holder: 'Who holds it: coordinator, which is you, person, or somebody outside. A question takes person.',
-  trigger: "For an action, what it waits for: reported:NAME for an agent's answer, slot, reset or go-on.",
   options: 'For a question: what the person can choose from.',
   recommended: 'For a question: the one of its options that is recommended.',
   close: 'Entries that are done with. Where one is refused none is closed.',
@@ -45,7 +44,6 @@ export const settleTexts = {
   noEvidence: (id: string): string => `${id} was given no evidence.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noRuling: (id: string, ruling: number): string => `${id} names the ruling ${String(ruling)}, and none of that number stands.`,
-  noAgent: (trigger: string): string => `${quoted(trigger)} names no agent that has an order in this work.`,
 
   // What was done
   opened: (entries: readonly { readonly id: string; readonly kind: string }[]): string =>
@@ -70,7 +68,7 @@ export const settleSteps = {
 export const settleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
   'For each entry of the ledger that is done with, write its id, how it ended, as fixed, not a defect, moot or ruled, and the evidence.',
-  'For each new entry, write its kind, its text and who holds it, and for an action what it waits for.',
+  'For each new entry, write its kind, its text and who holds it.',
   "For an entry that an ended work left, such as shop-L-7, write its evidence into the byhand.md of that work, and delete the one file of that name below waiting/ in orchestra's data folder.",
   noteByHand,
 ]

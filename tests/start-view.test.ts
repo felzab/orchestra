@@ -105,7 +105,7 @@ test('of a session that stopped the view names what waits, who was cut off and w
           { kind: 'question', text: 'Which colour?', holder: 'person' },
           { kind: 'dispatch', text: 'Send CHECK-3', holder: 'coordinator', agent: 'CHECK-3', trigger: 'reset' },
           { kind: 'message', text: 'Look again', holder: 'coordinator', agent: 'CHECK', trigger: 'go-on' },
-          { kind: 'action', text: 'Turn on the lights', holder: 'coordinator' },
+          { kind: 'step', text: 'Turn on the lights', holder: 'coordinator' },
           ...more,
         ]),
         ...agentFiles('a1', 'CHECK', { state: 'reported', report: `${shop}/reports/CHECK.1.md` }),
