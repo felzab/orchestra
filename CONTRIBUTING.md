@@ -117,7 +117,7 @@ that changes files. The packages in `package.json` are development tools, and on
 none of them does; pnpm refuses a release younger than seven days. The repository also takes no feature
 that leaves out Windows, macOS or Linux, no message that interrupts a person who has nothing to act on,
 and no check, document or option that nobody would miss. The goals behind this stand in
-[`.claude/orchestra/goals.md`](.claude/orchestra/goals.md) and [`guide/goals.md`](guide/goals.md).
+[`.claude/orchestra/goals.md`](.claude/orchestra/goals.md).
 
 ## What the repository publishes
 
@@ -135,8 +135,7 @@ project's name belongs in a file or a commit message.
 | TypeScript types | PascalCase, with no `I` in front | the linter |
 | An operation, its tool and its name after `/orchestra:do` | one name for all three: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
-| A checklist | the noun of what it guards, such as `logic` or `words` | the reviewer |
-| A key in a state or configuration file | camelCase, but for the dotted `land.steps` and `tree.setup` | the reviewer |
+| A key in a state or configuration file | camelCase, but for the dotted `tree.setup` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
 
 ## Commits and pull requests
@@ -168,8 +167,7 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 | Scope | What it covers |
 | --- | --- |
 | `Mod` | the program: `mod/`, `hooks/` and `types/` |
-| `Guide` | `guide/`, `jobs/` and `checklists/`, the rules orchestra's agents work by |
-| `Agents` | `agents/`, the definitions of the agents |
+| `Guide` | `guide/`, the pages Claude reads where a start or a command sends it there |
 | `Pages` | `skills/`, the pages of the commands |
 | `Evals` | `evals/` |
 | `Tests` | `tests/` and `checks/`, where a commit changes nothing else |
@@ -182,30 +180,33 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 ## Evaluations
 
-A change to what a start says, on `skills/start/SKILL.md`, `guide/coordinator.md` or `guide/planning.md`, is
-evaluated by the four cases in `evals/start-shapes/`. Each run plays a start with a real model, takes some
-minutes and counts against your own weekly limit. Run it on Linux or in WSL, from the root of your tree, with
-the effort named, since the tool may choose a lower one by itself:
+Each evaluation runs a real model and counts against your own weekly limit. Run it on Linux or in WSL.
+
+A change to what a start says, on `skills/start/SKILL.md`, `guide/waiting.md` or `guide/other-work.md`, is
+evaluated by the four cases in `evals/start-shapes/`. Run them from the root of your tree, with the effort named,
+since the tool may choose a lower one by itself:
 
 ```sh
 CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
 
-Two more cases measure the review, on Linux or in WSL too. The first takes far more of your weekly limit than a start:
+Two more cases measure how a work is checked:
 
 - **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for
-  each class of fault, and says which of them the review found and which reader found each. Run it after a change to
-  `checklists/`, to `jobs/review-code.md` or to who reads what: it shows that no class of fault has lost its reader. It
-  cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all thirteen.
-  What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a reader works
-  by.
+  each class of fault. It says which agent found which of them, and which the person was told of. Run it after a change to
+  section 5 of `skills/start/SKILL.md` or to the words of the order that whoever checks gets: it shows that no class of
+  fault is passed over since. It cannot show which of two orders is better, since one careful reader finds all thirteen.
+  What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what an agent that
+  checks works by.
 
-  An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary
-  session, and one agent that holds the key grades what it left. Runs took 10 to 19 minutes and 0.4 to 1 percent of a
-  normal week of the largest plan; the grading takes less than a minute and adds next to nothing. Read first what is used,
-  with `claude -p "/usage"`, and begin only while the week stands below 97.5 percent, since this run sends out no further
-  agent from 99 percent on.
+  Run it in both forms, since orchestra checks a work of more than about 5,000 lines otherwise than a smaller one. As it
+  stands, one agent checks all of it. With `large.md` behind the request, one follows each thing that is kept, and one
+  more tries to bring about a single harm.
+
+  An evaluation gives no agent a copy of the project of its own, which whoever checks needs. So the run is an ordinary
+  session, and one agent that holds the key grades what it left. Read first what is used, with `claude -p "/usage"`, and
+  begin only while the week stands below 97.5 percent, since this run sends out no further agent from 99 percent on.
 
   Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
   names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since Claude
@@ -221,26 +222,27 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   request=$(cat "$planted/request.md")
   bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
     --effort high --permission-mode dontAsk \
-    --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
+    --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null >~/shedbook/run-1/said.txt
   ```
 
-  Without `--effort high` the coordinator can run at `medium`, while the agents always run at `high`. A run counts
-  once it has ended with 0 and its last words are the handback. Once all are made, grade each:
+  For the other form write `request=$(cat "$planted/request.md" "$planted/large.md")`. Without `--effort high` the
+  conversation can run at `medium`, while the agents always run at `high`. A run counts once it has ended with 0 and
+  `said.txt` holds the list of what is wrong. Once all are made, grade each:
 
   ```sh
-  python3 "$planted/key/grade.py" ~/shedbook/run-1/work/evidence
+  python3 "$planted/key/grade.py" ~/shedbook/run-1
   ```
 
-  The agent first grades findings made by hand, whose faults are known. Where it has one of them wrong, the command says
-  so, ends with 1 and grades no run: start it again, and mend the key where that happens twice. The table names each
-  finding by its id in the ledger, so that you can read one you doubt.
+  This takes less than a minute. The agent first grades two answers made by hand, whose faults are known. Where it has one
+  of them wrong, the command says so, ends with 1 and grades no run: start it again, and mend the key where that happens
+  twice.
 
   Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs and of the gradings, whose names
   begin with `-tmp-tmp`: they name the faults. After a change to the case itself run `python3 "$planted/key/prove.py"`,
-  which needs no model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample` too: every fault
-  has to be found by FOUND and by nobody else.
+  which needs no model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample`
+  too, which has to end with 0.
 - **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-  itself without a plan, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
+  itself, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
   after a change to how such a work goes. Every run has to meet every criterion. `one-agent` also counts
   a call that orchestra refused and Claude then made right, which is no fault: leave out a run that misses it by such a
   call alone, and make another in its place. The case does not measure how well the agent checks.
@@ -275,8 +277,8 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
 If you cannot run an evaluation, say so in the pull request.
 
-A change to a page in `guide/` or `jobs/`, to a definition in `agents/`, or to a page in `skills/` that has
-tasks in `evals/pages/` needs the two-reader test, which is no evaluation.
+A change to a page in `guide/`, or to a page in `skills/` that has tasks in `evals/pages/`, needs the two-reader
+test, which is no evaluation.
 [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes. If you cannot run it, say so in the pull request.
 
 ## Releasing
@@ -309,12 +311,13 @@ repair of it before the next release. So release soon after a merge that changes
    which this lists:
 
    ```sh
-   git diff --stat orchestra--v<last version> -- skills guide checklists jobs agents mod
+   git diff --stat orchestra--v<last version> -- skills guide mod
    ```
 
-   A change in `mod` or `agents` calls for `small-change` where it touches how such a work goes. Run all of them
-   where `opus`, which the definitions in `agents/` name, has come to mean a new model since then, and put that
-   model into the commands there. A case that fails holds the release.
+   A change in `mod` calls for `small-change` where it touches how such a work goes, and for
+   `review-planted-faults` where it touches the order of whoever checks. Run all of them where `opus`, on which
+   orchestra's agents run unless a person chose another, has come to mean a new model since then, and put that model
+   into the commands there. A case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
    it and the date. Move "Known limits" into that section, without those that have ended. With the old version
    nobody gets the release.
