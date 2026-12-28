@@ -83,7 +83,7 @@ function makeScope(signal = new AbortController().signal): Scope {
 
 // What a fault holds
 
-test("an agent of orchestra's that Claude Code's list leaves out is named by the type its spawn noted", async () => {
+test("an agent of orchestra's that Claude Code's list leaves out is told by the note of its spawn", async () => {
   const noted = {
     work: 'shop',
     name: 'CHECK',
