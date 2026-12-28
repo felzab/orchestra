@@ -2,7 +2,7 @@ name: drives
 
 # Headless runs of Claude Code on hosted runners, with the plugin of the branch this run checks out.
 #
-# It starts from a push to `drive/**`, by hand, and once a day as a part of `watch.yml`, which skips the jobs `session`.
+# It starts from a push to `drive/**`, by hand, and once a day as a part of `watch.yml`, where the job `session` is skipped.
 #
 # The three jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
 # usage.

@@ -29,7 +29,8 @@ defaults:
 jobs:
   # Read once, so that every part tests the same release: the latest, for which the plugin is built. "Re-run
   # failed jobs" keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken,
-  # a pull request can print the last good one here, since it runs its own copy of this file.
+  # a pull request can print the last good one here, since it runs its own copy of this file. Take that out again with the
+  # next release: until then the daily run tests the older one too.
   release:
     name: latest release of Claude Code
     runs-on: ubuntu-latest
