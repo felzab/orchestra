@@ -86,6 +86,13 @@ test('each step is printed in its order, then the health block, and no file is l
   expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
 })
 
+test('a refused setting stands in the health block alone, and the next answer still names it', async () => {
+  const disk = makeDisk()
+  disk.files.set(`${data}/my-settings.json`, '{"keepWorkingFilesDays": "30"}')
+  const { text, exitCode } = await runDoctor(disk)
+  expect([exitCode, text.split('does not count').length, disk.state.has('toldSettings')]).toEqual([0, 2, false])
+})
+
 test('the open file is replaced while the other program has it open', async () => {
   const disk = makeDisk()
   await runDoctor(disk)

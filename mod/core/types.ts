@@ -69,6 +69,8 @@ export interface Operation {
   /** Who may call it, which no agent may. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Exclude<Caller, 'agent'>[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
+  /** Whether its answer names each setting that does not count, in the health block. */
+  readonly printsHealth?: boolean
   readonly handler: (call: Call) => Promise<Outcome | Passable>
 }
 

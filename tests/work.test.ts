@@ -489,7 +489,7 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
     const bare = await call(folder, 'begin', {})
     expect(bare.exitCode).toBe(1)
     expect(bare.text).toStartWith(statusTexts.workNotKnown(shop))
-    expect((await call(folder, 'status', { full: true })).text).toContain(statusTexts.workNotKnown(shop))
+    expect((await call(folder, 'status', { full: true })).text).toContain(`- ${shop} cannot be read: it is a link to /old/shop`)
   }
 })
 

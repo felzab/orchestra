@@ -398,84 +398,49 @@ const waits = (agent: string, succeeds: string): Partial<LedgerOpen> => {
 const theWork = [
   'The work in this folder:',
   '- "cart" (build): session "cart-1", level of checking: simple, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
-  '- Conversation that works here: this one',
 ].join('\n')
-const idle = 'No question waits for you. No agent is at work now.'
 
-test('the person who typed it reads first what waits for them and what goes on, and no id, commit, version or folder', async () => {
+test('the person who asks for everything reads the short answer first, with the details behind it that it does not tell', async () => {
   const heard = 'on opus, at work; last heard from 30 minutes ago'
-  const cases: readonly (readonly [string, Promise<string>, readonly string[]])[] = [
-    ['nothing runs', typeStatus(), [idle, theWork]],
-    [
-      'one agent',
-      typeStatus(agent('CHECK'), ['CHECK']),
-      [`No question waits for you. One agent is at work: it checks the work. ${estimateTexts.quick}`, theWork, `Agents of this work:\n- An agent that checks the work ${heard}`],
-    ],
+  const ofAnother = '- "menu" (build): session "menu-1", level of checking: simple, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.'
+  const atStop = inLedger({ kind: 'dispatch', holder: 'coordinator', agent: 'CHECK', trigger: 'reset' }, { id: 'L-2', kind: 'question', text: 'Which currency?' })
+  const cases: readonly (readonly [string, Files, readonly string[], number, readonly string[]])[] = [
+    ['nothing runs', {}, [], 12, [theWork]],
     [
       'two agents',
-      typeStatus({ ...agent('CHECK'), ...agent('CHECK-2') }, ['CHECK', 'CHECK-2']),
-      [
-        `No question waits for you. 2 agents are at work: they check the work. ${estimateTexts.quick}`,
-        theWork,
-        ['Agents of this work:', ...[1, 2].map(() => `- An agent that checks the work ${heard}`)].join('\n'),
-      ],
+      { ...agent('CHECK'), ...agent('CHECK-2') },
+      ['CHECK', 'CHECK-2'],
+      12,
+      [theWork, ['Agents of this work:', ...[1, 2].map(() => `- An agent that checks the work ${heard}`)].join('\n')],
     ],
     [
-      'a question and a step are open',
-      typeStatus(
-        inLedger(
-          { kind: 'question', text: 'Which currency?' },
-          { id: 'L-2', kind: 'step', text: 'Set up a printer' },
-          { id: 'L-3', kind: 'step', text: 'Ask once more', holder: 'coordinator' },
-          { id: 'L-4', kind: 'upstream', text: 'The printer fails', holder: 'the printer project' },
-        ),
+      'what waits for them and for others',
+      inLedger(
+        { kind: 'question', text: 'Which currency?' },
+        { id: 'L-2', kind: 'step', text: 'Set up a printer' },
+        { id: 'L-3', kind: 'step', text: 'Ask once more', holder: 'coordinator' },
+        { id: 'L-4', kind: 'upstream', text: 'The printer fails', holder: 'the printer project' },
       ),
+      [],
+      12,
       [
-        '1 question and 1 thing to do wait for you. No agent is at work now.',
         theWork,
-        [
-          'Waiting in this folder:',
-          '- "Which currency?" (question, waits for you)',
-          '- "Set up a printer" (to do, waits for you)',
-          '- "Ask once more" (to do, Claude has it)',
-          '- "The printer fails" (a fault in a program this project uses, with: the printer project)',
-        ].join('\n'),
+        'Waiting in this folder:\n- "Ask once more" (to do, Claude has it)\n- "The printer fails" (a fault in a program this project uses, with: the printer project)',
       ],
     ],
-    [
-      'at the weekly stop with a question open',
-      typeStatus(
-        inLedger(
-          { kind: 'dispatch', holder: 'coordinator', agent: 'CHECK', trigger: 'reset' },
-          { id: 'L-2', kind: 'question', text: 'Which currency?' },
-        ),
-        [],
-        96,
-      ),
-      [
-        `1 question waits for you. No agent is at work now. New agents wait: 96 % of your weekly limit is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
-        theWork,
-        'Waiting in this folder:\n- "Which currency?" (question, waits for you)',
-        'Agents of this work:\n- An agent that checks the work waits to start, held at your weekly stop',
-      ],
-    ],
-    [
-      'another work waits in the folder',
-      typeStatus({ [`${data}/menu/work.json`]: work('menu', session('menu-1')) }),
-      [
-        idle.replace('question', 'question of the work "cart"'),
-        theWork,
-        'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: simple, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
-      ],
-    ],
+    ['at the weekly stop', atStop, [], 96, [theWork, 'Agents of this work:\n- An agent that checks the work waits to start, held at your weekly stop']],
+    ['another work in the folder', { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }, [], 12, [theWork, `Waiting in this folder:\n${ofAnother}`]],
   ]
-  for (const [what, text, blocks] of cases) {
-    expect([what, await text]).toEqual([what, blocks.join('\n\n')])
+  const pointer = '\n\nAll details: `/orchestra:status full`'
+  for (const [what, files, listed, percentUsed, details] of cases) {
+    const short = await typeStatus(files, listed, percentUsed, {}, { isFull: false })
+    expect([what, short.endsWith(pointer)]).toEqual([what, true])
+    expect([what, await typeStatus(files, listed, percentUsed)]).toEqual([what, [short.slice(0, -pointer.length), ...details].join('\n\n')])
   }
 })
 
-/** The block a typed `status` opens with. */
-const opening = async (text: Promise<string>): Promise<string | undefined> => (await text).split('\n\n')[0]
+/** What a typed `status` says the person has to do, without its heading. */
+const needsOf = (text: string): string | undefined => text.split('\n\n').find((block) => block.startsWith('**What I need from you**'))?.replace(/^.*\n/, '')
 
 test('a page that waits for answers is named first, with how many of its questions are open and where it is', async () => {
   const link = 'https://claude.ai/artifact/cart'
@@ -487,35 +452,34 @@ test('a page that waits for answers is named first, with how many of its questio
   }
   const ended = { end: today }
   const question = { kind: 'question', text: 'Which currency?' }
-  const onlyWork = 'No agent is at work now.'
   const it = ', unless you have already answered it in the chat'
   const them = it.replace('it', 'them')
   const others = 'If you have answered only some of them there, tell Claude the others there too.'
   for (const [what, files, says] of [
-    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page${them}: ${link}\n${others}\n${onlyWork}`],
+    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page${them}: ${link}\n${others}`],
     [
       'beside another question',
       { ...asked(link, items), ...inLedger(question, { ...question, id: 'L-2' }) },
-      `3 questions wait for you on this page${them}: ${link}\n${others}\n1 question waits for you as well. ${onlyWork}`,
+      `3 questions wait for you on this page${them}: ${link}\n${others}\n2. Which currency?`,
     ],
-    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page${them}: ${link}\n${others}\n${onlyWork}`],
+    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page${them}: ${link}\n${others}`],
     [
       'one that an answer in the chat would have closed',
       { ...asked(link, items.slice(2)), ...inLedger(question) },
-      `1 question waits for you on this page: ${link}\n${onlyWork}`,
+      `1 question waits for you on this page: ${link}`,
     ],
-    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page${it}: ${file}\n${onlyWork}`],
+    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page${it}: ${file}`],
     [
       'a link that may show an earlier round',
       { ...asked(link, items.slice(0, 1)), [file]: '<html>' },
-      `1 question waits for you on this page${it}: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}\n${onlyWork}`,
+      `1 question waits for you on this page${it}: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}`,
     ],
     [
       'a file nobody finds',
       asked(null, items.slice(0, 1)),
-      `1 question waits for you on a page${it}. If you no longer find it, ask Claude for it.\n${onlyWork}`,
+      `1 question waits for you on a page${it}. If you no longer find it, ask Claude for it.`,
     ],
-    ['each question answered in the chat', asked(link, items.slice(2)), idle],
+    ['each question answered in the chat', asked(link, items.slice(2)), null],
     [
       'the newest of the earlier sessions, where nothing is open on that of this one',
       {
@@ -525,50 +489,46 @@ test('a page that waits for answers is named first, with how many of its questio
         ...asked(link, items.slice(2), 'waiting', 'ef56', 'cart-3'),
         '/home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html': '<html>',
       },
-      `1 question from an earlier session waits for you on this page${it}: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${onlyWork}`,
+      `1 question from an earlier session waits for you on this page${it}: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html`,
     ],
     [
       'a part of the ledger that cannot be read',
       { ...asked(link, items.slice(2)), [`${data}/cart/ledger/0001.jsonl`]: '{"cut\n' },
-      `Up to 1 question waits for you on this page: ${link}\nWhether anything else waits for you is not known. ${onlyWork} Something could not be read, and a line below says what.`,
+      `Up to 1 question waits for you on this page: ${link}\nThere may be more: something could not be read.`,
     ],
     // The session has one page alone, so what else cannot be read there hides none.
-    ['an answered page', { ...asked(link, items, 'answered'), [`${data}/cart/asked/cd34.json`]: '{"cut' }, idle],
+    ['an answered page', { ...asked(link, items, 'answered'), [`${data}/cart/asked/cd34.json`]: '{"cut' }, null],
   ] as const) {
-    expect([what, await opening(typeStatus(files))]).toEqual([what, says])
+    // The lines behind the first stand beneath its number.
+    const page = says === null ? 'Nothing.' : `1. ${says.replace(/\n(?!2\. |There may)/g, '\n   ')}`
+    expect([what, needsOf(await typeStatus(files))]).toEqual([what, page])
   }
 })
 
-test('that no question waits or no agent works is said only where every file was read', async () => {
+test('that nothing waits or nobody works is said only where every file was read, and a line below names the file', async () => {
   const cut = '{"cut'
-  const why = 'Something could not be read, and a line below says what.'
   const refuses = { process: { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership' }) } }
-  const isUnsure = `Whether a question waits for you is not known. No agent is at work now. ${why}`
-  const works = agent('CHECK')
-  for (const [what, text, says] of [
-    [
-      "an agent's record",
-      typeStatus({ [`${data}/cart/agents/CHECK-2.json`]: cut }, ['CHECK-2']),
-      `No question waits for you. Whether an agent is at work is not known. ${why}`,
-    ],
-    [
-      'the same beside one that works',
-      typeStatus({ ...works, [`${data}/cart/agents/CHECK-2.json`]: cut }, ['CHECK', 'CHECK-2']),
-      `No question waits for you. At least one agent is at work: it checks the work. ${why}`,
-    ],
-    ['the ledger', typeStatus({ [`${data}/cart/ledger/0001.jsonl`]: `${cut}\n` }), isUnsure],
+  const [unsure, more] = ['Whether anything waits for you is not known, since something could not be read.', 'There may be more: something could not be read.']
+  const nobody = 'Nobody is working at the moment. The work goes on with your next message.'
+  const notKnown = 'Whether another agent is at work is not known.'
+  const isCut = { [`${data}/cart/agents/CHECK-2.json`]: cut }
+  for (const [what, text, needs, next] of [
+    ["an agent's record", typeStatus(isCut, ['CHECK-2']), 'Nothing.', notKnown],
+    ['the same beside one that works', typeStatus({ ...agent('CHECK', { lastEventAt: twelveMinutesBack }), ...isCut }, ['CHECK', 'CHECK-2']), 'Nothing.', `One agent is at work: it checks the work. ${notKnown}`],
+    ['the ledger', typeStatus({ [`${data}/cart/ledger/0001.jsonl`]: `${cut}\n` }), unsure, nobody],
     [
       'a part of the ledger',
-      typeStatus({ ...inLedger({ kind: 'question' }), [`${data}/cart/ledger/0002.jsonl`]: `${cut}\n` }),
-      `At least 1 question waits for you. No agent is at work now. ${why}`,
+      typeStatus({ ...inLedger({ kind: 'question', text: 'Which currency?' }), [`${data}/cart/ledger/0002.jsonl`]: `${cut}\n` }),
+      `1. Which currency?\n${more}`,
+      'Nobody is working at the moment. Once you have seen to that, the work goes on.',
     ],
-    ['the page', typeStatus({ [`${data}/cart/asked/ab12.json`]: cut }), isUnsure],
-    ['what an ended work left', typeStatus({ [`${data}/waiting/${key}/a.json`]: cut }), isUnsure],
-    ['the folder, for Git', typeStatus({}, [], 12, refuses), isUnsure],
+    ['the page', typeStatus({ [`${data}/cart/asked/ab12.json`]: cut }), unsure, nobody],
+    ['what an ended work left', typeStatus({ [`${data}/waiting/${key}/a.json`]: cut }), unsure, nobody],
+    ['the folder, for Git', typeStatus({}, [], 12, refuses), unsure, nobody],
   ] as const) {
-    expect([what, await opening(text)]).toEqual([what, says])
-    // The line it speaks of.
-    expect([what, /cannot be read|dubious/.test(await text)]).toEqual([what, true])
+    const said = await text
+    expect([what, needsOf(said), said.split('\n\n')[2]]).toEqual([what, needs, `**What happens next**\n${next}`])
+    expect([what, /cannot be read|dubious/.test(said)]).toEqual([what, true])
   }
 })
 
@@ -717,8 +677,8 @@ test('a question of a page waits no more once the person has answered that very 
     ['an answer from before it was asked', { ...page(mine), ...ruling(mine, longAgo) }, 1],
     ['a question that was dropped', { ...page(mine), ...closed('moot') }, 1],
   ] as const) {
-    const says = await opening(typeStatus(files))
-    const count = says === idle ? 0 : Number(/^(\d+) questions? waits? for you on this page/.exec(says ?? '')?.[1])
+    const says = needsOf(await typeStatus(files))
+    const count = says === 'Nothing.' ? 0 : Number(/^1\. (\d+) questions? waits? for you on this page/.exec(says ?? '')?.[1])
     expect([what, count]).toEqual([what, open])
   }
 })
@@ -731,14 +691,17 @@ test('a start that waits for something this release does not know quotes it', as
   ])
 })
 
-test('a conversation that the file in held/ does not name reads of no agent, also after a clear, and leaves their records', async () => {
+test('a conversation that does not hold the work reads of no agent, one that was cleared since does, and both leave the records', async () => {
   noteEnd('old', 'clear')
   try {
     // The second holder is the conversation this one was cleared from.
-    for (const holderOf of ['other', 'old']) {
+    for (const [holderOf, lines] of [
+      ['other', []],
+      ['old', [statusTexts.agentsHeading, '- CHECK on opus, at work; last heard from 30 minutes ago']],
+    ] as const) {
       const engine = makeAgents(agent('CHECK'), ['id-CHECK'], {}, holderOf)
       const before = [...engine.files]
-      expect([holderOf, await agentLines(engine)]).toEqual([holderOf, []])
+      expect([holderOf, await agentLines(engine)]).toEqual([holderOf, lines])
       expect([...engine.files]).toEqual(before)
     }
   } finally {
@@ -829,30 +792,29 @@ test('the way on closes the section once, and not while the stop stands', async 
 test('a stop that stands is said with how to go on, also where no agent is left', async () => {
   const files = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   expect(await printStatus(makeAgents(files, []))).toContain(
-    '\n- Nothing new starts until you go on: type /orchestra:start.\n',
+    '\n- Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.\n',
   )
-  expect(await printStatus(makeAgents({}, []))).not.toContain('Nothing new starts')
+  expect(await printStatus(makeAgents({}, []))).not.toContain('nothing new starts')
 })
 
 test('where the week holds new agents back the work says so with the way on, and in no other state', async () => {
   const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
-  const at = "\n- New agents wait: 96 % of your weekly limit is used, and your stop is 95 %."
-  const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
+  const held = (share: number, then: string): string => `Your weekly stop of 95 % holds the work back, with ${String(share)} % of the week used: ${then}`
+  const write = 'write Claude a message once the week begins anew'
   const resetsAt = '2026-01-06T14:00:00.000Z'
-  const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
-  const way = ' To go on now all the same, tell Claude "run to the limit".'
+  const [on, way] = [` on ${momentOf(resetsAt, ' at ')}`, ', or "run to the limit" to go on now.']
   const byItself = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95, "continueAfterReset": true}' }
   const soon = '2026-02-03T02:00:00.000Z'
   // `waits` is the share at which the week last held new agents.
   for (const [name, share, waits, files, line, reset] of [
-    ['at the stop', 96, null, {}, `${at}${anew}${way}\n`, { resetsAt }],
+    ['at the stop', 96, null, {}, held(96, `${write}${on}${way}`), { resetsAt }],
     // The timer reaches a day ahead.
-    ['where it goes on by itself', 96, null, byItself, `${at} Once the week has begun anew, on ${momentOf(soon, ' at ')}, the work goes on by itself, if this computer is on and this conversation open.${way}\n`, { resetsAt: soon }],
-    ['the same, too far ahead', 96, null, byItself, `${at}${anew}${way}\n`, { resetsAt }],
-    ['at the stop, with no reset known', 96, null, {}, `${at}${way}\n`],
-    ['at the limit, where nothing can go on', 100, null, {}, `${at.replace('96', '100')}${anew}\n`, { resetsAt }],
-    ['after the reset', 3, 96, {}, over],
+    ['where it goes on by itself', 96, null, byItself, held(96, `it goes on by itself on ${momentOf(soon, ' at ')}, if this computer is on and this conversation open, or now if you tell Claude "run to the limit".`), { resetsAt: soon }],
+    ['the same, too far ahead', 96, null, byItself, held(96, `${write}${on}${way}`), { resetsAt }],
+    ['at the stop, with no reset known', 96, null, {}, held(96, `${write}${way}`)],
+    ['at the limit, where nothing can go on', 100, null, {}, held(100, `${write}${on}.`), { resetsAt }],
+    ['after the reset', 3, 96, {}, 'Write Claude a message to go on: the week has begun anew.'],
     ['below the stop', 94, null, {}, null],
     ["while the person's stop stands", 96, null, stopped, null],
   ] as const) {
@@ -861,17 +823,12 @@ test('where the week holds new agents back the work says so with the way on, and
     engine.state.set('waitsForPerson', waits)
     const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
     const text = await printStatus({ ...engine, $ })
-    if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(line)])
-    expect([name, /New agents wait|begun anew/.test(text)]).toEqual([name, line !== null])
+    if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(`\n- ${line}\n`)])
+    expect([name, /holds the work back|begun anew/.test(text)]).toEqual([name, line !== null])
+    // What goes on by itself asks nothing of the person, and is told with what happens next.
     const [, needs, next] = (await printStatus({ ...engine, $ }, 'person')).split('\n\n')
-    // What goes on by itself needs nothing, and is told with what happens next.
     const isByItself = name === 'where it goes on by itself'
-    expect([name, needs?.includes('holds the work back'), next?.includes('it goes on by itself on '), needs?.includes('the week has begun anew')]).toEqual([
-      name,
-      line !== null && !isByItself && name !== 'after the reset',
-      isByItself,
-      name === 'after the reset',
-    ])
+    expect([name, line !== null && needs?.includes(line), line !== null && next?.includes(line)]).toEqual([name, line !== null && !isByItself, isByItself])
   }
 })
 
@@ -882,8 +839,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     ...agent('CHECK-2', { state: 'reported', errand: waits('', 'CHECK').errand }),
     [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })),
   })
-  expect(text).toStartWith(`${idle} Nothing new starts until you go on: type /orchestra:start.\n\n`)
-  expect(text.split('\n\n')[2]?.split('\n')).toEqual([
+  expect(text.split('\n\n').at(-1)?.split('\n')).toEqual([
     'Agents of this work:',
     '- A message to an agent that checks the work waits, until you go on',
     '- An agent that checks the work was stopped before it answered; another agent takes its work up',
@@ -901,11 +857,11 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/a.json`]: JSON.stringify({ ...allowed, workspace: '/shop' }),
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
-  expect(beside).toStartWith(
-    '1 question waits for you on a page, unless you have already answered it in the chat. If you no longer find it, ask Claude for it in the conversation the work belongs to.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.\n\n',
+  expect(needsOf(beside)).toBe(
+    '1. 1 question waits for you on a page, unless you have already answered it in the chat. If you no longer find it, ask Claude for it in the conversation the work belongs to.\n2. Ask for the logo. (from the work "old")',
   )
+  expect(beside).toContain('The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. To go on in this one, type /orchestra:start.')
   for (const line of [
-    '- "Ask for the logo" (to do, waits for you, left by the work old)',
     '- "Yes" (2026-01-02, in the work old, for this folder), for the command "make test"',
     '- "Yes" (2026-01-02, in the work old, for another folder), for the command "make test"',
   ]) {

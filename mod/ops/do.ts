@@ -106,7 +106,7 @@ export async function answerCall(
     }
     const outcome = 'goOn' in handled ? await handled.goOn() : handled
     const answer = await answerOf($, operation, call, outcome, unsaved)
-    notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
+    notes.push(...(await tellRefusedSettings($, call, operation, answer)))
     const noted = withNotes(notes, answer)
     return withUnsaved(unsaved, caller === 'person' ? { ...noted, text: endShort(noted.text) } : noted)
   } catch (error) {

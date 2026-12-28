@@ -192,7 +192,7 @@ test('a page that the person answered in the chat waits no more once the ruling 
   const statesIn = (desk: ReturnType<typeof deskOf>): readonly string[] =>
     (JSON.parse(desk.files.get(file) ?? '') as { rounds: { state: string }[] }).rounds.map(({ state }) => state)
   const waits = async (desk: ReturnType<typeof deskOf>): Promise<string | undefined> =>
-    /^\d questions? waits? for you(?: on this page)?/m.exec((await desk.call('status', { full: true }, 'person')).text)?.[0]
+    /^1\. (\d questions? waits? for you on this page|Which size\?)/m.exec((await desk.call('status', {}, 'person')).text)?.[1]
   const isOpen = ruleTexts.stillOpen(1, [{ id: 'L-1', text: entry.text }])
   const words = { words: 'the bright one, and yes, all true', question: 'Page 428d, round 2: 1 and 2', reach: 'work' }
 
@@ -203,7 +203,7 @@ test('a page that the person answered in the chat waits no more once the ruling 
   expect([await waits(desk), statesIn(desk)]).toEqual(['3 questions wait for you on this page', ['replaced', 'waiting']])
   expect(await desk.rule({ number: 1, page: '428d' })).toEqual({ exitCode: 0, text: ruleTexts.pageAnswered('428d') })
   // What stands in the ledger is still closed by itself.
-  expect([await waits(desk), statesIn(desk), desk.stored().length]).toEqual(['1 question waits for you', ['replaced', 'answered'], 1])
+  expect([await waits(desk), statesIn(desk), desk.stored().length]).toEqual(['Which size?', ['replaced', 'answered'], 1])
 
   const named = deskWithPage()
   // The words are on record once, though the page cannot be written, and the call that is named makes the rest good.

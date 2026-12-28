@@ -7,7 +7,7 @@ import { namedAtMost } from './end-waiting.ts'
 import { inBrief, sentence } from './entries.ts'
 import { inConversation, moment } from './holder.ts'
 import { listed } from './stop.ts'
-import { momentOf, onceAnew } from './week-stop.ts'
+import { momentOf } from './week-stop.ts'
 import { quote, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
@@ -27,18 +27,6 @@ export interface Running {
 }
 
 const awaited = { command: 'waits for a command of its own', agent: 'waits for another agent' }
-
-/**
- * What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it, and `work` the
- * work it speaks of, `null` where no other one stands in the folder.
- */
-interface Waits {
-  readonly questions: number
-  readonly steps: number
-  readonly isWhole: boolean
-  readonly isBesidePage: boolean
-  readonly work: string | null
-}
 
 const lasting = (minutes: number): string => {
   if (minutes === 0) return 'less than a minute'
@@ -84,8 +72,9 @@ const namesOf = (works: readonly string[]): string => {
   return listed([...named, ...(rest === 0 ? [] : [`${String(rest)} more`])])
 }
 
-/** What the person who typed `status` alone reads: what is true, what waits for them, what comes next. No id, no path and no word of orchestra's own. */
-const shortTexts = {
+export const statusTexts = {
+  // What the person who typed the command reads first: what is true, what waits for them, what comes next. No id, no path and no
+  // word of orchestra's own.
   isOpen: (work: string): string => `The work "${work}" is not finished yet.`,
   /** The other works of the folder. A start alone goes on with the one that this conversation has. */
   others: (works: readonly string[]): string =>
@@ -111,9 +100,13 @@ const shortTexts = {
   noSign: (minutes: number): string => `Ask Claude to look at an agent at work: no sign has come for ${lasting(minutes)}.`,
   isStopped: 'Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.',
   weekAnew: 'Write Claude a message to go on: the week has begun anew.',
-  weekHolds: (share: number, stop: number, resetsAt: string | null): string =>
-    `Your weekly stop of ${String(stop)} % holds the work back, with ${String(share)} % of the week used: write Claude a message once the week ` +
-    `begins anew${resetsAt === null ? '' : ` on ${momentOf(resetsAt, ' at ')}`}${share < 100 ? ', or "run to the limit" to go on now' : ''}.`,
+  /** `isByItself` is whether the work goes on without a message once the week begins anew. Nothing can go on past 100. */
+  weekHolds: (share: number, stop: number, resetsAt: string | null, isByItself: boolean): string => {
+    const on = resetsAt === null ? '' : ` on ${momentOf(resetsAt, ' at ')}`
+    const then = isByItself ? `it goes on by itself${on}, if this computer is on and this conversation open` : `write Claude a message once the week begins anew${on}`
+    const now = isByItself ? ', or now if you tell Claude "run to the limit"' : ', or "run to the limit" to go on now'
+    return `Your weekly stop of ${String(stop)} % holds the work back, with ${String(share)} % of the week used: ${then}${share < 100 ? now : ''}.`
+  },
   notAll: 'There may be more: something could not be read.',
   notAnyKnown: 'Whether anything waits for you is not known, since something could not be read.',
 
@@ -124,18 +117,8 @@ const shortTexts = {
   nobodyWorks: 'Nobody is working at the moment.',
   onceDone: 'Once you have seen to that, the work goes on.',
   writeOn: 'The work goes on with your next message.',
-  weekByItself: (share: number, stop: number, resetsAt: string): string =>
-    `Your weekly stop of ${String(stop)} % holds the work back, with ${String(share)} % of the week used: it goes on by itself on ` +
-    `${momentOf(resetsAt, ' at ')}, if this computer is on and this conversation open${share < 100 ? ', or now if you tell Claude "run to the limit"' : ''}.`,
   ownFault: 'Orchestra itself had a fault: `/orchestra:issue` writes a report of it, which you send.',
   unsound: "Something is wrong with orchestra's files or settings, or with the version of Claude Code: the details say what.",
-}
-
-export const statusTexts = {
-  /** What a typed `status` says without `full`. */
-  short: shortTexts,
-
-  // What the person who typed the command reads first
   /**
    * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
    * where it is not known. `isHere` is whether this conversation holds the work, `isOfEarlier` whether another session than the
@@ -167,30 +150,11 @@ export const statusTexts = {
       ...(mayBeAnswered && count > 1 ? ['If you have answered only some of them there, tell Claude the others there too.'] : []),
     ].join('\n')
   },
-  /** `isWhole` is whether every file was read that could name more. */
-  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
-    const parts = [
-      ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
-      ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
-    ]
-    if (parts.length > 0) {
-      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
-      return isWhole ? waits : `At least ${waits}`
-    }
-    if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
-    return isBesidePage ? null : `No question${work === null ? '' : ` of the work "${work}"`} waits for you.`
-  },
-  /** How many agents run, each to check the work. `isWhole` is as for `waitsForYou`. */
-  atWork: (count: number, isWhole: boolean): string => {
-    if (count === 0) return isWhole ? 'No agent is at work now.' : 'Whether an agent is at work is not known.'
-    const who = count === 1 ? 'one agent is at work: it checks' : `${String(count)} agents are at work: they check`
-    return `${isWhole ? who.replace(/^one/, 'One') : `At least ${who}`} the work.`
-  },
+  /** How many agents run, each to check the work. */
+  atWork: (count: number): string => (count === 1 ? 'One agent is at work: it checks the work.' : `${String(count)} agents are at work: they check the work.`),
   /** Only the conversation that works here knows its agents. */
   atWorkThere: (work: string, title: string | null): string =>
     `The work "${work}" belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there.`,
-  /** Behind a sentence that says "at least" or "not known". */
-  notAllRead: 'Something could not be read, and a line below says what.',
   anotherAgent: 'another agent',
   /** What the person reads in place of an agent's name. */
   anAgent: 'an agent that checks the work',
@@ -223,21 +187,7 @@ export const statusTexts = {
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
-    `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. ${shortTexts.goOnHere}`}`,
-  /** That the person's stop stands. */
-  stopStands: 'Nothing new starts until you go on: type /orchestra:start.',
-  /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
-  weekHolds: (share: number, stop: number, resetsAt: string | null, isByItself: boolean): string => {
-    if (share < stop) return 'The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
-    const anew =
-      resetsAt === null
-        ? ''
-        : isByItself
-          ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
-          : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
-    const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
-    return `New agents wait: ${String(share)} % of your weekly limit is used, and your stop is ${String(stop)} %.${anew}${way}`
-  },
+    `Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. ${statusTexts.goOnHere}`}`,
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
 
   // What waits, and what the person has settled
@@ -313,27 +263,23 @@ export const statusTexts = {
 
   // The health block
   health: 'Health:',
-  versionsAre: '- Versions: ',
   versions: (plugin: string, claudeCode: string, system: string): string =>
-    `${statusTexts.versionsAre}orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
+    `- Versions: orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
   tooOld: (version: string, floor: string): string =>
     `- Claude Code ${version} is older than ${floor}, the first release orchestra works with. Update Claude Code.`,
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
   toolRefused: (operation: string, reason: string): string =>
     `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
-  faultsAre: "- Faults of orchestra's own: ",
   faults: ({ count, signature, at, event, operation }: FaultCount): string =>
-    `${statusTexts.faultsAre}${String(count)}, the last one ${moment(at)} ` +
+    `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
     (operation === null ? `(${event})` : `in "${operation}" (${event})`) +
     `. To report it, type /orchestra:issue (fault ${signature}).`,
   /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
   fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
     `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,
-  modeIs: '- Permission mode: ',
-  mode: (mode: string): string => `${statusTexts.modeIs}${mode}`,
+  mode: (mode: string): string => `- Permission mode: ${mode}`,
   sandbox: '- The sandbox for shell commands is set to on in your settings.',
-  windowIs: '- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to ',
-  window: (value: string): string => `${statusTexts.windowIs}"${value}".`,
+  window: (value: string): string => `- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to "${value}".`,
   notFound: (part: string, reason: string): string => `- Not known: ${part} (${reason})`,
   partVersions: 'the versions',
   partFaults: 'the faults',

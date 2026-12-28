@@ -4,7 +4,7 @@ import { messageOf } from '../core/fault.ts'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
-import { health } from '../io/health.ts'
+import { healthBlock, readHealth } from '../io/health.ts'
 import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { spellPath } from '../io/workspace.ts'
@@ -23,6 +23,7 @@ export function doctor($: EngineInterface): Operation {
     },
     callers: ['coordinator'],
     changes: 'nothing',
+    printsHealth: true,
     handler: (call) => runDoctor($, call),
   }
 }
@@ -75,7 +76,7 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     ...lines,
     ...(results.length < steps.length ? [statusTexts.notRun] : []),
   ]
-  const block = await printSections($, call, 'doctor', [health($)])
+  const block = await printSections($, call, 'doctor', [{ name: 'health', lines: async () => healthBlock(await readHealth($, call)) }])
   return { kind: results.every(({ why }) => why === null) ? 'ran' : 'failed', text: `${test.join('\n')}\n\n${block}` }
 }
 

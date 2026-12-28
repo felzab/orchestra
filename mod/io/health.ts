@@ -6,7 +6,7 @@ import { messageOf } from '../core/fault.ts'
 import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import { issuesFolder, logFolder, policiesFolder, workFolder, writtenFolder } from '../core/paths.ts'
 import { asIssue, asPolicy, asWaitingEntry, asWrittenThing, type Work } from '../core/records.ts'
-import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
+import type { Form, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
 import { readSettings, type Settings } from './config.ts'
@@ -28,61 +28,70 @@ interface Known {
   readonly files?: Promise<WorkFiles | null>
 }
 
-export function health($: EngineInterface, known: Known = {}): Section {
-  return { name: 'health', lines: (scope) => describeHealth($, scope, known) }
+/** A line of the health block by what it tells: what runs and where, what is only set, a fault of orchestra's own, or something that it cannot use. */
+export interface HealthLine {
+  readonly kind: 'version' | 'folder' | 'setting' | 'fault' | 'unusable'
+  readonly line: string
 }
 
-async function describeHealth($: EngineInterface, scope: Scope, known: Known): Promise<readonly string[]> {
+export const healthBlock = (lines: readonly HealthLine[]): readonly string[] =>
+  lines.length === 0 ? [] : [statusTexts.health, ...lines.map(({ line }) => line)]
+
+export async function readHealth($: EngineInterface, scope: Scope, known: Known = {}): Promise<readonly HealthLine[]> {
   const { data, cache } = scope.place.roots
-  const folders = statusTexts.folders(data, cache)
-  const tools = refusedTools().map(({ operation, reason }) => statusTexts.toolRefused(operation, reason))
+  const folders = statusTexts.folders(data, cache).map(of('folder'))
+  const tools = refusedTools().map(({ operation, reason }) => of('unusable')(statusTexts.toolRefused(operation, reason)))
   const [versions, refusals, faults, files, values, own] = await Promise.all([
     partOf(statusTexts.partVersions, () => describeVersions($)),
     partOf(statusTexts.partRefusals, () => describeRefusals($)),
     partOf(statusTexts.partFaults, () => describeFaults($, scope)),
-    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope, known)).map(statusTexts.fileUnreadable)),
+    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope, known)).map(statusTexts.fileUnreadable).map(of('unusable'))),
     partOf(statusTexts.partValues, () => describePassedOver(known.settings ?? readSettings($, scope))),
     partOf(statusTexts.partSettings, () => describeSettings($)),
   ])
-  return [statusTexts.health, ...versions, ...folders, ...tools, ...refusals, ...faults, ...files, ...values, ...own]
+  return [...versions, ...folders, ...tools, ...refusals, ...faults, ...files, ...values, ...own]
 }
 
-async function partOf(name: string, find: () => Promise<readonly string[]>): Promise<readonly string[]> {
+const of =
+  (kind: HealthLine['kind']) =>
+  (line: string): HealthLine => ({ kind, line })
+
+async function partOf(name: string, find: () => Promise<readonly HealthLine[]>): Promise<readonly HealthLine[]> {
   try {
     return await find()
   } catch (error) {
-    return [statusTexts.notFound(name, messageOf(error))]
+    return [of('unusable')(statusTexts.notFound(name, messageOf(error)))]
   }
 }
 
-async function describeVersions($: EngineInterface): Promise<readonly string[]> {
+async function describeVersions($: EngineInterface): Promise<readonly HealthLine[]> {
   const { plugin, claudeCode, system } = await readVersions($)
-  const lines = [statusTexts.versions(plugin, claudeCode, system)]
+  const lines = [of('version')(statusTexts.versions(plugin, claudeCode, system))]
   const { engines } = await readManifest($)
   const floor = releaseIn(engines?.['claude-code'] ?? '')
-  if (floor !== null && isOlder(claudeCode, floor)) lines.push(statusTexts.tooOld(claudeCode, floor))
+  if (floor !== null && isOlder(claudeCode, floor)) lines.push(of('unusable')(statusTexts.tooOld(claudeCode, floor)))
   return lines
 }
 
-async function describeRefusals($: EngineInterface): Promise<readonly string[]> {
+async function describeRefusals($: EngineInterface): Promise<readonly HealthLine[]> {
   const { value: calls = [] } = await $.state.get({ plugin: 'orchestra', key: 'refusedCalls' })
-  return calls.map((call) => `- ${faultTexts.refused(call)}`)
+  return calls.map((call) => of('unusable')(`- ${faultTexts.refused(call)}`))
 }
 
-async function describeFaults($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
+async function describeFaults($: EngineInterface, { place }: Scope): Promise<readonly HealthLine[]> {
   const { items } = await readEntries($, issuesFolder(place.roots), asIssue)
   const faults = countFaults(items.map(({ value }) => value))
-  return faults === null ? [] : [statusTexts.faults(faults)]
+  return faults === null ? [] : [of('fault')(statusTexts.faults(faults))]
 }
 
 /** What in the two files of settings does not count, a file that does not parse among it. */
-async function describePassedOver(settings: Promise<Settings>): Promise<readonly string[]> {
+async function describePassedOver(settings: Promise<Settings>): Promise<readonly HealthLine[]> {
   const { refused, ignored } = await settings
-  return [...refused, ...ignored].map(({ text }) => `- ${text}`)
+  return [...refused, ...ignored].map(({ text }) => of('unusable')(`- ${text}`))
 }
 
 /** Claude Code's own settings that change how orchestra works. Of the variables only this one's value is shown. */
-async function describeSettings($: EngineInterface): Promise<readonly string[]> {
+async function describeSettings($: EngineInterface): Promise<readonly HealthLine[]> {
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   const isOn = await isSandboxed($)
   const window = await $.env.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW')
@@ -90,7 +99,7 @@ async function describeSettings($: EngineInterface): Promise<readonly string[]> 
     ...(mode === undefined ? [] : [statusTexts.mode(mode)]),
     ...(isOn ? [statusTexts.sandbox] : []),
     ...(window === undefined || window === '' ? [] : [statusTexts.window(window)]),
-  ]
+  ].map(of('setting'))
 }
 
 // The files

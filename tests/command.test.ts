@@ -122,8 +122,8 @@ test('words typed after /orchestra:stop that are no field end with saying how to
   const said = async (args: string) =>
     (await answerCommand(makeCaller(worked(me)).$, { ...typed, command: 'orchestra:status', presentation, args }, run))?.text
   expect((await said(''))?.endsWith(short)).toBe(true)
-  expect(await said(' full ')).toStartWith('No question')
-  expect(await said('full')).not.toContain('All details')
+  const full = await said(' full ')
+  expect([full?.includes('The work in this folder:'), full?.includes(short)]).toEqual([true, false])
   expect(await said('full stop')).toContain('did not run')
 })
 

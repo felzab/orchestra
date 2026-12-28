@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Work } from '../core/records.ts'
 import type { Call, Operation, Outcome, Unreadable } from '../core/types.ts'
-import { readAtHand } from '../io/at-hand.ts'
+import { type AtHand, readAtHand } from '../io/at-hand.ts'
 import { orFault } from '../io/fault.ts'
 import { look } from '../io/holder.ts'
 import { goesOnByItself, readStand } from '../io/week-held.ts'
@@ -78,9 +78,13 @@ export interface AtWork {
 
 /** The work in this folder, whichever conversation holds it, as it stands now, or `null` where it has no open session. */
 export async function findAtWork($: EngineInterface, call: Call): Promise<AtWork | null> {
-  const found = await readAtHand($, call, 'anyones')
+  return atWorkIn($, call, await readAtHand($, call, 'anyones'))
+}
+
+/** The same for whoever has read it already. `files` are handed over where they are read for the same answer. */
+export function atWorkIn($: EngineInterface, { place }: Call, found: AtHand, files?: WorkFiles): AtWork | null {
   if (found.kind !== 'found' || found.session === null) return null
-  return { work: found.work, progress: progressOf($, call.place.workspace, { folder: found.folder, session: found.session }) }
+  return { work: found.work, progress: progressOf($, place.workspace, { folder: found.folder, session: found.session }, files) }
 }
 
 interface Held {
