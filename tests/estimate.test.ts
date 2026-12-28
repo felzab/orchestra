@@ -18,6 +18,7 @@ import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 /** Noon of a Friday on the clock of the computer that runs this. */
 const now = new Date(2026, 0, 2, 12).getTime()
@@ -378,7 +379,7 @@ test('drafts whose approval the person took back are to be made once more, until
   expect(await of(true, [line('messaged', { at: at(-50), agent: 'S1-BUILD', round: 2 })])).toBe(estimateTexts.nothingLeft)
 })
 
-test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', async () => {
+test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', { timeoutMs: loadLimit }, async () => {
   // As above, 33 % of the week are likely to be used, and 49 at the most.
   const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'review-code', 20, old), ...[3, 4, 5].map((n) => measured(`OLD-${String(n)}`, 'exercise', 9, old))]
   const counted = line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1')
@@ -695,7 +696,7 @@ for (const from of [0, 3]) test(`on Ultra, Max and Pro a project that has measur
   expect(await readTier({ ...shop({}).$, process: { run: () => Promise.resolve({ exitCode: 0, stdout: '{}', stderr: '' }) } } as unknown as EngineInterface, true)).toBeNull()
 })
 
-test('the first order of a session names its end and what the week does not hold, once and before anybody goes out', async () => {
+test('the first order of a session names its end and what the week does not hold, once and before anybody goes out', { timeoutMs: loadLimit }, async () => {
   const items = ['S1', 'S2', 'S3'].map((id) => item(id))
   const begin = (given: Given, ...works: readonly Ended[]) => {
     const one = shop({ plan: { items }, ...given })

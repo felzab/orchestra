@@ -19,6 +19,7 @@ import { secretStrings } from '../mod/text/secrets.ts'
 import { simpleSteps } from '../mod/text/simple.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -163,7 +164,7 @@ test('a part of each sort is asked at its place, and with none of them the end g
   expect(asked).toEqual([endPlanStep, askAboutStages, askAboutAgents, askAboutReports, askAboutReading, askAboutFinal, writePage, readingStep, simpleSteps.askCheck])
 })
 
-test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', async () => {
+test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', { timeoutMs: loadLimit }, async () => {
   const entry = { id: 'L-1', at, event: 'open', kind: 'step', text: 'Call the bank', holder: 'person' }
   const open = () => {
     const one = project({

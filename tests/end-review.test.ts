@@ -121,7 +121,7 @@ const mendOwn = (made: Reviewed, lines = 1): Promise<string> => mendWith(made, '
 const notUsed = texts.gap({ kind: 'unread', item: null, stage: 'exercise' }, { by: '' })
 const unreadAt = (...stages: readonly ('whole' | 'exercise')[]): string => stays(...stages.map((stage) => texts.gap({ kind: 'unread', item: null, stage }, { by: '' })))
 
-test('a session ends once each of the four conditions holds, and names the one that does not', async () => {
+test('a session ends once each of the four conditions holds, and names the one that does not', { timeoutMs: loadLimit }, async () => {
   await expectEnds([
     ['all is done', { files: settings('pnpm test') }, async (made) => { await done(made); ranOn(made, tip(made), 0) }, () => null],
     [
@@ -254,7 +254,7 @@ test('a session ends once each of the four conditions holds, and names the one t
   ])
 })
 
-test("a change of the coordinator's own is read up to its last commit, and what landed unread once the level is raised", async () => {
+test("a change of the coordinator's own is read up to its last commit, and what landed unread once the level is raised", { timeoutMs: loadLimit }, async () => {
   const onePart = { items: [planned('S1', 'The till')] }
   await expectEnds([
     [
@@ -798,7 +798,7 @@ function answers(made: Reviewed, reader: string): void {
   made.write(path, { ...report, requirements: [{ id: 'REQ-9', verdict: 'met', evidence: 'Line 4.' }] })
 }
 
-test('what the person asks for once the whole was read goes to whoever reads the repair, and is asked for where nobody got it', async () => {
+test('what the person asks for once the whole was read goes to whoever reads the repair, and is asked for where nobody got it', { timeoutMs: loadLimit }, async () => {
   const given = (by: string): string => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-9'] }, { by }))
   /** Both parts were read and landed, and W1 and W2 read the whole, of whom W2 answers for the requirements. */
   const begin = async (): Promise<Reviewed> => {

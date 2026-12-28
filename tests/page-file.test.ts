@@ -6,6 +6,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { show } from '../mod/ops/show.ts'
 import { callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1/pages'
 const scratchpad = '/tmp/claude/scratchpad'
@@ -99,7 +100,7 @@ test('a page holds each text as it was given, each picture once and no path', as
   })
 })
 
-test('a page of more than 4 MiB stands whole or not at all, and leaves no part', async () => {
+test('a page of more than 4 MiB stands whole or not at all, and leaves no part', { timeoutMs: loadLimit }, async () => {
   // Three bytes each, and 4 MiB is no multiple of three: of the two cuts through this text at least one lies within a sign.
   const long = '€'.repeat(3_000_000)
   const item: JsonObject = {

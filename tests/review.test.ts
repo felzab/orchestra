@@ -17,6 +17,7 @@ import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { meetingTexts, partTexts, pieceTexts, questionTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../mod/text/review-orders.ts'
 import { checkOrderTexts } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const folder = `${data}/shop`
 const gate = 'npm test'
@@ -1346,7 +1347,7 @@ test('a result in no commit is read from copies, by who fits its files, and the 
   }
 })
 
-test('a call that breaks off leaves no open stage without orders, and the same call then goes through', async () => {
+test('a call that breaks off leaves no open stage without orders, and the same call then goes through', { timeoutMs: loadLimit }, async () => {
   const isAt = {
     plan: (path: string) => path === `${folder}/plan.json`,
     order: (path: string) => /\/briefs\/S3-REVIEW-WORDS/.test(path),

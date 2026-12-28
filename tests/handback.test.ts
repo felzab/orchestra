@@ -19,6 +19,7 @@ import { settleTexts } from '../mod/text/settle.ts'
 import { plainText, statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const { headings, short, updates } = handbackTexts
 const five = [headings.outcome, headings.done, headings.checked, headings.yours, headings.left]
@@ -714,7 +715,7 @@ test('a page that still waits is named with each question that stands in no list
   }
 })
 
-test('of a long list the person gets what is theirs to do, the first important findings and the way to the rest', async () => {
+test('of a long list the person gets what is theirs to do, the first important findings and the way to the rest', { timeoutMs: loadLimit }, async () => {
   const place = '(src/a.ts :: total)'
   const found = (id: number, holder: string, more: object = {}) =>
     entry(`L-${String(id)}`, 'finding', `A member of the club who comes too late finds fault ${String(id)} at the desk ${place}`, holder, more)

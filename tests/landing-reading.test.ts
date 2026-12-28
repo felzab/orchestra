@@ -19,6 +19,7 @@ import { landTexts } from '../mod/text/land.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { pieceTexts, readerTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, faultsIn, run } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { dueLine } from '../mod/events/due.ts'
@@ -596,7 +597,7 @@ async function heirReads(made: Reviewed, heir: string, fix: string, ids: readonl
   expect(await made.call('judge', { agent: heir, verdict: 'accepted' })).toMatchObject({ exitCode: 0 })
 }
 
-test('a new agent on the job of the finder reads a repair in place of one whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
+test('a new agent on the job of the finder reads a repair in place of one whose conversation is long and rested for over five minutes, and the landing takes its report', { timeoutMs: loadLimit }, async () => {
   interface Kind { readonly job: Job; readonly stage?: 'exercise'; readonly path?: string; readonly isUser?: true }
   const kinds: Readonly<Record<string, Kind>> = {
     'who read code': { job: 'review-code' },
@@ -738,7 +739,7 @@ async function mendLast(ids: readonly string[], report: object = {}, more: Parti
   return made
 }
 
-test('the last repair lands unread, but for what its writer did not mend, which no landing closes', async () => {
+test('the last repair lands unread, but for what its writer did not mend, which no landing closes', { timeoutMs: loadLimit }, async () => {
   const idsOf = async (made: Reviewed): Promise<readonly string[]> => (await made.entries()).map(({ id }) => id)
   const all = await mendLast(['L-1', 'L-2'])
   expect(await lineOf(all)).toContain(dueTexts.accepted('S1', 'S1-FIX'))

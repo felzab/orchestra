@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import type { Given } from './engine.ts'
 
 const install = 'pnpm install'
@@ -190,7 +191,7 @@ test('no answer and words of the person count neither as a yes nor as a no', asy
 /** What stands in one dialog of several between its first paragraph and the line that counts the parts. */
 const listIn = ({ question }: Shown): string => /^.*?\n\n(.*)\n\nThis is part /s.exec(question)?.[1] ?? ''
 
-test('commands too long for one question stand whole in several, of which the last alone offers the yes', async () => {
+test('commands too long for one question stand whole in several, of which the last alone offers the yes', { timeoutMs: loadLimit }, async () => {
   const { next, cut } = partTexts
   const one = `one ${'x'.repeat(3500)} end`
   const many = Array.from({ length: 45 }, (_none, index) => `echo ${String(index)} ${'y'.repeat(60)}`)

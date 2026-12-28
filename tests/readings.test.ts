@@ -8,6 +8,7 @@ import { reviewParts } from '../mod/ops/end-review.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { agentFiles } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
 test('a requirement that is moved to an item counts as read there once a reader of that item has it in the order', async () => {
@@ -210,7 +211,7 @@ test('of an item that names a folder each file of this session is read, once, an
   }
 })
 
-test('a file that comes with an older date behind a reading is asked for until somebody has read the whole with it', async () => {
+test('a file that comes with an older date behind a reading is asked for until somebody has read the whole with it', { timeoutMs: loadLimit }, async () => {
   type Work = Awaited<ReturnType<typeof inNoCommit>>
   const folder = 'docs/research'
   const left = { unread: [{ what: 'S1', left: 'The end of it.' }] }

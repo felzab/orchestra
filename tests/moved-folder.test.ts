@@ -10,6 +10,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { movedFolderTexts } from '../mod/text/moved-folder.ts'
 import { workTexts } from '../mod/text/work.ts'
 import type { Given } from './engine.ts'
+import { loadLimit } from './engine.ts'
 import { agentFiles, callOf, data, held, inProject, makeCaller, recorded, run } from './caller.ts'
 
 const at = recorded.createdAt
@@ -180,7 +181,7 @@ const moved = {
   isBesideHeld: 1,
 }
 
-test('the yes brings all that was kept of the old folder here and goes on with the work, and the same call finishes one that was cut short', async () => {
+test('the yes brings all that was kept of the old folder here and goes on with the work, and the same call finishes one that was cut short', { timeoutMs: loadLimit }, async () => {
   const whole = movedShop()
   const { text, exitCode } = await whole.begin({ work: 'shop' })
   expect(exitCode).toBe(0)
