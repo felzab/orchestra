@@ -15,8 +15,8 @@ import { makeGit } from '../tests/git.ts'
 
 /**
  * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
- * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
- * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
+ * without git, the time from which on commits are made, a branch that the remote alone loses, the hook `pre-commit` that refuses
+ * with this text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
  * argument or a `stdin` with `<commit 1>` has the id there that `numbered` calls so.
  */
 export type Step = { readonly at: string } & (
@@ -24,7 +24,7 @@ export type Step = { readonly at: string } & (
   | { readonly deleted: string }
   | { readonly time: number }
   | { readonly dropped: string }
-  | { readonly hook: string; readonly says: string | null }
+  | { readonly says: string | null }
   | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
 )
 
@@ -39,7 +39,7 @@ export const feed = (at: string, paths: readonly string[], ...args: readonly str
 })
 export const write = (at: string, file: string, text: string): Step => ({ at, file, text })
 export const lose = (deleted: string): Step => ({ at: shop, deleted })
-export const refuse = (hook: string, says: string | null): Step => ({ at: shop, hook, says })
+export const refuse = (says: string | null): Step => ({ at: shop, says })
 export const wait = (time: number): Step => ({ at: shop, time })
 
 export const till = (line: string): string => `one\n${line}\nthree\n`
@@ -96,13 +96,6 @@ export const settings = [
   ['core.autocrlf', 'false'],
 ] as const
 
-/**
- * An exit code as it is compared. A `revert` or a `cherry-pick` whose commit is refused, by a hook or since no key signs it,
- * ended with 128 up to git 2.53 and ends with 1 in 2.56, and git's manual names no code for either command.
- */
-const comparedCode = ([command = '']: readonly string[], exitCode: number | null): number | null =>
-  /^(?:revert|cherry-pick)$/.test(command) && exitCode === 128 ? 1 : exitCode
-
 /** Makes the steps in a scratch repository and in the made-up git, and compares the two after each. */
 function compare(steps: readonly Step[]): void {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
@@ -139,14 +132,8 @@ function compare(steps: readonly Step[]): void {
         const idsIn = (ids: readonly string[]): readonly string[] => step.args.map((arg) => idIn(arg, ids))
         const fedTo = (ids: readonly string[]) => (step.stdin === undefined ? undefined : idIn(step.stdin, ids))
         const ours = madeUp.run(folderOf(at), idsIn(named.madeUp), fedTo(named.madeUp))
-        // A file that a call writes lies in git's own folder, where the files are not compared.
-        const theirs = real(
-          at,
-          idsIn(named.real).map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
-          fedTo(named.real),
-        )
-        const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
-        assert.equal(codes[0], codes[1], `${said}: the exit code, where git said ${theirs.stderr}`)
+        const theirs = real(at, idsIn(named.real), fedTo(named.real))
+        assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code, where git said ${theirs.stderr}`)
         for (const text of madeUp.hooks.values()) {
           assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
         }
@@ -154,28 +141,19 @@ function compare(steps: readonly Step[]): void {
           const output = numbered(ours.stdout.replace(/^prunable .*$/gm, 'prunable'), named.madeUp)
           assert.equal(output, numbered(placed(theirs.stdout), named.real), `${said}: the output`)
         }
-        const written = step.args.find((arg) => arg.startsWith('--output=/shop/'))?.slice('--output=/shop/'.length)
-        if (written !== undefined && ours.exitCode === 0) {
-          const patch = readFileSync(join(root, written), 'utf8')
-          const [lines, form] = step.args.includes('--binary')
-            ? [[...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => path), 'the paths']
-            : [patch.split('\n').filter((line) => /^(?:commit |diff --git |[-+](?!--|\+\+))/.test(line)), 'the changed lines']
-          const expected = numbered(lines.map((line) => `${line}\n`).join(''), named.real)
-          assert.equal(numbered(files.get(`/shop/${written}`) ?? '', named.madeUp), expected, `${said}: ${form} in the file`)
-        }
       } else if ('time' in step) {
         stand(step.time)
       } else if ('dropped' in step) {
         madeUp.dropOnRemote('origin', step.dropped)
         const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
         assert.equal(gone.status, 0, said)
-      } else if ('hook' in step) {
-        const file = join(root, '.git', 'hooks', step.hook)
+      } else if ('says' in step) {
+        const file = join(root, '.git', 'hooks', 'pre-commit')
         if (step.says === null) {
-          madeUp.hooks.delete(step.hook)
+          madeUp.hooks.delete('pre-commit')
           rmSync(file)
         } else {
-          madeUp.hooks.set(step.hook, step.says)
+          madeUp.hooks.set('pre-commit', step.says)
           mkdirSync(dirname(file), { recursive: true })
           writeFileSync(file, `#!/bin/sh\necho '${step.says}' >&2\nexit 1\n`, { mode: 0o755 })
         }

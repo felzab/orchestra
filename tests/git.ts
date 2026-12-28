@@ -26,8 +26,6 @@ interface Commit {
   readonly at: number
 }
 
-type Kind = 'merge' | 'revert' | 'cherry-pick'
-
 /** One folder with a checkout: the main one, or a worktree. */
 interface Checkout {
   readonly path: string
@@ -38,12 +36,11 @@ interface Checkout {
   /** The commit where there is no branch. */
   detached: string | null
   index: Map<string, string>
-  /** What a merge, a revert or a cherry-pick left open: what its commit says, and each path in conflict with its two letters. */
+  /** What a merge or a revert left open, with each path in conflict by its two letters. */
   open: {
-    readonly kind: Kind
-    /** The commit that is merged, taken back or picked, which `MERGE_HEAD`, `REVERT_HEAD` or `CHERRY_PICK_HEAD` names. */
+    readonly kind: 'merge' | 'revert'
+    /** The commit that is merged or taken back, which `MERGE_HEAD` or `REVERT_HEAD` names. */
     readonly commit: string
-    readonly message: string
     readonly unmerged: Map<string, string>
   } | null
   /** Why `worktree lock` locked it, an empty text where no reason was given, or `null` where it is not locked. */
@@ -70,9 +67,8 @@ export interface MadeUpGit {
   readonly unreadable: Set<string>
   /**
    * The files, by their whole paths, that another program holds open, so that git reads them and can neither replace nor
-   * delete them, as Windows has it: a test adds one. What is `unreadable` counts as held too. A merge then ends with 2 and
-   * leaves its new files lying, a revert ends with 128 half way and with no `REVERT_HEAD`, a fast-forward ends with 1 half
-   * way, and a switch goes through with 0 and leaves the old file.
+   * delete them, as Windows has it: a test adds one. What is `unreadable` counts as held too. A fast-forward then ends with
+   * 1 half way, and a switch goes through with 0 and leaves the old file.
    */
   readonly held: Set<string>
   /**
@@ -83,12 +79,10 @@ export interface MadeUpGit {
    */
   readonly submodules: Map<string, 'clean' | 'changed' | 'moved'>
   /**
-   * The project's commit hooks that refuse, each by its name with what it prints: a test sets `pre-commit`,
-   * `pre-merge-commit`, `prepare-commit-msg` or `commit-msg`, and deletes it again. Git asks each at the calls it belongs to,
-   * whether or not the call switched the hooks on. For a commit that fails with 128, as where a key does not sign, a test
-   * runs `git config commit.gpgsign true`.
+   * The hook that refuses each commit that is not made with `--no-verify`, with what it prints: a test sets it, and deletes
+   * it again. For a commit that fails with 128, as where a key does not sign, a test runs `git config commit.gpgsign true`.
    */
-  readonly hooks: Map<string, string>
+  readonly hooks: Map<'pre-commit', string>
   /** Takes a branch from the remote alone, as its host does after a merge: `refs/remotes/<remote>/<branch>` stands here still. */
   readonly dropOnRemote: (remote: string, branch: string) => void
   /** The time the next commit is made at, in milliseconds: it stands still until a test sets it. */
@@ -221,11 +215,6 @@ function takesIn(line: string, path: string): boolean {
   })
 }
 
-/** The options of `log` and `rev-list` that leave commits out. */
-const choosing = ['--first-parent', '--merges', '--no-merges']
-
-/** Git's name for a tree that holds nothing, which stands for what was before the first commit. */
-const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
 /** The commands that git ends with 128 at once where `index.lock` stands. The others that write look for it themselves. */
 const takesLock = ['add', 'read-tree', 'commit', 'reset', 'checkout', 'restore']
@@ -247,7 +236,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   const unreadable = new Set<string>()
   const held = new Set<string>()
   const submodules: MadeUpGit['submodules'] = new Map()
-  const hooks = new Map<string, string>()
+  const hooks: MadeUpGit['hooks'] = new Map()
   const clock = { now: Date.UTC(2026, 0, 2, 3, 4, 5) }
   const checkouts: Checkout[] = []
 
@@ -272,7 +261,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     const [, start = '', way = ''] = /^(.*?)((?:[~^]\d*)*)$/.exec(name.replace(/\^\{commit\}$/, '')) ?? []
     if (/[:{]|\.\.|^\./.test(start)) throw new Error(`The made-up git reads no commit from "${name}".`)
     const [remote, there = ''] = trackedAt(start) ?? []
-    const open = /^(MERGE|REVERT|CHERRY_PICK)_HEAD$/.exec(start)?.[1]?.toLowerCase().replace('_', '-')
+    const open = /^(MERGE|REVERT)_HEAD$/.exec(start)?.[1]?.toLowerCase()
     let commit =
       start === 'HEAD'
         ? at === null
@@ -320,21 +309,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   }
 
   /**
-   * The commits of `<a>..<b>`, or of a name with all before it, the newest first; `null` where one stands for none. The
-   * options are those of `log` and `rev-list` that leave some out.
+   * The commits of `<a>..<b>`, or of a name with all before it, the newest first; `null` where one stands for none.
+   * With `isFirst` those along the first parents alone.
    */
-  const rangeOf = (range: string, at: Checkout, args: readonly string[]): readonly string[] | null => {
+  const rangeOf = (range: string, at: Checkout, isFirst = false): readonly string[] | null => {
     const [from = '', to] = range.split('..')
     const [first, last] = [resolve(from, at), resolve(to ?? from, at)]
     if (first === null || last === null) return null
     const known = to === undefined ? [] : pastOf(first)
-    const isMerge = (commit: string): boolean => (commits.get(commit)?.parents.length ?? 0) > 1
-    return pastOf(last, args.includes('--first-parent')).filter(
-      (commit) =>
-        !known.includes(commit) &&
-        !(args.includes('--merges') && !isMerge(commit)) &&
-        !(args.includes('--no-merges') && isMerge(commit)),
-    )
+    return pastOf(last, isFirst).filter((commit) => !known.includes(commit))
   }
 
   const commitTree = (parents: readonly string[], tree: Tree, message: string): string => {
@@ -343,24 +326,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     return id
   }
 
-  /** The names git gives to texts and to whole trees: one that was seen before keeps its own, whichever call asks. */
+  /** The names git gives to texts: one that was seen before keeps its own, whichever call asks. */
   const objects = new Map<string, string>()
   const objectOf = (content: string): string => {
     const id = objects.get(content) ?? (objects.size + 0xa0).toString(16).padEnd(40, 'b')
     objects.set(content, id)
     return id
   }
-  const treeId = (tree: Tree): string => objectOf(JSON.stringify([...tree].sort()))
-
-  /** The files that a commit's name or a tree's own id stands for, or `null`. */
-  const treeNamed = (name: string, at: Checkout): Tree | null => {
-    if (name === emptyTree) return new Map()
-    const commit = resolve(name, at)
-    const content = [...objects].find(([text, id]) => id === name && text.startsWith('['))?.[0]
-    if (commit !== null || content === undefined) return commit === null ? null : treeOf(commit)
-    return new Map(JSON.parse(content) as [string, string][])
-  }
-
   const namesBelow = (folder: string): readonly string[] =>
     [...files.keys(), ...links.keys()].filter((path) => path.startsWith(`${folder}/`))
   /** Whether git takes the folder for a checkout, which it does by its `.git`. */
@@ -462,12 +434,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     return files.has(lock) ? fatal(`Unable to create '${lock}': File exists.`) : null
   }
 
-  /** Why the commit that this command makes is refused: by the first of its hooks that does, or since no key signs it. */
-  const refusalOf = (names: readonly string[]): { readonly isHook: boolean; readonly text: string } | null => {
-    const hook = names.find((name) => hooks.has(name))
-    if (hook !== undefined) return { isHook: true, text: hooks.get(hook) ?? '' }
+  /** Why a commit is refused: by the hook, or since no key signs it. */
+  const refusalOf = (isUnchecked: boolean): GitAnswer | null => {
+    const said = isUnchecked ? undefined : hooks.get('pre-commit')
+    if (said !== undefined) return ended(1, '', said)
     const isSigned = (config.local.get('commit.gpgsign') ?? config.global.get('commit.gpgsign')) === 'true'
-    return isSigned ? { isHook: false, text: 'error: gpg failed to sign the data\n' } : null
+    return isSigned ? ended(128, '', 'error: gpg failed to sign the data\n') : null
   }
 
   /**
@@ -527,101 +499,23 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     return ended(exitCode, '', printed([...said, 'Aborting']))
   }
 
-  /** Merges what lies between `base` and `theirs` into the checkout, as `merge`, `revert` and `cherry-pick` do. */
-  const bringIn = (
-    at: Checkout,
-    kind: Kind,
-    [base, theirs]: readonly [Tree, Tree],
-    { message, commit }: { readonly message: string; readonly commit: string },
-  ): GitAnswer => {
-    const isMerge = kind === 'merge'
-    const locked = lockedBy(at)
-    if (locked !== null) return locked
-    const { own } = diskOf(at)
-    const shut = [...at.index].find(
-      ([path, text]) => own.has(path) && own.get(path) !== text && unreadable.has(`${at.path}/${path}`),
-    )
-    if (isMerge && shut !== undefined) {
-      return ended(128, '', `error: open("${shut[0]}"): Permission denied\nfatal: stash failed\n`)
-    }
-    const head = treeOf(headOf(at))
-    const staged = [...new Set([...head.keys(), ...at.index.keys()])].filter(
-      (path) => head.get(path) !== at.index.get(path),
-    )
-    if (staged.length > 0) {
-      // Beside a revert git names no file here.
-      return isMerge
-        ? overwritten(at, staged, 2)
-        : ended(128, '', `error: your local changes would be overwritten by ${kind}.\n`)
-    }
-    if (at.open !== null)
-      throw new Error(`The made-up git begins no ${kind} beside an open ${at.open.kind} with nothing staged.`)
-    const { files: result, unmerged } = mergeTrees(base, head, theirs)
-    const ways = inTheWay(at, head, result)
-    if (ways.length > 0) return overwritten(at, ways, isMerge ? 2 : 128)
-    if (kind === 'revert' && unmerged.size === 0 && same(head, result)) return ended(1, 'nothing to commit\n')
-    const changed = [...new Set([...head.keys(), ...result.keys()])].filter(
-      (path) => head.get(path) !== result.get(path),
-    )
-    const kept = changed.find((path) => head.has(path) && result.has(path) && isHeld(at, path))
-    if (kept !== undefined) {
-      if (unmerged.size > 0) throw new Error('The made-up git knows no conflict beside a file that is held.')
-      // The index stays as it was. A merge puts the files back that it changed, and forgets those it brought.
-      for (const path of changed) if (!isMerge || !head.has(path)) put(at, path, result.get(path))
-      return ended(isMerge ? 2 : 128, '', `${unlinkFailed(kept)}${isMerge ? '' : `fatal: ${kind} failed\n`}`)
-    }
-    const open = { kind, commit, message, unmerged }
-    const written = lay(at, head, result)
-    if (unmerged.size > 0) {
-      for (const path of unmerged.keys()) at.index.delete(path)
-      at.open = open
-      const conflicts = [...unmerged.keys()].map((path) => `CONFLICT (content): Merge conflict in ${path}`)
-      return ended(1, printed([...conflicts, 'Automatic merge failed; fix conflicts and then commit the result.']))
-    }
-    if (kind === 'cherry-pick' && written.length === 0) {
-      at.open = open
-      return ended(1, 'nothing to commit\n')
-    }
-    const refusal = refusalOf(
-      isMerge ? ['pre-merge-commit', 'prepare-commit-msg', 'commit-msg'] : ['prepare-commit-msg'],
-    )
-    if (refusal !== null) {
-      // A revert leaves all of it staged, and nothing by which it could be taken back.
-      if (kind !== 'revert') at.open = open
-      const isStopped = isMerge && refusal.isHook
-      const last = "Not committing merge; use 'git commit' to complete the merge.\n"
-      return ended(isStopped ? 1 : 128, '', `${refusal.text}${isStopped ? last : ''}`)
-    }
-    setHead(
-      at,
-      commitTree(
-        [headOf(at), isMerge ? commit : null].filter((one) => one !== null),
-        at.index,
-        message,
-      ),
-    )
-    return ok()
-  }
-
   /**
-   * Takes these commits back one behind the other, into the index and onto the disk, as `revert --no-commit` does: no
-   * commit is made, and at a conflict it stops where it is.
+   * Lays what lies between `base` and `theirs` into the checkout, as `merge` and `revert` do, and leaves it open
+   * where it meets a conflict. It gives the answer to that, or `null` where there is none.
    */
-  const revertInto = (at: Checkout, names: readonly string[]): GitAnswer => {
-    if (at.open !== null || statusOf(at, true).length > 0) {
-      throw new Error('The made-up git takes commits back without a commit in a clean checkout alone.')
+  const bringIn = (at: Checkout, kind: 'merge' | 'revert', commit: string, base: Tree, theirs: Tree): GitAnswer | null => {
+    const head = treeOf(headOf(at))
+    const { files: result, unmerged } = mergeTrees(base, head, theirs)
+    const isClear =
+      at.open === null && lockedBy(at) === null && same(head, at.index) && inTheWay(at, head, result).length === 0
+    if (!isClear || [...head.keys()].some((path) => isHeld(at, path))) {
+      throw new Error(`The made-up git begins a ${kind} alone where nothing is open, locked, staged, held or in the way.`)
     }
-    for (const name of names) {
-      const commit = commits.get(resolve(name, at) ?? '')
-      if (commit === undefined) return fatal(`bad revision '${name}'`)
-      if (commit.parents.length > 1) return fatal(`commit ${commit.id} is a merge but no -m option was given.`)
-      const { files: result, unmerged } = mergeTrees(commit.tree, at.index, treeOf(commit.parents[0] ?? null))
-      lay(at, at.index, result)
-      for (const path of unmerged.keys()) at.index.delete(path)
-      at.open = { kind: 'revert', commit: commit.id, message: `Revert "${commit.message}"`, unmerged }
-      if (unmerged.size > 0) return ended(1, printed([...unmerged.keys()].map((path) => `CONFLICT in ${path}`)))
-    }
-    return ok()
+    lay(at, head, result)
+    if (unmerged.size === 0) return null
+    for (const path of unmerged.keys()) at.index.delete(path)
+    at.open = { kind, commit, unmerged }
+    return ended(1, printed([...unmerged.keys()].map((path) => `CONFLICT (content): Merge conflict in ${path}`)))
   }
 
   /**
@@ -646,44 +540,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     lay(at, from, to)
     setHead(at, commit)
     return ok()
-  }
-
-  /**
-   * Puts the branch, the index and what differs from it on the disk back to a commit, as `reset --merge` does. A change that
-   * is not staged stays, and one in a file that would have to go back keeps all of it as it is.
-   */
-  const takeBack = (at: Checkout, name: string): GitAnswer => {
-    const commit = resolve(name, at)
-    if (commit === null) return fatal(`ambiguous argument '${name}': unknown revision or path not in the working tree.`)
-    const to = treeOf(commit)
-    const { own } = diskOf(at)
-    const unmerged = at.open?.unmerged ?? new Map<string, string>()
-    const differing = [...new Set([...to.keys(), ...at.index.keys()])].filter(
-      (path) => to.get(path) !== at.index.get(path),
-    )
-    const stuck = differing.find((path) => !unmerged.has(path) && own.has(path) && own.get(path) !== at.index.get(path))
-    if (stuck !== undefined) {
-      const why = `error: Entry '${stuck}' not uptodate. Cannot merge.\n`
-      return ended(128, '', `${why}fatal: Could not reset index file to revision '${name}'.\n`)
-    }
-    const paths = new Set([...differing, ...unmerged.keys()])
-    if ([...paths].some((path) => isHeld(at, path))) {
-      throw new Error('The made-up git takes nothing back over a file that is held.')
-    }
-    for (const path of paths) put(at, path, to.get(path))
-    setHead(at, commit)
-    at.index = new Map(to)
-    at.open = null
-    return ok()
-  }
-
-  /** Takes back what is left open, and leaves every other change as it is: a revert's end takes a cherry-pick back too. */
-  const abort = (at: Checkout, kind: Kind): GitAnswer => {
-    if (at.open === null || (at.open.kind === 'merge') !== (kind === 'merge'))
-      return fatal(`There is no ${kind} to abort.`)
-    const locked = lockedBy(at)
-    if (locked !== null) return locked
-    return takeBack(at, 'HEAD')
   }
 
   const stage = (at: Checkout, isOwn: (path: string) => boolean): void => {
@@ -762,38 +618,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     }
     return moved
   }
-  /** For each file that differs the line that names it, and the lines that went and came. */
-  const patchOf = (args: readonly string[], was: Tree, now: Tree): readonly string[] => {
-    const gone = new Map([...was].filter(([path]) => !now.has(path)))
-    const come = new Map([...now].filter(([path]) => !was.has(path)))
-    const moved = renamesOf('diff', args, gone, come)
-    const old = new Set(moved.values())
-    const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => !old.has(path)).sort()
-    return paths.flatMap((path) => {
-      const before = moved.get(path) ?? path
-      const [one = '', other = ''] = [was.get(before), now.get(path)]
-      if (was.get(before) === now.get(path) && before === path) return []
-      const lines = isBinary(one, other) ? [] : changedLines(one, other).map((line) => line.replace(/\n$/, ''))
-      return [`diff --git a/${before} b/${path}`, ...lines]
-    })
-  }
-  // Into a file what each of these commits changes, that of a merge against its first parent.
-  const showInto = (at: Checkout, args: readonly string[]): GitAnswer => {
-    const output = args.find((arg) => arg.startsWith('--output='))
-    const named = ['--format=commit %H', '--diff-merges=first-parent']
-    allow('log', args, [output ?? '', '--no-walk=unsorted', '-p', ...named, '--no-ext-diff', '--no-textconv'], Infinity)
-    const file = output?.slice('--output='.length) ?? ''
-    if (!named.every((one) => args.includes(one)) || namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) {
-      throw new Error('The made-up git shows commits by "--output" into a folder that is there, each named by its id.')
-    }
-    const shown = wordsOf(args).map((name) => commits.get(resolve(name, at) ?? ''))
-    if (shown.includes(undefined)) return fatal('ambiguous argument')
-    const said = shown.flatMap((commit) =>
-      commit === undefined ? [] : [`commit ${commit.id}`, ...patchOf(args, treeOf(commit.parents[0] ?? null), commit.tree)],
-    )
-    files.set(file, printed(said))
-    return ok()
-  }
   const fromInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
   /** What stands before `--`, and the paths: those behind it, those that standard input gives, or `null` without either. */
   const pathsOf = (args: readonly string[], stdin: string) => {
@@ -818,13 +642,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
 
   /**
    * Puts paths back on the disk, from the index where `source` is `null`, and otherwise from that commit's files and into
-   * the index too. With `isWhole` a path the commit lacks goes, as `restore` has it, and `checkout` finds none there.
+   * the index too, where a path that the commit lacks goes.
    */
-  const bringBack = (at: Checkout, source: Tree | null, names: readonly string[], isWhole: boolean): GitAnswer => {
+  const bringBack = (at: Checkout, source: Tree | null, names: readonly string[]): GitAnswer => {
     const from = source ?? new Map(at.index)
     const unmerged = at.open?.unmerged ?? new Map<string, string>()
-    const others = source === null || isWhole ? [...at.index.keys(), ...unmerged.keys()] : []
-    const known = [...new Set([...from.keys(), ...others])]
+    const known = [...new Set([...from.keys(), ...at.index.keys(), ...unmerged.keys()])]
     const lost = names.find((name) => !known.some((path) => isBelow(path, name)))
     if (lost !== undefined) return ended(1, '', `error: pathspec '${lost}' did not match any file(s) known to git\n`)
     const paths = known.filter((path) => names.some((name) => isBelow(path, name)))
@@ -864,8 +687,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     const words = wordsOf(args)
     const [name = '', base = 'HEAD'] = words
     if (at.open !== null) {
-      const doing = { merge: 'merging', revert: 'reverting', 'cherry-pick': 'cherry-picking' }[at.open.kind]
-      return fatal(`cannot switch branch while ${doing}`)
+      return fatal(`cannot switch branch while ${at.open.kind === 'merge' ? 'merging' : 'reverting'}`)
     }
     if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
     const isGuessed = !isNew && !args.includes('--no-guess') && !branches.has(name)
@@ -921,11 +743,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
             throw new Error(`The made-up git writes no ${arg}: ask "rev-parse --verify --quiet".`)
           lines.push(`${isShared(arg) ? ownFolder(index - 1) : gitFolderOf(at)}/${arg}`)
         } else if (!arg.startsWith('-')) {
-          const [name = '', behind] = arg.split('^{tree}')
-          const known = resolve(name, at)
-          // A whole id is taken for one unseen, unless "^{commit}" or "^{tree}" behind it asks what it is.
-          const seen = known !== null && behind !== undefined ? treeId(treeOf(known)) : known
-          const commit = seen ?? (/^[0-9a-f]{40}$/.test(arg) ? arg : null)
+          // A whole id is taken for one unseen, unless "^{commit}" behind it asks what it is.
+          const commit = resolve(arg, at) ?? (/^[0-9a-f]{40}$/.test(arg) ? arg : null)
           if (commit === null) return args.includes('--quiet') ? ended(1) : fatal(`ambiguous argument '${arg}'`)
           // `origin/HEAD` is written as the branch it points to.
           const short =
@@ -1199,42 +1018,36 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (folder !== at.path)
         throw new Error('The made-up git lists files from the top alone, since git lists those below.')
       const { before, paths: named } = pathsOf(args, stdin)
-      allow('ls-files', before, ['--others', '--modified', '--exclude-standard', '-z'], 0)
+      allow('ls-files', before, ['-z'], 0)
       const names = named?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
-      if (args.includes('--others') !== args.includes('--exclude-standard')) {
-        throw new Error('The made-up git lists what is tracked, or "--others" with "--exclude-standard".')
-      }
-      const paths = args.includes('--others')
-        ? statusOf(at, true).flatMap(([code, path]) => (code === '??' || (args.includes('--modified') && /^.[MD]$/.test(code)) ? [path] : []))
-        : [...at.index.keys()].sort()
       return listed(
         'ls-files',
         args,
-        paths.filter((path) => names.some((name) => isBelow(path, name))).map((path) => ({ path, line: path })),
+        [...at.index.keys()]
+          .filter((path) => names.some((name) => isBelow(path, name)))
+          .sort()
+          .map((path) => ({ path, line: path })),
       )
     },
     // "commit -- <path>" takes the paths as they stand on the disk, and what else is staged stays staged.
     commit: (at, given, stdin, folder, isLiteral) => {
       const { before: args, paths } = pathsOf(given, stdin)
-      const messages = ['-m', '-am', '-C']
-      allow('commit', args, [...messages, '--no-edit', '--allow-empty', '--no-verify'], 0, messages)
-      if (messages.filter((option) => args.includes(option)).length > 1) {
-        throw new Error('The made-up git takes the message of a commit from one place.')
-      }
+      const messages = ['-m', '-am']
+      allow('commit', args, [...messages, '--allow-empty', '--no-verify'], 0, messages)
       const isAll = args.includes('-am')
-      if (paths !== null && (args[0] !== '-m' || args.length > 2 || at.open !== null)) {
-        throw new Error('The made-up git does not know a commit of paths but by "-m" alone and with nothing left open.')
+      const message = valueOf(args, isAll ? '-am' : '-m')
+      if (message === undefined || at.open !== null || (isAll && args.includes('-m'))) {
+        throw new Error('The made-up git commits with one message, by "-m" or "-am", and with nothing left open.')
+      }
+      if (paths !== null && (args[0] !== '-m' || args.length > 2)) {
+        throw new Error('The made-up git does not know a commit of paths but by "-m" alone.')
       }
       const names = (paths ?? []).map((path) => nameOf(at, folder, path, isLiteral))
       const isNamed = (path: string): boolean => names.some((name) => isBelow(path, name))
       const strange = names.find((name) => ![...at.index.keys()].some((path) => isBelow(path, name)))
       if (strange !== undefined) return ended(1, '', `error: pathspec '${strange}' did not match any file(s)\n`)
-      if (at.open !== null && at.open.unmerged.size > 0 && !isAll) {
-        return fatal('Exiting because of an unresolved conflict.')
-      }
       const before = new Map(at.index)
-      const conflicts = new Map(at.open?.unmerged)
-      if (isAll) stage(at, (path) => before.has(path) || at.open?.unmerged.has(path) === true)
+      if (isAll) stage(at, (path) => before.has(path))
       const head = headOf(at)
       const { own } = diskOf(at)
       const tree =
@@ -1244,85 +1057,32 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
               ...[...treeOf(head)].filter(([path]) => !isNamed(path)),
               ...[...own].filter(([path]) => isNamed(path) && at.index.has(path)),
             ])
-      if (at.open === null && !args.includes('--allow-empty') && same(treeOf(head), tree)) {
+      if (!args.includes('--allow-empty') && same(treeOf(head), tree)) {
         return ended(1, 'nothing to commit\n')
       }
-      const kept = commits.get(resolve(valueOf(args, '-C') ?? '', at) ?? '')?.message
-      if (args.includes('-C') && kept === undefined)
-        return fatal(`could not lookup commit '${valueOf(args, '-C') ?? ''}'`)
-      const message = valueOf(args, '-m') ?? valueOf(args, '-am') ?? kept ?? at.open?.message
-      if (message === undefined) return fatal('no message', 1)
-      const isUnchecked = args.includes('--no-verify')
-      const refusal = refusalOf(
-        isUnchecked ? ['prepare-commit-msg'] : ['pre-commit', 'prepare-commit-msg', 'commit-msg'],
-      )
+      const refusal = refusalOf(args.includes('--no-verify'))
       if (refusal !== null) {
         // What "-a" staged is staged no more.
         at.index = before
-        if (at.open !== null) at.open = { ...at.open, unmerged: conflicts }
-        return ended(refusal.isHook ? 1 : 128, '', refusal.text)
+        return refusal
       }
-      setHead(
-        at,
-        commitTree(
-          [head, at.open?.kind === 'merge' ? at.open.commit : null].filter((one) => one !== null),
-          tree,
-          message,
-        ),
-      )
+      setHead(at, commitTree(head === null ? [] : [head], tree, message))
       if (paths !== null) stage(at, isNamed)
-      at.open = null
       return ok()
     },
-    // "reset" takes the index back alone, and "reset --merge", or "reset --merge <commit>", the disk too.
+    // It takes the index back alone.
     reset: (at, args) => {
-      const isMerge = args.includes('--merge')
-      allow('reset', args, ['--merge'], isMerge ? 1 : 0)
-      if (isMerge) return takeBack(at, wordsOf(args)[0] ?? 'HEAD')
+      allow('reset', args, [], 0)
       at.index = new Map(treeOf(headOf(at)))
       at.open = null
       return ok()
     },
-    // "checkout -- <path>" from the index, "checkout HEAD -- <path>" from the commit; the paths may come as those of "add".
-    // "checkout --force <branch> --" checks a branch out over everything that stands in the way, an open merge too.
-    // "checkout --detach <commit>" does what "switch --detach" does, and by "--force" goes over everything as well.
+    // "checkout -- <path>", from the index; the paths may come as those of "add".
     checkout: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
-      const isForced = before.includes('--force')
-      const isDetached = before.includes('--detach')
-      allow('checkout', before, ['--force', '--detach', ...fromInput], 1)
-      if (isDetached && (paths !== null || at.open !== null)) {
-        throw new Error('The made-up git checks out by "--detach" one commit alone, with nothing left open.')
-      }
-      if (isDetached && !isForced) return switchTo(at, before)
-      if (paths === null && !isDetached) throw new Error('The made-up git checks out paths alone, behind "--".')
-      const [name] = wordsOf(before)
-      const commit = name === undefined ? null : resolve(name, at)
-      if (isForced) {
-        if (isDetached && commit === null) return fatal(`reference is not a tree: ${name ?? ''}`)
-        const isBranch = paths?.length === 0 && name !== undefined && branches.has(name)
-        if (commit === null || !(isDetached || isBranch)) {
-          throw new Error('The made-up git checks out by "--force" one branch alone, with "--" behind it.')
-        }
-        const [to, { own }] = [treeOf(commit), diskOf(at)]
-        const known = [
-          ...treeOf(headOf(at)).keys(),
-          ...at.index.keys(),
-          ...(at.open?.unmerged.keys() ?? []),
-          ...to.keys(),
-        ]
-        const differing = [...new Set(known)].filter((path) => own.get(path) !== to.get(path))
-        const kept = differing.find((path) => to.has(path) && isHeld(at, path))
-        for (const path of differing) put(at, path, to.get(path))
-        at.branch = isDetached ? null : (name ?? null)
-        at.detached = isDetached ? commit : null
-        at.index = new Map(to)
-        at.open = null
-        return kept === undefined ? ok() : ended(1, '', unlinkFailed(kept))
-      }
-      if (name !== undefined && commit === null) return fatal(`invalid reference: ${name}`)
-      const names = (paths ?? []).map((path) => nameOf(at, folder, path, isLiteral))
-      return bringBack(at, name === undefined ? null : treeOf(commit), names, false)
+      if (paths === null) throw new Error('The made-up git checks out paths alone, behind "--".')
+      allow('checkout', before, fromInput, 0)
+      return bringBack(at, null, paths.map((path) => nameOf(at, folder, path, isLiteral)))
     },
     // "restore --source=HEAD --staged --worktree" puts back what is staged too and takes a new file away that is staged.
     restore: (at, args, stdin, folder, isLiteral) => {
@@ -1335,17 +1095,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const commit = resolve(source.slice('--source='.length), at)
       if (commit === null) return fatal(`could not resolve ${source.slice('--source='.length)}`)
       const names = (paths ?? wordsOf(before)).map((path) => nameOf(at, folder, path, isLiteral))
-      return bringBack(at, treeOf(commit), names, true)
+      return bringBack(at, treeOf(commit), names)
     },
     merge: (at, args) => {
       const isFast = args.includes('--ff-only')
-      const options = isFast ? ['--ff-only', '--no-overwrite-ignore'] : ['--no-ff', '--no-edit', '-m', '--abort']
-      allow('merge', args, options, args.includes('--abort') ? 0 : 1, ['-m'])
-      if (args.includes('--abort')) return abort(at, 'merge')
+      allow('merge', args, isFast ? ['--ff-only', '--no-overwrite-ignore'] : ['--no-ff', '--no-edit'], 1)
       if (!isFast && !args.includes('--no-ff')) {
         throw new Error('The made-up git merges with "--no-ff" or "--ff-only" alone.')
       }
-      const [name = ''] = wordsOf(args, ['-m'])
+      const [name = ''] = wordsOf(args)
       if (at.open !== null && at.open.unmerged.size > 0) return fatal('Exiting because of an unresolved conflict.')
       if (at.open?.kind === 'revert') throw new Error('The made-up git merges beside no open revert that is solved.')
       if (at.open !== null) return fatal(`You have not concluded your ${at.open.kind}.`)
@@ -1354,45 +1112,23 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const head = headOf(at)
       if (pastOf(head).includes(theirs)) return ok('Already up to date.\n')
       if (isFast) return follows(at, theirs, args.includes('--no-overwrite-ignore'))
-      const base = baseOf(head ?? '', theirs)
-      const into = at.branch === null || at.branch === 'main' ? '' : ` into ${at.branch}`
-      const message = valueOf(args, '-m') ?? `Merge branch '${name}'${into}`
-      return bringIn(at, 'merge', [treeOf(base), treeOf(theirs)], { message, commit: theirs })
+      if (hooks.size > 0 || refusalOf(true) !== null) throw new Error('The made-up git asks no hook and no key at a merge.')
+      const conflict = bringIn(at, 'merge', theirs, treeOf(baseOf(head ?? '', theirs)), treeOf(theirs))
+      if (conflict !== null) return conflict
+      const into = at.branch === 'main' ? '' : ` into ${at.branch ?? 'HEAD'}`
+      const parents = [head, theirs].filter((one) => one !== null)
+      setHead(at, commitTree(parents, at.index, `Merge branch '${name}'${into}`))
+      return ok()
     },
-    cherryPick: (at, args) => {
-      allow('cherry-pick', args, ['--abort'], args.includes('--abort') ? 0 : 1)
-      if (args.includes('--abort')) return abort(at, 'cherry-pick')
-      const [name = ''] = args
-      if (at.open !== null && at.open.unmerged.size > 0) return fatal('cherry-pick failed')
-      const commit = commits.get(resolve(name, at) ?? '')
-      if (commit === undefined) return fatal(`bad revision '${name}'`)
-      if (commit.parents.length > 1) return fatal(`commit ${commit.id} is a merge but no -m option was given.`)
-      const { id, message, tree } = commit
-      return bringIn(at, 'cherry-pick', [treeOf(commit.parents[0] ?? null), tree], { message, commit: id })
-    },
+    // A commit that a later one changed again, which leaves the call open with a conflict.
     revert: (at, args) => {
-      const isKept = args.includes('--no-commit')
-      const most = args.includes('--abort') ? 0 : isKept ? Infinity : 1
-      allow('revert', args, ['--no-edit', '-m', '--abort', '--no-commit'], most, ['-m'])
-      if (args.includes('--abort')) return abort(at, 'revert')
-      if (at.open !== null && at.open.unmerged.size > 0) return fatal('revert failed')
-      if (isKept) return revertInto(at, wordsOf(args, ['-m']))
-      const [name = ''] = wordsOf(args, ['-m'])
+      allow('revert', args, ['--no-edit'], 1)
+      const [name = ''] = wordsOf(args)
       const commit = commits.get(resolve(name, at) ?? '')
       if (commit === undefined) return fatal(`bad revision '${name}'`)
-      const mainline = valueOf(args, '-m')
-      if (commit.parents.length > 1 && mainline === undefined) {
-        return fatal(`commit ${commit.id} is a merge but no -m option was given.`)
-      }
-      const parent = commit.parents[Number(mainline ?? '1') - 1] ?? null
-      const [subject = ''] = commit.message.split('\n')
-      const title = subject.startsWith('Revert "')
-        ? `Reapply ${subject.slice('Revert '.length)}`
-        : `Revert "${subject}"`
-      const of =
-        commit.parents.length > 1 ? `${commit.id}, reversing\nchanges made to ${parent ?? ''}.` : `${commit.id}.`
-      const message = `${title}\n\nThis reverts commit ${of}`
-      return bringIn(at, 'revert', [commit.tree, treeOf(parent)], { message, commit: commit.id })
+      const conflict = bringIn(at, 'revert', commit.id, commit.tree, treeOf(commit.parents[0] ?? null))
+      if (conflict === null) throw new Error('The made-up git takes no commit back without a conflict.')
+      return conflict
     },
     mergeBase: (at, args) => {
       allow('merge-base', args, ['--is-ancestor'], 2)
@@ -1418,26 +1154,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       place.delete(branch)
       return ok()
     },
-    // The tree the index holds, by an id that "merge-tree" gives to the same files.
-    writeTree: (at, args) => {
-      allow('write-tree', args, [], 0)
-      return (at.open?.unmerged.size ?? 0) > 0
-        ? fatal('git-write-tree: error building trees')
-        : ok(`${treeId(at.index)}\n`)
-    },
-    // What a merge of two commits would hold, with nothing written: 1 at a conflict, whose tree git builds with its signs.
-    mergeTree: (at, args) => {
-      const from = args.find((arg) => arg.startsWith('--merge-base='))
-      allow('merge-tree', args, ['--write-tree', from ?? ''], 2)
-      if (!args.includes('--write-tree')) throw new Error('The made-up git merges two trees by "--write-tree" alone.')
-      const [one = '', other = ''] = wordsOf(args)
-      const [ours, theirs] = [resolve(one, at), resolve(other, at)]
-      if (ours === null || theirs === null)
-        return ended(1, '', `merge-tree: ${one} ${other} - not something we can merge\n`)
-      const base = from === undefined ? baseOf(ours, theirs) : resolve(from.slice('--merge-base='.length), at)
-      const { files: result, unmerged } = mergeTrees(treeOf(base), treeOf(ours), treeOf(theirs))
-      return ended(unmerged.size > 0 ? 1 : 0, `${treeId(result)}\n`)
-    },
     // The id of each file on the disk whose name a line of standard input gives, as "diff --raw" has it.
     hashObject: (at, args, stdin, folder) => {
       if (args.join(' ') !== '--stdin-paths') throw new Error('The made-up git hashes files by "--stdin-paths" alone.')
@@ -1460,103 +1176,44 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         const left = pastsOf(names.filter(isOut).map((word) => word.slice(1)))
         return ok(printed([...pastsOf(names.filter((word) => !isOut(word)))].filter((one) => !left.has(one))))
       }
-      allow('rev-list', args, choosing, 1)
+      allow('rev-list', args, [], 1)
       const [range = ''] = wordsOf(args)
       if (!range.includes('..')) {
         throw new Error('The made-up git lists the commits of "<a>..<b>", or of the names it takes with "--ignore-missing".')
       }
-      const commits = rangeOf(range, at, args)
+      const commits = rangeOf(range, at)
       return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
     },
     log: (at, args) => {
-      if (args.includes('--no-walk=unsorted')) return showInto(at, args)
       const form = args.find((arg) => arg.startsWith('--format='))
-      const words = args.find((arg) => arg.startsWith('--grep='))
-      const most = args.find((arg) => /^-\d+$/.test(arg))
-      const output = args.find((arg) => arg.startsWith('--output='))
-      allow('log', args, [form ?? '', words ?? '', most ?? '', output ?? '', '-z', ...choosing], 1)
+      const first = '--first-parent'
+      allow('log', args, [form ?? '', '-1', first], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
       }
-      const all = rangeOf(range, at, args)
-      if (all === null) return fatal(`bad revision '${range}'`)
-      const wanted = words?.slice('--grep='.length) ?? ''
-      if (/[^ \w]/.test(wanted)) throw new Error('The made-up git finds a message by plain words alone.')
-      const isWanted = (line: string): boolean => line.includes(wanted)
-      const found = all.filter((id) => (commits.get(id)?.message ?? '').split('\n').some(isWanted))
+      const found = rangeOf(range, at, args.includes(first))
+      if (found === null) return fatal(`bad revision '${range}'`)
       const say = (id: string): string => {
-        const {
-          parents,
-          tree,
-          message,
-          at: made,
-        } = commits.get(id) ?? {
-          parents: [],
-          tree: new Map<string, string>(),
-          message: '',
-          at: 0,
-        }
+        const { parents, message, at: made } = commits.get(id) ?? { parents: [], message: '', at: 0 }
         const known = {
           H: id,
           P: parents.join(' '),
-          T: treeId(tree),
           s: message.split('\n')[0] ?? '',
           B: `${message}\n`,
           // An hour ahead of UTC, since git writes UTC itself as "Z" or as "+00:00" by its release.
           cI: `${new Date(made + 3_600_000).toISOString().slice(0, 19)}+01:00`,
-          ct: String(Math.floor(made / 1000)),
           x00: '\0',
           n: '\n',
         }
-        return form.slice('--format='.length).replace(/%(x00|c[It]|.)/g, (sign, name: string) => {
+        return form.slice('--format='.length).replace(/%(x00|cI|.)/g, (sign, name: string) => {
           if (!Object.hasOwn(known, name)) throw new Error(`The made-up git does not know "${sign}" of a log.`)
           return known[name as keyof typeof known]
         })
       }
-      const end = args.includes('-z') ? '\0' : '\n'
-      const shown = most === undefined ? found : found.slice(0, Number(most.slice(1)))
-      const said = shown.map((id) => `${say(id)}${end}`).join('')
-      if (output === undefined) return ok(said)
-      const file = output.slice('--output='.length)
-      if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) throw new Error('The made-up git logs into a folder that is there.')
-      files.set(file, said)
-      return ok()
+      return ok(printed((args.includes('-1') ? found.slice(0, 1) : found).map(say)))
     },
-    // With "--output=<whole path>" it writes what differs between the index and the disk into that file, here a line for each
-    // path in place of the change, or what differs between two commits: here the line that names each file and the lines that
-    // went and came, without their places. The file's folder has to hold something, since an empty one is not seen.
     diff: (at, args, stdin, folder, isLiteral) => {
-      const output = args.find((arg) => arg.startsWith('--output='))
-      if (output !== undefined) {
-        const { before, paths } = pathsOf(args, stdin)
-        const isOfTwo = wordsOf(before).length === 2
-        allow('diff --output', before, [output, '--binary', '--no-ext-diff', '--no-textconv'], isOfTwo ? 2 : 0)
-        const file = output.slice('--output='.length)
-        const names = paths?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
-        const { own } = diskOf(at)
-        const isNamed = (path: string): boolean => names.some((name) => isBelow(path, name))
-        if ([...(at.open?.unmerged.keys() ?? [])].some(isNamed)) {
-          throw new Error('The made-up git writes no difference of a path in conflict.')
-        }
-        if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0 || unreadable.has(file)) {
-          return fatal(`could not open '${file}' for writing: No such file or directory`)
-        }
-        if (isOfTwo) {
-          const [was, now] = wordsOf(before).map((name) => {
-            const tree = treeNamed(name, at)
-            return tree === null ? undefined : new Map([...tree].filter(([path]) => isNamed(path)))
-          })
-          if (was === undefined || now === undefined) return fatal(`ambiguous argument '${wordsOf(before).join(' ')}'`)
-          files.set(file, printed(patchOf(args, was, now)))
-          return ok()
-        }
-        const differing = [...at.index].filter(([path, text]) => isNamed(path) && own.get(path) !== text)
-        const shut = differing.find(([path]) => own.has(path) && unreadable.has(`${at.path}/${path}`))
-        if (shut !== undefined) return fatal(`cannot hash ${shut[0]}`)
-        files.set(file, printed(differing.map(([path]) => path).sort()))
-        return ok()
-      }
       const forms = ['--name-only', '--numstat', '--raw']
       const { before: options, paths: limits } = pathsOf(args, stdin)
       allow('diff', options, [...forms, '--no-renames', '--no-abbrev', '-z'], 2)
@@ -1572,7 +1229,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           'The made-up git gives "--raw" of two commits alone, with "--no-renames", "--no-abbrev" and "-z".',
         )
       }
-      const trees = names.map((name) => treeNamed(name, at))
+      const trees = names.map((name) => {
+        const commit = resolve(name, at)
+        return commit === null ? null : treeOf(commit)
+      })
       const lost = names[trees.indexOf(null)]
       if (lost !== undefined) return fatal(`ambiguous argument '${lost}'`)
       const [was, second] = trees

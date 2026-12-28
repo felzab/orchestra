@@ -111,7 +111,6 @@ const reading: readonly Step[] = [
   // An id nobody knows.
   read(shop, 'rev-parse', '--verify', '--quiet', '1234567890'.repeat(4)),
   read(shop, 'rev-parse', '--verify', '--quiet', `${'1234567890'.repeat(4)}^{commit}`),
-  call(shop, 'revert', '--no-edit', '1234567890'.repeat(4)),
   // The newest commit first: the one of the second parent here.
   call(shop, 'switch', 'main'),
   wait(Date.UTC(2026, 5, 7, 22, 20)),
@@ -119,11 +118,9 @@ const reading: readonly Step[] = [
   wait(Date.UTC(2026, 5, 7, 22, 50)),
   call(shop, 'merge', '--no-ff', '--no-edit', 'feature/side'),
   call(shop, 'commit', '--allow-empty', '-m', 'after'),
-  read(shop, 'log', '--format=%s %ct'),
+  read(shop, 'log', '--format=%s %cI'),
   read(shop, 'log', '--first-parent', '--format=%s'),
-  read(shop, 'log', '--first-parent', '--merges', '--format=%H %P', 'side~1..main'),
-  read(shop, 'rev-list', '--no-merges', 'side..main'),
-  read(shop, 'rev-list', '--first-parent', '--no-merges', 'side..main'),
+  read(shop, 'rev-list', 'side..main'),
   // Several names at once, of which git does not know one.
   read(shop, 'rev-list', '--ignore-missing', 'main', 'side', '^side~1', '^1234567890123456789012345678901234567890'),
   // Files that were renamed and not changed, one of them twice over.

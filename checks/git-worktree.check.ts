@@ -1,5 +1,5 @@
-// The made-up git beside the real one in worktrees: a landing made in one, one that a reader is given, one that is lost, and
-// a submodule and links in one.
+// The made-up git beside the real one in worktrees: a commit made in one, those on no branch, one that is lost, and a submodule
+// and links in one.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -13,9 +13,7 @@ import {
   call,
   forked,
   lose,
-  mergeSide,
   read,
-  refuse,
   settings,
   settingsIn,
   shop,
@@ -26,21 +24,21 @@ import {
   write,
 } from './git-steps.ts'
 
-/** A landing: its commit is made in the worktree on no branch, and the checkout follows to it beside what is changed there. */
+/** A commit made in the worktree, to which the checkout follows beside what is changed there. */
 const following: readonly Step[] = [
   ...forked,
   call(shop, 'worktree', 'add', 'tree', 'side'),
   call(tree, 'switch', '--detach', 'main'),
-  call(tree, 'merge', '--no-ff', '--no-edit', '-m', "Merge branch 'side' into main", 'side'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
   read(tree, 'log', '-1', '--format=%P %s'),
   call(tree, 'switch', '-c', 'made'),
-  call(tree, 'checkout', '--force', 'side', '--'),
+  call(tree, 'switch', 'side'),
   // What stands in the way: a changed file, a staged one, a new one and an ignored one.
   write(shop, 'till.txt', till('mine')),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
   call(shop, 'add', 'till.txt'),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
-  call(shop, 'checkout', 'HEAD', '--', 'till.txt'),
+  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'till.txt'),
   write(shop, 'new.txt', 'mine\n'),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
   write(shop, '.git/info/exclude', 'new.txt\n'),
@@ -58,48 +56,13 @@ const following: readonly Step[] = [
   call(shop, 'merge', '--ff-only', 'made'),
   call(tree, 'commit', '--allow-empty', '-m', 'apart'),
   call(shop, 'merge', '--ff-only', 'side'),
-  // By force a branch comes back over an open merge, a changed file and a new one in the way.
-  call(tree, 'switch', '--detach', 'made~1'),
-  refuse('commit-msg', 'no'),
-  call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
-  write(tree, 'till.txt', till('a hook')),
-  write(tree, 'beside.txt', 'beside\n'),
-  call(tree, 'checkout', '--force', 'side', '--'),
-  read(tree, 'branch', '--show-current'),
-  read(tree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
 ]
 
 const place = '.claude/worktrees/agent'
-const kept = '--output=/shop/.git/kept.patch'
 
-/** What a reader is given: a checkout of one commit, the change up to it in a file, and whether two commits hold the same. */
-const freezing: readonly Step[] = [
+/** Worktrees on no branch, whose folders are called the same, and what one place lacks of another. */
+const apart: readonly Step[] = [
   ...forked,
-  ...['main^{tree}', 'side^{tree}'].map((name) => read(shop, 'rev-parse', '--verify', name)),
-  read(shop, 'rev-parse', '--verify', '--quiet', 'nowhere^{tree}'),
-  call(shop, 'diff', '--no-ext-diff', '--no-textconv', kept, 'main', 'side'),
-  call(shop, 'diff', kept, 'side', 'main'),
-  call(shop, '--literal-pathspecs', 'diff', kept, 'main', 'side', '--', 'new.txt', 'kept.txt'),
-  read(shop, '--literal-pathspecs', 'diff', '--numstat', '-z', 'main', 'side', '--', 'till.txt'),
-  read(shop, '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'main', 'side', '--', 'new.txt', 'kept.txt'),
-  // From a tree that is no commit's: the empty one, which every git knows.
-  read(shop, 'diff', '--name-only', '--no-renames', '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'main'),
-  call(shop, 'diff', kept, 'main', 'main'),
-  call(shop, 'diff', kept, '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'side'),
-  // The tree of "side" by its own id, the second that a call above named.
-  call(shop, 'diff', kept, '<commit 1>', 'main'),
-  call(shop, 'diff', kept, 'main', 'nowhere'),
-  call(shop, 'diff', '--output=/shop/.git/nowhere/kept.patch', 'main', 'side'),
-  // What each of several commits changed, that of a merge as it came to the branch.
-  ...[
-    ['main', 'side'],
-    ['made', 'side'],
-  ].flatMap((commits, index) => [
-    ...(index === 0 ? [] : [call(shop, 'switch', '-c', 'made'), call(shop, ...mergeSide), call(shop, 'switch', 'main')]),
-    call(shop, 'log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
-  ]),
-  // A range of commits, and one that holds none.
-  ...['side~1..made', 'main..main'].map((range) => call(shop, 'log', '--format=commit %H', kept, range)),
   // Two of one name, which git tells apart in its own folder.
   call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),
   call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
@@ -107,17 +70,6 @@ const freezing: readonly Step[] = [
   call(shop, 'worktree', 'add', '--detach', 'three/tree', 'nowhere'),
   read(shop, 'worktree', 'list', '--porcelain'),
   read('two/tree', 'rev-parse', '--git-path', 'index.lock'),
-  // To another commit, with and without what stands in the way there.
-  call('two/tree', 'checkout', '--detach', 'side'),
-  read('two/tree', 'rev-parse', '--abbrev-ref', 'HEAD'),
-  call('two/tree', 'checkout', '--detach', 'side~1'),
-  write('two/tree', 'new.txt', 'mine\n'),
-  write('two/tree', 'till.txt', till('mine')),
-  call('two/tree', 'checkout', '--detach', 'side'),
-  call('two/tree', 'checkout', '--detach', '1234567890'.repeat(4)),
-  call('two/tree', 'checkout', '--force', '--detach', '1234567890'.repeat(4)),
-  call('two/tree', 'checkout', '--force', '--detach', 'side'),
-  read('two/tree', 'log', '-1', '--format=%H'),
   // By force it goes with what is changed in it, and then comes anew.
   write('two/tree', 'mine.txt', 'mine\n'),
   call(shop, 'worktree', 'remove', 'two/tree'),
@@ -184,7 +136,7 @@ const losing: readonly Step[] = [
   call(shop, 'worktree', 'remove', place),
 ]
 
-testSteps({ following, freezing, losing })
+testSteps({ following, apart, losing })
 
 test('a submodule in a worktree is listed, shown as changed and in the way as the real one is', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
