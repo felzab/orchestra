@@ -25,7 +25,7 @@ import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { sayStand } from './end-check.ts'
 import { endBeside } from './estimate.ts'
-import { isShort, printSections, tellFault } from './sections.ts'
+import { attempt, isShort, printSections } from './sections.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -472,16 +472,14 @@ export async function tellRefusedSettings(
   { text: said, exitCode }: Answer,
 ): Promise<readonly string[]> {
   if (exitCode !== 0 || [statusTexts.health, statusTexts.short.unsound].some((one) => said.includes(one))) return []
-  try {
+  // The operation has run by now, and its answer stands.
+  const news = await attempt($, call, operation, null, async () => {
     const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
     const refused = (await readRefused($, call)).map(({ text }) => text)
     if (refused.join('\n') !== told.join('\n')) {
       await $.state.set({ plugin: 'orchestra', key: 'toldSettings' }, refused)
     }
     return refused.filter((text) => !told.includes(text) && !said.includes(text))
-  } catch (error) {
-    // The operation has run by now, and its answer stands.
-    if (call.signal.aborted) throw error
-    return [await tellFault($, call, error, call, operation)]
-  }
+  })
+  return news.isDone ? news.value : [news.fault]
 }

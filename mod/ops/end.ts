@@ -32,8 +32,9 @@ import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, workSteps } from '../text/work.ts'
 import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-check.ts'
 import { askAboutAgents } from './end-agents.ts'
-import { clearTrees, tried } from './end-trees.ts'
+import { clearTrees } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
+import { attempt, sayOrFault } from './sections.ts'
 import { checkSteps } from '../text/check.ts'
 import { askAgentsStep } from '../text/end-agents.ts'
 
@@ -122,14 +123,14 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const isMasked = words?.isMasked === true || stage?.isMasked === true
   const said: (string | null)[] = [isMasked ? secretStrings.notKept : null, words?.fault ?? stage?.fault ?? null]
   const unlogged: string[] = []
+  /** What a step says beside the end, which holds where that step breaks. */
+  const say = (step: string, run: () => Promise<string | null>) => sayOrFault($, call, 'end', step, run)
   /** Writes down what the person said. */
   const note = async (step: string, words: string): Promise<void> => {
     // A file that another program holds is waited for, so it is not tried for each answer.
     if (unlogged.length > 0) return
-    const told = await tried($, call, endSteps.note, async () => [
-      endUnwritten(await logLine($, call, 'ending', { step, words }, held.work))?.text ?? null,
-    ])
-    unlogged.push(...told.filter((one) => one !== null))
+    const told = await say(endSteps.note, async () => endUnwritten(await logLine($, call, 'ending', { step, words }, held.work))?.text ?? null)
+    if (told !== null) unlogged.push(told)
   }
 
   /** Why the session stays open. The person's words that the work ends here are noted first, and pass the check. */
@@ -160,14 +161,9 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
 
   // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
-  const list = { isWhole: false }
-  const leave = async (): Promise<readonly (string | null)[]> => {
-    const { text, isWhole } = await leaveForProject($, facts)
-    list.isWhole = isWhole
-    return [text]
-  }
-  said.push(...(await tried($, call, endWaitingStep, leave)))
-  if (!list.isWhole) {
+  const left = await attempt($, call, 'end', endWaitingStep, () => leaveForProject($, facts))
+  said.push(left.isDone ? left.value.text : left.fault)
+  if (!left.isDone || !left.value.isWhole) {
     if (!isAgain) return stop(endTexts.listNotWhole(session.name))
     said.push(endTexts.listStillNotWhole)
   }
@@ -186,39 +182,24 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
 
   const isStopped = words !== null || work.end?.how === 'stopped'
   // It deletes the session's own branch too, where that is merged.
-  said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
+  const swept = await attempt($, call, 'end', endSteps.sweep, () => sweep($, call))
+  said.push(...(swept.isDone ? swept.value : [swept.fault]))
   const ended = isStopped || stage === null ? endTexts.workEnded(held.work) : endTexts.ended(session.name)
-  const tell = async (): Promise<readonly string[]> => {
-    await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
-    return []
-  }
-  said.push(...(await tried($, call, endSteps.tell, tell)))
+  const { fault: untold } = await attempt($, call, 'end', endSteps.tell, () => tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`))
+  said.push(untold)
 
-  const outcome = { isTold: false }
-  const sayOutcome = async (): Promise<readonly string[]> => {
-    const text = await sayUnchecked($, { ...facts, stays })
-    // It says itself that the work has ended.
-    outcome.isTold = true
-    return [text]
-  }
+  // It says itself that the work has ended.
+  const outcome = await attempt($, call, 'end', checkSteps.sayOutcome, () => sayUnchecked($, { ...facts, stays }))
   const closing = [
-    ...(await tried($, call, checkSteps.sayOutcome, sayOutcome)),
-    ...(await tried($, call, checkSteps.nameStage, async () => [await sayStage($, facts)])),
-    ...(await tried($, call, checkSteps.namePages, async () => [(await sayPages($, facts)).join('\n')])),
-    ...(await tried($, call, checkSteps.sayUpdates, async () => [await sayUpdates($, facts)])),
+    outcome.isDone ? outcome.value : outcome.fault,
+    await say(checkSteps.nameStage, () => sayStage($, facts)),
+    await say(checkSteps.namePages, async () => (await sayPages($, facts)).join('\n')),
+    await say(checkSteps.sayUpdates, () => sayUpdates($, facts)),
   ]
-  const share = async (): Promise<readonly string[]> => {
-    await noteWeek($, call, 'end')
-    return []
-  }
-  const unset = async (): Promise<readonly string[]> => {
-    await takeWindowBack($)
-    return []
-  }
   // At a later call the week has gone on without the session.
-  if (session.end === null) closing.push(...(await tried($, call, estimateSteps.noteWeek, share)))
-  closing.push(...(await tried($, call, endSteps.unsetWindow, unset)))
-  return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...closing]).text }
+  if (session.end === null) closing.push((await attempt($, call, 'end', estimateSteps.noteWeek, () => noteWeek($, call, 'end'))).fault)
+  closing.push((await attempt($, call, 'end', endSteps.unsetWindow, () => takeWindowBack($))).fault)
+  return { kind: 'ran', text: ran([outcome.isDone ? null : ended, ...said, ...unlogged, ...closing]).text }
 }
 
 /**

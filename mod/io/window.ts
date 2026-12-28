@@ -1,9 +1,8 @@
 // The size at which Claude Code compacts this conversation, set and taken back by a variable of the process alone. What
 // the variable holds is all that says whose the size is: it outlives a clear and a reload of the mod, and no note does both.
 import type { EngineInterface, SessionContextBreakdown } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
 import type { Scope } from '../core/types.ts'
-import { recordFault, showFault } from './fault.ts'
+import { orFault } from './fault.ts'
 
 const ownSize = 500_000
 
@@ -20,17 +19,13 @@ export async function isOwnWindow($: EngineInterface): Promise<boolean> {
  * Where the call is refused or breaks, the work goes on at Claude Code's own size.
  */
 export async function setWindow($: EngineInterface, scope: Scope): Promise<void> {
-  try {
+  await orFault($, { event: 'folder.take', scope, signal: scope.signal }, 'set the window', async () => {
     if ((await $.state.get({ plugin: 'orchestra', key: 'choseWindow' })).value === true) return
     const { breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
     if (breakdown === undefined || chosen.includes(breakdown.autocompactSource)) return
     if (breakdown.rawMaxTokens >= ownSize) return
     await $.env.set('CLAUDE_CODE_AUTO_COMPACT_WINDOW', String(ownSize))
-  } catch (error) {
-    if (scope.signal.aborted) throw error
-    const place = { event: 'folder.take', operation: null, tool: null, agentId: null }
-    showFault($, place, await recordFault($, scope, new StepFailed('set the window', error), place))
-  }
+  })
 }
 
 /** Unsets what orchestra set, so that the size is Claude Code's own again, and leaves any other. */

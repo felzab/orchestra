@@ -2,6 +2,7 @@
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
 import type { Run } from '../core/types.ts'
 import { findLiveSession } from '../io/at-hand.ts'
+import { orFault } from '../io/fault.ts'
 import { makeScope } from '../io/scope.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { opening } from '../text/due.ts'
@@ -10,7 +11,6 @@ import { tellNothingRuns } from './away.ts'
 import { dueLine } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
-import { askPart } from './turn.ts'
 import { weekLine } from './week-stop.ts'
 
 const event = 'turn.complete'
@@ -33,13 +33,13 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
   const isAnswered = e.reason === 'answer'
   const ask = { event, signal: run.signal }
   const before = await readTold($)
-  const week = await askPart($, ask, 'the week', () => weekLine($, scope, live, isAnswered))
-  const tellAway = () => askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live, isAnswered))
+  const week = await orFault($, ask, 'the week', () => weekLine($, scope, live, isAnswered))
+  const tellAway = () => orFault($, ask, 'nothing runs', () => tellNothingRuns($, scope, live, isAnswered))
   if (!isAnswered) {
     if (e.reason !== 'aborted') await tellAway()
     return
   }
-  const due = await askPart($, ask, 'what is due', () => dueLine($, scope, live))
+  const due = await orFault($, ask, 'what is due', () => dueLine($, scope, live))
   const lines = [week, due].filter((line) => line !== null)
   if (lines.length > 0) {
     // Not awaited: the answer comes as the new turn starts, and this handler would stay open until then.
@@ -48,7 +48,7 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
     return
   }
   await tellAway()
-  await askPart($, ask, 'compact', () => compactAtSeam($, scope, live))
+  await orFault($, ask, 'compact', () => compactAtSeam($, scope, live))
 }
 
 /**
@@ -82,7 +82,7 @@ async function submit(
 ): Promise<void> {
   // The handler's own signal says nothing of a call that outlives it.
   const { signal } = new AbortController()
-  await askPart($, { event, signal }, 'send the text', async () => {
+  await orFault($, { event, signal }, 'send the text', async () => {
     let isIn = false
     try {
       isIn = (await $.prompt.submit({ text })).drop === undefined

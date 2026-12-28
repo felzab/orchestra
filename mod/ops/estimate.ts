@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import type { Session } from '../core/records.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { orFault } from '../io/fault.ts'
 import { look } from '../io/holder.ts'
 import { goesOnByItself, readStand } from '../io/week-held.ts'
 import { nameFile, ran } from '../io/work.ts'
@@ -11,7 +12,7 @@ import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 import { sayStand } from './end-check.ts'
 import { type CheckStand, findCheckStand, isCheckOut, readRecords, type Records, sayEnd, sayWeek } from './likely-end.ts'
-import { tellFault } from './sections.ts'
+import { placeOf } from './sections.ts'
 
 export function estimate($: EngineInterface): Operation {
   return {
@@ -95,12 +96,6 @@ async function endInOneLine($: EngineInterface, call: Call): Promise<string | nu
 }
 
 /** The same beside what an operation answers, which a fault in it costs nothing else. */
-export async function endBeside($: EngineInterface, call: Call, operation: string): Promise<string | null> {
-  try {
-    return await endInOneLine($, call)
-  } catch (error) {
-    // Where Claude Code has given up on the call there is no fault.
-    if (!call.signal.aborted) await tellFault($, call, error, call, operation, false)
-    return null
-  }
+export function endBeside($: EngineInterface, call: Call, operation: string): Promise<string | null> {
+  return orFault($, { ...placeOf(call, operation), scope: call, signal: call.signal }, null, () => endInOneLine($, call))
 }

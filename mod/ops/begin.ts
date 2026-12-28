@@ -37,7 +37,7 @@ import { sayNextCheck, sayStand } from './end-check.ts'
 import { pastSection } from './likely-end.ts'
 import { endBeside } from './estimate.ts'
 import { browserSection } from './render.ts'
-import { printSections, tellFault } from './sections.ts'
+import { attempt, printSections, sayOrFault } from './sections.ts'
 import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
 import { tookWork } from './taken.ts'
@@ -185,27 +185,10 @@ function levelSection($: EngineInterface, work?: string): Section {
   }
 }
 
-/** Deletes what ended sessions left, and gives the sentences on it. */
-function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return follow($, call, workSteps.sweep, () => sweep($, call, true))
-}
-
-/**
- * Runs what follows beside the answer, and gives its sentences. Where it breaks, the sentence on the fault stands in their
- * place, since the folder is taken and the rest of the answer holds.
- */
-async function follow(
-  $: EngineInterface,
-  call: Call,
-  name: string,
-  run: () => Promise<readonly string[]>,
-): Promise<readonly string[]> {
-  try {
-    return await step(name, run)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    return [await tellFault($, call, error, call, 'begin')]
-  }
+/** Deletes what ended sessions left, and gives the sentences on it. The folder is taken, and the rest of the answer holds. */
+async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  const swept = await attempt($, call, 'begin', workSteps.sweep, () => sweep($, call, true))
+  return swept.isDone ? swept.value : [swept.fault]
 }
 
 /** `others` are the works to name beside this one, where nobody chose it by its name. */
@@ -226,9 +209,8 @@ async function goOn(
   if (taken !== null) return taken
   // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
   if (call.isTyped) {
-    const back = await follow($, call, workSteps.endAway, async () => [(await endAway($, call)) ?? ''])
-    const said = back.filter((text) => text !== '')
-    if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
+    const back = await sayOrFault($, call, 'begin', workSteps.endAway, () => endAway($, call))
+    if (back !== null) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), back)
   }
   await step(workSteps.seeToBranch, () => takeBranch($, call))
   const found = await readRecord($, call, name)
@@ -255,10 +237,7 @@ async function goOn(
     return { kind: 'failed', text: ran([branch.text, ...after]).text }
   }
 
-  const prepared = await follow($, call, workSteps.takeWork, async () => {
-    await tookWork($, call)
-    return []
-  })
+  const taking = await attempt($, call, 'begin', workSteps.takeWork, () => tookWork($, call))
   const end = call.isTyped ? await endBeside($, call, 'begin') : null
   const view: View = {
     states: [state],
@@ -269,7 +248,7 @@ async function goOn(
   }
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, call.place, work).catch(() => null)
-  const nextCheck = await follow($, call, checkSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, session: open })) ?? ''])
+  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, { folder, session: open }))
   const said = ran([
     [
       workTexts.goesOnInSession(name, open.name, open.way),
@@ -281,7 +260,7 @@ async function goOn(
       ...startParts($, view),
       levelSection($, name),
     ]),
-    ...nextCheck.filter((text) => text !== ''),
+    nextCheck,
     others.length === 0
       ? null
       : [
@@ -291,7 +270,7 @@ async function goOn(
     byHand.fault,
     lifted?.text ?? null,
     end,
-    ...prepared,
+    taking.fault,
     ...branch.said,
     ...(await sweepUp($, call)),
     unlogged?.text ?? null,

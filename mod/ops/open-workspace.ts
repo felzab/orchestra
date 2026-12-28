@@ -18,7 +18,7 @@ import { below, spellPath } from '../io/workspace.ts'
 import { describeRaised } from '../text/base-level.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
-import { tellFault } from './sections.ts'
+import { attempt } from './sections.ts'
 
 /** What the call says of the workspace, beside the work it names. */
 export interface Wanted {
@@ -118,12 +118,8 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
   const said = [...setUp.said, ...(raised === null ? [] : [raised])]
   const setting = { folder, session, carried: found.carried, setUp: said }
   if (said.length === 0) return cutAndRecord($, call, setting)
-  try {
-    return await cutAndRecord($, call, setting)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    return stop(said, await tellFault($, call, error, call, 'open'))
-  }
+  const cut = await attempt($, call, 'open', null, () => cutAndRecord($, call, setting))
+  return cut.isDone ? cut.value : stop(said, cut.fault)
 }
 
 /**

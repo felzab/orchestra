@@ -101,7 +101,7 @@ export function sectionsOf({ signature, versions, where, what }: FaultReport): I
   const frames = Array.isArray(what.frames) ? what.frames.map((one) => String(one).replace('<anonymous>', 'anonymous')) : []
   // The error of a failed call has no frame of its own. Those beside it are of the helpers that wrap a step or a part, and
   // say nothing of what broke.
-  const own = frames.find((frame) => !/^(?:step|askPart|orFault):/.test(frame))
+  const own = frames.find((frame) => !/^(?:step|orFault|attempt):/.test(frame))
   const place = /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? own ?? null
   const operation = read(where.operation)
   const places = Object.entries(texts.places).flatMap(([field, label]) => {

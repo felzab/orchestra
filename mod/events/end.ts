@@ -2,7 +2,7 @@
 // One that ends with an error is recorded as failed, with no word of the error. After `/orchestra:stop finish` the last end
 // tells the person, by Claude's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
-import { type FaultPlace, StepFailed } from '../core/fault.ts'
+import { StepFailed } from '../core/fault.ts'
 import { reportFile, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asReport, type Helper, type Report } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
@@ -10,7 +10,7 @@ import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
 import { useOf } from '../io/agent-use.ts'
 import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
-import { recordFault, showFault } from '../io/fault.ts'
+import { orFault, type StepAt } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { makeScope, scopeFor } from '../io/scope.ts'
@@ -34,7 +34,8 @@ interface Ending {
   readonly name: string
   readonly round: number
   readonly agentId: string
-  readonly place: FaultPlace
+  /** Where a step runs that costs the end nothing else where it breaks. */
+  readonly place: StepAt
   /** Whether it only ended its turn, so that it may wait for a command of its own. */
   readonly mayWait: boolean
 }
@@ -68,7 +69,7 @@ export async function answerReport(
   const beneath = await run.goOn(e)
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
-  const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId }
+  const place: StepAt = { event: 'agent.report', agentId: e.agentId, scope, signal: scope.signal }
   const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, mayWait: e.status === 'completed' }
   const page = reportPage(folder, name, round)
 
@@ -108,7 +109,7 @@ type Change = { readonly state: 'reported' | 'stopped' | 'failed'; readonly repo
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
   const { text, isContinued = false } = said
-  const count = ending.mayWait ? null : await orFault($, ending, watchTexts.stopMoved, () => endMoved($, ending.agentId))
+  const count = ending.mayWait ? null : await orFault($, ending.place, watchTexts.stopMoved, () => endMoved($, ending.agentId))
   if (await settle($, ending, change)) return { text }
   const { stands, lines, isLast } = await whileStopped($, ending)
   const own = stands === false && isContinued ? `${text} ${endTexts.continues}` : text
@@ -121,21 +122,6 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
   }
   const stopped = count === null || count === 0 ? null : watchTexts.stopped(count)
   return { text: [own, stopped, ...lines, waiting].filter((line) => line !== null).join('\n') }
-}
-
-/** What the step gives, or `null` where it breaks, which is one fault and costs the end nothing else. */
-async function orFault<T>(
-  $: EngineInterface,
-  { scope, place }: Ending,
-  step: string,
-  run: () => Promise<T>,
-): Promise<T | null> {
-  try {
-    return await run()
-  } catch (error) {
-    showFault($, place, await recordFault($, scope, new StepFailed(step, error), place))
-    return null
-  }
 }
 
 /**
@@ -161,7 +147,7 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
   const { session } = found
   if (session.stoppedAt === null) return { stands: false, lines: [] }
   if (session.isSwitching !== true) return { stands: true, lines: [] }
-  const others = await orFault($, ending, endSteps.countRunning, () => findOther($, ending))
+  const others = await orFault($, ending.place, endSteps.countRunning, () => findOther($, ending))
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
   if (others.kind === 'unreadable') return { stands: true, lines: [nameFile(others.file), endTexts.notCounted] }
   if (others.isAtWork) return { stands: true, lines: [] }
@@ -226,7 +212,7 @@ async function fileAnswer($: EngineInterface, { scope, folder, name, round }: En
  */
 async function settle($: EngineInterface, ending: Ending, change: Change): Promise<boolean> {
   const { scope, folder, name, round, agentId, place } = ending
-  const isTaken = await orFault($, ending, endSteps.writeRecord, async () => {
+  const isTaken = await orFault($, place, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
     const { use, ...size } = await useOf($, agentId)
     // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
@@ -240,7 +226,7 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
       state === 'reported'
         ? await logLine($, scope, 'reported', { agent: name, round })
         : await logLine($, scope, 'ended', { agent: name, round, state })
-    await tellMissed($, scope, place, [
+    await tellMissed($, place, [
       [endSteps.writeRecord, written],
       [endSteps.writeLog, logged],
     ])
@@ -262,13 +248,10 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
  */
 function waitingLine($: EngineInterface, ending: Ending): Promise<string | null> {
   const { scope, work, place } = ending
-  return orFault($, ending, endSteps.nameWaiting, async () => {
+  return orFault($, place, endSteps.nameWaiting, async () => {
     const { items, unreadable } = await readOpen($, scope, work)
     const [shut] = unreadable
-    if (shut !== undefined) {
-      await tellMissed($, scope, place, [[endSteps.nameWaiting, { kind: 'unreadable', file: shut }]])
-      return null
-    }
+    if (shut !== undefined) throw new Error(shut.cause)
     const waiting = items.flatMap(({ kind, trigger, agent, id }) =>
       kind === 'dispatch' && trigger === 'slot' && agent !== undefined ? [{ agent, id }] : [],
     )
@@ -277,13 +260,12 @@ function waitingLine($: EngineInterface, ending: Ending): Promise<string | null>
 }
 
 /**
- * Records the first write that did not go through as one fault, and tells the person once, without throwing: the end the
- * coordinator receives is right all the same. Where another conversation took the folder, nothing is amiss.
+ * Records the first write that did not go through as one fault, since the end the coordinator receives is right all the
+ * same. Where another conversation took the folder, nothing is amiss.
  */
 async function tellMissed(
   $: EngineInterface,
-  scope: Scope,
-  place: FaultPlace,
+  place: StepAt,
   writes: readonly (readonly [string, Written | null])[],
 ): Promise<void> {
   const missed = writes.find(
@@ -291,5 +273,5 @@ async function tellMissed(
   )
   if (missed === undefined) return
   const [step, written] = missed
-  showFault($, place, await recordFault($, scope, new StepFailed(step, new Error(written?.kind)), place))
+  await orFault($, place, step, () => Promise.reject(new Error(written?.kind)))
 }

@@ -5,7 +5,7 @@
 // twice, and a handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the
 // failure is Claude Code's own: it is recorded nowhere, and nothing beneath runs again.
 import type { EngineInterface, HookFailure } from 'claude-code'
-import { describeFault, isDiskFull, refusedCallIn } from '../core/fault.ts'
+import { describeFault, isDiskFull, refusedCallIn, StepFailed } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
 import { checkType } from '../core/model.ts'
 import { issueFile } from '../core/paths.ts'
@@ -132,6 +132,36 @@ export async function guard<T>(
     }
     showFault($, place, told)
     throw error
+  }
+}
+
+/** Where a step runs, for the fault it may be. */
+export interface StepAt extends Partial<Omit<FaultPlace, 'event'>> {
+  readonly event: string
+  /** That of the handler or the call. */
+  readonly signal: AbortSignal
+  /** Left out where the step runs before the folder is known. */
+  readonly scope?: Scope
+}
+
+/**
+ * What a step gives, or `null` where it breaks. That is one fault, recorded and shown once, and what comes behind the step
+ * goes on. `step` names it in the fault's record, and is `null` where the place says enough.
+ */
+export async function orFault<T>(
+  $: EngineInterface,
+  { event, operation = null, tool = null, agentId = null, signal, scope }: StepAt,
+  step: string | null,
+  run: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await run()
+  } catch (error) {
+    // Claude Code has given up on the handler, and its calls reject for that alone.
+    if (signal.aborted) throw error
+    const place = { event, operation, tool, agentId }
+    showFault($, place, await recordFault($, scope ?? null, step === null ? error : new StepFailed(step, error), place))
+    return null
   }
 }
 

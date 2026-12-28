@@ -1,12 +1,11 @@
 // What the program does by itself while the person is away, and as they are back.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
 import type { Started } from '../core/records.ts'
 import type { JsonValue, Run, Scope } from '../core/types.ts'
 import { findStarted, hasEnded, lookFor } from '../io/agents.ts'
 import type { Live } from '../io/at-hand.ts'
 import { readAway, tellWhileAway } from '../io/away.ts'
-import { recordFault, showFault } from '../io/fault.ts'
+import { orFault } from '../io/fault.ts'
 import { logLine } from '../io/log.ts'
 import { holdForPerson, type PersonQuestion, readForPerson, readQuestions } from '../io/questions.ts'
 import { makeScope } from '../io/scope.ts'
@@ -50,16 +49,11 @@ export async function holdAsk(
   ].join(' ')
 }
 
-/** The id of the entry that holds the question now, or `null` where none could be written. It throws nothing. */
+/** The id of the entry that holds the question now, or `null` where none could be written. */
 async function keep($: EngineInterface, scope: Scope, question: PersonQuestion): Promise<string | null> {
-  try {
-    const kept = await holdForPerson($, scope, question)
-    return kept?.kind === 'opened' ? kept.id : null
-  } catch (error) {
-    const place = { event: 'tool.call', operation: null, tool: 'AskUserQuestion', agentId: null }
-    showFault($, place, await recordFault($, scope, new StepFailed(awaySteps.keep, error), place))
-    return null
-  }
+  const at = { event: 'tool.call', tool: 'AskUserQuestion', scope, signal: scope.signal }
+  const kept = await orFault($, at, awaySteps.keep, () => holdForPerson($, scope, question))
+  return kept?.kind === 'opened' ? kept.id : null
 }
 
 /** What an agent asked the person to allow, and when. */

@@ -8,12 +8,12 @@ import { onOneLine } from '../core/one-line.ts'
 import { workFolder } from '../core/paths.ts'
 import { isTooSilent } from '../core/silence.ts'
 import { canBeOwn, findRunning, hasEnded } from '../io/agents.ts'
+import { orFault } from '../io/fault.ts'
 import { findRoots } from '../io/store.ts'
 import { waitsFor } from '../ops/agents-section.ts'
 import { watchTexts } from '../text/watch.ts'
 import { lastPrompts } from './away.ts'
 import { workToLose } from './holder.ts'
-import { askPart } from './turn.ts'
 
 const minute = 60_000
 const pause = 5 * minute
@@ -34,7 +34,7 @@ const silences = new Map<string, Silence>()
 /** Run at each sign of an agent. The timer goes on while one runs and ends with the last. */
 export function watchAgents($: EngineInterface): void {
   timer ??= $.clock.every(pause, () => {
-    void askPart($, { event: 'clock.every', signal: new AbortController().signal }, watchTexts.step, () => look($))
+    void orFault($, { event: 'clock.every', signal: new AbortController().signal }, watchTexts.step, () => look($))
   })
 }
 

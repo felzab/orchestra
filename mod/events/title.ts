@@ -9,12 +9,12 @@ import { heldFile, workFile, workFolder } from '../core/paths.ts'
 import { asHeld, asWork } from '../core/records.ts'
 import { titleFor, titleIn, withTitle } from '../core/title.ts'
 import type { Run, Scope, Written } from '../core/types.ts'
+import { orFault } from '../io/fault.ts'
 import { makeScope } from '../io/scope.ts'
 import { changeJson, reach, readJson } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { findAllWorks } from '../io/works.ts'
 import { workToLose } from './holder.ts'
-import { askPart } from './turn.ts'
 
 interface LastSet {
   /** `null` where orchestra set none, or where a prompt has shown another since. */
@@ -66,9 +66,9 @@ export async function titleOf(
   run.know(scope)
   // Each part is asked by itself: a title that is recorded has to be set, also where the folder's file cannot be written.
   const ask = { event: 'classic.UserPromptSubmit', signal: run.signal }
-  const title = await askPart($, ask, 'choose the title', () => chooseTitle($, scope, work, shown, e.transcript_path ?? ''))
+  const title = await orFault($, ask, 'choose the title', () => chooseTitle($, scope, work, shown, e.transcript_path ?? ''))
   const inForce = title ?? shown
-  if (inForce !== null) await askPart($, ask, 'note the title', () => noteInForce($, scope, inForce))
+  if (inForce !== null) await orFault($, ask, 'note the title', () => noteInForce($, scope, inForce))
   return title
 }
 

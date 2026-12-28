@@ -7,13 +7,13 @@ import { findLiveSession, type Live } from '../io/at-hand.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { readSettings } from '../io/config.ts'
 import { readDue } from '../io/due.ts'
+import { orFault } from '../io/fault.ts'
 import { makeScope } from '../io/scope.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { noteStand, readStand, untilReset } from '../io/week-held.ts'
 import { findMessage, wasStopped, weekOf } from '../io/week-message.ts'
 import { dueTexts } from '../text/due.ts'
 import { goOnStep, weekStopTexts } from '../text/week-stop.ts'
-import { askPart } from './turn.ts'
 
 /** How long after the reset it goes on, since this computer's clock may be ahead of Anthropic's. */
 const margin = 60_000
@@ -102,7 +102,7 @@ function setTimer($: EngineInterface, conversation: string, wait: number): void 
 async function goOn($: EngineInterface, conversation: string): Promise<void> {
   // The signal of the turn's end that set the timer says nothing of this.
   const { signal } = new AbortController()
-  await askPart($, { event: 'week.reset', signal }, goOnStep, async () => {
+  await orFault($, { event: 'week.reset', signal }, goOnStep, async () => {
     const scope = await makeScope($, { signal, budget: { remainingMs: 40_000 } })
     // A timer outlives a clear, after which the same program serves another conversation.
     if (scope.place.conversation !== conversation) return

@@ -7,6 +7,7 @@ import type { GoingOn, Run, Scope } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/at-hand.ts'
+import { orFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { makeScope } from '../io/scope.ts'
 import { isOwnWindow } from '../io/window.ts'
@@ -14,7 +15,6 @@ import { ran } from '../io/work.ts'
 import { sayNextCheck } from '../ops/end-check.ts'
 import { seamTexts } from '../text/seam.ts'
 import { workToLose } from './holder.ts'
-import { askPart } from './turn.ts'
 
 /** What the answer of an agent at work, and the turn that weighs it, may add to the context. */
 const perAnswer = 21_000
@@ -45,7 +45,7 @@ export async function compactAtSeam($: EngineInterface, scope: Scope, live: Live
 async function compact($: EngineInterface, scope: Scope, live: Live, turns: number): Promise<void> {
   // The handler's own signal says nothing of a call that outlives it.
   const { signal } = new AbortController()
-  await askPart($, { event: 'turn.complete', signal }, seamTexts.compact, async () => {
+  await orFault($, { event: 'turn.complete', signal }, seamTexts.compact, async () => {
     if (!(await isDue($, { ...scope, signal }, live)) || (await $.session.turns()) !== turns) return
     hasTried = true
     const before = timesTold

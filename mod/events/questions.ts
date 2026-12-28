@@ -6,6 +6,7 @@ import { asRuling } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Run, Scope } from '../core/types.ts'
 import { readAtHand } from '../io/at-hand.ts'
+import { orFault } from '../io/fault.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
@@ -26,7 +27,6 @@ import { dialogSteps, dialogTexts } from '../text/dialog.ts'
 import { holdAsk } from './away.ts'
 import { workToLose } from './holder.ts'
 import { ownPlugin } from '../core/names.ts'
-import { askPart } from './turn.ts'
 
 /**
  * The answer to a call of the ask tool: a refusal while the person is away, and otherwise the dialog's own. Beside it stands
@@ -55,7 +55,7 @@ export async function answerAsk<E extends ToolCallInput>(
   const later = { ...run, signal: new AbortController().signal, budget: { remainingMs: run.budget.remainingMs } }
   $.clock.after(0, () => {
     const ask = { event: 'tool.call', signal: later.signal }
-    void askPart($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
+    void orFault($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
   })
   return result
 }
@@ -149,7 +149,7 @@ async function recordDialog(
   const told: string[] = []
   let numbers: readonly number[] = []
   if (answered.length > 0) {
-    const recorded = await askPart($, ask, dialogSteps.record, async () =>
+    const recorded = await orFault($, ask, dialogSteps.record, async () =>
       recordRulings($, scope, await toRulings($, scope, answered)),
     )
     if (recorded?.kind !== 'recorded') told.push(dialogTexts.unrecorded)
@@ -163,7 +163,7 @@ async function recordDialog(
     const ruling = numbers[place]
     return ruling === undefined ? [] : [{ question, ruling }]
   })
-  const said = await askPart($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
+  const said = await orFault($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
   return [...told, ...(said ?? [dialogTexts.questions(numbers)])]
 }
 

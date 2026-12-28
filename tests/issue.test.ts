@@ -4,8 +4,7 @@ import type { FaultPlace } from '../mod/core/fault.ts'
 import { withoutHome } from '../mod/core/issue-text.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
-import { guard } from '../mod/io/fault.ts'
-import { askPart } from '../mod/events/turn.ts'
+import { guard, orFault } from '../mod/io/fault.ts'
 import { step } from '../mod/io/work.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -204,7 +203,7 @@ test('a failed call is named in the title by the operation and the call, and not
   expect(desk.issues().some(({ report }) => JSON.stringify(report.what.frames).startsWith('["step:'))).toBe(true)
   // A part of a handler is wrapped by another helper, which records the fault itself.
   beginAnew(desk)
-  await askPart(desk.$, { event: 'turn.start', signal: run.signal }, 'say what is due', () => Promise.reject(failed()))
+  await orFault(desk.$, { event: 'turn.start', signal: run.signal }, 'say what is due', () => Promise.reject(failed()))
   titles.push(await titleOf(desk))
   expect(titles).toEqual([
     'Title: fault: HooksError in open at $.fs.write',

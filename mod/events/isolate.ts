@@ -1,6 +1,6 @@
 // The making of a tree, before the agent that works in it takes its first turn.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
-import { type FaultPlace, StepFailed } from '../core/fault.ts'
+import { StepFailed } from '../core/fault.ts'
 import { briefFile, workFolder } from '../core/paths.ts'
 import { commitIn } from '../core/order.ts'
 import { asHelper, type Helper } from '../core/records.ts'
@@ -8,7 +8,7 @@ import type { AgentTree, GoingOn, Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { findLiveSession } from '../io/at-hand.ts'
 import { excludeLines } from '../io/exclude-line.ts'
-import { recordFault, showFault } from '../io/fault.ts'
+import { orFault, type StepAt } from '../io/fault.ts'
 import { ask } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { makeScope } from '../io/scope.ts'
@@ -142,7 +142,7 @@ export async function answerIsolate(
   // An agent of nobody's record that has had a tree before: whether it can go on is Claude Code's to say.
   if ((await findNoted($, live.folder, agentId)) !== null) return run.goOn(e)
 
-  await orFault($, scope, e, isolateSteps.exclude, async () => {
+  await orFault($, stepAt(scope, e), isolateSteps.exclude, async () => {
     const written = await excludeLines($, scope, [treesLine])
     if (written?.kind === 'held' || written?.kind === 'unreadable') throw new Error(written.kind)
   })
@@ -154,7 +154,7 @@ export async function answerIsolate(
   if (given?.path !== undefined) {
     const { path, branch = branchOf(agentId), revision = null } = given
     const made: AgentTree = { agentId, path: await spellPath($, path), branch, commit: revision }
-    await orFault($, scope, e, isolateSteps.noteTree, () => noteTree($, scope, made))
+    await orFault($, stepAt(scope, e), isolateSteps.noteTree, () => noteTree($, scope, made))
     await bringTo($, scope, e, made, commit)
     await setUpTree($, scope, made)
     return given
@@ -176,7 +176,7 @@ async function bringTo(
   commit: string | null,
 ): Promise<void> {
   if (commit === null) return
-  await orFault($, scope, e, isolateSteps.toCommit, async () => {
+  await orFault($, stepAt(scope, e), isolateSteps.toCommit, async () => {
     const args = ['-c', 'core.longpaths=true', 'switch', '--detach', commit]
     await ask($, tree.path, args, { timeoutMs: longest })
   })
@@ -210,21 +210,10 @@ function answerWith(made: Made, reason?: string): VcsIsolateResult {
   return { path, vcs: 'orchestra', branch, revision: commit ?? undefined }
 }
 
-/** Runs a step whose failure keeps no agent from its tree: it is one fault, which the person is told of. */
-async function orFault(
-  $: EngineInterface,
-  scope: Scope,
-  e: VcsIsolateInput,
-  step: string,
-  run: () => Promise<void>,
-): Promise<void> {
-  try {
-    await run()
-  } catch (error) {
-    // Claude Code has given up on the handler, and its calls reject for that alone.
-    if (scope.signal.aborted) throw error
-    const agentId = e.agentId ?? null
-    const place: FaultPlace = { event: 'vcs.isolate', operation: null, tool: null, agentId }
-    showFault($, place, await recordFault($, scope, new StepFailed(step, error), place))
-  }
-}
+/** Where a step runs whose failure keeps no agent from its tree. */
+const stepAt = (scope: Scope, { agentId }: VcsIsolateInput): StepAt => ({
+  event: 'vcs.isolate',
+  agentId: agentId ?? null,
+  scope,
+  signal: scope.signal,
+})

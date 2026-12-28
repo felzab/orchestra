@@ -8,6 +8,7 @@ import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Run, Scope } from '../core/types.ts'
+import { orFault } from '../io/fault.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { makeScope } from '../io/scope.ts'
@@ -18,7 +19,7 @@ import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
 import { noteByHand } from '../text/work.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
-import { tellFault } from './sections.ts'
+import { placeOf, tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
 
 /** One call as its event brings it. */
@@ -260,13 +261,10 @@ async function writeLine(
   unsaved: string[],
   work: string | null = null,
 ): Promise<void> {
-  try {
+  await orFault($, { ...placeOf(call, name), scope: call, signal: call.signal }, null, async () => {
     const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }, work))
     if (unwritten !== null) unsaved.push(unwritten.text)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    await tellFault($, call, error, call, name, false)
-  }
+  })
 }
 
 // Passing a refusal

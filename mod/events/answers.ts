@@ -14,7 +14,7 @@ import { secretStrings } from '../text/secrets.ts'
  * Records the block a message of the person's holds and gives the text that goes on in its place, with the person's own
  * words behind it, or `null` where it holds none. Behind a page's comment Claude Code orders the model to change the page
  * and to answer there, so the text stands in the place of the whole message, also where the recording breaks. `attempt` is
- * `askPart` for this step.
+ * `orFault` for this step.
  */
 export async function takeBlock(
   $: EngineInterface,

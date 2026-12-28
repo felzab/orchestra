@@ -40,7 +40,7 @@ import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck, withoutHarm } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
-import { tellFault } from './sections.ts'
+import { attempt } from './sections.ts'
 import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
@@ -274,7 +274,7 @@ async function findEnded($: EngineInterface, call: Call, work: Work | null, { na
  */
 async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
-  try {
+  const { fault } = await attempt($, call, 'open', null, async () => {
     const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
     if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
@@ -282,11 +282,8 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
     const credits = isToLimit ? await step(workSteps.askCredits, () => askCredits($, call)) : null
     if (credits !== null) said.push(credits)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    said.push(await tellFault($, call, error, call, 'open'))
-  }
-  return said
+  })
+  return fault === null ? said : [...said, fault]
 }
 
 /**
