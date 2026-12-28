@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { heldStarts } from '../core/due.ts'
 import type { Call, Scope } from '../core/types.ts'
-import { onToLimit, weekStopTexts } from '../text/week-stop.ts'
+import { onToLimit, type StopMessage, weekStopTexts } from '../text/week-stop.ts'
 import type { ToldWeek } from '../../types/index.d.ts'
 import { findLiveSession, type Live } from './at-hand.ts'
 import { readDue } from './due.ts'
@@ -15,7 +15,7 @@ import { untilReset, type WeekStand } from './week-held.ts'
  * The message on the stop where it is due as a session starts, or `null`. It counts as told, so the end of that turn does
  * not say it again.
  */
-export async function takeStopMessage($: EngineInterface, scope: Scope, stand: WeekStand): Promise<string | null> {
+export async function takeStopMessage($: EngineInterface, scope: Scope, stand: WeekStand): Promise<StopMessage | null> {
   const live = await findLiveSession($, scope)
   if (live === null || !stand.isHeld || stand.share < stand.stop) return null
   const { week: told } = await readTold($)
@@ -41,7 +41,7 @@ export async function findMessage(
   scope: Scope,
   live: Live,
   { stand, isNear, told, isTurnRunning = false }: Facing,
-): Promise<{ readonly told: readonly ToldWeek[]; readonly message: string } | null> {
+): Promise<{ readonly told: readonly ToldWeek[]; readonly message: StopMessage } | null> {
   if (!stand.isHeld || live.session.stoppedAt !== null) return null
   const isReached = stand.share >= stand.stop
   const { stop, resetsAt } = stand
@@ -56,7 +56,7 @@ export async function findMessage(
     const { running, session, entries } = await readDue($, scope, live)
     if (running.length > 0 || heldStarts({ session, entries }).length === 0) return null
   }
-  const message = isReached ? weekStopTexts.stopped(stand, isNear) : weekStopTexts.waits
+  const message = isReached ? weekStopTexts.stopped(stand, isNear) : { words: weekStopTexts.waits, onWords: [] }
   return { told: [...told.filter((one) => !isOfStop(one)), due], message }
 }
 

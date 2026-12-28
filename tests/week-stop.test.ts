@@ -223,7 +223,9 @@ test('a dispatch is held from the stop in force on, by the figure Claude Code gi
   expect(first?.sentence).toContain("95.5 % of the week is used and the person's stop is 95 %, so CHECK waits")
   expect(first?.sentence).toContain(`lets new agents start again; it begins anew on ${said(23)}.`)
   // Nothing can go on past the limit itself.
-  expect(await folderOf({ week: 100, ...ready }).turn()).not.toContain('run to the limit')
+  const atLimit = await folderOf({ week: 100, ...ready }).turn()
+  expect(atLimit).not.toContain('run to the limit')
+  expect(atLimit).toEndWith(bySession('that you should go on by yourself then', true))
 })
 
 // Once the week has begun anew
@@ -276,6 +278,9 @@ test('one that was held is named once the week lets it start, by the figure and 
 // What is said of the stop
 
 const passOn = (message: string): string => `Tell the person, in these words: "${message}"`
+/** What Claude does where the person says these words of the way on after the reset. */
+const bySession = (words: string, isOn: boolean): string =>
+  ` Where the person says ${words}, first call \`rule\` with their words, \`reach\` at "session" and \`sets\` at {"continueAfterReset": ${String(isOn)}}, and never \`config\`.`
 const stopped =
   '96 % of your weekly limit is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits.'
 
@@ -285,12 +290,13 @@ test('the message on the stop says what happens at the reset, once for each rese
   const closed = ' If this conversation is closed by then, type `/orchestra:start` in a new one.'
   const off = `${start}, on ${said(23)}, write me a message here and I go on, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.${closed}`
   const on = { settings: { continueAfterReset: true } }
-  const cases: readonly (readonly [string, Given, string | null])[] = [
-    ['off, in 23 hours', ready, off],
+  const cases: readonly (readonly [string, Given, string | null, string?])[] = [
+    ['off, in 23 hours', ready, off, bySession('that you should go on by yourself then', true)],
     [
       'on, in 23 hours',
       { ...ready, ...on },
       `I go on by myself once the week has begun anew, on ${said(23)}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`,
+      bySession('"wait for me"', false),
     ],
     ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on. That is more than a day away, so I do not go on by myself.${closed}`],
     ['off, in 25 hours', { ...ready, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on.${closed}`],
@@ -304,10 +310,10 @@ test('the message on the stop says what happens at the reset, once for each rese
     ],
     ['below the stop', { ...ready, week: 94 }, null],
   ]
-  for (const [what, given, follows] of cases) {
+  for (const [what, given, follows, replies = ''] of cases) {
     const folder = folderOf(given)
     expect([what, await folder.turn(false)]).toEqual([what, null])
-    expect([what, await folder.turn()]).toEqual([what, follows === null ? null : `${passOn(`${stopped} ${goOn} ${follows}`)} ${onToLimit}`])
+    expect([what, await folder.turn()]).toEqual([what, follows === null ? null : `${passOn(`${stopped} ${goOn} ${follows}`)} ${onToLimit}${replies}`])
     expect([what, await folder.turn(), faultsIn(folder)]).toEqual([what, null, []])
     if (what !== 'off, in 23 hours') continue
     // The next week's stop is another one.
@@ -511,7 +517,7 @@ test('it hears the message on the stop once for each week and stop, and the end 
       `To go on now all the same, say "run to the limit". Once the week has begun anew, on ${said(23)}, write me a message here and I go on, ` +
       'or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ' +
       'If this conversation is closed by then, type `/orchestra:start` in a new one." ' +
-      onToLimit,
+      `${onToLimit}${bySession('that you should go on by yourself then', true)}`,
   ])
   expect([await folder.moves(96), await folder.turn(), faultsIn(folder)]).toEqual([[], null, []])
   // A stop they raise is another one, and to the limit nothing is said below it.

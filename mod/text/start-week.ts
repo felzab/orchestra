@@ -1,4 +1,4 @@
-import { aroundOffer, momentOf, type Share } from './week-stop.ts'
+import { handOn, momentOf, type StopMessage } from './week-stop.ts'
 
 const say = 'Say in the question "Shall I build this?"'
 
@@ -7,8 +7,7 @@ export const startWeekTexts = {
   near: (share: number, stop: number): string =>
     `${say}: "No new work begins once ${String(stop)} % of your weekly limit is used; ${String(share)} % is used now. To change that, type \`/orchestra:setup\`."`,
   /** Where the message on the stop is due, which then comes here alone. */
-  stopped: (message: string, stand: Share): string =>
-    aroundOffer(`Tell the person in the reply that ends this turn, in these words: "${message}"`, stand),
+  stopped: (message: StopMessage): string => handOn('Tell the person in the reply that ends this turn', message),
   /** Where it stands at the stop or above it otherwise, and no new agent starts. */
   reached: (share: number, stop: number, resetsAt: string | null): string => {
     const until = resetsAt === null ? 'the week begins anew' : momentOf(resetsAt, ' at ')

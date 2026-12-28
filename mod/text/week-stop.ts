@@ -23,18 +23,21 @@ interface Stand {
   readonly continueAfterReset: boolean
 }
 
-/**
- * For Claude, wherever the person is offered these words or the week holds a start. They lift the stop for one session, and a
- * value stored by `config` would lift it for every later one too.
- */
-export const onToLimit =
-  'Where the person says "run to the limit", first call `rule` with their words, `reach` at "session" and `sets` at {"usageStopPercent": 100}, and never `config`.'
+/** For Claude, on words the person is offered. They hold for one session, and `config` would store them for every later one too. */
+const forSession = (words: string, setting: string, value: number | boolean): string =>
+  `Where the person says ${words}, first call \`rule\` with their words, \`reach\` at "session" and \`sets\` at {"${setting}": ${String(value)}}, and never \`config\`.`
 
-export type Share = Pick<Stand, 'share' | 'stop'>
+/** Wherever the person is offered to run to the limit or the week holds a start. */
+export const onToLimit = forSession('"run to the limit"', 'usageStopPercent', 100)
 
-/** A text for Claude around a message, with that behind it where the message offers the words. */
-export const aroundOffer = (text: string, { share, stop }: Share): string =>
-  share >= stop && share < 100 ? `${text} ${onToLimit}` : text
+/** What the person reads, and what Claude does on each of the words it offers them. */
+export interface StopMessage {
+  readonly words: string
+  readonly onWords: readonly string[]
+}
+
+/** A text for Claude that hands the message on. */
+export const handOn = (text: string, message: StopMessage): string => [`${text}, in these words: "${message.words}"`, ...message.onWords].join(' ')
 
 const used = (share: number): string => `${String(share)} % of your weekly limit is used`
 
@@ -57,12 +60,17 @@ function whatFollows({ resetsAt, continueAfterReset }: Stand, isNear: boolean): 
 
 export const weekStopTexts = {
   /** The message on the stop. `isNear` is whether the reset lies at most 24 hours ahead. */
-  stopped: (stand: Stand, isNear: boolean): string =>
-    [
+  stopped: (stand: Stand, isNear: boolean): StopMessage => ({
+    words: [
       `${used(stand.share)}, and orchestra stops at ${String(stand.stop)} %. So no new agent starts, and the rest of the work waits.`,
       ...(stand.share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
       whatFollows(stand, isNear),
     ].join(' '),
+    onWords: [
+      ...(stand.share < 100 ? [onToLimit] : []),
+      ...(isNear ? [forSession(stand.continueAfterReset ? '"wait for me"' : 'that you should go on by yourself then', 'continueAfterReset', !stand.continueAfterReset)] : []),
+    ],
+  }),
   /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
   waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
   /** On the phone of a person who is away, where a longer one is cut off before what they can do. */
@@ -81,16 +89,13 @@ export const weekStopTexts = {
     return `${nothing}: your weekly limit is reached. ${onceAnew(resetsAt)}, a message of yours lets it go on.`
   },
   /** For the coordinator, around a message it passes on. */
-  passOn: (message: string, stand: Share): string => aroundOffer(`Tell the person, in these words: "${message}"`, stand),
+  passOn: (message: StopMessage): string => handOn('Tell the person', message),
   /**
    * For the conversation while its turn runs. Where the reply that brought the figure was the turn's last, it is read in the
    * next one, which may begin with their word or after the reset.
    */
-  stopBuilding: (message: string, stand: Share): string =>
-    aroundOffer(
-      `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
-      stand,
-    ),
+  stopBuilding: (message: StopMessage): string =>
+    handOn('Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them', message),
   /** For the conversation after the reset, where no agent waited. */
   goOn: 'This work has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.',
   /** After the reset, where the session goes on by itself: the starts that waited for it, and what else goes on. */
