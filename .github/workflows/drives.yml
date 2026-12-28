@@ -7,11 +7,11 @@ name: drives
 # The three jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
 # usage.
 #
-# The three jobs `session` wait until all three `proofs` are green, and then for an approval. A run takes this file from
-# its own branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before
-# the reviewer approves. One approval starts all three, since an approval is given for the environment and none of them
-# waits for another. It runs three short Haiku sessions on the account, one in each job. Approve once you have read all
-# that the branch changes, since an approved job can do anything with the token.
+# The job `session` waits until all three `proofs` are green, and then for an approval. A run takes this file from its own
+# branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
+# reviewer approves. One approval starts it. It runs one short session on the account, on macOS alone: Sonnet with one
+# writer on Opus, about 0.02 percent of a normal week of the largest plan. Approve once you have read all that the branch
+# changes, since an approved job can do anything with the token.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:
@@ -19,8 +19,7 @@ name: drives
 #
 # A further drive that needs no model is one more step of the job `proofs`: a call of scripts/candidate.sh, or of
 # scripts/drive.sh where an exit code alone does not prove it, with a folder of its own. One that calls the model is a
-# step at the end of the job `session`. Only such a step gets the token, and each adds three sessions to the count
-# above.
+# step at the end of the job `session`. Only such a step gets the token, and each adds its usage to the figure above.
 on:
   push:
     branches: ["drive/**"]
@@ -58,18 +57,16 @@ jobs:
           echo "npm's tag latest names $latest"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
+  # One small work from the request to the landing, on the system no maintainer has at hand. It replaced a single turn of
+  # Haiku on each of the three systems, so on Linux and Windows no hosted run calls a model any more.
   session:
-    name: session (${{ matrix.os }})
+    name: session (macos-latest)
     # Called from `watch.yml`, this reads `watch`, so the daily run asks for no approval.
     if: github.workflow == 'drives'
     needs: [release, proofs]
     environment: drives
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,16 +78,23 @@ jobs:
       # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
         run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
-      # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
-      # With none at all, Claude Code refuses the plugin's tools too.
-      - name: One turn with the token
+      # Nothing the model or its agent can call runs a command beside the token: drive.sh names the few tools they have, and
+      # the last step fails where another was offered. With no built-in tool at all, Claude Code refuses the plugin's
+      # tools too. drive.sh also holds the usage and the wait for the agent.
+      - name: A model takes a small work to its agent's report, with the token
+        timeout-minutes: 10
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] ||
             { echo "The environment drives holds no secret CLAUDE_CODE_OAUTH_TOKEN." >&2; exit 1; }
-          bash scripts/candidate.sh "$RUNNER_TEMP/turn" 'Reply with the word done.' \
-            --model haiku --max-turns 1 --tools Read </dev/null
+          bash scripts/drive.sh "$RUNNER_TEMP/session" session
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # What the model wrote is data for these two: they get no token and run no file of it.
+      - name: The agent's file is committed and landed in the same conversation
+        timeout-minutes: 5
+        run: bash scripts/drive.sh "$RUNNER_TEMP/session" landing
+      - name: The state holds the report and the landing, and no tool that runs a command was offered
+        run: bash scripts/drive.sh "$RUNNER_TEMP/session" landed
 
   # Reads no token and names no environment, so it waits for no approval.
   proofs:

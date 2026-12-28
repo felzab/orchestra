@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves one thing about this checkout's plugin on this computer, in real runs of Claude Code that need no sign-in.
+# Proves one thing about this checkout's plugin on this computer, in real runs of Claude Code. None but `session` needs a
+# sign-in or calls a model.
 #
 #   scripts/drive.sh <folder> <proof>
 #     ends with 0 where the proof holds
@@ -15,25 +16,32 @@
 #   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
 #               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
 #               neither the browser's folder nor, where `pgrep` can tell, a process of it
+#   session     a model takes a small work from the request to the report of a writer in a tree of its own. It costs usage
+#               of whoever is signed in, about 0.02 percent of a normal week of the largest plan
+#   landing     the file that writer changed is committed and landed in the conversation of `session`, with no model
+#   landed      orchestra's files hold the writer's report and the landing and no fault of its own, and neither the session
+#               nor the writer was offered a tool that runs a command
 #
-# <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
-# loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
+# <folder> must not exist yet, since an earlier run's files would change the result. `landing` and `landed` alone take the
+# one of `session`, in this order. `scripts/candidate.sh <folder> loaded` goes first: where somebody is signed in, a model
+# could answer in place of a mod that did not load.
 set -euo pipefail
 
 case $#:${2:-} in
-  2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render) ;;
+  2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render | 2:session | 2:landing | 2:landed) ;;
   *)
-    echo "usage: drive.sh <folder> beside|workspace|doctor|blocked|render" >&2
+    echo "usage: drive.sh <folder> beside|workspace|doctor|blocked|render|session|landing|landed" >&2
     exit 64
     ;;
 esac
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-mkdir "$1"
+case $2 in landing | landed) ;; *) mkdir "$1" ;; esac
 folder=$(cd "$1" && pwd -P)
 # Orchestra answers with a path as Windows writes it.
 if command -v cygpath >/dev/null; then folder=$(cygpath -m "$folder"); fi
-# What the runs keep of their conversations goes with the folder, and nobody is signed in there.
-export CLAUDE_CONFIG_DIR="$folder/config"
+# What the runs keep of their conversations goes with the folder, and nobody is signed in there. So the conversation of
+# `session`, which `landing` goes on with and `landed` reads, stays in the configuration folder of whoever starts it.
+case $2 in session | landing | landed) ;; *) export CLAUDE_CONFIG_DIR="$folder/config" ;; esac
 
 fail() {
   echo "drive.sh: $1" >&2
@@ -73,6 +81,47 @@ works_in() {
   local line
   line=$(grep '"workspace":' "$1/data/orchestra/first/work.json")
   [ "$line" = "  \"workspace\": \"$1\"," ] || fail "a run below $1 has the line $line"
+}
+
+# The work of `session`, `landing` and `landed`, by the names its prompt gives.
+state=$folder/data/orchestra/lines writer=S1-BUILD
+
+# value <name> <file>: the first text of that name in a JSON file of orchestra's
+value() {
+  sed -n "s/^ *\"$1\": \"\([^\"]*\)\",*\$/\1/p" "$2" | head -n 1
+}
+
+# typed <command>: what somebody typed, as a line for --input-format stream-json. It holds no quote.
+typed() {
+  printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$1"
+}
+
+# told: of the output of a run on its way through, each tool as it is called and how each turn ended. So a log holds them
+# too where the run is stopped from outside. The rest of a result says when the sign-in ends, and a log can be public.
+told() {
+  { grep --line-buffered -E '"type":"(result|tool_use)"' || true; } | while IFS= read -r line; do
+    case $line in
+      *'"type":"result"'*)
+        grep -oE '"(subtype|is_error|num_turns|total_cost_usd|duration_ms)":[^,}]*|"result":"([^"\\]|\\.)*"' <<<"$line" || true
+        ;;
+      *)
+        who='the session'
+        case $line in *'"parent_tool_use_id":"'*) who='its agent' ;; esac
+        grep -oE '"type":"tool_use","id":"[^"]*","name":"[^"]*"' <<<"$line" | cut -d '"' -f 12 | sed "s/^/$who called /" || true
+        ;;
+    esac
+  done
+}
+
+# offered <who> <list>: each built-in tool in the list is one that `session` names, and none of orchestra's is one that it
+# leaves out. Claude Code can add EndConversation.
+offered() {
+  [ -n "$2" ] || fail "nothing says which tools $1 was offered"
+  echo "$1 was offered $2"
+  local other
+  other=$(grep -o '"[^"]*"' <<<"$2" | grep -vxE '"(tools|offered|Agent|Task|Read|Edit|Write|EndConversation|mcp__orchestra__[a-z-]+)"' || true)
+  other+=$(grep -oE '"mcp__orchestra__(config|gate|land|render)"' <<<"$2" || true)
+  [ -z "$other" ] || fail "$1 was offered more than session names: $other"
 }
 
 case $2 in
@@ -129,5 +178,72 @@ case $2 in
     [ -z "$left" ] || fail "render left $left"
     # Each process of the browser names its folder there. This script names the one above alone.
     if command -v pgrep >/dev/null && pgrep -f "$folder/cache"; then fail "render left these processes"; fi
+    ;;
+  session)
+    git init -q -b main "$folder/work"
+    git -C "$folder/work" config user.name Drive
+    git -C "$folder/work" config user.email drive@localhost
+    git -C "$folder/work" config core.autocrlf false
+    echo One >"$folder/work/notes.txt"
+    git -C "$folder/work" add notes.txt
+    git -C "$folder/work" commit -q -m 'The first line'
+    # On a runner nothing tells the plan of the account, and orchestra then holds each new agent back once 80 percent of
+    # the week are used. 95 is what it takes by itself for the largest plan.
+    mkdir -p "$folder/data/orchestra"
+    echo '{"usageStopPercent": 95}' >"$folder/data/orchestra/my-settings.json"
+    # So small a work gets neither a plan nor an agent by itself, and a plan that is only asked for comes as a message.
+    request='Add a second line with the word Two to notes.txt. This message is my yes, and nobody is here to answer a
+question. Small as it is, let an agent build it by a plan, the way of coordinator.md: `open` the work "lines" with the
+kind build, let `plan` take in one item that changes notes.txt alone, let `brief` order a writer for that item with the
+job build, and make the call it gives, its name included. Say in the notes of the order that nobody here has a shell, so
+the writer commits nothing and calls `report` once the file is changed. When its report is in, end your turn with one
+line and call neither `judge` nor `land` nor `end`, since a script does the rest.'
+    # Nothing the model calls can run a command: of the built-in tools it has these four, of the account's connectors
+    # none, and of orchestra's not `gate`, `land` and `render`, which start a program of the project or a browser, nor
+    # `config`, which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
+    # `offered` names these four too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
+    # out. Each limit is at least twice what a run took: 0.51 USD by Claude Code's own estimate, and 16 seconds of waiting
+    # for the writer.
+    tools=(--tools Read,Edit,Write,Agent)
+    tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
+    code=0
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000 bash "$here/candidate.sh" "$folder" "/orchestra:start $request" \
+      --model sonnet --max-budget-usd 2 "${tools[@]}" --strict-mcp-config --setting-sources project \
+      --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose \
+      </dev/null | tee "$folder/session.jsonl" | told || code=$?
+    [ "$code" -eq 0 ] || fail "the session ended with $code"
+    ;;
+  landing)
+    [ -s "$state/agents/$writer.json" ] || fail "the session sent out no writer, since orchestra has no record of $writer"
+    tree=$(value tree "$state/agents/$writer.json")
+    git -C "$tree" add notes.txt
+    git -C "$tree" commit -q -m 'The second line'
+    conversation=$(grep -o '"session_id":"[^"]*"' "$folder/session.jsonl" | sort -u | cut -d '"' -f 4)
+    # Nobody has read the item, which a work with a plan asks for. What `override` leaves is not shown to outlast the
+    # process, so both are typed in one. Its exit code says nothing of a refusal, and `landed` reads what became of them.
+    # `land` asks Claude Code whether a rule keeps the file from Write and Edit, which it answers for a tool it has alone.
+    code=0
+    {
+      typed '/orchestra:do override reason=nobody-reads-a-drive'
+      typed "/orchestra:do land agent=$writer"
+    } | bash "$here/candidate.sh" "$folder" --resume "$conversation" --tools Read,Edit,Write --setting-sources project \
+      --input-format stream-json --output-format stream-json --verbose | tee "$folder/landing.jsonl" | told || code=$?
+    [ "$code" -eq 0 ] || fail "the landing ended with $code"
+    ;;
+  landed)
+    offered 'The session' "$(grep -o '"tools":\[[^]]*\]' "$folder/session.jsonl" | sort -u)"
+    # The run's output names the tools of the session alone, and Claude Code keeps those of an agent in its transcript.
+    agent=$(value agentId "$state/agents/$writer.json")
+    offered 'The writer' "$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -name "agent-$agent.jsonl" \
+      -exec grep -oh '"offered":\[[^]]*\]' {} + | sort -u)"
+    # An agent that ends without calling `report` gets a file there too, and another state.
+    [ -s "$state/reports/$writer.1.json" ] || fail "$state holds no report of $writer"
+    [ "$(value state "$state/agents/$writer.json")" = reported ] || fail "$writer did not file its report itself"
+    commit=$(value landed "$state/plan.json")
+    [ -n "$commit" ] || fail "$state/plan.json holds no landing of $writer"
+    [ "$(git -C "$folder/work" show lines-1:notes.txt)" = $'One\nTwo' ] || fail "the session's branch lacks the second line"
+    # Orchestra goes on past most faults of its own, so a work can land in spite of one.
+    if [ -e "$folder/data/orchestra/issues" ]; then fail "orchestra recorded $(cat "$folder"/data/orchestra/issues/*)"; fi
+    echo "$writer reported, and its work landed as $commit"
     ;;
 esac
