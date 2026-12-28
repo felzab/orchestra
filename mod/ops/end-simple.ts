@@ -146,7 +146,8 @@ export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, k
   const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
   const running = await Promise.all(own.map((one) => runs($, one)))
   const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, all.map(({ name }) => name)))
-  return looks.some(({ isOneHarm }) => !isOneHarm) || running.includes(true) ? texts.makeLaterCall(call) : texts.makeCall(call)
+  if (!looks.some(({ isOneHarm }) => !isOneHarm) && !running.includes(true)) return texts.makeCall(call)
+  return texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
 }
 
 /** How far a work without a plan is, in a sentence or two, or `null` where Git holds nothing of its session. */

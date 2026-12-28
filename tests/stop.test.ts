@@ -169,16 +169,18 @@ test('going on names each stopped agent that left work in Git, but for one whose
     `${JSON.stringify({ id: 'L-1', at: timeAt(now), event: 'open', kind, text: holdTexts.dispatch(agent), holder: 'coordinator', trigger: 'go-on', agent })}\n`
   const order = [briefTexts.agent('S1-BUILD-2'), briefTexts.succeeds('S1-BUILD')].join('\n')
   const running = [{ id: 'a1', status: 'running' }]
+  const stoppedOne = agentOf('a1', 'S1-BUILD', 'stopped')
   const cases: readonly (readonly [string, boolean, Readonly<Record<string, string>>, readonly (typeof running)[number][], boolean])[] = [
     ['stopped', true, {}, [], true],
     ['with nothing in Git', false, {}, [], false],
     ['still at work', true, {}, running, false],
     ['named by a message', true, { [ledger]: waits('message', 'S1-BUILD') }, [], false],
+    ['one that checks the whole', true, { [`${shop}/agents/S1-BUILD.json`]: JSON.stringify({ ...JSON.parse(stoppedOne[`${shop}/agents/S1-BUILD.json`] ?? '{}') as object, item: 'shop-1' }) }, [], false],
     ['taken up by an order', true, { [ledger]: waits('dispatch', 'S1-BUILD-2'), [briefFile(shop, 'S1-BUILD-2')]: `${order}\n` }, [], false],
     ['taken up by an agent', true, { [`${shop}/agents/S1-BUILD-2.json`]: JSON.stringify({ name: 'S1-BUILD-2', session: 'shop-1', state: 'reported', report: 'reports/S1-BUILD-2.md', agentId: 'a2', succeeds: 'S1-BUILD' }) }, [], false],
   ]
   for (const [name, isLeft, files, listed, isNamed] of cases) {
-    const folder = inProject(folderOf({ ...agentOf('a1', 'S1-BUILD', 'stopped'), ...files }, listed, { stoppedAt: timeAt(now) }))
+    const folder = inProject(folderOf({ ...stoppedOne, ...files }, listed, { stoppedAt: timeAt(now) }))
     const tree = '/shop/.claude/worktrees/agent-a1'
     const path = `${shop}/agents/S1-BUILD.json`
     folder.files.set(path, JSON.stringify({ ...JSON.parse(folder.files.get(path) ?? '') as object, tree, branch: 'worktree-agent-a1' }))

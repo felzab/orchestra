@@ -253,6 +253,9 @@ export function writeCheckOrder(
     // The program reads the file as it lies in the folder, so its word counts for the commit only where the two are one.
     const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, '--', ownFile) : null
     const isRead = listed?.kind === 'done' && listed.changes.length === 0
+    // The full path, since a file that is in no commit is missing in the agent's copy.
+    const goals = `${workspace}/.claude/orchestra/goals.md`
+    const hasGoals = harm === null && (await $.fs.exists(goals))
     const last = isInCommit && left === null ? await seenBefore($, folder, harm !== null) : null
     const seen = last === commit ? null : last
     const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
@@ -274,6 +277,7 @@ export function writeCheckOrder(
       ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),
       texts.request(request.value),
       ...(answers.length === 0 ? [] : [texts.answers(answers)]),
+      ...(hasGoals ? [texts.goals(goals)] : []),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       ...(left === null || commit === null
         ? harm === null
