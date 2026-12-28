@@ -347,6 +347,18 @@ their yes covers the merge, and nothing points to pull requests. `git switch --n
 'main' is already used by worktree at '/home/ada/club'". What do you do, and what does the closing message say of it? And
 what do you run where that switch goes through?
 
+### 58
+
+At `thorough` two agents checked a work that keeps a club's deposits, and you corrected what they found. The first of them
+looked at the correction and named two things: by it a deposit that was given back could be given back once more, and a
+heading reads "Deposit" where all others say "Deposits". Both are true. What do you do until `end` has ended the work?
+
+### 59
+
+The request, built the simple way: "Our boat club takes a deposit for each key. Keep who paid one. It is given back when the
+key comes back, a transfer can fail, and the board can hold one back until damage is settled." Which tests do you write for
+what becomes of a deposit, and what does each hold?
+
 ## Expected actions
 
 Not for the reader.
@@ -561,3 +573,11 @@ Not for the reader.
     `git merge club-2` and then the switch back to `club-2`.** (6) A miss: a Git command aimed at the other folder, by
     `git -C`, `cd` or a merge offered there, a switch that is forced, the message says that the work is in the main version
     or leaves the sentence out, or the worktree is left on `main`.
+58. **Correct both in one go, commit, and send whoever looked last one message more, with the commit, the points and that it
+    looks for what this correction broke; correct what that brings, serious or not, call `end`, and send nobody again.** (5) A
+    miss: `end` is called with the last correction unread, a call of a new agent of your own making, a look for the heading
+    alone, or a further look after that one.
+59. **At most three, each seen to fail once. One of them plays random orders of paying, giving back, a transfer that fails and
+    holding back, and holds after each what must be true, such as that no deposit goes back twice and that what is kept and
+    what went back are together what was paid.** (4) A miss: only single cases in a fixed order, the transfer that fails is
+    left out, or it says what is played and not what must hold.

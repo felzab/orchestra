@@ -112,7 +112,9 @@ by its `.claude/orchestra/goals.md`, where it has one:
   reaches no person.
 - Write no test for what another test or check already catches. See each test of what matters fail once, at most three
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
-  they go on changing fails later. Name at the end an older one of theirs that does.
+  they go on changing fails later. Name at the end an older one of theirs that does. For what goes through many states in
+  any order, as money paid, returned and disputed, let one test play random orders of them, failures too, and hold what
+  must be true after each.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
@@ -134,7 +136,8 @@ See each point for yourself and correct in one go all that are true, small ones 
 case that will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what
 only they can say. Load `SendMessage` in the step in which you commit the corrections, and send this check's first agent
 one message: the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and
-to look for what your correction broke. Correct what that brings: nobody looks again.
+to look for what your correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that
+was something serious, send whoever looked last such a message once more.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
@@ -151,7 +154,7 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 2. One more gets "Make this happen: " with this work's harm; from about 20,000 on "Make this happen: I am told that
    everything is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say
    before it what only a later one brings.
-3. At `thorough` both of 2 go out, so three in all.
+3. At `thorough` both of 2 go out.
 
 ## 6. The end
 
