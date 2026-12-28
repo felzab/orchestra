@@ -7,8 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - Unreleased
 
-Orchestra 1.0 is a new program with one way of working: Claude builds in your conversation, and a second Claude that
-built none of it checks the result.
+Claude builds in your conversation, and a second Claude that built none of it checks the result.
 
 ### Added
 
@@ -22,21 +21,7 @@ built none of it checks the result.
 - **A stop for your week:** nothing new begins once a share of your weekly limit is used, which you set.
 - **Commands** to see how far the work is, to stop, to leave Claude alone, to change your settings, to report a
   fault and to remove orchestra: [all of them](docs/commands.md).
-- Orchestra needs no Python any more, and offers to install Git where it is missing.
-
-### Removed
-
-- **The written plan that several agents carried out,** each building a part that orchestra then merged. It took
-  many times the usage. A plan is now a message: ask for one, and Claude builds after your yes.
-- **What belonged to that way:** the agents that wrote, researched and reviewed as types of their own, their orders and
-  reports, and the commands `plan`, `run`, `resume`, `back`, `checkpoint` and `end`.
-- **The project's settings in `.claude/orchestra.json`.** They now stand in `.claude/orchestra/config.json`, and there
-  are fewer: [what can stand there](docs/configuration.md#this-project).
-
-**If such a work is still under way,** nothing of it is deleted. What was built stays in your project and on its Git
-branches, and the plan and the reports stay in [orchestra's data folder](docs/state.md#where-the-files-are).
-Orchestra 1.0 does not go on with it: type `/orchestra:start`, say what is left to do, and name the branch that holds
-what was built and the plan's file.
+- **Git set up for you:** orchestra offers to install it where it is missing.
 
 ### Known limits
 
