@@ -13,7 +13,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { watchTexts } from '../mod/text/watch.ts'
-import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 const minute = 60_000
 const began = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -30,16 +30,14 @@ interface Listed {
 const steps: StartSteps = {
   mayRun: () => Promise.resolve('refused'),
   treeOf: () => Promise.reject(new Error('no tree')),
-  takeClaims: () => Promise.resolve(),
   setUpNote: () => Promise.resolve(null),
-  noteListing: () => Promise.resolve(),
 }
 
-/** The work `shop` with the writers S1-BUILD, `a1`, and S2-BUILD, `a2`. A command in `tasks` runs until it is stopped. */
+/** The work `shop` with CHECK, `a1`, and CHECK-2, `a2`. A command in `tasks` runs until it is stopped. */
 function folderOf() {
   const engine = makeCaller({
     now: began,
-    files: { ...worked(me).files, ...agentFiles('a1', 'S1-BUILD'), ...agentFiles('a2', 'S2-BUILD') },
+    files: { ...worked(me).files, ...agentFiles('a1', 'CHECK'), ...agentFiles('a2', 'CHECK-2') },
   })
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
@@ -63,7 +61,7 @@ function folderOf() {
     },
   } as unknown as EngineInterface
   const add = (id: string, change: Partial<Listed> = {}): Listed => {
-    const one = { id, type: 'orchestra:writer', status: 'running', startTime: began, lastRequest: { at: began }, ...change }
+    const one = { id, type: 'general-purpose', status: 'running', startTime: began, lastRequest: { at: began }, ...change }
     listed.push(one)
     return one
   }
@@ -80,7 +78,7 @@ const resume = ({ $ }: Folder, agentId: string) =>
     {
       tool_use_id: 'u1',
       prompt: 'Go on.',
-      subagentType: 'orchestra:writer',
+      subagentType: 'general-purpose',
       resume: { agentId },
     } as unknown as AgentSpawnInput,
     going(() => Promise.resolve({ model: 'opus', agentId })),
@@ -109,7 +107,7 @@ async function watch(folder: Folder, minutes: number): Promise<readonly (readonl
   return said
 }
 
-/** Runs the test with S1-BUILD just started again, and lets the timer end, which the tests of this file share. */
+/** Runs the test with CHECK just started again, and lets the timer end, which the tests of this file share. */
 async function watched(work: (folder: Folder) => Promise<void>, folder = folderOf()): Promise<void> {
   try {
     await resume(folder, 'a1')
@@ -127,8 +125,8 @@ test('an agent at work is named once at 20 minutes without a request and not at 
   watched(async (folder) => {
     const agent = folder.add('a1')
     folder.add('a2', { lastRequest: { at: began + minute } })
-    const first = said(watchTexts.silent('S1-BUILD', 20, false))
-    const second = said(watchTexts.silent('S2-BUILD', 24, false))
+    const first = said(watchTexts.silent('CHECK', 20, false))
+    const second = said(watchTexts.silent('CHECK-2', 24, false))
     expect(await watch(folder, 60)).toEqual([
       [20, first],
       [25, second],
@@ -145,8 +143,8 @@ test('an agent that waits for a command of its own is named at 90 minutes and no
     folder.add('a1', waiting)
     const other = folder.add('a2', { ...waiting, lastRequest: { at: began + minute } })
     expect(await watch(folder, 120)).toEqual([
-      [90, said(watchTexts.silent('S1-BUILD', 90, true))],
-      [95, said(watchTexts.silent('S2-BUILD', 94, true))],
+      [90, said(watchTexts.silent('CHECK', 90, true))],
+      [95, said(watchTexts.silent('CHECK-2', 94, true))],
     ])
     other.lastRequest = { at: began + 120 * minute }
     folder.add('a3', { type: 'general-purpose', parentId: 'a2', lastRequest: { at: began + 300 * minute } })
@@ -164,8 +162,8 @@ test('the hours in which the computer slept count for no silence', () =>
     expect(folder.submitted).toEqual([])
     // At the look after the sleep the one counts nothing yet, and the other 15 minutes.
     expect(await watch(folder, 80)).toEqual([
-      [20, said(watchTexts.silent('S1-BUILD', 20, false))],
-      [75, said(watchTexts.silent('S2-BUILD', 90, true))],
+      [20, said(watchTexts.silent('CHECK', 20, false))],
+      [75, said(watchTexts.silent('CHECK-2', 90, true))],
     ])
   }))
 
@@ -191,7 +189,7 @@ test('one that a message or the end of its command starts again is not named for
       expect([before, await besides(minutes)]).toEqual([before, []])
       // The API has not answered its first request yet, so Claude Code still gives the one from before.
       agent.status = 'running'
-      expect([before, await besides(40)]).toEqual([before, [[25, said(watchTexts.silent('S1-BUILD', 20, false))]]])
+      expect([before, await besides(40)]).toEqual([before, [[25, said(watchTexts.silent('CHECK', 20, false))]]])
     })
   }
 })
@@ -203,14 +201,14 @@ const ask = ({ $ }: Folder, agentId: string, command: string) =>
 test('one whose prompt stands open is named with what it asks the person, also where it was named in that step before', () =>
   watched(async (folder) => {
     folder.add('a1')
-    expect(await watch(folder, 25)).toEqual([[20, said(watchTexts.silent('S1-BUILD', 20, false))]])
+    expect(await watch(folder, 25)).toEqual([[20, said(watchTexts.silent('CHECK', 20, false))]])
     // After a clear too, when the conversation holds the work no more.
     folder.state.set('heldWork', null)
     const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
     expect(await ask(folder, 'a1', `login ${key}\nand go`)).toBe(null)
     folder.state.set('heldWork', 'shop')
     const about = `"login ${secretStrings.removed}\\nand go"`
-    expect(await watch(folder, 60)).toEqual([[20, said(watchTexts.asked('S1-BUILD', 20, 'Bash', about))]])
+    expect(await watch(folder, 60)).toEqual([[20, said(watchTexts.asked('CHECK', 20, 'Bash', about))]])
   }))
 
 test('two prompts that stand open are told in one text, and one that was answered no more', () =>
@@ -220,10 +218,10 @@ test('two prompts that stand open are told in one text, and one that was answere
     for (const id of ['a1', 'a2']) await ask(folder, id, `run ${id}`)
     await pass(folder, 5)
     const asked = (name: string, id: string): string => watchTexts.asked(name, 20, 'Bash', `"run ${id}"`)
-    expect(await watch(folder, 15)).toEqual([[15, said(asked('S1-BUILD', 'a1'), asked('S2-BUILD', 'a2'))]])
+    expect(await watch(folder, 15)).toEqual([[15, said(asked('CHECK', 'a1'), asked('CHECK-2', 'a2'))]])
     // The person has answered, and the agent went on to its next request.
     agent.lastRequest = { at: began + 20 * minute }
-    expect(await watch(folder, 40)).toEqual([[20, said(watchTexts.silent('S1-BUILD', 20, false))]])
+    expect(await watch(folder, 40)).toEqual([[20, said(watchTexts.silent('CHECK', 20, false))]])
   }))
 
 test('a prompt that is answered before the program has looked at its files is not taken for an open one', () =>
@@ -242,7 +240,7 @@ test('a prompt that is answered before the program has looked at its files is no
     }
     await ask({ ...folder, $: { ...folder.$, fs: { ...fs, read } } as unknown as EngineInterface }, 'a1', 'git push')
     expect(agent.lastRequest?.at).toBe(began + 5 * minute + 1000)
-    expect((await watch(folder, 30)).map(([, text]) => text)).toEqual([said(watchTexts.silent('S1-BUILD', 20, false))])
+    expect((await watch(folder, 30)).map(([, text]) => text)).toEqual([said(watchTexts.silent('CHECK', 20, false))])
   }))
 
 test('a prompt counts no more for an agent that has ended since and was started again', () =>
@@ -253,7 +251,7 @@ test('a prompt counts no more for an agent that has ended since and was started 
     agent.status = 'killed'
     await pass(folder, 5)
     agent.status = 'running'
-    expect(await watch(folder, 30)).toEqual([[25, said(watchTexts.silent('S1-BUILD', 20, false))]])
+    expect(await watch(folder, 30)).toEqual([[25, said(watchTexts.silent('CHECK', 20, false))]])
   }))
 
 test('two found by one look stand in one text, and one that could not be sent is said at the next look', () =>
@@ -261,7 +259,7 @@ test('two found by one look stand in one text, and one that could not be sent is
     folder.add('a1')
     folder.add('a2')
     folder.claude.drop = 'The person pressed Stop.'
-    const both = said(...['S1-BUILD', 'S2-BUILD'].map((name) => watchTexts.silent(name, 20, false)))
+    const both = said(...['CHECK', 'CHECK-2'].map((name) => watchTexts.silent(name, 20, false)))
     expect(await watch(folder, 20)).toEqual([[20, both]])
     folder.claude.drop = undefined
     expect(await watch(folder, 30)).toEqual([[5, both.replaceAll('20 minutes', '25 minutes')]])
@@ -274,7 +272,7 @@ test('nothing is said of an agent that is not of the work this conversation hold
     folder.state.set('heldWork', null)
     expect(await watch(folder, 40)).toEqual([])
     folder.state.set('heldWork', 'shop')
-    expect(await watch(folder, 40)).toEqual([[5, said(watchTexts.silent('S1-BUILD', 45, false))]])
+    expect(await watch(folder, 40)).toEqual([[5, said(watchTexts.silent('CHECK', 45, false))]])
   }))
 
 test('the timer ends with the last agent and begins with the next', async () => {
@@ -289,7 +287,7 @@ test('the timer ends with the last agent and begins with the next', async () => 
     expect(folder.claude.looks).toBe(looks)
     await resume(folder, 'a1')
     Object.assign(agent, { status: 'running', lastRequest: { at: began + 70 * minute } })
-    expect(await watch(folder, 25)).toEqual([[20, said(watchTexts.silent('S1-BUILD', 20, false))]])
+    expect(await watch(folder, 25)).toEqual([[20, said(watchTexts.silent('CHECK', 20, false))]])
   })
 })
 
@@ -297,7 +295,7 @@ test('the timer ends with the last agent and begins with the next', async () => 
 
 test('an agent at work, one that waits for a command of its own and one that waits for another agent are told apart', async () => {
   const folder = folderOf()
-  for (const [path, text] of Object.entries(agentFiles('a3', 'S3-BUILD'))) folder.files.set(path, text)
+  for (const [path, text] of Object.entries(agentFiles('a3', 'CHECK-3'))) folder.files.set(path, text)
   folder.add('a1')
   folder.add('a2', { status: 'waiting' })
   folder.add('a3', { status: 'waiting' })
@@ -305,11 +303,11 @@ test('an agent at work, one that waits for a command of its own and one that wai
   // The agent this one had sent out has ended, so it waits for something else.
   folder.add('a5', { type: 'Explore', parentId: 'a2', status: 'completed' })
   const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('status', 'coordinator'), run)
-  const lines = text.split('\n').filter((line) => /^- S\d-BUILD/.test(line))
+  const lines = text.split('\n').filter((line) => /^- CHECK/.test(line))
   expect(lines.map((line) => line.replace(/; last heard.*/, ''))).toEqual([
-    '- S1-BUILD (build), at work',
-    '- S2-BUILD (build), waits for a command of its own',
-    '- S3-BUILD (build), waits for another agent',
+    '- CHECK, at work',
+    '- CHECK-2, waits for a command of its own',
+    '- CHECK-3, waits for another agent',
   ])
 })
 
@@ -324,83 +322,37 @@ const shell = ({ $, tasks }: Folder, agentId: string | undefined, id: string, re
   return answerShellCall($, e, going(() => Promise.resolve(result)))
 }
 
-const report = async ({ $ }: Folder): Promise<string> => {
-  const input = {
-    ...{ status: 'done', summary: 'It is done.', done: [], requirements: [], findings: [], questions: [], notVerified: [] },
-    ...{ wrongInBrief: [], besides: [], notTested: [], riskiestLine: 'none', checks: [{ check: 'pnpm test', exitCode: 0 }] },
-  }
-  const answer = await answerCall($, makeRegistry($), { ...callOf('report', 'agent', input), agentId: 'a1' }, run)
-  expect([answer.exitCode, answer.text]).toEqual([0, answer.text])
-  return answer.text
-}
-
 const end = async ({ $ }: Folder, status: AgentReportInput['status']): Promise<string> => {
-  const e = { agentId: 'a1', subagentType: 'orchestra:writer', status, text: 'Ended.' } as unknown as AgentReportInput
+  const e = { agentId: 'a1', subagentType: 'general-purpose', status, text: 'Ended.' } as unknown as AgentReportInput
   const goOn = ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const })
   return (await answerReport($, e, going(goOn))).text ?? ''
 }
 
-test("what Claude Code moved to the background of an agent's commands ends with its report, and no other command", () =>
-  watched(async (folder) => {
-    folder.add('a1')
-    folder.add('a2')
-    folder.add('a9', { type: 'general-purpose' })
-    await shell(folder, 'a1', 'hangs')
-    await shell(folder, 'a1', 'ended')
-    folder.tasks.delete('ended')
-    await shell(folder, 'a1', 'on purpose', { result: { stdout: '', backgroundTaskId: 'on purpose' } })
-    await shell(folder, 'a2', "the other agent's")
-    await shell(folder, 'a9', "another plugin's")
-    await shell(folder, undefined, "the coordinator's")
-    const others = ['on purpose', "the other agent's", "another plugin's", "the coordinator's"]
-    expect([...folder.tasks]).toEqual(['hangs', ...others])
-    expect(await report(folder)).toContain(watchTexts.stopped(1))
-    expect([...folder.tasks]).toEqual(others)
-    // A report filed again in the round stops what came since.
-    expect(await report(folder)).not.toContain('orchestra stopped')
-    await shell(folder, 'a1', 'later')
-    expect(await report(folder)).toContain(watchTexts.stopped(1))
-    // The coordinator hears of the whole round, and of the next one what came in it.
-    expect(await end(folder, 'completed')).toContain(watchTexts.stopped(2))
-    await resume(folder, 'a1')
-    expect(await report(folder)).not.toContain('orchestra stopped')
-    expect(await end(folder, 'completed')).not.toContain('orchestra stopped')
-    expect([...folder.tasks]).toEqual(others)
-  }))
-
-test('a command of an agent that only ended its turn runs on, and ends with a report that is filed later', async () => {
-  const started = `${data}/started/a1.json`
-  const index = JSON.parse(agentFiles('a1', 'S1-BUILD')[started] ?? '') as object
-  for (const [state, arrange] of [
-    ['sent back before', ({ files }: Folder) => { for (const [path, text] of Object.entries(agentFiles('a1', 'S1-BUILD', { isSentBack: true }))) files.set(path, text) }],
-    ['a call of report broke', (folder: Folder) => { folder.state.set('reportFaulted#a1', true) }],
-    ['sent out before a clear', ({ files }: Folder) => { files.set(started, JSON.stringify({ ...index, conversation: 'before-the-clear' })) }],
-  ] as const) {
-    const folder = folderOf()
-    await watched(async () => {
-      folder.add('a1')
-      await shell(folder, 'a1', 'check')
-      arrange(folder)
-      // It may end its turn more than once until the command is over.
-      for (const ended of ['first', 'second']) {
-        const text = await end(folder, 'completed')
-        expect([state, ended, text.includes('unstructured'), [...folder.tasks]]).toEqual([state, ended, true, ['check']])
-        expect(text).not.toContain('orchestra stopped')
-      }
-      expect(await report(folder)).toContain(watchTexts.stopped(1))
-      expect([state, [...folder.tasks]]).toEqual([state, []])
-      expect(await end(folder, 'completed')).toContain(watchTexts.stopped(1))
-    }, folder)
-  }
-})
-
-test('an agent that ends without a report leaves no such command either, and the coordinator reads it', async () => {
+test("what Claude Code moved to the background of an agent's commands ends where the agent broke or was stopped, and no other command", async () => {
   for (const status of ['failed', 'stopped'] as const) {
     await watched(async (folder) => {
       folder.add('a1')
+      folder.add('a2')
+      folder.add('a9')
       await shell(folder, 'a1', 'hangs')
+      await shell(folder, 'a1', 'ended')
+      folder.tasks.delete('ended')
+      await shell(folder, 'a1', 'on purpose', { result: { stdout: '', backgroundTaskId: 'on purpose' } })
+      await shell(folder, 'a2', "the other agent's")
+      await shell(folder, 'a9', "another plugin's")
+      await shell(folder, undefined, "the coordinator's")
       expect([status, (await end(folder, status)).split('\n')[1]]).toEqual([status, watchTexts.stopped(1)])
-      expect([...folder.tasks]).toEqual([])
+      expect([...folder.tasks]).toEqual(['on purpose', "the other agent's", "another plugin's", "the coordinator's"])
     })
   }
 })
+
+test('a command of an agent that only ended its turn runs on, since it starts the agent again', () =>
+  watched(async (folder) => {
+    folder.add('a1')
+    await shell(folder, 'a1', 'check')
+    // It may end its turn more than once until the command is over.
+    for (const ended of ['first', 'second']) {
+      expect([ended, (await end(folder, 'completed')).includes('orchestra stopped'), [...folder.tasks]]).toEqual([ended, false, ['check']])
+    }
+  }))

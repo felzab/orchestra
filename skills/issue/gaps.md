@@ -41,9 +41,9 @@ folder `subagents` you found, then a line "Orchestra is installed in <folder>" w
 
 List what Claude or an agent of its had to make up in these conversations: each procedure, also one of a
 single step, for which orchestra, the plugin they worked with, has no page and no operation. What it has, you
-find in the folder it is installed in: the pages in `guide/`, `jobs/`, `skills/` and `agents/`, and the
-operations in `mod/ops/registry.ts`, each in the file it is imported from. A step a page or an operation
-gives is none, also where somebody did it by hand without need.
+find in the folder it is installed in: the pages in `guide/` and `skills/`, and the operations in
+`mod/ops/registry.ts`, each in the file it is imported from. A step a page or an operation gives is none, also
+where somebody did it by hand without need.
 
 Each line of a file is one JSON object, and many are long. Take what you need out with a command that
 prints the calls short, and never read a file whole. Search in this order:

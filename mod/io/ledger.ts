@@ -1,33 +1,17 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
-import {
-  asLedgerLine,
-  asWork,
-  type LedgerEntry,
-  type LedgerLine,
-  nextEntryIds,
-  openEntries,
-} from '../core/records.ts'
+import { asLedgerLine, asWork, type LedgerEntry, nextEntryIds, openEntries } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
-import { judgeTexts } from '../text/judge.ts'
-import { workTexts } from '../text/work.ts'
 import { look } from './holder.ts'
 import { appendLines, readJson, readLines } from './store.ts'
 
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `class`, `item` or `ruling` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'>> & {
-  readonly class?: NewEntry['class'] | null
-  readonly askedAt?: string | null
-  readonly leaves?: string | null
-  readonly item?: string | null
-  readonly mendedAs?: string | null
-  readonly ruling?: number | null
-}
+/** The fields of an entry that differ from now on. `null` takes `askedAt` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt'>> & { readonly askedAt?: string | null }
 
 /** What one call writes into the ledger. */
 interface LedgerCall {
@@ -160,37 +144,6 @@ export async function closeEntry(
   work?: string,
 ): Promise<Written | null> {
   return asWritten(await enter($, scope, { close: [{ id, how, evidence }] }, work))
-}
-
-/** When each entry got the item it holds, by its id. A line that names the item it holds already gives nothing anew. */
-export function givenItems(
-  lines: readonly LedgerLine[],
-): ReadonlyMap<string, { readonly item: string; readonly at: string }> {
-  const given = new Map<string, { item: string; at: string }>()
-  for (const line of lines) {
-    if (line.event === 'close' || line.item === undefined || given.get(line.id)?.item === line.item) continue
-    if (line.item === null) given.delete(line.id)
-    else given.set(line.id, { item: line.item, at: line.at })
-  }
-  return given
-}
-
-/**
- * Whether an entry was ever opened again, by whichever of the two that do so. What it became has a close of its own, by
- * which that one is found, so no entry opens again twice.
- */
-export const isOpenedAgain = (lines: readonly LedgerLine[], id: string): boolean =>
-  lines.some((line) => line.event === 'open' && saysAgain(line.text, id))
-
-const saysAgain = (text: string, id: string): boolean =>
-  [workTexts.openAgain(id), judgeTexts.openAgain(id)].some((words) => text.startsWith(words))
-
-/** The entry's id behind those of the entries it was before, each closed and opened again as the next. */
-export function chainOf(lines: readonly LedgerLine[], id: string): readonly string[] {
-  const opened = lines.filter((line) => line.event === 'open')
-  const text = opened.find((line) => line.id === id)?.text ?? ''
-  const before = opened.find((line) => saysAgain(text, line.id))
-  return before === undefined ? [id] : [...chainOf(lines, before.id), id]
 }
 
 /**

@@ -327,7 +327,6 @@ export interface Live {
   readonly work: string
   /** Its folder. */
   readonly folder: string
-  /** While it reads `plan` the open session is the plan session. */
   readonly kind: Work['kind']
   readonly session: Session
 }

@@ -1,4 +1,4 @@
-// A later wish on a work without a plan: what `open` finds of the work so far, and what it says of it.
+// A later wish on a work: what `open` finds of the work so far, and what it says of it.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
@@ -11,11 +11,15 @@ import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
 
 /** A folder in which the first session of `shop` has built `till.ts` on its branch and has ended. */
-async function endedShop() {
+async function endedShop(base = 'main') {
   const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } }))
   const { files, made } = engine
   /** What GitHub says of the pull request of `shop-1`, whose last commit is that of the branch here. */
-  const hub: { pull: 'MERGED' | 'OPEN' | 'CLOSED' | null; isSilent: boolean; fetches: (number | undefined)[] } = { pull: null, isSilent: false, fetches: [] }
+  const hub: { pull: 'MERGED' | 'OPEN' | 'CLOSED' | null; isSilent: boolean; fetches: (number | undefined)[]; isUpdated: boolean; tip: string | null } = {
+    ...{ pull: null, isSilent: false, fetches: [] },
+    // Whether it got a commit there behind that one, and the commit it ended at where the branch here went on.
+    ...{ isUpdated: false, tip: null },
+  }
   const $ = {
     ...engine.$,
     process: {
@@ -25,8 +29,8 @@ async function endedShop() {
           if (hub.isSilent) return Promise.reject(new Error('$.process.run(git) aborted: still running after 60000'))
         }
         if (argv[0] !== 'gh' || hub.pull === null) return engine.$.process.run(argv, init)
-        const oid = made.commitOf('refs/heads/shop-1')
-        return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: hub.pull, headRefOid: oid, commits: [{ oid }] }), stderr: '' })
+        const commits = [hub.tip ?? made.commitOf('refs/heads/shop-1'), ...(hub.isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
+        return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: hub.pull, headRefOid: commits.at(-1)?.oid, commits }), stderr: '' })
       },
     },
     plugin: { name: 'orchestra', root: '/plugin' },
@@ -43,6 +47,10 @@ async function endedShop() {
     files.set(`/shop/${path}`, 'built\n')
     git('add', path)
     git('commit', '-m', path)
+  }
+  if (base !== 'main') {
+    git('switch', '-c', base)
+    git('branch', '-D', 'main')
   }
   await call('open', { ...wish, kind: 'build', request: ['A till that adds up tea.'] })
   build('till.ts')
@@ -103,6 +111,45 @@ test('a wish begins at what was merged on GitHub since, which it fetches where t
   }
   const alone = await endedShop()
   expect([(await alone.call('open', wish)).exitCode, alone.hub.fetches]).toEqual([0, []])
+})
+
+test('a merge that GitHub made counts for the commits it took in, and a branch that is gone from here as merged', async () => {
+  const cases: readonly (readonly [string, string, (shop: Awaited<ReturnType<typeof endedShop>>) => void])[] = [
+    ['with a commit made on GitHub behind it', 'main', ({ hub }) => void Object.assign(hub, { pull: 'MERGED', isUpdated: true })],
+    [
+      'with a commit made here since',
+      'shop-1',
+      ({ hub, git, build }) => {
+        Object.assign(hub, { pull: 'MERGED', tip: git('rev-parse', 'shop-1') })
+        build('later.ts')
+      },
+    ],
+    [
+      'gone, and nobody to ask',
+      'main',
+      ({ git }) => {
+        git('switch', 'main')
+        git('branch', '-D', 'shop-1')
+      },
+    ],
+  ]
+  for (const [name, base, before] of cases) {
+    const shop = await endedShop()
+    shop.git('remote', 'add', 'origin', '../origin.git')
+    shop.git('push', 'origin', 'main')
+    before(shop)
+    const { exitCode } = await shop.call('open', wish)
+    expect([name, exitCode, shop.sessions()[1]?.base]).toEqual([name, 0, base])
+  }
+})
+
+test("where no branch is the default one, a work's branch that is checked out stands for the one it was cut from", async () => {
+  const shop = await endedShop('work')
+  shop.git('switch', 'work')
+  shop.git('merge', '--ff-only', 'shop-1')
+  shop.git('switch', 'shop-1')
+  expect((await shop.call('open', wish)).exitCode).toBe(0)
+  expect(shop.sessions()[1]).toMatchObject({ name: 'shop-2', branch: 'shop-2', base: 'work' })
 })
 
 test('a wish builds on the unmerged work under its name, whatever only read in between', async () => {

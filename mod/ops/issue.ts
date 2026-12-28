@@ -1,9 +1,10 @@
 // Writes a text for orchestra's own tracker, with the link the person sends it by. It sends nothing itself.
 import type { EngineInterface } from 'claude-code'
 import { type IssueKind, type IssueText, issueText, sectionsOf, shownText, withoutHome } from '../core/issue-text.ts'
+import { lineBreaks } from '../core/one-line.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
-import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
+import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { keepShown, lastLineOf, readVersions } from '../io/fault.ts'
 import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
@@ -11,7 +12,9 @@ import { endUnreadable, ran, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { issueByHand, issueSteps as steps, issueTexts as texts } from '../text/issue.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { line } from './plan.ts'
+
+/** A text that cannot word a further line. */
+const line: Schema = { type: 'string', minLength: 1, pattern: `^[^${lineBreaks}]+$` }
 
 type Field = 'line' | 'where' | 'what' | 'expected' | 'signature'
 

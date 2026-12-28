@@ -9,7 +9,7 @@ import { agentFiles, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a1'
-const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
+const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK'
 
 interface Setting {
   readonly tool?: 'Bash' | 'PowerShell'
@@ -39,7 +39,7 @@ async function judge(
   { tool = 'Bash', platform, agentId, cwd = '/shop', hasLostGit = false }: Setting = {},
 ) {
   const made = makeCaller({
-    files: { ...worked(me).files, ...agentFiles('a1', 'S1-BUILD'), [`${tree}/a.txt`]: '' },
+    files: { ...worked(me).files, ...agentFiles('a1', 'CHECK'), [`${tree}/a.txt`]: '' },
     env: { HOME: '/home/ada', USERPROFILE: 'C:\\Users\\Ada' },
     cwd,
     ...(platform === undefined ? {} : { platform }),
@@ -48,7 +48,7 @@ async function judge(
   if (hasLostGit) expect(git.run('/shop', ['init', '-b', 'main']).exitCode).toBe(0)
   const engine = hasLostGit ? withGit(made, git) : made
   const listed = [
-    { id: 'a1', type: 'orchestra:writer' },
+    { id: 'a1', type: 'general-purpose' },
     { id: 'a9', type: 'general-purpose' },
   ]
   const $ = {

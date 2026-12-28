@@ -2,50 +2,37 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { hasNotReported } from '../core/holder.ts'
-import { isSessionName } from '../core/names.ts'
-import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, type LogLine, type Plan, type PlannedSession, type Work } from '../core/records.ts'
+import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, type LogLine, type Work } from '../core/records.ts'
 import type { Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 import { workTexts } from '../text/work.ts'
 import type { Settled } from './holder.ts'
-import { readEntries, readJson, readLines } from './store.ts'
+import { readEntries, readLines } from './store.ts'
 
 /** What the files of a work's folder say of it. */
 export interface WorkState {
   readonly work: Work
   /** The last line of its log, or `null` where none can be read. */
   readonly lastLine: LogLine | null
-  /** Its plan, or `null` where none can be read. */
-  readonly plan: Plan | null
-  /** The next session of the plan that was not opened yet, or `null`. */
-  readonly next: PlannedSession | null
   /** The helpers of its last session that have not reported. */
   readonly helpers: readonly string[]
-  readonly unreadable: readonly Unreadable[]
 }
 
 export async function readState($: EngineInterface, scope: Scope, work: Work): Promise<WorkState> {
   const folder = workFolder(scope.place.roots, work.name)
-  const [plan, lines, agents] = await Promise.all([
-    readJson($, planFile(folder), asPlan),
+  const [lines, agents] = await Promise.all([
     readLines($, logFolder(folder), asLogLine, 1),
     readEntries($, agentsFolder(folder), asHelper),
   ])
-  const isOpened = (name: string): boolean => work.sessions.some((session) => session.name === name)
-  // A name of another form is no session of this work, and it could word a line of orchestra's own.
-  const planned = plan.kind === 'found' ? plan.value.sessions.filter(({ name }) => isSessionName(work.name, name)) : []
   const last = work.sessions.at(-1)
   return {
     work,
     lastLine: lines.items.at(-1) ?? null,
-    plan: plan.kind === 'found' ? plan.value : null,
-    next: planned.find(({ name, state }) => state === 'planned' && !isOpened(name)) ?? null,
     helpers: agents.items
       .map(({ value }) => value)
       .filter((helper) => helper.session === last?.name && hasNotReported(helper))
       .map(({ name }) => name),
-    unreadable: [...(plan.kind === 'unreadable' ? [plan.file] : []), ...lines.unreadable, ...agents.unreadable],
   }
 }
 

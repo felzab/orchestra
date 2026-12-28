@@ -128,7 +128,6 @@ test('with no file at all the list holds every entry with its default, and nothi
       'faultReports: show-first (default)',
       'publishPages: never (default)',
       'thoroughness: auto (default)',
-      'reviewFixRounds: 2 (default)',
       'agentModel: opus (default)',
       'keepWorkingFilesDays: 7 (default)',
       'base: trunk (default)',
@@ -142,30 +141,30 @@ test('with no file at all the list holds every entry with its default, and nothi
 
 test("each value is taken from its file and from a ruling on this folder's work", async () => {
   const desk = sit({
-    ...standing([ruling({ reviewFixRounds: 9 })]),
-    [mine]: '{"keepWorkingFilesDays": 30, "reviewFixRounds": 4}',
-    [projects]: '{"$schema": "x", "gate": "make", "reviewFixRounds": 3}',
+    ...standing([ruling({ agentModel: 'haiku' })]),
+    [mine]: '{"keepWorkingFilesDays": 30, "agentModel": "sonnet"}',
+    [projects]: '{"$schema": "x", "gate": "make"}',
   })
   expect(await inForce(desk, 'keepWorkingFilesDays')).toEqual({ value: 30, source: 'person' })
   expect(await inForce(desk, 'gate')).toEqual({ value: 'make', source: 'project' })
-  expect(await inForce(desk, 'reviewFixRounds')).toEqual({ value: 9, source: 'session' })
+  expect(await inForce(desk, 'agentModel')).toEqual({ value: 'haiku', source: 'session' })
   expect((await desk.settings()).refused).toEqual([])
   expect((await desk.settings()).ignored).toEqual([])
 })
 
 test('a ruling of a work that has ended gives no value, and a refused one is named', async () => {
-  const files = standing([{ ...ruling({ reviewFixRounds: 9 }), reach: 'work' }])
-  expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 9, source: 'work' })
+  const files = standing([{ ...ruling({ agentModel: 'haiku' }), reach: 'work' }])
+  expect(await inForce(sit(files), 'agentModel')).toEqual({ value: 'haiku', source: 'work' })
   const path = `${data}/shop/work.json`
   files[path] = (files[path] ?? '').replace('"end":null,"sessions"', `"end":{"at":"${start}","how":"done"},"sessions"`)
   expect((files[path] ?? '').includes('"how":"done"')).toBe(true)
-  expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 2, source: 'default' })
+  expect(await inForce(sit(files), 'agentModel')).toEqual({ value: 'opus', source: 'default' })
 
-  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'simple' })]))
+  const desk = sit(standing([ruling({ agentModel: 'claude-opus-5-5', thoroughness: 'simple' })]))
   const { inForce: values, refused } = await desk.settings()
-  expect(values.reviewFixRounds).toEqual({ value: 2, source: 'default' })
+  expect(values.agentModel).toEqual({ value: 'opus', source: 'default' })
   expect(values.thoroughness).toEqual({ value: 'simple', source: 'session' })
-  expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'reviewFixRounds']])
+  expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'agentModel']])
 })
 
 test('a text or a name with a line break in it makes no line of its own', async () => {
@@ -277,7 +276,7 @@ test('no working file is deleted while what its entry says may stand in what cou
   expect(await may({ [projects]: cut })).toBe(true)
 
   // A ruling comes before both files.
-  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toBe(true)
+  expect(await may(standing([ruling({ agentModel: 99 })]))).toBe(true)
   expect(await may(standing([ruling({ keepWorkingFilesDays: 'all' })]))).toBe(false)
   for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
     const files = standing([ruling({ keepWorkingFilesDays: 30 })])
@@ -378,8 +377,8 @@ test('a call for the set-up or a yes to commands is taken for its own touch, and
   // Their definitions list no setting, so the operation itself holds them to the names and values there are.
   const refused: readonly (readonly [JsonObject, string])[] = [
     [
-      { setup: 'done', answers: { publishPages: 'yes', reviewFixRounds: 3 } },
-      'there is no field "answers.reviewFixRounds"; the fields are usageStopPercent, continueAfterReset, thoroughness, ' +
+      { setup: 'done', answers: { publishPages: 'yes', keepWorkingFilesDays: 3 } },
+      'there is no field "answers.keepWorkingFilesDays"; the fields are usageStopPercent, continueAfterReset, thoroughness, ' +
         'agentModel, faultReports and publishPages; ' +
         '"answers.publishPages" takes always, ask or never',
     ],
@@ -430,14 +429,15 @@ test('a change that changes nothing makes no file', async () => {
 })
 
 test("where another value comes first the answer gives the changed file's own old and new one, and the one in force", async () => {
-  const desk = sit({ [projects]: '{"reviewFixRounds": 3}', [mine]: '{"reviewFixRounds": 4}' })
-  const answerTo = async (reviewFixRounds: number | null) => (await desk.run({ reviewFixRounds })).text
-  const first = ', but 3 (project) comes first and stays in force'
-  expect(await answerTo(5)).toBe(`reviewFixRounds: was 4 (person), is now 5 (person)${first}`)
-  expect(parsed(desk, mine)).toEqual({ reviewFixRounds: 5 })
-  expect(await answerTo(2)).toBe(`reviewFixRounds: was 5 (person), is now 2 (person)${first}`)
-  expect(await answerTo(6)).toBe(`reviewFixRounds: was 2 (person), is now 6 (person)${first}`)
-  expect(await answerTo(null)).toBe(`reviewFixRounds: was 6 (person), is now 2 (default)${first}`)
+  const desk = sit({ ...standing([ruling({ agentModel: 'haiku' })]), [mine]: '{"agentModel": "sonnet"}' })
+  const answerTo = async (agentModel: string | null) => (await desk.run({ agentModel })).text
+  const first = ', but haiku (session) comes first and stays in force'
+  expect(await answerTo('fable')).toBe(`agentModel: was sonnet (person), is now fable (person)${first}`)
+  expect(parsed(desk, mine)).toEqual({ agentModel: 'fable' })
+  // One that is the value in force or the default is named as any other.
+  expect(await answerTo('haiku')).toBe(`agentModel: was fable (person), is now haiku (person)${first}`)
+  expect(await answerTo('opus')).toBe(`agentModel: was haiku (person), is now opus (person)${first}`)
+  expect(await answerTo(null)).toBe(`agentModel: was opus (person), is now opus (default)${first}`)
   expect(parsed(desk, mine)).toEqual({})
 })
 
@@ -487,8 +487,8 @@ async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: 
 
 test("a script changes none of the person's values anywhere, nor one of the project's in the same call", async () => {
   for (const files of [{}, beside]) {
-    for (const name of ['keepWorkingFilesDays', 'reviewFixRounds']) {
-      const { text, exitCode, steps } = await callBeside('sdk', { [name]: 9 }, files)
+    for (const set of [{ keepWorkingFilesDays: 9 }, { agentModel: 'haiku' }] as readonly JsonObject[]) {
+      const { text, exitCode, steps } = await callBeside('sdk', set, files)
       expect(exitCode).toBe(1)
       expect(text).toBe(`Orchestra refused "config". ${configFileTexts.notByScript}.`)
       expect(steps).toEqual([])

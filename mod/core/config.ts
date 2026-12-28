@@ -5,8 +5,8 @@
 import type { Ruling } from './records.ts'
 import type { JsonObject, JsonValue, Schema, Touch } from './types.ts'
 
-/** Whose an entry is. `both`: it is the person's, and a project may set it too. */
-type Owner = 'person' | 'project' | 'both'
+/** Whose an entry is, and with that the one file it counts in. */
+export type Owner = 'person' | 'project'
 
 /** Under which heading an entry is shown to the person: `sharing` is what leaves this computer, `kept` what is kept. */
 type Group = 'week' | 'sharing' | 'work' | 'kept' | 'project'
@@ -88,15 +88,6 @@ const entries = {
     'x-owner': 'person',
     'x-group': 'work',
   },
-  reviewFixRounds: {
-    type: 'integer',
-    minimum: 1,
-    maximum: 10,
-    default: 2,
-    description: 'How many rounds of fixes a reviewed part gets before orchestra stops and asks you.',
-    'x-owner': 'both',
-    'x-group': 'work',
-  },
   agentModel: {
     type: 'string',
     enum: ['opus', 'sonnet', 'haiku', 'fable'],
@@ -149,7 +140,7 @@ export const configSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   title: 'The configuration of orchestra',
   description:
-    "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is; `both` is the person's, and a project may set it too. `x-group` says under which heading it is shown.",
+    "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is. `x-group` says under which heading it is shown.",
   type: 'object',
   properties,
   // The line by which an editor finds this schema. It is no entry.
@@ -167,14 +158,8 @@ export function touchOf(names: readonly string[]): Touch {
   return arePersons ? "the person's values" : 'the work'
 }
 
-/** The files a person or a project sets values in. */
-export type SettingsFile = 'project' | 'person'
-
 /** Whether an entry counts in this file. One that does not is named by `status` and changes nothing. */
-export function countsIn(file: SettingsFile, name: EntryName): boolean {
-  const owner = properties[name]['x-owner']
-  return owner === file || owner === 'both'
-}
+export const countsIn = (file: Owner, name: EntryName): boolean => properties[name]['x-owner'] === file
 
 /** What can hold a value. Each value was checked against the schema before. */
 export interface Layers {
@@ -194,7 +179,7 @@ export interface Setting {
   /** `null` where nothing gives a value. */
   readonly value: JsonValue
   /** `session` and `work` are rulings with that reach. */
-  readonly source: 'session' | 'work' | SettingsFile | 'default'
+  readonly source: 'session' | 'work' | Owner | 'default'
 }
 
 /** What counts where nobody set a value. */
@@ -216,12 +201,11 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
         !ended.has(ruling.number) &&
         ruling.sets?.[name] !== undefined,
     )?.sets?.[name]
-  const held = (file: SettingsFile) => (countsIn(file, name) ? layers[file][name] : undefined)
+  const owner = properties[name]['x-owner']
   const inOrder: readonly (readonly [Setting['source'], JsonValue | undefined])[] = [
     ['session', ruled('session')],
     ['work', ruled('work')],
-    ['project', held('project')],
-    ['person', held('person')],
+    [owner, layers[owner][name]],
     ['default', defaultOf(name, layers)],
   ]
   for (const [source, value] of inOrder) if (value !== undefined && value !== null) return { value, source }

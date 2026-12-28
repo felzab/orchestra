@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import type { Caller } from '../mod/core/types.ts'
+import type { Operation } from '../mod/core/types.ts'
 import { changesOf, hasTool, makeRegistry, mayCall } from '../mod/ops/registry.ts'
 import { callers, callOf, makeCaller, ran } from './caller.ts'
 
@@ -31,14 +31,7 @@ test('each operation touches and is called by what the design says', () => {
     ['doctor', 'nothing', ['coordinator'], true],
     ['config', 'nothing', ['coordinator'], true],
     ['override', 'the work', ['coordinator'], true],
-    ['plan', 'the work', ['coordinator'], true],
-    ['plan-show', 'nothing', ['coordinator'], true],
     ['estimate', 'nothing', ['coordinator'], true],
-    ['amend', 'the work', ['coordinator'], true],
-    ['brief', 'the work', ['coordinator'], true],
-    ['report', 'outside the work', ['agent'], true],
-    ['review', 'the work', ['coordinator'], true],
-    ['judge', 'the work', ['coordinator'], true],
     ['settle', 'the work', ['coordinator'], true],
     ['rule', 'the work', ['coordinator'], true],
     ['show', 'the work', ['coordinator'], true],
@@ -48,17 +41,16 @@ test('each operation touches and is called by what the design says', () => {
     ['gate', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
     ['remove', 'outside the work', ['person'], false],
-    ['render', 'nothing', ['coordinator', 'agent'], true],
+    ['render', 'nothing', ['coordinator'], true],
     ['issue', 'nothing', ['coordinator'], true],
   ])
 })
 
-test('the person may call what the coordinator may, and not what an agent may', () => {
-  const may = (...allowed: Caller[]) =>
+test('the person may call what the coordinator may, and an agent nothing', () => {
+  const may = (...allowed: Operation['callers']) =>
     callers.filter((caller) => mayCall({ ...ran, callers: allowed }, caller, callOf('planted', caller).origin))
   expect(may('coordinator')).toEqual(['coordinator', 'person'])
   expect(may('person')).toEqual(['person'])
   // A model can start a script with `claude -p`, which types what it likes.
-  expect([['person'], ['coordinator']].map((allowed) => mayCall({ ...ran, callers: allowed as Caller[] }, 'person', 'sdk'))).toEqual([false, true])
-  expect(may('agent')).toEqual(['agent'])
+  expect((['person', 'coordinator'] as const).map((allowed) => mayCall({ ...ran, callers: [allowed] }, 'person', 'sdk'))).toEqual([false, true])
 })

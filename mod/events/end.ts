@@ -1,34 +1,25 @@
-// The end of an agent's run.
-//
-// At the end of an agent of orchestra's the coordinator receives the program's own account and never the agent's closing
-// text: what its stored report says, or how it ended. An agent that ends without a report is sent back once to file it,
-// but under a plain stop; where it is not sent back, its last text is filed as it stands. One that ends with an error is
-// recorded as failed with no word of the error. After `/orchestra:stop finish` the last end tells the person, by the
-// coordinator's reply and by a notification, that they can change the account now.
+// The end of whoever checks the work. Its last message is its answer, which is filed as it stands and reaches Claude whole.
+// One that ends with an error is recorded as failed, with no word of the error. After `/orchestra:stop finish` the last end
+// tells the person, by Claude's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asReport, asWork, type Helper, type Report, type UnstructuredReport } from '../core/records.ts'
+import { asHelper, asReport, asWork, type Helper, type Report } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
 import { useOf } from '../io/agent-use.ts'
 import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
-import { endClaims } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { nameChanges } from '../io/outside-changes.ts'
 import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { commitOfRound } from '../ops/check-order.ts'
-import { estimateAtEnd } from '../ops/estimate.ts'
 import { stopWords } from '../ops/registry.ts'
-import { hasReportFault, markReportFault } from '../ops/report.ts'
-import { estimateSteps } from '../text/estimate.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { watchTexts } from '../text/watch.ts'
 import { endMoved } from './search-limit.ts'
@@ -44,14 +35,13 @@ interface Ending {
   readonly round: number
   readonly agentId: string
   readonly place: FaultPlace
-  /** Whether it only ended its turn, with no report filed by the call, so that it may wait for a command of its own. */
+  /** Whether it only ended its turn, so that it may wait for a command of its own. */
   readonly mayWait: boolean
 }
 
 /**
- * What the agent's parent receives. For an agent of orchestra's it is the program's own text, or `{ consumed }` where the
- * agent was sent back to file its report. Any other agent's end goes on as `goOn` gives it. A fault of the handler's,
- * before `goOn` or after it, leaves the end as Claude Code made it.
+ * What the agent's parent receives: of whoever checks the program's own text, and of any other agent what `goOn` gives. A
+ * fault of the handler's, before `goOn` or after it, leaves the end as Claude Code made it.
  */
 export async function answerReport(
   $: EngineInterface,
@@ -70,63 +60,34 @@ export async function answerReport(
   if (record.kind === 'missing') return run.goOn(e)
   const round = record.value.rounds ?? 1
   const stored = await readJson($, reportFile(folder, name, round), asReport)
-  // An end by error needs no report, and a fault here would pass on Claude Code's end, which holds the error's text.
+  // An end by error needs no answer, and a fault here would pass on Claude Code's end, which holds the error's text.
   if (stored.kind === 'unreadable' && e.status !== 'failed') {
-    throw new StepFailed(endSteps.readReport, new Error(stored.file.cause))
+    throw new StepFailed(endSteps.readAnswer, new Error(stored.file.cause))
   }
 
   const beneath = await run.goOn(e)
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId }
-  const mayWait = e.status === 'completed' && (stored.kind !== 'found' || 'unstructured' in stored.value)
-  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, mayWait }
+  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, mayWait: e.status === 'completed' }
   const page = reportPage(folder, name, round)
-  const close = (change: Change, said: Said): Promise<AgentReportResult> => closeEnd($, ending, change, said)
-  /** Files its last text as it stands, as an unstructured report. */
-  const fileLast = async (): Promise<AgentReportResult> => {
-    const filed = await fileUnstructured($, ending, e.text)
-    if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
-    return close({ state: 'ended', report: page }, { text: accountOf(name, filed, page) })
-  }
 
-  // The error's text is the platform's, and the record, the log and the text below hold none of it. The text stands
-  // before anything is written, and `closeEnd` throws nothing, so that no fault passes on Claude Code's end.
-  if (e.status === 'failed') {
-    // A report filed before the error is the round's account all the same.
-    if (stored.kind === 'found') {
-      return close({ state: 'failed', report: page }, { text: accountOf(name, stored.value, page) })
-    }
-    return close({ state: 'failed', report: null }, { text: endTexts.failed(name), isContinued: true })
+  if (e.status !== 'completed') {
+    // One that a command of its own woke after its answer has answered all the same.
+    if (stored.kind === 'found') return closeEnd($, ending, { state: 'reported', report: page }, { text: endTexts.answerStands(name, page) })
+    // The error's text is the platform's, and the record, the log and the text here hold none of it. The text stands
+    // before anything is written, and `closeEnd` throws nothing, so that no fault passes on Claude Code's end.
+    const text = e.status === 'failed' ? endTexts.failed(name) : endTexts.stopped(name)
+    return closeEnd($, ending, { state: e.status, report: null }, { text, isContinued: true })
   }
-  // Whoever checks a work without a plan answers with its last message, which reaches the coordinator as it stands. One that
-  // a command of its own wakes ends again. A longer text is its answer then, and a shorter one, such as "my report stands",
-  // comes behind the one before.
-  if (record.value.job === 'check' && e.status === 'completed') {
-    const commit = await commitOfRound($, scope, folder, name, round)
-    const before = stored.kind === 'found' && 'unstructured' in stored.value ? stored.value.unstructured : ''
-    const isBehind = e.text.length < before.length
-    const filed = await fileUnstructured($, ending, isBehind ? `${before}\n\n${e.text}` : e.text, commit === null ? {} : { commit })
-    if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
-    return close({ state: 'reported', report: page }, { text: endTexts.answered(name, filed.unstructured, page) })
-  }
-  const isFaulted = await hasReportFault($, e.agentId)
-  if (stored.kind === 'found') {
-    const state = 'unstructured' in stored.value ? 'ended' : 'reported'
-    return close({ state, report: page }, { text: accountOf(name, stored.value, page) })
-  }
-  if (e.status === 'stopped') {
-    return close({ state: 'stopped' }, { text: endTexts.stopped(name), isContinued: true })
-  }
-  // It ended a second time without the call, or after a call of it broke: its last text is filed as it stands. After a
-  // clear, Claude Code takes a message to an agent of the cleared conversation and never starts it again.
-  if (isFaulted || record.value.isSentBack === true || dispatcher !== scope.place.conversation) return fileLast()
-  // While the person changes the account, each agent files its report, as the switch's reply says, so the send-back
-  // passes the stop. Under a plain stop nothing starts, and its last text is filed.
-  const recorded = await readJson($, workFile(folder), asWork)
-  const session = recorded.kind === 'found' ? findOpenSession(recorded.value) : null
-  const isHeld = session !== null && session.stoppedAt !== null && session.isSwitching !== true
-  return isHeld ? fileLast() : sendBack($, ending, fileLast)
+  // One that a command of its own wakes ends again. A longer text is its answer then, and a shorter one, such as "my report
+  // stands", comes behind the one before.
+  const commit = await commitOfRound($, scope, folder, name, round)
+  const before = stored.kind === 'found' ? (stored.value.unstructured ?? '') : ''
+  const answer = e.text.length < before.length ? `${before}\n\n${e.text}` : e.text
+  const filed = await fileAnswer($, ending, answer, commit)
+  if (filed === null) return { text: endTexts.notKept(name) }
+  return closeEnd($, ending, { state: 'reported', report: page }, { text: endTexts.answered(name, filed, page) })
 }
 
 /** What an end says, which `closeEnd` tells. */
@@ -135,27 +96,23 @@ interface Said {
   readonly isContinued?: boolean
 }
 
-type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running'>; readonly report?: string | null }
+type Change = { readonly state: 'reported' | 'stopped' | 'failed'; readonly report: string | null }
 
 /**
- * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
- * nothing where another conversation took the folder. That is first how many of the agent's commands were stopped, which
- * are none where it may wait for one: that goes on and starts it again, and a later report stops what then runs. Where a
- * session is open and no stop of the person's stands, it is that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
- * `/orchestra:stop finish`, what `whileStopped` gives; which end of the session is to be named; and last what changed outside the agents' places while they worked. The
- * last end after such a stop notifies the person too. It throws nothing.
+ * The one way an end goes: it writes the record, and gives `text` with what follows it, which is nothing where another
+ * conversation took the folder. That is first how many of the agent's commands were stopped, which are none where it may
+ * wait for one: that goes on and starts it again. Where a session is open and no stop of the person's stands, it is that a
+ * message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
+ * `/orchestra:stop finish`, what `whileStopped` gives. The last end after such a stop notifies the person too. It throws
+ * nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
   const { text, isContinued = false } = said
   const count = ending.mayWait ? null : await orFault($, ending, watchTexts.stopMoved, () => endMoved($, ending.agentId))
   if (await settle($, ending, change)) return { text }
-  const { scope, work, name, agentId } = ending
-  await orFault($, ending, endSteps.endClaims, () => endClaims($, scope, { work, name, why: 'ended' }))
-  const changes = await orFault($, ending, endSteps.nameChanges, () => nameChanges($, scope, agentId))
   const { stands, lines, isLast } = await whileStopped($, ending)
   const own = stands === false && isContinued ? `${text} ${endTexts.continues}` : text
   const waiting = stands === false ? await waitingLine($, ending) : null
-  const end = stands === false ? await orFault($, ending, estimateSteps.nameEnd, () => estimateAtEnd($, scope)) : null
   // The person is notified by the program itself, and what comes of it changes nothing: the reply tells them too.
   if (isLast === true) {
     await $.tool
@@ -163,7 +120,7 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
       .catch(() => null)
   }
   const stopped = count === null || count === 0 ? null : watchTexts.stopped(count)
-  return { text: [own, stopped, ...lines, waiting, end, changes].filter((line) => line !== null).join('\n') }
+  return { text: [own, stopped, ...lines, waiting].filter((line) => line !== null).join('\n') }
 }
 
 /** What the step gives, or `null` where it breaks, which is one fault and costs the end nothing else. */
@@ -239,73 +196,30 @@ async function findOther(
 }
 
 /**
- * Sends the agent back once with the one instruction to call `report`. Only where Claude Code took the message is the
- * end consumed, so that none is lost; otherwise its last text is filed by `fileLast`. The record says it was sent back
- * before the message goes, since the agent's next end may come before anything written after it, and where it cannot
- * say so, nothing is sent: the agent would otherwise be sent back at each of its ends, and none reach the coordinator.
+ * Files the agent's answer and its page beside it, with each key and token taken out, and gives it so. `commit` is the one
+ * it looked at, or `null` where no commit holds the work. A file that cannot be written is a fault, so that the end then
+ * goes on as Claude Code made it. `null` where another conversation took the folder, which is none.
  */
-async function sendBack(
-  $: EngineInterface,
-  ending: Ending,
-  fileLast: () => Promise<AgentReportResult>,
-): Promise<AgentReportResult> {
-  const { scope, name, agentId, place } = ending
-  const lastEventAt = await lastEventOf($, agentId)
-  const path = recordFile(ending.folder, name)
-  const marked = await changeJson($, scope, path, asHelper, (old) =>
-    old === null ? null : { isSentBack: true, ...lastEventAt },
-  )
-  // Where another conversation took the folder, the mark was not missed: nothing is sent there.
-  if (marked.kind === 'stopped') return closeEnd($, ending, { state: 'ended' }, { text: endTexts.notSentBack(name) })
-  if (marked.kind !== 'written') {
-    await tellMissed($, scope, place, [[endSteps.writeRecord, marked]])
-    return fileLast()
-  }
-  const sent = await $.session.send({ to: { agentId }, text: endTexts.callReport })
-  if (!sent.isDelivered) return fileLast()
-  return { consumed: endTexts.sentBack(name) }
-}
-
-/** What the coordinator reads of a stored report. */
-function accountOf(name: string, report: Report, page: string): string {
-  if ('unstructured' in report) return endTexts.unstructured(name, page)
-  const counts = { important: 0, minor: 0, optional: 0 }
-  for (const finding of report.findings) counts[finding.class] += 1
-  const { status, summary, questions } = report
-  return endTexts.reported(name, { status, summary, counts, hasQuestions: questions.length > 0 })
-}
-
-/**
- * Files the agent's last text as a report marked `unstructured`, and its page beside it, with each key and token taken
- * out. A file that cannot be written is a fault, so that the end then goes on as Claude Code made it. `null` where
- * another conversation took the folder, which is none.
- */
-async function fileUnstructured(
-  $: EngineInterface,
-  { scope, folder, name, round }: Ending,
-  text: string,
-  read: Pick<UnstructuredReport, 'commit'> = {},
-): Promise<UnstructuredReport | null> {
-  const masked = await maskWords($, scope, text)
-  const report: UnstructuredReport = {
+async function fileAnswer($: EngineInterface, { scope, folder, name, round }: Ending, answer: string, commit: string | null): Promise<string | null> {
+  const { text } = await maskWords($, scope, answer)
+  const report: Report = {
     name,
     round,
     at: timeAt(await $.clock.now()),
-    ...read,
-    unstructured: masked.text,
+    ...(commit === null ? {} : { commit }),
+    unstructured: text,
   }
   const filed = await writeJson($, scope, reportFile(folder, name, round), report)
   if (filed.kind === 'stopped') return null
-  if (filed.kind !== 'written') throw new StepFailed(endSteps.writeReport, new Error(filed.kind))
+  if (filed.kind !== 'written') throw new StepFailed(endSteps.writeAnswer, new Error(filed.kind))
   const shown = await writeText($, scope, reportPage(folder, name, round), renderReport(report))
   if (shown.kind !== 'written') throw new StepFailed(endSteps.writePage, new Error(shown.kind))
-  return report
+  return text
 }
 
 /**
  * Writes the record once at the end of a round, with the time the agent was last heard of, and adds the line of the log,
- * `reported` or `ended` with the state. The round's send-back, and the mark that a call of `report` broke in it, are
- * over, so a later round starts without either. It throws nothing: what breaks or cannot be written is recorded as one
+ * `reported` or `ended` with the state. It throws nothing: what breaks or cannot be written is recorded as one
  * fault, and the coordinator still receives the program's text of the end. It answers whether another conversation has
  * taken the folder, as the record's write says: the work is then that conversation's, and nothing more is written or
  * named here.
@@ -318,9 +232,8 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
     // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
     const usedBy = ({ use: before = 0 }: Helper) => (use === undefined ? {} : { use: use < before ? before + use : use })
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...size, ...usedBy(old) },
+      old === null ? null : { ...change, ...lastEventAt, ...size, ...usedBy(old) },
     )
-    await markReportFault($, agentId, false)
     if (written.kind === 'stopped') return true
     const { state } = change
     const logged =
@@ -343,10 +256,9 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
 }
 
 /**
- * The line that names every dispatch that waits for a free place among the agents that run at once, in the order in which
- * they came, so the one that has waited longest first, or `null` where none waits or the week holds new agents. It ends the text of the end itself,
- * since Claude Code takes no prompt from within it. A ledger that cannot be read costs the line alone, as one fault. It
- * throws nothing.
+ * The line that names every dispatch that waits for a free place among the agents that run at once, the one that has waited
+ * longest first, or `null` where none waits or the week holds new agents. It ends the text of the end itself, since Claude
+ * Code takes no prompt from within it. A ledger that cannot be read costs the line alone, as one fault. It throws nothing.
  */
 function waitingLine($: EngineInterface, ending: Ending): Promise<string | null> {
   const { scope, work, place } = ending

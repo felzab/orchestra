@@ -16,7 +16,7 @@ const spawned = {
   tool_use_id: 'u1',
   prompt: 'Read the order.',
   description: 'Build',
-  subagentType: 'orchestra:writer',
+  subagentType: 'general-purpose',
   provider,
   parentModel: 'claude-opus-5-5',
   background: true,
@@ -40,7 +40,7 @@ const question = {
 const typed = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
 const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
 const message = { role: 'user' as const, text: 'What came before.', toolUses: [] }
-const ended = { agentId: 'a1', subagentType: 'orchestra:writer', provider, status: 'completed' } as const
+const ended = { agentId: 'a1', subagentType: 'general-purpose', provider, status: 'completed' } as const
 
 test('an agent starts, works, asks, is checked and ends through the mod as Claude Code answers', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller()
@@ -64,7 +64,7 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   // Claude Code checks the two calls too, beneath the mod's `tool.call`.
   on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
   // The agent is orchestra's, and its read lies in none of the places the mod allows.
-  const listed = { id: 'a1', type: 'orchestra:writer', name: 'S7-BUILD', status: 'running', kind: 'local_agent' }
+  const listed = { id: 'a1', type: 'general-purpose', name: 'CHECK', status: 'running', kind: 'local_agent' }
   on('agent.list', () => ({ value: [listed as AgentInfo] }))
 
   const agent = await $.tool.call({ tool: 'Agent', description: 'Build', prompt: 'Read the order.' })
@@ -150,7 +150,7 @@ const ownTree = '/shop/.claude/worktrees/agent-a1'
 
 test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
-  const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'S1-BUILD') } })
+  const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'CHECK-2') } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
@@ -190,14 +190,14 @@ test('a prompt for permission is refused with its reason while the person is awa
 })
 
 test('each call of a tool goes through the mod once as Claude Code answers, and is no fault', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller({ files: { ...worked(me).files, [`${ownTree}/.git`]: '' } })
+  const engine = makeCaller({ files: { ...worked(me).files, ...agentFiles('a1', 'CHECK'), [`${ownTree}/.git`]: '' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   const count = { listed: 0, times: 0 }
   on('agent.list', () => {
     count.listed += 1
-    return { value: [{ id: 'a1', type: 'orchestra:writer' } as AgentInfo] }
+    return { value: [{ id: 'a1', type: 'general-purpose' } as AgentInfo] }
   })
   on('tool.check', () => ({ decision: 'allow' as const }))
   on('tool.call', { tool: /^(Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep)$/ }, () => {
@@ -245,7 +245,7 @@ test('a call goes on once past a handler that breaks before it, and one fault is
   for (const [index, call] of [
     { tool: 'Bash', command: 'git status', agentId: 'a1' },
     { tool: 'Edit', file_path: '/shop/a.txt', old_string: 'a', new_string: 'b', agentId: 'a1' },
-    { tool: 'SendMessage', to: 'S1-BUILD', message: 'Go on.' },
+    { tool: 'SendMessage', to: 'CHECK-2', message: 'Go on.' },
   ].entries()) {
     Object.assign(count, { looks: 0, times: 0 })
     const { result } = await $.tool.call(call as unknown as Parameters<Engine['tool']['call']>[0])

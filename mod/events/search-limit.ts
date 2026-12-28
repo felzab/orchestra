@@ -10,8 +10,8 @@
 //
 // Where a call has to go on as it was made (`mustStayAsMade`), an agent waits as long as it asked to.
 //
-// A command that Claude Code moved to the background is an agent's to wait for, and is stopped as the agent files
-// its report: it would hold the agent as at work, so that its work could be neither judged nor given up.
+// A command that Claude Code moved to the background is an agent's to wait for, and is stopped at the agent's end: it would
+// hold the agent as at work, so that its copy of the project could not go.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { gitCallOf, programName } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
@@ -74,10 +74,10 @@ export async function endLook($: EngineInterface, result: ToolCallResult): Promi
 }
 
 /**
- * By agent, the tasks of its commands that Claude Code moved to the background, and how many of its present round were
- * stopped. It is kept in memory, since a reload of the mod costs no more than that one of them runs on, as without this.
+ * By agent, the tasks of its commands that Claude Code moved to the background. It is kept in memory, since a reload of the
+ * mod costs no more than that one of them runs on, as without this.
  */
-const moved = new Map<string, { running: string[]; stopped: number }>()
+const moved = new Map<string, readonly string[]>()
 
 /**
  * Notes a command of the agent's that Claude Code moved to the background: at its `timeout`, or after three minutes in a
@@ -86,32 +86,15 @@ const moved = new Map<string, { running: string[]; stopped: number }>()
 export function noteMoved(agentId: string, { result }: ToolCallResult): void {
   const { timedOutAfterMs, backgroundTaskId } = (result ?? {}) as Partial<Record<string, unknown>>
   if (typeof timedOutAfterMs !== 'number' || typeof backgroundTaskId !== 'string') return
-  const noted = moved.get(agentId) ?? { running: [], stopped: 0 }
-  noted.running.push(backgroundTaskId)
-  moved.set(agentId, noted)
+  moved.set(agentId, [...(moved.get(agentId) ?? []), backgroundTaskId])
 }
 
-/**
- * Stops each command noted for the agent that still runs, and gives how many they were. It is asked as the agent files its
- * report: stopped only at its end, the notice of the stop would start the agent once more.
- */
-export async function stopMoved($: EngineInterface, agentId: string): Promise<number> {
-  const noted = moved.get(agentId)
-  if (noted === undefined) return 0
-  const { running } = noted
-  noted.running = []
-  // Claude Code refuses the stop of a command that has ended.
-  const count = (await Promise.all(running.map((id) => stopOne($, id)))).filter((reason) => reason === null).length
-  noted.stopped += count
-  return count
-}
-
-/** Stops what still runs at the agent's end, and gives how many commands of its round were stopped. */
+/** Stops each command noted for the agent that still runs, and gives how many they were. */
 export async function endMoved($: EngineInterface, agentId: string): Promise<number> {
-  await stopMoved($, agentId)
-  const { stopped = 0 } = moved.get(agentId) ?? {}
+  const running = moved.get(agentId) ?? []
   moved.delete(agentId)
-  return stopped
+  // Claude Code refuses the stop of a command that has ended.
+  return (await Promise.all(running.map((id) => stopOne($, id)))).filter((reason) => reason === null).length
 }
 
 /** Whether nothing in the command does any work. One that cannot be read to its end may do some. */

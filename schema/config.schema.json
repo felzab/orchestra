@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "The configuration of orchestra",
-  "description": "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is; `both` is the person's, and a project may set it too. `x-group` says under which heading it is shown.",
+  "description": "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is. `x-group` says under which heading it is shown.",
   "type": "object",
   "properties": {
     "usageStopPercent": {
@@ -53,15 +53,6 @@
       "default": "auto",
       "description": "How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each piece of work, and the others name the level.",
       "x-owner": "person",
-      "x-group": "work"
-    },
-    "reviewFixRounds": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 10,
-      "default": 2,
-      "description": "How many rounds of fixes a reviewed part gets before orchestra stops and asks you.",
-      "x-owner": "both",
       "x-group": "work"
     },
     "agentModel": {

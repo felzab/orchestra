@@ -1,17 +1,18 @@
 // The step forward of the checkout to a newer commit of its base. What stops it leaves the folder as it was.
 import type { EngineInterface } from 'claude-code'
 import type { Phase } from '../core/types.ts'
-import { landingBarTexts } from '../text/landing-bars.ts'
+import { branchBarTexts } from '../text/branch-bars.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { git, type GitResult, isIn } from './git.ts'
 import { heldFileIn } from './held-file.ts'
 import { gitWithHooks, isLate } from './hooks.ts'
-import { branchAt } from './landing-bars.ts'
+import { branchAt } from './branch-bars.ts'
 
 /**
- * Has the checkout follow to a commit made elsewhere on its last one, by a fast-forward. Unlike a merge that has to make a commit it neither stashes nor resets (git-merge, "FAST-FORWARD MERGE"), so
- * each change of the person's stays, staged, hidden or in a file that is held. Git refuses over one that the commit changes
- * too, and with the option over an ignored file as well. Where it stops, every file is as before but those it names.
+ * Has the checkout follow to a commit made elsewhere on its last one, by a fast-forward. Unlike a merge that has to make a
+ * commit it neither stashes nor resets (git-merge, "FAST-FORWARD MERGE"), so each change of the person's stays, staged,
+ * hidden or in a file that is held. Git refuses over one that the commit changes too, and with the option over an ignored
+ * file as well. Where it stops, every file is as before but those it names.
  */
 export async function bringIn(
   $: EngineInterface,
@@ -20,7 +21,7 @@ export async function bringIn(
   // The hooks can have taken minutes.
   const at = await branchAt($, folder)
   if (at.kind === 'stops') return at
-  if (at.branch !== branch) return { kind: 'stops', text: landingBarTexts.otherBranch(at.branch, branch) }
+  if (at.branch !== branch) return { kind: 'stops', text: branchBarTexts.otherBranch(at.branch, branch) }
   // Git would refuse too, with the hint to merge or rebase in the person's folder.
   if ((await printed($, folder, ['rev-parse', 'HEAD'])).trim() !== tip) {
     return { kind: 'stops', text: mergeTexts.moved(branch) }

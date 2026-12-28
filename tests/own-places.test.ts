@@ -16,14 +16,14 @@ interface Setting {
   readonly hasTree?: boolean
 }
 
-/** An engine in which `a1`, a writer with the order S1-BUILD, runs. On Windows every folder stands on the drive C:. */
+/** An engine in which `a1`, a writer with the order CHECK, runs. On Windows every folder stands on the drive C:. */
 async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = true }: Setting = {}) {
   const drive = platform === 'windows' ? 'C:' : ''
   const workspace = root ?? `${drive}/shop`
   const files = {
     ...worked(me).files,
     [`${data}/held/${await keyOf(workspace)}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-    ...agentFiles('a1', 'S1-BUILD'),
+    ...agentFiles('a1', 'CHECK'),
     '/tmp/claude/scratchpad/a.txt': '',
     '/shop/.gitignore': '.claude/worktrees/\n',
     '/disk/agent-a1/.git': '',
@@ -38,7 +38,7 @@ async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = t
     `${drive}/shop`,
   )
   if (root !== undefined) made.run('/shop', ['worktree', 'add', '-b', 'till', root])
-  const agents = [{ id: 'a1', type: 'orchestra:writer' } as AgentInfo]
+  const agents = [{ id: 'a1', type: 'general-purpose' } as AgentInfo]
   const info = { transcriptPath: '', platform, ...(pad === undefined ? {} : { scratchpadDir: pad }) }
   return {
     ...$,
@@ -51,7 +51,7 @@ async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = t
 test("a writer's list holds its tree, its scratch folder and the scratchpad, however the folders are reached", async () => {
   const places = (drive = '') => [
     `${drive}/shop/.claude/worktrees/agent-a1`,
-    `${drive}/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD`,
+    `${drive}/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK`,
     `${drive}/tmp/claude/scratchpad`,
   ]
   const pad = '/tmp/claude/scratchpad'
@@ -63,7 +63,7 @@ test("a writer's list holds its tree, its scratch folder and the scratchpad, how
     [{ pad, root: '/trees/till' }, places()],
     [
       { pad: '/temp/claude/scratchpad', links },
-      ['/disk/agent-a1', '/disk/orchestra/shop/shop-1/scratch/S1-BUILD', pad],
+      ['/disk/agent-a1', '/disk/orchestra/shop/shop-1/scratch/CHECK', pad],
     ],
     [{ pad, hasTree: false }, places().slice(1)],
   ]
@@ -97,5 +97,5 @@ test("an edit in the agent's own tree is not allowed by orchestra: Claude Code's
       { ...run, goOn: () => Promise.resolve(beneath) },
     )
   expect(await verdictOn('/shop/.claude/worktrees/agent-a1')).toBe(beneath)
-  expect(await verdictOn('/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD')).toEqual({ decision: 'allow' })
+  expect(await verdictOn('/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK')).toEqual({ decision: 'allow' })
 })

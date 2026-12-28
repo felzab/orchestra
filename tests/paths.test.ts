@@ -62,8 +62,11 @@ const roots: Roots = { data: '<data>', cache: '<cache>' }
 const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', roots }
 const work = '<data>/<work>'
 
-/** What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. */
-const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn'>, string>> =
+/**
+ * What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. `planFile` is
+ * a file that an earlier orchestra wrote.
+ */
+const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn' | 'planFile'>, string>> =
   {
     settingsFile: paths.settingsFile(roots),
     policiesFolder: paths.policiesFolder(roots),
@@ -77,11 +80,9 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     startedFile: paths.startedFile(roots, '<agentId>'),
     workFolder: paths.workFolder(roots, '<work>'),
     workFile: paths.workFile(work),
-    planFile: paths.planFile(work),
     requestFile: paths.requestFile(work),
     byHandFile: paths.byHandFile(work),
     rulingsFile: paths.rulingsFile(work),
-    amendmentsFile: paths.amendmentsFile(work),
     logFolder: paths.logFolder(work),
     ledgerFolder: paths.ledgerFolder(work),
     agentsFolder: paths.agentsFolder(work),
@@ -91,7 +92,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     reportFile: paths.reportFile(work, '<NAME>', 0).replace('.0.', '.<round>.'),
     reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
     messagesFile: paths.messagesFile(work, '<NAME>'),
-    noteFile: paths.noteFile(work, '<session>'),
     askedFolder: paths.askedFolder(work),
     askedFile: paths.askedFile(work, '<page>'),
     doctorFolder: paths.doctorFolder(roots),
@@ -101,7 +101,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     gateFolder: paths.gateFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
     capturesFolder: paths.capturesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
     pagesFolder: paths.pagesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
-    reviewFolder: paths.reviewFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), 'slice', 0).replace('slice-0', '<stage>-<n>'),
   }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {

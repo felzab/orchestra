@@ -293,22 +293,18 @@ test('a file another program holds is named with the way back, and the branch st
 test('a linked worktree and a folder orchestra set up keep their branch and say so once, and no main checkout is changed for a worktree', async () => {
   const mine = 'worktree add -b mine /tree'
   const own = (branch: string): Partial<Session> => ({ branch, base: null, isBranchOurs: false })
-  const stays = (branch: string, isMain = false): Phase => ({ kind: 'goes', said: [sessionCutTexts.stays(branch, isMain)] })
-  for (const { steps, inTree = [], before = emptied, folder = '/tree', hasPlan = false, after, switches = [], said } of [
+  const stays = (branch: string): Phase => ({ kind: 'goes', said: [sessionCutTexts.stays(branch)] })
+  for (const { steps, inTree = [], before = emptied, folder = '/tree', after, switches = [], said } of [
     { steps: [mine], after: own('mine'), said: stays('mine') },
-    // What lands there is on a branch beside the main version.
-    { steps: [mine], hasPlan: true, after: own('mine'), said: stays('mine') },
     { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`], said: isCut(null) },
     // Somebody switched it since the first call.
     { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'], said: goes },
     { steps: [], folder: '/shop', after: own('main'), said: stays('main') },
-    { steps: [], folder: '/shop', hasPlan: true, after: own('main'), said: stays('main', true) },
   ] as readonly {
     readonly steps: Steps
     readonly inTree?: Steps
     readonly before?: Partial<Session>
     readonly folder?: string
-    readonly hasPlan?: boolean
     readonly after: Partial<Session>
     readonly switches?: readonly string[]
     readonly said: Phase
@@ -316,7 +312,6 @@ test('a linked worktree and a folder orchestra set up keep their branch and say 
     const shop = shopOn('main', steps, before)
     for (const step of inTree) shop.call(step, '/tree')
     if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
-    if (hasPlan) shop.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [] }))
     const status = shop.call('status --porcelain')
     expect(await shop.cut(null, folder)).toEqual(said)
     expect(await shop.cut(null, folder)).toEqual(goes)
@@ -337,7 +332,7 @@ test('a folder that keeps its branch begins no session until that branch holds t
     expect(await shop.cut('other', folder)).toEqual({ kind: 'stops', text: sessionCutTexts.notIn('other', branch) })
     expect(shop.session()).toEqual(emptied)
     shop.call('merge --ff-only other', folder)
-    expect(await shop.cut('other', folder)).toEqual({ kind: 'goes', said: [sessionCutTexts.stays(branch, false)] })
+    expect(await shop.cut('other', folder)).toEqual({ kind: 'goes', said: [sessionCutTexts.stays(branch)] })
     expect(shop.session()).toEqual({ branch, base: null, isBranchOurs: false })
   }
 })

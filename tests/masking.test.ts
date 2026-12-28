@@ -6,7 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, held, inProject, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import { callOf, data, held, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
@@ -17,7 +17,6 @@ const { removed, notKept } = secretStrings
 
 const shop = `${data}/shop`
 const byHandPath = `${shop}/byhand.md`
-const logPath = `${shop}/log/0001.jsonl`
 const request = ['Make a shop.']
 
 type Redact = (text: string) => Promise<string>
@@ -78,27 +77,14 @@ test('the name of a field that is refused is shown without a secret', async () =
 })
 
 /** A work whose first session has ended and whose second is planned. */
-const betweenSessions = (): Given => ({
-  files: {
-    ...worked(me, { end: '2026-01-02T03:04:05+00:00' }).files,
-    [`${shop}/plan.json`]: JSON.stringify({
-      format: 1,
-      sessions: [{ number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] }],
-    }),
-  },
-})
-
-test('the reason of a planned session is masked as well, also where its log cannot be written', async () => {
-  const input = { work: 'shop', session: 'shop-2', way: 'thorough', wayReason: `Because of ${key}.` }
-  for (const isHeld of [false, true]) {
-    const folder = inProject(folderOf(betweenSessions()))
-    if (isHeld) folder.holdFile(logPath, 'EPERM', 1000)
-    const answer = await call(folder, 'open', input)
-    expect(answer.exitCode).toBe(isHeld ? 1 : 0)
-    expect(readWork(folder).sessions.at(-1)).toMatchObject({ name: 'shop-2', wayReason: `Because of ${removed}.` })
-    expect(timesIn(answer.text, notKept)).toBe(1)
-    expectNowhere(folder, answer, key)
-  }
+test('the reason of a new level is masked as well', async () => {
+  const folder = folderOf()
+  await call(folder, 'open', { work: 'shop', kind: 'research', request, way: 'simple' })
+  const answer = await call(folder, 'open', { work: 'shop', request: ['It sells tea.'], way: 'thorough', wayReason: `Because of ${key}.` })
+  expect(answer.exitCode).toBe(0)
+  expect(readWork(folder).sessions).toMatchObject([{ way: 'thorough', wayReason: `Because of ${removed}.` }])
+  expect(timesIn(answer.text, notKept)).toBe(1)
+  expectNowhere(folder, answer, key)
 })
 
 test('the steps by hand say that no secret is written down', async () => {

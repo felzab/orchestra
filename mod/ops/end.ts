@@ -29,11 +29,11 @@ import { estimateSteps } from '../text/estimate.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, workSteps } from '../text/work.ts'
 import { stagesOf } from './begin.ts'
-import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-simple.ts'
+import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-check.ts'
 import { askAboutAgents } from './end-agents.ts'
 import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
-import { simpleSteps } from '../text/simple.ts'
+import { checkSteps } from '../text/check.ts'
 import { askAgentsStep } from '../text/end-agents.ts'
 
 export function end($: EngineInterface): Operation {
@@ -113,7 +113,6 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     folder,
     work,
     session,
-    lines: lines.items,
     endsWork: words?.text ?? null,
     isAgain: work.end !== null,
   }
@@ -142,7 +141,7 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     const { why, answer } = await step(askAgentsStep, () => askAboutAgents($, facts))
     if (answer !== undefined) await note(askAgentsStep, answer)
     if (why !== null) return [why]
-    const unchecked = words === null ? await step(simpleSteps.askCheck, () => askCheck($, facts)) : null
+    const unchecked = words === null ? await step(checkSteps.askCheck, () => askCheck($, facts)) : null
     return unchecked === null ? [] : [unchecked]
   }
   const bars = isAgain ? [] : await findBars()
@@ -216,10 +215,10 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     return [text]
   }
   const closing = [
-    ...(await tried($, call, simpleSteps.sayOutcome, sayOutcome)),
-    ...(await tried($, call, simpleSteps.nameStage, async () => [await sayStage($, facts)])),
-    ...(await tried($, call, simpleSteps.namePages, async () => [(await sayPages($, facts)).join('\n')])),
-    ...(await tried($, call, simpleSteps.sayUpdates, async () => [await sayUpdates($, facts)])),
+    ...(await tried($, call, checkSteps.sayOutcome, sayOutcome)),
+    ...(await tried($, call, checkSteps.nameStage, async () => [await sayStage($, facts)])),
+    ...(await tried($, call, checkSteps.namePages, async () => [(await sayPages($, facts)).join('\n')])),
+    ...(await tried($, call, checkSteps.sayUpdates, async () => [await sayUpdates($, facts)])),
   ]
   const share = async (): Promise<readonly string[]> => {
     await noteWeek($, call, 'end')

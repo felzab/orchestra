@@ -63,7 +63,7 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
         return Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' })
       },
     },
-    agent: { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) },
+    agent: { list: () => Promise.resolve([{ id: 'a1', type: 'general-purpose' }]) },
     ui: {
       ...engine.$.ui,
       log: (text: string, { to }: { to: string }) => {
@@ -88,8 +88,8 @@ test("an agent of orchestra's that Claude Code's list leaves out is named by the
     agentId: 'a1',
     workspace: '/shop',
     work: 'shop',
-    name: 'S1-PROOF',
-    type: 'orchestra:runner',
+    name: 'CHECK',
+    type: 'general-purpose',
     session: 'shop-1',
     conversation: 'c1',
     dispatchedAt: '2026-01-02T03:04:05+00:00',
@@ -97,7 +97,7 @@ test("an agent of orchestra's that Claude Code's list leaves out is named by the
   const engine = makeFaultEngine({ [`${data}/started/a1.json`]: JSON.stringify(noted) })
   const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   await expect(guard($, { ...event, agentId: 'a1' }, whole, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
-  expect(engine.issue().report.where).toMatchObject({ agent: 'orchestra:runner' })
+  expect(engine.issue().report.where).toMatchObject({ agent: 'general-purpose' })
 })
 
 test('a fault holds no path, no name and no key of anybody, wherever they stood', async () => {
@@ -125,10 +125,10 @@ test('a fault says where it came up, and calls by its name only what is public',
   const where = async (tool: string, agentType: string) =>
     (await describe(new Error('x'), { tool }, { agentType, permissionMode: 'plan' })).where
   const here = { event: 'turn.start', permissionMode: 'plan' }
-  expect(await where('mcp__orchestra__open', 'orchestra:writer')).toEqual({
+  expect(await where('mcp__orchestra__open', 'general-purpose')).toEqual({
     ...here,
     tool: 'mcp__orchestra__open',
-    agent: 'orchestra:writer',
+    agent: 'general-purpose',
   })
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     ...here,
@@ -277,7 +277,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   expect(count).toBe(2)
   expect(Date.parse(lastSeen) - Date.parse(firstSeen)).toBe(60_000)
   expect(report.versions).toEqual({ plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6.87' })
-  expect(report.where).toEqual({ event: 'turn.start', agent: 'orchestra:writer', permissionMode: 'plan' })
+  expect(report.where).toEqual({ event: 'turn.start', agent: 'general-purpose', permissionMode: 'plan' })
   expect(shown).toEqual([faultTexts.recorded(null, signature)])
   // The order that stood in the error is nowhere: neither in a file nor in what is shown.
   expect([...files.values(), ...shown].join('\n').includes('planted')).toBe(false)

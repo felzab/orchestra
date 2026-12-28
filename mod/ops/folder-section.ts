@@ -39,14 +39,15 @@ export function folderSection($: EngineInterface, works: readonly Work[] = [], g
       }
       // The copy of a synced folder takes the projects further down along, which the figure leaves out.
       const whole = notes.some(({ kind }) => kind === 'innerRepository') ? null : figure
-      for (const note of isTooLarge ? notes.filter(({ kind }) => kind !== 'synced') : notes) {
+      // Where nothing can be built here anyway, nobody is asked about a copy.
+      for (const note of isTooLarge || isRefused ? notes.filter(({ kind }) => kind !== 'synced') : notes) {
         if (note.kind !== 'uncommitted') {
-          lines.push(folderTexts.note(note, whole, isRefused))
+          lines.push(folderTexts.note(note, whole))
           continue
         }
         const found = works.map((work) => findHalfMade(work, note.paths))
         const paths = note.paths.filter((path) => !found.some(({ half }) => half.includes(path)))
-        if (paths.length > 0) lines.push(folderTexts.note({ ...note, paths }, whole, isRefused))
+        if (paths.length > 0) lines.push(folderTexts.note({ ...note, paths }, whole))
         const mixed = paths.filter((path) => found.some(({ before }) => before.includes(path)))
         if (mixed.length > 0) lines.push(folderTexts.mixed(mixed))
         for (const { work, branch, half } of found) {

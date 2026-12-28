@@ -1,5 +1,5 @@
 // What `begin` says of what earlier works left behind.
-import { type Left, unlandedTexts } from './unlanded-section.ts'
+import { type Left, leftTexts } from './left-section.ts'
 
 export const startLeftTexts = {
   waits:
@@ -19,5 +19,5 @@ export const startLeftTexts = {
     'Agents of works that have ended left something in their copies of the project that nobody brought in. Tell the person in one ' +
     'sentence which there are and how old. Each stays until they say that you delete it; then remove the copy, where one is ' +
     'named, and its Git branch with Git:',
-  copy: (work: string, left: Left): string => `${unlandedTexts.line(left)}, left by the work ${JSON.stringify(work)}`,
+  copy: (work: string, left: Left): string => `${leftTexts.line(left)}, left by the work ${JSON.stringify(work)}`,
 }

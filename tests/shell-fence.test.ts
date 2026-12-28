@@ -14,17 +14,19 @@ import { agentFiles, data, held, makeCaller, me, run, worked } from './caller.ts
 const tree = '/shop/.claude/worktrees/agent-a1'
 const neighbour = '/shop/.claude/worktrees/agent-a10'
 const shared = '/home/ada/.cache/orchestra/shop/shop-1/scratch'
-const scratch = `${shared}/S1-BUILD`
+const scratch = `${shared}/CHECK`
 const pad = '/tmp/claude/scratchpad'
 
-/** `a1` has a record, and `a2` and `a3` were let out without an order, `a3` without a tree. */
+/** Three that check: `a1` and `a2` with a copy of their own, and `a3` without one. */
 const files: Readonly<Record<string, string>> = {
   ...worked(me).files,
-  ...agentFiles('a1', 'S1-BUILD'),
+  ...agentFiles('a1', 'CHECK'),
+  ...agentFiles('a2', 'CHECK-2'),
+  ...agentFiles('a3', 'CHECK-3', { tree: null, branch: null }),
   ...Object.fromEntries([tree, neighbour, '/shop/.claude/worktrees/agent-a2'].map((path) => [`${path}/.git`, ''])),
   [`${tree}/src/a.ts`]: '',
   [`${scratch}/notes.md`]: '',
-  [`${shared}/S2-BUILD/notes.md`]: '',
+  [`${shared}/CHECK-2/notes.md`]: '',
   [`${pad}/a.txt`]: '',
   '/other/a': '',
   '/other docs/a.md': '',
@@ -56,7 +58,7 @@ async function refusalOf(command: string, setting: Setting = {}) {
     cwd: isWindows ? `C:${cwd}`.replaceAll('/', '\\') : cwd,
     env: isWindows ? { USERPROFILE: String.raw`C:\home\ada` } : { HOME: '/home/ada' },
   })
-  const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'orchestra:writer' }) as AgentInfo)
+  const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'general-purpose' }) as AgentInfo)
   const info = { transcriptPath: '', platform: isWindows ? 'windows' : 'linux', scratchpadDir: `${drive}${pad}` }
   const root = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: `${drive}/` }
   // A drive's letter answers to either case, as on Windows.
@@ -84,7 +86,7 @@ async function refusalOf(command: string, setting: Setting = {}) {
   if (verdict.decision === 'allow') return null
   const { reason = '' } = verdict
   expect(reason).toContain(`Orchestra refused "${tool}". `)
-  expect(reason).toContain('message the coordinator')
+  expect(reason).toContain('say so in your answer')
   expect(reason).not.toContain('override')
   return reason
 }
@@ -219,7 +221,7 @@ test('a path that is not written in full lies in the folder its part of the comm
       '(cd /other; ls); rm a',
       'rm src/a.ts',
       'cd src && echo x > ../a',
-      `cd ${shared} && echo x > ../scratch/S1-BUILD/f`,
+      `cd ${shared} && echo x > ../scratch/CHECK/f`,
       `cd /other && rm ${tree}/a`,
       `cd /other && D=${scratch}; ls > "$D/list"`,
       'cd /other && ls > /dev/null',
@@ -230,9 +232,7 @@ test('a path that is not written in full lies in the folder its part of the comm
 
 test("a refusal names the copy of the project's own file, and else the places with the way to write in the scratch folder", async () => {
   expect(await refusalOf('cd src && echo x > ../../../../src/a.ts')).toContain(`change ${tree}/src/a.ts instead`)
-  const inScratch = 'In the scratch folder use the Write tool'
-  expect(await refusalOf('echo x > /tmp/a')).toContain(`: ${tree}, ${scratch}, ${pad}. ${inScratch}`)
-  expect(await refusalOf('echo x > /tmp/a', { agentId: 'a2' })).not.toContain(inScratch)
+  expect(await refusalOf('echo x > /tmp/a')).toContain(`: ${tree}, ${scratch}, ${pad}. In the scratch folder use the Write tool`)
 })
 
 test("an agent without a tree changes nothing in the person's folder, where its shell stands", async () => {
@@ -441,7 +441,7 @@ test("on Windows each spelling of a drive is read, and a path from Git Bash's ow
   ])
 })
 
-test('an agent that was let out without an order writes in the tree that bears its id and in none beside it', async () => {
+test('an agent writes in its own copy and in none beside it', async () => {
   const setting = { agentId: 'a2' }
   await compare([
     ['echo x > /shop/.claude/worktrees/agent-a2/a', null, setting],
@@ -506,7 +506,7 @@ async function runs(fields: Record<string, unknown>, { agentId, rulings = [], st
     files: { ...files, [`${data}/shop/rulings.jsonl`]: lines.map((line) => `${line}\n`).join(''), [script]: before },
   })
   for (const [key, value] of Object.entries({ offered: true, heldWork: 'shop', ...state })) engine.state.set(key, value)
-  const agents = [{ id: 'a1', type: 'orchestra:writer' }]
+  const agents = [{ id: 'a1', type: 'general-purpose' }]
   const $ = { ...engine.$, agent: { list: () => Promise.resolve(agents) }, plugin: { root: '/plugins/orchestra' } }
   const e = { tool_use_id: 'u1', ...fields, ...(agentId === undefined ? {} : { agentId }) } as unknown as ToolCallInput
   const answer = 'command' in fields ? answerShellCall : answerFileCall

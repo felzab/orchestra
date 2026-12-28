@@ -12,7 +12,6 @@ import { isOwnAgent } from '../io/agents.ts'
 import { isForEveryProject, placesOf, workAt } from '../io/own-places.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { judgeFile } from './file-rules.ts'
-import { mayCommit } from './own-commits.ts'
 import { makeScope } from './session.ts'
 import { fenceShell } from './shell-fence.ts'
 
@@ -39,7 +38,7 @@ export async function answerCheck(
   run.know(scope)
   if (shell !== null) {
     const reason = await fenceShell($, scope, shell)
-    return reason === null ? allowOpen(beneath, () => mayCommit($, scope, shell)) : { decision: 'deny', reason }
+    return reason === null ? beneath : { decision: 'deny', reason }
   }
   const ruled = file === null ? null : await judgeFile($, scope, file)
   return ruled ?? allowOpen(beneath, async () => place !== null && (await isOwnPlace($, scope, place)))

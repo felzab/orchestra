@@ -1,6 +1,6 @@
 import { lineBreaks } from '../core/one-line.ts'
-import type { Helper, Precondition, Session, Work } from '../core/records.ts'
-import { type Level, levelOf } from '../core/simple.ts'
+import type { Helper, Session, Work } from '../core/records.ts'
+import { type Level, levelOf } from '../core/check.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { secretStrings } from './secrets.ts'
@@ -50,14 +50,6 @@ export interface LastSession {
   readonly title: string | null
 }
 
-const sessionNames = (work: string): string => `"${work}-plan", or "${work}-1", "${work}-2" and so on`
-
-/** That the plan holds no session to open. */
-export interface Unplanned {
-  /** Whether this conversation has the whole of an ended session in it, so that the next one begins in another. */
-  readonly isFull: boolean
-}
-
 /** What a person or Claude reads where a work is opened or gone on with. */
 export const workTexts = {
   // A work in a line
@@ -73,8 +65,8 @@ export const workTexts = {
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
   /** For the model, where the session's branch could not be checked out, before what the lifted stop had held back. */
   dispatchLater:
-    'Dispatch nothing before begin has ended with exit code 0: until then it is not sure that an agent would build ' +
-    "on the session's commits.",
+    'Dispatch nothing before begin has ended with exit code 0: until then it is not sure that an agent would look ' +
+    "at the session's commits.",
   waitToo: (work: string, others: readonly string[]): string =>
     `Beside "${work}" these wait here: ${quoted(others)}. Go on with one by /orchestra:do begin work=<its name>.`,
   notWaiting: (waiting: readonly string[]): string =>
@@ -88,10 +80,10 @@ export const workTexts = {
   branchTaken: (branch: string, own: string, isDeleted: boolean): string =>
     `The work went on on the Git branch "${branch}", which is the session's branch from now on in place of "${own}", also at the end.${isDeleted ? ` "${own}" held none of the work and was deleted.` : ''}`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
-  /** Beside it, in a work without a plan. */
+  /** Beside it. */
   rulings: (path: string): string => `What they decided on the way, with the list of its parts where it has one, stands in ${path}.`,
   /**
-   * Of a work without a plan that ended with a further stage to build. `stage` is in the person's words or Claude's, so it
+   * Of a work that ended with a further stage to build. `stage` is in the person's words or Claude's, so it
    * stands quoted. `pages` are the sentences on the request and the rulings, and `call` holds the fields of `open`.
    * `isAlone` is whether no work waits in the folder: `end` would end that one.
    */
@@ -100,54 +92,14 @@ export const workTexts = {
     `Read that before you ask or build. Where the person wants this stage, begin it by \`open\` with these fields, and where they said more than yes, with their own words behind the text in "request":\n${call}\n` +
     'Where they want something else, that is a new work with a name of its own, and where they no longer want this stage, `end` with their words in "endsWork" takes it away' +
     `${isAlone ? '' : ', but only once no other work waits here, since until then it may end that one'}.`,
-  /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
-  goesOnBetween: (work: string, next: string | Unplanned | null): string => {
-    const goesOn = `This conversation goes on with the work "${work}".`
-    const said = `${goesOn} No session of it is open.`
-    if (next === null) return said
-    if (typeof next === 'string')
-      return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
-    return (
-      `${goesOn} Its sessions have all ended, and none is planned. There are two ways on, and the person says which: ` +
-      'end the work, by `end` with their words in the field "endsWork", or plan a further session. ' +
-      (next.isFull
-        ? 'This conversation still holds everything from the session before, so the next one needs a new conversation ' +
-          'in this folder, or /clear here: say so in the question. '
-        : '') +
-      'For that session, call `plan` with one new entry in "sessions" that holds a sentence each in "builds", "buys" and ' +
-      '"costs". Then call `begin` again, which says whether it may begin here.'
-    )
-  },
-  /** For the model: what the person had taken back since the last session ended, and the plan still holds. */
-  takenBack: (items: readonly { readonly id: string; readonly title: string }[]): string =>
-    `Since the last session ended, the person had this taken back: ${items.map(({ id, title }) => `${id}, ${quoted([title])}`).join('; ')}. ` +
-    'The plan still holds it, so ask them before the next session begins whether to build it again or leave it out. ' +
-    'Leaving it out is `rule` with their answer, and then `amend` with "dropped" for its requirements.',
-  /** In a conversation that has the whole of an ended session in it. */
-  beginsElsewhere: (session: string): string =>
-    `I have not begun "${session}" yet. This conversation still holds everything from the session before, and Claude ` +
-    'would read all of it again at every step, which uses up your weekly limit faster. Open a new conversation in this ' +
-    'folder, or type /clear here, which empties this conversation and leaves your files as they are. Then type ' +
-    '/orchestra:start.',
-  next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
-  preconditions:
-    '  Before it begins each of these has to hold. Run each command through the Bash tool with ` || exit 1` behind it, ' +
-    'since the tool does not show the exit code 1 of `test`, `grep` or `diff`: it holds where the command ran and no exit ' +
-    'code is shown. What was found of each requirement stands below.',
-  /** The plan's words stand quoted, so that a line break in them cannot word a line of orchestra's own. */
-  precondition: ({ text, command, requirement }: Precondition): string =>
-    [
-      `  - ${JSON.stringify(text)}`,
-      ...(command === undefined ? [] : [`command [${command.map((part) => JSON.stringify(part)).join(', ')}]`]),
-      ...(requirement === undefined ? [] : [`requirement ${JSON.stringify(requirement)}`]),
-    ].join(' · '),
+  /** Of a work that an earlier orchestra built by a written plan. `branch` is that of its last session, or `null`. */
+  wentByPlan: (work: string, folder: string, branch: string | null): string =>
+    `The work "${work}" went by a written plan, which this version of orchestra no longer works by, so it has ended here. Tell the ` +
+    `person so in one sentence, and that nothing of it is lost: its files stand in ${folder}${branch === null ? '' : ` and what was built stays on the Git branch "${branch}"`}, ` +
+    'and with /orchestra:start they can begin what is left of it as new work.',
+  /** For the model: agents that were cut off, as by the end of Claude Code. */
   helpers: (work: string, agents: readonly Sent[]): string =>
-    `These agents of "${work}" have not reported: ${sentOut(agents)}. ` +
-    "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
-  /** For the model: the reader that `end` sends out before the session ends. Its item is the session. */
-  endCutOff: (session: string, reader: string): string =>
-    `The session "${session}" was about to end, and ${JSON.stringify(reader)} read for that and has not reported. Call ` +
-    '`end`, which sends its reader out again.',
+    `These agents of "${work}" were cut off before they answered: ${sentOut(agents)}. Whatever they were to check nobody has checked yet.`,
   /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
   helpersElsewhere: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
@@ -168,31 +120,18 @@ export const workTexts = {
   unreadableEntry: (path: string, line: number | null, reason: string): string =>
     `- ${path}${line === null ? '' : `, line ${String(line)}`}: ${reason}`,
 
-  // What `open` answers
-  needsFields:
-    'a new work needs "kind" and "request" beside "work", a later instruction for a work that is open here needs ' +
-    '"request", and a planned session needs "session" and no "kind", with "request" beside it where it begins with new ' +
-    'words of the person',
   /** Where a call without `kind` names a work that is not open in this conversation. */
   notOpenHere: (work: string): string =>
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
     `beside "request". A work of that name that waits here is gone on with by /orchestra:do begin work=${work}; then ` +
     'make the same call again.',
-  /** The same of one that ended and does not go on, since it had a plan or ended in another conversation. */
+  /** The same of one that ended in another conversation. */
   newWork: (work: string): string =>
     `The work "${work}" has ended and does not go on here, so the request was not kept. Open it as a new work, with "kind" and a name of its own.`,
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   /** Of a work that had ended. */
   takenUp: (work: string): string => `The work "${work}" goes on. Your words were added to its request.`,
-  /** What Claude writes in front of a call may not reach the person, so the playback has its place in the reply. */
-  sayPlayback:
-    'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +
-    'this turn holds it whole; of a small, clear wish it says in one sentence what changed.',
-  /** The same where a script typed the start. */
-  playbackLast:
-    'Go on without waiting. A script typed the start, so the last reply is the only one that is read. Say no playback before ' +
-    'it: the answer of `end` names its place there.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
@@ -204,7 +143,6 @@ export const workTexts = {
     first === last
       ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`
       : `Sentences ${String(first)} to ${String(last)} were added to the request of the work, in ${path}.`,
-  wordsLost: 'The new words of the person were not kept. Make the same call again, with them in it.',
   wordsThere:
     'The request ends with these words already, so nothing was added. If they are meant as a new ' +
     'instruction, word it differently.',
@@ -235,23 +173,6 @@ export const workTexts = {
   elsewhere: (work: string, folder: string): string =>
     `The work "${work}" goes on in the folder ${folder}; start Claude Code there to go on with it.`,
   workEnded: (work: string): string => `The work "${work}" has ended. /orchestra:start begins a new one.`,
-  otherOpen: (session: string, work: string): string =>
-    `Session "${session}" of this work has not ended yet, and no other is opened before it has. ` +
-    `/orchestra:do begin work=${work} goes on with it.`,
-  sessionOver: (session: string, work: string): string =>
-    `Session "${session}" is over, so it is not opened again. /orchestra:do begin work=${work} names the next one.`,
-  sessionForm: (work: string, planPath: string): string =>
-    `This cannot be a session's name. Those of the work "${work}" are named ${sessionNames(work)}. ` +
-    `Give the session such a name in ${planPath} and open it by that.`,
-  notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
-    `The plan, ${planPath}, holds no session of that name. ` +
-    (planned.length === 0
-      ? `None is planned, and /orchestra:do begin work=${work} says how the next one is planned.`
-      : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
-
-  /** Before the text of a finding that is open again, since the landing that fixed it was taken back. */
-  openAgain: (id: string): string =>
-    `Open again, because the change that had fixed it (${id}) was taken out of the project: `,
 
   // Where something does not go through
   unreadable: (path: string, line: number | null, reason: string): string =>
@@ -274,7 +195,7 @@ export const workSteps = {
   findWorks: 'look for the works of this folder',
   findNames: 'look for the names that are taken',
   findStages: 'look for works that go on with a further stage',
-  findTakenBack: 'look for work that was taken back',
+  endPlanned: 'end what an earlier version built by a plan',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',
@@ -287,7 +208,6 @@ export const workSteps = {
   makeWorkspace: 'set up the workspace of the session',
   writeRequest: 'write the request',
   writeWork: 'write the record of the work',
-  writePlan: "change the session's state in the plan",
   writeLog: 'write the line of the log',
   writeKept: 'write down what was answered before the work was open',
   takeWork: 'get this conversation ready for the work',

@@ -8,10 +8,10 @@ import { makeCaller, run } from './caller.ts'
 const fromCoordinator = { tool: toolOf('status'), tool_use_id: 'toolu_example0005' } as ToolCallInput
 const fromAgent = { ...fromCoordinator, tool_use_id: 'toolu_example0017', agentId: 'a0000000000000003' }
 
-test('an agent is refused what the coordinator may call', async () => {
+test('an agent is refused every tool of orchestra', async () => {
   const engine = makeCaller()
   const { deny = '' } = (await answerTool(engine.$, fromAgent, run)) ?? {}
-  expect(deny).toMatch(/"status".*message the coordinator/)
+  expect(deny).toMatch(/"status".*say so in your answer/)
   expect(engine.steps).toEqual([])
 })
 

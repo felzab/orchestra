@@ -89,7 +89,6 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
   }),
   thoroughness: (value) =>
     `How thoroughly work is checked: ${value === 'auto' ? 'Claude chooses for each piece of work' : plain(value)}`,
-  reviewFixRounds: (value) => `Rounds of fixes before I ask you: ${plain(value)}`,
   agentModel: (value) => `Agents use: ${raised(plain(value))}`,
   keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,
   // Without a known branch the folder may have no Git at all, and nothing has explained Git by then.
@@ -171,8 +170,8 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
         {
           label: 'Thorough',
           description:
-            'A second agent also looks for the one mistake that would do the most harm. In work that goes by a plan ' +
-            'several agents read each part and the whole. It takes the longest and uses the most of your weekly limit.',
+            'A second agent also looks for the one mistake that would do the most harm. It takes longer and uses more ' +
+            'of your weekly limit.',
           value: 'thorough',
         },
         {
@@ -189,10 +188,10 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
   agentModel: (own) => ({
     header: 'Model',
     question:
-      'The model of the agents. Orchestra hands parts of the work to agents, the further copies of Claude that work in the ' +
-      'background. Claude comes in several models, and some are better at hard work than others. For example, one agent ' +
-      'makes a page while another looks for mistakes in it, and both use the model you choose here. The model of this ' +
-      'conversation stays as it is. Which one should the agents use?',
+      'The model of the agents. Orchestra has the work checked by agents, the further copies of Claude that work in the ' +
+      'background. Claude comes in several models, and some are better at hard work than others. For example, Claude makes ' +
+      'a page in this conversation, and an agent looks for mistakes in it with the model you choose here. The model of ' +
+      'this conversation stays as it is. Which one should the agents use?',
     options: marked(
       [
         {

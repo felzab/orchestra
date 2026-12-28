@@ -17,8 +17,8 @@ import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolat
 import { makeScope } from '../mod/events/session.ts'
 import { changedBeyondSetUp } from '../mod/io/tree-setup.ts'
 import { startSteps } from '../mod/ops/registry.ts'
-import { headTexts } from '../mod/text/simple.ts'
-import { agentFiles, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { headTexts } from '../mod/text/check.ts'
+import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -114,7 +114,7 @@ test('orchestra makes the tree where the base is another, where Claude Code refu
   for (const [given, calls] of [
     [{ e: { base: 'fresh' } }, ['makeTree a7: excluded']],
     [{ beneath: refusal }, ['next: excluded', 'makeTree a7: excluded']],
-    [{ given: { files: { ...worked(me).files, ...agentFiles('a7', 'S1-BUILD') } } }, ['remakeTree S1-BUILD']],
+    [{ given: { files: { ...worked(me).files, ...agentFiles('a7', 'CHECK') } } }, ['remakeTree CHECK']],
   ] as const) {
     const one = project(given)
     // It comes back noted and set up, so neither is done again.
@@ -156,7 +156,7 @@ test("where git makes no tree either, the agent's start is refused in git's word
 })
 
 test('an agent that goes on in a new process keeps its tree, which is not set up or noted a second time', async () => {
-  const files = { ...worked(me).files, ...agentFiles('a7', 'S1-BUILD'), [`${path}/.git`]: 'gitdir: x\n' }
+  const files = { ...worked(me).files, ...agentFiles('a7', 'CHECK'), [`${path}/.git`]: 'gitdir: x\n' }
   const one = project({ given: { files } })
   expect(await one.isolate()).toEqual({ path, vcs: 'orchestra', branch })
   expect([one.calls, logged(one)]).toEqual([[], []])
@@ -183,18 +183,26 @@ test('a step that breaks because Claude Code has given up on the handler is no f
 })
 
 test('each of several agents that start at once is set up at the commit its own order names, or where its tree began', async () => {
-  const one = project({ given: { files: { ...worked(me).files, ...agentFiles('a5', 'S1-EXERCISE') } } })
-  const frozen = one.git.commitOf('main')
+  const given = { files: { ...worked(me).files, [`${data}/shop/request.md`]: 'A till.\n', ...agentFiles('a5', 'CHECK-3'), ...agentFiles('a6', 'CHECK-4') } }
+  const one = project({ given })
+  Object.entries(worked(me, cutAt(one.git.commitOf('main') ?? '')).files ?? {}).forEach(([file, text]) => one.files.set(file, text))
+  // The session's branch, whose work is checked, while the folder stands on another commit.
+  one.git.run('/shop', ['switch', '-c', 'shop-1'])
+  one.files.set('/shop/till.ts', 'tea')
+  one.git.run('/shop', ['add', '--', 'till.ts'])
+  one.git.run('/shop', ['commit', '-m', 'built'])
+  const built = one.git.commitOf('shop-1')
+  one.git.run('/shop', ['switch', 'main'])
   one.files.set('/shop/landed.txt', 'later')
   one.git.run('/shop', ['add', '--', 'landed.txt'])
   one.git.run('/shop', ['commit', '-m', 'landed'])
   const began = one.git.commitOf('main')
   one.files.set('/shop/.claude/orchestra/config.json', '{"tree.setup":"pnpm install"}')
   const nowhere = '1234567890123456789012345678901234567890'
-  const order = (name: string, job: string, commit: string | null) => {
-    const lines = [headTexts.agent(name), headTexts.job(job), headTexts.item('S1', 'The till')]
-    const text = [...lines, ...(commit === null ? [] : [headTexts.reads(commit)])].join('\n')
-    one.files.set(briefFile(`${data}/shop`, name), `${text}\n`)
+  /** The order of one that went out earlier. */
+  const order = (name: string, commit: string | null) => {
+    const lines = [headTexts.agent(name), headTexts.reads(commit ?? '')]
+    one.files.set(briefFile(`${data}/shop`, name), `${lines.join('\n')}\n`)
   }
   const folderOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
   /** By the agent's id: the commit its tree stands on as its set-up runs, and whether the later file is there. */
@@ -221,12 +229,10 @@ test('each of several agents that start at once is set up at the commit its own 
     return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, going(goOn))
   }
   const calls = [
-    ['a1', 'orchestra:runner', 'S1-PROOF'],
-    ['a2', 'orchestra:writer', 'S1-BUILD'],
+    ['a1', 'CHECK'],
     // Claude Code can make it none.
-    ['a3', 'orchestra:runner', 'S2-PROOF', refusal],
-    ['a4', 'general-purpose', 'looker'],
-    ['a6', 'orchestra:runner', 'S3-PROOF'],
+    ['a3', 'CHECK-2', refusal],
+    ['a4', 'looker'],
   ] as const
   let arrived = 0
   let begin = (): void => undefined
@@ -234,7 +240,7 @@ test('each of several agents that start at once is set up at the commit its own 
     begin = resolve
   })
   /** An `Agent` call as Claude Code answers it. The spawns begin together. */
-  const start = async ([id, type, name, beneath]: (typeof calls)[number]) => {
+  const start = async ([id, name, beneath]: (typeof calls)[number]) => {
     const spawned = async (): Promise<AgentSpawnResult> => {
       // The first is the last whose tree would be asked for, and the one without an order comes while that is on its way.
       const wait = id === 'a1' ? 1000 : id === 'a4' ? 300 : 0
@@ -242,8 +248,8 @@ test('each of several agents that start at once is set up at the commit its own 
       const { deny } = await isolate(id, beneath)
       return deny === undefined ? { model: 'claude-opus-5-5', agentId: id } : { deny }
     }
-    const call = { tool: 'Agent', tool_use_id: `u-${id}`, subagent_type: type, name, isolation: 'worktree' }
-    const spawn = { ...call, subagentType: type, prompt: '', description: '' } as unknown as AgentSpawnInput
+    const call = { tool: 'Agent', tool_use_id: `u-${id}`, subagent_type: 'general-purpose', name, prompt: '', isolation: 'worktree' }
+    const spawn = { ...call, subagentType: 'general-purpose', prompt: '', description: '' } as unknown as AgentSpawnInput
     const goOn = async (): Promise<ToolCallResult> => {
       arrived += 1
       if (arrived === calls.length) begin()
@@ -253,21 +259,18 @@ test('each of several agents that start at once is set up at the commit its own 
     }
     return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [], startSteps($))
   }
-  order('S1-PROOF', 'review-proof', frozen)
-  order('S1-BUILD', 'build', null)
-  order('S2-PROOF', 'review-proof', frozen)
-  order('S3-PROOF', 'review-proof', nowhere)
   const started = await Promise.all(calls.map(start))
   expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))
-  // One whose tree is gone is started again by a message.
-  order('S1-EXERCISE', 'exercise', frozen)
+  // Two whose trees are gone are started again by a message, one of them by an order whose commit exists no more.
+  order('CHECK-3', built)
   await isolate('a5')
+  order('CHECK-4', nowhere)
+  await isolate('a6')
   const [read, base] = [
-    [frozen, false],
+    [built, false],
     [began, true],
   ]
-  expect(setUpAt).toEqual({ a1: read, a2: base, a3: read, a4: base, a5: read, a6: base })
-  // The commit that does not exist, which that agent finds out by its own comparison.
+  expect(setUpAt).toEqual({ a1: read, a3: read, a4: base, a5: read, a6: base })
   expect(faultsIn(one)).toHaveLength(1)
 })
 

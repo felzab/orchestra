@@ -37,9 +37,8 @@ export const configProjectTexts = {
     `The person's yes could not be stored, so it counts in this conversation alone: ${named(commands)}. The next ` +
     'conversation asks again.',
   noBranch:
-    'This session has no Git branch, so nothing was written in the project. Write the value of "project" from this call, ' +
-    'word for word, into the specification of the first session that builds, with the order to make this call there ' +
-    'without "words": the commands are then written and committed, and nobody is asked.',
+    'This session has no Git branch, so nothing was written in the project. Where the work comes to build, make this call ' +
+    'again without "words": the commands are then written and committed, and nobody is asked.',
 
   committed: (branch: string): string => `A Git commit on \`${branch}\` holds ${file}, and no other file.`,
   /** Behind it, where the file was changed before the call. */

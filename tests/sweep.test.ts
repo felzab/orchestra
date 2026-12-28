@@ -242,23 +242,18 @@ test('nothing goes while the settings cannot be read, and what belongs to a tree
   const folder = `${cache}/shop/shop-1`
   const list = `${folder}/scratch/agent-a1/set-up.json`
   const other = `${folder}/scratch/agent-a2/set-up.json`
-  // Of two stages one still has its tree.
-  const change = `${folder}/review/whole-1/change.diff`
-  const closed = `${folder}/review/whole-2/change.diff`
-  shop.git('worktree', 'add', '--detach', `${folder}/review/whole-1/tree`)
-  for (const path of [list, other, change, closed, ...Object.keys(filesOf('shop', 'shop-1'))]) shop.files.set(path, '{}')
-  const below = (): string[] =>
-    [...shop.files.keys()].filter((path) => path.startsWith(folder) && !path.includes('/tree/'))
+  for (const path of [list, other, ...Object.keys(filesOf('shop', 'shop-1'))]) shop.files.set(path, '{}')
+  const below = (): string[] => [...shop.files.keys()].filter((path) => path.startsWith(folder))
   for (const text of ['{"keepWorkingFilesDays": 3', '{"keepWorkingFilesDays": -1}']) {
     shop.files.set(settings, text)
-    expect([text, await sweepIn(shop.$), below().length]).toEqual([text, [], 6])
+    expect([text, await sweepIn(shop.$), below().length]).toEqual([text, [], 4])
   }
   shop.files.delete(settings)
 
-  // Git may list the trees, so what belongs to them stays while git cannot be asked. A closed stage has none.
+  // Git may list the trees, so what belongs to them stays while git cannot be asked.
   const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
   await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
-  const both = [[list, other, change].sort(), [undefined]]
+  const both = [[list, other], [undefined]]
   expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
   // So it does while the project's drive is away, or where its folder cannot be listed for a moment.
   const { fs } = shop.$
@@ -277,9 +272,9 @@ test('nothing goes while the settings cannot be read, and what belongs to a tree
   ])
   expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
   await sweepIn(shop.$)
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual([[change, list], [undefined]])
+  expect([below().sort(), sweptAtIn(shop.files)]).toEqual([[list], [undefined]])
 
-  for (const one of [tree, `${folder}/review/whole-1/tree`]) shop.git('worktree', 'remove', one)
+  shop.git('worktree', 'remove', tree)
   await sweepIn(shop.$)
   expect([below(), sweptAtIn(shop.files).map((at) => at === undefined)]).toEqual([[], [false]])
 })

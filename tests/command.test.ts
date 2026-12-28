@@ -16,7 +16,7 @@ const typed = (command: string, args = ''): CommandRunInput => ({
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
-const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
+const agent = { agent: 'general-purpose', description: 'Writes', source: 'plugin', provider }
 
 /** A measure of the session, as recorded with Claude Code 2.1.352. */
 const measured: SessionMeasureInput = {

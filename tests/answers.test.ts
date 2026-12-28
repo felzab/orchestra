@@ -5,7 +5,6 @@ import type { Ruling } from '../mod/core/records.ts'
 import { standingRulings } from '../mod/core/sources.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { changeEntry, readOpen } from '../mod/io/ledger.ts'
 import { readForPerson } from '../mod/io/questions.ts'
 import { leaveOpen, waitingPlace } from '../mod/io/waiting.ts'
 import { recordAnswers } from '../mod/ops/answers.ts'
@@ -13,7 +12,6 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { blockTexts } from '../mod/text/block.ts'
-import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
@@ -74,11 +72,6 @@ function deskOf(rounds: readonly (readonly JsonObject[])[], entries: readonly st
 
 /** The lines of an answer that name an item, in their order. */
 const linesOf = (text: string): readonly string[] => text.split('\n').filter((line) => /^\d+\. "/.test(line))
-
-/** Makes this open question one that was a finding before. */
-const wasFinding = ({ files }: ReturnType<typeof deskOf>, id: string): void => {
-  files.set(ledger, (files.get(ledger) ?? '').replace(`{"id":"${id}"`, `{"id":"${id}","class":"minor"`))
-}
 
 const brief = ({ item, answer, marked, note, replaces }: Ruling) => [item, answer, marked, note, replaces]
 
@@ -461,13 +454,9 @@ test('a block of an older round is taken but for what a later round asks anew, a
 test('an answered question is closed by its ruling, and one with a note alone stays open and holds the note', async () => {
   const desk = deskOf([asks({ ...choose, entry: 'L-1' }, { ...approve, entry: 'L-2' }, { ...choose, entry: 'L-3' }, choose)], ['L-1', 'L-2', 'L-3'])
   const lines = ['1 B', '2 as recommended', '3 note: does this\\nadd work?', '4 note: why?']
-  wasFinding(desk, 'L-1')
   for (const time of ['once', 'once more']) {
     const { text, exitCode } = await desk.send(1, ...lines)
-    expect([exitCode, desk.stored().length]).toEqual([0, 2])
-    // Its entry is closed now, so nothing else says that something may be to build.
-    expect([time, text.includes(dialogTexts.finding('L-1', 1))]).toEqual([time, time === 'once'])
-    expect(text).not.toContain('L-2 was a finding')
+    expect([time, exitCode, desk.stored().length]).toEqual([time, 0, 2])
     // Behind the number of each item stands that of its ruling, also where the block comes again.
     expect(text).toContain('1. "Question 1?" (ruling 1): "Square", marked.\n2. "Question 2?" (ruling 2): ')
     const third = { number: 3, question: 'Question 3?', ruling: null }
@@ -489,62 +478,6 @@ test('an answered question is closed by its ruling, and one with a note alone st
   const said = ['No, it does not.', 'Round it is.'].map(answersTexts.settledBy)
   expect(linesOf(text).slice(2).map((line, place) => line.includes(said[place] ?? 'none'))).toEqual([true, true])
   expect([await desk.open(), desk.stored().length]).toEqual([[], 4])
-})
-
-/** The question L-1 of a page's first item, asked about a finding that "Square" leaves as it is. */
-const leaving = () => {
-  const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose)])
-  // Whoever shows the plan asks who is at work.
-  Object.assign(desk.$, { agent: { list: () => Promise.resolve([]) } })
-  const found = { event: 'open', kind: 'finding', text: 'The sum is off.', holder: 'coordinator', class: 'important', harm: 'Loss.', likelihood: 'low' }
-  const question = { event: 'change', kind: 'question', text: 'Which shape?', holder: 'person', options: ['Round', 'Square'], recommended: 'Round', leaves: 'Square' }
-  desk.files.set(ledger, [found, question].map((line) => `${JSON.stringify({ id: 'L-1', at, ...line })}\n`).join(''))
-  const entries = async () => (await readOpen(desk.$, await makeScope(desk.$, run))).items.filter(({ id }) => id === 'L-1')
-  return { ...desk, entries, left: (ruling: number) => ({ id: 'L-1', kind: 'finding', text: 'The sum is off.', holder: 'person', ruling }) }
-}
-
-test('a finding that an answer on a page leaves as it is stays open by that ruling, and closes once a later block answers otherwise', async () => {
-  const { send, entries, left, files, call } = leaving()
-  files.set(`${data}/shop/request.md`, '')
-  const asksFor = async (ruling: number) => (await call('plan-show', {})).text.includes(`ruling ${String(ruling)}`)
-  for (const time of ['once', 'once more']) {
-    const { text, exitCode } = await send(1, '1 B', '2 A')
-    expect([time, exitCode, await entries()]).toMatchObject([time, 0, [left(1)]])
-    expect(text).not.toContain('was a finding')
-  }
-  expect(await asksFor(1)).toBe(false)
-  // The same option with a note is another ruling, and what the note asks for stands in no entry.
-  await send(1, '1 B: but say so in the readme', '2 A')
-  expect([await entries(), await asksFor(3)]).toMatchObject([[left(3)], true])
-  const { text } = await send(1, '1 A', '2 A')
-  expect([await entries(), text.includes(dialogTexts.finding('L-1', 4))]).toEqual([[], true])
-  // Behind the answer that took the place of the first, the plan is asked for what is to be built.
-  expect(await asksFor(4)).toBe(true)
-})
-
-test('a finding that was given to an item after the person had left it is not taken from it by the old block', async () => {
-  const { send, entries, $ } = leaving()
-  await send(1, '1 B', '2 A')
-  await changeEntry($, await makeScope($, run), 'L-1', { item: 'S1', holder: 'coordinator', ruling: null })
-  for (const line of ['1 B', '1 A']) {
-    await send(1, line, '2 A')
-    expect(await entries()).toMatchObject([{ kind: 'finding', item: 'S1', holder: 'coordinator' }])
-  }
-})
-
-test("a finding left as it is once its work has ended stands in the project's list as that", async () => {
-  const { send, entries, left, files, $ } = leaving()
-  const scope = await makeScope($, run)
-  await leaveOpen($, scope, 'shop', await entries())
-  const record = `${data}/shop/work.json`
-  files.set(record, (files.get(record) ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`))
-  const path = `${await waitingPlace($, scope.place)}/shop-L-1.json`
-  // The second time as where the call was cut off before it came to the list.
-  for (const time of ['once', 'once more']) {
-    expect([time, (await send(1, '1 B', '2 A')).exitCode]).toEqual([time, 0])
-    expect([time, await entries(), JSON.parse(files.get(path) ?? '{}')]).toMatchObject([time, [left(1)], left(1)])
-    files.delete(path)
-  }
 })
 
 test('of several items in the same words each has a question of its own, and a later round asks only the one it shows again', async () => {
@@ -594,12 +527,10 @@ test("once the work has ended, an answered question leaves the project's list to
       .filter(([path]) => path.startsWith(list))
       .map(([path, text]) => [path.slice(list.length + 1), (JSON.parse(text) as { note?: string }).note])
 
-  wasFinding(desk, 'L-1')
   const { text, exitCode } = await desk.send(1, '1 B', '2 note: why?', '3 note: how?')
   expect([exitCode, desk.stored().map(brief)]).toEqual([0, [[1, 'Square', true, null, null]]])
-  // No ruling of an ended work can be widened, and its plan takes no requirement.
+  // No ruling of an ended work can be widened.
   expect(text).not.toContain(answersTexts.reach)
-  expect(text).not.toContain('was a finding')
   expect(listed()).toEqual([['shop-L-2.json', 'why?'], ['shop-L-3.json', 'how?']])
 
   desk.holdFile(ledger, 'EBUSY', Infinity)

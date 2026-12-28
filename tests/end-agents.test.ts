@@ -169,7 +169,8 @@ test('with agents at work the person says what becomes of them, and without an a
     const one = project({ answers })
     for (const [index, agent] of names.entries()) {
       const agentId = `a${String(index + 7)}`
-      one.addAgent(agentId, agent)
+      // An agent that this session does not need.
+      one.addAgent(agentId, agent, { item: 'shop-0' })
       one.listed.push({ id: agentId, status: 'running', type: 'general-purpose' })
     }
     // The first has changed something, the second nothing.
@@ -233,7 +234,7 @@ test('nobody is stopped for a session that would stay open all the same', async 
     const question = endAgentTexts.question('shop-1', input.endsWork === undefined ? null : 'shop', ['CHECK'], hold)
     expect([name, one.asked]).toEqual([name, [question]])
     // Whoever wants the agent to stop is sent to the command for it, and not to end all of the work.
-    expect([name, question.includes('If you stop an agent'), question.includes('/orchestra:stop')]).toEqual([name, hold === null, hold !== null])
+    expect([name, question.includes('If you stop it'), question.includes('/orchestra:stop')]).toEqual([name, hold === null, hold !== null])
     const isStopped = one.called.some(({ tool }) => tool === 'TaskStop')
     expect([name, exitCode, isStopped]).toEqual([name, how === 'stop' ? 0 : 1, how === 'stop'])
   }

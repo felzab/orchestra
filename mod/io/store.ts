@@ -155,17 +155,6 @@ export interface Stand {
 /** How each file stood when this process last wrote it, and `null` where this process took it away. */
 const lastLeft = new Map<string, Stand | null>()
 
-/**
- * Whether the file at this path stands as this process left it, so that nobody else has changed it since. `now` is what
- * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first. Its limit:
- * what somebody changed in a file that this process then wrote again counts as this process's own.
- */
-export function isOwnWrite(path: string, now: Stand | null): boolean {
-  const left = lastLeft.get(path)
-  if (left === undefined || left === null || now === null) return left === now
-  return left.size === now.size && left.mtimeMs === now.mtimeMs
-}
-
 /** Whether this is the name or the path of what a write that was cut short leaves beside its file. */
 export const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
 

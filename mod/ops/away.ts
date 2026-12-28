@@ -12,7 +12,7 @@ import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
 import { readStand } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { findWay } from './end-simple.ts'
+import { findWay } from './end-check.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
 import { noteByHand } from '../text/work.ts'
 

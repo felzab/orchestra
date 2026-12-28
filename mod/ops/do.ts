@@ -1,7 +1,7 @@
 // Runs one call of an operation, a typed one and a tool's alike, and gives its answer.
 //
 // The order is: the fields, who calls, the folder, the handler. Nothing is read or changed for a call whose fields are
-// wrong, but by an operation that names each field at fault itself.
+// wrong.
 import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
 import { isDiskFull, StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
@@ -87,11 +87,9 @@ export async function answerCall(
   const finish = (answer: Answer): Answer => withUnsaved(unsaved, withNotes(notes, answer))
   try {
     // Each field at fault, so that one further call can be right.
-    if (operation.namesMisfits !== true) {
-      const misfits = findMisfits(operation.input, input)
-      const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
-      if (misfit !== null) return await malformed($, operation.name, misfit, caller)
-    }
+    const misfits = findMisfits(operation.input, input)
+    const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
+    if (misfit !== null) return await malformed($, operation.name, misfit, caller)
     if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
@@ -100,26 +98,19 @@ export async function answerCall(
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped, notes }
     const ended = await settle($, operation, call, unsaved)
     if (ended !== null) return finish(ended)
-
-    /**
-     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one the handler judged, whose
-     * log holds the line.
-     */
-    const standing = async (found: readonly Refusal[], work: string): Promise<Answer | null> => {
-      const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
-      if (refusal === undefined) return null
-      if (refusal.isPassable && (await passes($, operation.name, call, found, unsaved, work))) return null
-      return finish(await refuse($, operation.name, call, refusal, unsaved, work))
-    }
     const handled = await operation.handler(call)
     // A refusal of the handler's own was judged from the read its rest writes from. Where the conversation has gone to
     // another work since, nothing of that work decides it: the call is made again, and what `override` gave is used up.
-    if ('goOn' in handled && !(await isHeld($, call, handled.work))) {
-      const moved: Refusal = { reason: commandStrings.workMoved(handled.work), instead: null, isPassable: false }
-      return finish(await refused($, operation.name, moved, caller))
+    if ('goOn' in handled) {
+      const { refusal, work } = handled
+      if (!(await isHeld($, call, work))) {
+        const moved: Refusal = { reason: commandStrings.workMoved(work), instead: null, isPassable: false }
+        return finish(await refused($, operation.name, moved, caller))
+      }
+      if (!(await passes($, operation.name, call, refusal, unsaved, work))) {
+        return finish(await refuse($, operation.name, call, refusal, unsaved, work))
+      }
     }
-    const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others], handled.work) : null
-    if (passable !== null) return passable
     const outcome = 'goOn' in handled ? await handled.goOn() : handled
     const answer = await answerOf($, operation, call, outcome, unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
@@ -231,7 +222,6 @@ function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
   if (callers.includes('coordinator')) {
     return { reason: commandStrings.isForCoordinator, instead: null, isPassable: false }
   }
-  if (!callers.includes('person')) return { reason: commandStrings.isForAgents, instead: null, isPassable: false }
   // A script has typed just that already.
   const instead = caller === 'person' ? null : `/orchestra:do ${name}`
   return { reason: commandStrings.isForPerson, instead, isPassable: false }
@@ -296,32 +286,28 @@ async function writeLine(
 export type Asking = Scope & Pick<Call, 'caller' | 'agentId'>
 
 /**
- * Whether refusals that may all be passed are, once together after `override`. `name` is the operation's, or the tool's,
- * as for `refuse`. `work` is the one a handler judged, whose log holds the lines; `null` reads the work held now, as for a
- * refusal that names none.
+ * Whether a refusal that may be passed is, once after `override`. `name` is the operation's, or the tool's, as for `refuse`.
+ * `work` is the one a handler judged, whose log holds the line; `null` reads the work held now, as for a refusal that names
+ * none.
  */
 export async function passes(
   $: EngineInterface,
   name: string,
   call: Asking,
-  refusals: readonly Refusal[],
+  { reason: stated }: Refusal,
   unsaved: string[],
   work: string | null = null,
 ): Promise<boolean> {
-  const line = (kind: LogKind, fields: JsonObject): Promise<void> =>
-    writeLine($, name, call, kind, fields, unsaved, work)
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
   const { value: given = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
   if (given === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   const reason = await masked($, call, given)
-  for (const { reason: stated } of refusals) {
-    const refusal = await masked($, call, stated)
-    await line('overridden', { refusal, reason })
-    // The model can call `override` unasked, and it need not tell.
-    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
-  }
+  const refusal = await masked($, call, stated)
+  await writeLine($, name, call, 'overridden', { refusal, reason }, unsaved, work)
+  // The model can call `override` unasked, and it need not tell.
+  if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
   return true
 }
 
@@ -344,7 +330,7 @@ export async function settleRefusal(
     caller: agentId === null ? 'coordinator' : 'agent',
     agentId,
   }
-  if (refusal.isPassable && (await passes($, tool, call, [refusal], unsaved))) return { deny: null, unsaved }
+  if (refusal.isPassable && (await passes($, tool, call, refusal, unsaved))) return { deny: null, unsaved }
   return { deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved)).text, unsaved: [] }
 }
 

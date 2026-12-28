@@ -1,10 +1,8 @@
-// Tries on the real disk what the store rests on, with the store's own functions, names each checklist whose header does
-// not say where it holds or who reads by it, and then shows the health block.
+// Tries on the real disk what the store rests on, with the store's own functions, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
-import { appliesWords, perspectives, unreadChecklists, type Unread } from '../io/checklists.ts'
 import { health } from '../io/health.ts'
 import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
@@ -28,7 +26,6 @@ export function doctor($: EngineInterface): Operation {
     byHand: [
       `${statusTexts.readStateFiles}.`,
       'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
-      statusTexts.readChecklists(appliesWords, perspectives),
     ],
   }
 }
@@ -81,40 +78,8 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     ...lines,
     ...(results.length < steps.length ? [statusTexts.notRun] : []),
   ]
-  const unread = await unreadChecklists($, call.place.workspace)
-  const checklists = unread.length === 0 ? [] : [[statusTexts.unreadChecklists, ...unread.map(lineOf)].join('\n')]
   const block = await printSections($, call, 'doctor', [health($)])
-  // The answer is the self-test's alone; an unread checklist is named beside it.
-  const hasPassed = results.every(({ why }) => why === null)
-  return { kind: hasPassed ? 'ran' : 'failed', text: [test.join('\n'), ...checklists, block].join('\n\n') }
-}
-
-/** The line that names a checklist some orders leave out, and why. */
-function lineOf(one: Unread): string {
-  return `${reasonFor(one)}${one.isShippedKept === true ? ` ${statusTexts.shippedKept}` : ''}`
-}
-
-function reasonFor({ path, why, value }: Unread): string {
-  switch (why) {
-    case 'noHeader':
-      return statusTexts.noHeader(path)
-    case 'noField':
-      return statusTexts.noApplies(path)
-    case 'noGlob':
-      return statusTexts.noGlob(path, value, appliesWords)
-    case 'unreadGlobs':
-      return statusTexts.unreadGlobs(path, value)
-    case 'onlyExcluded':
-      return statusTexts.onlyExcluded(path, value)
-    case 'onlyDeclared':
-      return statusTexts.onlyDeclared(path)
-    case 'noPerspective':
-      return statusTexts.noPerspective(path)
-    case 'strangePerspective':
-      return statusTexts.strangePerspective(path, value, perspectives)
-    case 'unreadable':
-      return statusTexts.checklistUnreadable(path, value)
-  }
+  return { kind: results.every(({ why }) => why === null) ? 'ran' : 'failed', text: `${test.join('\n')}\n\n${block}` }
 }
 
 /** A step that throws has failed, as where the folder cannot be written. That is the answer asked for and no fault. */

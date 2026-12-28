@@ -1,7 +1,6 @@
 import { momentOf } from './week-stop.ts'
 
-/** A work without a plan has no playback, and says it in the one question before it is built. */
-const say = 'Say in the playback, or in the question "Shall I build this?"'
+const say = 'Say in the question "Shall I build this?"'
 
 export const startWeekTexts = {
   /** Where the week stands close below the person's stop. */
@@ -16,5 +15,5 @@ export const startWeekTexts = {
     return `${say}: "${String(share)} % of your weekly limit is used, and no new work begins from ${String(stop)} % on, ${follows}. To change that, type \`/orchestra:setup\`."`
   },
   noLimit:
-    `${say}: "No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents you expect and the model for each job too.`,
+    `${say}: "No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents you expect and their model too.`,
 }

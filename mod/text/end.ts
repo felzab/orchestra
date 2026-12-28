@@ -56,7 +56,7 @@ export const endTexts = {
     `What the agent ${agent} left stays, as you said, ` +
     `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}. ` +
     'Once you no longer need it, tell Claude to remove it.',
-  /** In front of what became of the files of a runner whose order names no path. */
+  /** In front of what became of the files that whoever checked left. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
   /** Behind the sentences on what did not reach the project's list. */
@@ -78,5 +78,5 @@ export const endSteps = {
   unsetWindow: 'unset the window',
 }
 
-/** Why a runner's work is given up, as the log then holds it. */
+/** Why what whoever checked left is given up, as the log then holds it. */
 export const endReason = (session: string): string => `The session ${session} ended.`

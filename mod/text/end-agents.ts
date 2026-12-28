@@ -12,8 +12,7 @@ export const endAgentTexts = {
     `${agents.length === 1 ? 'this agent still runs' : 'these agents still run'}: ${listed(agents)}. ` +
     'What should Claude do? ' +
     (hold === null
-      ? 'If you stop an agent that has not filed its report yet, what it wrote so far stays in its own copy of the project ' +
-        'and is not merged.'
+      ? `If you stop ${agents.length === 1 ? 'it' : 'them'}, no answer comes any more, and what was tried stays in a copy of the project of its own.`
       : (hold === 'needed'
           ? 'The session cannot end before that is done. '
           : 'Without them too the session cannot end yet, since something is still to be checked or mended. ') +

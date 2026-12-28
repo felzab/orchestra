@@ -8,7 +8,6 @@ export const sentence = (text: string): string => {
   const line = asOneLine(text.trim())
   return /[.!?"]$/.test(line) ? line : `${line}.`
 }
-export const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
 
 /** Who has an entry that no session and not Claude holds: somebody by name, or the address of a report. */
 const hasIt = (who: string): string =>
@@ -20,7 +19,7 @@ const hasThem = (who: string): string => (who.startsWith('http') ? `They are rep
 /** As many characters stand of a finding in a list of which only the first few are named. */
 const longest = 120
 
-/** A finding on one line of such a list, without the place in a file that `judge` puts behind it. */
+/** A finding on one line of such a list, without the place in a file that stands behind it. */
 export const inBrief = (text: string): string => {
   const line = asOneLine(text.trim()).replace(/ \([^()]* :: .*\)$/, '')
   return line.length <= longest ? sentence(line) : `${line.slice(0, longest).replace(/\s+\S*$/, '')}...`
@@ -45,7 +44,7 @@ export function listLeftEntries<T extends Listed>(entries: readonly T[], name: (
   ]
 }
 
-/** The many findings of one holder. Each agent files what it finds, so several of them can be one fault, and nothing says which. */
+/** The many findings of one holder. Each agent filed what it found, so several of them can be one fault, and nothing says which. */
 function sayMany(holder: string, findings: readonly Listed[]): string {
   const important = findings.filter((one) => one.class === 'important')
   const named = important.slice(0, namedAtMost).map(({ text }) => `  - ${inBrief(text)}`)

@@ -1,6 +1,6 @@
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { LedgerEntry, Ruling } from '../mod/core/records.ts'
+import type { LedgerEntry, Ruling, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerAsk } from '../mod/events/questions.ts'
@@ -235,12 +235,11 @@ test('an answer closes the open question it was given to, and a secret in it is 
   expect([...folder.files.values()].join('\n')).not.toContain(key)
 })
 
-test('an answer to a finding says what a yes still needs, and an answer ends the recommendation of a page nobody marked', async () => {
+test('an answer ends the recommendation of a page nobody marked', async () => {
   const folder = folderOf()
   const entry = { kind: 'question', text: 'Is it blue?', holder: 'person' }
-  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, class: 'minor' })
-  // A thing an agent met beside its task has no class.
-  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, text: 'Is it round?', from: 'S1-BUILD 1 B1' })
+  await openEntry(folder.$, await makeScope(folder.$, run), entry)
+  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, text: 'Is it round?' })
   const page = { at: timeAt(now), session: 'shop-1', options: ['fits', 'change'], recommended: 'fits', answer: 'fits' }
   const ofPage = { ...page, reach: 'question', source: 'page', withdraws: null, sets: null, note: null, replaces: null }
   const lines = [
@@ -250,9 +249,7 @@ test('an answer to a finding says what a yes still needs, and an answer ends the
   ]
   folder.files.set(rulingsPath, lines.map((one) => `${JSON.stringify({ ...ofPage, ...one })}\n`).join(''))
   const dialog = dialogOf({ 'Is it blue?': 'No', 'Is it round?': 'No' })
-  expect(await ask(folder, dialog)).toEqual(
-    beside(dialog, dialogTexts.recorded([4, 5]), dialogTexts.finding('L-1', 4), dialogTexts.finding('L-2', 5)),
-  )
+  expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([4, 5])))
   // The chat's words name the question themselves, or nothing is known of it.
   for (const question of ['Is it cheap?', undefined]) {
     const input = { words: 'No.', reach: 'question', ...(question === undefined ? {} : { question }) }
@@ -360,14 +357,6 @@ test('what cannot be written is said beside the answer, which goes on as it came
   }
 })
 
-const plannedSession = (number: number, state: string) => ({
-  number,
-  name: `shop-${String(number)}`,
-  state,
-  specification: null,
-  preconditions: [],
-})
-
 const callOpen = ($: EngineInterface, input: JsonObject): Promise<Answer> =>
   answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)
 
@@ -409,14 +398,11 @@ test('answers given before a work is open are its first rulings, and none stands
 
 test('answers of a start that ends in a work that stood already are named for rule, and stand in no work', async () => {
   const mine = { conversations: [{ id: me, title: null, since: timeAt(now) }] }
-  const planned = { format: 1, requirements: [], items: [], sessions: [plannedSession(1, 'ended'), plannedSession(2, 'planned')] }
-  const between = worked(me, { conversations: [{ id: 'other', title: null, since: timeAt(now) }], end: timeAt(now) })
+  const { files = {} } = worked(me, { ...mine, end: timeAt(now) })
+  const ended = { ...(JSON.parse(files[`${data}/shop/work.json`] ?? '') as Work), end: { at: timeAt(now), how: 'done' } }
   const cases: readonly { readonly given: Given; readonly input: JsonObject }[] = [
     { given: worked(me, mine), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
-    {
-      given: { files: { ...between.files, [`${data}/shop/plan.json`]: JSON.stringify(planned) } },
-      input: { work: 'shop', session: 'shop-2' },
-    },
+    { given: { files: { ...files, [`${data}/shop/work.json`]: JSON.stringify(ended) } }, input: { work: 'shop', request: ['It sells tea.'] } },
   ]
   for (const { given, input } of cases) {
     const folder = inProject(folderOf(given))

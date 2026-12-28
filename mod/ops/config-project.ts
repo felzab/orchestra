@@ -9,14 +9,14 @@ import { changeSettings, isSame, readSettings } from '../io/config.ts'
 import { git } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { gitWithHooks, isLate } from '../io/hooks.ts'
-import { barOf } from '../io/landing-bars.ts'
+import { barOf } from '../io/branch-bars.ts'
 import { logLine } from '../io/log.ts'
 import { maskWords } from '../io/words.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { approvalTexts } from '../text/command-approval.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectSteps as steps, configProjectTexts as texts } from '../text/config-project.ts'
-import { landingBarTexts } from '../text/landing-bars.ts'
+import { branchBarTexts } from '../text/branch-bars.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { secretStrings } from '../text/secrets.ts'
 
@@ -43,14 +43,14 @@ export async function holdKey($: EngineInterface, call: Call, commands: readonly
 /**
  * Keeps the person's yes to the commands in `project`, and saves and commits them in the project's file. The yes comes
  * first, so that after a kill the first command runs without a dialog, and the same call made again does what is missing. A
- * session without a branch, as one that plans, keeps the yes alone. A command without a stored yes needs the person's
+ * session without a branch, as one that only reads, keeps the yes alone. A command without a stored yes needs the person's
  * `words`, so that none passes that is another one by now than they agreed to.
  */
 export async function saveProject($: EngineInterface, call: Call): Promise<Outcome> {
   const project = call.input.project as JsonObject
   const { words } = call.input
   const live = await step(steps.askBars, () => findLiveSession($, call))
-  if (live === null) return { kind: 'failed', text: landingBarTexts.noSession }
+  if (live === null) return { kind: 'failed', text: branchBarTexts.noSession }
 
   const said: string[] = []
   const end = (kind: 'ran' | 'failed', text: string): Outcome => ({ kind, text: [...said, text].join('\n') })

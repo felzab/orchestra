@@ -1,8 +1,7 @@
 // Which refusals `override` passes, each met by the call that meets it in a session and passed by the
-// operation itself. Held elsewhere: the dispatch by dispatch.test.ts, an order by brief.test.ts and brief-claims.test.ts, a
-// planted reason of a landing by land.test.ts, the person's rules on an agent's copy by file-rules.test.ts, an agent's
-// change outside its places by edit-fence.test.ts, and a folder another conversation took by do.test.ts and
-// takeover.test.ts.
+// operation itself. Held elsewhere: the dispatch by dispatch.test.ts, the person's rules on an agent's copy by
+// file-rules.test.ts, an agent's change outside its places by edit-fence.test.ts, and a folder another conversation took by
+// do.test.ts and takeover.test.ts.
 import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
@@ -41,12 +40,7 @@ async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
       work: 'shop',
     }),
     [`${data}/shop/work.json`]: JSON.stringify(record),
-    [`${data}/shop/plan.json`]: JSON.stringify({
-      format: 1,
-      sessions: [],
-      items: [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }],
-    }),
-    ...agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
+    ...agentFiles('a7', 'CHECK', { state: 'reported' }),
   }
   const made = makeCaller({
     files: Object.fromEntries(Object.entries(files).map(([path, text]) => [`${drive}${path}`, text])),
@@ -72,7 +66,7 @@ async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
   const engine = isWindows ? made : withGit(made, git)
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
-  const agents = [{ id: 'a7', type: 'orchestra:writer', status: 'completed' }]
+  const agents = [{ id: 'a7', type: 'general-purpose', status: 'completed' }]
   const $ = {
     ...engine.$,
     agent: { list: () => Promise.resolve(agents as unknown as AgentInfo[]) },

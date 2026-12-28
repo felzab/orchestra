@@ -13,7 +13,7 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
@@ -372,14 +372,15 @@ test('a start the person types in a second conversation ends being away, and its
 test('a person who is away is told that nothing goes on without them once Claude was woken to go on, and once alone', async () => {
   const end = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
   const waiting = { [ledger]: lines(question('L-1', 'person')) }
-  const running = { id: 'a1', type: 'orchestra:writer', status: 'running' } as const
+  const sentOut = agentFiles('a1', 'CHECK')
+  const running = { id: 'a1', type: 'general-purpose', status: 'running' } as const
   const explores = { id: 'a2', type: 'Explore', status: 'running' } as const
-  const idle = { id: 'a1', type: 'orchestra:writer', status: 'idle' } as const
+  const idle = { id: 'a1', type: 'general-purpose', status: 'idle' } as const
   const cases: readonly (readonly [string, Setting, readonly string[]])[] = [
     ['a question waits', { files: waiting }, [awayTexts.waits('shop', 1)]],
-    ['nothing is left, and an agent has ended', { agents: [idle] }, [awayTexts.waits('shop', 0)]],
+    ['nothing is left, and an agent has ended', { files: sentOut, agents: [idle] }, [awayTexts.waits('shop', 0)]],
     ['an agent of another type at work', { files: waiting, agents: [explores] }, []],
-    ["a wave's end, with an agent still at work", { files: waiting, agents: [running] }, []],
+    ['an agent still at work', { files: { ...waiting, ...sentOut }, agents: [running] }, []],
   ]
   for (const [what, setting, sent] of cases) {
     const folder = shopWith(setting)
@@ -387,7 +388,7 @@ test('a person who is away is told that nothing goes on without them once Claude
     expect([what, folder.sent]).toEqual([what, []])
     await noteTurnEnd(folder.$, end, run)
     await noteTurnEnd(folder.$, end, run)
-    expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what.startsWith("a wave's") ? 0 : 1, []])
+    expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what === 'an agent still at work' ? 0 : 1, []])
   }
 })
 

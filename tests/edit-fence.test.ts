@@ -13,18 +13,20 @@ const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch'
 const scratchpadDir = '/tmp/claude/s/1234/scratchpad'
 
-/** `a1` has a record. `a2` and `a3` were let out without an order, `a2` with a tree and `a3` without one. */
+/** Three that check: `a1` and `a2` with a copy of their own, and `a3` without one. */
 const files = {
-  ...agentFiles('a1', 'S1-BUILD'),
+  ...agentFiles('a1', 'CHECK'),
+  ...agentFiles('a2', 'CHECK-2'),
+  ...agentFiles('a3', 'CHECK-3', { tree: null, branch: null }),
   ...Object.fromEntries(['a1', 'a10', 'a2'].map((id) => [`${tree(id)}/.git`, ''])),
   [`${tree('a1')}/src/a.txt`]: '',
-  [`${scratch}/S1-BUILD/notes.md`]: '',
-  [`${scratch}/S1-BUILD-2/notes.md`]: '',
+  [`${scratch}/CHECK/notes.md`]: '',
+  [`${scratch}/CHECK-2/notes.md`]: '',
   [`${scratchpadDir}/a.txt`]: '',
   '/tmp/other/a.txt': '',
   '/shop/node_modules/one/index.js': '',
 }
-const links = { [`${tree('a1')}/node_modules`]: '/shop/node_modules', [`${scratch}/S1-BUILD/link`]: '/shop' }
+const links = { [`${tree('a1')}/node_modules`]: '/shop/node_modules', [`${scratch}/CHECK/link`]: '/shop' }
 
 interface Setting {
   readonly agentId?: string
@@ -42,7 +44,7 @@ async function change(
   const cwd = agentId === 'a3' ? '/shop' : tree(agentId)
   const engine = makeCaller({ files: { ...worked(holder).files, ...files }, links, cwd })
   engine.state.set('heldWork', 'shop')
-  const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'orchestra:writer' }) as AgentInfo)
+  const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'general-purpose' }) as AgentInfo)
   const info = { transcriptPath: '', platform: 'linux', ...(hasScratchpad ? { scratchpadDir } : {}) }
   const $ = {
     ...engine.$,
@@ -65,8 +67,8 @@ test("an agent's change in its own tree, its scratch folder or the session's scr
     [`${tree('a1')}/src/a.txt`],
     [`${tree('a1')}/new/b.txt`],
     ['src/a.txt'],
-    [`${scratch}/S1-BUILD/notes.md`],
-    [`${scratch}/S1-BUILD/new/draft.md`],
+    [`${scratch}/CHECK/notes.md`],
+    [`${scratch}/CHECK/new/draft.md`],
     [`${scratchpadDir}/a.txt`],
     [`${scratchpadDir}/new/b.txt`],
     [`${tree('a2')}/b.txt`, { agentId: 'a2' }],
@@ -83,13 +85,13 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
   const paths: readonly (readonly [string, string, Setting?])[] = [
     [`${data}/shop/request.md`, `${data}/shop/request.md`],
     [`${tree('a10')}/a.txt`, `${tree('a10')}/a.txt`],
-    [`${scratch}/S1-BUILD-2/notes.md`, `${scratch}/S1-BUILD-2/notes.md`],
+    [`${scratch}/CHECK-2/notes.md`, `${scratch}/CHECK-2/notes.md`],
     ['/tmp/other/a.txt', '/tmp/other/a.txt'],
     [`${scratchpadDir}/a.txt`, `${scratchpadDir}/a.txt`, { hasScratchpad: false }],
     // By a link in its tree, which leads out again by the tree's own path, and from the home folder.
     [`${tree('a1')}/node_modules/one/index.js`, '/shop/node_modules/one/index.js'],
     ['~/new.txt', '/home/ada/new.txt'],
-    // One without a record has the tree that bears its id, and no other.
+    // Another one's copy.
     [`${tree('a1')}/src/a.txt`, `${tree('a1')}/src/a.txt`, { agentId: 'a2' }],
     ['a.txt', '/shop/a.txt', { agentId: 'a3' }],
   ]
@@ -98,7 +100,7 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
       const { deny, lines } = await change(tool, path, setting)
       expect([tool, path, lines]).toEqual([tool, path, ['refused']])
       expect(deny).toContain(`Orchestra refused "${tool}". ${landed} is in none of the places`)
-      expect(deny).toContain('message the coordinator')
+      expect(deny).toContain('say so in your answer')
       expect(deny).not.toContain('override')
     }
   }
@@ -109,7 +111,7 @@ test("an agent's change of the project's own file is refused with the path of it
     ['/shop/a.txt', 'a.txt'],
     // By `..`, by a link and from the agent's own folder.
     [`${tree('a1')}/../../../a.txt`, 'a.txt'],
-    [`${scratch}/S1-BUILD/link/new.txt`, 'new.txt'],
+    [`${scratch}/CHECK/link/new.txt`, 'new.txt'],
     ['../../../src/a.txt', 'src/a.txt'],
   ]
   for (const tool of tools) {
@@ -126,11 +128,11 @@ test("an agent's change of the project's own file is refused with the path of it
 test('an agent whose work another conversation took changes files in its own tree alone, and a refusal names what is left', async () => {
   const taken = { holder: 'other' }
   expect((await change('Edit', `${tree('a1')}/src/a.txt`, taken)).deny).toBeNull()
-  for (const path of [`${scratch}/S1-BUILD/notes.md`, `${scratchpadDir}/a.txt`]) {
+  for (const path of [`${scratch}/CHECK/notes.md`, `${scratchpadDir}/a.txt`]) {
     const { deny } = await change('Edit', path, taken)
     expect(deny).toContain(`${path} is in none of the places this agent may change now: ${tree('a1')}.`)
   }
-  const { deny } = await change('Edit', 'a.txt', { agentId: 'a3', hasScratchpad: false })
+  const { deny } = await change('Edit', 'a.txt', { ...taken, agentId: 'a3', hasScratchpad: false })
   expect(deny).toContain('/shop/a.txt cannot be changed, since this agent may change no file now.')
 })
 

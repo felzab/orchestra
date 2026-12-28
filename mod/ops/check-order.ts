@@ -1,13 +1,13 @@
-// The order of whoever checks a work that has no plan. Nobody calls for it: it is written as the agent goes out, so that it
+// The order of whoever checks a work. Nobody calls for it: it is written as the agent goes out, so that it
 // names what stands by then.
 import type { EngineInterface } from 'claude-code'
 import { countLines } from '../core/changed-lines.ts'
 import { isLockFile, isTest } from '../core/file-kinds.ts'
-import { agentCallOf } from '../core/model.ts'
-import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asReport, asRuling, type Session } from '../core/records.ts'
-import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
+import { checkCallOf } from '../core/model.ts'
+import { commitIn, lineOf, succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, logFolder, messagesFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asReport, asRuling, type Session } from '../core/records.ts'
+import { isChecker, type Look, lookOf } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
@@ -18,9 +18,9 @@ import { ask, commitAt, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
-import { readEntries, readJson, readLines, readText, writeText } from '../io/store.ts'
+import { readEntries, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
-import { mostLines, checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts, headTexts } from '../text/simple.ts'
+import { mostLines, checkOrderTexts as texts, linesOfLargeCheck, checkSteps, checkTexts, headTexts } from '../text/check.ts'
 import { lookForBrowser } from './render.ts'
 
 /**
@@ -29,8 +29,7 @@ import { lookForBrowser } from './render.ts'
  */
 export async function callOfCheck($: EngineInterface, scope: Scope, { folder, session }: Pick<Live, 'folder' | 'session'>, name: string, behind: string | null = null): Promise<string> {
   const [{ layers }, history] = await Promise.all([readSettings($, scope), historyOf($, scope.place.workspace)])
-  const ordered = { name, job: 'check', item: session.name, path: briefFile(folder, name), hasTree: history.git === 'yes', layers } as const
-  const made = agentCallOf(ordered)
+  const made = checkCallOf({ name, session: session.name, path: briefFile(folder, name), hasTree: history.git === 'yes', layers })
   return JSON.stringify(behind === null ? made : { ...made, prompt: `${made.prompt}\n${behind}` }, null, 2)
 }
 
@@ -59,13 +58,6 @@ export const linesBehind = (prompt: string, given: string): string | null => {
   return own === '' ? null : own
 }
 
-/** Whether an agent of this name goes out to check a work without a plan. */
-export async function isCheckOf($: EngineInterface, { folder, kind }: Pick<Live, 'folder' | 'kind'>, name: string): Promise<boolean> {
-  if (!isCheckName(name)) return false
-  const plan = await readJson($, planFile(folder), asPlan)
-  return plan.kind === 'missing' && isSimple({ kind }, null)
-}
-
 /** The one harm that the order of this agent is about, or `null` for whoever checks all of it. */
 async function harmOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
@@ -85,7 +77,7 @@ export async function isFurtherCheck($: EngineInterface, folder: string, name: s
 /** What an agent that checked has reported: the page of each round, and the commit it looked at last, or `null` for none. */
 export async function reportedBy($: EngineInterface, folder: string, name: string): Promise<{ readonly pages: readonly string[]; readonly seen: string | null }> {
   const { items } = await readEntries($, reportsFolder(folder), asReport)
-  const looks = items.flatMap(({ value }) => ('unstructured' in value && value.name === name ? [lookOf(value)] : [])).sort((one, other) => one.round - other.round)
+  const looks = items.flatMap(({ value }) => (value.name === name ? [lookOf(value)] : [])).sort((one, other) => one.round - other.round)
   return { pages: looks.map(({ round }) => reportPage(folder, name, round)), seen: looks.at(-1)?.commit ?? null }
 }
 
@@ -120,7 +112,7 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
     reports.items.flatMap(({ value }): readonly Promise<Asked>[] => {
       const { name, round, at } = value
       const message = ofSession.find((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
-      if (!('unstructured' in value) || !(own.includes(name) || (names.includes(name) && message !== undefined))) return []
+      if (!own.includes(name) && !(names.includes(name) && message !== undefined)) return []
       const askedAt = message?.at ?? checkers.find((one) => one.name === name)?.dispatchedAt ?? at
       return [harmOf($, folder, name).then((harm) => ({ ...lookOf(value), askedAt, isOneHarm: harm !== null, isAgain: round > 1 || inPlace.includes(name) }))]
     }),
@@ -183,7 +175,7 @@ async function seenBefore($: EngineInterface, folder: string, isOneHarm: boolean
   const checkers = helpers.items.map(({ value }) => value).filter(isChecker)
   const whole = (await withoutHarm($, folder, checkers)).map(({ name }) => name)
   const names = checkers.map(({ name }) => name).filter((name) => whole.includes(name) !== isOneHarm)
-  const looks = reports.items.flatMap(({ value }) => ('unstructured' in value && names.includes(value.name) ? [lookOf(value)] : []))
+  const looks = reports.items.flatMap(({ value }) => (names.includes(value.name) ? [lookOf(value)] : []))
   return looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)).findLast(({ commit }) => commit !== null)?.commit ?? null
 }
 
@@ -202,18 +194,29 @@ async function leftBy($: EngineInterface, folder: string, name: string) {
   return { name, pages, seen, message }
 }
 
+/** The order of a check as it was written. */
+export interface CheckOrder {
+  /** What the agent reads. The lines the program reads stand in the order's file alone. */
+  readonly text: string
+  /** The commit to look at, or `null` where no commit holds the work. */
+  readonly commit: string | null
+  /** The agent in whose place this one goes out, or `null`. */
+  readonly succeeds: string | null
+  /** What the answer to the call says besides, or `null` for nothing. */
+  readonly grown: string | null
+}
+
 /**
- * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
- * says besides. A first check that covers no change, with nothing behind its prompt, gets none, and the answer is `null`.
- * Only for an agent that has not started.
+ * Writes the order anew at each call, since what was built goes on while a call waits. A first check that covers no change,
+ * with nothing behind its prompt, gets none, and the answer is `null`. Only for an agent that has not started.
  */
 export function writeCheckOrder(
   $: EngineInterface,
   scope: Scope,
   { folder, work, session }: Live,
   { name, notes }: { readonly name: string; readonly notes: string | null },
-): Promise<{ readonly grown: string | null } | null> {
-  return step(simpleSteps.writeOrder, async () => {
+): Promise<CheckOrder | null> {
+  return step(checkSteps.writeOrder, async () => {
     const { workspace } = scope.place
     const [request, rulings, commit, browser] = await Promise.all([
       readText($, requestFile(folder)),
@@ -255,15 +258,12 @@ export function writeCheckOrder(
     const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
     if (checked === null && left === null && span?.paths.length === 0 && where === '') return null
     const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
-    // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
-      ...[headTexts.agent(name), headTexts.job('check'), headTexts.item(session.name, texts.title)],
-      ...(session.branch === null || commit === null ? [] : [headTexts.base(session.branch, commit)]),
+      headTexts.agent(name),
       ...(isInCommit ? [headTexts.reads(commit)] : []),
       ...(left === null ? [] : [headTexts.succeeds(left.name)]),
     ]
     const parts = [
-      header.join('\n'),
       texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
       ...(isToFollow ? [texts.follow] : []),
@@ -279,9 +279,15 @@ export function writeCheckOrder(
         : harm === null ? [texts.changed(left.seen, commit)] : [texts.oneHarm(harm, false), texts.changedOfHarm(left.seen)]),
       texts.answer(browser?.kind === 'found' ? browser.browser.path : null),
     ]
-    const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
+    const text = `${parts.join('\n\n')}\n`
+    const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${header.join('\n')}\n\n${text}`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    return { grown: size > mostLines ? simpleTexts.grown(size, checked !== null) : null }
+    return {
+      text,
+      commit: isInCommit ? commit : null,
+      succeeds: left?.name ?? null,
+      grown: size > mostLines ? checkTexts.grown(size, checked !== null) : null,
+    }
   })
 }
 
@@ -292,17 +298,17 @@ export function writeCheckOrder(
  */
 export async function commitOfRound($: EngineInterface, { place }: Scope, folder: string, name: string, round: number): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
-  const facts = order.kind === 'found' ? readFacts(order.value, name) : null
-  if (round === 1 || facts?.commit == null) return facts?.commit ?? null
+  const ordered = order.kind === 'found' ? commitIn(order.value, name) : null
+  if (round === 1 || ordered === null) return ordered
   const messages = await readText($, messagesFile(folder, name))
   const last = messages.kind === 'found' ? messagesOf(messages.value).at(-1) : undefined
   const [head, ...named] = await Promise.all(['HEAD', ...(last?.text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
   const known = named.filter((commit) => commit !== null)
   if (known.length > 0 || last === undefined) return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
-  const since = await ask($, place.workspace, ['log', '--format=%cI %H', `${facts.commit}..HEAD`])
+  const since = await ask($, place.workspace, ['log', '--format=%cI %H', `${ordered}..HEAD`])
   const sent = Date.parse(last.at)
   const made = since.split('\n').map((line) => line.split(' ')).find(([at = '']) => Date.parse(at) <= sent)
-  return made?.[1] ?? facts.commit
+  return made?.[1] ?? ordered
 }
 
 /** What was changed between two commits, in these paths alone where some are given. */

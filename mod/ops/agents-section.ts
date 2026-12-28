@@ -3,15 +3,13 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
-import { readFacts } from '../core/order.ts'
-import { agentsFolder, ledgerFolder, planFile, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper, asLedgerLine, asPlan, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
-import { isPlanShows } from '../core/plan-reading.ts'
+import { agentsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
 import { hasEnded, isUnderWay, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { readEntries, readLines } from '../io/store.ts'
 import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
@@ -42,31 +40,21 @@ async function describeAgents(
   if (work === undefined) return []
   const folder = workFolder(call.place.roots, work.name)
   const isPlain = call.caller === 'person'
-  const [{ running, ended }, ledger, { layers }, nameOf] = await Promise.all([
-    findAgents($, folder),
-    readLines($, ledgerFolder(folder), asLedgerLine),
-    settings,
-    isPlain ? readNames($, folder) : (name: string) => name,
-  ])
+  const [{ running, ended }, ledger, { layers }] = await Promise.all([findAgents($, folder), readLines($, ledgerFolder(folder), asLedgerLine), settings])
   const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
-  // What the person reads in place of the name says the job already.
-  const facesOf = ({ name, job }: Helper) =>
-    isPlain ? { name: atStart(nameOf(name)), job: null } : { name, job: job ?? null }
+  // The person reads what an agent does in place of its name.
+  const nameOf = (name: string): string => (isPlain ? atStart(statusTexts.anAgent) : name)
   const runningLines = running.map(({ record, waitsFor, quiet }) => {
-    const { model = null, effort = null } = record
-    return statusTexts.running({
-      ...facesOf(record),
-      ...{ model, effort: effort === null || String(effort) === named ? null : String(effort), waitsFor, quiet },
-    })
+    const { name, model = null, effort = null } = record
+    return statusTexts.running({ name: nameOf(name), model, effort: effort === null || String(effort) === named ? null : String(effort), waitsFor, quiet })
   })
-  const endedLines = ended.map(({ record, how, successor }) => {
-    const { name, job } = facesOf(record)
-    if (how === 'stopped') return statusTexts.stoppedAgent(name, job, successor !== null && isPlain ? statusTexts.anotherAgent : successor)
-    return how === 'failed' ? statusTexts.failedAgent(name, job) : statusTexts.endedUnreported(name, job)
+  const endedLines = ended.map(({ record: { name }, how, successor }) => {
+    if (how === 'failed') return statusTexts.failedAgent(nameOf(name))
+    return statusTexts.stoppedAgent(nameOf(name), successor !== null && isPlain ? statusTexts.anotherAgent : successor)
   })
   const isLeft = ended.some(({ successor }) => successor === null)
-  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain ? nameOf : null))
+  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain))
   // While the stop stands the section on the work says how to go on.
   const lines = [...runningLines, ...waiting, ...endedLines, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
   return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
@@ -79,10 +67,10 @@ interface AtWork {
   readonly quiet: number | null
 }
 
-/** An agent that broke off before its report was filed, and who takes its work up, where anybody does. */
+/** An agent that broke off before it answered, and who takes its work up, where anybody does. */
 interface BrokenOff {
   readonly record: Helper
-  readonly how: 'stopped' | 'failed' | 'ended'
+  readonly how: 'stopped' | 'failed'
   readonly successor: string | null
 }
 
@@ -99,16 +87,14 @@ export async function findAgents(
   for (const { value: record } of records.items) {
     const successor = successors.get(record.name) ?? null
     const isAtWork = await runs($, record)
-    // A new order takes the place of one that was cut off, and `plan-show` and the end of a turn name it while it is due.
-    if (!isAtWork && isPlanShows(record)) continue
     if (isAtWork) {
       const [last, listed] = await Promise.all([lastHeard($, record), $.agent.list()])
       running.push({ record, waitsFor: waitsFor(listed, record.agentId ?? null), quiet: last === null ? null : minutesBetween(last, now) })
     } else if (record.state === 'stopped' || isUnderWay(record)) {
       // One whose record says it runs and that runs no more was stopped by the end of its process.
       ended.push({ record, how: 'stopped', successor })
-    } else if ((record.state === 'failed' || record.state === 'ended') && successor === null && !hasReportOfRound(folder, record)) {
-      ended.push({ record, how: record.state, successor })
+    } else if (record.state === 'failed' && successor === null) {
+      ended.push({ record, how: 'failed', successor })
     }
   }
   return { running, ended, isWhole: records.unreadable.length === 0 }
@@ -126,46 +112,19 @@ export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): 
 const atStart = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
 
 /**
- * What the person who typed `status` reads in place of an agent's name: what it does and for which part of the plan, by its
- * record or, where it has not started, by its order.
- */
-export async function readNames($: EngineInterface, folder: string): Promise<(name: string) => string> {
-  const [records, orders, plan] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readOrders($, folder),
-    readJson($, planFile(folder), asPlan),
-  ])
-  const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
-  const ordered = new Map(orders.items.map(({ name, text }) => [name, readFacts(text, name)]))
-  return (name) => {
-    const known = records.items.find(({ value }) => value.name === name)?.value ?? ordered.get(name)
-    return statusTexts.agentFor(known?.job ?? null, items.find(({ id }) => id === known?.item)?.title ?? null)
-  }
-}
-
-/** Whether the record names the report of its present round, which an end without the call leaves out. */
-const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
-  report === reportPage(folder, name, rounds)
-
-/**
  * A dispatch or a message that waits, with what it waits for. Once the stop is lifted, one held for it waits for the week
- * or for nobody, until the coordinator makes it again. Each other entry is the section `waiting`'s. `plainly` gives what
- * the person who typed the command reads for a name, and is `null` where Claude called.
+ * or for nobody, until Claude makes it again. Each other entry is the section `waiting`'s.
  */
-function describeEntry(
-  entry: LedgerEntry,
-  isStopped: boolean,
-  plainly: ((name: string) => string) | null,
-): readonly string[] {
-  const { kind } = entry
-  const id = plainly === null ? entry.id : null
-  const inside = plainly === null ? (entry.agent ?? null) : plainly(entry.agent ?? '')
-  // The line of a dispatch begins with it.
-  const agent = plainly !== null && kind === 'dispatch' ? atStart(plainly(entry.agent ?? '')) : inside
+function describeEntry(entry: LedgerEntry, isStopped: boolean, isPlain: boolean): readonly string[] {
+  const { kind, agent: name = '' } = entry
   const trigger = entry.trigger ?? null
+  const id = isPlain ? null : entry.id
+  const agent = isPlain ? statusTexts.anAgent : name
   const isLifted = trigger === 'go-on' && !isStopped
   if (kind === 'dispatch') {
-    return [isLifted ? statusTexts.startsAgain(id, agent) : statusTexts.waitsToStart(id, agent, trigger)]
+    // The line begins with it.
+    const first = isPlain ? atStart(agent) : agent
+    return [isLifted ? statusTexts.startsAgain(id, first) : statusTexts.waitsToStart(id, first, trigger)]
   }
   if (kind === 'message') return [isLifted ? statusTexts.sentAgain(id, agent) : statusTexts.messageWaits(id, agent, trigger)]
   return []

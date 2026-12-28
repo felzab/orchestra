@@ -86,7 +86,7 @@ export async function describeFault(
       ...(operation === null ? {} : { operation }),
       ...(steps.length === 0 ? {} : { step: steps.join(', ') }),
       ...(tool === null ? {} : { tool: ownTool.test(tool) ? tool : 'another tool' }),
-      ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
+      ...(agentId === null ? {} : { agent: asked.agentType === ownAgent ? ownAgent : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
@@ -182,6 +182,7 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
   return text === undefined ? null : { text, call: null }
 }
 
-const ownAgent = /^orchestra:[a-z-]+$/
+/** The type of agent that orchestra sends out, which is Claude Code's own. */
+const ownAgent = 'general-purpose'
 
 const ownTool = /^mcp__orchestra__[a-z-]+$/

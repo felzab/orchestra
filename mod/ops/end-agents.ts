@@ -10,7 +10,7 @@ import { maskWords } from '../io/words.ts'
 import { endAgentTexts } from '../text/end-agents.ts'
 import { endTexts } from '../text/end.ts'
 import { stopTexts } from '../text/stop.ts'
-import { askCheck } from './end-simple.ts'
+import { askCheck } from './end-check.ts'
 
 /**
  * Puts the question to the person where agents run. It gives why the session stays open, or `null`, and the answer where one

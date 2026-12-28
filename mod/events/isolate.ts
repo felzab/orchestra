@@ -13,7 +13,7 @@ import { readJson } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
 import { branchOf, findNoted, noteTree } from '../io/tree-record.ts'
 import { noteStanding, setUpTree } from '../io/tree-setup.ts'
-import { askGit, commitToRead } from '../io/unlanded.ts'
+import { askGit, commitToRead } from '../io/left-work.ts'
 import { findWorkspace, spellPath } from '../io/workspace.ts'
 import { isolateSteps } from '../text/isolate.ts'
 import { treeSetupTexts } from '../text/tree-setup.ts'
@@ -48,7 +48,7 @@ const longestWait = 5000
  * known only once the spawn has answered (docs/platform.md, D77), and `$.agent` is refused in it: so with one start on its
  * way at a time, the event's is that one. `commit` is the one its order names. No start waits for another's set-up. Where
  * the one before takes too long, as where another plugin asks the person something, the start goes on all the same, and no
- * agent gets a commit until the line is empty: a runner then finds out itself that its tree stands elsewhere.
+ * agent gets a commit until the line is empty: the agent then finds out itself that its tree stands elsewhere.
  */
 export async function startInTurn<T>(
   $: EngineInterface,

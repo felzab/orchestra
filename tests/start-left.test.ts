@@ -10,7 +10,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { startLeftTexts } from '../mod/text/start-left.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { noteByHand } from '../mod/text/work.ts'
-import { agentFiles, callOf, data, held, inProject, makeCaller, recorded, run } from './caller.ts'
+import { agentFiles, callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
 
 const day = 24 * 60 * 60 * 1000
 const now = Date.UTC(2026, 0, 12)
@@ -83,29 +83,19 @@ const [first] = recorded.sessions
 const branchOf = (id: string): string => `worktree-agent-${id}`
 const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 
-/** The folder of three works: one between two sessions, one whose session has not ended, and one that has ended. */
-function shop() {
-  const cut = { branch: 'shop-1', base: 'main' }
+/** The folder of a work that has ended, and with `isBesideOpen` of one whose session has not. */
+function shop(isBesideOpen: boolean) {
   const works = [
-    { name: 'shop', sessions: [{ ...first, name: 'shop-1', ...cut, end: ago(60_000) }] },
-    { name: 'till', sessions: [{ ...first, name: 'till-1' }] },
     { name: 'old', end: { at: ago(9 * day), how: 'done' }, sessions: [{ ...first, name: 'old-1', end: ago(9 * day) }] },
+    ...(isBesideOpen ? [{ name: 'till', sessions: [{ ...first, name: 'till-1' }] }] : []),
   ]
-  // The conversation that ended the session of `shop` wrote its last line a minute ago.
-  const line = { at: ago(60_000), kind: 'ended', session: 'shop-1', conversation: 'other' }
-  const files = Object.fromEntries([
-    ...works.map((work) => [`${data}/${work.name}/work.json`, JSON.stringify({ ...recorded, ...work })] as const),
-    [held, JSON.stringify({ conversation: 'other', title: null, work: 'shop' })],
-    [`${data}/shop/log/0001.jsonl`, `${JSON.stringify(line)}\n`],
-  ])
+  const files = Object.fromEntries(works.map((work) => [`${data}/${work.name}/work.json`, JSON.stringify({ ...recorded, ...work })]))
   const engine = inProject(makeCaller({ files, now }))
   const { made, files: standing } = engine
   const git = (folder: string, ...args: readonly string[]): void => {
     expect([args, made.run(folder, args).exitCode]).toEqual([args, 0])
   }
   standing.set('/shop/.git/info/exclude', '.claude/worktrees/\n')
-  git('/shop', 'switch', '-c', 'shop-1')
-  git('/shop', 'switch', 'main')
   const running: string[] = []
   const list = () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: 'running' })))
   return {
@@ -114,7 +104,7 @@ function shop() {
     call: begins({ ...engine.$, agent: { list } } as unknown as EngineInterface),
     /** An agent of a work that has ended, whose tree holds a commit of its own from that many days ago. */
     add: (id: string, work: string, days: number, name: string, change: Partial<Helper> = {}): string => {
-      git('/shop', 'worktree', 'add', '-b', branchOf(id), treeOf(id), 'shop-1')
+      git('/shop', 'worktree', 'add', '-b', branchOf(id), treeOf(id), 'main')
       made.clock.now = now - days * day
       standing.set(`${treeOf(id)}/${id}.ts`, 'new\n')
       git(treeOf(id), 'add', '-A')
@@ -129,22 +119,23 @@ function shop() {
 }
 
 test('a start names each copy that agents of ended works left, the oldest first, and says that it stays until the person speaks', async () => {
-  const { call, add, running, files } = shop()
   const lineOf = (id: string, days: number, agent: string, work: string, commit: string): string =>
     startLeftTexts.copy(work, { ...{ agent, tree: treeOf(id), branch: branchOf(id), commit }, age: days * 24 * 60, isUncommitted: false })
-  const young = lineOf('a1', 2, 'S1-BUILD', 'old', add('a1', 'old', 2, 'S1-BUILD'))
-  const old = lineOf('a2', 5, 'CHECK', 'old', add('a2', 'old', 5, 'CHECK', { type: 'general-purpose', job: 'check' }))
-  add('a4', 'old', 6, 'S4-BUILD')
-  running.push('a4')
-  // The person had said to an earlier version that it is kept.
-  add('a5', 'old', 7, 'S5-BUILD', { keptAt: ago(day) })
-  // What agents of a work that has not ended left is named by `status`.
-  add('a6', 'till', 8, 'S6-BUILD', { state: 'stopped' })
   const blocksIn = ({ text }: Answer): readonly string[] => text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.copies))
-  expect(blocksIn(await call())).toEqual([[startLeftTexts.copies, old, young].join('\n')])
-  expect(blocksIn(await call({ work: 'till' }))).toEqual([])
-
-  for (const id of ['a1', 'a2']) expect(files.has(`${treeOf(id)}/${id}.ts`)).toBe(true)
+  for (const isBesideOpen of [false, true]) {
+    const { call, add, running, files } = shop(isBesideOpen)
+    // As an earlier orchestra sent out agents that built.
+    const young = lineOf('a1', 2, 'S1-BUILD', 'old', add('a1', 'old', 2, 'S1-BUILD', { type: 'orchestra:writer', job: 'build' }))
+    const old = lineOf('a2', 5, 'CHECK', 'old', add('a2', 'old', 5, 'CHECK'))
+    add('a4', 'old', 6, 'CHECK-2')
+    running.push('a4')
+    // The person had said to an earlier version that it is kept.
+    add('a5', 'old', 7, 'CHECK-3', { keptAt: ago(day) })
+    // Beside a work that goes on none is named.
+    const blocks = isBesideOpen ? [] : [[startLeftTexts.copies, old, young].join('\n')]
+    expect([isBesideOpen, blocksIn(await call())]).toEqual([isBesideOpen, blocks])
+    for (const id of ['a1', 'a2']) expect(files.has(`${treeOf(id)}/${id}.ts`)).toBe(true)
+  }
 })
 
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {

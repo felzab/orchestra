@@ -12,7 +12,7 @@ import { mainCheckoutOf } from './own-places.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf, commitOf, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
-import { listTrees } from './unlanded.ts'
+import { listTrees } from './left-work.ts'
 import { spellPath } from './workspace.ts'
 
 /** Ten minutes, the most Claude Code gives a call. */
@@ -59,7 +59,7 @@ export async function makePlainTree($: EngineInterface, scope: Scope, agentId: s
 
 /**
  * Makes the agent's recorded tree anew at its path and on its branch, or on a new branch of that name where that is gone,
- * as after a landing. It too comes back noted in the log and set up, and the agent's next turn begins with a note on it.
+ * as after the end of a session. It too comes back noted in the log and set up, and the agent's next turn begins with a note on it.
  * Where none is made, the coordinator reads why.
  */
 export async function remakeTree(

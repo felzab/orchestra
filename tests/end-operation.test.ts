@@ -5,10 +5,8 @@ import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
-import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
-import { headTexts } from '../mod/text/simple.ts'
 import {
   agentFiles,
   callOf,
@@ -103,13 +101,6 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
       const written = agentFiles(agentId, agent, { state: 'reported', ...helper })
       for (const [path, text] of Object.entries(written)) files.set(path, text)
     },
-    /** The order of the agent, with the paths it names to change. */
-    order(job: 'check' | 'build', paths: readonly string[] = [], agent = name) {
-      const header = [headTexts.agent(agent), headTexts.job(job), headTexts.item('S1', 'The till')].join('\n')
-      const list = paths.map((path) => `- \`${path}\``).join('\n')
-      const named = paths.length === 0 ? '' : `\n\n## ${briefTexts.paths}\n\n${list}`
-      files.set(`${folder}/briefs/${agent}.md`, `${header}${named}\n`)
-    },
     /** The log's line on a tree that was about to be set up. */
     note: (fields: JsonObject = {}) => {
       append('treeMade', { agentId: 'a7', path: tree, branch, commit: git.commitOf('main'), isOurs: true, ...fields })
@@ -136,15 +127,13 @@ type Shop = ReturnType<typeof shop>
 /** The agent CHECK has ended and has a copy, which it was to leave as it was. */
 const withAgent = (one: Shop): void => {
   one.makeTree()
-  one.record('a7', name, { job: 'check' })
-  one.order('check')
+  one.record('a7', name)
 }
 
 /** The same of a writer, whose copy stays once it holds work. */
 const withWriter = (one: Shop): void => {
   one.makeTree()
-  one.record('a7', writer)
-  one.order('build', ['src/till.ts'], writer)
+  one.record('a7', writer, { type: 'orchestra:writer', job: 'build', item: 'S1' })
 }
 
 test('a tree that holds nothing goes with its branch, what whoever checked left is given up, and all else stays and is named', async () => {
@@ -292,15 +281,6 @@ test('a tree that holds nothing goes with its branch, what whoever checked left 
         expect(one.git.run('/shop', ['config', 'commit.gpgsign', 'true']).exitCode).toBe(0)
       },
       { ...stands, says: '> error: gpg failed to sign the data' },
-    ],
-    [
-      'it left a file, and its order is gone',
-      (one) => {
-        withAgent(one)
-        one.write('found.txt')
-        one.files.delete(`${folder}/briefs/${name}.md`)
-      },
-      { ...stands, says: name },
     ],
 
     // Of work that was given up before

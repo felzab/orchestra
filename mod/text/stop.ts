@@ -49,8 +49,8 @@ export const stopTexts = {
   /** The agents that run, which end by themselves. */
   finishing: (names: readonly string[]): string =>
     names.length === 1
-      ? `Nothing new starts now. 1 agent still works and will finish and file its report: ${names.join('')}.`
-      : `Nothing new starts now. ${agents(names.length)} still work and each will finish and file its report: ${names.join(', ')}.`,
+      ? `Nothing new starts now. 1 agent still works and will finish by itself: ${names.join('')}.`
+      : `Nothing new starts now. ${agents(names.length)} still work, and each will finish by itself: ${names.join(', ')}.`,
   /** What follows `finishing`. */
   untilLast: (count: number): string =>
     [
@@ -107,8 +107,6 @@ export const stopTexts = {
   held: (agent: string): string =>
     `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then. ` +
     'Where they have told you to go on, call `stop` with "goOn" at true, which lifts the stop, and then make the same call again.',
-  /** The evidence with which going on closes an entry that no start of its agent closes, once it has named it. */
-  namedAtGoOn: 'Named to the coordinator as the person went on.',
   /** The refusal of an `Agent` call where the dispatch broke while the stop stands. */
   unheldDispatch: `${faultWhileStopped}, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.`,
   /** The refusal of a message that would start an ended agent, where its start broke while the stop stands. */
@@ -123,5 +121,4 @@ export const stopSteps = {
   agents: "find orchestra's agents that run",
   ledger: 'read the ledger',
   week: 'read whether the week holds new agents',
-  left: 'look for what the stopped agents left',
 }

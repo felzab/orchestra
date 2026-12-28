@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
-import { headTexts } from '../mod/text/simple.ts'
+import { headTexts } from '../mod/text/check.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
 import { agentFiles, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -159,7 +159,7 @@ test('a tree without work of its own goes, and its branch where the session has 
     ['nothing in it', 'unused', () => undefined, false],
     ['what the set-up left', 'unused', leaveSetUp, false],
     // As a removal that was cut short leaves it.
-    ['a file is only missing after its landing', 'landed', (one) => one.files.delete(`${inTree}/a.txt`), false],
+    ['a file is only missing once the work was given up', 'discarded', (one) => one.files.delete(`${inTree}/a.txt`), false],
     ['a session that records no branch', 'unused', forgetBranch, false],
     [
       'a session whose branch was merged and went',
@@ -183,13 +183,13 @@ test('a tree without work of its own goes, and its branch where the session has 
     ],
     [
       'locked by an agent that was killed',
-      'landed',
+      'unused',
       (one) => {
         one.inMain('worktree', 'lock', '--reason', 'claude agent agent-a7 (pid 19520)', inTree)
       },
       false,
     ],
-    ['the list of agents still names it', 'landed', (one) => one.agents.push({ id: 'a7', status: 'completed' }), false],
+    ['the list of agents still names it', 'unused', (one) => one.agents.push({ id: 'a7', status: 'completed' }), false],
     [
       'discarded with a commit',
       'discarded',
@@ -218,14 +218,14 @@ test('a tree without work of its own goes, and its branch where the session has 
         const read = one.git.run(main, ['rev-parse', 'HEAD']).stdout.trim()
         one.inMain('switch', 'shop-1')
         one.inTree('switch', '--detach', read)
-        const order = [headTexts.agent('S1-BUILD'), headTexts.job('review-intent'), headTexts.reads(read)]
+        const order = [headTexts.agent('S1-BUILD'), headTexts.reads(read)]
         one.files.set(`${data}/shop/briefs/S1-BUILD.md`, `${order.join('\n')}\n`)
       },
       false,
     ],
     [
       'its folder is gone, and git still lists it',
-      'landed',
+      'unused',
       (one) => {
         for (const path of [...one.files.keys(), ...one.links.keys()]) {
           if (path.startsWith(`${inTree}/`) && !one.links.delete(path)) one.files.delete(path)
@@ -236,7 +236,7 @@ test('a tree without work of its own goes, and its branch where the session has 
     ['an agent that no record names', 'unused', (one) => one.files.delete(index), false],
     [
       'the tree is gone and its branch is not',
-      'landed',
+      'unused',
       (one) => {
         one.inMain('worktree', 'remove', inTree)
       },
@@ -244,7 +244,7 @@ test('a tree without work of its own goes, and its branch where the session has 
     ],
     [
       'both are gone',
-      'landed',
+      'unused',
       (one) => {
         one.inMain('worktree', 'remove', inTree)
         one.inMain('branch', '-D', branch)
@@ -275,16 +275,16 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ['a new file', 'discarded', (one) => one.write('b.txt'), 'b.txt'],
     [
       'many',
-      'landed',
+      'unused',
       (one) => {
         for (let n = 0; n < 12; n += 1) one.write(`n${String(n)}.txt`)
       },
       'and 2 more',
     ],
-    ['a changed file', 'landed', (one) => one.write('a.txt'), 'a.txt'],
+    ['a changed file', 'unused', (one) => one.write('a.txt'), 'a.txt'],
     [
       'a staged file that is missing',
-      'landed',
+      'unused',
       (one) => {
         one.write('a.txt')
         one.inTree('add', '-A')
@@ -294,7 +294,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       "one of the set-up's that the agent changed",
-      'landed',
+      'unused',
       async (one) => {
         one.write('b.txt')
         await one.setUp({ 'b.txt': true })
@@ -303,15 +303,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       'b.txt',
     ],
     [
-      'a commit that did not land',
-      'landed',
-      (one) => {
-        one.commit()
-      },
-      `the last commit of its Git branch ${branch}`,
-    ],
-    [
-      'the same at the end',
+      'a commit that no session holds',
       'unused',
       (one) => {
         one.commit()
@@ -329,14 +321,14 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       'a commit on a branch the agent made',
-      'landed',
+      'unused',
       (one) => {
         one.inTree('switch', '-c', 'other')
         one.commit()
       },
       'It stands on the Git branch other',
     ],
-    ['its agent runs', 'landed', start('running'), 'Its agent runs'],
+    ['its agent runs', 'unused', start('running'), 'Its agent runs'],
     ['its agent waits for its own work', 'discarded', start('waiting'), 'Its agent runs'],
     [
       'an agent that no record names runs',
@@ -347,11 +339,11 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       },
       'Its agent runs',
     ],
-    ['a damaged record', 'landed', (one) => one.files.set(record, '{'), record],
-    ['no .git of its own', 'landed', (one) => one.files.delete(`${inTree}/.git`), treeSetupTexts.noCheckout(inTree)],
+    ['a damaged record', 'unused', (one) => one.files.set(record, '{'), record],
+    ['no .git of its own', 'unused', (one) => one.files.delete(`${inTree}/.git`), treeSetupTexts.noCheckout(inTree)],
     [
       'a changed submodule',
-      'landed',
+      'unused',
       (one) => {
         one.submodule('lib', 'changed')
       },
@@ -359,7 +351,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       'another commit in one',
-      'landed',
+      'unused',
       (one) => {
         one.submodule('lib', 'moved')
       },
@@ -367,7 +359,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       'a change one level further down',
-      'landed',
+      'unused',
       (one) => {
         one.submodule('lib/deep', 'changed')
       },
@@ -375,7 +367,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       "a submodule's commit that the tree records and no other copy holds",
-      'landed',
+      'unused',
       (one) => {
         one.submodule('lib', 'clean')
         holdCommits(one, 'c1\nc2\n', false)
@@ -393,23 +385,20 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       'a lock of the person',
-      'landed',
+      'unused',
       (one) => {
         one.inMain('worktree', 'lock', '--reason', 'my notes', inTree)
       },
       'for this reason: my notes',
     ],
-    ...(['landed', 'unused'] as const).map(
-      (reason) =>
-        [
-          `the lock of a kept copy, as ${reason}`,
-          reason,
-          (one: Project) => {
-            one.inMain('worktree', 'lock', '--reason', 'you told orchestra to keep it', inTree)
-          },
-          'for this reason: you told orchestra to keep it',
-        ] as const,
-    ),
+    [
+      'the lock of a copy that the person said to keep',
+      'unused',
+      (one) => {
+        one.inMain('worktree', 'lock', '--reason', 'you told orchestra to keep it', inTree)
+      },
+      'for this reason: you told orchestra to keep it',
+    ],
     [
       'the copy is gone, and its branch holds work',
       'unused',
@@ -420,10 +409,10 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       },
       `The agent's Git branch ${branch} stays`,
     ],
-    ['a folder elsewhere', 'landed', () => undefined, `lies at ${inTree}`, { path: 'C:/mine' }],
+    ['a folder elsewhere', 'unused', () => undefined, `lies at ${inTree}`, { path: 'C:/mine' }],
     [
       "the person's branch",
-      'landed',
+      'unused',
       (one) => {
         one.inMain('switch', '-c', 'mine')
         one.inMain('switch', 'shop-1')
@@ -434,7 +423,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     ],
     [
       'a link leads there',
-      'landed',
+      'unused',
       (one) => {
         const path = `${main}/.claude/worktrees/agent-a7`
         one.inMain('worktree', 'remove', inTree)
@@ -486,7 +475,7 @@ test('each link git does not track goes as a link before git is called, and one 
     return one
   }
   const one = await leaveLinks()
-  expect([await one.remove('landed'), one.stands().below]).toEqual([{ kind: 'removed' }, []])
+  expect([await one.remove('unused'), one.stands().below]).toEqual([{ kind: 'removed' }, []])
   expect([...one.steps].sort()).toEqual(
     ['data', 'ignored/deep/link', 'ignored/nowhere'].map((path) => `remove ${inTree}/${path}`),
   )
@@ -505,56 +494,9 @@ test('each link git does not track goes as a link before git is called, and one 
     const fail = (path: string): Promise<unknown> =>
       path.endsWith(name) ? Promise.reject(new Error(`${path} failed: ${code}`)) : disk[call](path)
     Object.assign(other.$, { fs: { ...disk, [call]: fail } })
-    const stayed = await other.remove('landed')
+    const stayed = await other.remove('unused')
     expect(stayed).toMatchObject({ kind: 'kept', isBegun: true })
     expect(other.calls.some(({ line }) => line.includes('worktree remove'))).toBe(false)
-    expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
-  }
-})
-
-test("the tree of a stage goes with all in it, but not what a link leads to, and stays where somebody locked it", async () => {
-  const stageTree = 'C:/cache/Läden 1/review/whole-1/tree'
-  const stageOf = async () => {
-    const one = await projectOf()
-    one.inMain('worktree', 'add', '--detach', stageTree)
-    one.files.set(`${stageTree}/a.txt`, 'mine\n')
-    one.files.set(`${stageTree}/node_modules/new.txt`, 'new\n')
-    one.links.set(`${stageTree}/node_modules/link`, 'C:/mine')
-    const below = () => [...one.files.keys(), ...one.links.keys()].filter((path) => path.startsWith(`${stageTree}/`))
-    const isListed = () => one.git.checkouts().some(({ path }) => path === stageTree)
-    const go = () => removeTree(one.$, one.scope, { path: stageTree }, 'read')
-    return { ...one, below, isListed, go }
-  }
-  const one = await stageOf()
-  expect([await one.go(), one.below(), one.isListed()]).toEqual([{ kind: 'removed' }, [], false])
-  // One that the project tracks goes first as well, since a junction may stand in its place.
-  expect(one.steps).toEqual(['kept-link', 'node_modules/link'].map((name) => `remove ${stageTree}/${name}`))
-  expect(one.calls.find(({ line }) => line.includes('worktree remove'))?.removed).toBe(2)
-  expect(one.files.get('C:/mine/keep.txt')).toBe('mine\n')
-  expect(await one.go()).toEqual({ kind: 'removed' })
-  // Git refuses what a removal that was cut short has left.
-  const cut = await stageOf()
-  cut.files.delete(`${stageTree}/.git`)
-  expect([await cut.go(), cut.below(), cut.isListed()]).toEqual([{ kind: 'removed' }, [], false])
-  expect(cut.files.get('C:/mine/keep.txt')).toBe('mine\n')
-
-  for (const [says, isOffList, arrange] of [
-    ['my notes', false, (other) => { other.inMain('worktree', 'lock', '--reason', 'my notes', stageTree); }],
-    // Whose folder that is by now, nobody can tell.
-    [
-      'Git does not know the folder',
-      true,
-      (other) => {
-        other.inMain('worktree', 'remove', '--force', stageTree)
-        other.files.set(`${stageTree}/own.txt`, 'own\n')
-      },
-    ],
-  ] as readonly (readonly [string, boolean, (other: Awaited<ReturnType<typeof stageOf>>) => unknown])[]) {
-    const other = await stageOf()
-    await arrange(other)
-    const before = other.below()
-    const stayed = await other.go()
-    expect([stayed, other.below()]).toMatchObject([{ kind: 'kept', isOffList }, before])
     expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
   }
 })
@@ -568,7 +510,7 @@ test('a tree with submodules goes by force once another copy holds each commit o
     const one = await projectOf()
     one.submodule('lib', 'clean')
     holdCommits(one, own, isInMain)
-    expect([await one.remove('landed'), one.stands()]).toEqual([
+    expect([await one.remove('unused'), one.stands()]).toEqual([
       { kind: 'removed' },
       { below: [], isListed: false, hasBranch: false },
     ])
@@ -583,7 +525,7 @@ test('a tree with submodules goes by force once another copy holds each commit o
     return ask(line, folder)
   }
   one.links.set(`${inTree}/ignored/link`, 'C:/mine')
-  const stayed = await one.remove('landed')
+  const stayed = await one.remove('unused')
   expect(stayed.kind === 'kept' ? stayed.why : '').toContain('late.txt')
   expect(one.files.has(`${inTree}/late.txt`)).toEqual(true)
 })
@@ -596,7 +538,7 @@ test('what stays once git has begun is named: a folder for the person to delete,
   const whys: string[] = []
   // The second call meets a folder git no longer lists, and deletes nothing in it.
   for (let time = 0; time < 2; time += 1) {
-    const removed = await one.remove('landed')
+    const removed = await one.remove('unused')
     expect(removed).toMatchObject({ kind: 'kept', isBegun: true })
     whys.push(removed.kind === 'kept' ? removed.why : '')
     const { isListed, hasBranch } = one.stands()
@@ -622,7 +564,7 @@ test('what stays once git has begun is named: a folder for the person to delete,
       other.git.run(aside, ['switch', '--detach', 'HEAD'])
       return undefined
     }
-    const removed = await other.remove('landed')
+    const removed = await other.remove('unused')
     expect(removed.kind === 'kept' ? removed.why : '').toContain(says)
     expect(other.stands()).toEqual({ below: [], isListed: false, hasBranch: true })
   }

@@ -25,8 +25,7 @@ import { tellFault } from './sections.ts'
 /** What the call says of the workspace, beside the work it names. */
 export interface Wanted {
   readonly work: string
-  /** `null` for a planned session, whose call gives none and which counts as `build`. */
-  readonly kind: Work['kind'] | null
+  readonly kind: Work['kind']
 }
 
 /** What was judged of the folder, as `makeWorkspace` takes it. */
@@ -49,8 +48,7 @@ export async function judgeWorkspace(
   call: Call,
   { work, kind }: Wanted,
 ): Promise<Outcome | Judged> {
-  const isPlan = kind === 'plan'
-  if (!isPlan && kind !== 'build' && kind !== null) return { kind: 'judged', found: null }
+  if (kind !== 'build') return { kind: 'judged', found: null }
   const { workspace } = call.place
   const synced = await syncedOf($, workspace)
   if (synced?.isCertain === true) return no(openWorkspaceTexts.synced(synced.service))
@@ -58,7 +56,6 @@ export async function judgeWorkspace(
   if (synced !== null && call.input.place === undefined && !(await isAnswered($, call))) {
     return no(openWorkspaceTexts.placeNeeded(synced.service))
   }
-  if (isPlan) return { kind: 'judged', found: null }
 
   const place = await refusedPlaceOf($, workspace)
   if (place !== null) {
@@ -136,7 +133,8 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 
 /**
  * Brings the project's own base up to the remote's as last fetched, before the session's branch is cut from it or, in a
- * folder orchestra set up, the session begins on it, and says what came of it. A base the call names stays as it is: that is how the person says no, or builds on another branch.
+ * folder orchestra set up, the session begins on it, and says what came of it. A base the call names stays as it is: that is
+ * how the person says no, or builds on another branch.
  */
 async function bringBaseUp(
   $: EngineInterface,
@@ -232,7 +230,7 @@ async function listChanges($: EngineInterface, { place }: Scope): ReturnType<typ
 }
 
 /** Whether git was set up in this conversation, below a repository that ignores the folder. */
-export async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
+async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
   if (!(await isGitNew($))) return false
   // The folder has a git of its own by now, so the one further up is asked from the folder above.
   const answer = await git($, workspace, ['-C', '..', 'check-ignore', '-q', workspace])
@@ -240,6 +238,6 @@ export async function isTreeForeign($: EngineInterface, workspace: string): Prom
 }
 
 /** Whether git was set up in this conversation, also before a compaction. A new one begins with an empty state. */
-export async function isGitNew($: EngineInterface): Promise<boolean> {
+async function isGitNew($: EngineInterface): Promise<boolean> {
   return (await $.state.get({ plugin: 'orchestra', key: 'gitSetUp' })).value === true
 }

@@ -5,18 +5,19 @@ import { workTexts } from './work.ts'
 /** The session whose branch it is. */
 interface Whose {
   readonly work: string
-  readonly session: string
   readonly branch: string
 }
 
+/** The call that sets the open session up once more. The words stand in the request already, so none is added. */
+const againBy = (work: string): string =>
+  `\`open\` with the work "${work}" and, as "request", the last sentence of its request.md once more`
 /** `open` makes a branch, checks the old one out or takes the one that stands, by what it finds. */
 const byOpen = (whose: Whose): string =>
-  `/orchestra:do open work=${whose.work} session=${whose.session} puts the session on a Git branch again, which may ` +
-  'lack the commits of the old one.'
+  `${againBy(whose.work)} puts the session on a Git branch again, which may lack the commits of the old one.`
 
 export const ownChangesTexts = {
   unfinished: (work: string, session: string): string =>
-    `Setting up the session "${session}" did not finish. /orchestra:do open work=${work} session=${session} finishes it.`,
+    `Setting up the session "${session}" did not finish. ${againBy(work)} finishes it.`,
   notThere: (whose: Whose, words: string): string =>
     `This session's Git branch "${whose.branch}" does not exist, so this folder is still on the branch it was on. ` +
     `Git said:\n${workTexts.quote(words)}\n\nIf the branch was renamed, or only the remote still has it, bring it back ` +

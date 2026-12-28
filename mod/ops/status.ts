@@ -1,39 +1,20 @@
 import type { EngineInterface } from 'claude-code'
-import { sortEntries } from '../core/covered.ts'
-import { goesIntoGit } from '../core/declared.ts'
+import { sortEntries } from '../core/left-entries.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { listParts, partsIn } from '../core/likely.ts'
 import {
   agentsFolder,
   heldFile,
-  ledgerFolder,
-  logFolder,
-  planFile,
-  policiesFolder,
-  rulingsFile,
-  sessionCacheFolder,
+  ledgerFolder, policiesFolder, sessionCacheFolder,
   workFile,
-  workFolder,
+  workFolder
 } from '../core/paths.ts'
-import { acceptedOf } from '../core/ready.ts'
 import {
   asHelper,
-  asLedgerLine,
-  asLogLine,
-  asPlan,
-  asPolicy,
-  asRuling,
-  asWaitingEntry,
-  asWork,
-  type Helper,
-  isOfKind,
-  openEntries,
-  type LedgerEntry,
-  type Plan,
-  type PlannedItem,
-  type WaitingEntry,
-  type Work,
+  asLedgerLine, asPolicy, asWaitingEntry,
+  asWork, openEntries,
+  type LedgerEntry, type WaitingEntry,
+  type Work
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { longest } from '../events/watch.ts'
@@ -43,7 +24,6 @@ import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
-import { wholeRulings } from '../io/likely.ts'
 import { findPagesFolder } from '../io/page-file.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
@@ -53,17 +33,15 @@ import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
 import { entryTexts, listLeftEntries } from '../text/entries.ts'
-import { plainText, statusTexts } from '../text/status.ts'
+import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
 import { stagesOf } from './begin.ts'
 import { branchSection } from './branch-section.ts'
-import { changedSection } from './changed-section.ts'
-import { sayStand } from './end-simple.ts'
+import { sayStand } from './end-check.ts'
 import { endBeside } from './estimate.ts'
-import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
-import { findToDecide, findUndecided, type Unfinished, unlandedSection } from './unlanded-section.ts'
+import { leftSection } from './left-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -77,14 +55,13 @@ export function status($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runStatus($, call),
-    byHand: [`${statusTexts.readStateFiles}: work.json, plan.json, held/ and log/.`],
+    byHand: [`${statusTexts.readStateFiles}: work.json, held/ and log/.`],
   }
 }
 
 /**
  * What `status` prints in full, in this order. The person who typed it reads first what waits for them and what goes on, and no
- * id, commit or folder, and no version, but where one has a fault to tell. A later session adds its section in a file of its own
- * and its line here, and what of it concerns the person in the short version too.
+ * id, commit or folder, and no version, but where one has a fault to tell.
  */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
@@ -98,11 +75,8 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     { name: 'waiting', lines: () => describeWaiting($, call, works) },
     agentsSection($, works, settings),
     // What an ended work left is named too, and so is the branch of an ended session.
-    unlandedSection($, allWorks, settings),
-    changedSection($, works),
+    leftSection($, allWorks, settings),
     branchSection($, allWorks),
-    // It may hold a hundred lines, so what waits for the person stands before it.
-    tableSection($),
     { name: 'stored yeses', lines: () => describePolicies($, call) },
     { name: 'health', lines: () => describeHealth(call, health($, works, settings)) },
   ]
@@ -145,10 +119,9 @@ async function describeHere(
   const here = await findHere($, scope, works)
   if (here.kind === 'closed') return [here.said]
   const { work, title, isThisOne } = here
-  const open = findOpenSession(work)
-  const isStopped = (open?.stoppedAt ?? null) !== null
+  const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   // Of the two stops the person's own is said alone, and only the conversation that works here knows how the week stands.
-  const week = isThisOne && open !== null && !isStopped ? await readStand($, scope) : null
+  const week = isThisOne && !isStopped ? await readStand($, scope) : null
   const holds = isStopped
     ? statusTexts.stopStands
     : week?.isHeld === true
@@ -156,18 +129,14 @@ async function describeHere(
       : null
   const isPlain = scope.caller === 'person'
   const isAlone = (await works).items.every((one) => one.name === work.name)
-  const stand = sayStand($, scope.place, work).catch(() => null)
-  const [opening, state, end] = await Promise.all([
-    isPlain ? openPlainly($, scope, work, { title, isThisOne, isAlone, holds, naming, stand }) : null,
-    readState($, scope, work),
-    naming,
-  ])
+  const [stand, state, end] = await Promise.all([sayStand($, scope.place, work).catch(() => null), readState($, scope, work), naming])
+  const opening = isPlain ? await openPlainly($, scope, work, { title, isThisOne, isAlone, said: { stand, holds, end } }) : null
   return [
     ...(opening === null ? [] : [...opening, '']),
     statusTexts.workHeading,
     `- ${describeWork(state, scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...(isPlain ? [] : [await stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
+    ...(isPlain ? [] : [stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
   ]
 }
 
@@ -203,67 +172,44 @@ interface Around {
   readonly title: string | null
   readonly isThisOne: boolean
   readonly isAlone: boolean
-  readonly holds: string | null
-  readonly naming: Promise<string | null>
-  /** How far a work without a plan is. */
-  readonly stand: Promise<string | null>
+  /** How far the work is, what holds it back and when it is done, each `null` where nothing can be said of it. */
+  readonly said: { readonly stand: string | null; readonly holds: string | null; readonly end: string | null }
 }
 
-/** What the person who typed the command reads first: how much is done, then what waits for them, and the rest behind it. */
+/** What the person who typed the command reads first: how far the work is, then what waits for them, and the rest behind it. */
 async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
-  { title, isThisOne, isAlone, holds, naming, stand }: Around,
+  { title, isThisOne, isAlone, said: { stand, holds, end } }: Around,
 ): Promise<readonly string[]> {
-  const [parts, waits, agents, end] = await Promise.all([
-    countParts($, scope, work).then(async (counted) => counted ?? (await stand)),
-    findForPerson($, scope, work, isThisOne),
-    isThisOne ? findJobs($, scope, work.name) : null,
-    naming,
-  ])
+  const [waits, agents] = await Promise.all([findForPerson($, scope, work, isThisOne), isThisOne ? countAgents($, scope, work.name) : null])
   const { page, questions, steps, findings } = waits
   // How far the work is says so already.
-  const isCheckAlone = parts !== null && agents?.isWhole === true && agents.jobs.length > 0 && agents.jobs.every((job) => job === 'check')
+  const isToldOf = stand !== null && agents?.isWhole === true && agents.count > 0
   const said = [
-    page === null ? parts : null,
+    page === null ? stand : null,
     statusTexts.waitsForYou({
       ...{ questions, steps, findings, isWhole: waits.isWhole, isBesidePage: page !== null },
       work: isAlone ? null : work.name,
     }),
-    agents === null ? statusTexts.atWorkThere(work.name, title) : isCheckAlone ? null : statusTexts.atWork(agents.jobs, agents.isWhole),
+    agents === null ? statusTexts.atWorkThere(work.name, title) : isToldOf ? null : statusTexts.atWork(agents.count, agents.isWhole),
     waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
     holds,
     end,
   ]
-  return [...(page === null ? [] : [parts, page]), said.filter((one) => one !== null).join(' ')].filter((one) => one !== null)
+  return [...(page === null ? [] : [stand, page]), said.filter((one) => one !== null).join(' ')].filter((one) => one !== null)
 }
 
-/** How many parts of the open session are in, by the count its likely end is told with, or `null` where it has none. */
-async function countParts($: EngineInterface, { place }: Scope, work: Work): Promise<string | null> {
-  const folder = workFolder(place.roots, work.name)
-  const session = findOpenSession(work)
-  const [plan, helpers, rulings] = await Promise.all([
-    readJson($, planFile(folder), asPlan),
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, rulingsFile(folder), asRuling),
-  ])
-  if (session === null || plan.kind !== 'found') return null
-  // Who reads the whole at the end is no part.
-  const own = helpers.items.map(({ value }) => value)
-  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null }, [], wholeRulings(rulings))
-  return parts === null || parts.all === 0 ? null : statusTexts.partsIn(parts.all - parts.open, parts.all)
-}
-
-/** The job of each agent of the work that runs, `null` where its record names none, and whether every record was read. */
-async function findJobs($: EngineInterface, { place }: Scope, work: string) {
+/** How many agents of the work run, and whether every record was read. */
+async function countAgents($: EngineInterface, { place }: Scope, work: string) {
   const { items, unreadable } = await readEntries($, agentsFolder(workFolder(place.roots, work)), asHelper)
-  const jobs = await Promise.all(items.map(async ({ value }) => ((await runs($, value)) ? [value.job ?? null] : [])))
-  return { jobs: jobs.flat(), isWhole: unreadable.length === 0 }
+  const running = await Promise.all(items.map(({ value }) => runs($, value)))
+  return { count: running.filter(Boolean).length, isWhole: unreadable.length === 0 }
 }
 
 /** What of this work waits for the person, for whoever says it by its number: the page, on lines of its own, and the rest. */
-export async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
+async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
   const { page, own, isWhole } = await readForPerson($, place, work, isHere)
   const [questions = 0, findings = 0] = ['question', 'finding'].map((one) => own.filter(({ kind }) => kind === one).length)
   return { page, questions, findings, steps: own.length - questions - findings, isWhole }
@@ -311,8 +257,6 @@ async function readForPerson($: EngineInterface, place: Scope['place'], work: Wo
     own,
     /** What ended works left with Claude, who does nothing about it before the person says so. */
     onceSaid: ofEnded.filter(({ holder }) => holder === 'coordinator'),
-    /** Whether a repair waits for them to allow another round. */
-    isRoundAsked: open.some(({ kind, trigger }) => kind === 'dispatch' && trigger === 'rounds'),
     isWhole: left !== null && unread.length === 0,
   }
 }
@@ -343,13 +287,8 @@ async function describeHealth(call: Call, block: Section): Promise<readonly stri
 /** What of the short version more than one of its parts needs, each read once. */
 interface Short {
   readonly here: Here
-  readonly plan: Plan | null
-  /** Those of the open session or, between two, of the last one. */
-  readonly parts: ReturnType<typeof listParts>
-  /** Whether a study reported and its report was not accepted, of which the likely end knows nothing. */
-  readonly isReportOpen: boolean
-  /** How many sessions are planned and have not begun, of which `parts` and the likely end say nothing. */
-  readonly later: number
+  /** How far the work is, or `null` where nothing can be said of it. */
+  readonly stand: string | null
   readonly others: readonly Work[]
   /** Only the conversation that works here knows its agents, and how the week stands. */
   readonly agents: Awaited<ReturnType<typeof findAgents>> | null
@@ -365,9 +304,9 @@ function shortSections($: EngineInterface, call: Call): readonly Section[] {
   const works = both.then(({ here }) => here)
   const settings = readSettings($, call)
   const facts = readShort($, call, works)
-  const needs = Promise.all([facts, both]).then(([one, { all }]) => findNeeds($, call, one, all))
+  const needs = facts.then((one) => findNeeds($, call, one))
   return [
-    { name: 'work', lines: async () => [await openShort($, call, await facts)] },
+    { name: 'work', lines: async () => [openShort(await facts)] },
     stagesSection(both),
     { name: 'waiting', lines: async () => sayNeeds(await facts, await needs) },
     { name: 'agents', lines: async () => sayNext(await facts, await needs.catch(() => null), await naming) },
@@ -379,45 +318,23 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   const [here, { items }] = await Promise.all([findHere($, call, works), works])
   const standing = here.kind === 'open' ? here.work : here.ended
   const others = items.filter(({ name }) => name !== standing?.name)
-  if (here.kind === 'closed') return { here, plan: null, parts: null, isReportOpen: false, later: 0, others, agents: null, week: null, isStopped: false }
-  const folder = workFolder(call.place.roots, here.work.name)
-  const open = findOpenSession(here.work)
-  const isStopped = (open?.stoppedAt ?? null) !== null
-  const session = open ?? here.work.sessions.at(-1)
-  const [plan, helpers, log, rulings, agents, stand] = await Promise.all([
-    readJson($, planFile(folder), asPlan).then((read) => (read.kind === 'found' ? read.value : null)),
-    readEntries($, agentsFolder(folder), asHelper).then(({ items: records }) => records.map(({ value }) => value)),
-    readLines($, logFolder(folder), asLogLine).then(({ items: lines }) => lines),
-    readLines($, rulingsFile(folder), asRuling).then(wholeRulings),
-    here.isThisOne ? findAgents($, folder) : null,
-    here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
+  if (here.kind === 'closed') return { here, stand: null, others, agents: null, week: null, isStopped: false }
+  const isStopped = (findOpenSession(here.work)?.stoppedAt ?? null) !== null
+  const [stand, agents, ofWeek] = await Promise.all([
+    sayStand($, call.place, here.work).catch(() => null),
+    here.isThisOne ? findAgents($, workFolder(call.place.roots, here.work.name)) : null,
+    here.isThisOne && !isStopped ? readStand($, call) : null,
   ])
-  const week = stand?.isHeld === true ? { stand, isByItself: stand.share >= stand.stop && (await goesOnByItself($, stand)) } : null
-  // A study is done once its report was accepted, and not once it was filed.
-  const isUnread = ({ id, paths }: PlannedItem): boolean =>
-    !goesIntoGit({ paths }) && helpers.some(({ item, report }) => item === id && report !== null) && acceptedOf(id, { helpers, log }, () => true) === null
-  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null }, rulings)
-  const parts = listed?.map((one) => ({ ...one, isOpen: one.isOpen || isUnread(one.item) })) ?? null
-  const begun = here.work.sessions.map(({ name }) => name)
-  const later = (plan?.sessions ?? []).filter(({ name, state }) => state === 'planned' && !begun.includes(name)).length
-  return { here, plan, parts, isReportOpen: listed?.some(({ item }) => isUnread(item)) === true, later, others, agents, week, isStopped }
+  const week = ofWeek?.isHeld === true ? { stand: ofWeek, isByItself: ofWeek.share >= ofWeek.stop && (await goesOnByItself($, ofWeek)) } : null
+  return { here, stand, others, agents, week, isStopped }
 }
 
-/** What is true now: which parts of the plan are finished and which are not, by their titles. */
-async function openShort($: EngineInterface, call: Call, { here, parts, later, others }: Short): Promise<string> {
+/** What is true now: how far the work is. */
+function openShort({ here, stand, others }: Short): string {
   const { short } = statusTexts
   const beside = others.length === 0 ? [] : [short.others(others.map(({ name }) => name))]
   if (here.kind === 'closed') return [here.said, ...beside].join(' ')
-  const { work } = here
-  const [done = [], open = []] = [false, true].map((isOpen) => (parts ?? []).filter((one) => one.isOpen === isOpen).map(({ item }) => item.title))
-  const said = [...(done.length === 0 ? [] : [short.finished(done)]), ...(open.length === 0 ? [] : [short.unfinished(open)])]
-  const stand = said.length > 0 ? null : await sayStand($, call.place, work).catch(() => null)
-  return [
-    ...(said.length > 0 ? said : [short.isOpen(work.name)]),
-    ...(stand === null ? [] : [stand]),
-    ...(later === 0 ? [] : [short.later(later, findOpenSession(work) !== null)]),
-    ...beside,
-  ].join(' ')
+  return [short.isOpen(here.work.name), ...(stand === null ? [] : [stand]), ...beside].join(' ')
 }
 
 /** What waits for the person, a line each. `isOwn` is whether any of it is of the work at hand, and `isWhole` whether all could be read. */
@@ -429,38 +346,24 @@ interface Needs {
   readonly isLeft: boolean
 }
 
-async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gathered<Work>): Promise<Needs> {
+async function findNeeds($: EngineInterface, call: Call, facts: Short): Promise<Needs> {
   const { short } = statusTexts
   const { here, agents, isStopped, week } = facts
-  const { workspace } = call.place
   const work = here.kind === 'open' ? here.work : null
-  const { page, own, onceSaid, isRoundAsked, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
+  const { page, own, onceSaid, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
   const ofKind = (isWanted: (kind: string) => boolean) => own.filter(({ kind }) => isWanted(kind))
-  const say = (entry: (typeof own)[number]): string => short.of(plainText(entry), entry.work ?? null)
+  const say = (entry: (typeof own)[number]): string => short.of(entry.text, entry.work ?? null)
   const found = ofKind((kind) => kind === 'finding')
   const toDecide =
     found.length > namedAtMost
       ? [short.manyToDecide(found.length, found.filter((one) => one.class === 'important').length)]
-      : found.map((one) => short.toDecide(plainText(one), one.work ?? null))
-  // While the stop stands going on takes up what broke off, and each part is named once.
-  const [broken, others, ofThis] = await Promise.all([
-    work === null || isStopped ? [] : findBrokenOff($, call, work, facts),
-    Promise.all(all.items.filter((one) => one.workspace === workspace && one.name !== work?.name).map((one) => findUndecided($, call, one).catch(() => null))),
-    work === null || isStopped ? [] : findUndecided($, call, work).catch(() => null),
-  ])
-  const isDone = ({ item, isRepair }: Unfinished): boolean => !isRepair && facts.parts?.some((part) => part.item.id === item?.id && !part.isOpen) === true
-  const undone = [...[...broken, ...(ofThis ?? [])].filter((one) => !isDone(one)), ...others.flatMap((one) => one ?? [])]
-  const titles = [...new Set(undone.flatMap(({ item }) => item?.title ?? []))]
+      : found.map((one) => short.toDecide(one.text, one.work ?? null))
   // One that waits for another agent is as sound as that one.
-  const silent = (agents?.running ?? []).flatMap(({ record, quiet, waitsFor }) =>
-    quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [{ title: titleOf(facts.plan, record), quiet }] : [],
+  const silent = (agents?.running ?? []).flatMap(({ quiet, waitsFor }) =>
+    quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [quiet] : [],
   )
-  const next = here.kind === 'open' && findOpenSession(here.work) === null ? await readState($, call, here.work) : null
   const ofWork = [
-    ...(isRoundAsked ? [short.anotherRound] : []),
-    ...(undone.length === 0 ? [] : [short.brokenOff(titles)]),
-    ...(silent.length === 0 ? [] : [short.noSign([...new Set(silent.flatMap(({ title }) => title ?? []))], Math.min(...silent.map(({ quiet }) => quiet)))]),
-    ...(next === null ? [] : [short.begins(next.next?.builds ?? null)]),
+    ...(silent.length === 0 ? [] : [short.noSign(Math.min(...silent))]),
     ...(isStopped ? [short.isStopped] : []),
     ...(week === null || week.isByItself ? [] : [week.stand.share < week.stand.stop ? short.weekAnew : short.weekHolds(week.stand.share, week.stand.stop, week.stand.resetsAt)]),
   ]
@@ -473,27 +376,14 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
         ...toDecide,
         ...ofWork,
         // Beside a work it would ask for a yes that this very work may come from.
-        ...(onceSaid.length === 0 || work !== null ? [] : [short.onceSaid(onceSaid.map(plainText))]),
+        ...(onceSaid.length === 0 || work !== null ? [] : [short.onceSaid(onceSaid.map(({ text }) => text))]),
       ]),
     ],
     isOwn: page !== null || ofWork.length > 0 || own.some((entry) => entry.work === undefined),
-    isWhole: isWhole && ofThis !== null && !others.includes(null),
+    isWhole,
     isLeft: onceSaid.length > 0,
   }
 }
-
-/** The agents of this work that broke off, whose work nobody took up or gave up and the person can say what becomes of. */
-async function findBrokenOff($: EngineInterface, { place }: Scope, work: Work, { agents, plan }: Short): Promise<readonly Unfinished[]> {
-  const left = (agents?.ended ?? []).filter(({ successor }) => successor === null)
-  if (left.length === 0) return []
-  const folder = workFolder(place.roots, work.name)
-  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
-  const givenUp = lines.flatMap((line) => (isOfKind(line, 'discarded') ? [line.agent] : []))
-  return findToDecide($, folder, plan, left.map(({ record }) => record).filter(({ name }) => !givenUp.includes(name)))
-}
-
-/** The title of the part of the plan an agent was on, or `null` where the plan names none. */
-const titleOf = (plan: Plan | null, { item }: Pick<Helper, 'item'>): string | null => plan?.items?.find(({ id }) => id === item)?.title ?? null
 
 function sayNeeds({ here, others }: Short, { lines, isWhole, isLeft }: Needs): readonly string[] {
   const { short } = statusTexts
@@ -502,28 +392,26 @@ function sayNeeds({ here, others }: Short, { lines, isWhole, isLeft }: Needs): r
   return [short.needs, ...lines.map(short.need), ...(isWhole ? [] : [short.notAll])]
 }
 
-/** Who works on what, and when it is done, where a time was told. */
-function sayNext({ here, plan, isReportOpen, later, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
+/** Who is at work, and when it is done, where a time was told. */
+function sayNext({ here, stand, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
   if (here.kind === 'closed') return []
   const { short } = statusTexts
   const said: string[] = []
   if (agents === null) {
-    // After a stop and between two sessions the way on stands with the needs already.
-    const isTold = isStopped || findOpenSession(here.work) === null
-    said.push(statusTexts.atWorkThere(here.work.name, here.title), ...(isTold ? [] : [short.goOnHere]))
+    // After a stop the way on stands with the needs already.
+    said.push(statusTexts.atWorkThere(here.work.name, here.title), ...(isStopped ? [] : [short.goOnHere]))
   } else {
-    const running = agents.running.map((one) => ({ ...one, title: titleOf(plan, one.record) }))
-    for (const title of new Set(running.map((one) => one.title))) {
-      said.push(short.works(title, running.filter((one) => one.title === title).map(({ record }) => record.job ?? null)))
-    }
+    const { length: running } = agents.running
+    // How far the work is says so already, but where nothing else comes next.
+    if (running > 0 && (stand === null || end === null)) said.push(statusTexts.atWork(running, true))
     if (!agents.isWhole) said.push(short.notKnownWhoWorks)
-    else if (running.length === 0) {
-      const isHeld = isStopped || week !== null || findOpenSession(here.work) === null
+    else if (running === 0) {
+      const isHeld = isStopped || week !== null
       said.push(short.nobodyWorks, ...(isHeld || needs === null ? [] : [needs.isOwn ? short.onceDone : short.writeOn]))
     }
   }
   if (week?.isByItself === true && week.stand.resetsAt !== null) said.push(short.weekByItself(week.stand.share, week.stand.stop, week.stand.resetsAt))
-  if (end !== null && !isReportOpen && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
+  if (end !== null) said.push(end)
   return [short.next, said.join(' ')]
 }
 
@@ -560,8 +448,8 @@ async function describeWaiting(
     findLeft($, scope),
   ])
   const others = states.map((state) => `- ${describeWork(state, scope)}`)
-  // An agent that waits stands in the section of the agents, and a path that a writer holds waits for nobody.
-  const open = openEntries(ledger?.items ?? []).filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
+  // An agent that waits stands in the section of the agents.
+  const open = openEntries(ledger?.items ?? []).filter(({ kind }) => !agentKinds.includes(kind))
   const lines = [
     ...others,
     ...open.map((entry) => statusTexts.entry(entry, isPlain)),
@@ -570,9 +458,6 @@ async function describeWaiting(
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
 }
-
-/** The entry without the ids that orchestra puts into its words. The line on many findings takes these words as they are. */
-const inPlainText = <T extends LedgerEntry>(entry: T): T => ({ ...entry, text: plainText(entry) })
 
 /** The notes on orchestra, which wait for nobody here. */
 const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [entryTexts.ownFaults(count, [])])
@@ -610,7 +495,7 @@ export async function listLeft(
   scope: Scope,
 ): Promise<{ readonly waits: readonly string[]; readonly letStand: readonly string[] }> {
   const { items, faults } = await findLeft($, scope)
-  const { waiting, letStand, ownFaults } = sortLeft(items.map(inPlainText))
+  const { waiting, letStand, ownFaults } = sortLeft(items)
   const lines = [...listLeftEntries(waiting, statusTexts.leftEntry), ...sayOwnFaults(ownFaults.length)]
   return {
     waits: [...lines, ...faults, ...(lines.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson])],
@@ -639,9 +524,8 @@ async function describePolicies($: EngineInterface, { place, caller }: Call): Pr
  * in a conversation, and one the answer holds itself, as that of `config` does, counts as said. One whose cause was
  * mended is forgotten, so that it is said again where the same value comes back.
  *
- * An agent is not told, since the person does not read its answers. An answer that did not go through leaves the look to
- * the next one: its reason may be a file that does not open, for which this would wait once more. So does one that holds
- * the health block, which names the settings itself.
+ * An answer that did not go through leaves the look to the next one: its reason may be a file that does not open, for
+ * which this would wait once more. So does one that holds the health block, which names the settings itself.
  */
 export async function tellRefusedSettings(
   $: EngineInterface,
@@ -649,7 +533,7 @@ export async function tellRefusedSettings(
   operation: string,
   { text: said, exitCode }: Answer,
 ): Promise<readonly string[]> {
-  if (call.caller === 'agent' || exitCode !== 0 || [statusTexts.health, statusTexts.short.unsound].some((one) => said.includes(one))) return []
+  if (exitCode !== 0 || [statusTexts.health, statusTexts.short.unsound].some((one) => said.includes(one))) return []
   try {
     const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
     const refused = (await readRefused($, call)).map(({ text }) => text)

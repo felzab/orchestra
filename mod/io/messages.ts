@@ -5,7 +5,6 @@ import { messagesFile, workFile, workFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
-import { type FixReading, fixReadingOf } from '../core/review-message.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
@@ -116,19 +115,6 @@ function entryOf({ at, text, isFromAgent }: { readonly at: string; readonly text
 }
 
 /**
- * Writes the message that the order of an agent holds, before it has gone out, so that its first report is read by it like
- * that of an agent the message was sent to. What was left there under its name goes.
- */
-export function recordFirst(
-  $: EngineInterface,
-  scope: Scope,
-  { folder, name }: Pick<Party, 'folder' | 'name'>,
-  message: { readonly at: string; readonly text: string },
-): Promise<Written> {
-  return changeText($, scope, messagesFile(folder, name), () => entryOf({ ...message, isFromAgent: false }, name, 1))
-}
-
-/**
  * Each message a messages file holds, in its order, with the time its heading opens with, as `recordMessage` writes it:
  * below its heading, between two fences of the same run of backticks, longer than any run in the text.
  */
@@ -137,18 +123,6 @@ export function messagesOf(file: string): readonly { readonly at: string; readon
     at,
     text,
   }))
-}
-
-/**
- * The fix a reader was last asked to read, by a message that reached it. A later message that asks for something else,
- * such as to go on, changes nothing. `since` is the time of its
- * newest report of an earlier round, up to which none counts: within one round it may file its report again.
- */
-export function newestFixReading(file: string, since: string | null): FixReading | null {
-  return messagesOf(file)
-    .filter(({ at }) => (since === null || Date.parse(at) > Date.parse(since)) && !isUndelivered(file, at))
-    .map(({ text }) => fixReadingOf(text))
-    .reduce<FixReading | null>((last, one) => one ?? last, null)
 }
 
 /** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */

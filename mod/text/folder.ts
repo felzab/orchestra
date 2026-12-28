@@ -57,22 +57,19 @@ const copying = [
     'or once the person says that it does not matter.',
 ]
 
-/** Where the folder is refused too, work that builds has ended already, and a plan alone is asked about. */
 function synced(
   { service, isCertain, copyTo }: Extract<Note, { readonly kind: 'synced' }>,
   size: string | null,
-  isRefused: boolean,
 ): string {
-  if (copyTo === null) return `- ${service} syncs this whole drive, or may. A plan needs a folder that no service syncs.`
+  if (copyTo === null) return `- ${service} syncs this whole drive, or may. Work that builds needs a folder that no service syncs.`
   const figure = size === null ? '' : `${size}; `
   const copy =
     `Your folder stays as it is, and the copy holds everything in it (${figure}files that are only online are ` +
     `downloaded for it). ${service} does not back up the copy or bring it to your other devices; when the work is ` +
     'done, I can copy the result back.'
-  const ask = isRefused ? 'For a plan alone, ask this before the playback' : 'Ask this before the playback'
   if (isCertain) {
     return [
-      `- ${service} syncs this folder. ${ask}, and open no work here, whatever the answer:`,
+      `- ${service} syncs this folder. Ask this first, and open no work here, whatever the answer:`,
       `> ${service} syncs this folder, and orchestra does not work in synced folders. Shall I copy it to \`${copyTo}\`? ` +
         'Several agents make and delete many files while they work. The service would upload and delete them all, ' +
         damage,
@@ -87,7 +84,7 @@ function synced(
       ? ' On a Mac you find the switch in System Settings, under your name, iCloud, Drive: "Desktop & Documents Folders".'
       : ''
   return [
-    `- ${service} may sync this folder. ${ask}:`,
+    `- ${service} may sync this folder. Ask this first:`,
     `> Your folder may be in ${service}. Is it? Orchestra does not work in synced folders: the service would upload and ` +
       `delete the many files its agents make, ${damage}${whereToLook}`,
     `> - Yes, or I am not sure: copy it to \`${copyTo}\` (recommended). ${copy}`,
@@ -97,10 +94,10 @@ function synced(
   ].join('\n')
 }
 
-function note(found: Note, size: string | null, isRefused: boolean): string {
+function note(found: Note, size: string | null): string {
   switch (found.kind) {
     case 'synced':
-      return synced(found, size, isRefused)
+      return synced(found, size)
     case 'refusedPlace':
       if (found.repository !== null) {
         const why = openWorkspaceTexts.insideRefused(found.name, found.repository)
@@ -114,8 +111,8 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
       ].join('\n')
     case 'innerRepository':
       return (
-        `- These folders in this one are Git projects of their own: ${listed(found.paths)}. The playback names each by ` +
-        'its path as a project of its own, and not as left out. Where the request concerns one, that is the folder to ' +
+        `- These folders in this one are Git projects of their own: ${listed(found.paths)}. "Shall I build ` +
+        'this?" names each by its path as a project of its own, and not as left out. Where the request concerns one, that is the folder to ' +
         'open.'
       )
     case 'ignoredByOuter':
@@ -126,10 +123,10 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
       )
     case 'uncommitted':
       return (
-        `- These files hold changes of the person that are in no Git commit yet: ${listedInGit(found.paths)}. The playback ` +
-        'says in one sentence that they come along uncommitted, and that agents do not see them, since each starts from ' +
-        'the last commit. Before an order goes out that would change one of them, or without a plan ' +
-        'before you change one yourself, commit that file alone by its path in your own shell. One that Git does not know ' +
+        `- These files hold changes of the person that are in no Git commit yet: ${listedInGit(found.paths)}. ` +
+        '"Shall I build this?" says in one sentence that they come along uncommitted, and that whoever checks does not see ' +
+        'them, since each starts from the last commit. Before you change one of them, commit that file alone by its path in ' +
+        'your own shell. One that Git does not know ' +
         'yet you move or rename instead, and one that `open` names as fit for no commit you never commit.'
       )
   }
@@ -157,11 +154,9 @@ export const folderTexts = {
         `the Git branch ${branch}. On any other branch, and what is the person's, leave as it is.`),
 
   found:
-    'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
-    'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
-    'in a synced folder, ask the question on that folder. A work without a plan has no playback: what the playback is to ' +
-    'hold then stands whole in the question "Shall I build this?", above its five lines, and where nothing is asked, in ' +
-    'the closing message.',
+    'The look at this folder found what follows. What it has you say and do is for work that builds something: for a ' +
+    'question or research leave all of it out. What "Shall I build this?" is to hold stands there whole, above ' +
+    'its five lines, and where nothing is asked, in the closing message.',
   git: (git: FolderLook['git']): string =>
     ({
       yes: '- This folder has Git.',
@@ -172,32 +167,30 @@ export const folderTexts = {
 
   // How a folder gets Git, behind the sentence that it has no commit
   setUp: [
-    '  The playback holds this word for word, and puts no question of its own about it:',
+    '  "Shall I build this?" holds this word for word, and puts no question of its own about it:',
     '> So that I can bring back an earlier state of your files, I set up a version history here with your yes. It is made ' +
       'with Git, a free program that is already on your computer. Setting it up changes none of your files and uploads ' +
       'nothing. Git keeps it in a hidden folder named `.git` here, which you leave alone. Files that Git leaves out, ' +
       'such as one that may hold a password, I name to you afterwards.',
     '  The option for a no says this:',
     '> I set nothing up and stop. Claude can do it without orchestra: write your wish without `/orchestra:start`.',
-    '  Where their yes to Git stands already, in the request itself or in the approval of the plan, leave out "with your ' +
-      'yes", and say at the end of the turn that it is done. A wish that needs no other question still needs this yes. For ' +
-      "a planned session look in the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. " +
-      'Where it does not, the typed start is no yes to Git: ask for it before you call `open`.',
+    '  Where their yes to Git stands already, in the request itself, leave out "with your yes", and say at the end of the turn ' +
+      'that it is done. A wish that needs no other question still needs this yes.',
     '  After a no the reply is this:',
     '> Then I stop here; nothing in your folder was changed. Orchestra works only where an earlier state of your files can ' +
       'be brought back. Claude can do it without orchestra: just write your wish, without `/orchestra:start`.',
   ].join('\n'),
   begun:
-    '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
-    'playback says so in one sentence, and asks the person for no commit.',
+    '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: ' +
+    '"Shall I build this?" says so in one sentence, and asks the person for no commit.',
   firstCommit:
-    '  A Git repository of the person stands here that has no commit. The playback says in one sentence that their ' +
+    '  A Git repository of the person stands here that has no commit. "Shall I build this?" says in one sentence that their ' +
     'first Git commit is needed before anything is built here, and does not offer to set Git up.',
   /** The size once for Git, and once more for each agent's copy. */
   large: (bytes: number, isCut: boolean): string => {
     const minutes = Math.round(bytes / largeFrom)
     return [
-      '  The playback holds this too:',
+      '  "Shall I build this?" holds this too:',
       `> Setting Git up here takes ${amount(isCut)} ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} and ` +
         `${folderTexts.size(bytes, isCut)} of space, and the copy each agent works in takes as much again. If you mean ` +
         'only a part of this folder, open that subfolder instead. With your yes I take the whole folder.',
