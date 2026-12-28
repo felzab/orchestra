@@ -13,7 +13,7 @@ import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
 import { changedPaths, countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
-import { listStatus } from '../io/commit-own.ts'
+import { eachFile, listStatus } from '../io/commit-own.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
@@ -245,7 +245,7 @@ export function writeCheckOrder(
     const settings = settingsPath(scope, 'project')
     const ownFile = settings.slice(workspace.length + 1)
     // The program reads the file as it lies in the folder, so its word counts for the commit only where the two are one.
-    const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, '--', ownFile) : null
+    const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, [...eachFile, '--', ownFile]) : null
     const isRead = listed?.kind === 'done' && listed.changes.length === 0
     // The full path, since a file that is in no commit is missing in the agent's copy.
     const goals = `${workspace}/.claude/orchestra/goals.md`
@@ -328,7 +328,7 @@ export async function spanOf(
   const counting = ['diff', '--numstat', base, commit]
   const [changed, counts] = await Promise.all([
     changedPaths($, folder, base, commit),
-    ask($, folder, counting, { whereCut: 'throws' }),
+    ask($, folder, counting),
   ])
   return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
 }

@@ -6,7 +6,7 @@ import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
 import { type Change, isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
 import { raiseBase } from '../io/base-level.ts'
-import { ask, git, isIn, whatHolds } from '../io/git.ts'
+import { ask, git, isIn, tell, whatHolds } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
@@ -207,8 +207,8 @@ async function findBegin($: EngineInterface, { place }: Scope, { branch, base }:
   let began: string | null = null
   for (const ref of refs) {
     const left = await git($, workspace, ['merge-base', 'HEAD', ref])
-    if (left === 'missing' || left.exitCode !== 0) continue
-    const commit = left.stdout.trim()
+    if (left.kind !== 'done') continue
+    const commit = left.printed.trim()
     const isLater = began === null || (await isIn($, workspace, began, commit, 'no'))
     if (isLater) began = commit
   }
@@ -233,8 +233,7 @@ async function listChanges($: EngineInterface, { place }: Scope): ReturnType<typ
 async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
   if (!(await isGitNew($))) return false
   // The folder has a git of its own by now, so the one further up is asked from the folder above.
-  const answer = await git($, workspace, ['-C', '..', 'check-ignore', '-q', workspace])
-  return answer !== 'missing' && answer.exitCode === 0
+  return (await tell($, workspace, ['-C', '..', 'check-ignore', '-q', workspace])) === null
 }
 
 /** Whether git was set up in this conversation, also before a compaction. A new one begins with an empty state. */

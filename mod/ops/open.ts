@@ -17,6 +17,7 @@ import { nextCheckName } from '../io/agents.ts'
 import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
+import { commitAt } from '../io/git.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -25,7 +26,6 @@ import { findBase, baseBelow } from '../io/session-cut.ts'
 import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
 import { changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
-import { commitOf } from '../io/tree-record.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -314,7 +314,7 @@ async function findUnmerged($: EngineInterface, call: Call, sessions: readonly S
   const { branch } = before
   const remote = await remoteName($, workspace)
   const pull = remote === null ? null : await askPull($, workspace, branch)
-  const tip = await commitOf($, workspace, `refs/heads/${branch}`)
+  const tip = await commitAt($, workspace, `refs/heads/${branch}`)
   const base = (await findBase($, call, null, baseBelow(sessions, await checkedOut($, workspace))))?.name ?? before.base
   if (tip === null) return pull === null || pull.state === 'MERGED' ? null : { branch, base }
   // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.

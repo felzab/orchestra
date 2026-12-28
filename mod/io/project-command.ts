@@ -116,9 +116,9 @@ async function findShell($: EngineInterface, { place }: Scope): Promise<string |
   if ((await $.session.info()).platform !== 'windows') return 'sh'
   // Asked in the session's folder, since git counts as missing in a folder that is gone.
   const answer = await git($, place.workspace, ['--exec-path'])
-  if (answer === 'missing' || answer.exitCode !== 0) return null
+  if (answer.kind !== 'done') return null
   // The one under `usr/bin` finds no `cp` unless the caller's path holds it.
-  const bash = `${answer.stdout.trim().replace(/(?:\/[^/]+){3}$/, '')}/bin/bash.exe`
+  const bash = `${answer.printed.trim().replace(/(?:\/[^/]+){3}$/, '')}/bin/bash.exe`
   return (await $.fs.exists(bash).catch(() => false)) ? bash : null
 }
 

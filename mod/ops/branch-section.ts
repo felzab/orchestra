@@ -23,7 +23,7 @@ export function branchSection($: EngineInterface, works: Promise<Gathered<Work>>
       if (ended.length === 0) return []
       const places = ended.map(({ branch }) => `refs/heads/${branch}`)
       const listed = await git($, workspace, ['for-each-ref', '--format=%(refname)', ...places])
-      const standing = listed === 'missing' ? [] : listed.stdout.split('\n')
+      const standing = listed.kind === 'done' ? listed.printed.split('\n') : []
       const left = ended.filter(({ branch }) => standing.includes(`refs/heads/${branch}`))
       if (left.length === 0) return []
       const here = await checkedOut($, workspace)

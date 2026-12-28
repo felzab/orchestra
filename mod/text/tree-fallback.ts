@@ -6,8 +6,6 @@ const unfinished = (path: string, reason: string): string =>
 
 export const treeFallbackTexts = {
   /** Why there is none, for the coordinator. Where git itself refuses, its own words stand in place of these. */
-  gitMissing: 'Git could not be started, so the agent got no copy of the project.',
-  cutOff: 'Git names more than orchestra can read.',
   unfinished,
   /** A message after it would find the folder and set the agent to work in it. */
   unfinishedAgain: (path: string, reason: string): string =>

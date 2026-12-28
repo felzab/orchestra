@@ -152,8 +152,8 @@ const checkoutOf = (repository: string): string => repository.replace(/\/\.git$/
 /** Git's own folder, which all worktrees of a repository share. Where git does not say, it is where it mostly lies. */
 async function repositoryOf($: EngineInterface, workspace: string): Promise<string> {
   const answer = await git($, workspace, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
-  if (answer === 'missing' || answer.exitCode !== 0) return `${workspace}/.git`
-  return spellPath($, answer.stdout.replace(/\r?\n$/, ''))
+  if (answer.kind !== 'done') return `${workspace}/.git`
+  return spellPath($, answer.printed.replace(/\r?\n$/, ''))
 }
 
 /** What is to be said of a thing that was made, and nothing where it is gone. */
@@ -175,8 +175,8 @@ async function findBorne($: EngineInterface, repository: string, all: Gathered['
     const value = wrote.find((one) => one.startsWith(`${key}=`))?.slice(key.length + 1)
     if (value === undefined) continue
     const answer = await git($, repository, ['config', '--show-scope', '--get', key])
-    const now = answer === 'missing' ? null : answer.stdout.replace(/\r?\n$/, '')
-    if (now === null || now === `local\t${value}`) borne.push({ key, value })
+    const isStanding = answer.kind === 'done' && answer.printed.replace(/\r?\n$/, '') === `local\t${value}`
+    if (answer.kind === 'missing' || isStanding) borne.push({ key, value })
   }
   return borne
 }

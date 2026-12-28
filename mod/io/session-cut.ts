@@ -6,13 +6,12 @@ import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
 import { readSettings } from './config.ts'
-import { git, isIn } from './git.ts'
+import { commitAt, git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
 import { askPull, isOf } from './merged-branch.ts'
 import { remoteName } from './remote.ts'
 import { changeJson, readJson } from './store.ts'
-import { commitOf } from './tree-record.ts'
 import { endUnwritten, nameFile } from './work.ts'
 
 /**
@@ -60,7 +59,7 @@ export async function cutBranch(
   const { branch: standing, mainCheckout } = history.git === 'yes' ? history : { branch: null, mainCheckout: null }
   const named = recorded?.branch ?? null
   if (standing !== null && standing === named) return goes
-  const made = named !== null && (await commitOf($, workspace, `refs/heads/${named}`)) !== null ? named : null
+  const made = named !== null && (await commitAt($, workspace, `refs/heads/${named}`)) !== null ? named : null
   if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
     const wanted = base === null ? null : await findBase($, scope, base, standing)
     // The one branch of a folder orchestra set up is its own base, and a call that names it leaves it as it stands.
@@ -106,7 +105,7 @@ export async function cutBranch(
  * pull request. Where neither git nor GitHub says so, it does not.
  */
 async function isHeldBy($: EngineInterface, folder: string, branch: string, base: string): Promise<boolean> {
-  const tip = await commitOf($, folder, `refs/heads/${branch}`)
+  const tip = await commitAt($, folder, `refs/heads/${branch}`)
   if (tip === null) return false
   if (await isIn($, folder, tip, base, 'no')) return true
   const pull = (await remoteName($, folder)) === null ? null : await askPull($, folder, branch)
@@ -137,11 +136,9 @@ export async function switchTo($: EngineInterface, folder: string, args: readonl
   // Without the option git writes over a file of the person's that it ignores, and says nothing (git-checkout,
   // "--no-overwrite-ignore").
   const answer = await git($, folder, ['switch', '--no-overwrite-ignore', ...args], { timeoutMs: switchLimit })
-  if (answer === 'missing') throw new Error('git is missing')
-  const { exitCode, stderr } = answer
-  if (exitCode !== 0) return { kind: 'refused', words: stderr.trim() }
+  if (answer.kind !== 'done') return { kind: 'refused', words: answer.words }
   // Git ends with 0 too where it could not write a file, and names each in such a line.
-  const errors = stderr.split('\n').filter((line) => line.startsWith('error: '))
+  const errors = answer.warned.split('\n').filter((line) => line.startsWith('error: '))
   return errors.length === 0 ? { kind: 'done' } : { kind: 'partly', words: errors.join('\n') }
 }
 
@@ -151,7 +148,7 @@ export async function isReachable($: EngineInterface, folder: string, commit: st
   // Without these a stash made on that commit counts too, and nothing leads back once it is dropped.
   const places = ['refs/heads', 'refs/remotes', 'refs/tags']
   const answer = await git($, folder, ['for-each-ref', '--format=%(refname)', '--contains', commit, ...places])
-  return answer !== 'missing' && answer.stdout !== ''
+  return answer.kind === 'cut' || (answer.kind === 'done' && answer.printed !== '')
 }
 
 /** A branch to begin at: its name without the remote's, and the ref that counts, whose form no option of git's has. */
@@ -179,12 +176,12 @@ export async function findBase(
     if (found !== null) return found
     // A branch of another remote, as `upstream/main` in a fork.
     const other = `refs/remotes/${named}`
-    if ((await commitOf($, workspace, other)) !== null) return { name: named.replace(/^[^/]+\//, ''), ref: other }
+    if ((await commitAt($, workspace, other)) !== null) return { name: named.replace(/^[^/]+\//, ''), ref: other }
     return { name, ref: `refs/heads/${name}` }
   }
   // It goes on naming a branch the remote has renamed since, so each name counts only where a commit stands behind it.
   const head = await git($, workspace, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`])
-  const ofRemote = head === 'missing' ? '' : withoutRemote(head.stdout.trim(), remote)
+  const ofRemote = head.kind === 'done' ? withoutRemote(head.printed.trim(), remote) : ''
   for (const name of [ofRemote, 'main', 'master', standing]) {
     const found = name === null || name === '' ? null : await findRef($, workspace, name, remote)
     if (found !== null) return found
@@ -209,7 +206,7 @@ function withoutRemote(name: string, remote: string): string {
  */
 async function findRef($: EngineInterface, folder: string, name: string, remote: string): Promise<Base | null> {
   const [local, tracked] = [`refs/heads/${name}`, `refs/remotes/${remote}/${name}`]
-  const [here, there] = await Promise.all([commitOf($, folder, local), commitOf($, folder, tracked)])
+  const [here, there] = await Promise.all([commitAt($, folder, local), commitAt($, folder, tracked)])
   if (here === null) return there === null ? null : { name, ref: tracked }
   const isBehind = there !== null && (await isIn($, folder, local, tracked, 'no'))
   return { name, ref: isBehind ? tracked : local }

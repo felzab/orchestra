@@ -2,7 +2,7 @@
 // at the folder never answer it differently.
 import type { EngineInterface } from 'claude-code'
 import type { History } from '../core/folder.ts'
-import { git, type GitResult } from './git.ts'
+import { commitAt, git } from './git.ts'
 import { reach } from './store.ts'
 import { below, isIgnored, saysOutside } from './workspace.ts'
 
@@ -14,29 +14,26 @@ import { below, isIgnored, saysOutside } from './workspace.ts'
  */
 export async function historyOf($: EngineInterface, folder: string): Promise<History> {
   const top = await git($, folder, ['rev-parse', '--show-toplevel'])
-  if (top === 'missing') return { git: 'missing' }
-  if (top.exitCode !== 0) {
+  if (top.kind === 'missing') return { git: 'missing' }
+  if (top.kind !== 'done') {
     // Over a `.git` that is half made git says the same as where there is none.
-    const isOutside = saysOutside(top.stderr) && (await findGitAbove($, folder)) === null
+    const isOutside = saysOutside(top.words) && (await findGitAbove($, folder)) === null
     return isOutside
       ? { git: 'no', outer: null, hasRepository: false }
-      : { git: 'unreadable', refusal: top.stderr.trim() }
+      : { git: 'unreadable', refusal: top.words }
   }
-  if (await isIgnored($, folder)) return { git: 'no', outer: lineOf(top), hasRepository: false }
+  if (await isIgnored($, folder)) return { git: 'no', outer: top.printed.trimEnd(), hasRepository: false }
   const [commit, branch, copy] = await Promise.all([
-    git($, folder, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(lineOf),
+    commitAt($, folder, 'HEAD').catch(() => null),
     git($, folder, ['branch', '--show-current']),
     $.vcs.detect({ path: folder }),
   ])
   // The first question gives nothing over a damaged file of the branch, as where there is no commit yet. This one fails.
-  if (branch !== 'missing' && branch.exitCode !== 0) return { git: 'unreadable', refusal: branch.stderr.trim() }
-  if (commit === '') return { git: 'no', outer: null, hasRepository: true }
+  if (branch.kind !== 'done') return { git: 'unreadable', refusal: branch.words }
+  if (commit === null) return { git: 'no', outer: null, hasRepository: true }
   const mainCheckout = copy === null || copy.mainRoot === copy.root ? null : copy.mainRoot
-  return { git: 'yes', mainCheckout, branch: lineOf(branch) || null, commit }
+  return { git: 'yes', mainCheckout, branch: branch.printed.trimEnd() || null, commit }
 }
-
-const lineOf = (answer: GitResult | 'missing'): string =>
-  answer === 'missing' ? '' : answer.stdout.replace(/\r?\n$/, '')
 
 /** The path of the nearest `.git` in the folder or in one above it, or `null` where none stands. */
 export async function findGitAbove($: EngineInterface, folder: string): Promise<string | null> {

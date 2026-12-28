@@ -4,10 +4,10 @@ import type { Session } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { branchReasons, branchTexts } from '../text/merged-branch.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
-import { git, type GitResult, isIn } from './git.ts'
+import { listStatus } from './commit-own.ts'
+import { commitAt, git, isIn, refusalIn, tell } from './git.ts'
 import { remoteName } from './remote.ts'
 import { findBase, switchTo } from './session-cut.ts'
-import { commitOf } from './tree-record.ts'
 
 /**
  * A question to the remote or to GitHub. `begin` waits for it, so it has a time of its own, and nobody is there to type a
@@ -54,10 +54,10 @@ export async function settleBranch(
   if (isBranchOurs !== true || branch === null || base === null) return null
   const folder = scope.place.workspace
   const remote = await remoteName($, folder)
-  const findTip = () => commitOf($, folder, `refs/heads/${branch}`)
+  const findTip = () => commitAt($, folder, `refs/heads/${branch}`)
   // Where nothing of it is left the host is not asked: every ended session comes by here at each `begin`.
   const isHere = end !== null && (await findTip()) !== null
-  const isTracked = remote !== null && (await commitOf($, folder, `refs/remotes/${remote}/${branch}`)) !== null
+  const isTracked = remote !== null && (await commitAt($, folder, `refs/remotes/${remote}/${branch}`)) !== null
   if (!isHere && !isTracked) return null
   const pull = remote === null ? null : await askPull($, folder, branch)
   let there: Settled = { isGone: false, said: null }
@@ -85,7 +85,7 @@ interface Settled {
 /** The recorded base, or the project's own where it was an earlier session's branch, which is gone here and on the remote. */
 async function standIn($: EngineInterface, scope: Scope, base: string, remote: string | null): Promise<string> {
   const { workspace } = scope.place
-  for (const ref of refsOf(base, remote)) if ((await commitOf($, workspace, ref)) !== null) return base
+  for (const ref of refsOf(base, remote)) if ((await commitAt($, workspace, ref)) !== null) return base
   return (await findBase($, scope, null, null))?.name ?? base
 }
 
@@ -97,19 +97,19 @@ async function settleThere(
 ): Promise<Settled> {
   const stays = (said: string | null): Settled => ({ isGone: false, said })
   // The whole name, since a short one also finds each longer one that ends with it.
-  const listed = await answerOf(git($, folder, ['ls-remote', '--heads', remote, `refs/heads/${branch}`], remotely))
-  if (listed?.exitCode !== 0) return stays(branchTexts.refusedThere(branch, remote, listed?.stderr ?? null))
-  const tip = firstLine(listed)?.split('\t')[0]
-  if (tip === undefined) {
+  const listed = await orNull(git($, folder, ['ls-remote', '--heads', remote, `refs/heads/${branch}`], remotely))
+  if (listed?.kind !== 'done') return stays(branchTexts.refusedThere(branch, remote, listed?.words ?? null))
+  const [tip = ''] = listed.printed.split('\t')
+  if (tip === '') {
     // The host deleted it. What this repository remembers of it goes where it is that commit, or each `begin` would ask again.
-    await git($, folder, ['update-ref', '-d', `refs/remotes/${remote}/${branch}`, head])
+    await tell($, folder, ['update-ref', '-d', `refs/remotes/${remote}/${branch}`, head])
     return stays(null)
   }
   if (tip !== head) return stays(branchTexts.staysThere(branch, remote))
-  const pushed = await answerOf(git($, folder, ['push', remote, '--delete', branch], remotely))
-  return pushed?.exitCode === 0
+  const pushed = await orNull(git($, folder, ['push', remote, '--delete', branch], remotely))
+  return pushed !== null && refusalIn(pushed) === null
     ? { isGone: true, said: branchTexts.deleted(branch, [branchTexts.there(remote)]) }
-    : stays(branchTexts.refusedThere(branch, remote, pushed?.stderr ?? null))
+    : stays(branchTexts.refusedThere(branch, remote, pushed && refusalIn(pushed)))
 }
 
 interface Here {
@@ -152,9 +152,9 @@ async function settleHere(
     isGone,
     said: held === null ? said : `${said ?? ''}\n\n${held}`,
   })
-  if ((await commitOf($, folder, `refs/heads/${branch}`)) !== tip) return heldToo(stays(branchReasons.otherCommit))
+  if ((await commitAt($, folder, `refs/heads/${branch}`)) !== tip) return heldToo(stays(branchReasons.otherCommit))
   // The plain `-d` refuses a branch that was merged as one squashed commit.
-  const refusal = await refusalOf(git($, folder, ['branch', '-D', branch]))
+  const refusal = await tell($, folder, ['branch', '-D', branch])
   if (refusal !== null) return heldToo(left(branchTexts.refused(branch, refusal)))
   const places = [...(isGoneThere && remote !== null ? [branchTexts.there(remote)] : []), branchTexts.here]
   if (!isOnIt) return heldToo({ isGone: true, said: branchTexts.deleted(branch, places) })
@@ -189,22 +189,16 @@ const refsOf = (name: string, remote: string | null): readonly string[] => [
   ...(remote === null ? [] : [`refs/remotes/${remote}/${name}`]),
 ]
 
-/** What git said where it refused, or `null` where it did as it was told. */
-async function refusalOf(call: Promise<GitResult | 'missing'>): Promise<string | null> {
-  const answer = await call
-  if (answer === 'missing') return answer
-  return answer.exitCode === 0 ? null : answer.stderr
-}
-
 /** The branch checked out in the folder, or `null` where none is. */
 export async function checkedOut($: EngineInterface, folder: string): Promise<string | null> {
-  return firstLine(await git($, folder, ['branch', '--show-current']))
+  const answer = await git($, folder, ['branch', '--show-current'])
+  return answer.kind === 'done' ? answer.printed.trim() || null : null
 }
 
 /** Whether the folder holds a change that is in no commit, a new file among them. Where git does not say, it does. */
 export async function hasChanges($: EngineInterface, folder: string): Promise<boolean> {
-  const answer = await git($, folder, ['status', '--porcelain', '-z', '-uall'])
-  return answer === 'missing' || answer.exitCode !== 0 || answer.stdout !== ''
+  const listed = await listStatus($, folder)
+  return listed.kind === 'failed' || listed.changes.length > 0
 }
 
 /** Whether the base holds this commit, here or as the remote's was last fetched. */
@@ -224,7 +218,7 @@ export async function isInBase(
 /** The branch's pull request, or `null` where there is none and where none can be asked for, as without `gh`. */
 export async function askPull($: EngineInterface, folder: string, branch: string): Promise<Pull | null> {
   const question = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,commits,mergeCommit']
-  const answer = await answerOf($.process.run(question, { cwd: folder, ...remotely }))
+  const answer = await orNull($.process.run(question, { cwd: folder, ...remotely }))
   if (answer?.exitCode !== 0) return null
   const { state, headRefOid, commits, mergeCommit } = JSON.parse(answer.stdout) as {
     readonly state: Pull['state']
@@ -235,14 +229,5 @@ export async function askPull($: EngineInterface, folder: string, branch: string
   return { head: headRefOid, commits: commits.map(({ oid }) => oid), state, merge: mergeCommit?.oid ?? null }
 }
 
-/** What the program answered, or `null` where it could not be started or did not come back in its time. */
-export const answerOf = (call: Promise<GitResult | 'missing'>): Promise<GitResult | null> =>
-  call.then(
-    (answer) => (answer === 'missing' ? null : answer),
-    () => null,
-  )
-
-const firstLine = (answer: GitResult | 'missing'): string | null => {
-  if (answer === 'missing' || answer.exitCode !== 0) return null
-  return answer.stdout.split('\n')[0]?.trim() || null
-}
+/** What a program answered, or `null` where it could not be started or did not come back in its time. */
+export const orNull = <T>(call: Promise<T>): Promise<T | null> => call.catch(() => null)

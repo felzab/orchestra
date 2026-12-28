@@ -8,12 +8,11 @@ import { folderTexts } from '../text/folder.ts'
 import { ownChangesTexts } from '../text/own-changes.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
-import { commitAt, git, isIn } from './git.ts'
+import { commitAt, git, isIn, tell } from './git.ts'
 import { historyOf } from './history.ts'
 import { checkedOut } from './merged-branch.ts'
 import { findBase, isReachable, switchTo } from './session-cut.ts'
 import { changeJson, readJson } from './store.ts'
-import { commitOf } from './tree-record.ts'
 import { endUnwritten } from './work.ts'
 import { findAllWorks } from './works.ts'
 
@@ -42,8 +41,8 @@ export async function takeBranch($: EngineInterface, scope: Scope & Partial<Pick
   if (!(await isIn($, workspace, left ?? session.beganAt, 'HEAD', 'no'))) return null
   // What a merge of the main version brought along may be older.
   const listed = await git($, workspace, ['log', '--first-parent', '--format=%cI', `${session.beganAt}..HEAD`])
-  if (listed === 'missing' || listed.exitCode !== 0) return null
-  const since = listed.stdout.split('\n').filter((at) => at !== '')
+  if (listed.kind !== 'done') return null
+  const since = listed.printed.split('\n').filter((at) => at !== '')
   if (since.length === 0 || since.some((at) => Date.parse(at) < Date.parse(session.start))) return null
   const { items } = await findAllWorks($, roots)
   if (items.some((one) => one.workspace === workspace && one.sessions.some((other) => other.branch === branch))) return null
@@ -53,8 +52,8 @@ export async function takeBranch($: EngineInterface, scope: Scope & Partial<Pick
   const unwritten = endUnwritten(written)
   if (unwritten !== null) throw new Error(unwritten.text)
   const isEmpty = session.isBranchOurs === true && left === session.beganAt
-  const deleted = isEmpty ? await git($, workspace, ['branch', '-d', own]) : 'missing'
-  scope.notes?.push(workTexts.branchTaken(branch, own, deleted !== 'missing' && deleted.exitCode === 0))
+  const isDeleted = isEmpty && (await tell($, workspace, ['branch', '-d', own])) === null
+  scope.notes?.push(workTexts.branchTaken(branch, own, isDeleted))
   return branch
 }
 
@@ -90,7 +89,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   const switched = await switchTo($, folder, ['--no-guess', branch])
   if (switched.kind === 'done') return goes
   if (switched.kind === 'partly') return stops(sessionCutTexts.filesHeld(switched.words))
-  const isThere = (await commitOf($, folder, `refs/heads/${branch}`)) !== null
+  const isThere = (await commitAt($, folder, `refs/heads/${branch}`)) !== null
   return stops(
     isThere ? sessionCutTexts.notSwitched(branch, switched.words) : ownChangesTexts.notThere(whose, switched.words),
   )

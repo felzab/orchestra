@@ -1,7 +1,6 @@
 // Whether a folder has git, by the one function that the order, the dispatch and the look at the folder ask.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { GitResult } from '../mod/io/git.ts'
 import { historyOf } from '../mod/io/history.ts'
 import { inProject, makeCaller, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -22,7 +21,7 @@ function shop() {
 
 /** A folder where git ends with 128 and says this. */
 const refusing = (stderr: string, files = {}): EngineInterface => {
-  const answer: GitResult = { exitCode: 128, stdout: '', stderr: `${stderr}\n` }
+  const answer = { exitCode: 128, stdout: '', stderr: `${stderr}\n` }
   return { ...makeCaller({ files }).$, process: { run: () => Promise.resolve(answer) } } as unknown as EngineInterface
 }
 

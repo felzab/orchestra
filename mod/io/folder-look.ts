@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { type FolderLook, tooLargeFrom } from '../core/folder.ts'
 import type { Scope } from '../core/types.ts'
 import { wayOut } from '../core/way-out.ts'
-import { git } from './git.ts'
+import { listStatus } from './commit-own.ts'
 import { historyOf } from './history.ts'
 import { refusedPlaceOf } from './refused-places.ts'
 import { reach } from './store.ts'
@@ -82,22 +82,11 @@ async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
 }
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
-  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes, and without `-unormal` a setting of
-  // the person's can leave the new files out. A project further down is a link to one of its commits here, so what is
-  // changed inside it is no file of this folder's to commit. Once it stands at another commit, that is.
-  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal', '--ignore-submodules=dirty'])
-  // One that is longer than a call gives back ends in the middle of a path.
-  if (answer === 'missing' || answer.exitCode !== 0 || answer.isCut) {
-    throw new Error(answer === 'missing' ? answer : answer.stderr)
-  }
-  const entries = answer.stdout.split('\0').filter((entry) => entry !== '')
-  const paths: string[] = []
-  for (let at = 0; at < entries.length; at += 1) {
-    const entry = entries[at] ?? ''
-    paths.push(entry.slice(3))
-    // The old name of a file that was renamed or copied stands behind it, as an entry of its own.
-    if (/[RC]/.test(entry.slice(0, 2))) at += 1
-  }
+  // Without `-unormal` a setting of the person's can leave the new files out. A project further down is a link to one of its
+  // commits here, so what is changed inside it is no file of this folder's to commit. Once it stands at another commit, that is.
+  const listed = await listStatus($, folder, ['-unormal', '--ignore-submodules=dirty'])
+  if (listed.kind === 'failed') throw new Error(listed.text)
+  const paths = listed.changes.map(({ path }) => path)
   return paths.length === 0 ? [] : [{ kind: 'uncommitted', paths }]
 }
 

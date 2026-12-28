@@ -1,6 +1,6 @@
 // The folder a conversation runs in, in one spelling.
 import type { EngineInterface } from 'claude-code'
-import { git } from './git.ts'
+import { git, type GitAnswer } from './git.ts'
 import { reach } from './store.ts'
 
 export interface Workspace {
@@ -18,9 +18,9 @@ export async function findWorkspace($: EngineInterface, folder: string): Promise
   // No local path is spelled so, on no system.
   if (path.startsWith('//')) return { path, gitRefusal: null }
   // Where there is no checkout, git answers the first question and fails at the second.
-  const { printed, refusal } = await askGit($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
-  const [common = '', top = ''] = printed.split('\n')
-  const gitRefusal = common === '' ? refusal : null
+  const answer = await git($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
+  const [common = '', top = ''] = 'printed' in answer ? answer.printed.split('\n') : []
+  const gitRefusal = common === '' ? refusalOver(answer) : null
   if (top === '' || top === path || (await isIgnored($, path))) return { path, gitRefusal }
   return { path: await spellPath($, top), gitRefusal }
 }
@@ -31,8 +31,8 @@ export async function findWorkspace($: EngineInterface, folder: string): Promise
  */
 export async function isIgnored($: EngineInterface, folder: string): Promise<boolean> {
   const answer = await git($, folder, ['check-ignore', '-q', folder])
-  if (answer !== 'missing' && answer.exitCode > 1) throw new Error(answer.stderr)
-  return answer !== 'missing' && answer.exitCode === 0
+  if (answer.kind === 'refused' && answer.code > 1) throw new Error(answer.words)
+  return answer.kind === 'done'
 }
 
 /**
@@ -78,37 +78,21 @@ export interface Branches {
 }
 
 export async function listBranches($: EngineInterface, folder: string): Promise<Branches> {
-  const { printed, refusal } = await askGit($, folder, [
-    'for-each-ref',
-    '--format=%(refname)',
-    'refs/heads',
-    'refs/remotes',
-  ])
-  const names = printed.split('\n').map((ref) => ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, ''))
-  return { branches: [...new Set(names.filter((name) => name !== ''))], gitRefusal: refusal }
+  const answer = await git($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'])
+  if (answer.kind !== 'done') return { branches: [], gitRefusal: refusalOver(answer) }
+  const names = answer.printed.split('\n').map((ref) => ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, ''))
+  return { branches: [...new Set(names.filter((name) => name !== ''))], gitRefusal: null }
 }
 
-interface GitAnswer {
-  /** What it printed, also where it then failed. */
-  readonly printed: string
-  /** What it said where it failed, or `null` where it did not, and where the folder lies outside git. */
-  readonly refusal: string | null
-}
-
-async function askGit($: EngineInterface, folder: string, question: readonly string[]): Promise<GitAnswer> {
-  // One that ran out of its time says nothing of the folder, and "outside git" would hide its works: it rejects.
-  const answer = await git($, folder, question)
-  if (answer === 'missing') return { printed: '', refusal: null }
-  const { exitCode, stdout, stderr } = answer
-  const isRefused = exitCode !== 0 && !saysOutside(stderr)
-  return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
-}
+/** What git said where it would not read the folder, or `null` where it did, where it is missing and outside git. */
+const refusalOver = (answer: GitAnswer): string | null =>
+  answer.kind === 'done' || answer.kind === 'missing' || saysOutside(answer.words) ? null : answer.words
 
 /**
  * Whether git says that it found no repository: `not a git repository (or any ...`. Without the bracket it speaks of a
  * worktree whose main checkout is gone, and that is no folder outside git.
  */
-export const saysOutside = (stderr: string): boolean => stderr.includes('repository (or any')
+export const saysOutside = (words: string): boolean => words.includes('repository (or any')
 
 /**
  * Reads the two forms Claude Code itself does not: it takes the long-path prefix for a network location, and for a

@@ -14,6 +14,8 @@ interface Answer {
 /** What Claude Code's own two values look like, by which it switches the hooks off. */
 const switchedOff = 'command\t/dev/null\ncommand\t/dev/null\n'
 const refused: Answer = { exitCode: 1, stdout: '', stderr: 'the till has no test\n' }
+/** The same as a caller gets it. */
+const said = { kind: 'refused', code: 1, printed: '', words: 'the till has no test' }
 
 /**
  * The folder `/shop` with a git that knows these values of `core.hooksPath`, each with its scope, and answers a commit by
@@ -50,7 +52,7 @@ test('a commit runs with the hooks in the folder git keeps, given as a whole pat
   ] as const) {
     const { $, commits } = shopWithHooks(values)
     // What a hook says reaches the caller as it is.
-    expect(await gitWithHooks($, folder, ['commit', '-F', '-'], { stdin: 'Till' })).toEqual(refused)
+    expect(await gitWithHooks($, folder, ['commit', '-F', '-'], { stdin: 'Till' })).toEqual(said)
     expect(commits).toEqual([[['-c', 'core.hooksPath=/shop/.git/hooks', 'commit', '-F', '-'], folder, 600_000, 'Till']])
   }
 })
@@ -100,7 +102,9 @@ test('nothing is committed where git cannot say which hooks there are', async ()
     ['config', 'missing'],
   ] as const) {
     const { $, commits } = shopWithHooks(switchedOff, { [command]: answer })
-    expect(await gitWithHooks($, '/shop', ['commit', '-m', 'Till'])).toEqual(answer)
+    expect(await gitWithHooks($, '/shop', ['commit', '-m', 'Till'])).toMatchObject(
+      answer === 'missing' ? { kind: 'missing' } : { kind: 'refused', words: 'fatal: bad config line 1' },
+    )
     expect(commits).toEqual([])
   }
 })

@@ -52,8 +52,8 @@ export async function barOf($: EngineInterface, scope: Scope & Partial<Pick<Call
 /** The branch a checkout stands on, `null` where it stands on none, or git's words where it does not say. */
 export async function branchAt($: EngineInterface, folder: string): Promise<Phase<{ readonly branch: string | null }>> {
   const shown = await git($, folder, ['branch', '--show-current'])
-  if (shown === 'missing') return stops(branchBarTexts.noGit)
-  if (shown.exitCode !== 0) return stops(branchBarTexts.gitRefusal(folder, shown.stderr.trim()))
-  const branch = shown.stdout.trim()
+  if (shown.kind === 'missing') return stops(branchBarTexts.noGit)
+  if (shown.kind !== 'done') return stops(branchBarTexts.gitRefusal(folder, shown.words))
+  const branch = shown.printed.trim()
   return { kind: 'goes', said: [], branch: branch === '' ? null : branch }
 }

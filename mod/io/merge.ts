@@ -3,9 +3,10 @@ import type { EngineInterface } from 'claude-code'
 import type { Phase } from '../core/types.ts'
 import { branchBarTexts } from '../text/branch-bars.ts'
 import { mergeTexts } from '../text/merge.ts'
-import { git, type GitResult, isIn } from './git.ts'
+import { type Change, listStatus } from './commit-own.ts'
+import { ask, commitAt, git, isIn, isLate, refusalIn, tell } from './git.ts'
 import { heldFileIn } from './held-file.ts'
-import { gitWithHooks, isLate } from './hooks.ts'
+import { gitWithHooks } from './hooks.ts'
 import { branchAt } from './branch-bars.ts'
 
 /**
@@ -23,17 +24,18 @@ export async function bringIn(
   if (at.kind === 'stops') return at
   if (at.branch !== branch) return { kind: 'stops', text: branchBarTexts.otherBranch(at.branch, branch) }
   // Git would refuse too, with the hint to merge or rebase in the person's folder.
-  if ((await printed($, folder, ['rev-parse', 'HEAD'])).trim() !== tip) {
+  if ((await commitAt($, folder, 'HEAD')) !== tip) {
     return { kind: 'stops', text: mergeTexts.moved(branch) }
   }
 
   // Git would go through beside this one alone, and delete the message it was to be committed with.
-  if ((await printed($, folder, ['rev-parse', '--verify', '--quiet', 'REVERT_HEAD'])) !== '') return { kind: 'stops', text: mergeTexts.openRevert }
+  if ((await commitAt($, folder, 'REVERT_HEAD')) !== null) return { kind: 'stops', text: mergeTexts.openRevert }
 
   const changes = await changesOf($, folder, tip, commit)
   const lacking = await lackingIn($, folder, changes)
-  const status = await statusOf($, folder)
-  const own = status.map(({ path }) => path)
+  const status = await listStatus($, folder)
+  if (status.kind === 'failed') return { kind: 'stops', text: status.text }
+  const own = status.changes.map(({ path }) => path)
   const ended = await stepForward($, folder, commit)
   if (await isIn($, folder, commit, 'HEAD', 'no')) {
     return { kind: 'goes', said: await nameLying($, folder, changes) }
@@ -42,10 +44,10 @@ export async function bringIn(
   const { halfWay, unlike } = await putBackChanged($, folder, changes, own)
   const lying = await clearNew($, folder, changes, lacking)
   if (ended.kind === 'broke') throw ended.fault
-  const words = ended.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
+  const words = ended.kind === 'late' ? null : ended.words
   const held = words === null ? null : heldFileIn(words)
   const isOfPerson = /would (?:be overwritten|lose untracked)/.test(words ?? '')
-  const halfStaged = pathsWith(halfStagedCode, status).filter((path) => changes.some((one) => one.path === path))
+  const halfStaged = pathsWith(halfStagedCode, status.changes).filter((path) => changes.some((one) => one.path === path))
   const reasons = [
     words === null ? mergeTexts.late : mergeTexts.refused(words),
     ...(held === null ? [] : [mergeTexts.held(`${folder}/${held}`)]),
@@ -83,7 +85,7 @@ async function putBackChanged(
   if (found.halfWay.length === 0) return found
   const stdin = found.halfWay.map((path) => `${path}\0`).join('')
   const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
-  await git($, folder, ['--literal-pathspecs', 'checkout', ...byInput], { stdin })
+  await tell($, folder, ['--literal-pathspecs', 'checkout', ...byInput], { stdin })
   return look()
 }
 
@@ -94,15 +96,17 @@ async function putBackChanged(
 async function nameLying($: EngineInterface, folder: string, changes: readonly Changed[]): Promise<readonly string[]> {
   const deleted = changes.filter(({ letter }) => letter === 'D').map(({ path }) => path)
   const there = await standing($, folder, deleted)
-  // Where only the case of a name changed, Windows finds the old one too, and git alone knows better.
-  const untracked = there.length === 0 ? [] : pathsWith(/^\?\?/, await statusOf($, folder))
-  const lying = there.filter((path) => untracked.includes(path))
+  if (there.length === 0) return []
+  // Where only the case of a name changed, Windows finds the old one too, and git alone knows better. Where it does not
+  // say, each is named, since all of them stand there.
+  const status = await listStatus($, folder)
+  const lying = status.kind === 'failed' ? there : there.filter((path) => pathsWith(/^\?\?/, status.changes).includes(path))
   return lying.length === 0 ? [] : [mergeTexts.stillThere(lying)]
 }
 
 /** How git's step ended: with an answer, by its ten minutes, or by a fault, which counts once all is put back. */
 type Ended =
-  | { readonly kind: 'answered'; readonly answer: GitResult | 'missing' }
+  | { readonly kind: 'answered'; readonly words: string }
   | { readonly kind: 'late' }
   | { readonly kind: 'broke'; readonly fault: unknown }
 
@@ -110,8 +114,7 @@ async function stepForward($: EngineInterface, folder: string, commit: string): 
   try {
     // With the person's `merge.autoStash` git would take a change they staged out of the index, and its version with it.
     const args = ['-c', 'merge.autoStash=false', 'merge', '--ff-only', '--no-overwrite-ignore', commit]
-    const answer = await gitWithHooks($, folder, args)
-    return { kind: 'answered', answer }
+    return { kind: 'answered', words: refusalIn(await gitWithHooks($, folder, args)) ?? '' }
   } catch (fault) {
     return isLate(fault) ? { kind: 'late' } : { kind: 'broke', fault }
   }
@@ -135,7 +138,7 @@ async function changesOf(
   from: string,
   to: string,
 ): Promise<readonly Changed[]> {
-  const raw = await printed($, folder, ['diff', '--raw', '-z', '--no-renames', '--no-abbrev', from, to])
+  const raw = await ask($, folder, ['diff', '--raw', '-z', '--no-renames', '--no-abbrev', from, to])
   return [...raw.matchAll(/:\S+ \S+ \S+ (\S+) ([A-Z])\0([^\0]+)\0/g)].map(([, blob = '', letter = '', path = '']) => ({
     path,
     letter,
@@ -190,41 +193,21 @@ async function clearNew(
   return standing($, folder, lying)
 }
 
-/** Git's name for what each of these files holds. */
+/** Git's name for what each of these files holds, and none where it cannot open one of them. */
 async function blobsOf($: EngineInterface, folder: string, paths: readonly string[]): Promise<readonly string[]> {
   if (paths.length === 0) return []
   const stdin = paths.map((path) => `${path}\n`).join('')
-  return (await printed($, folder, ['hash-object', '--stdin-paths'], stdin)).split('\n')
+  const answer = await git($, folder, ['hash-object', '--stdin-paths'], { stdin })
+  return answer.kind === 'done' ? answer.printed.split('\n') : []
 }
 
-/** A line of `git status`: its two letters and its path. */
-interface StatusLine {
-  readonly code: string
-  readonly path: string
-}
-
-async function statusOf($: EngineInterface, folder: string): Promise<readonly StatusLine[]> {
-  // With each file of a new folder, since git would name the folder alone.
-  const lines = await printed($, folder, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
-  return lines
-    .split('\0')
-    .filter((line) => line !== '')
-    .map((line) => ({ code: line.slice(0, 2), path: line.slice(3) }))
+/** What is changed in the folder. Where git does not say so whole it throws, since no answer is not "nothing". */
+async function statusOf($: EngineInterface, folder: string): Promise<readonly Change[]> {
+  const listed = await listStatus($, folder)
+  if (listed.kind === 'failed') throw new Error(listed.text)
+  return listed.changes
 }
 
 /** Each path whose two letters are such. */
-const pathsWith = (code: RegExp, status: readonly StatusLine[]): readonly string[] =>
+const pathsWith = (code: RegExp, status: readonly Change[]): readonly string[] =>
   status.filter((line) => code.test(line.code)).map(({ path }) => path)
-
-/** What git printed, or an empty text where it failed: the step itself then fails too and says why. */
-async function printed($: EngineInterface, folder: string, args: readonly string[], stdin?: string): Promise<string> {
-  const answer = await git($, folder, args, stdin === undefined ? {} : { stdin })
-  return answer === 'missing' || answer.exitCode !== 0 ? '' : answer.stdout
-}
-
-/** Why git did not do what it was asked, in its own words, or `null` where it did. */
-function failureOf(answer: GitResult | 'missing'): string | null {
-  if (answer === 'missing') return mergeTexts.noGit
-  const { exitCode, stdout, stderr } = answer
-  return exitCode === 0 ? null : `${stdout}\n${stderr}`.trim()
-}

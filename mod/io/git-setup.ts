@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
-import { askGit, commitOwn, isPrivateName, listStatus } from './commit-own.ts'
+import { askGit, commitOwn, eachFile, isPrivateName, listStatus } from './commit-own.ts'
 import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
 import { spellPath } from './workspace.ts'
@@ -42,7 +42,7 @@ export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase>
   await $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)
 
   // What git still reports was left out by its path, and what it ignores by a line.
-  const left = await listStatus($, workspace, '--ignored=matching')
+  const left = await listStatus($, workspace, [...eachFile, '--ignored=matching'])
   if (left.kind === 'failed') return { kind: 'stops', text: left.text }
   const paths = left.changes
     .filter(({ code, path }) => code === '??' || (code === '!!' && isPrivateName(path)))

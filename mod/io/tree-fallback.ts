@@ -5,16 +5,16 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Helper } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
-import { git } from './git.ts'
+import { commitAt, git, tell } from './git.ts'
 import { look } from './holder.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { readJson } from './store.ts'
-import { branchOf, commitOf, listTrees, noteTree } from './tree-record.ts'
+import { branchOf, listTrees, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
 
 /** Ten minutes, the most Claude Code gives a call. */
-const makingLimit = 10 * 60 * 1000
+const longest = { timeoutMs: 10 * 60 * 1000 }
 
 /** Why git made no tree, in its own words. */
 interface NoTree {
@@ -84,8 +84,8 @@ async function remake(
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
   const branch = agent.branch ?? branchOf(agentId)
-  const found = await ask($, scope.place.workspace, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`])
-  if ('refusal' in found) return found
+  const found = await git($, scope.place.workspace, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`], longest)
+  if (found.kind !== 'done') return { refusal: found.words }
   const hasBranch = found.printed.split('\n').includes(`refs/heads/${branch}`)
   const bar = await whatBars($, scope, path, branch)
   if (bar !== null) return bar
@@ -134,14 +134,9 @@ async function whatBars($: EngineInterface, scope: Scope, path: string, branch: 
   if (holder !== undefined) return { refusal: treeFallbackTexts.elsewhere(branch, holder.path) }
   if (own === null || own.branch === branch) return null
   if (own.branch !== null) return { refusal: treeFallbackTexts.otherBranch(own.branch, branch) }
-  const holding = await ask($, scope.place.workspace, [
-    'for-each-ref',
-    '--format=%(refname)',
-    '--contains',
-    own.head,
-    'refs/heads',
-  ])
-  if ('refusal' in holding) return holding
+  const names = ['for-each-ref', '--format=%(refname)', '--contains', own.head, 'refs/heads']
+  const holding = await git($, scope.place.workspace, names, longest)
+  if (holding.kind !== 'done') return { refusal: holding.words }
   return holding.printed === '' ? { refusal: treeFallbackTexts.noBranch(own.head) } : null
 }
 
@@ -154,8 +149,8 @@ async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Prom
 /** On a new branch, at the commit the session's checkout stands on, which the log then names. */
 async function addAnew($: EngineInterface, scope: Scope, gone: AgentTree): Promise<AgentTree | NoTree> {
   const { path, branch } = gone
-  const head = await ask($, scope.place.workspace, ['rev-parse', '--verify', 'HEAD'])
-  if ('refusal' in head) return head
+  const head = await git($, scope.place.workspace, ['rev-parse', '--verify', 'HEAD'], longest)
+  if (head.kind !== 'done') return { refusal: head.words }
   const commit = head.printed.trim()
   const tree = { ...gone, commit }
   await noteTree($, scope, tree)
@@ -178,7 +173,7 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   const branch = work?.kind === 'found' ? (findOpenSession(work.value)?.branch ?? null) : null
   // Without a recorded branch, what the session's checkout stands on.
   const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
-  const commit = await commitOf($, workspace, start)
+  const commit = await commitAt($, workspace, start).catch(() => null)
   const path = `${root}/.claude/worktrees/agent-${agentId}`
   return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
 }
@@ -197,27 +192,12 @@ async function add(
   try {
     // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
     const long = ['-c', 'core.longpaths=true']
-    const answer = await git($, scope.place.workspace, [...long, 'worktree', 'add', ...args], {
-      timeoutMs: makingLimit,
-    })
-    if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
-    return answer.exitCode === 0 ? tree : { refusal: answer.stderr.trim() }
+    const refusal = await tell($, scope.place.workspace, [...long, 'worktree', 'add', ...args], longest)
+    return refusal === null ? tree : { refusal }
   } catch (error) {
     // It outlasted its time. What it left stands noted, and nothing is deleted here.
     return { refusal: unfinished(tree.path, wordError(error)) }
   }
-}
-
-/** What git printed in this folder, or why it did not answer. A failure is never taken for an empty answer. */
-async function ask(
-  $: EngineInterface,
-  folder: string,
-  args: readonly string[],
-): Promise<{ readonly printed: string } | NoTree> {
-  const answer = await git($, folder, args, { timeoutMs: makingLimit })
-  if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
-  if (answer.exitCode !== 0) return { refusal: answer.stderr.trim() }
-  return answer.isCut === true ? { refusal: treeFallbackTexts.cutOff } : { printed: answer.stdout }
 }
 
 /**
@@ -230,18 +210,17 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
   try {
     const main = await mainCheckoutOf($, scope.place.workspace)
     if (!(await $.fs.exists(`${main}/${list}`))) return null
-    const named = await ask($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'])
-    if ('refusal' in named) return treeFallbackTexts.notCopied(named.refusal)
+    const named = await git($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'], longest)
+    if (named.kind !== 'done') return treeFallbackTexts.notCopied(named.words)
     // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
     const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
     if (paths.length === 0) return null
     // One that git does not ignore would count as the agent's work. It ends with 1 where it ignores none of them.
     const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
-    if (ignored === 'missing' || ignored.exitCode > 1) {
-      return treeFallbackTexts.notCopied(ignored === 'missing' ? treeFallbackTexts.gitMissing : ignored.stderr.trim())
-    }
+    if (ignored.kind === 'refused' && ignored.code === 1) return null
+    if (ignored.kind !== 'done') return treeFallbackTexts.notCopied(ignored.words)
     let failed: string | null = null
-    for (const path of ignored.stdout.split('\0').filter((one) => one !== '')) {
+    for (const path of ignored.printed.split('\0').filter((one) => one !== '')) {
       try {
         if (!(await $.fs.exists(`${tree.path}/${path}`))) await copyFile($, `${main}/${path}`, `${tree.path}/${path}`)
       } catch (error) {
@@ -263,7 +242,7 @@ async function copyFile($: EngineInterface, from: string, to: string): Promise<v
   const { platform } = await $.session.info()
   if (platform === 'windows') return $.fs.copy(from, to)
   const command = 'mkdir -p "$(dirname "$2")" && cp -p "$1" "$2"'
-  const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], { timeoutMs: makingLimit })
+  const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], longest)
   if (exitCode !== 0) throw new Error(stderr.trim())
 }
 

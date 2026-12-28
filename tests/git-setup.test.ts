@@ -191,7 +191,7 @@ test('a step that fails ends the set-up with the words of git and no commit, and
       'add',
       (_command, runOut) => {
         runOut()
-        return Promise.reject(new Error('did not finish'))
+        return Promise.reject(new Error('$.process.run(git) aborted: still running after 600000ms'))
       },
       commitOwnTexts.tooLong,
     ],

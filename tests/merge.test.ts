@@ -36,7 +36,10 @@ function project(first: Files, newer: Files) {
   const steps: (readonly string[])[] = []
   /** What happens once git has ended the step, before the program hears of it. What it throws ends the call. */
   const after: { step: () => void } = { step: () => undefined }
+  /** What git answers a look at what is changed with, where a test says so. */
+  const status: { answer: object | null } = { answer: null }
   const run = async (argv: readonly string[], init: { readonly cwd?: string }) => {
+    if (argv.includes('status') && status.answer !== null) return status.answer
     const answer = await engine.$.process.run(argv, init)
     if (argv.includes('merge')) {
       steps.push(argv.slice(argv.indexOf('merge') - 2))
@@ -47,7 +50,7 @@ function project(first: Files, newer: Files) {
   const $ = { ...engine.$, process: { run } } as unknown as EngineInterface
   const commits = { tip: git.commitOf('main') ?? '', commit: git.commitOf('newer') ?? '' }
   return {
-    ...{ files, git, commit, after, steps, commits },
+    ...{ files, git, commit, after, status, steps, commits },
     bringIn: () => bringIn($, { folder: '/shop', branch: 'main', ...commits }),
     /** The branch, the tip, what git names as changed, and every file, so that a step which leaves anything behind differs. */
     state: () => ({
@@ -120,6 +123,35 @@ test("where a held file stops the checkout half way, git's files go back and nob
   git.run('/shop', ['checkout', '--', 'changed.txt'])
   expect((await made.bringIn()).kind).toBe('goes')
   expect([files.get('/shop/a.txt'), files.get('/shop/own.txt')]).toEqual(['b\n', 'unsaved\n'])
+})
+
+test('where git does not say whole what is changed, that is never taken for nothing', async () => {
+  const refused = { exitCode: 128, stdout: '', stderr: 'fatal: index file corrupt\n' }
+  const cut = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: true }
+  for (const [answer, words] of [
+    [refused, 'index file corrupt'],
+    [cut, 'cannot list them all'],
+  ] as const) {
+    // Before the step the checkout stays.
+    const made = project({ 'a.txt': 'was\n', 'b.txt': 'was\n' }, { 'a.txt': 'new\n', 'b.txt': null })
+    const before = made.state()
+    made.status.answer = answer
+    expect(await made.bringIn()).toMatchObject({ kind: 'stops', text: expect.stringContaining(words) })
+    expect([made.steps, made.state()]).toEqual([[], before])
+    // Behind a step that stopped half way nobody says that all is put back.
+    made.status.answer = null
+    made.git.held.add('/shop/a.txt')
+    made.after.step = () => (made.status.answer = answer)
+    await expect(made.bringIn()).rejects.toThrow(words)
+    // Behind one that went through each file is named that was to go and stands there.
+    made.git.held.clear()
+    made.status.answer = null
+    made.after.step = () => {
+      made.files.set('/shop/b.txt', 'was\n')
+      made.status.answer = answer
+    }
+    expect(await made.bringIn()).toMatchObject({ kind: 'goes', said: [expect.stringContaining('- b.txt')] })
+  }
 })
 
 test('the checkout is not moved over what the person has there, and the answer says why', async () => {

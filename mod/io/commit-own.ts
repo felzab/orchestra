@@ -4,7 +4,7 @@ import { takeInGroups } from '../core/groups.ts'
 import type { Scope } from '../core/types.ts'
 import { commitOwnTexts } from '../text/commit-own.ts'
 import { makeRuleSieve, ruleFor } from './deny-rules.ts'
-import { git } from './git.ts'
+import { git, isLate } from './git.ts'
 import { heldFileIn } from './held-file.ts'
 import { reach } from './store.ts'
 
@@ -18,27 +18,20 @@ export const isPrivateName = (path: string): boolean => /(?:^|\/)(?:\.env[^/]*|[
 
 /** What git printed, or why it did not do it: in its own `words`, and in `text` as a person reads it. */
 type Asked =
-  | { readonly kind: 'done'; readonly printed: string; readonly isCut: boolean }
+  | { readonly kind: 'done'; readonly printed: string }
+  /** It did it, and said more than Claude Code hands on. */
+  | { readonly kind: 'cut' }
   | { readonly kind: 'failed'; readonly words: string; readonly text: string }
 
 /** Runs git without the repository's hooks, with the ten minutes a step of the set-up has. */
-export async function askGit(
-  $: EngineInterface,
-  folder: string,
-  args: readonly string[],
-  stdin?: string,
-): Promise<Asked> {
-  const from = await $.clock.now()
+export async function askGit($: EngineInterface, folder: string, args: readonly string[], stdin?: string): Promise<Asked> {
   try {
     const answer = await git($, folder, args, { timeoutMs: stepLimit, ...(stdin === undefined ? {} : { stdin }) })
-    if (answer === 'missing') return { kind: 'failed', words: '', text: commitOwnTexts.notStarted }
-    if (answer.exitCode === 0) {
-      return { kind: 'done', printed: answer.stdout, isCut: answer.isCut === true }
-    }
-    const words = answer.stderr.trim() || answer.stdout.trim()
-    return { kind: 'failed', words, text: commitOwnTexts.refused(words) }
+    if (answer.kind === 'done' || answer.kind === 'cut') return answer
+    const { kind, words } = answer
+    return { kind: 'failed', words, text: kind === 'missing' ? words : commitOwnTexts.refused(words) }
   } catch (error) {
-    if ((await $.clock.now()) - from < stepLimit) throw error
+    if (!isLate(error)) throw error
     return { kind: 'failed', words: '', text: commitOwnTexts.tooLong }
   }
 }
@@ -49,17 +42,21 @@ export interface Change {
   readonly path: string
 }
 
-/** What `git status` lists, each file of a new folder by itself, or why there is no whole list. */
-export async function listStatus(
-  $: EngineInterface,
-  folder: string,
-  ...options: readonly string[]
-): Promise<{ readonly kind: 'done'; readonly changes: readonly Change[] } | { kind: 'failed'; readonly text: string }> {
-  const listed = await askGit($, folder, ['status', '--porcelain', '-z', '-uall', '--no-renames', ...options])
+type Listed = { readonly kind: 'done'; readonly changes: readonly Change[] } | { readonly kind: 'failed'; readonly text: string }
+
+/** Each file of a new folder by itself, and a renamed one as the two it was and is. */
+export const eachFile: readonly string[] = ['-uall', '--no-renames']
+
+/** What `git status` lists by these options, or why there is no whole list. */
+export async function listStatus($: EngineInterface, folder: string, options = eachFile): Promise<Listed> {
+  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes.
+  const listed = await askGit($, folder, ['status', '--porcelain', '-z', ...options])
+  if (listed.kind === 'cut') return { kind: 'failed', text: commitOwnTexts.tooMany }
   if (listed.kind === 'failed') return listed
-  if (listed.isCut) return { kind: 'failed', text: commitOwnTexts.tooMany }
   const entries = listed.printed.split('\0').filter((entry) => entry !== '')
-  return { kind: 'done', changes: entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) })) }
+  const changes = entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
+  // Where git shows a rename as one, the old name stands behind it, as an entry of its own.
+  return { kind: 'done', changes: changes.filter((_one, index) => !/[RC]/.test(changes[index - 1]?.code ?? '')) }
 }
 
 /** The paths no commit of orchestra's may take, each from the repository's root. */

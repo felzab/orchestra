@@ -4,8 +4,8 @@ import { StepFailed } from '../core/fault.ts'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
-import { git } from '../io/git.ts'
 import { mainCheckoutOf, placesOf } from '../io/own-places.ts'
+import { listTrees } from '../io/tree-record.ts'
 import { spellOrNull, spellPath, wholePath } from '../io/workspace.ts'
 import { editFenceSteps, editFenceTexts } from '../text/edit-fence.ts'
 
@@ -60,13 +60,11 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   const main = await mainCheckoutOf($, workspace)
   if (main === workspace || !isFileOf(main, path)) return null
   // A bare repository has worktrees too, and no checkout beside them. A worktree may stand elsewhere below the main one.
-  const listed = await git($, workspace, ['worktree', 'list', '--porcelain'])
-  if (listed === 'missing' || listed.exitCode !== 0) {
-    throw new StepFailed(editFenceSteps.listWorktrees, new Error(listed === 'missing' ? listed : listed.stderr))
-  }
-  if (/^bare$/m.test(listed.stdout)) return null
-  const [, ...others] = [...listed.stdout.matchAll(/^worktree (.+)$/gm)].map(([, folder = '']) => folder)
+  const [first, ...others] = await listTrees($, workspace).catch((error: unknown) => {
+    throw new StepFailed(editFenceSteps.listWorktrees, error)
+  })
+  if (first?.isBare === true) return null
   // One on a drive that is not there, or behind a link that leads nowhere, holds no file.
-  const trees = await Promise.all(others.map((folder) => spellOrNull($, folder)))
+  const trees = await Promise.all(others.map(({ path: tree }) => spellOrNull($, tree)))
   return trees.some((tree) => tree !== null && liesIn(path, tree)) ? null : `${workspace}${path.slice(main.length)}`
 }

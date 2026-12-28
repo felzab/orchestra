@@ -4,7 +4,7 @@ import { takeInGroups } from '../core/groups.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeReasons, treeTexts } from '../text/remove-tree.ts'
 import { runs } from './agents.ts'
-import { commitAt, git } from './git.ts'
+import { commitAt, tell } from './git.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { reach } from './store.ts'
 import { branchOf, listTrees } from './tree-record.ts'
@@ -56,7 +56,7 @@ async function takeAway($: EngineInterface, scope: Scope, agentId: string): Prom
   const words = entry === undefined ? null : await removeListed($, workspace, entry)
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
   if ((await commitAt($, workspace, `refs/heads/${branch}`)) === null) return left
-  const refusal = await refusalOf($, workspace, ['branch', '-D', branch])
+  const refusal = await tellLong($, workspace, ['branch', '-D', branch])
   return refusal === null ? left : [...left, treeTexts.branchLeft(branch, refusal)]
 }
 
@@ -99,20 +99,17 @@ export async function linksIn($: EngineInterface, tree: string): Promise<readonl
  * and an error before it began is thrown.
  */
 async function removeListed($: EngineInterface, workspace: string, { path, lock }: Listed): Promise<string | null> {
-  const locked = lock === null ? null : await refusalOf($, workspace, ['worktree', 'unlock', path])
+  const locked = lock === null ? null : await tellLong($, workspace, ['worktree', 'unlock', path])
   // By force, since git keeps a tree with a changed or a new file otherwise, and each tree with submodules.
-  const refusal = locked ?? (await refusalOf($, workspace, ['worktree', 'remove', '--force', path]))
+  const refusal = locked ?? (await tellLong($, workspace, ['worktree', 'remove', '--force', path]))
   if (refusal !== null && (await listTrees($, workspace)).some((one) => one.path === path)) throw new Error(refusal)
   return refusal
 }
 
 /**
- * What git said where it refused, or `null` where it did as it was told. What works on the files of a whole tree takes
- * longer than the 30 seconds a call has by itself. On Windows, unless it is set so, git opens no path of more than 260 signs,
- * and a removal stops half way there.
+ * As `tell`, for what works on the files of a whole tree, which takes longer than the 30 seconds a call has by itself. On
+ * Windows, unless it is set so, git opens no path of more than 260 signs, and a removal stops half way there.
  */
-async function refusalOf($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
-  const answer = await git($, folder, ['-c', 'core.longpaths=true', ...args], { timeoutMs: gitLimit })
-  if (answer === 'missing') throw new Error('git could not be started')
-  return answer.exitCode === 0 ? null : `${answer.stdout}\n${answer.stderr}`.trim()
+function tellLong($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
+  return tell($, folder, ['-c', 'core.longpaths=true', ...args], { timeoutMs: gitLimit })
 }
