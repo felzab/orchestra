@@ -96,12 +96,15 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /** The end of a work without a plan, or what holds it back: whoever checks it is an agent too, until they are out. */
-async function endOfSimple($: EngineInterface, scope: Scope, records: Records, session: Session, isHere: boolean): Promise<string> {
+async function endOfSimple($: EngineInterface, call: Call, records: Records, session: Session, isHere: boolean): Promise<string> {
   const isStopped = session.stoppedAt !== null
-  const check = await findCheckStand($, scope.place, records, session)
-  const isHeld = isStopped || (await isWeekHeld($, scope, records, session, check))
-  const hold = await findHold($, scope, { isStopped, isHeld }, isHere)
-  return hold === null ? sayEnd($, scope.place.roots, session, check) : estimateTexts.noEndNow(hold)
+  const check = await findCheckStand($, call.place, records, session)
+  const isHeld = isStopped || (await isWeekHeld($, call, records, session, check))
+  const hold = await findHold($, call, { isStopped, isHeld }, isHere)
+  if (hold !== null) return estimateTexts.noEndNow(hold)
+  // Behind the command that a person types where the work goes on, Claude has the next turn.
+  const byPerson = isHere ? 'claudeNext' : 'askThere'
+  return sayEnd($, call.place.roots, session, check, call.caller === 'person' ? byPerson : 'claude')
 }
 
 async function isWeekHeld($: EngineInterface, scope: Scope, records: Records, session: Session, check: CheckStand): Promise<boolean> {
@@ -215,9 +218,11 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   if (read.kind !== 'read' || session === null) return null
   if (goesByPast(read.records)) {
     const check = await findCheckStand($, call.place, read.records, session)
-    // Before the check there is no moment to name, and the person's stop and the week's are said beside it.
-    const isNone = check.sentAt === null || session.stoppedAt !== null || (await isWeekHeld($, call, read.records, session, check))
-    return isNone ? null : sayEnd($, call.place.roots, session, check)
+    // Before the check of a small one there is no moment to name, and the person's stop and the week's are said beside it.
+    const isNone = (check.sentAt === null && !check.isLarge) || session.stoppedAt !== null || (await isWeekHeld($, call, read.records, session, check))
+    if (isNone) return null
+    const byPerson = (await holdsFolder($, call)) ? 'askHere' : 'askThere'
+    return sayEnd($, call.place.roots, session, check, call.caller === 'person' ? byPerson : 'claude')
   }
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null

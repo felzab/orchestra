@@ -54,7 +54,7 @@ const amountOf = (minutes: number): readonly [string, string] => {
   const hours = minutes < 600 ? Math.round(minutes / 30) / 2 : Math.round(minutes / 60)
   return [String(hours), hours === 1 ? 'hour' : 'hours']
 }
-const span = (minutes: number): string => amountOf(minutes).join(' ')
+export const span = (minutes: number): string => amountOf(minutes).join(' ')
 /** The range behind a likely time, as `; it can take between 7 and 20 hours`, or nothing where both are told alike. */
 const orBetween = (from: number, to: number): string => {
   const [least, unit] = amountOf(from)
@@ -76,7 +76,7 @@ const dayOf = (at: string, now: number): string => {
 }
 
 /** The same, where the day is named only if it is another one, as `around 18:00`. */
-const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
+export const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
 
 /** An end likely in so many minutes as every place names it. It goes by the moment that is told, so one end has one form. */
 const whenOf = (minutes: number, end: string, now: number): string => {

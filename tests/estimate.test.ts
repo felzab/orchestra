@@ -661,7 +661,7 @@ test("a work's first session says by the project's last work whether the week ho
   expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
 })
 
-test("on Ultra, Max and Pro a project that has measured nothing hears what two works of orchestra's own say of the week, and on any other plan that nobody can say", async () => {
+for (const from of [0, 3]) test(`on Ultra, Max and Pro a project that has measured nothing hears what two works of orchestra's own say of the week, and on any other plan that nobody can say: from plan ${String(from)}`, async () => {
   // At this level each part is one agent.
   const sessions = [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] as const
   const large = { percent: 20, plan: { items: Array.from({ length: 63 }, (_, index) => item(`S${String(index + 1)}`)), sessions }, change: { way: 'quick' } } as const
@@ -678,7 +678,7 @@ test("on Ultra, Max and Pro a project that has measured nothing hears what two w
     // Two points were measured for the two agents of an earlier work.
     ['pro', { took: 2 }, 'Each agent took about 1 % of the week', 'about 100 % of the week', 'about 60 % of the week'],
   ] as const
-  for (const [planTier, work, says, ofHundred, ofSixty] of cases) {
+  for (const [planTier, work, says, ofHundred, ofSixty] of cases.slice(from, from + 3)) {
     const one = shop(large)
     for (const [path, text] of endedWork('old-0', work)) one.files.set(path, text)
     const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
@@ -1406,12 +1406,13 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
 }
 
 // Several short tests, since each has five seconds.
-for (const seed of [2, 3, 5, 7, 11, 13, 17, 19]) {
-  test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}`, async () => {
+for (const [seed, from] of [2, 3, 5, 7, 11, 13, 17, 19].flatMap((one) => [[one, 0], [one, 8]] as const)) {
+  test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}, from state ${String(from)}`, async () => {
     const draw = drawer(seed)
     const found: string[] = []
-    for (let number = 0; number < 16; number += 1) {
+    for (let number = 0; number < from + 8; number += 1) {
       const state = drawState(draw)
+      if (number < from) continue
       for (const what of await untruths(state)) found.push(`${what}: state ${String(number)}`)
     }
     expect(found).toEqual([])
@@ -1700,20 +1701,17 @@ async function walk(seed: number, steps: number, hasWeek = false): Promise<reado
 // that Claude alone had read (9), another conversation's (12), a raised level (20, 42), a last agent that takes long (43), a
 // part nobody can time (319), a half hour told more finely from close by (1263), nothing left that was counted (3728), and
 // a last agent that takes long behind an end asked for a minute before it (2764), and nobody left at two ends in turn (19).
-for (const seeds of [[0, 1, 5], [9, 12, 19, 20], [42, 43, 319], [1263, 3728, 2764]]) {
-  test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
-    const found: string[] = []
-    for (const seed of seeds) found.push(...(await walk(seed, 12)))
-    expect(found).toEqual([])
+// Each is a test of its own, since a test has five seconds.
+for (const seed of [0, 1, 5, 9, 12, 19, 20, 42, 43, 319, 1263, 3728, 2764]) {
+  test(`however a work goes on, the person hears each new end once and from everywhere the same: work ${String(seed)}`, async () => {
+    expect(await walk(seed, 12)).toEqual([])
   })
 }
 
 // The same where the week fills, runs up to the stop and begins anew. Each of these was found among thousands as well: two
 // conversations that did not say the same of a pause (1286, 1967), and a told end that went without a word (1178, 1346).
-for (const seeds of [[1, 1178, 1286], [2, 1346, 1967]]) {
-  test(`however the week goes on beside it, every place says the same of the pause: works ${seeds.join(', ')}`, async () => {
-    const found: string[] = []
-    for (const seed of seeds) found.push(...(await walk(seed, 12, true)))
-    expect(found).toEqual([])
+for (const seed of [1, 1178, 1286, 2, 1346, 1967]) {
+  test(`however the week goes on beside it, every place says the same of the pause: work ${String(seed)}`, async () => {
+    expect(await walk(seed, 12, true)).toEqual([])
   })
 }

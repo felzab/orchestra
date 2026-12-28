@@ -479,25 +479,25 @@ test('a report that is sent back takes no class off what it found before', async
   expect(isClass()).toEqual(['optional'])
 })
 
-test('the class in force is the same in whatever order reports are judged, sent back or judged again', async () => {
-  const [finder, sound, other, late, wrong] = ['S1-READ', 'S1-CHECK-1', 'S1-CHECK-2', 'S1-CHECK-3', 'S1-CHECK-4'] as const
-  const first = [finding('Said again'), finding('Taken back', 'important'), finding('Raised by all'), finding('Not judged later')]
-  const more = [finding('Confirmed later'), finding('Lowered, then checked'), finding('Mended, then said again')]
-  // Each report by the hour it was filed. The ids are those of the first one's entries: seven findings, two things beside its task.
-  const filed: Readonly<Record<string, readonly [agent: string, hour: number, fields: Partial<GivenReport>]>> = {
-    A: [sound, 2, { verdicts: [...['L-1', 'L-3', 'L-4', 'L-5', 'L-7'].map((id) => say(id, 'corrected', 'important')), say('L-8', 'confirmed', 'important')] }],
-    B: [other, 3, { verdicts: [say('L-3', 'corrected', 'optional')] }],
-    F: [finder, 4, { findings: [finding('Said again'), finding('Raised by all', 'important'), finding('Lowered, then checked', 'optional'), finding('Mended, then said again')] }],
-    C: [late, 5, { verdicts: [say('L-4', 'not-judged'), say('L-5', 'confirmed'), say('L-6', 'corrected', 'important')] }],
-    S: [wrong, 6, { verdicts: [say('L-2', 'corrected', 'optional'), say('L-9', 'corrected', 'optional')] }],
-  }
-  const inForce = {
-    ...{ 'Said again': 'important', 'Taken back': 'important', 'Raised by all': 'important', 'Not judged later': 'important' },
-    ...{ 'Confirmed later': 'minor', 'Lowered, then checked': 'important', 'Mended, then said again': 'important' },
-    ...{ 'The till is slow.': 'important', 'The lamp is off.': undefined },
-  }
-  // `s` sends S back, which was accepted before. In the last one each is judged twice.
-  for (const order of ['ABFCSs', 'SsCFBA', 'CASFsB', 'FSBsAC', 'SCBAsF', 'CCSSFFssAABB']) {
+// `s` sends S back, which was accepted before. In the last one each is judged twice.
+for (const order of ['ABFCSs', 'SsCFBA', 'CASFsB', 'FSBsAC', 'SCBAsF', 'CCSSFFssAABB']) {
+  test(`the class in force is the same in whatever order reports are judged, sent back or judged again: ${order}`, async () => {
+    const [finder, sound, other, late, wrong] = ['S1-READ', 'S1-CHECK-1', 'S1-CHECK-2', 'S1-CHECK-3', 'S1-CHECK-4'] as const
+    const first = [finding('Said again'), finding('Taken back', 'important'), finding('Raised by all'), finding('Not judged later')]
+    const more = [finding('Confirmed later'), finding('Lowered, then checked'), finding('Mended, then said again')]
+    // Each report by the hour it was filed. The ids are those of the first one's entries: seven findings, two things beside its task.
+    const filed: Readonly<Record<string, readonly [agent: string, hour: number, fields: Partial<GivenReport>]>> = {
+      A: [sound, 2, { verdicts: [...['L-1', 'L-3', 'L-4', 'L-5', 'L-7'].map((id) => say(id, 'corrected', 'important')), say('L-8', 'confirmed', 'important')] }],
+      B: [other, 3, { verdicts: [say('L-3', 'corrected', 'optional')] }],
+      F: [finder, 4, { findings: [finding('Said again'), finding('Raised by all', 'important'), finding('Lowered, then checked', 'optional'), finding('Mended, then said again')] }],
+      C: [late, 5, { verdicts: [say('L-4', 'not-judged'), say('L-5', 'confirmed'), say('L-6', 'corrected', 'important')] }],
+      S: [wrong, 6, { verdicts: [say('L-2', 'corrected', 'optional'), say('L-9', 'corrected', 'optional')] }],
+    }
+    const inForce = {
+      ...{ 'Said again': 'important', 'Taken back': 'important', 'Raised by all': 'important', 'Not judged later': 'important' },
+      ...{ 'Confirmed later': 'minor', 'Lowered, then checked': 'important', 'Mended, then said again': 'important' },
+      ...{ 'The till is slow.': 'important', 'The lamp is off.': undefined },
+    }
     const { files, judge, lines, report, write } = makeShop()
     const file = (agent: string, round: number, hour: number, fields: Partial<GivenReport>): void => {
       report({ ...fields, at: `2026-01-02T1${String(hour)}:00:00+00:00` })
@@ -522,8 +522,8 @@ test('the class in force is the same in whatever order reports are judged, sent 
     files.set(reportFile(shop, sound, 1), '{')
     expect((await judge({ agent: finder })).exitCode).toBe(0)
     expect([order, openEntries(lines()).find(({ id }) => id === 'L-1')?.class]).toEqual([order, 'important'])
-  }
-})
+  })
+}
 
 test('a long report is answered whole, so that nobody has to open its page to decide', async () => {
   const text = (what: string, index: number): string => `${what} ${String(index)}: ${'eine Größenänderung überschreibt die Prüfsumme '.repeat(5)}`
