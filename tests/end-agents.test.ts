@@ -195,10 +195,13 @@ test('nobody is stopped for a session that would stay open all the same', async 
   // Of an earlier session of the work, which this one does not wait for.
   const earlier = { session: 'shop-0' }
   const endsWork = 'Stop here.'
+  const reader = { errand: { where: '', harm: null, asks: 'howMade', further: null, succeeds: null } } as const
   /** The last says that the agents may be stopped, or why the session stays open without them. */
   const cases: readonly (readonly [string, Partial<Helper>, Given, JsonObject, 'stop' | 'needed' | 'anyway'])[] = [
     ['whoever checks this session', {}, {}, {}, 'needed'],
     ['the same, and the whole work ends', {}, {}, { endsWork }, 'stop'],
+    ['whoever reads how this session is made', reader, {}, {}, 'stop'],
+    ['the same, and nobody has checked it', reader, { session: { way: 'simple' } }, {}, 'anyway'],
     ['one of an earlier session', earlier, {}, {}, 'stop'],
     ['the same, and nobody has checked this one', earlier, { session: { way: 'simple' } }, {}, 'anyway'],
     ['the same, and the whole work ends', earlier, { session: { way: 'simple' } }, { endsWork }, 'stop'],
