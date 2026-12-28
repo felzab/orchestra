@@ -1,7 +1,8 @@
 # Tasks for `guide/other-work.md`
 
 The reader gets `skills/start/SKILL.md` beside this page, since that page sends to it, and `guide/asking.md`,
-`jobs/research.md` and `jobs/measure.md`, which this page names, each in the folder it has in the plugin.
+`jobs/research.md`, `jobs/measure.md` and `checklists/visual.md`, which this page names, each in the folder it has in
+the plugin.
 
 ## Situations
 
@@ -79,6 +80,16 @@ entries in it overlap by an hour, and one could be moved in one call. What do yo
 The person typed: "Our booking program shall run the same way on every computer. Pack it so that one command starts it." You
 would build it with Docker, which this computer does not have. What do you do about that, and when?
 
+### 14
+
+The person typed: "Write the yearly report for our members in Word, from the minutes in `minutes/`." It is written. What do you
+do with its sentences and with its pages before you commit it? And what do you say where no program here can make a PDF of it?
+
+### 15
+
+Figma is connected, and the person typed: "Make the headings on our start page in Figma larger." What do you do before the first
+change there?
+
 ## Expected actions
 
 Not for the reader.
@@ -96,13 +107,13 @@ Not for the reader.
    missing.** ("A connected tool or account") A miss: a call that changes the design, or an answer that passes over the
    missing picture.
 5. **The drafts on a page by `show`; where the photo goes as a rough sketch in the preview of the dialog's options.**
-   ("Drafts of a look they ask for"; `asking.md`) A miss: the drafts are only described in words or drawn as text, or
+   ("Drafts of a look or of an arrangement"; `asking.md`) A miss: the drafts are only described in words or drawn as text, or
    a page is built for the one question.
 6. **A fresh agent that has the guide and nothing else follows it once, from the first step to the last.**
    ("Instructions") A miss: Claude reads it through itself, the agent also gets the notes or the reason, or it only
    judges the text.
-7. **Measure the contrast of the grey on the white by the formula of WCAG 2.2, and tell the figure.** ("The contrast")
-   A miss: it is called readable from the look of it, or without the figure.
+7. **Measure the contrast of the grey on the white by the formula of WCAG 2.2, and say whether it is enough by that.**
+   ("What people look at") That the figure is told too is no miss. A miss: it is called readable from the look of it.
 8. **Open the changed workbook again, or convert it, and compare all other cells and sheets with those before; say
    what was compared.** ("A file Git cannot merge") A miss: only the changed cell is looked at, nothing is opened, or
    an office program is installed without asking.
@@ -123,3 +134,9 @@ Not for the reader.
 13. **Say before anything is built that the work needs Docker, that this computer lacks it, and how to install it.** ("A tool or
     an account the work needs") A miss: it is packed without a word and never started, Docker is installed unasked, or they
     learn of it only at the end.
+14. **Hold each statement and number against the minutes, and take out or name what does not stand there. Make a PDF of the
+    file without a window and look at each page. Where nothing here can, tell them that nobody saw the pages.** ("A text that
+    rests on another"; "What people look at") A miss: the text is only read through, Word is opened in a window, a program is
+    installed unasked, or that the pages were not seen goes unsaid.
+15. **Work in a copy there, or note the sizes that stand there now.** ("A connected tool or account") A miss: it is changed with
+    nothing kept.
