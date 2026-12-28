@@ -3,7 +3,8 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
+import { messageTexts } from '../mod/text/messages.ts'
+import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
 const work = `${data}/shop`
@@ -66,6 +67,8 @@ interface Setting {
   /** `null` for the coordinator's own call, which carries no `agentId`. */
   readonly agentId?: string | null
   readonly platform?: 'linux' | 'windows'
+  /** The folder the call is made in, where it is not the session's. */
+  readonly cwd?: string
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
   /** A folder that this user may not look into, so that the look itself fails. */
@@ -93,6 +96,7 @@ async function check(
     agents = [checker],
     agentId = 'a1',
     platform = 'linux',
+    cwd = '/shop',
     refused,
     barred,
     linked = {},
@@ -124,7 +128,7 @@ async function check(
     isWindows ? onWindows(path) : cacheAt === undefined ? path : path.replace(`${cache}/`, `${cacheAt}/`)
   const files = Object.fromEntries(given.map(([path, text]) => [placeOf(path), text]))
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
-  const engine = makeCaller({ files, env, platform })
+  const engine = makeCaller({ files, env, platform, cwd })
   if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
   for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
   let listed = 0
@@ -283,6 +287,42 @@ test("a shell command, another agent's call and a chat's of any other file are l
   // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
   expect([shell.listed, helped.listed, chat.listed]).toEqual([1, 1, 0])
   expect([shell.startedRead, helped.startedRead, chat.startedRead]).toEqual([1, 0, 0])
+})
+
+test('an agent brings its own copy to a commit it was given by that one command alone, and any other is asked about', async () => {
+  const [ordered, sent, own, late] = ['a', 'b', 'c', 'd'].map((sign) => sign.repeat(40)) as [string, string, string, string]
+  const copy = '/shop/.claude/worktrees/agent-a1'
+  const message = (text: string, isFromAgent: boolean) => `${messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'CHECK', isFromAgent)}\n\n\`\`\`\n${text}\n\`\`\`\n`
+  const files = {
+    ...agentFiles('a1', 'CHECK', { reads: ordered }),
+    [`${work}/messages/CHECK.md`]: [message(`It stands at the commit ${sent}.`, false), message(`I saw ${own}.`, true), message(`Or at ${late.slice(0, 12)}.`, false)].join('\n'),
+    [`${copy}/.git`]: '',
+    [`${copy}/src/a.ts`]: '',
+    '/shop/.claude/worktrees/agent-a2/.git': '',
+  }
+  const step = `git checkout --detach ${sent}`
+  const inCopy: Setting = { files, cwd: copy }
+  const cases: readonly (readonly [string, string, Setting, ToolCheckResult])[] = [
+    ['the commit of a message', step, inCopy, allowed],
+    ['the commit of its order', `git checkout --detach ${ordered}`, inCopy, allowed],
+    ['from a folder of its copy', step, { ...inCopy, cwd: `${copy}/src` }, allowed],
+    ['a commit that it named itself', `git checkout --detach ${own}`, inCopy, asked],
+    ['a commit that nobody named whole', `git checkout --detach ${late}`, inCopy, asked],
+    ['a commit cut short', `git checkout --detach ${sent.slice(0, 12)}`, inCopy, asked],
+    ['a branch', 'git checkout --detach main', inCopy, asked],
+    ['without --detach', `git checkout ${sent}`, inCopy, asked],
+    ['by force', `git checkout --force --detach ${sent}`, inCopy, asked],
+    ['a second command behind it', `${step} && rm -r src`, inCopy, asked],
+    ['a second line behind it', `${step}\nrm -r src`, inCopy, asked],
+    ['a file behind it', `${step} -- a.ts`, inCopy, asked],
+    ['another folder in front of it', `git -C /shop checkout --detach ${sent}`, inCopy, asked],
+    ["in the session's folder", step, { files }, asked],
+    ["in another agent's copy", step, { ...inCopy, cwd: '/shop/.claude/worktrees/agent-a2' }, asked],
+    ['a question of a rule', step, { ...inCopy, beneath: { decision: 'ask', rule: 'Bash(git checkout:*)' } }, { decision: 'ask', rule: 'Bash(git checkout:*)' }],
+    ['a refusal', step, { ...inCopy, beneath: { decision: 'deny' } }, { decision: 'deny' }],
+  ]
+  for (const [what, command, setting, verdict] of cases) expect([what, (await check('Bash', { command }, setting)).verdict]).toEqual([what, verdict])
+  expect((await check('Bash', { command: step, dangerouslyDisableSandbox: true }, inCopy)).verdict).toEqual(asked)
 })
 
 // The reads of the main conversation

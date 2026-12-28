@@ -224,3 +224,10 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   const made = since.split('\n').map((line) => line.split(' ')).find(([at = '']) => Date.parse(at) <= sent)
   return made?.[1] ?? ordered
 }
+
+/** Each commit that an agent was given by its whole name, in its order or in a message to it. */
+export async function commitsGivenTo($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
+  const [record, messages] = await Promise.all([readJson($, recordFile(folder, name), asHelper), messagesTo($, folder, name)])
+  const ordered = record.kind === 'found' ? (record.value.reads ?? null) : null
+  return [...(ordered === null ? [] : [ordered]), ...messages.flatMap(({ text }) => text.match(/\b[0-9a-f]{40}\b/g) ?? [])]
+}

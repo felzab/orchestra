@@ -17,8 +17,11 @@ import { spellOrNull, spellPath } from './workspace.ts'
 export interface OwnPlaces {
   /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where it has none to read. */
   readonly session: string | null
-  /** The other folders it reads, as orchestra puts them together: whoever compares a path spells them. */
-  readonly reads: readonly string[]
+  /**
+   * The folder of its work, which it reads, as orchestra puts it together, and its name there, or `null` where another
+   * conversation has the work. Whoever compares a path spells the folder.
+   */
+  readonly own: { readonly folder: string; readonly name: string } | null
   /** Its scratch folder, spelled, or `null` where it has none to write in. */
   readonly scratch: string | null
   /** The places it may change, for whoever refuses a change: found when it is called, since a read needs none of them. */
@@ -67,8 +70,8 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     }
     return found
   }
-  const reads = kept === null ? [] : [workFolder(roots, kept.work)]
-  return { session, reads, scratch, changes }
+  const own = kept === null ? null : { folder: workFolder(roots, kept.work), name: kept.name }
+  return { session, own, scratch, changes }
 }
 
 /**
