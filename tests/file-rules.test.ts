@@ -1,10 +1,11 @@
 // The person's own rules on a file, kept on its copy in an agent's tree: a call on the copy is judged by what Claude Code
 // answers for the original. Each call goes through both handlers, as Claude Code makes it.
-import type { AgentInfo, EngineInterface, ToolCallInput, ToolCheckResult } from 'claude-code'
+import type { AgentInfo, ToolCallInput, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { agentFiles, broken, faultsIn, logged, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK'
@@ -58,11 +59,9 @@ async function make(
   })
   engine.state.set('heldWork', 'shop')
   const asked: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(Object.entries(types).map(([id, type]) => ({ id, type }) as AgentInfo)) },
-    plugin: { root: '/plugins/orchestra' },
-    session: { ...engine.$.session, root: () => Promise.resolve(root) },
+    session: { root: () => Promise.resolve(root) },
     // Git's answer to each question on the folder is a text, and that nothing ignores it.
     process: {
       run: (argv: readonly string[]) =>
@@ -70,13 +69,12 @@ async function make(
     },
     vcs: { detect: () => Promise.resolve({ vcs: 'git', root, mainRoot: '/shop', branch: null, revision: null }) },
     tool: {
-      ...engine.$.tool,
       check: (call: { readonly tool: string; readonly input: { readonly file_path: string } }) => {
         asked.push(`${call.tool} ${call.input.file_path}`)
         return answer(call.input.file_path, call.tool)
       },
     },
-  } as unknown as EngineInterface
+  })
   const field = tool === 'NotebookEdit' ? 'notebook_path' : tool === 'Grep' || tool === 'Glob' ? 'path' : 'file_path'
   const input = { ...(path === null ? {} : { [field]: path }), pattern: 'key' }
   const e = { tool, tool_use_id: 'u1', ...input, agentId } as unknown as ToolCallInput

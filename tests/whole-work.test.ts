@@ -1,5 +1,5 @@
 // A whole work, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
-import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fewestInPart, mostLines } from '../mod/core/check.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -22,8 +22,8 @@ import { freshCheckTexts } from '../mod/text/fresh-check.ts'
 import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { at, callOf, data, inProject, makeCaller, me, run } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
@@ -46,31 +46,24 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
   const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
   const engine = inProject(makeCaller({ answers, env: { HOME: '/home/ada', PATH: '/usr/bin' }, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
-  const values = new Map<string, unknown>([['mode#', mode]])
-  const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
+  engine.state.set('mode', mode)
   const here = { conversation: me }
   const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
   const spawn = () => {
     const parts = [{ done: true, value: { code: 0, signal: null } }]
     return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
   }
-  const $ = {
-    ...engine.$,
-    process: { ...engine.$.process, spawn },
+  const $ = standIn(engine.$, {
+    process: { spawn },
     plugin: { name: 'orchestra', root: plugin },
     settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
-    state: {
-      get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
-      set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
-    },
     agent: { list: () => Promise.resolve(listed) },
-    tool: { ...engine.$.tool, call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
-    session: { ...engine.$.session, id: () => Promise.resolve(here.conversation), surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
-  } as unknown as EngineInterface
+    tool: { call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
+    session: { id: () => Promise.resolve(here.conversation), usage: () => Promise.resolve({ rateLimits: [] }) },
+  })
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
   const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
   const typed = (operation: string) => answerCall($, makeRegistry($), callOf(operation, 'person'), run)
-  const going = <T>(goOn: T) => ({ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn })
   const change = (path: string, text: string): string => {
     engine.files.set(`/shop/${path}`, text)
     git('add', path)
@@ -81,13 +74,13 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const start = async (name: string, more: object = {}): Promise<void> => {
     const e = { tool_use_id: 'u1', prompt: 'Go on.', subagentType: 'general-purpose', provider: { plugin: 'orchestra', tier: 'user' }, name, ...more } as unknown as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
-    await answerSpawn($, e, going(goOn), [])
+    await answerSpawn($, e, { ...run, goOn }, [])
   }
   /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
   const answer = async (name: string, text: string): Promise<string> => {
     const e = { agentId: `a-${name}`, subagentType: 'general-purpose', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
     const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
-    return (await answerReport($, e, going(goOn))).text ?? ''
+    return (await answerReport($, e, { ...run, goOn })).text ?? ''
   }
   /** Lets a minute or more go by, for orchestra and for Git. */
   const wait = async (minutes = 1): Promise<void> => {
@@ -105,9 +98,9 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     async moveOn(conversation: string): Promise<void> {
       await wait(6)
       here.conversation = conversation
-      values.clear()
-      values.set('mode#', mode)
-      values.set('typedStart#', { page: 'start', turnId: 'one' })
+      engine.state.clear()
+      engine.state.set('mode', mode)
+      engine.state.set('typedStart', { page: 'start', turnId: 'one' })
       listed.splice(0)
     },
     /**
@@ -125,7 +118,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
         if (more.answer !== undefined) await answer(name, more.answer)
         return { result: 'started' }
       }
-      const result = await answerAgentCall($, e, going(goOn), more.holds ?? [])
+      const result = await answerAgentCall($, e, { ...run, goOn }, more.holds ?? [])
       listed.push({ id: `a-${name}`, name, status: 'completed' })
       return {
         ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
@@ -140,7 +133,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     /** Sends an agent that has ended a message, which begins a round of its own, or gives what it is held back with. */
     async wake(name: string, message: string): Promise<string | null> {
       const e = { tool: 'SendMessage', tool_use_id: 'u2', to: name, message } as unknown as ToolCallInput
-      const { deny } = await answerMessage($, e, going(() => Promise.resolve({ result: { success: true } })))
+      const { deny } = await answerMessage($, e, { ...run, goOn: () => Promise.resolve({ result: { success: true } }) })
       if (deny !== undefined) return deny
       await start(name, { resume: { agentId: `a-${name}` } })
       return null
@@ -730,7 +723,7 @@ test('a further look whose message names no commit counts for what stood as it w
   await folder.wake('CHECK', 'The sums are mended.')
   // What it writes itself meanwhile names nothing it was sent to.
   const messages = `${shop}/messages/CHECK.md`
-  const own = `${messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'CHECK', true)}\n\n\`\`\`\nI began at ${built}.\n\`\`\`\n`
+  const own = `${messageTexts.heading(at, 2, 'CHECK', true)}\n\n\`\`\`\nI began at ${built}.\n\`\`\`\n`
   folder.files.set(messages, `${folder.files.get(messages) ?? ''}\n${own}`)
   await folder.wait()
   folder.change('till.ts', lines(363))
@@ -1586,7 +1579,7 @@ test('the way past it sends the message to the one who checked, and a question o
   await checked(asking, 'A sum is 2 cents short.')
   asking.change('till.ts', lines(60))
   await asking.rest('CHECK')
-  asking.files.set(`${shop}/ledger/0001.jsonl`, `${JSON.stringify({ id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'With tax?', holder: 'coordinator', agent: 'CHECK' })}\n`)
+  asking.files.set(`${shop}/ledger/0001.jsonl`, `${JSON.stringify({ id: 'L-1', at, event: 'open', kind: 'question', text: 'With tax?', holder: 'coordinator', agent: 'CHECK' })}\n`)
   expect(await asking.wake('CHECK', 'With tax.')).toBe(null)
 })
 
@@ -1618,7 +1611,7 @@ test('a message that a hold kept back closes once a fresh agent has it, and anot
   await checked(folder, 'A sum is 2 cents short.')
   const message = `Mended at ${folder.change('till.ts', lines(60))}.`
   const file = `${shop}/messages/CHECK.md`
-  const [earlier, other] = ['2026-01-02T03:04:05+00:00', '2026-01-02T03:05:05+00:00']
+  const [earlier, other] = [at, '2026-01-02T03:05:05+00:00']
   folder.files.set(file, [[earlier, message], [other, 'Is it dear?']].map(([at = '', text = '']) => `## ${at} · round 2 · coordinator\n\n\`\`\`\n${text}\n\`\`\`\n`).join(''))
   const entry = (id: string, at: string): string =>
     `${JSON.stringify({ id, at, event: 'open', kind: 'message', text: holdTexts.message('CHECK', file, at), holder: 'coordinator', trigger: 'go-on', agent: 'CHECK', messageAt: at })}\n`
@@ -1630,7 +1623,6 @@ test('a message that a hold kept back closes once a fresh agent has it, and anot
 })
 
 test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
-  const at = '2026-01-02T03:04:05+00:00'
   const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
     ...{ round: number, at, state, ruling: null },
     items: [{ number: 1, kind: 'approve', question: `Is header ${String(number)} right?` }, { number: 2, kind: 'choose', question: 'Blue or red?', entry: 'L-1' }],

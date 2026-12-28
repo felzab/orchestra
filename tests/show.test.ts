@@ -1,16 +1,13 @@
 // Which questions get a page, and what is told of an input that is wrong. The page's file is in page-file.test.ts.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
-import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { at, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
-const at = '2026-01-02T03:04:05+00:00'
-
 const opened = (id: string, holder: string): object => ({ event: 'open', id, at, kind: 'question', text: 'Which?', holder })
 const ledger = [
   opened('L-1', 'person'),
@@ -39,14 +36,12 @@ function shop(given: Given = worked(me)) {
       ...given.files,
     },
   })
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     tool: {
       check: ({ input }: { readonly input: { readonly file_path: string } }) =>
         Promise.resolve({ decision: input.file_path === '/shop/closed.png' ? 'deny' : 'ask', rule: 'Read' }),
     },
-  } as unknown as EngineInterface
+  })
   const ask = (input: JsonObject) =>
     answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   const override = (reason: string) => answerCall($, makeRegistry($), callOf('override', 'coordinator', { reason }), run)

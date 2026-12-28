@@ -1,7 +1,7 @@
 // The branch of a session once its work is merged: on the remote, here, and in `status`.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Work } from '../mod/core/records.ts'
+import type { Session, Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
 import { fetchBase } from '../mod/io/base-level.ts'
 import { settleBranch } from '../mod/io/merged-branch.ts'
@@ -11,6 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
 import { callOf, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 type Run = (...args: string[]) => string
@@ -18,7 +19,7 @@ type Run = (...args: string[]) => string
 interface Case {
   /** What GitHub says of the pull request, and `null` where `gh` cannot be started. */
   readonly pull: 'MERGED' | 'OPEN' | 'CLOSED' | null
-  readonly session?: Partial<Work['sessions'][0]>
+  readonly session?: Partial<Session>
   readonly remotes?: readonly string[]
   /** What happens once the pull request has its last commit. */
   readonly after?: (git: Run, files: Map<string, string>, made: MadeUpGit) => void
@@ -73,8 +74,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
 
   const calls: string[] = []
   const inGit = withGit(engine, git).$
-  const $ = {
-    ...inGit,
+  const $ = standIn(inGit, {
     process: {
       run: (argv: readonly string[], init?: object) => {
         const command = argv[0] === 'git' ? argv[1] : argv[0]
@@ -88,7 +88,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
         return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: pull, headRefOid: commits.at(-1)?.oid, commits }), stderr: '' })
       },
     },
-  } as unknown as EngineInterface
+  })
   const isThere = (): boolean =>
     remotes.every((remote) => call('ls-remote', '--heads', remote, 'refs/heads/shop-1') !== '')
   /** Where the branch still stands, whether it is remembered of the remote, and what is checked out. */
@@ -108,7 +108,7 @@ const settle = async (
   const { sessions } = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
   const scope = await makeScope($, run)
   if (isFetched) await fetchBase($, scope, sessions)
-  return settleBranch($, scope, sessions[0] as Work['sessions'][0])
+  return settleBranch($, scope, sessions[0] as Session)
 }
 
 const commitMore = (git: Run, files: Map<string, string>): void => {

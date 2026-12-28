@@ -3,13 +3,12 @@
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
-import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
+import { data, faultsIn, makeCaller, me, run, shownIn, worked, workRecord } from './caller.ts'
+import { now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
 const folder = `${data}/shop`
 const ledger = `${folder}/ledger/0001.jsonl`
@@ -45,7 +44,6 @@ const listed = (id: string, status: AgentInfo['status'] = 'running', type = 'gen
 /** The work 'shop', held by this conversation, with its agents CART and SHELF, and Claude Code's list of agents. */
 function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: Readonly<Record<string, string>> = {}) {
   const engine = makeCaller({
-    now,
     files: {
       ...worked(me).files,
       [`${folder}/agents/CART.json`]: record('CART', 'a1'),
@@ -55,7 +53,7 @@ function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: R
       ...files,
     },
   })
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(agents) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve(agents) } })
   return { ...engine, $ }
 }
 
@@ -65,17 +63,12 @@ function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: R
  */
 function beneath(answer: ToolCallResult = { result: 'queued' }, seen: () => void = () => undefined) {
   const passed: ToolCallInput[] = []
-  const run: GoingOn<ToolCallInput, ToolCallResult> = {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
-    know: () => undefined,
-    goOn: (e) => {
-      passed.push(e)
-      seen()
-      return Promise.resolve(answer)
-    },
+  const goOn = (e: ToolCallInput): Promise<ToolCallResult> => {
+    passed.push(e)
+    seen()
+    return Promise.resolve(answer)
   }
-  return { passed, run }
+  return { passed, run: { ...run, goOn } }
 }
 
 const send = (to: string, message: string, agentId?: string): ToolCallInput => ({
@@ -246,7 +239,7 @@ test('a message that is none between the coordinator and an agent of the work it
       'the work stands in another folder',
       shop(undefined, {
         ...cartAsks,
-        [`${folder}/work.json`]: JSON.stringify({ ...recorded, workspace: '/elsewhere' }),
+        [`${folder}/work.json`]: JSON.stringify(workRecord({ workspace: '/elsewhere' })),
       }),
       both,
     ],

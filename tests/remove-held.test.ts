@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { takeHeld } from '../mod/io/remove-held.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, run } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const fileOf = (name: string): string => `${data}/held/${name}.json`
 const naming = (work: string): string => JSON.stringify({ conversation: 'other', title: null, work })
@@ -23,14 +24,12 @@ async function take(
   const engine = makeCaller({ files })
   const refuse = (path: string) => Promise.reject(new Error(`EBUSY: resource busy failed: EBUSY ${path}`))
   const { fs } = engine.$
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     fs: {
-      ...fs,
       read: (path: string) => (path === unread ? refuse(path) : fs.read(path)),
       remove: (path: string) => (path === kept ? refuse(path) : fs.remove(path)),
     },
-  } as typeof engine.$
+  })
   const why = await takeHeld($, await makeScope($, run), work)
   return { why, left: Object.keys(files).filter((path) => engine.files.get(path) === files[path]) }
 }

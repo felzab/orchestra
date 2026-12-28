@@ -1,17 +1,20 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
-import type { EngineInterface, On } from 'claude-code'
+import type { On } from 'claude-code'
+import { mock } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
+import type { Helper, Session, Work } from '../mod/core/records.ts'
+import type { Answer, Caller, JsonObject, Operation, Outcome, Run, Scope } from '../mod/core/types.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
-import { type Engine, type Given, makeEngine } from './engine.ts'
+import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
 export const me = 'this-conversation'
 export const data = '/home/ada/.local/share/orchestra'
-export const held = `${data}/held/${await keyOf('/shop')}.json`
+export const cache = '/home/ada/.cache/orchestra'
+const workspaceKey = await keyOf('/shop')
+export const held = `${data}/held/${workspaceKey}.json`
 
 /** The made-up engine with the calls the operations make beside files, clock and state. */
 export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, string>> = {}) {
@@ -22,9 +25,7 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     files: { '/shop/a.txt': '', ...given.files },
   })
   const tools: Record<string, unknown>[] = []
-  const $ = {
-    ...engine.$,
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+  const $ = standIn(engine.$, {
     tool: {
       // No rule of the person's on any file.
       check: () => Promise.resolve({ decision: 'allow' }),
@@ -35,22 +36,20 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
         return Promise.resolve({ tool: toolOf(spec.name), dispose: () => Promise.resolve() })
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, tools }
 }
 
 /** The same engine in a folder with git, which a test makes by `makeGit(engine.files)` and calls itself beforehand. */
 export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
-  const process = {
-    run: (
-      [program = '', ...args]: readonly string[],
-      init: { readonly cwd?: string; readonly stdin?: string } = {},
-    ) => {
-      if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
-      // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
-      const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
-      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
-    },
+  const run = (
+    [program = '', ...args]: readonly string[],
+    init: { readonly cwd?: string; readonly stdin?: string } = {},
+  ) => {
+    if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
+    // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
+    const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
+    return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
   }
   const detect = ({ path }: { readonly path: string }) => {
     const root = git.run(path, ['rev-parse', '--show-toplevel'])
@@ -67,7 +66,7 @@ export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit):
       remote: null,
     })
   }
-  return { ...engine, $: { ...engine.$, process, vcs: { detect } } as unknown as EngineInterface }
+  return { ...engine, $: standIn(engine.$, { process: { run }, vcs: { detect } }) }
 }
 
 /** The same engine in a project: its folder has git, with one commit of what stands in it on `main`. */
@@ -88,6 +87,14 @@ export const run: Run = {
   budget: { remainingMs: 40_000 },
   know: () => undefined,
 }
+
+/** What is known of a call in `/shop` below its handler, where nothing bars a write. */
+export const scopeOf = (conversation = me): Scope => ({
+  place: { conversation, workspace: '/shop', workspaceKey, roots: { data, cache } },
+  signal: run.signal,
+  patience: { msLeft: 30_000 },
+  whatBars: () => Promise.resolve(null),
+})
 
 export const planted = (handler: Operation['handler'], changes: Operation['changes'] = 'nothing'): Operation => ({
   name: 'planted',
@@ -126,46 +133,53 @@ export const logged = ({ files }: Pick<Engine, 'files'>): string[] =>
     .flatMap(([path, text]) => (path.includes('/log/') ? text.trim().split('\n') : []))
     .map((line) => (JSON.parse(line) as { kind: string }).kind)
 
-export const recorded: Work = {
+/** The shared `now` in a record. What orchestra writes itself bears the computer's own offset, as `timeAt(now)`. */
+export const at = '2026-01-02T03:04:05+00:00'
+
+/** The record of the session `shop-1` of this conversation, whose set-up is finished, with `change` in it. */
+export const sessionRecord = ({ start = at, ...change }: Partial<Session> = {}): Session => ({
+  number: 1,
+  name: 'shop-1',
+  branch: null,
+  base: null,
+  conversations: [{ id: me, title: null, since: start }],
+  start,
+  end: null,
+  way: 'thorough',
+  wayReason: null,
+  stoppedAt: null,
+  beganAt: '0a1b2c3',
+  carried: [],
+  ...change,
+})
+
+/** The record of the work `shop`, which stands in that session, with `change` in it. */
+export const workRecord = (change: Partial<Work> = {}): Work => ({
   format: 1,
   name: 'shop',
   kind: 'build',
   workspace: '/shop',
   remote: null,
   pluginVersion: '1.0.0',
-  createdAt: '2026-01-02T03:04:05+00:00',
+  createdAt: at,
   end: null,
-  sessions: [
-    {
-      number: 1,
-      name: 'shop-1',
-      branch: null,
-      base: null,
-      conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
-      start: '2026-01-02T03:04:05+00:00',
-      end: null,
-      way: 'thorough',
-      wayReason: null,
-      stoppedAt: null,
-      beganAt: '0a1b2c3',
-      carried: [],
-    },
-  ],
-}
-
-/** A folder in which a conversation works whose session has no end. */
-export const worked = (conversation: string, change: Partial<Work['sessions'][0]> = {}): Given => ({
-  files: {
-    [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify({
-      ...recorded,
-      sessions: recorded.sessions.map((session) => ({ ...session, ...change })),
-    }),
-  },
+  sessions: [sessionRecord()],
+  ...change,
 })
 
+/** A folder in which a conversation works whose session has no end. */
+export const worked = (conversation: string, change: Partial<Session> = {}): Given => {
+  const session = sessionRecord({ conversations: [{ id: conversation, title: null, since: at }], ...change })
+  return {
+    files: {
+      [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
+      [`${data}/shop/work.json`]: JSON.stringify(workRecord({ sessions: [session] })),
+    },
+  }
+}
+
 /** What a session's record holds besides once `open` has cut its branch at this commit. */
-export const cutAt = (commit: string, change: Partial<Work['sessions'][0]> = {}): Partial<Work['sessions'][0]> => ({
+export const cutAt = (commit: string, change: Partial<Session> = {}): Partial<Session> => ({
   branch: 'shop-1',
   base: 'main',
   isBranchOurs: true,
@@ -191,7 +205,7 @@ export function agentFiles(
     tree,
     branch,
     rounds: 1,
-    dispatchedAt: recorded.createdAt,
+    dispatchedAt: at,
     ...change,
   }
   const index = {
@@ -199,7 +213,7 @@ export function agentFiles(
     name,
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: recorded.createdAt,
+    dispatchedAt: at,
   }
   return {
     [`${data}/started/${agentId}.json`]: JSON.stringify(index),
@@ -211,14 +225,17 @@ export function agentFiles(
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
+/** The start of a conversation in the folder, as Claude Code tells the mod of it. */
+export const started = { cwd: '/shop', surface: null, isInteractive: true } as const
+
 /** An event a test may answer itself, since each takes one answer alone. */
-type OwnEvent = 'session.root' | 'session.start' | 'session.end' | 'prompt.submit' | 'command.run'
+type OwnEvent = 'session.start' | 'session.end' | 'prompt.submit' | 'command.run' | 'tool.register'
 
 /**
- * Answers the mod as Claude Code would, from the files in memory, but for the events of `own`. On Windows `/shop` arrives
- * as `C:\\shop`.
+ * Answers the mod as Claude Code would: each call from the engine, and each event but those of `own` as where nothing
+ * else hears of it. On Windows `/shop` arrives as `C:\\shop`.
  */
-export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string, own: readonly OwnEvent[] = []): void {
+export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, own: readonly OwnEvent[] = []): void {
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
   const tell = <T>(call: Promise<T>) =>
     call.then(
@@ -231,21 +248,29 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('fs.list', (_$, e) => tell($.fs.list(plain(e.path))))
   on('fs.write', (_$, e) => tell($.fs.write(plain(e.path), e.text)))
   on('fs.rename', (_$, e) => tell($.fs.rename(plain(e.from), plain(e.to))))
-  on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
-  on('vcs.detect', () => null)
+  on('fs.remove', (_$, e) => tell($.fs.remove(plain(e.path))))
+  on('process.run', (_$, e) => tell($.process.run(e.argv, e.init)))
+  on('vcs.detect', (_$, e) => $.vcs.detect(e))
+  on('env.get', (_$, e) => tell($.env.get(e.name)))
+  mock.clock(on, { now })
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.log', () => ({ value: undefined }))
-  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
-  on('session.id', () => ({ value: conversation }))
-  if (!own.includes('session.root')) on('session.root', () => ({ value: '/shop' }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('ui.log', (_$, e) => {
+    $.ui.log(e.text, { to: e.to })
+    return { value: undefined }
+  })
+  on('session.info', () => tell($.session.info()))
+  on('session.id', () => tell($.session.id()))
+  on('session.root', () => tell($.session.root()))
+  on('session.cwd', () => tell($.session.cwd()))
+  on('session.usage', () => tell($.session.usage()))
+  on('session.redact', (_$, e) => tell($.session.redact(e.text)))
+  on('agent.list', () => tell($.agent.list()))
   if (!own.includes('session.start')) on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  // No figure of the week yet, as before the first reply.
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
   if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
+  if (!own.includes('tool.register')) on('tool.register', () => ({ deny: 'it is only listed' }))
 }

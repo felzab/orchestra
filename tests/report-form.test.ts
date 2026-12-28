@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
-import type { Scope } from '../mod/core/types.ts'
 import { renderReport } from '../mod/core/report.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { reportTexts } from '../mod/text/report.ts'
+import { scopeOf, workRecord } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const answer = { name: 'CHECK', round: 3, at: '2026-01-02T05:06:07+00:00' }
@@ -33,23 +33,12 @@ test('an answer holding raw HTML, and one of one line that could open a block, s
 })
 
 test('Health names a damaged answer, and passes over a sound one and its page', async () => {
-  const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
-  const scope: Scope = {
-    place: { conversation: 'this-conversation', workspace: '/home/me/shop', workspaceKey: '0123456789abcdef', roots },
-    signal: new AbortController().signal,
-    patience: { msLeft: 0 },
-    whatBars: () => Promise.resolve(null),
-  }
-  const shop = workFolder(roots, 'shop')
-  const work = {
-    ...{ format: 1, name: 'shop', kind: 'build', workspace: '/home/me/shop', remote: null, pluginVersion: '1.0.0' },
-    ...{ createdAt: '2026-01-02T03:04:05+00:00', end: null },
-    sessions: [{ number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: '2026-01-02T03:04:05+00:00', end: null, way: 'simple', wayReason: null, stoppedAt: null }],
-  }
+  const scope = scopeOf()
+  const shop = workFolder(scope.place.roots, 'shop')
   const sound = { ...answer, unstructured: 'It holds.' }
   const damaged = reportFile(shop, 'CHECK-2', 1)
   const files = {
-    [workFile(shop)]: JSON.stringify(work),
+    [workFile(shop)]: JSON.stringify(workRecord()),
     [reportFile(shop, 'CHECK', 3)]: JSON.stringify(sound),
     [reportPage(shop, 'CHECK', 3)]: renderReport(sound),
     [damaged]: '{',

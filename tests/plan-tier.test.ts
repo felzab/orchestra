@@ -1,9 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Scope } from '../mod/core/types.ts'
 import { readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
-import { makeEngine } from './engine.ts'
+import { data, scopeOf } from './caller.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const running = '/opt/claude-app/claude'
 const ultra = '{"loggedIn": true, "planTier": "max_20x"}'
@@ -23,16 +23,10 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
     if (answer === 'broken off') return Promise.reject(new Error(`$.process.run(${name}) was aborted`))
     return Promise.resolve({ exitCode: 0, stdout: answer, stderr: '' })
   }
-  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, files: engine.files, started }
+  return { $: standIn(engine.$, { process: { run } }), files: engine.files, started }
 }
 
-const data = '/home/ada/.local/share/orchestra'
-const scope: Scope = {
-  place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots: { data, cache: '' } },
-  signal: new AbortController().signal,
-  patience: { msLeft: 30_000 },
-  whatBars: () => Promise.resolve(null),
-}
+const scope = scopeOf()
 const stopIn = async ($: EngineInterface) => (await readSettings($, scope)).inForce.usageStopPercent
 
 // It stands first, since only before the first answer does a read show whether it asks.

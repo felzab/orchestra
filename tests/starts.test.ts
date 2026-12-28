@@ -1,13 +1,14 @@
 // What each way of starting an agent asks the person, and what it says and records of the agent's tree. A row goes red where a
 // start leaves out the yes to the set-up, the tree or the note, or asks for one too many.
-import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { AgentSpawnInput, AgentSpawnResult, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { keepSetUp } from '../mod/io/tree-setup.ts'
 import { approvalTexts } from '../mod/text/command-approval.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
-import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, data, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const command = 'pnpm install'
@@ -44,19 +45,15 @@ function folderOf({ files = {}, answer = no }: Case = {}) {
     reads.push(at)
     return fs.read(at)
   }
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-    fs: { ...fs, read },
+  const $ = standIn(engine.$, {
+    fs: { read },
     ui: {
-      ...engine.$.ui,
       ask: (question: string) => {
         asked.push(question.includes(command) ? 'set-up' : question)
         return Promise.resolve(answer)
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, asked, reads }
 }
 type Folder = ReturnType<typeof folderOf>
@@ -140,7 +137,7 @@ test('an agent that checks nothing asks for the yes where its call wants a tree 
   const defined = folderOf()
   const said = await dispatch(defined, 'looker', { isolation: null })
   expect([defined.asked, said.context]).toEqual([['start'], [noteOn(null)]])
-  const ended = folderOf({ files: worked(me, { end: recorded.createdAt }).files })
+  const ended = folderOf({ files: worked(me, { end: at }).files })
   expect([await dispatch(ended, 'looker'), ended.asked]).toEqual([{ result: 'started' }, ['start']])
   // A chat without a work reads no file for it.
   const plain = folderOf()

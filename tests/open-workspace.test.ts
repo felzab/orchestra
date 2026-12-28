@@ -7,8 +7,8 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, inProject, makeCaller, me, recorded, run, withGit } from './caller.ts'
-import type { Given } from './engine.ts'
+import { callOf, data, inProject, makeCaller, me, run, withGit, workRecord } from './caller.ts'
+import { type Given, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const cloud = '/home/ada/Library/CloudStorage/OneDrive-Personal/shop'
@@ -68,17 +68,14 @@ function placeOf({
     run: () => ({ exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\n' }),
   }
   const engine = git === 'missing' ? caller : withGit(caller, git === 'refuses' ? refusing : alsoAbove(made))
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
+  const $ = standIn(engine.$, {
     tool: {
-      ...engine.$.tool,
       check: ({ input }: { readonly input: { readonly file_path?: string } }) =>
         Promise.resolve({ decision: input.file_path === `${folder}/${denied ?? ''}` ? 'deny' : 'allow' }),
     },
-    session: { ...engine.$.session, root: () => Promise.resolve(folder) },
-  }
-  return { ...engine, $: $ as unknown as typeof engine.$, made, folder }
+    session: { root: () => Promise.resolve(folder) },
+  })
+  return { ...engine, $, made, folder }
 }
 type Shop = ReturnType<typeof placeOf>
 
@@ -122,7 +119,7 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
   covered.files.set('/home/ada/projects/shop/a.txt', 'one\n')
   const root = () => Promise.resolve('/home/ada/projects/shop')
   const { text, exitCode } = await open(
-    { $: { ...covered.$, session: { ...covered.$.session, root } } },
+    { $: standIn(covered.$, { session: { root } }) },
     asked('build'),
   )
   expect(exitCode).toBe(1)
@@ -149,9 +146,9 @@ test('a work that only reads is opened anywhere and leaves the folder alone', as
   }
 })
 
-const at = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
+const at = timeAt(now)
 
-/** The record of a session this conversation opened. */
+/** The session `open` writes for this conversation, whole, before its set-up is finished. */
 const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({
   number: 1,
   name,
@@ -195,7 +192,7 @@ test("a repository of the person's without a commit is left to them, and one tha
     target: '/shop/.git',
     value: null,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
   }
   shop.files.delete('/shop/n\uFFFD.key')
   shop.files.set(`${data}/written/0001.json`, JSON.stringify({ ...made, takenBack: null }))
@@ -267,7 +264,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
   main.made.run('/shop', ['worktree', 'add', '-b', 'till', '/trees/till'])
   const linked = {
     ...main,
-    $: { ...main.$, session: { ...main.$.session, root: () => Promise.resolve('/trees/till') } },
+    $: standIn(main.$, { session: { root: () => Promise.resolve('/trees/till') } }),
   }
   expect((await open(linked, asked('build'))).exitCode).toBe(0)
   const ofTree = { ...ofSetUp, branch: 'till', beganAt: main.made.commitOf('till') ?? '' }
@@ -285,7 +282,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
     },
   }
   const { $ } = withGit(outer, alsoAbove(both))
-  const ignored = { ...outer, $: { ...$, session: { ...$.session, root: () => Promise.resolve('/outer/site') } } }
+  const ignored = { ...outer, $: standIn($, { session: { root: () => Promise.resolve('/outer/site') } }) }
   // Git is there already at the second call, and the outer one is asked all the same.
   inner.unreadable.add('/outer/site/a.txt')
   expect((await open(ignored, asked('build'))).exitCode).toBe(1)
@@ -299,11 +296,11 @@ test('the record holds what open made of each folder, and nothing of git for a w
 test('what git did is said though the record then stops, and a call that lost the folder is not to be made again', async () => {
   /** The folder with something that happens as git is called with this word. */
   const at = (shop: Shop, word: string, happens: () => void): Shop => {
-    const run = ((argv, init) => {
+    const run = (argv: readonly string[], init: object) => {
       if (argv.includes(word)) happens()
       return shop.$.process.run(argv, init)
-    }) as Shop['$']['process']['run']
-    return { ...shop, $: { ...shop.$, process: { ...shop.$.process, run } } }
+    }
+    return { ...shop, $: standIn(shop.$, { process: { run } }) }
   }
   const files = { 'a.txt': 'one\n', 'my.key': '-----BEGIN KEY-----\n' }
   const plain = placeOf({ files })
@@ -406,9 +403,9 @@ test('a second call leaves where the session began, and one that was cut short f
 
 test('open brings the base up to what was fetched before it cuts the branch, and nowhere else', async () => {
   const written = { kind: 'git', target: '/shop/.git', value: null, work: 'shop', session: 'shop-1' }
-  const own = JSON.stringify({ ...written, at: recorded.createdAt, takenBack: null })
+  const own = JSON.stringify({ ...written, at, takenBack: null })
   const cut = sessionOf('shop-1', { branch: 'shop-1', base: 'main', isBranchOurs: true })
-  const begun = JSON.stringify({ ...recorded, sessions: [cut] })
+  const begun = JSON.stringify(workRecord({ sessions: [cut] }))
   const cases: readonly {
     readonly name: string
     readonly input?: JsonObject
@@ -461,12 +458,12 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     if (folder !== '/shop') git('worktree', 'add', '-b', 'till', folder)
     const before = shop.made.commitOf('refs/heads/main')
     const calls: string[] = []
-    const run = ((argv, init) => {
+    const run = (argv: readonly string[], init: object) => {
       calls.push(argv.join(' '))
       return shop.$.process.run(argv, init)
-    }) as Shop['$']['process']['run']
+    }
     const root = () => Promise.resolve(folder)
-    const $ = { ...shop.$, session: { ...shop.$.session, root }, process: { ...shop.$.process, run } }
+    const $ = standIn(shop.$, { session: { root }, process: { run } })
     const { text, exitCode } = await open({ $ }, input)
     expect([name, exitCode, text.includes('origin/main')]).toEqual([name, isInWay ? 1 : 0, said !== null])
     expect(text).toContain(said ?? '')

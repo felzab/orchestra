@@ -9,8 +9,8 @@ import { folderSection } from '../mod/ops/folder-section.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
-import type { Given } from './engine.ts'
+import { at, faultsIn, inProject, makeCaller, run, shownIn, withGit, workRecord } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const look = async ($: EngineInterface) =>
@@ -19,7 +19,7 @@ const look = async ($: EngineInterface) =>
   })
 /** The same for a session that runs in this folder. */
 const lookIn = ($: EngineInterface, folder: string) =>
-  look({ ...$, session: { ...$.session, root: () => Promise.resolve(folder) } })
+  look(standIn($, { session: { root: () => Promise.resolve(folder) } }))
 const linesIn = async ($: EngineInterface, caller: Caller = 'coordinator') => {
   const scope = await makeScope($, run)
   return folderSection($).lines({ ...scope, input: {}, caller, agentId: null, origin: null, isTyped: false, notes: [] })
@@ -33,17 +33,15 @@ const outside = 'fatal: not a git repository (or any of the parent directories):
 function outsideGit(given: Given, list?: (path: string) => unknown) {
   const engine = makeCaller(given)
   const listed: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     process: { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: outside }) },
     fs: {
-      ...engine.$.fs,
       list: (path: string) => {
         listed.push(path)
         return list === undefined ? engine.$.fs.list(path) : list(path)
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, listed }
 }
 
@@ -60,11 +58,10 @@ test('with git begin says in a sentence what is not committed, each file by its 
     const isPlain = argv.includes('status') && !argv.some((arg) => arg.startsWith('-u'))
     return isPlain ? { ...answer, stdout: answer.stdout.replace(/\?\? [^\0]*\0/g, '') } : answer
   }
-  const $ = {
-    ...project.$,
-    fs: { ...project.$.fs, list },
+  const $ = standIn(project.$, {
+    fs: { list },
     process: { run: start },
-  } as unknown as EngineInterface
+  })
   expect(await look($)).toEqual({ ...plain, git: 'yes' })
   // Where nothing was found, nothing is said of what to do about it.
   expect(await linesIn($)).toEqual([folderTexts.git('yes')])
@@ -160,7 +157,7 @@ test('a folder that may be synced is noted with the way out until the person has
     ['/shop', 'build', []],
     [synced, 'build', [{ ...wayOut, isCertain: true, service: 'Dropbox' }]],
   ] as const) {
-    const work = { '/data/orchestra/shop/work.json': JSON.stringify({ ...recorded, kind, workspace: folder }) }
+    const work = { '/data/orchestra/shop/work.json': JSON.stringify(workRecord({ kind, workspace: folder })) }
     const env = { HOME: '/home/ada', XDG_DATA_HOME: '/data' }
     const { $ } = outsideGit({ platform: 'macos', env, files: { ...files, ...work } })
     expect([folder, (await lookIn($, folder)).notes]).toEqual([folder, notes])
@@ -174,7 +171,7 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     target: '/shop/.git',
     value: null,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
   }
   const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }
@@ -203,8 +200,8 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     const git = makeGit(engine.files)
     if (given.begun) git.run('/shop', ['init', '-b', 'main'])
     const { $ } = withGit(engine, git)
-    const session = { ...$.session, root: () => Promise.resolve(folder) }
-    const said = (await linesIn({ ...$, session })).join('\n')
+    const there = standIn($, { session: { root: () => Promise.resolve(folder) } })
+    const said = (await linesIn(there)).join('\n')
     expect([name, said]).toEqual([name, expect.stringContaining(says)])
     expect([name, said.includes(offer)]).toEqual([name, isOffered])
     // What to do after the person's answer comes with its question, and with no other folder.
@@ -301,8 +298,8 @@ test('where a folder has two peculiarities at once begin gives no two orders tha
       'Open the folder you mean',
     ],
   ] as const) {
-    const session = { ...$.session, root: () => Promise.resolve(folder) }
-    const said = (await linesIn({ ...$, session })).join('\n')
+    const there = standIn($, { session: { root: () => Promise.resolve(folder) } })
+    const said = (await linesIn(there)).join('\n')
     expect([name, said.includes(says), said.includes(never)]).toEqual([name, true, false])
   }
 })
@@ -320,7 +317,7 @@ test('where git is missing begin names what installs it on this system, and star
       started.add(argv[0] ?? '')
       return argv[0] === 'reg' ? Promise.resolve({ exitCode: 1, stdout: '', stderr: '' }) : $.process.run(argv)
     }
-    const lines = await linesIn({ ...$, process: { run: start } } as unknown as EngineInterface)
+    const lines = await linesIn(standIn($, { process: { run: start } }))
     expect(lines.slice(0, -1)).toEqual([folderTexts.found, folderTexts.git('missing')])
     expect(lines.at(-1)).toContain(words)
     expect([...started].filter((program) => !['git', 'reg', 'xdg-user-dir'].includes(program))).toEqual([])
@@ -346,7 +343,7 @@ test('a look that breaks leaves the rest of the part standing in begin, with one
     const project = inProject(makeCaller())
     const start = (argv: readonly string[], init: object) =>
       argv.includes('status') ? broken() : project.$.process.run(argv, init)
-    const $ = { ...project.$, process: { run: start } } as unknown as EngineInterface
+    const $ = standIn(project.$, { process: { run: start } })
     const lines = await linesIn($, 'person')
     expect(lines.slice(0, 2)).toEqual([folderTexts.found, folderTexts.git('yes')])
     expect(lines).toHaveLength(3)

@@ -1,7 +1,6 @@
 // When a work will be done and what it takes of the week, as the person who types the command reads it.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Work } from '../mod/core/records.ts'
+import type { Session, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerCommand } from '../mod/events/command.ts'
@@ -13,8 +12,8 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
 import { estimateTexts as texts } from '../mod/text/estimate.ts'
 import { checkTexts } from '../mod/text/check.ts'
-import { callOf, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { callOf, data, held, inProject, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const now = new Date(2026, 0, 2, 14, 2).getTime()
 const at = (minutes: number): string => timeAt(now + minutes * 60_000)
@@ -32,14 +31,13 @@ interface Made {
   /** When the week began anew by its end, where it did meanwhile. */
   readonly newWeek?: string
   readonly workspace?: string
-  readonly session?: Partial<Work['sessions'][0]>
+  readonly session?: Partial<Session>
 }
 
 function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], newWeek, workspace = '/shop', session }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z' }
-  const [first] = recorded.sessions
-  const own = { ...first, name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), conversations: [{ id: me, title: null, since: at(start) }], ...session }
+  const own = sessionRecord({ name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), ...session })
   const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1], ...(newWeek === undefined ? {} : { resetsAt: newWeek }) }])]
   const line = { session: `${name}-1`, conversation: me }
   const later = [
@@ -47,7 +45,7 @@ function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40]
     ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
   ]
   return {
-    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
+    [`${folder}/work.json`]: JSON.stringify(workRecord({ name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] })),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
     ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, rounds: 1, dispatchedAt: at(check) }) }),
   }
@@ -68,13 +66,11 @@ function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder
   if (waits !== undefined) engine.state.set('waitsForPerson', waits)
   const submitted: string[] = []
   const running: string[] = []
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(running.map((name) => ({ id: `a-${name}`, name, status: 'running' }))) },
-    session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: share === 'none' ? [] : [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }], promptCache: {} }) },
+    session: { usage: () => Promise.resolve({ rateLimits: share === 'none' ? [] : [{ kind: 'seven_day', percentUsed: share, resetsAt: '2026-01-05T00:00:00.000Z' }], promptCache: {} }) },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
-  } as unknown as EngineInterface
+  })
   return {
     ...{ submitted, running, files: engine.files, git: (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim() },
     call: async (operation: string, input: JsonObject = {}) => (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text,
@@ -255,7 +251,7 @@ test('Claude reads the same end by a call and in status, and a start says before
 /** Has Claude Code name this plan of the account, `null` for none. */
 async function setPlan(planTier: string | null): Promise<void> {
   const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
-  await readTier({ ...makeCaller({}).$, process: { run: asked } } as unknown as EngineInterface, true)
+  await readTier(standIn(makeCaller({}).$, { process: { run: asked } }), true)
 }
 
 test('a start says how long it takes and how much of the week by their own, and by three large works and their plan where these are too few or too small', async () => {
@@ -300,7 +296,7 @@ test("a session's start and end leave one line each with the share of the week, 
   files.delete(`${data}/shop/log/0001.jsonl`)
   let percent: number | null = null
   const usage = () => Promise.resolve({ rateLimits: percent === null ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt: '2026-01-05T00:00:00.000Z' }] })
-  const own = { ...$, session: { ...$.session, usage } } as unknown as EngineInterface
+  const own = standIn($, { session: { usage } })
   const scope = await makeScope(own, run)
   const note = async (share: number | null, when: 'start' | 'end'): Promise<void> => {
     percent = share

@@ -15,21 +15,18 @@ import {
   writeText,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
+import { data, run, scopeOf } from './caller.ts'
 import { makeEngine } from './engine.ts'
-import type { Engine } from './engine.ts'
+import { type Engine, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
-const cache = '/home/ada/.cache/orchestra'
 
 /** What a handler hands down. `bars` gives what stops a write into a work, asked anew each time. */
 function makeScope(
   bars: () => Written | null = () => null,
   msLeft = 30_000,
-  signal = new AbortController().signal,
+  signal = run.signal,
 ): Scope {
-  const roots = { data, cache }
-  const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
-  return { place, signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
+  return { ...scopeOf(), signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
 }
 
 interface Note extends JsonObject {
@@ -103,7 +100,7 @@ test('a folder of entries gives those that can be read, names the others and tak
 
 test('a read that does not come back is given up after 20 seconds', async () => {
   const { $ } = makeEngine()
-  const shut = { ...$, fs: { ...$.fs, read: () => new Promise<never>(() => undefined) } }
+  const shut = standIn($, { fs: { read: () => new Promise<never>(() => undefined) } })
   const reading = readText(shut, policy)
   await $.clock.sleep(19_999)
   expect(await Promise.race([reading, Promise.resolve('waits')])).toBe('waits')
@@ -120,7 +117,7 @@ function holdUntil({ $ }: Engine, path: string, until: number): EngineInterface 
     if (to === path && (await $.clock.now()) < until) throw new Error(`orchestra: $.fs.rename(${from}) failed: EPERM`)
     await $.fs.rename(from, to)
   }
-  return { ...$, fs: { ...$.fs, rename } }
+  return standIn($, { fs: { rename } })
 }
 
 /** `$` with the length of each wait written down. */
@@ -129,7 +126,7 @@ function timeWaits($: EngineInterface, waits: number[]): EngineInterface {
     waits.push(milliseconds)
     return $.clock.sleep(milliseconds)
   }
-  return { ...$, clock: { ...$.clock, sleep } }
+  return standIn($, { clock: { sleep } })
 }
 
 const total = (waits: readonly number[]): number => waits.reduce((sum, wait) => sum + wait, 0)
@@ -218,7 +215,7 @@ test('a file that cannot even be read while it is held is changed once it is fre
     if ((await $.clock.now()) < start + 1000) throw new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)
     return $.fs.read(path)
   }
-  const shut = { ...$, fs: { ...$.fs, read } } as EngineInterface
+  const shut = standIn($, { fs: { read } })
   expect(await changeJson(shut, makeScope(), policy, asNote, () => ({ words: 'new' }))).toEqual({ kind: 'written' })
   expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'new' })
 })
@@ -262,7 +259,7 @@ test('of two callers that make one file at once, one makes it and the other find
 
 test('a file is removed, one that is gone counts as removed, and one that is held is named', async () => {
   const { $, files } = makeEngine({ files: { [policy]: 'old' } })
-  const shut = { ...$, fs: { ...$.fs, remove: () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY')) } }
+  const shut = standIn($, { fs: { remove: () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY')) } })
   expect(
     await removeFile(
       shut,
@@ -312,7 +309,7 @@ test('a file that cannot be read for another reason is named at once, without a 
   const waits: number[] = []
   for (const end of ['failed: EISDIR', 'refused: over 4194304 bytes']) {
     const read = () => Promise.reject(new Error(`orchestra: $.fs.read(x) ${end}`))
-    const odd = timeWaits({ ...$, fs: { ...$.fs, read } }, waits)
+    const odd = timeWaits(standIn($, { fs: { read } }), waits)
     expect((await changeJson(odd, makeScope(), policy, asNote, () => ({ words: 'new' }))).kind).toBe('unreadable')
   }
   expect(waits).toEqual([])
@@ -328,7 +325,7 @@ test('a handler given up, or a folder taken, while the file is read writes nothi
       act()
       return $.fs.read(file)
     }
-    return { ...$, fs: { ...$.fs, read } } as EngineInterface
+    return standIn($, { fs: { read } })
   }
   const change = () => ({ words: 'new' })
   const abort = during(() => {
@@ -375,7 +372,7 @@ test('a folder this account may not write into is named as a held file is, and i
   const { $, files } = makeEngine({ files: { [policy]: 'old' } })
   const write = (path: string): Promise<void> =>
     Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
-  const barred = { ...$, fs: { ...$.fs, write } } as unknown as EngineInterface
+  const barred = standIn($, { fs: { write } })
   expect(await writeText(barred, makeScope(), policy, 'new')).toEqual({ kind: 'held', path: policy })
   expect([...files]).toEqual([[policy, 'old']])
 })
@@ -386,7 +383,7 @@ test('an unfinished file that could not be written whole goes, and the failure i
     await $.fs.write(path, text.slice(0, 1))
     throw new Error(`orchestra: $.fs.write(${path}) failed: ENOSPC`)
   }
-  const full = { ...$, fs: { ...$.fs, write } } as EngineInterface
+  const full = standIn($, { fs: { write } })
   await expect(writeText(full, makeScope(), policy, 'new')).rejects.toThrow('ENOSPC')
   expect([...files]).toEqual([[policy, 'old']])
 })

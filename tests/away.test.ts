@@ -13,13 +13,13 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { agentFiles, callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, data, faultsIn, held, logged, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
 const log = `${shop}/log/0001.jsonl`
-const at = recorded.createdAt
 const isAway: Away = { since: at }
 
 interface Setting {
@@ -36,28 +36,24 @@ interface Setting {
 /** The work `shop`, which this conversation holds with the person away, unless the case says otherwise. */
 function shopWith(setting: Setting = {}) {
   const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [], rateLimits = [] } = setting
-  const mine = { conversations: [{ id: me, title: null, since: at }], ...session }
-  const { files: made = {} } = worked(holder, mine)
-  const record = { ...(JSON.parse(made[workPath] ?? '') as object), ...work, ...(absence === null ? {} : { away: absence }) }
-  const engine = makeCaller({ files: { ...made, [workPath]: JSON.stringify(record), ...files } })
+  const record = workRecord({ sessions: [sessionRecord(session)], ...work, ...(absence === null ? {} : { away: absence }) })
+  const engine = makeCaller({ files: { ...worked(holder).files, [workPath]: JSON.stringify(record), ...files } })
   engine.state.set('heldWork', 'shop')
   engine.state.set('hearsClassic', true)
   const sent: unknown[] = []
   const submitted: string[] = []
   const push = (given: { readonly message: string }) => (sent.push(given.message), Promise.resolve({ output: 'Sent.' }))
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     // As a turn's end looks at the context once nothing is due.
     session: {
-      ...engine.$.session,
       turns: () => Promise.resolve(1),
       surfaces: () => Promise.resolve(surfaces),
       usage: () => Promise.resolve({ context: {}, rateLimits }),
     },
     agent: { list: () => Promise.resolve(agents) },
-    tool: { ...engine.$.tool, call: push },
+    tool: { call: push },
     prompt: { submit: ({ text }: { readonly text: string }) => (submitted.push(text), Promise.resolve({ text })) },
-  } as unknown as EngineInterface
+  })
   return {
     ...engine,
     $,
@@ -241,7 +237,7 @@ test('a question that cannot be written down opens no dialog either', async () =
   const shut = shopWith({ files: { [ledger]: '{\n' } })
   const full = shopWith()
   const write = () => Promise.reject(new Error('ENOSPC: no space left on device: ENOSPC'))
-  const $ = { ...full.$, fs: { ...full.$.fs, write } } as unknown as EngineInterface
+  const $ = standIn(full.$, { fs: { write } })
   for (const folder of [shut, { $ }]) {
     expect(await dialog(folder, asks('Which colour?'))).toBe(
       `${awayTexts.noDialog} ${awayTexts.notKept(['Which colour?'])}`,
@@ -355,7 +351,7 @@ test('where what waited or the record cannot be read, the person hears of it', a
   const folder = shopWith()
   const { read } = folder.$.fs
   const shut = (path: string) => (path === workPath ? Promise.reject(new Error('EPERM: open: EPERM')) : read(path))
-  const $ = { ...folder.$, fs: { ...folder.$.fs, read: shut } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { fs: { read: shut } })
   expect(await takePrompt($, { text: 'Hello', wait: false, origin: { kind: 'composer' } }, run)).toBeNull()
   expect([faultsIn(folder).length, folder.record().away]).toEqual([1, isAway])
 })
@@ -412,8 +408,8 @@ test('a person who is away is told once that nothing goes on where turns break, 
     for (let round = 0; round < 2; round += 1) await noteTurnEnd(folder.$, { ...end, reason: 'error' }, run)
     // A text of its own would begin the next turn that fails.
     expect([folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([[sentence], 1, []])
-    const after = { ...folder.$, session: { ...folder.$.session, usage: () => Promise.resolve({ context: {}, rateLimits: [] }) } }
-    await noteTurnEnd(after as unknown as EngineInterface, { ...end, reason: 'answer' }, run)
+    const after = standIn(folder.$, { session: { usage: () => Promise.resolve({ context: {}, rateLimits: [] }) } })
+    await noteTurnEnd(after, { ...end, reason: 'answer' }, run)
     expect(folder.sent).toEqual([sentence, ...later])
   }
 })

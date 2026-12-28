@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { FaultPlace } from '../mod/core/fault.ts'
 import { withoutHome } from '../mod/core/issue-text.ts'
@@ -12,7 +11,7 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { issueTexts } from '../mod/text/issue.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, makeCaller, run, shownIn } from './caller.ts'
-import type { Engine } from './engine.ts'
+import { type Engine, standIn } from './engine.ts'
 
 const data = 'C:/data/orchestra'
 
@@ -53,17 +52,14 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
     const stdout = tags.map((tag) => `refs/tags/orchestra--v${tag}\n`).join('')
     return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
   }
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
+  const $ = standIn(engine.$, {
     process: { run: start },
     session: {
-      ...engine.$.session,
       surfaces: () => Promise.resolve(surfaces),
       version: () => Promise.resolve({ version: '2.1.356' }),
     },
     agent: { list: () => Promise.resolve([{ id: 'a1', type: "anna's clerk" }]) },
-  } as unknown as EngineInterface
+  })
   const issues = () =>
     [...engine.files].filter(([path]) => path.includes('/issues/')).map(([, text]) => JSON.parse(text) as Issue)
   return { ...engine, $, calls, issues }
@@ -268,7 +264,7 @@ test('a conversation offers one report, also of two faults at once, and a later 
     await haveBothAsked
     return answer
   }
-  const slow = { ...desk, $: { ...desk.$, state: { ...desk.$.state, get } } as unknown as EngineInterface }
+  const slow = { ...desk, $: standIn(desk.$, { state: { get } }) }
   await Promise.all(errors.slice(0, 2).map((error) => meet(slow, error)))
   for (const error of errors) await meet(desk, error)
   const offers = (lines: readonly string[]) => lines.filter((line) => line.includes('type: /orchestra:do issue '))
@@ -291,7 +287,7 @@ test('a conversation offers one report, also of two faults at once, and a later 
 test('the report is there where git, the plan and what the conversation is drawn on cannot be asked', async () => {
   const desk = sit()
   const no = () => Promise.reject(new Error('planted'))
-  const deaf = { ...desk.$, vcs: { detect: no }, session: { ...desk.$.session, surfaces: no } } as unknown as EngineInterface
+  const deaf = standIn(desk.$, { vcs: { detect: no }, session: { surfaces: no } })
   await meet({ ...desk, $: deaf }, () => thrownIn(['readShare:88']))
   const report = await readReport({ ...desk, $: deaf })
   expect([linkIn(report) === '', report.split('\n').at(-1)]).toEqual([false, issueTexts.look(false)])

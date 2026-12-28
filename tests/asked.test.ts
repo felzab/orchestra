@@ -1,5 +1,4 @@
 // The one page of a session over its rounds: what is kept of it, its link, and when a question counts as put to the person.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { digestOf } from '../mod/core/time.ts'
@@ -14,7 +13,7 @@ import { show } from '../mod/ops/show.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { showTexts } from '../mod/text/show.ts'
-import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
 const at = '2026-01-01T03:04:05+00:00'
@@ -61,7 +60,7 @@ function shop(files: Readonly<Record<string, string>> = {}) {
       ...files,
     },
   })
-  const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const { $ } = engine
   const ask = (input: JsonObject) =>
     answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   /** The file of each page but the earlier session's. */
@@ -184,9 +183,8 @@ test('a session has one page, whose rounds follow each other under one link, and
   expect(await second.put()).toEqual(['L-1', 'L-2', 'L-4'])
 
   // The next session has a page of its own.
-  const [session] = recorded.sessions
-  const sessions = [{ ...session, end: at }, { ...session, number: 2, name: 'shop-2' }]
-  second.files.set(`${data}/shop/work.json`, JSON.stringify({ ...recorded, sessions }))
+  const sessions = [sessionRecord({ end: at }), sessionRecord({ number: 2, name: 'shop-2' })]
+  second.files.set(`${data}/shop/work.json`, JSON.stringify(workRecord({ sessions })))
   await second.ask(pageOf('L-2'))
   const next = second.kept().find((one) => one.page !== page)
   expect(next && [next.link, statesOf(next)]).toEqual([null, [[1, 'waiting']]])
@@ -216,7 +214,7 @@ test('while the person is away no page takes the place of theirs, and the same c
 
   // A conversation that lost the answer of `show` meanwhile hears of the two that were never put.
   const folder = await leaveAndReturn()
-  const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const { $ } = folder
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
   expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(2))

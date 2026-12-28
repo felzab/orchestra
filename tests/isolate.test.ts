@@ -13,8 +13,8 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerIsolate, startInTurn } from '../mod/events/isolate.ts'
-import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { agentFiles, at, cutAt, data, faultsIn, logged, makeCaller, me, run, withGit, worked, workRecord } from './caller.ts'
+import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 /** As recorded with Claude Code 2.1.352, with the id of these tests and the base a live session gives. */
@@ -62,16 +62,13 @@ function project({ given = worked(me), isHeld = true, hasGit = true, e = {}, ben
     if (to === setUp) calls.push('set up')
     if (to.includes('/log/') && logged(engine).at(-1) === 'treeMade') calls.push('noted')
   }
-  const process = {
-    run: (argv: readonly string[], init: object) => {
-      if (!argv.includes('add')) return inGit.process.run([...argv], init)
-      calls.push('made by git')
-      if (gitRefuses !== undefined) return Promise.resolve({ exitCode: 128, stdout: '', stderr: gitRefuses })
-      return inGit.process.run([...argv], init)
-    },
+  const runGit = (argv: readonly string[], init: object) => {
+    if (!argv.includes('add')) return inGit.process.run(argv, init)
+    calls.push('made by git')
+    if (gitRefuses !== undefined) return Promise.resolve({ exitCode: 128, stdout: '', stderr: gitRefuses })
+    return inGit.process.run(argv, init)
   }
-  const session = { ...inGit.session, append: () => Promise.resolve() }
-  const $ = { ...inGit, fs: { ...inGit.fs, write, rename }, process, session } as unknown as EngineInterface
+  const $ = standIn(inGit, { fs: { write, rename }, process: { run: runGit }, session: { append: () => Promise.resolve() } })
   const goOn = () => {
     calls.push('made')
     if (beneath === undefined) git.run('/shop', ['worktree', 'add', '-b', branch, path])
@@ -100,7 +97,7 @@ test("a session's own tree, and any tree where no session is live, are Claude Co
   for (const one of [
     { e: { for: 'session', agentId: undefined } },
     { given: {}, isHeld: false },
-    { given: worked(me, { end: recorded.createdAt }) },
+    { given: worked(me, { end: at }) },
   ] as const) {
     const { isolate, calls, answers, steps } = project(one)
     expect([await isolate(), calls, steps]).toEqual([answers[0], ['made'], []])
@@ -142,7 +139,7 @@ test("a dispatch from another checkout than the session's gets a tree of the ses
 })
 
 test('a refusal is handed on as it came without git, and for an agent of no record that had a tree before', async () => {
-  const noted = { at: recorded.createdAt, kind: 'treeMade', session: 'shop-1', conversation: me, agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
+  const noted = { at, kind: 'treeMade', session: 'shop-1', conversation: me, agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
   const log = { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(noted)}\n` }
   for (const given of [
     { hasGit: false, beneath: refusal },
@@ -178,11 +175,9 @@ test('an exclude file or a log that cannot be written keeps no agent from its tr
 
 test('a step that breaks because Claude Code has given up on the handler is no fault', async () => {
   const one = project()
-  const process = {
-    run: (argv: readonly string[]) =>
-      argv.includes('--git-path') ? Promise.reject(new Error('the call was stopped')) : one.$.process.run([...argv]),
-  }
-  const $ = { ...one.$, process } as unknown as EngineInterface
+  const run = (argv: readonly string[]) =>
+    argv.includes('--git-path') ? Promise.reject(new Error('the call was stopped')) : one.$.process.run(argv)
+  const $ = standIn(one.$, { process: { run } })
   const thrown = await one.isolate($, AbortSignal.abort()).catch(String)
   expect([thrown, one.calls, faultsIn(one)]).toEqual(['Error: the call was stopped', [], []])
 })
@@ -216,17 +211,14 @@ test('each of several agents that start at once is set up at the commit its own 
     return one.$.fs.write(file, text)
   }
   // The clock of these tests is over a wait at once, and here each turn comes in time.
-  const clock = { ...one.$.clock, sleep: () => new Promise(() => undefined) }
-  const engine = { clock, fs: { ...one.$.fs, write }, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } }
-  const $ = { ...one.$, ...engine } as unknown as EngineInterface
-  const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
+  const $ = standIn(one.$, { clock: { sleep: () => new Promise(() => undefined) }, fs: { write } })
   const isolate = (id: string, beneath?: VcsIsolateResult) => {
     const goOn = () => {
       const made = { path: folderOf(id), vcs: 'git', branch: `worktree-agent-${id}` }
       if (beneath === undefined) one.git.run('/shop', ['worktree', 'add', '-b', made.branch, made.path])
       return Promise.resolve(beneath ?? made)
     }
-    return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, going(goOn))
+    return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, { ...run, goOn })
   }
   const calls = [
     ['a1', 'CHECK'],
@@ -254,10 +246,10 @@ test('each of several agents that start at once is set up at the commit its own 
       arrived += 1
       if (arrived === calls.length) begin()
       await together
-      const { agentId } = await answerSpawn($, spawn, going(spawned), [])
+      const { agentId } = await answerSpawn($, spawn, { ...run, goOn: spawned }, [])
       return { result: agentId ?? 'none' }
     }
-    return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [])
+    return answerAgentCall($, call as unknown as ToolCallInput, { ...run, goOn }, [])
   }
   const started = await Promise.all(calls.map(start))
   expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))
@@ -309,7 +301,7 @@ test('behind a start that hangs the next ones go on without a commit, until the 
 test('a start that is stopped as it waits lets no later one go on before the start ahead of both', async () => {
   const { one, began, later, isolate } = twoCommits()
   /** The clock of a handler whose wait ends so. */
-  const waiting = (sleep: () => Promise<void>) => ({ ...one.$, clock: { ...one.$.clock, sleep } }) as EngineInterface
+  const waiting = (sleep: () => Promise<void>) => standIn(one.$, { clock: { sleep } })
   const long = waiting(() => new Promise(() => undefined))
   let ask = (): void => undefined
   const asked = new Promise<void>((resolve) => (ask = resolve))
@@ -334,14 +326,13 @@ test("Claude Code's own spelling of a path is answered, and the log holds orches
   const windows = { platform: 'windows', env: { USERPROFILE: 'C:\\Users\\ada' } } as const
   const answer = { path: 'C:\\Büro Ä\\shop\\.claude\\worktrees\\agent-a7', vcs: 'git', branch, revision: 'beef' }
   const one = project({ given: windows, hasGit: false, e: { from: 'C:\\Büro Ä\\shop' }, beneath: answer })
-  const session = { ...one.$.session, root: () => Promise.resolve('C:\\Büro Ä\\shop') }
-  const $ = { ...one.$, session }
+  const $ = standIn(one.$, { session: { root: () => Promise.resolve('C:\\Büro Ä\\shop') } })
   one.files.set(`${root}/a.txt`, '')
   one.files.set(
     `${home}/held/${await keyOf(root)}.json`,
     JSON.stringify({ conversation: me, title: null, work: 'shop' }),
   )
-  one.files.set(`${home}/shop/work.json`, JSON.stringify({ ...recorded, workspace: root }))
+  one.files.set(`${home}/shop/work.json`, JSON.stringify(workRecord({ workspace: root })))
   expect(await one.isolate($)).toBe(one.answers[0])
   expect(linesIn(one)).toMatchObject([{ path: `${root}/.claude/worktrees/agent-a7`, commit: 'beef' }])
 })

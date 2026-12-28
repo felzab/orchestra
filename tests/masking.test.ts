@@ -6,7 +6,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, makeCaller, me, run, shownIn, worked } from './caller.ts'
-import type { Engine, Given } from './engine.ts'
+import { type Engine, type Given, standIn } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
 const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
@@ -27,10 +27,7 @@ function folderOf(given: Given = {}, redact = maskUnknown): Engine {
     ...given,
     files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...given.files },
   })
-  const session = { ...engine.$.session, redact }
-  const agent = { ...engine.$.agent, list: () => Promise.resolve([]) }
-  const $ = { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' }, session, agent }
-  return { ...engine, $ }
+  return { ...engine, $: standIn(engine.$, { session: { redact } }) }
 }
 
 const call = ({ $ }: Engine, operation: string, input: JsonObject, caller: Caller = 'person'): Promise<Answer> =>
@@ -99,8 +96,7 @@ test('a fault of the masking is shown to the person once, whoever called', async
   expect(timesIn((await call(typed, 'open', input)).text, fault)).toBe(1)
   expect(shownIn(typed)).toEqual([])
 
-  const conversations = [{ id: me, title: null, since: '2026-01-02T03:04:05+00:00' }]
-  const open = { ...worked(me, { conversations }).files, [`${shop}/request.md`]: '1. Make a shop.\n' }
+  const open = { ...worked(me).files, [`${shop}/request.md`]: '1. Make a shop.\n' }
   const again = folderOf({ files: open }, breakDown)
   const answer = await call(again, 'open', input)
   expect(answer.text).toStartWith(workTexts.openAlready('shop-1', 'shop'))

@@ -5,8 +5,8 @@ import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
-import type { Engine, Given } from './engine.ts'
+import { agentFiles, at, cutAt, data, makeCaller, run, sessionRecord, withGit, workRecord } from './caller.ts'
+import { type Engine, type Given, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -17,7 +17,7 @@ const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 type Files = Readonly<Record<string, string>>
 
 const workOf = (name: string, change: Partial<Work> = {}): Files => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })),
 })
 const written = (id: string, change: Partial<WrittenThing>): Files => ({
   [`${data}/written/${id}.json`]: JSON.stringify({
@@ -25,7 +25,7 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
     target: file,
     value: line,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
     ...change,
   }),
@@ -67,7 +67,7 @@ const deleteFolder = (files: Engine['files'], path: string): void => {
 
 test('the excluded line goes where nothing needs it any more, and otherwise it stays and the reason is said', async () => {
   const noted = { ...workOf('shop'), ...written('one', {}), [file]: `*.log\n${line}\n` }
-  const ended = { end: { at: recorded.createdAt, how: 'done' as const } }
+  const ended = { end: { at, how: 'done' as const } }
   const addTree =
     (path: string, isDeleted = false): Project['made'] =>
     (git, { files }) => {
@@ -116,7 +116,7 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
     ['the line changed', `/${line}*\n`, {}, 'no longer reads as orchestra wrote it'],
     ['the line taken out', '*.log\n', {}, undefined],
     ['the file gone', null, {}, undefined],
-    ["the person's own line", `${line}\n`, { files: written('one', { takenBack: recorded.createdAt }) }, undefined],
+    ["the person's own line", `${line}\n`, { files: written('one', { takenBack: at }) }, undefined],
     ['not saved as UTF-8', `# B\uFFFDro\n${line}\n`, {}, 'not saved as UTF-8'],
     ['no git', `${line}\n`, { hasNoGit: true }, 'orchestra could not find out'],
   ]
@@ -160,8 +160,7 @@ test('a line in a file that another program holds stays and is named', async () 
 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
   const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
-  const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other' }
-  const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
+  const inLog = { at, session: 'shop-1', conversation: 'other' }
   const config = '/shop/.claude/orchestra/config.json'
   const { $: whole } = project({
     // A link is in the way there alone.
@@ -214,7 +213,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [config]: '{}',
       // The second session is on a branch of the person's, which `open` did not make.
       ...workOf('shop', {
-        sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
+        sessions: [sessionRecord(cutAt('0a1b2c3')), sessionRecord({ number: 2, name: 'shop-2', branch: 'mine' })],
       }),
       ...agentFiles('a1', 'CHECK'),
       ...agentFiles('a2', 'CHECK-2'),
@@ -234,9 +233,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
         .join('{\n'),
-      ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
-      ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
-      ...workOf('lost', { workspace: '/moved', sessions: session(cutAt('0a1b2c3', { branch: 'lost-1' })) }),
+      ...workOf('till', { sessions: [sessionRecord(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' }))] }),
+      ...workOf('gone', { workspace: '/moved', sessions: [sessionRecord(cutAt('0a1b2c3'))] }),
+      ...workOf('lost', { workspace: '/moved', sessions: [sessionRecord(cutAt('0a1b2c3', { branch: 'lost-1' }))] }),
       ...workOf('notes', { workspace: '/notes' }),
       [`${data}/notes/agents/S1-READ.json`]: JSON.stringify({
         name: 'S1-READ',
@@ -257,7 +256,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   })
   const shut = new Error('EACCES: permission denied, scandir failed: EACCES')
   const seen = (path: string) => (path === `${treeOf('b1')}/shut` ? Promise.reject(shut) : whole.fs.list(path))
-  const $ = { ...whole, fs: { ...whole.fs, list: seen } } as EngineInterface
+  const $ = standIn(whole, { fs: { list: seen } })
   const tree = (id: string): string => `\`git -c core.longpaths=true -C "/shop" worktree remove "${treeOf(id)}"\``
   const branch = (name: string): string =>
     `for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``
@@ -371,7 +370,7 @@ test('the name orchestra wrote into the repository it set up is said while new c
 
 test('of a work whose linked worktree is gone, all is named that its agents left in the main checkout', async () => {
   const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
-  const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
+  const inLog = { at, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
   for (const noted of [
     agentFiles('a1', 'CHECK'),
     { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },

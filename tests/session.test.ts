@@ -1,10 +1,10 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { refusedTools } from '../mod/io/refused-tools.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { findHeldWork, lastWorkOf, registerTools } from '../mod/events/session.ts'
-import { data, faultsIn, held, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { at, data, faultsIn, held, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 
 test('each tool is registered by name, and one that is refused costs only itself', async () => {
   // The words of docs/platform.md, D2.
@@ -35,11 +35,10 @@ test('git is asked about a folder once in a process, and once more where it refu
   const folderOf = (root: string, answers: readonly (() => Promise<unknown>)[]) => {
     let asked = 0
     const engine = makeCaller({ files: { [`${root}/a.txt`]: '' } })
-    const $ = {
-      ...engine.$,
-      session: { ...engine.$.session, root: () => Promise.resolve(root) },
+    const $ = standIn(engine.$, {
+      session: { root: () => Promise.resolve(root) },
       process: { run: () => (answers[asked++] ?? Promise.reject.bind(Promise, new Error('asked too often')))() },
-    } as unknown as EngineInterface
+    })
     return { find: async () => (await makeScope($, run)).place.workspace, asked: () => asked }
   }
   const gives =
@@ -64,13 +63,10 @@ test('git is asked about a folder once in a process, and once more where it refu
 })
 
 test('the work a conversation went on with last is found at the start, and its tools are offered', async () => {
-  const since = (name: string, id: string, at: string): Work => ({
-    ...recorded,
-    name,
-    sessions: recorded.sessions.map((one) => ({ ...one, conversations: [{ id, title: null, since: at }] })),
-  })
+  const since = (name: string, id: string, at: string): Work =>
+    workRecord({ name, sessions: [sessionRecord({ conversations: [{ id, title: null, since: at }] })] })
   const works = [
-    since('old', me, '2026-01-02T03:04:05+00:00'),
+    since('old', me, at),
     since('newest', 'other', '2026-03-02T03:04:05+00:00'),
     // Later than `old`, though its text sorts before it.
     since('new', me, '2026-01-02T01:04:05-05:00'),
@@ -86,7 +82,7 @@ test('the work a conversation went on with last is found at the start, and its t
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
 
   // Between two sessions the work is still this conversation's, and the person answers its closing message here.
-  const between = makeCaller(worked(me, { end: recorded.createdAt }))
+  const between = makeCaller(worked(me, { end: at }))
   await findHeldWork(between.$, await makeScope(between.$, run))
   expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', true])
 
@@ -97,7 +93,7 @@ test('the work a conversation went on with last is found at the start, and its t
 
 test('a conversation that was replaced is barred from the files of the work, and a stranger is not', async () => {
   const barOf = async (file: string | null, conversations: string[]) => {
-    const own = conversations.map((id) => ({ id, title: null, since: recorded.createdAt }))
+    const own = conversations.map((id) => ({ id, title: null, since: at }))
     const engine = makeCaller(worked('other', { conversations: own }))
     const scope = await makeScope(engine.$, run)
     await findHeldWork(engine.$, scope)

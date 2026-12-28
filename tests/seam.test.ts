@@ -1,4 +1,4 @@
-import type { AgentInfo, EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
+import type { AgentInfo, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerCompact, compactAtSeam } from '../mod/events/seam.ts'
@@ -6,11 +6,10 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answersTexts } from '../mod/text/answers.ts'
-import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
 
 /** A window: orchestra's own, or another, with the point at which Claude Code compacts, absent where that is off. */
@@ -36,16 +35,13 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
     ...(size.point === undefined ? {} : { autoCompactThreshold: size.point }),
   })
   const variable = size.isOwn === true ? '500000' : undefined
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(running === null ? [] : [{ id: running, status: 'running' } as AgentInfo]) },
     env: {
       get: (name: string) =>
         name === 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' ? Promise.resolve(variable) : engine.$.env.get(name),
     },
     session: {
-      ...engine.$.session,
       usage: () => Promise.resolve({ context: { breakdown: breakdown() } }),
       turns: () => Promise.resolve(said.turns),
       append: (row: object) => {
@@ -59,7 +55,7 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
         return said.compact()
       },
     },
-  } as unknown as EngineInterface
+  })
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
   if (live === null) throw new Error('the session is live')
@@ -181,10 +177,10 @@ test('after a compaction at a seam the pages are named once, also where Claude C
 })
 
 test('after a compaction a work that is to be checked has the call for its check again, and no other has', async () => {
-  const session = recorded.sessions[0]
+  const quick = workRecord({ sessions: [sessionRecord({ way: 'quick' })] })
   const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean])[] = [
     ['one that builds', {}, true],
-    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, way: 'quick' }] }) }, false],
+    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify(quick) }, false],
   ]
   for (const [what, files, isGiven] of rows) {
     const one = await sessionWith(own, files)
@@ -202,7 +198,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
     return `${JSON.stringify({ id, at, event, ...about })}\n`
   }
   // The call for a check, which stands before the page, is left out: this session asks for none.
-  const quick = { ...recorded, sessions: [{ ...recorded.sessions[0], way: 'quick' }] }
+  const quick = workRecord({ sessions: [sessionRecord({ way: 'quick' })] })
   const path = `${shop}/asked/k3f2.json`
   const link = 'https://claude.ai/artifact/shop'
   const about = { page: 'k3f2', round: 2, path }
@@ -229,13 +225,9 @@ test('a page that waits for answers is named after a compaction, as long as one 
 })
 
 test('after a compaction the coordinator of a live session reads where to go on, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
-  const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const { files } = worked(me)
   const engine = makeCaller({ files: { ...files, ...agent() } })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.parse(at) })
-  on('agent.list', () => ({ value: [] }))
-  on('tool.register', () => ({ deny: 'it is only listed' }))
+  answerFrom(engine, on)
   const { appended } = mock.session(on)
   const messages: SessionMessage[] = [{ role: 'user', text: 'What came before.', toolUses: [] }]
   // What stands once it has run, so that a text that came ahead of it, and would be compacted too, goes red.
@@ -252,7 +244,7 @@ test('after a compaction the coordinator of a live session reads where to go on,
   }
   expect(await compact({ trigger: 'auto' })).toBe(0)
   // From here on the conversation holds the work.
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.session.start(started)
   for (const [e, rows] of [
     [{ trigger: 'manual' }, 1],
     [{ trigger: 'auto' }, 1],

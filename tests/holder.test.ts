@@ -7,34 +7,14 @@ import type { Call } from '../mod/core/types.ts'
 import { look, noteEnd, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { writeText } from '../mod/io/store.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { data, held, me, scopeOf, sessionRecord, workRecord } from './caller.ts'
+import { type Engine, makeEngine, now, standIn } from './engine.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const start = '2026-01-02T02:00:00+00:00'
 const minutesAgo = (minutes: number): number => now - minutes * 60_000
 
-const session: Session = {
-  number: 1,
-  name: 'shop-1',
-  branch: null,
-  base: null,
-  conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
-  start: '2026-01-02T02:00:00+00:00',
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-}
-const shop: Work = {
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: '2026-01-02T02:00:00+00:00',
-  end: null,
-  sessions: [session],
-}
+const session = sessionRecord({ start, conversations: [{ id: 'old', title: null, since: start }] })
+const shop = workRecord({ createdAt: start, sessions: [session] })
 
 // Who typed a call
 
@@ -112,21 +92,19 @@ test('the person is asked while the log is under five minutes old, with a helper
 })
 
 test('a conversation that goes on with a work joins its open session once', () => {
-  const me = { id: 'me', title: null, since: shop.createdAt }
+  const mine = { id: me, title: null, since: shop.createdAt }
   const ended: Session = { ...session, end: shop.createdAt }
   const open: Session = { ...session, number: 2, name: 'shop-2' }
-  const joined = { ...open, conversations: [...open.conversations, me] }
-  expect(goOnWith({ ...shop, sessions: [ended, open] }, me)).toEqual({ sessions: [ended, joined] })
-  expect(goOnWith({ ...shop, sessions: [ended, joined] }, me)).toBe(null)
-  expect(goOnWith({ ...shop, sessions: [ended] }, me)).toBe(null)
+  const joined = { ...open, conversations: [...open.conversations, mine] }
+  expect(goOnWith({ ...shop, sessions: [ended, open] }, mine)).toEqual({ sessions: [ended, joined] })
+  expect(goOnWith({ ...shop, sessions: [ended, joined] }, mine)).toBe(null)
+  expect(goOnWith({ ...shop, sessions: [ended] }, mine)).toBe(null)
 })
 
 // The same in the files: a folder where the conversation 'old' is named for the work 'shop'
 
-const root = '/data/orchestra'
-const heldPath = `${root}/held/key.json`
-const workPath = `${root}/shop/work.json`
-const logPath = `${root}/shop/log/0001.jsonl`
+const workPath = `${data}/shop/work.json`
+const logPath = `${data}/shop/log/0001.jsonl`
 const text = (value: object): string => `${JSON.stringify(value, null, 2)}\n`
 
 interface Beside {
@@ -142,14 +120,14 @@ interface Beside {
 function beside({ title = 'Booking 2', work, lastLineAt = minutesAgo(1), running = [], files, answers }: Beside = {}) {
   const line = { at: timeAt(lastLineAt), kind: 'usage', session: 'shop-1', conversation: 'old' }
   const helpers = running.map((name) => [
-    `${root}/shop/agents/${name}.json`,
+    `${data}/shop/agents/${name}.json`,
     text({ name, session: 'shop-1', state: 'running', report: null }),
   ])
   return makeEngine({
     now,
-    conversation: 'me',
+    conversation: me,
     files: {
-      [heldPath]: text({ conversation: 'old', title, work: 'shop' }),
+      [held]: text({ conversation: 'old', title, work: 'shop' }),
       [workPath]: text({ ...shop, ...work }),
       [logPath]: `${JSON.stringify(line)}\n`,
       ...(Object.fromEntries(helpers) as Record<string, string>),
@@ -168,20 +146,14 @@ function callIn($: EngineInterface, over: Partial<Call> = {}): Call {
     origin: null,
     isTyped: true,
     notes: [],
-    place: {
-      conversation: 'me',
-      workspace: '/shop',
-      workspaceKey: 'key',
-      roots: { data: root, cache: '/cache/orchestra' },
-    },
-    signal: new AbortController().signal,
+    ...scopeOf(),
     patience: { msLeft: 0 },
     whatBars: async () => ((await look($, call)).kind === 'replaced' ? { kind: 'stopped' } : null),
     ...over,
   }
   return call
 }
-const as = (conversation: string): Partial<Call> => ({ place: { ...callIn(makeEngine().$).place, conversation } })
+const as = (conversation: string): Partial<Call> => ({ place: scopeOf(conversation).place })
 
 const read = (engine: Engine, path: string): unknown => JSON.parse(engine.files.get(path) ?? 'null')
 const goOn = { kind: 'named', work: 'shop' } as const
@@ -213,7 +185,7 @@ test('the sentence names each helper that had not reported and whose work no oth
   const again = { name: 'D', session: 'shop-1', state: 'running', report: 'reports/D.1.md' }
   const stopped = { name: 'E', session: 'shop-1', state: 'stopped', report: null }
   const successor = { ...reported, name: 'F', errand: { where: '', harm: null, further: null, succeeds: 'E' } }
-  const files = Object.fromEntries([reported, again, stopped, successor].map((one) => [`${root}/shop/agents/${one.name}.json`, text(one)]))
+  const files = Object.fromEntries([reported, again, stopped, successor].map((one) => [`${data}/shop/agents/${one.name}.json`, text(one)]))
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
   expect(settled.kind === 'free' && settled.note).toMatch(/ These agents had not reported: A, B, D\.$/)
@@ -276,7 +248,7 @@ test('no question to the conversation that was cleared, which any other end forg
   const settled = await settleFolder($, callIn($), goOn)
   expect(settled).toEqual({ kind: 'free', work: 'shop', note: holderStrings.cleared('shop', timeAt(minutesAgo(1))) })
   expect(asked).toEqual([])
-  const third = beside({ files: { [heldPath]: text({ conversation: 'third', title: null, work: 'shop' }) } })
+  const third = beside({ files: { [held]: text({ conversation: 'third', title: null, work: 'shop' }) } })
   expect((await settleFolder(third.$, callIn(third.$), goOn)).kind).toBe('no')
   noteEnd('old', 'other')
   expect((await settleFolder($, callIn($), goOn)).kind).toBe('no')
@@ -299,7 +271,7 @@ test('a call nobody typed is declined and changes nothing', async () => {
   )
   expect(await refusalOf({ work: { sessions: [{ ...session, end: shop.createdAt }] } }, {})).toBe('free')
   const unclear = /^Which conversation works in this folder is not known, /
-  expect(await refusalOf({ files: { [heldPath]: '{' } }, {})).toMatch(unclear)
+  expect(await refusalOf({ files: { [held]: '{' } }, {})).toMatch(unclear)
 })
 
 test('a replaced conversation beside an ended session is told that the work went on, and not that it goes on', async () => {
@@ -324,15 +296,15 @@ test('a damaged file counts as old, and one that a later orchestra wrote is name
   expect(old.kind === 'free' && old.note).toContain("in the conversation 'Booking 2' at a time that cannot be read")
   expect(brokenLog.asked).toEqual([])
 
-  const brokenHeld = beside({ files: { [heldPath]: '{"conversation":' } })
+  const brokenHeld = beside({ files: { [held]: '{"conversation":' } })
   const { $ } = brokenHeld
   const unknown = await settleFolder($, callIn($), { kind: 'here' })
-  expect(unknown.kind === 'declined' && unknown.refusal.reason).toMatch(
-    /^Which conversation works in this folder is not known, since \/data\/orchestra\/held\/key\.json cannot be read: /,
+  expect(unknown.kind === 'declined' && unknown.refusal.reason).toStartWith(
+    `Which conversation works in this folder is not known, since ${held} cannot be read: `,
   )
   expect(await settleFolder($, callIn($), goOn)).toEqual({ kind: 'free', work: 'shop', note: null })
   await takeFolder($, callIn($), 'shop')
-  expect(read(brokenHeld, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
+  expect(read(brokenHeld, held)).toEqual({ conversation: me, title: null, work: 'shop' })
 
   const newer = beside({ files: { [workPath]: text({ ...shop, format: 2, pluginVersion: '1.4.0' }) } })
   const settled = await settleFolder(newer.$, callIn(newer.$), goOn)
@@ -343,8 +315,8 @@ test('nobody goes on with a work whose record is damaged, and a new one can begi
   for (const goal of [goOn, { kind: 'here' }] as const) {
     const { $, asked, steps } = beside({ lastLineAt: minutesAgo(6), files: { [workPath]: '{' } })
     const settled = await settleFolder($, callIn($), goal)
-    expect(settled.kind === 'declined' && settled.refusal.reason).toMatch(
-      /^Nobody can go on with 'shop', since \/data\/orchestra\/shop\/work\.json cannot be read: /,
+    expect(settled.kind === 'declined' && settled.refusal.reason).toStartWith(
+      `Nobody can go on with 'shop', since ${workPath} cannot be read: `,
     )
     expect([asked, steps]).toEqual([[], []])
   }
@@ -353,11 +325,11 @@ test('nobody goes on with a work whose record is damaged, and a new one can begi
 })
 
 test('where another program holds the file that names who works here, or the record of the work, the answer names it', async () => {
-  for (const path of [heldPath, workPath]) {
+  for (const path of [held, workPath]) {
     const { $, asked, steps } = beside({ lastLineAt: minutesAgo(6) })
     const read = (asIs: string): Promise<string> =>
       asIs === path ? Promise.reject(new Error(`${path} failed: EBUSY`)) : $.fs.read(asIs)
-    const shut = { ...$, fs: { ...$.fs, read } } as unknown as EngineInterface
+    const shut = standIn($, { fs: { read } })
     const settled = await settleFolder(shut, callIn(shut), goOn)
     expect(settled.kind === 'declined' && settled.refusal.reason).toMatch(`${path} cannot be read: `)
     expect([asked, steps]).toEqual([[], []])
@@ -365,7 +337,7 @@ test('where another program holds the file that names who works here, or the rec
 })
 
 test('where no work stands, a call that changes the folder takes nothing', async () => {
-  const { $, files } = makeEngine({ now })
+  const { $, files } = makeEngine()
   expect(await settleFolder($, callIn($), { kind: 'here' })).toEqual({ kind: 'free', work: null, note: null })
   expect([...files]).toEqual([])
   const finished = beside({ work: { end: { at: shop.createdAt, how: 'done' } } })
@@ -393,11 +365,11 @@ test('a conversation that takes the folder is named with three keys, joins the s
   await noteStart($, 'start')
   state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
-  expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
+  expect(read(engine, held)).toEqual({ conversation: me, title: null, work: 'shop' })
   expect(read(engine, workPath)).toEqual({
     ...shop,
     sessions: [
-      { ...session, conversations: [...session.conversations, { id: 'me', title: null, since: timeAt(now) }] },
+      { ...session, conversations: [...session.conversations, { id: me, title: null, since: timeAt(now) }] },
     ],
   })
   expect(Object.fromEntries(state)).toEqual({
@@ -427,7 +399,7 @@ test('a conversation whose place was taken in the same moment is not told that i
 
 // The agents that died with an earlier process
 
-const agentPath = (name: string): string => `${root}/shop/agents/${name}.json`
+const agentPath = (name: string): string => `${data}/shop/agents/${name}.json`
 
 /**
  * Beside the work as `beside` makes it, five records of `shop-1`: A, B and C read running or dispatched, D has reported,
@@ -448,7 +420,7 @@ function withAgents(given: Beside = {}) {
     { id: 'id-B', status: 'completed' },
     { id: 'id-C', status: 'running' },
   ]
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(listed) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve(listed) } })
   const states = () =>
     ['A', 'B', 'C', 'D', 'E'].map((name) => (read(engine, agentPath(name)) as { state: string } | null)?.state)
   return { ...engine, $, states }
@@ -488,7 +460,7 @@ test('a record that cannot be written is one fault, and the folder is taken all 
   engine.holdFile(agentPath('A'), 'EBUSY', 100)
   engine.holdFile(agentPath('B'), 'EBUSY', 100)
   expect(await takeFolder(engine.$, callIn(engine.$), 'shop')).toEqual({ kind: 'written' })
-  expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
+  expect(read(engine, held)).toEqual({ conversation: me, title: null, work: 'shop' })
   expect(engine.states()).toEqual(['running', 'dispatched', 'running', 'reported', 'running'])
   expect(engine.logged.filter(({ to }) => to === 'transcript')).toHaveLength(1)
 })
@@ -506,7 +478,7 @@ test('a record whose agent ended between the read of the folder and the mark sta
     }
     return found
   }
-  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { fs: { read } })
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(engine.states()).toEqual(['ended', 'stopped', 'running', 'reported', 'running'])
 })
@@ -525,7 +497,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
   const first = callIn($, as('old'))
   await takeFolder($, first, 'shop')
   expect((await look($, first)).kind).toBe('holds')
-  files.set(heldPath, text({ conversation: 'third', title: 'Till', work: 'shop' }))
+  files.set(held, text({ conversation: 'third', title: 'Till', work: 'shop' }))
   expect(await look($, first)).toEqual({
     kind: 'replaced',
     by: { conversation: 'third', title: 'Till', work: 'shop' },
@@ -535,7 +507,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
     ...first,
     whatBars: async () => ((await look($, first)).kind === 'replaced' ? { kind: 'stopped' } : null),
   }
-  expect(await writeText($, barred, `${root}/shop/request.md`, 'late')).toEqual({ kind: 'stopped' })
+  expect(await writeText($, barred, `${data}/shop/request.md`, 'late')).toEqual({ kind: 'stopped' })
   expect([...files]).toEqual(before)
   expect((await settleFolder($, { ...first, isTyped: false }, goOn)).kind).toBe('declined')
 

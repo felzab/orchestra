@@ -8,7 +8,7 @@ import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, makeCaller, me, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
@@ -30,20 +30,8 @@ function stopping(trigger = 'go-on'): DispatchHold & { readonly asked: string[] 
 function folderOf(files: Readonly<Record<string, string>> = {}) {
   const engine = makeCaller({ files: { ...worked(me).files, [`${shop}/request.md`]: 'A till that adds up tea.\n', ...files } })
   engine.state.set('heldWork', 'shop')
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
-  return { ...engine, $ }
+  return engine
 }
-
-const run = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
 
 /** The `Agent` call that sends out CHECK, through the handler with the holds given. */
 async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
@@ -60,7 +48,7 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
     made.push(call)
     return Promise.resolve({ result: 'started' })
   }
-  return { result: await answerAgentCall($, e, run(goOn), holds), made }
+  return { result: await answerAgentCall($, e, { ...run, goOn }, holds), made }
 }
 
 /** A spawn that starts the ended agent `a1` again by a message. */
@@ -84,7 +72,7 @@ async function resume($: EngineInterface, holds: readonly DispatchHold[], { prom
     starts.push(input)
     return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
   }
-  return { result: await answerSpawn($, e, run(goOn), holds), starts }
+  return { result: await answerSpawn($, e, { ...run, goOn }, holds), starts }
 }
 
 /** A message as `SendMessage` records it in the messages file, below its heading of `at`. */
@@ -111,7 +99,7 @@ const ended = {
     name: 'CHECK',
     session: 'shop-1',
     conversation: me,
-    dispatchedAt: '2026-01-02T03:04:05+00:00',
+    dispatchedAt: at,
   }),
 }
 
@@ -139,7 +127,7 @@ test("a held dispatch starts no agent, stands in the ledger under its trigger, a
 })
 
 test("the person's stop holds a check after override, which passes no hold", async () => {
-  const folder = folderOf(worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' }).files)
+  const folder = folderOf(worked(me, { stoppedAt: at }).files)
   folder.state.set('passOnce', 'the person agreed')
   const { result, made } = await dispatch(folder.$, makeRegistry(folder.$).dispatchHolds)
   const held =
@@ -151,7 +139,6 @@ test("the person's stop holds a check after override, which passes no hold", asy
 
 test('a held message that holds a fenced block is named by its time, and its entry closes as it starts the agent', async () => {
   const messages = `${shop}/messages/CHECK.md`
-  const at = '2026-01-02T03:04:05+00:00'
   const text = 'Use this:\n```\nx\n```'
   // As `recordMessage` writes it: a fence longer than any run of backticks in the text.
   const fence = fenceOf(text)
@@ -173,11 +160,11 @@ test('a held message that holds a fenced block is named by its time, and its ent
 
 test('the same message held again, and so kept twice, finds the entry of its first and opens no second one', async () => {
   const messages = `${shop}/messages/CHECK.md`
-  const first = kept('2026-01-02T03:04:05+00:00', 'Blue.')
+  const first = kept(at, 'Blue.')
   const folder = folderOf({ ...ended, [messages]: first })
   await resume(folder.$, [stopping()], { prompt: 'Blue.' })
   // As `SendMessage` marks the first not delivered, and records the second below it.
-  const unsent = messageTexts.notDelivered('2026-01-02T03:04:05+00:00', 'held')
+  const unsent = messageTexts.notDelivered(at, 'held')
   folder.files.set(messages, `${first}\n${unsent}\n\n${kept('2026-01-02T03:06:05+00:00', 'Blue.')}`)
   await resume(folder.$, [stopping()], { prompt: 'Blue.' })
   expect(linesOf(folder.files)).toEqual([
@@ -192,7 +179,7 @@ test('where the ledger cannot take the entry, nothing starts, and the answer nam
   const damaged = { [ledger]: '{"id":\n' }
   const sent = folderOf(damaged)
   const held = await dispatch(sent.$, [stopping()])
-  const messages = { [`${shop}/messages/CHECK.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const messages = { [`${shop}/messages/CHECK.md`]: kept(at, 'Blue.') }
   const messaged = folderOf({ ...ended, ...messages, ...damaged })
   const resumed = await resume(messaged.$, [stopping()])
   for (const { result } of [held, resumed]) {
@@ -232,10 +219,10 @@ test('a held message that no messages file holds, as one sent by a ref, opens no
   const messages = `${shop}/messages/CHECK.md`
   // An older message of the same words was delivered, and the agent answered it, so the file's last message is the
   // agent's own.
-  const older = `${kept('2026-01-02T03:04:05+00:00', 'Go on.')}\n${kept('2026-01-02T03:05:05+00:00', 'Done.', true)}`
+  const older = `${kept(at, 'Go on.')}\n${kept('2026-01-02T03:05:05+00:00', 'Done.', true)}`
   const cases = [
     [ended, 'Blue.'],
-    [{ ...ended, [messages]: kept('2026-01-02T03:04:05+00:00', 'Red.') }, 'Blue.'],
+    [{ ...ended, [messages]: kept(at, 'Red.') }, 'Blue.'],
     [{ ...ended, [messages]: older }, 'Go on.'],
     [{ ...ended, [messages]: older }, ''],
   ] as const
@@ -247,7 +234,7 @@ test('a held message that no messages file holds, as one sent by a ref, opens no
 })
 
 test('a message held until the limit resets waits in the ledger, and one that no file keeps is answered with what it waits for', async () => {
-  const messages = { [`${shop}/messages/CHECK.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const messages = { [`${shop}/messages/CHECK.md`]: kept(at, 'Blue.') }
   const folder = folderOf({ ...ended, ...messages })
   const { result, starts } = await resume(folder.$, [stopping('reset')])
   expect([starts, result]).toEqual([[], { deny: sentence }])

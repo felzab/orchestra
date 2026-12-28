@@ -1,22 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Scope } from '../mod/core/types.ts'
 import { maskWords } from '../mod/io/words.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { makeEngine, type Engine } from './engine.ts'
+import { data, scopeOf } from './caller.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
-const scope: Scope = {
-  place: {
-    conversation: 'this-conversation',
-    workspace: '/shop',
-    workspaceKey: '0123456789abcdef',
-    roots: { data: '/data/orchestra', cache: '/cache/orchestra' },
-  },
-  signal: new AbortController().signal,
-  patience: { msLeft: 0 },
-  whatBars: () => Promise.resolve(null),
-}
+const scope = scopeOf()
 
 // Both values are made up and put together as the test runs, so that no scanner takes this file for a leak.
 const known = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
@@ -31,16 +21,13 @@ function withRedact(redact: (text: string) => string): {
 } {
   const engine = makeEngine()
   const handed: string[] = []
-  const session = {
-    ...engine.$.session,
-    redact: (text: string) =>
-      Promise.resolve().then(() => {
-        handed.push(text)
-        if (text.length > 100_000) throw new Error('takes a text of at most 100000 characters')
-        return redact(text)
-      }),
-  }
-  return { engine, $: { ...engine.$, session }, handed }
+  const take = (text: string) =>
+    Promise.resolve().then(() => {
+      handed.push(text)
+      if (text.length > 100_000) throw new Error('takes a text of at most 100000 characters')
+      return redact(text)
+    })
+  return { engine, $: standIn(engine.$, { session: { redact: take } }), handed }
 }
 const maskUnknown = (text: string): string => text.replaceAll(unknown, '[REDACTED]')
 const findNothing = (text: string): string => text
@@ -107,7 +94,7 @@ test('where Claude Code cannot look, the shapes decide alone and the fault is wr
   const { text, isMasked, fault } = await maskWords($, scope, `${words}Use ${known} for it.`)
   expect(isMasked).toBe(true)
   expect(text === `${words}Use ${secretStrings.removed} for it.`).toBe(true)
-  const issues = [...engine.files].filter(([path]) => path.startsWith('/data/orchestra/issues/'))
+  const issues = [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
   expect(issues.length).toBe(1)
   const issue = JSON.parse(issues[0]?.[1] ?? '{}') as { signature: string; count: number }
   expect(issue.count).toBe(1)

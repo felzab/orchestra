@@ -1,9 +1,9 @@
 import type { CommandRunInput, EngineInterface, On, SessionMeasureInput, UsageUnit } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
-import { keyOf } from '../mod/core/paths.ts'
 import { isOffered, setOffered } from '../mod/io/offered.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { findHeldWork } from '../mod/events/session.ts'
+import { at, me, run, worked } from './caller.ts'
 import { loadLimit, makeEngine } from './engine.ts'
 
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
@@ -64,52 +64,23 @@ test('each page for a model brings the tools to the conversation and to no agent
 
 // A folder with a work of this conversation's, and what a start of the mod finds there
 
-const me = 'this-conversation'
-const data = '/home/ada/.local/share/orchestra'
-const since = '2026-01-02T03:04:05+00:00'
-
-async function folderOf(conversation: string, sessionEnd: string | null) {
-  const session = {
-    number: 1,
-    name: 'shop-1',
-    branch: null,
-    base: null,
-    conversations: [{ id: conversation, title: null, since }],
-    start: since,
-    end: sessionEnd,
-    way: 'thorough',
-    wayReason: null,
-  }
-  const work = {
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    pluginVersion: '1.0.0',
-    createdAt: since,
-    end: null,
-    sessions: [session],
-  }
-  const engine = makeEngine({
+function folderOf(conversation: string, sessionEnd: string | null) {
+  return makeEngine({
     conversation: me,
     env: { HOME: '/home/ada' },
     files: {
       '/shop/a.txt': '',
-      [`${data}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
-      [`${data}/shop/work.json`]: JSON.stringify(work),
+      ...worked(conversation, { end: sessionEnd }).files,
     },
   })
-  const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
-  return { ...engine, $: { ...engine.$, process } as unknown as EngineInterface }
 }
 
 const start = async ($: EngineInterface): Promise<void> => {
-  await findHeldWork($, await makeScope($, { signal: new AbortController().signal, budget: { remainingMs: 40_000 } }))
+  await findHeldWork($, await makeScope($, run))
 }
 
 test('a chat that typed setup and holds no session keeps the tools when the mod is loaded again', async () => {
-  for (const { $ } of [await folderOf('another', null), await folderOf(me, since)]) {
+  for (const { $ } of [folderOf('another', null), folderOf(me, at)]) {
     await setOffered($, true)
     await start($)
     expect(await isOffered($)).toBe(true)

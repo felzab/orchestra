@@ -10,18 +10,17 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
+import { at, cache, callOf, cutAt, data, held, inProject, makeCaller, me, run, sessionRecord, shownIn, workRecord } from './caller.ts'
+import { now, standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
 
 const { answers } = removeTexts
-const cache = '/home/ada/.cache/orchestra'
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minutesAgo = (minutes: number): string =>
   new Date(now - minutes * 60_000).toISOString().replace('.000Z', '+00:00')
 
 const workOf = (name: string, change: Partial<Work> = {}): Files => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })),
   [`${data}/${name}/request.md`]: '1. A till.',
   [`${cache}/${name}/${name}-1/scratch/CHECK/notes.txt`]: 'notes',
 })
@@ -41,7 +40,7 @@ const lineAt = (work: string, minutes: number): Files => ({
 
 /** An entry that was open when this work ended. */
 const leftBy = (work: string): string => {
-  const entry = { id: 'L-1', at: recorded.createdAt, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
+  const entry = { id: 'L-1', at, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
   return JSON.stringify({ ...entry, work })
 }
 
@@ -58,7 +57,7 @@ interface Computer {
 
 /** A computer with these files. `kept` holds each path that cannot be removed, and `shut` each that cannot be listed. */
 function computer({ files = {}, links = {}, answers: given = [], closed, listed = [], meanwhile = {} }: Computer) {
-  const engine = makeCaller({ files, links, answers: given, now })
+  const engine = makeCaller({ files, links, answers: given })
   const kept = new Set<string>()
   const shut = new Set<string>()
   const { fs, ui } = engine.$
@@ -66,18 +65,16 @@ function computer({ files = {}, links = {}, answers: given = [], closed, listed 
     return (path: string): Promise<T> =>
       refusing.has(path) ? Promise.reject(new Error(`EBUSY: busy, '${path}' failed: EBUSY`)) : call(path)
   }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
-    fs: { ...fs, list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
+    fs: { list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
     ui: {
-      ...ui,
       ask: (...asked: Parameters<typeof ui.ask>) => {
         for (const [path, text] of Object.entries(meanwhile)) engine.files.set(path, text)
         return closed === undefined ? ui.ask(...asked) : Promise.reject(new Error(closed))
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, kept, shut }
 }
 
@@ -134,7 +131,7 @@ const lineNoted: Files = {
     target: exclude,
     value: line,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
     takenBack: null,
   }),
 }
@@ -142,7 +139,7 @@ const lineNoted: Files = {
 test('each name orchestra keeps is on the list, and each answer deletes what it says and nothing else', async () => {
   const files = {
     ...everything(),
-    ...workOf('till', { workspace: '/till', end: { at: recorded.createdAt, how: 'done' } }),
+    ...workOf('till', { workspace: '/till', end: { at, how: 'done' } }),
     [`${data}/held/till.json`]: holding('till'),
     [`${data}/waiting/workspace/till-L-1.json`]: leftBy('till'),
     ...lineNoted,
@@ -337,8 +334,8 @@ test('an answer that would delete the same as another, or nothing of its own, is
     const engine = computer({ files, answers: [answers.nothing] })
     const given: unknown[] = []
     const { ask } = engine.$.ui
-    const ui = { ...engine.$.ui, ask: (...asked: Parameters<typeof ask>) => (given.push(asked[1]), ask(...asked)) }
-    await remove({ $: { ...engine.$, ui } }, input)
+    const listen = (...asked: Parameters<typeof ask>) => (given.push(asked[1]), ask(...asked))
+    await remove({ $: standIn(engine.$, { ui: { ask: listen } }) }, input)
     expect(given).toEqual([[...offered]])
   }
   const engine = computer({ files: settings, answers: [answers.everything] })
@@ -430,7 +427,7 @@ test('every answer but an offered one that deletes leaves each file as it was', 
 test('the whole list comes on an answer of its own, and the question names the first works and agents and what is to be done before a yes', async () => {
   const names = Array.from({ length: 100 }, (_, index) => `work-${String(index)}`)
   // The branch of a project that is no longer there, which nobody can name after the yes.
-  const lost = workOf('work-0', { sessions: recorded.sessions.map((one) => ({ ...one, ...cutAt('0a1b2c3') })) })
+  const lost = workOf('work-0', { sessions: [sessionRecord(cutAt('0a1b2c3'))] })
   const works = Object.assign({}, ...names.map((name) => ({ ...workOf(name), ...agentOf(name, 'running') })), lost) as Files
   const engine = computer({ files: { ...works, [`${data}/my-settings.json`]: '{}' }, answers: [answers.list] })
   const { text, exitCode } = await remove(engine)

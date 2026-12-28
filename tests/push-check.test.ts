@@ -14,8 +14,8 @@ import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
-import { agentFiles, broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { agentFiles, at, broken, callOf, cutAt, data, inProject, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import { type Calls, type Given, standIn } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
 const key = ['sk', 'live', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4'].join('_')
@@ -75,7 +75,6 @@ function shop(setting: Setting = {}) {
   // The made-up git has no tags, so `v2` is answered for here. It stands on `shop-1`.
   const id = '7a9'.padEnd(40, '0')
   const process = {
-    ...engine.$.process,
     spawn,
     run: async (argv: readonly string[], init?: ProcessRunInit) => {
       // Claude Code gives each git of a mod's this setting, in front of what the caller types.
@@ -89,7 +88,7 @@ function shop(setting: Setting = {}) {
       const more = isListed ? `${id} refs/tags/v2\0${tag?.message ?? ''}\0\n` : isAsked ? `${id}\trefs/tags/v2\n` : ''
       return tag === undefined ? answer : { ...answer, stdout: `${answer.stdout}${more}` }
     },
-  }
+  } satisfies Calls['process']
   const choices: string[][] = []
   // As Claude Code opens it, through the handler that holds a dialog back while the person is away.
   const ask = async (question: string, { options }: { readonly options: string[] }) => {
@@ -103,8 +102,8 @@ function shop(setting: Setting = {}) {
     if (deny !== undefined) throw new Error(`orchestra: $.ui.ask: ${deny}`)
     return result
   }
-  const agent = { list: () => Promise.resolve([{ id: 'a1', type: 'general-purpose' }]) }
-  const $: EngineInterface = { ...engine.$, agent, process, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
+  const list = () => Promise.resolve([{ id: 'a1', type: 'general-purpose' }])
+  const $: EngineInterface = standIn(engine.$, { agent: { list }, process, ui: { ask } })
   const call = async (command: string, tool = usual, agentId?: string) => {
     looks.length = 0
     let ran = 0
@@ -405,7 +404,7 @@ test('a key in a commit goes out on the answer to its one question alone, and th
 test('a push that met a key while the person was away is kept for them, and asks them once they are back', async () => {
   const { files = {} } = worked(me)
   const record = `${data}/shop/work.json`
-  const away = { ...(JSON.parse(files[record] ?? '') as object), away: { since: recorded.createdAt } }
+  const away = { ...(JSON.parse(files[record] ?? '') as object), away: { since: at } }
   const engine = shop({ log: leaking, answers: [pushTexts.yes], files: { ...files, [record]: JSON.stringify(away) } })
   engine.state.set('heldWork', 'shop')
   const { deny } = await engine.call('git push')
@@ -511,7 +510,7 @@ test('past a fault a push is refused whatever becomes of the record of the fault
   const [thrown, late] = [{ kind: 'throw' }, { kind: 'timeout' }] as const
   for (const recorded of [broken(), never])
     expect(await refuseUnread($, call('git push'), recorded, thrown)).toContain(unread)
-  const mute = { ...$, state: { ...$.state, get: broken }, clock: { ...$.clock, sleep: broken } } as unknown as EngineInterface
+  const mute = standIn($, { state: { get: broken }, clock: { sleep: broken } })
   expect(await refuseUnread(mute, call('git push'), never, thrown)).toContain(unread)
   expect(await refuseUnread($, call('git status'), never, thrown)).toBeNull()
   expect(await refuseUnread(shop({ isOffered: false }).$, call('git push'), never, thrown)).toBeNull()

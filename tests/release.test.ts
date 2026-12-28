@@ -3,7 +3,7 @@ import type { VcsReleaseResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerRelease } from '../mod/events/release.ts'
 import { releaseTexts } from '../mod/text/release.ts'
-import { agentFiles, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, at, data, makeCaller, me, run, worked } from './caller.ts'
 
 /** As recorded with Claude Code 2.1.352, with the path and the id of these tests. */
 const event = {
@@ -39,7 +39,7 @@ async function release(
 
 const kept = [{ kept: releaseTexts.kept }, 0]
 const reported = agentFiles('a7', 'CHECK', { state: 'reported' })
-const over = worked(me, { end: recorded.createdAt }).files
+const over = worked(me, { end: at }).files
 
 test("the unused tree of an agent of orchestra's stays while a session is live", async () => {
   expect(await release(reported)).toEqual(kept)

@@ -9,11 +9,10 @@ import { endAgentTexts } from '../mod/text/end-agents.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { agentFiles, callOf, cutAt, data, faultsIn, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { agentFiles, at, callOf, cutAt, data, faultsIn, inProject, logged, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
-const at = recorded.createdAt
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
 const jsonLines = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 
@@ -28,7 +27,6 @@ interface Given {
 function project({ session, work, files = {}, answers = [] }: Given = {}) {
   const mine = worked(me, {
     ...cutAt('0a1b2c3', { isBranchOurs: false, way: 'quick' }),
-    conversations: [{ id: me, title: null, since: at }],
     ...session,
   })
   const record = JSON.parse(mine.files?.[`${shop}/work.json`] ?? '') as Work
@@ -54,20 +52,16 @@ function project({ session, work, files = {}, answers = [] }: Given = {}) {
       return {}
     },
   }
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     settings: { read: () => Promise.resolve({ orchestra: { autoUpdate: true } }) },
     agent: { list: () => Promise.resolve(listed) },
-    session: { ...engine.$.session, surfaces: () => Promise.resolve([]) },
     tool: {
-      ...engine.$.tool,
       call: (call: JsonObject & { readonly task_id?: string }) => {
         called.push(call)
         return Promise.resolve(call.tool === 'TaskStop' ? stops.answer(call.task_id ?? '') : {})
       },
     },
-  } as unknown as EngineInterface
+  })
   const read = (name: string): unknown => JSON.parse(engine.files.get(`${shop}/${name}`) ?? '')
   return {
     ...engine,
@@ -125,15 +119,13 @@ test('the steps go in one order, and a call cut off behind any of its writes is 
     const alive = <T>(work: () => Promise<T>): Promise<T> =>
       (calls += 1) > cut ? Promise.reject(new Error('killed')) : work()
     const { fs, process } = one.$
-    const cutOff = {
-      ...one.$,
+    const cutOff = standIn(one.$, {
       fs: {
-        ...fs,
         write: (...given: Parameters<typeof fs.write>) => alive(() => fs.write(...given)),
         rename: (...given: Parameters<typeof fs.rename>) => alive(() => fs.rename(...given)),
       },
       process: { run: (...given: Parameters<typeof process.run>) => alive(() => process.run(...given)) },
-    } as unknown as EngineInterface
+    })
     await one.end({}, { engine: cutOff })
     isCut = calls > cut
     stood.add(done(one))
@@ -218,16 +210,14 @@ test('nobody is stopped for a session that would stay open all the same', async 
     one.listed.push({ id: 'a7', status: 'running', type: 'general-purpose' })
     const options: unknown[] = []
     const { ask } = one.$.ui
-    const seen = {
-      ...one.$,
+    const seen = standIn(one.$, {
       ui: {
-        ...one.$.ui,
         ask: (...given: Parameters<typeof ask>) => {
           options.push(given[1])
           return ask(...given)
         },
       },
-    }
+    })
     const { exitCode } = await one.end(input, { engine: seen })
     expect([name, options]).toEqual([name, [hold === null ? [wait, stop, stay] : [wait, stay]]])
     const question = endAgentTexts.question('shop-1', input.endsWork === undefined ? null : 'shop', ['CHECK'], hold)
@@ -358,7 +348,7 @@ test('a typed end gives the outcome of a finished work in another conversation, 
   ] as const) {
     const one = project(given)
     const { $ } = one
-    const there = { ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } }
+    const there = standIn($, { session: { id: () => Promise.resolve('new-conversation') } })
     const { exitCode, text } = await one.end({}, { caller, engine: there })
     expect([name, exitCode]).toEqual([name, code])
     expect([name, text.includes('The work shop has ended.'), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
@@ -378,15 +368,14 @@ test("behind the recorded end the week's share is noted and the window unset, ea
   for (const [name, usage, surfaces, shares] of cases) {
     const one = project()
     const set: unknown[] = []
-    const engine = {
-      ...one.$,
+    const engine = standIn(one.$, {
       env: {
         get: (key: string) => (key === window ? Promise.resolve('500000') : one.$.env.get(key)),
         set: (...given: unknown[]) => Promise.resolve(set.push(given)),
       },
-      session: { ...one.$.session, usage, surfaces },
+      session: { usage, surfaces },
       settings: { read: () => Promise.resolve({}) },
-    } as unknown as EngineInterface
+    })
     const { exitCode } = await one.end({}, { engine })
     expect([name, exitCode, one.work().end?.how, set]).toEqual([name, 0, 'done', [[window, undefined]]])
     expect([name, logged(one).filter((kind) => kind === 'usage').length]).toEqual([name, shares])
