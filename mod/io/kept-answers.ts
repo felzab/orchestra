@@ -41,9 +41,9 @@ export async function keepAnswers(
 
 /**
  * Writes the kept answers as rulings of the work that was just made, and gives the sentences for the answer of `open`. A
- * work that stood before they were given, one with a planned session or with an open one, gets none of them, since they
- * may belong to another whose `start` was called off: they are named, for the coordinator to record. Nothing is kept
- * afterwards, but where the record could not be written, so that a second `open` writes what the first could not.
+ * work that stood before they were given gets none of them, since they may belong to another whose `start` was called off:
+ * they are named, for the coordinator to record. Nothing is kept afterwards, but where the record could not be written, so
+ * that a second `open` writes what the first could not.
  */
 export async function writeKept($: EngineInterface, scope: Scope): Promise<readonly string[]> {
   const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'keptAnswers' })

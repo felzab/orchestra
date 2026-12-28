@@ -5,7 +5,6 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
-import { wasteTexts } from '../mod/text/savings.ts'
 import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
@@ -90,7 +89,7 @@ test('one message answers a page and ends being away, and what it answered count
   on('prompt.submit', (_$, given) => (arrived.push(given), { text: given.text }))
   await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
   await $.prompt.submit(e)
-  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, landed: [], isCut: false }
+  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, isCut: false }
   expect(arrived[0]?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
   expect(arrived[0]?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
 })
@@ -135,15 +134,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   const { $: whole, state, files } = makeCaller(worked(me, { way: 'simple' }))
   state.set('heldWork', 'shop')
   const asked = { id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Which?' }
-  files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'S1-BUILD' })}\n`)
-  // The plan has grown from one part to two, of which each waits for the other.
-  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test', kind: 'test' }
-  const part = (id: string, after: string) => ({ id, title: id, paths: ['a.ts'], requirements: ['REQ-1'], premises: [], after: [after] })
-  const plan = { format: 1, sessions: [], requirements: [requirement], items: [part('S1', 'S2'), part('S2', 'S1')] }
-  files.set(`${data}/shop/plan.json`, JSON.stringify(plan))
-  const logOf = (): string => files.get(`${data}/shop/log/0001.jsonl`) ?? ''
-  const looked = { at: asked.at, kind: 'waste', session: 'shop-1', conversation: me, sign: 'firstLook', job: null, parts: 1 }
-  files.set(`${data}/shop/log/0001.jsonl`, `${JSON.stringify(looked)}\n`)
+  files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'CHECK' })}\n`)
   const submitted: string[] = []
   const answers: ((answer: { text: string; drop?: string }) => void)[] = []
   const submit = ({ text }: { text: string }) => {
@@ -164,7 +155,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   } as unknown as EngineInterface
   const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>
     noteTurnEnd($, { answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 'one', reason }, run)
-  const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')} ${wasteTexts.grown(1, 2, ['S1', 'S2'])}`
+  const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'CHECK')}`
 
   await end('aborted')
   await end('error')
@@ -177,10 +168,10 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   for (let turns = 0; turns < 100; turns += 1) await Promise.resolve()
   await end('answer')
   expect(submitted).toEqual([text, text])
-  // Only what went in is noted, and is then named no more.
-  expect(logOf()).not.toContain('"grown"')
+  // What went in is named no more.
   answers[1]?.({ text })
   for (let turns = 0; turns < 100; turns += 1) await Promise.resolve()
-  expect(logOf().split('"grown"')).toHaveLength(2)
+  await end('answer')
+  expect(submitted).toEqual([text, text])
   expect(faultsIn({ files })).toEqual([])
 })

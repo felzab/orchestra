@@ -192,7 +192,7 @@ test('a failed call is named in the title by the operation and the call, and not
   const titles: string[] = []
   for (const [operation, error] of [
     ['open', await inStep('write the request')],
-    ['plan', await inStep('write the plan')],
+    ['settle', await inStep('write the ledger')],
     [null, failed()],
     ['start', await inStep('make the tree', new Error('a message nobody knows'))],
   ] as const) {
@@ -208,7 +208,7 @@ test('a failed call is named in the title by the operation and the call, and not
   titles.push(await titleOf(desk))
   expect(titles).toEqual([
     'Title: fault: HooksError in open at $.fs.write',
-    'Title: fault: HooksError in plan at $.fs.write',
+    'Title: fault: HooksError in settle at $.fs.write',
     'Title: fault: HooksError at $.fs.write',
     'Title: fault: Error in start',
     'Title: fault: HooksError at $.fs.write',

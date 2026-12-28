@@ -3,14 +3,14 @@ import type { EngineInterface } from 'claude-code'
 import { logFolder, workFile } from '../core/paths.ts'
 import { asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
-import { discardTexts } from '../text/discard.ts'
+import { giveUpTexts } from '../text/give-up.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
 import type { GitResult } from './git.ts'
 import { type BranchStand, isOnlyMissing, runGit, standOf, tipOf } from './remove-tree.ts'
 import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
-import { commitToRead } from './unlanded.ts'
+import { commitToRead } from './left-work.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
@@ -41,9 +41,9 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
     if (why !== null) return { kind: 'stops', text: why }
   }
   const kept = await findKept($, scope, tree)
-  // As after its landing, or after an earlier call that ended.
+  // As after an earlier call that ended.
   if (kept.stand.tip === null && kept.branches.length === 0 && !(await $.fs.exists(tree.path))) {
-    return { kind: 'stops', text: discardTexts.nothing(owner.name) }
+    return { kind: 'stops', text: giveUpTexts.nothing(owner.name) }
   }
   return { kind: 'goes', said: [], ...kept }
 }
@@ -68,7 +68,7 @@ async function findApart($: EngineInterface, { place }: Scope, tree: AgentTree):
 async function findKept($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Kept> {
   const stand = await standOf($, scope, tree)
   const { made } = await findApart($, scope, tree)
-  return { branches: [...(stand.tip !== null && !stand.isLanded ? [{ branch: tree.branch, tip: stand.tip }] : []), ...made], stand }
+  return { branches: [...(stand.tip !== null && !stand.isMerged ? [{ branch: tree.branch, tip: stand.tip }] : []), ...made], stand }
 }
 
 /**
@@ -119,7 +119,7 @@ async function commitRest(
   // By standard input, since a command line of Windows ends at about 32,000 letters.
   const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
   const added = await runGit($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], stdin)
-  // Without the project's hooks: they guard its history, and this commit never lands. The option is for those set in git's
+  // Without the project's hooks: they guard its history, and this commit never comes into it. The option is for those set in git's
   // configuration, which run though Claude Code switches the folder of hooks off (git-commit, "--no-verify").
   const commit = ['commit', '--no-verify', '-m', keepWorkTexts.message(name)]
   const answer = hasFailed(added) ? added : await runGit($, path, commit)

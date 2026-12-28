@@ -11,7 +11,7 @@ import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
-const whose = { work: 'shop', session: 'shop-1', branch: 'shop-1' }
+const whose = { work: 'shop', branch: 'shop-1' }
 const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
 
@@ -41,7 +41,7 @@ test("going on checks the session's branch out, or says why it is not, and leave
     // Git would refuse the very switch to it.
     {
       name: 'it is checked out, with an edit, and a killed step left something open',
-      steps: ['switch shop-1', 'cherry-pick main'],
+      steps: ['switch shop-1', 'merge --no-ff main'],
       mine: 'mine',
       ends: goes,
       on: 'shop-1',

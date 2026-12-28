@@ -1,5 +1,5 @@
-// Path globs, as a checklist's `applies` gives them. Claude Code's interface for a mod offers no matcher, and a mod's
-// environment has no Node, so this is the program's own, with the three forms such a glob uses: `**` as a whole segment
+// Path globs, as the project's file gives them for a command of its gate. Claude Code's interface for a mod offers no
+// matcher, and a mod's environment has no Node, so this is the program's own, with the three forms such a glob uses: `**` as a whole segment
 // stands for any number of segments, none included, and at the end for one or more; `*` for any run of characters within
 // a segment, and `?` for one. A glob holding `{` or `[` is no glob of these, and matches nothing. Every other character
 // stands for itself. A glob and a path are split into segments alike, `.`, `..` and empty segments taken out, and a glob
@@ -28,11 +28,8 @@ function segmentsOf(path: string): readonly string[] {
   return segments
 }
 
-/** Whether a glob is of the three forms read here. One holding `{` or `[` is not, and matches nothing. */
-export const isReadable = (glob: string): boolean => !/[{[]/.test(glob)
-
 function matches(glob: string, path: readonly string[]): boolean {
-  if (!isReadable(glob)) return false
+  if (/[{[]/.test(glob)) return false
   const parts = [...segmentsOf(glob.replace(/^[\\/]+/, ''))]
   // At the end, `**` stands for one segment or more, as `**/*` does.
   if (parts.at(-1) === '**') parts.push('*')

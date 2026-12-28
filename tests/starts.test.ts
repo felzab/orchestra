@@ -1,54 +1,28 @@
-// Which function each way of starting an agent asks for its tree, its paths and the listing taken as it starts, and in which
-// order. A row goes red where a start leaves one out, asks one too many or asks them in another order.
+// What each way of starting an agent asks for the yes to its set-up, for its tree and for the note on it, and in which order. A
+// row goes red where a start leaves one out, asks one too many or asks them in another order.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { renderOrder } from '../mod/core/order.ts'
-import { briefFile } from '../mod/core/paths.ts'
-import type { PlannedItem } from '../mod/core/records.ts'
 import type { Noting, StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { endTexts } from '../mod/text/report.ts'
 import { agentFiles, data, inProject, makeCaller, me, recorded, worked } from './caller.ts'
 
 const shop = `${data}/shop`
-const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
 
 /**
- * A folder with git, the order of S1-BUILD that takes up S0-BUILD's work, and a command that sets up a tree, in the
- * conversation that holds the work.
+ * A folder with git, what the person asked for and a command that sets up a tree, in the conversation that holds the work.
  */
-async function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
+function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
   const engine = inProject(
     makeCaller({
       files: {
         ...worked(me).files,
+        [`${shop}/request.md`]: 'A till that adds up tea.\n',
         '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': 'pnpm install' }),
         ...files,
       },
     }),
   )
-  const order = await renderOrder(
-    {
-      name: 'S1-BUILD',
-      job: 'build',
-      item,
-      base: null,
-      root: '/plugin',
-      isPlanSession: false,
-      goalAdditions: null,
-      places: [],
-      requirements: [],
-      workFolder: shop,
-      treeSetup: { value: null, source: 'default' },
-      earlier: null,
-      checklists: [],
-      notes: null,
-    },
-    [],
-  )
   engine.state.set('heldWork', 'shop')
-  // A hand left a space behind the name.
-  engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('\n\n', '\nSucceeds: S0-BUILD \n\n'))
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
@@ -68,9 +42,7 @@ function stepsOf(broken: keyof StartSteps | null = null) {
     mayRun: (_scope, command) => note('mayRun', command, 'refused'),
     treeOf: ({ agentId, root, folder }) =>
       note('treeOf', `${agentId} ${root} ${folder}`, { agentId, path: '/trees/one', branch: 'till', commit: 'beef' }),
-    takeClaims: (_scope, { work, name, succeeds }) => note('takeClaims', `${work} ${name} ${succeeds}`, undefined),
     setUpNote: (agentId) => note('setUpNote', agentId, 'The tree was not set up.'),
-    noteListing: (_scope, agentId) => note('noteListing', agentId, undefined),
   }
   return { steps, asked }
 }
@@ -86,18 +58,13 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
 function spawn(
   $: EngineInterface,
   steps: StartSteps,
-  {
-    name,
-    resume,
-    prompt = 'Go on.',
-    type = 'orchestra:writer',
-  }: { name?: string; resume?: string; prompt?: string; type?: string },
+  { name, resume }: { name?: string; resume?: string },
 ): Promise<AgentSpawnResult> {
   const e = {
     tool_use_id: 'u1',
-    prompt,
-    description: 'build of S1',
-    subagentType: type,
+    prompt: 'Go on.',
+    description: 'check of shop-1',
+    subagentType: 'general-purpose',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -114,40 +81,34 @@ function dispatch(
   $: EngineInterface,
   steps: StartSteps,
   name: string,
-  { type = 'orchestra:writer', isolation = 'worktree' }: { type?: string; isolation?: 'worktree' | null } = {},
+  { isolation = 'worktree' }: { isolation?: 'worktree' | null } = {},
 ): Promise<ToolCallResult> {
   const e = {
     tool: 'Agent',
     tool_use_id: 'u1',
-    subagent_type: type,
+    subagent_type: 'general-purpose',
     name,
-    description: 'build of S1',
-    prompt: 'Your order.',
+    description: 'check of shop-1',
+    prompt: 'The till stands in src/till.ts.',
     ...(isolation === null ? {} : { isolation }),
   } as unknown as ToolCallInput
   const goOn = async (made: ToolCallInput): Promise<ToolCallResult> => {
     // Another agent's call goes on as it was made.
-    if (!type.startsWith('orchestra:')) expect(made).toBe(e)
-    await spawn($, steps, { name, type })
+    if (name === 'looker') expect(made).toBe(e)
+    await spawn($, steps, { name })
     return { result: 'started' }
   }
   return answerAgentCall($, e, going(goOn), [], steps)
 }
 
 const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
-  JSON.parse(files.get(`${shop}/agents/S1-BUILD.json`) ?? 'null') as Record<string, unknown>
+  JSON.parse(files.get(`${shop}/agents/CHECK.json`) ?? 'null') as Record<string, unknown>
 
-test('an ordered call asks for the yes to the set-up, the tree, the claims of the agent before, the note and the listing', async () => {
-  const folder = await folderOf()
+test('the call of a check asks for the yes to the set-up, the tree and the note', async () => {
+  const folder = folderOf()
   const { steps, asked } = stepsOf()
-  const { context } = await dispatch(folder.$, steps, 'S1-BUILD')
-  expect(asked).toEqual([
-    'mayRun pnpm install',
-    `treeOf a7 /shop ${shop}`,
-    'takeClaims shop S1-BUILD S0-BUILD',
-    'setUpNote a7',
-    'noteListing a7',
-  ])
+  const { context } = await dispatch(folder.$, steps, 'CHECK')
+  expect(asked).toEqual(['mayRun pnpm install', `treeOf a7 /shop ${shop}`, 'setUpNote a7'])
   // The call says what the set-up left to say, and the record takes the tree as it was found.
   expect(context).toEqual(['The tree was not set up.'])
   expect(recordOf(folder.files)).toMatchObject({ tree: '/trees/one', branch: 'till' })
@@ -155,10 +116,8 @@ test('an ordered call asks for the yes to the set-up, the tree, the claims of th
 })
 
 test('what the person answered in words of their own to the command of the set-up stands in front of what the call says', async () => {
-  for (const name of ['S1-BUILD', 'S9-BUILD']) {
-    const folder = await folderOf()
-    // The one without an order needs a pass.
-    folder.state.set('passOnce', 'the person agreed')
+  for (const name of ['CHECK', 'looker']) {
+    const folder = folderOf()
     const { steps } = stepsOf()
     const mayRun = (scope: Noting): Promise<'unasked'> => {
       scope.notes?.push('Use npm ci.')
@@ -169,44 +128,26 @@ test('what the person answered in words of their own to the command of the set-u
   }
 })
 
-test('a call whose handler broke before it went on asks at its spawn, and where one step breaks the agent runs on record and its listing is taken', async () => {
-  const [tree, claims, listing] = [`treeOf a7 /shop ${shop}`, 'takeClaims shop S1-BUILD S0-BUILD', 'noteListing a7']
-  for (const [broken, asks] of [
-    [null, [tree, claims, listing]],
-    ['treeOf', [tree, listing]],
-    ['takeClaims', [tree, claims, listing]],
-    ['noteListing', [tree, claims, listing]],
-  ] as const) {
-    const folder = await folderOf()
-    const { steps, asked } = stepsOf(broken)
-    const thrown = await spawn(folder.$, steps, { name: 'S1-BUILD' }).then(() => null, String)
-    expect([thrown, asked]).toEqual([broken === null ? null : `Error: ${broken} broke`, asks])
-    expect(recordOf(folder.files).agentId).toBe('a7')
-  }
+test('where the look for its tree breaks, its start throws that fault and the agent stands on record all the same', async () => {
+  const folder = folderOf()
+  const { steps, asked } = stepsOf('treeOf')
+  await expect(dispatch(folder.$, steps, 'CHECK')).rejects.toThrow('treeOf broke')
+  expect(asked).toEqual(['mayRun pnpm install', `treeOf a7 /shop ${shop}`, 'setUpNote a7'])
+  expect(recordOf(folder.files)).toMatchObject({ agentId: 'a7', tree: null })
 })
 
-test('an agent let out without an order asks for the yes to the set-up at its call, and for the note and the listing at its start', async () => {
-  const folder = await folderOf()
-  folder.state.set('passOnce', 'the person agreed')
-  const { steps, asked } = stepsOf()
-  const { context } = await dispatch(folder.$, steps, 'S9-BUILD')
-  expect(asked).toEqual(['mayRun pnpm install', 'setUpNote a7', 'noteListing a7'])
-  expect(context).toEqual(['The tree was not set up.'])
-})
-
-test("an agent that is not orchestra's asks for the yes where its call wants a tree in a live session, for the note there in any case, and for nothing elsewhere", async () => {
-  const type = 'general-purpose'
-  const folder = await folderOf()
+test('an agent that checks nothing asks for the yes where its call wants a tree in a live session, for the note there in any case, and for nothing elsewhere', async () => {
+  const folder = folderOf()
   const isolated = stepsOf()
-  const { context } = await dispatch(folder.$, isolated.steps, 'looker', { type })
+  const { context } = await dispatch(folder.$, isolated.steps, 'looker')
   expect([isolated.asked, context]).toEqual([['mayRun pnpm install', 'setUpNote a7'], ['The tree was not set up.']])
   // Its definition may give it a tree although the call names none.
   const defined = stepsOf()
-  const said = await dispatch(folder.$, defined.steps, 'looker', { type, isolation: null })
+  const said = await dispatch(folder.$, defined.steps, 'looker', { isolation: null })
   expect([defined.asked, said.context]).toEqual([['setUpNote a7'], ['The tree was not set up.']])
   const plain = stepsOf()
-  const ended = await folderOf(worked(me, { end: recorded.createdAt }).files)
-  expect(await dispatch(ended.$, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
+  const ended = folderOf(worked(me, { end: recorded.createdAt }).files)
+  expect(await dispatch(ended.$, plain.steps, 'looker')).toEqual({ result: 'started' })
   // A chat without a work reads no file for it.
   folder.state.delete('heldWork')
   const reads: string[] = []
@@ -215,26 +156,16 @@ test("an agent that is not orchestra's asks for the yes where its call wants a t
     return folder.$.fs.read(path)
   }
   const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
-  expect(await dispatch($, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
+  expect(await dispatch($, plain.steps, 'looker')).toEqual({ result: 'started' })
   expect([plain.asked, reads]).toEqual([[], []])
   // Where the note cannot be read, its start throws that one fault.
   const torn = stepsOf('setUpNote')
-  const thrown = await dispatch((await folderOf()).$, torn.steps, 'looker', { type }).catch(String)
+  const thrown = await dispatch(folderOf().$, torn.steps, 'looker').catch(String)
   expect(thrown).toBe('Error: setUpNote broke')
 })
 
-test('a message that starts an agent again asks for the listing alone, and one sent back or woken by its own work keeps that of its round', async () => {
-  const waiting = [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }]
-  for (const [files, listed, prompt, asks] of [
-    [agentFiles('a7', 'S1-BUILD', { state: 'reported' }), [], 'Go on.', ['noteListing a7']],
-    [agentFiles('a7', 'S1-BUILD', { state: 'reported', isSentBack: true }), [], endTexts.callReport, []],
-    [agentFiles('a7', 'S1-BUILD'), waiting, 'Go on.', []],
-    // One that no index names, as a pass let it out.
-    [{}, waiting, 'Go on.', []],
-  ] as const) {
-    const folder = await folderOf(files, listed)
-    const { steps, asked } = stepsOf()
-    const { agentId } = await spawn(folder.$, steps, { resume: 'a7', prompt })
-    expect([prompt, agentId, asked]).toEqual([prompt, 'a7', asks])
-  }
+test('a message that starts an agent again asks for none of them', async () => {
+  const folder = folderOf(agentFiles('a7', 'CHECK', { state: 'reported' }))
+  const { steps, asked } = stepsOf()
+  expect([(await spawn(folder.$, steps, { resume: 'a7' })).agentId, asked]).toEqual(['a7', []])
 })

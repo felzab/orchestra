@@ -7,10 +7,10 @@ import type { Helper } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { type Asked, startLeftTexts } from '../mod/text/start-left.ts'
+import { startLeftTexts } from '../mod/text/start-left.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { noteByHand } from '../mod/text/work.ts'
-import { agentFiles, callOf, data, held, inProject, makeCaller, recorded, run } from './caller.ts'
+import { agentFiles, callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
 
 const day = 24 * 60 * 60 * 1000
 const now = Date.UTC(2026, 0, 12)
@@ -79,33 +79,58 @@ test('what a work left as it is stands apart from what waits, for Claude alone, 
   expect(await blocksWith(6)).toEqual([waits, [startLeftTexts.manyLetStand(6)]])
 })
 
+test('of many findings that an earlier version left the first important ones are named, and what is about orchestra is a number', async () => {
+  const list = `${data}/waiting/${await keyOf('/left')}`
+  const entry = (id: number, more: object) => ({ id: `L-${String(id)}`, at: recorded.createdAt, work: 'old', movedAt: recorded.createdAt, ...more })
+  const found = (id: number, holder: string, weight?: string) =>
+    entry(id, { kind: 'finding', text: `Fault ${String(id)} (src/a.ts :: total)`, holder, ...(weight === undefined ? {} : { class: weight }) })
+  const said = async (...entries: readonly object[]): Promise<readonly string[]> => {
+    const files = Object.fromEntries(entries.map((one, index) => [`${list}/old-L-${String(index)}.json`, JSON.stringify(one)]))
+    const { $ } = inProject(makeCaller({ root: '/left', files: { '/left/a.txt': '', ...files } }), '/left')
+    const { text } = await begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)()
+    return text.split(`${startLeftTexts.waits}\n`)[1]?.split(`\n${statusTexts.isShort}`)[0]?.split('\n') ?? []
+  }
+  const many = 'findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some repaired, type `/orchestra:start` and say which.'
+  const step = entry(1, { kind: 'step', text: 'Ask for the logo', holder: 'person' })
+  const theirs = Array.from({ length: 9 }, (_, index) => found(index + 2, 'person', index < 2 ? 'minor' : 'important'))
+  expect(await said(step, ...theirs)).toEqual([
+    '- old-L-1: "Ask for the logo" (step, waits for you, left by the work old)',
+    `- 9 ${many} 7 of them are rated important, and all of these matter equally. Here are the 5 that were found first:`,
+    ...[4, 5, 6, 7, 8].map((id) => `  - Fault ${String(id)}.`),
+    '  The remaining 2 are not rated important.',
+  ])
+  // What nobody has weighed may matter, so it stands by itself, and it does not make five others many.
+  const claudes = Array.from({ length: 5 }, (_, index) => found(index + 2, 'coordinator', 'minor'))
+  expect(await said(...claudes, found(7, 'coordinator'))).toHaveLength(6)
+  expect(await said(...claudes, found(7, 'coordinator'), found(8, 'coordinator', 'minor'))).toEqual([
+    expect.stringContaining('- old-L-7: "Fault 7'),
+    `- 6 ${many} None of them is rated important.`,
+  ])
+  // The one that says so names what else is about orchestra, but for one that matters.
+  const report = entry(9, { kind: 'finding', text: "One to report, faults of orchestra's own: the picture is grey (L-2), as beside (L-3)", holder: 'coordinator' })
+  expect(await said(found(2, 'coordinator', 'minor'), found(3, 'coordinator', 'important'), report)).toEqual([
+    expect.stringContaining('- old-L-3: "Fault 3'),
+    expect.stringMatching(/^- 2 notes are about orchestra itself and not about your project\. Nothing of that was sent/),
+  ])
+})
+
 const [first] = recorded.sessions
 const branchOf = (id: string): string => `worktree-agent-${id}`
 const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 
-/** The folder of three works: one between two sessions, one whose session has not ended, and one that has ended. */
-function shop() {
-  const cut = { branch: 'shop-1', base: 'main' }
+/** The folder of a work that has ended, and with `isBesideOpen` of one whose session has not. */
+function shop(isBesideOpen: boolean) {
   const works = [
-    { name: 'shop', sessions: [{ ...first, name: 'shop-1', ...cut, end: ago(60_000) }] },
-    { name: 'till', sessions: [{ ...first, name: 'till-1' }] },
     { name: 'old', end: { at: ago(9 * day), how: 'done' }, sessions: [{ ...first, name: 'old-1', end: ago(9 * day) }] },
+    ...(isBesideOpen ? [{ name: 'till', sessions: [{ ...first, name: 'till-1' }] }] : []),
   ]
-  // The conversation that ended the session of `shop` wrote its last line a minute ago.
-  const line = { at: ago(60_000), kind: 'ended', session: 'shop-1', conversation: 'other' }
-  const files = Object.fromEntries([
-    ...works.map((work) => [`${data}/${work.name}/work.json`, JSON.stringify({ ...recorded, ...work })] as const),
-    [held, JSON.stringify({ conversation: 'other', title: null, work: 'shop' })],
-    [`${data}/shop/log/0001.jsonl`, `${JSON.stringify(line)}\n`],
-  ])
+  const files = Object.fromEntries(works.map((work) => [`${data}/${work.name}/work.json`, JSON.stringify({ ...recorded, ...work })]))
   const engine = inProject(makeCaller({ files, now }))
   const { made, files: standing } = engine
   const git = (folder: string, ...args: readonly string[]): void => {
     expect([args, made.run(folder, args).exitCode]).toEqual([args, 0])
   }
   standing.set('/shop/.git/info/exclude', '.claude/worktrees/\n')
-  git('/shop', 'switch', '-c', 'shop-1')
-  git('/shop', 'switch', 'main')
   const running: string[] = []
   const list = () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: 'running' })))
   return {
@@ -114,7 +139,7 @@ function shop() {
     call: begins({ ...engine.$, agent: { list } } as unknown as EngineInterface),
     /** An agent of a work that has ended, whose tree holds a commit of its own from that many days ago. */
     add: (id: string, work: string, days: number, name: string, change: Partial<Helper> = {}): string => {
-      git('/shop', 'worktree', 'add', '-b', branchOf(id), treeOf(id), 'shop-1')
+      git('/shop', 'worktree', 'add', '-b', branchOf(id), treeOf(id), 'main')
       made.clock.now = now - days * day
       standing.set(`${treeOf(id)}/${id}.ts`, 'new\n')
       git(treeOf(id), 'add', '-A')
@@ -128,49 +153,24 @@ function shop() {
   }
 }
 
-test('a start asks once about each tree of an ended session, the oldest first, with the answers there are', async () => {
-  const { call, add, running, asked: questions, files } = shop()
-  const lineOf = (id: string, days: number, commit: string, change: Partial<Asked> = {}): string =>
-    startLeftTexts.asked({
-      agent: 'S1-BUILD',
-      tree: treeOf(id),
-      branch: branchOf(id),
-      commit,
-      age: days * 24 * 60,
-      isUncommitted: false,
-      endedWork: null,
-      mayLand: true,
-      ...change,
-    })
-  const writer = lineOf('a1', 2, add('a1', 'shop', 2, 'S1-BUILD'))
-  const runner = lineOf('a2', 5, add('a2', 'shop', 5, 'S2-PROOF', { type: 'orchestra:runner' }), {
-    agent: 'S2-PROOF',
-    mayLand: false,
-  })
-  const old = lineOf('a3', 3, add('a3', 'old', 3, 'S1-BUILD'), { endedWork: 'old', mayLand: false })
-  add('a4', 'shop', 6, 'S4-BUILD')
-  running.push('a4')
-  add('a5', 'shop', 7, 'S5-BUILD', { keptAt: ago(day) })
-  // A session that has not ended: its agents get successors where it is gone on with, and `status` names them elsewhere.
-  add('a6', 'till', 8, 'S6-BUILD', { state: 'stopped' })
-  const blocksIn = ({ text }: Answer): readonly string[] =>
-    text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.ask))
-
-  // Two works wait, so none is taken, and the start that takes one asks. So it is where neither has a session open.
-  const till = `${data}/till/work.json`
-  const open = files.get(till) ?? ''
-  for (const record of [open.replace('"end":null,"way"', `"end":"${ago(day)}","way"`), open]) {
-    files.set(till, record)
-    expect(blocksIn(await call())).toEqual([[startLeftTexts.ask, old, startLeftTexts.onceTaken].join('\n')])
+test('a start names each copy that agents of ended works left, the oldest first, and says that it stays until the person speaks', async () => {
+  const lineOf = (id: string, days: number, agent: string, work: string, commit: string): string =>
+    startLeftTexts.copy(work, { ...{ agent, tree: treeOf(id), branch: branchOf(id), commit }, age: days * 24 * 60, isUncommitted: false })
+  const blocksIn = ({ text }: Answer): readonly string[] => text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.copies))
+  for (const isBesideOpen of [false, true]) {
+    const { call, add, running, files } = shop(isBesideOpen)
+    // As an earlier orchestra sent out agents that built.
+    const young = lineOf('a1', 2, 'S1-BUILD', 'old', add('a1', 'old', 2, 'S1-BUILD', { type: 'orchestra:writer', job: 'build' }))
+    const old = lineOf('a2', 5, 'CHECK', 'old', add('a2', 'old', 5, 'CHECK'))
+    add('a4', 'old', 6, 'CHECK-2')
+    running.push('a4')
+    // The person had said to an earlier version that it is kept.
+    add('a5', 'old', 7, 'CHECK-3', { keptAt: ago(day) })
+    // Beside a work that goes on none is named.
+    const blocks = isBesideOpen ? [] : [[startLeftTexts.copies, old, young].join('\n')]
+    expect([isBesideOpen, blocksIn(await call())]).toEqual([isBesideOpen, blocks])
+    for (const id of ['a1', 'a2']) expect(files.has(`${treeOf(id)}/${id}.ts`)).toBe(true)
   }
-  expect(blocksIn(await call({ work: 'shop' }))).toEqual([[startLeftTexts.ask, runner, old, writer].join('\n')])
-  // The other conversation's session has ended, so its fresh log asks nothing.
-  expect(questions).toEqual([])
-  expect(blocksIn(await call({ work: 'till' }))).toEqual([])
-
-  expect((await call({ agent: 'S1-BUILD', work: 'old', keep: true }, 'discard')).exitCode).toBe(0)
-  expect(blocksIn(await call({ work: 'shop' }))).toEqual([[startLeftTexts.ask, runner, writer].join('\n')])
-  expect(files.has(`${treeOf('a3')}/a3.ts`)).toBe(true)
 })
 
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {

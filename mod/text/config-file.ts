@@ -1,6 +1,6 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
-import type { Setting, SettingsFile } from '../core/config.ts'
-import { asOneLine, onOneLine } from '../core/order.ts'
+import type { Setting, Owner } from '../core/config.ts'
+import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { JsonValue } from '../core/types.ts'
 
 /**
@@ -49,7 +49,7 @@ export const configFileTexts = {
   unknown: (path: string, name: string): string =>
     `${JSON.stringify(name)} in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
   /** `file` is the one it stands in, where only the other counts. */
-  misplaced: (path: string, name: string, file: SettingsFile): string =>
+  misplaced: (path: string, name: string, file: Owner): string =>
     `"${name}" in ${path} changes nothing: it is ${file === 'person' ? "the project's" : "yours and not the project's"}. ` +
     `To set it, type /orchestra:do config set='{"${name}": <value>}'.`,
 }

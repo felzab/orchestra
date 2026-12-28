@@ -1,13 +1,12 @@
 # Working on orchestra
 
-An id such as M3 names a rule in `guide/`, which holds its text.
-
-- **Secrets:** FL3 in `guide/method.md`. This repository, its issues and its workflow logs are public.
-  A workflow reads Claude Code's token from a GitHub environment alone, since a workflow on any branch
+- **Secrets:** Never write, print or send one, not even in part: a program reads it from the environment
+  by its name. Nothing committed names a private person, machine or project, since this repository, its
+  issues and its workflow logs are public. A workflow reads Claude Code's token from a GitHub environment alone, since a workflow on any branch
   could read a secret of the repository.
 - **Branch and pull request:** work on a branch and open its pull request as a draft into `main`. The form of
   a commit stands in `CONTRIBUTING.md`, and the checks to run stand below.
-  Marking the pull request ready and merging it fall under M8 in `guide/coordinator.md`. No commit and no
+  Marking the pull request ready and merging it are the maintainer's alone. No commit and no
   pull request is signed by an AI or names one as its author. Deny rules in `.claude/settings.json` refuse
   `gh pr ready`, `gh pr merge`, a forced push and `git reset --hard`. They can also match a `-f`,
   `--force`, `--hard` or `+word` of another command in the same call, so run `git push` and `git reset`
@@ -15,11 +14,12 @@ An id such as M3 names a rule in `guide/`, which holds its text.
   commit's message too: pass it with `-F <file>`. A run that waits for an approval is read with
   `gh run view`, since every `gh api` call that names `pending_deployments` or `approveDeployments` is
   refused.
-- **A check's result:** M3 in `guide/method.md`, with the exit code read as T5 in `guide/traps.md` says.
+- **A check's result:** Give the command with its exit code, and name what you did not check. Behind a pipe
+  the code is the last command's, so send a long output to a file and read what you need of it.
 - **Two orchestras:** where orchestra is installed, a session in this folder runs the installed copy and
   not the files here. `claude --plugin-dir .` replaces it without a message, and `claude plugin list`
   goes on naming the installed one. Both keep their data in the same folder. So try a change with
-  `scripts/candidate.sh`, which gives it a folder of its own, and for M3 name the copy that ran.
+  `scripts/candidate.sh`, which gives it a folder of its own, and name the copy that ran.
 
 ## The checks a change needs
 
@@ -32,9 +32,9 @@ merge that changes `pnpm-lock.yaml`.
 | a `.ts` file | also `pnpm run types`, `pnpm run lint` and `pnpm run unused` |
 | `package.json`, `pnpm-lock.yaml` or a tool's settings, such as `eslint.config.js`, `knip.json` or `tsconfig.json` | `pnpm run gate`, which runs these four |
 | `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
-| `.claude-plugin/`, `hooks/`, `mod/`, `tests/`, `types/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .` |
+| `.claude-plugin/`, `hooks/`, `mod/`, `tests/`, `types/` or `skills/` | also `node scripts/claude.ts plugin validate --strict .` |
 | `pages/`, `scripts/page/` or `scripts/page-test.ts` | also `node scripts/page-test.ts`, in Git Bash on Windows, which needs Claude Code and Edge or Chrome |
-| a page in `guide/` or `jobs/`, a definition in `agents/`, or a page in `skills/` that has tasks in `evals/pages/` | also the two-reader test in `.claude/rules/pages.md` |
+| a page in `guide/`, or one in `skills/` that has tasks in `evals/pages/` | also the two-reader test in `.claude/rules/pages.md` |
 
 ## Seeing a change work
 

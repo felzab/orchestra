@@ -5,7 +5,7 @@ import type { Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { render } from '../mod/ops/render.ts'
 import { renderTexts } from '../mod/text/render.ts'
-import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -77,29 +77,19 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}, o
   return { ...engine, $, started, closed, ask, pictures }
 }
 
-/** The files of an agent of this type, whose id a call of an agent bears. */
-function agentOf(type: string): Given['files'] {
-  const files = agentFiles(agentId, 'S1-WORK')
-  const index = `${data}/started/${agentId}.json`
-  return { ...files, [index]: (files[index] ?? '').replace('orchestra:writer', type) }
-}
-
-test('the coordinator, a writer and a runner get a picture in their own folder, and nobody else does', async () => {
-  for (const [caller, given, folder] of [
-    ['coordinator', {}, 'captures'],
-    ['agent', { files: agentOf('orchestra:writer') }, 'scratch/S1-WORK'],
-    ['agent', { files: agentOf('orchestra:runner') }, 'scratch/S1-WORK'],
-    ['agent', { files: agentOf('orchestra:reviewer') }, null],
-    ['agent', {}, null],
+test('a picture is made for the conversation that works here, in the folder of its session, and for nobody else', async () => {
+  for (const [caller, given, isMade] of [
+    ['coordinator', {}, true],
+    ['agent', { files: agentFiles(agentId, 'CHECK') }, false],
     // No session is open.
-    ['coordinator', worked(me, { end: '2026-01-02T03:04:05+00:00' }), null],
+    ['coordinator', worked(me, { end: '2026-01-02T03:04:05+00:00' }), false],
   ] as const) {
     const shop = computer(given)
     const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390] }, caller)
-    const path = `${cache}/${folder ?? ''}/home-390.png`
-    expect([exitCode, shop.started.length, shop.pictures()]).toEqual(folder === null ? [1, 0, []] : [0, 1, [path]])
+    const path = `${cache}/captures/home-390.png`
+    expect([exitCode, shop.started.length, shop.pictures()]).toEqual(isMade ? [0, 1, [path]] : [1, 0, []])
     expect(faultsIn(shop)).toEqual([])
-    if (folder === null) continue
+    if (!isMade) continue
     expect(text).toContain(`${path}: 390 by 900 pixels`)
     expect(text).toContain('Chrome, at /usr/bin/google-chrome.')
   }
@@ -177,14 +167,12 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
 })
 
 test("a rule of the person's bars a file by each of its paths and an address elsewhere, and nobody is asked", async () => {
-  const tree = `/shop/.claude/worktrees/agent-${agentId}`
-  const files = { ...agentOf('orchestra:writer'), '/shop/closed.html': '', [`${tree}/closed.html`]: '' }
+  const files = { '/shop/closed.html': '' }
   const links = { '/shop/link.html': '/shop/closed.html' }
   for (const [decision, ruled, view, caller, isDrawn] of [
     ['deny', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
     ['deny', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
     ['deny', '/shop/link.html', '/shop/link.html', 'coordinator', false],
-    ['deny', '/shop/closed.html', `${tree}/closed.html`, 'agent', false],
     ['deny', '/shop/closed.html', '/shop/home.html', 'coordinator', true],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'person', true],

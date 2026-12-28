@@ -1,7 +1,6 @@
 import type { AgentInfo, EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper } from '../mod/core/records.ts'
 import { answerCompact, compactAtSeam } from '../mod/events/seam.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
@@ -82,19 +81,9 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
   return { ...engine, $, said, pass, endAt }
 }
 
-const agent = (change: Parameters<typeof agentFiles>[2] = {}) => agentFiles('a1', 'S1-BUILD', change)
-/** An agent whose report of the round `filed` stands, and the round that was judged, or `null`. */
-const reported = (round: number, filed: number, judged: number | null, session = 'shop-1') => ({
-  ...agent({ state: 'reported', rounds: round, session }),
-  [`${shop}/reports/S1-BUILD.${String(filed)}.json`]: '{}',
-  ...(judged === null
-    ? {}
-    : {
-        [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ at, kind: 'judged', session, conversation: me, agent: 'S1-BUILD', round: judged, verdict: 'accepted', reason: null })}\n`,
-      }),
-})
+const agent = (change: Parameters<typeof agentFiles>[2] = {}) => agentFiles('a1', 'CHECK', change)
 const asked = (holder: string, kind = 'question') => ({
-  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder, agent: 'S1-BUILD' })}\n`,
+  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder, agent: 'CHECK' })}\n`,
 })
 
 test('the conversation is compacted at a seam past one of the two figures, and not while something waits for it', async () => {
@@ -108,13 +97,9 @@ test('the conversation is compacted at a seam past one of the two figures, and n
     ['with an agent at work, up to the point', 0, 146_000, small, agent(), 'a1'],
     ['with an agent at work, past it', 1, 146_001, small, agent(), 'a1'],
     ['with compaction switched off', 0, 990_000, { isOwn: true }],
-    ['a report nobody judged', 0, 301_000, own, reported(1, 1, null)],
-    ['only an earlier round judged', 0, 301_000, own, reported(2, 2, 1)],
-    ['an earlier round nobody judged, behind one without a report', 0, 301_000, own, reported(2, 1, null)],
-    ['a judged report', 1, 301_000, own, reported(1, 1, 1)],
-    ['a report of an earlier session', 1, 301_000, own, reported(1, 1, null, 'shop-0')],
+    ['the answer of one that has ended', 1, 301_000, own, agent({ state: 'reported' })],
     ['a question of an agent at work', 0, 301_000, own, { ...agent(), ...asked('coordinator') }, 'a1'],
-    ['a question of one that has ended and was judged', 1, 301_000, own, { ...reported(1, 1, 1), ...asked('coordinator') }],
+    ['a question of one that has ended', 1, 301_000, own, { ...agent({ state: 'reported' }), ...asked('coordinator') }],
     ["the person's question", 1, 301_000, own, asked('person')],
     ['a finding', 1, 301_000, own, asked('coordinator', 'finding')],
   ]
@@ -195,22 +180,10 @@ test('after a compaction at a seam the pages are named once, also where Claude C
   }
 })
 
-test('while a work plans, the page on planning is among those to read again', async () => {
-  for (const kind of ['plan', 'build']) {
-    const work = { ...recorded, kind, sessions: [{ ...recorded.sessions[0], name: 'shop-plan' }] }
-    const one = await sessionWith(own, { [`${shop}/work.json`]: JSON.stringify(work) })
-    one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
-    expect([kind, await one.endAt(301_000), one.said.rows]).toEqual([kind, 1, 1])
-    expect([kind, one.said.text.includes('/plugin/guide/planning.md')]).toEqual([kind, kind === 'plan'])
-  }
-})
-
-test('after a compaction a work without a plan has the call for its check again, and no other has', async () => {
+test('after a compaction a work that is to be checked has the call for its check again, and no other has', async () => {
   const session = recorded.sessions[0]
   const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean])[] = [
-    ['without a plan', {}, true],
-    ['with a plan', { [`${shop}/plan.json`]: '{"format":1,"sessions":[]}' }, false],
-    ['a review', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'review' }) }, false],
+    ['one that builds', {}, true],
     ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, way: 'quick' }] }) }, false],
   ]
   for (const [what, files, isGiven] of rows) {
@@ -228,6 +201,8 @@ test('a page that waits for answers is named after a compaction, as long as one 
     const about = event === 'open' ? { kind: 'question', text: `${id}?`, holder: 'person' } : { how: 'answered', evidence: 'ruling 1' }
     return `${JSON.stringify({ id, at, event, ...about })}\n`
   }
+  // The call for a check, which stands before the page, is left out: this session asks for none.
+  const quick = { ...recorded, sessions: [{ ...recorded.sessions[0], way: 'quick' }] }
   const path = `${shop}/asked/k3f2.json`
   const link = 'https://claude.ai/artifact/shop'
   const about = { page: 'k3f2', round: 2, path }
@@ -240,7 +215,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
   for (const [what, state, address, closed, says] of rows) {
     const rounds = [{ round: 1, at, state: 'replaced', items }, { round: 2, at, state, items }]
     const one = await sessionWith(own, {
-      [`${shop}/plan.json`]: '{"format":1,"sessions":[]}',
+      [`${shop}/work.json`]: JSON.stringify(quick),
       [path]: JSON.stringify({ format: 1, page: 'k3f2', session: 'shop-1', link: address, rounds }),
       // The page of an earlier session.
       [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-0', link, rounds: [{ round: 1, at, state: 'waiting', items }] }),
@@ -253,9 +228,9 @@ test('a page that waits for answers is named after a compaction, as long as one 
   }
 })
 
-test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
+test('after a compaction the coordinator of a live session reads where to go on, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
-  const engine = makeCaller({ files: { ...files, [`${shop}/plan.json`]: '{"format":1,"sessions":[]}', ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
+  const engine = makeCaller({ files: { ...files, ...agent() } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
@@ -284,31 +259,19 @@ test('after a compaction the coordinator of a live session finds which pages to 
     [{ trigger: 'auto', agentId: 'a1' }, 0],
     [{ trigger: 'auto', agentId: 'of-another-plugin' }, 0],
     [{ trigger: 'precompute' }, 0],
-    [{ trigger: 'precompute', agentId: 'a2' }, 0],
+    [{ trigger: 'precompute', agentId: 'a1' }, 0],
     [{ trigger: 'manual', instructions: 'veto' }, 0],
   ] as const) {
     expect([e, await compact(e)]).toEqual([e, rows])
   }
-  // An agent of orchestra's that was compacted has that in its record, for whoever judges its report.
-  const isCompacted = (name: string): unknown =>
-    (JSON.parse(engine.files.get(`${shop}/agents/${name}.json`) ?? '') as Helper).isCompacted
-  expect([isCompacted('S1-BUILD'), isCompacted('S2-BUILD')]).toEqual([true, undefined])
   const [row] = appended()
   const [block] = row?.message.content ?? []
-  const text = block?.type === 'text' ? String(block.text) : ''
+  const said = block?.type === 'text' ? String(block.text).replaceAll('\\', '/') : ''
   expect(row?.message.type).toBe('user')
-  const named = [...text.matchAll(/^- .*[\\/](guide[\\/]\w+\.md)$/gm)].map(([, page = '']) => page.replaceAll('\\', '/'))
-  expect(named).toEqual(['guide/coordinator.md', 'guide/goals.md', 'guide/method.md', 'guide/traps.md'])
-  // Without a plan the start's own page is all there is to go by, and Claude Code has put it back itself, so only the person's own words are read again.
-  engine.files.delete(`${shop}/plan.json`)
-  await compact({ trigger: 'manual' })
-  const own = appended().at(-1)?.message.content[0]
-  const said = own?.type === 'text' ? String(own.text).replaceAll('\\', '/') : ''
+  // Claude Code has put the start's own page back itself, so only the person's own words are read again.
   expect(said.match(/^- .*$/gm)).toEqual([`- ${shop}/request.md`])
   expect(said).toMatch(/stands whole above, go on by it; where it is missing or cut short, read it: \S*\/skills\/start\/SKILL\.md\. /)
-  expect(said).not.toContain('not in it any more')
+  expect(said).toContain('Before you decide or ask again, look in the rulings and the ledger.')
   for (const path of [`${shop}/rulings.jsonl`, `${shop}/ledger`]) expect(said).toContain(path)
-  expect(text).toContain('Before you decide or ask again, look in the rulings and the ledger.')
-  for (const path of [`${shop}/rulings.jsonl`, `${shop}/ledger`]) expect(text).toContain(path)
   expect(faultsIn(engine)).toEqual([])
 })

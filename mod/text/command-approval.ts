@@ -1,5 +1,5 @@
 // The dialog that shows the person the commands of the project's file before the first of them runs.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 
 /**
  * A command as it stands, but for the signs a dialog may hide or obey, such as a terminal's code for hidden text or a mark

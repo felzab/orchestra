@@ -1,8 +1,9 @@
 // The works of a folder, and all there are. No list of them is kept, so they are read anew.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
+import { findOpenSession } from '../core/holder.ts'
 import type { NamedFolder } from '../core/names.ts'
-import { workFile, workFolder } from '../core/paths.ts'
+import { planFile, workFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
 import type { Found, Gathered, Roots, Scope, Unreadable } from '../core/types.ts'
@@ -11,7 +12,7 @@ import { isTemporary, reach, readJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /**
- * The works without an end that name this folder. Of the events only the start of a session may call it, and only where
+ * The works that wait in this folder. Of the events only the start of a session may call it, and only where
  * the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
  * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
  * of a work's folder, and the data root itself where it cannot be listed.
@@ -28,25 +29,23 @@ export async function findAllWorks($: EngineInterface, roots: Roots): Promise<Ga
   return withoutCopies(roots, await readWorks($, roots))
 }
 
-/** What `findWorks` and `findAllWorks` give, from one reading of the data root, for whoever needs the two. */
+/**
+ * What `findWorks` and `findAllWorks` give, from one reading of the data root, for whoever needs the two. `planned` are the
+ * works of this folder that an earlier orchestra built by a written plan and that have no end. Nothing goes on with them, so
+ * they do not wait here: `begin` ends them. Such a one has a plan, or stands between two sessions.
+ */
 export async function findBothWorks(
   $: EngineInterface,
   { place: { roots, workspace } }: Scope,
-): Promise<{ readonly here: Gathered<Work>; readonly all: Gathered<Work> }> {
+): Promise<{ readonly here: Gathered<Work>; readonly all: Gathered<Work>; readonly planned: readonly Work[] }> {
   const read = await readWorks($, roots)
-  const waiting = read.items.filter(({ value: work }) => work.workspace === workspace && work.end === null)
-  return { here: withoutCopies(roots, { ...read, items: waiting }), all: withoutCopies(roots, read) }
-}
-
-/**
- * Whether a session has ended in this conversation and none is open in it, so that the next one would carry the whole of
- * that one along. The records say it, since a conversation taken up again in a new process remembers nothing.
- */
-export function hasEndedHere(works: readonly Work[], conversation: string): boolean {
-  const here = works
-    .flatMap(({ sessions }) => sessions)
-    .filter(({ conversations }) => conversations.some(({ id }) => id === conversation))
-  return here.length > 0 && here.every(({ end }) => end !== null)
+  const open = read.items.filter(({ value: work }) => work.workspace === workspace && work.end === null)
+  const looked = await Promise.all(
+    open.map(async (one) => ({ one, isPlanned: findOpenSession(one.value) === null || (await $.fs.exists(planFile(workFolder(roots, one.name)))) })),
+  )
+  const these = (isPlanned: boolean): Gathered<Work> =>
+    withoutCopies(roots, { ...read, items: looked.filter((look) => look.isPlanned === isPlanned).map(({ one }) => one) })
+  return { here: these(false), all: withoutCopies(roots, read), planned: these(true).items }
 }
 
 interface NamedWork {

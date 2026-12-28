@@ -1,5 +1,5 @@
-// The dispatch of an agent: the `Agent` call as orchestra's handler answers it. Each case that lets a call through counts
-// the calls of `goOn`, and each refusal says that there was none.
+// The start of whoever checks the work: the `Agent` call as orchestra's handler answers it. Each case that lets a call through
+// counts the calls of `goOn`, and each refusal says that there was none.
 import type {
   AgentReportInput,
   AgentSpawnInput,
@@ -10,18 +10,15 @@ import type {
   ToolCallResult,
   TurnStepInput,
 } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
-import { jobs, typeOf, type Job } from '../mod/core/jobs.ts'
-import { renderOrder, type Order } from '../mod/core/order.ts'
+import { type Engine as Mod, expect, mock, test } from 'claude-code/testing'
 import { briefFile } from '../mod/core/paths.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
-import { briefGitTexts } from '../mod/text/brief-git.ts'
-import { holdTexts } from '../mod/text/dispatch.ts'
+import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
 import {
@@ -32,11 +29,9 @@ import {
   inProject,
   logged,
   makeCaller,
-  me,
-  recorded,
-  shownIn,
+  me, shownIn,
   withGit,
-  worked,
+  worked
 } from './caller.ts'
 import { loadLimit } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -44,60 +39,42 @@ import { makeGit } from './git.ts'
 const root = '/plugin'
 const shop = `${data}/shop`
 const cache = '/home/ada/.cache/orchestra'
-const goalAdditions = '/shop/.claude/orchestra/goals.md'
 const personal = `${data}/my-settings.json`
 const at = '2026-01-02T03:04:05+00:00'
 /** The time the made-up engine's clock gives, as orchestra writes it. */
 const now = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
 
-const guide = Object.fromEntries(
-  ['goals', 'method', 'traps', 'code', 'writing'].map((page) => [
-    `${root}/guide/${page}.md`,
-    `# ${page}\n\nThe ${page}.`,
-  ]),
-)
-const jobPages = Object.fromEntries(jobs.map((job) => [`${root}/jobs/${job}.md`, `# The job ${job}\n`]))
+/**
+ * The call that sends out whoever checks. The folder's Git holds no change of the session's, so what stands behind the
+ * prompt says what to look at.
+ */
+const ordered = {
+  subagent_type: 'general-purpose',
+  name: 'CHECK',
+  description: 'check of shop-1',
+  prompt: `${dispatchTexts.orderLine(briefFile(shop, 'CHECK'))}\nThe till stands in src/till.ts.`,
+  isolation: 'worktree',
+  model: 'opus',
+} as const
 
-const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
-
-/** An order as `brief` renders it, of the item S1 unless other paths are given. */
-function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: boolean } = {}): Order {
-  return {
-    name: `S1-${job.toUpperCase()}`,
-    job,
-    item: { ...item, paths: given.paths ?? item.paths },
-    base: null,
-    root,
-    isPlanSession: given.isPlanSession ?? false,
-    goalAdditions: null,
-    places: [],
-    requirements: [],
-    workFolder: shop,
-    treeSetup: { value: null, source: 'default' },
-    earlier: null,
-    checklists: [],
-    notes: null,
-  }
-}
+/** The same call for an agent that gets no copy. */
+const treeless = { subagent_type: ordered.subagent_type, name: ordered.name, description: ordered.description, prompt: ordered.prompt, model: ordered.model }
 
 interface Given {
   /** What the session's record holds besides. `null`: the folder holds no work at all. */
   readonly session?: Partial<Session> | null
-  readonly orders?: readonly Order[]
   readonly hasGit?: boolean
   readonly files?: Readonly<Record<string, string>>
 }
 
 /**
- * A folder in which this conversation works on `shop`, with the plugin's pages and the orders given. Its state keeps a
- * value for each member of a family, by its `id`, as Claude Code does, and its list of agents is empty.
+ * A folder in which this conversation works on `shop`, with what the person asked for. Its state keeps a value for each member of a family, by its `id`, as Claude Code does, and its list of agents is empty.
  */
-async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }: Given = {}) {
+function folderOf({ session = {}, hasGit = true, files = {} }: Given = {}) {
   const work = session === null ? {} : worked(me, session).files
-  const bare = makeCaller({ files: { ...work, ...guide, ...jobPages, [goalAdditions]: '# Our goals\n', ...files } })
+  const bare = makeCaller({ files: { ...work, [`${shop}/request.md`]: 'A till that adds up tea.\n', ...files } })
   const engine = hasGit ? inProject(bare) : withGit(bare, makeGit(bare.files))
-  for (const order of orders) engine.files.set(briefFile(shop, order.name), await renderOrder(order, []))
-  const values = new Map<string, unknown>()
+  const values = new Map<string, unknown>([['heldWork#', session === null ? null : 'shop']])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const state = {
     get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
@@ -116,19 +93,6 @@ async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }
   const passOnce = () => values.set('passOnce#', 'the person agreed')
   return { ...engine, $, values, passOnce }
 }
-
-/** The call `brief` gives for an order. */
-const callFor = ({ name, job }: Order) => ({
-  subagent_type: `orchestra:${typeOf(job)}`,
-  name,
-  description: `${job} of S1`,
-  prompt: `Your order is the file \`${briefFile(shop, name)}\`.`,
-  isolation: 'worktree' as const,
-  model: 'opus' as const,
-})
-
-/** The same call for an agent that gets no tree. */
-const treeless = (call: ReturnType<typeof callFor>) => ({ ...call, isolation: undefined })
 
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
 interface Beneath {
@@ -161,68 +125,49 @@ async function dispatch(
   return { e, result, calls, made, deny: result.deny ?? '' }
 }
 
-/** Each document of a prompt: its source and its text. */
-const documentsOf = (prompt: unknown) =>
-  [
-    ...String(prompt).matchAll(
-      /<document index="\d+">\n<source>(.*)<\/source>\n<document_content>\n([\s\S]*?)<\/document_content>\n<\/document>\n/g,
-    ),
-  ].map(([, source, text]) => ({ source, text }))
-
-/** The paths an order lists under "The pages you work by". */
-const listedIn = (order: string): string[] =>
-  /## The pages you work by\n\n((?:- `.*`\n?)+)/
-    .exec(order)?.[1]
-    ?.trim()
-    .split('\n')
-    .map((line) => line.slice(3, -1)) ?? []
-
-const build = orderOf('build')
-
 // The order found, and the refusals
 
-test("an order found by the call's name puts its prompt, model, effort and isolation in place, and goes on once", async () => {
-  const { $, values } = await folderOf({ orders: [build] })
+test('the call of a check gets its order for a prompt, the model of the settings and a copy, and goes on once', async () => {
+  const { $, files, values } = folderOf({ files: { [personal]: '{"agentModel":"sonnet"}' } })
   values.set('mode#', 'default')
-  // What brief never gives is not kept, a folder of the coordinator's choosing among it; but whether it waits.
+  // What orchestra never gives is not kept, a folder of Claude's choosing among it; but whether it waits.
   const given = { model: 'haiku', effort: 'low', isolation: 'remote', cwd: '/elsewhere', mode: 'plan' }
-  const { result, made } = await dispatch($, { ...callFor(build), ...given, run_in_background: true })
+  const { result, made } = await dispatch($, { ...ordered, ...given, run_in_background: true })
   expect(result).toEqual({ result: 'started' })
-  expect(made).toHaveLength(1)
-  const [call = {}] = made
-  expect(call).toEqual({
-    tool: 'Agent',
-    tool_use_id: 'u1',
-    subagent_type: 'orchestra:writer',
-    name: 'S1-BUILD',
-    description: 'build of S1',
-    run_in_background: true,
-    prompt: expect.stringMatching(/^<documents>\n/),
-    model: 'opus',
-    effort: 'high',
-    isolation: 'worktree',
-  })
+  const order = files.get(briefFile(shop, 'CHECK')) ?? ''
+  const [, ...body] = order.split('\n\n')
+  expect(made).toEqual([
+    {
+      tool: 'Agent',
+      tool_use_id: 'u1',
+      subagent_type: 'general-purpose',
+      name: 'CHECK',
+      description: 'check of shop-1',
+      run_in_background: true,
+      prompt: body.join('\n\n'),
+      model: 'sonnet',
+      effort: 'high',
+      isolation: 'worktree',
+    },
+  ])
+  expect(order).toContain('The till stands in src/till.ts.')
 })
 
-test('in auto and plan mode the call goes on untouched, and one that brief would not give now is refused naming each field', async () => {
-  const review = orderOf('review-code')
-  const reading = treeless(callFor(review))
+test('in auto and plan mode the call goes on untouched, and one that orchestra would not give now is refused naming each field', async () => {
   const free = { description: 'The till', run_in_background: true, requestMeta: {}, consent: {} }
   const cases: readonly (readonly [fields: Record<string, unknown>, agentModel: string, refusal: string | null])[] = [
-    [{ ...callFor(build), ...free }, 'opus', null],
-    [reading, 'opus', null],
-    [{ ...callFor(build), model: 'sonnet' }, 'sonnet', null],
-    // As where the person changed agentModel after brief gave the call.
-    [callFor(build), 'sonnet', '"model" as "sonnet"'],
-    [{ ...callFor(build), model: undefined }, 'opus', '"model" as "opus"'],
-    [{ ...callFor(build), prompt: 'Build the till.' }, 'opus', `"prompt" as ${JSON.stringify(callFor(build).prompt)}`],
-    [{ ...treeless(callFor(build)), cwd: '/elsewhere' }, 'opus', '"isolation" as "worktree" and no "cwd"'],
-    [callFor(review), 'opus', 'no "isolation"'],
+    [{ ...ordered, ...free }, 'opus', null],
+    [{ ...ordered, model: 'sonnet' }, 'sonnet', null],
+    // As where the person changed agentModel after orchestra gave the call.
+    [ordered, 'sonnet', '"model" as "sonnet"'],
+    [{ ...ordered, model: undefined }, 'opus', '"model" as "opus"'],
+    [{ ...ordered, prompt: 'Check the till.' }, 'opus', `"prompt" as ${JSON.stringify(dispatchTexts.orderLine(briefFile(shop, 'CHECK')))}`],
+    [{ ...treeless, cwd: '/elsewhere' }, 'opus', '"isolation" as "worktree" and no "cwd"'],
   ]
   for (const mode of ['auto', 'plan']) {
     for (const [fields, agentModel, refusal] of cases) {
       const files = { [personal]: JSON.stringify({ agentModel }) }
-      const folder = await folderOf({ orders: [build, review], files })
+      const folder = folderOf({ files })
       folder.values.set('mode#', mode)
       const { e, calls, deny } = await dispatch(folder.$, fields)
       if (refusal === null) {
@@ -234,42 +179,23 @@ test('in auto and plan mode the call goes on untouched, and one that brief would
         expect(deny).not.toContain('override')
       }
     }
-    // One that the person lets through without an order goes on as it came too.
-    const passed = await folderOf({ orders: [build] })
-    passed.values.set('mode#', mode)
-    passed.passOnce()
-    const { e, calls } = await dispatch(passed.$, { ...callFor(build), name: 'S9-BUILD', model: 'fable' })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toBe(e)
   }
 })
 
-test("a writer of the work's own documents alone gets no copy of the project, and a proof of them does", async () => {
-  const draft = orderOf('build', { paths: [`${shop}/design/till.md`] })
-  const proof = orderOf('proof', { paths: [`${shop}/design/till.md`] })
-  for (const mode of ['default', 'auto']) {
-    const folder = await folderOf({ orders: [draft, proof] })
-    folder.values.set('mode#', mode)
-    const made = [await dispatch(folder.$, treeless(callFor(draft))), await dispatch(folder.$, callFor(proof))]
-    expect([mode, ...made.map(({ made: [call] }) => call?.isolation)]).toEqual([mode, undefined, 'worktree'])
-    expect(made.map(({ deny }) => deny)).toEqual(['', ''])
-  }
-})
-
-test('where Git stopped answering since the order was written, no agent goes into the folder of the person', async () => {
+test('where Git stopped answering since the call was given, no agent goes into the folder of the person', async () => {
   const dubious = "fatal: detected dubious ownership in repository at '/shop'"
   const refusing = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: dubious }) }
   // The made-up caller has no git until it is given one.
   const { process: missing } = makeCaller().$
   for (const mode of ['default', 'auto']) {
     for (const [process, sentence] of [
-      [refusing, briefGitTexts.gitUnreadable(dubious)],
-      [missing, briefGitTexts.gitMissing],
+      [refusing, dispatchRefusals.gitUnreadable(dubious)],
+      [missing, dispatchRefusals.gitMissing],
     ] as const) {
-      const folder = await folderOf({ orders: [build] })
+      const folder = folderOf()
       folder.values.set('mode#', mode)
       const $ = { ...folder.$, process } as unknown as EngineInterface
-      const { made, deny } = await dispatch($, callFor(build))
+      const { made, deny } = await dispatch($, ordered)
       expect([mode, made]).toEqual([mode, []])
       expect(deny).toContain(sentence)
       expect(folder.files.has(recordOf)).toBe(false)
@@ -277,161 +203,44 @@ test('where Git stopped answering since the order was written, no agent goes int
   }
 })
 
-test('a call without an order, or of another type than its order, is refused saying what to call, and starts nothing', async () => {
-  const folder = await folderOf({ orders: [build] })
-  const missing = await dispatch(folder.$, { ...callFor(build), name: 'S9-BUILD' })
-  expect(missing.made).toHaveLength(0)
-  expect(missing.deny).toContain(`No order for the agent "S9-BUILD" can be read at ${briefFile(shop, 'S9-BUILD')}`)
-  expect(missing.deny).toContain('call brief')
-  const nameless = await dispatch(folder.$, { subagent_type: 'orchestra:writer', prompt: 'Build the till.' })
-  expect([nameless.made, nameless.deny]).toEqual([[], expect.stringContaining('call brief')])
-  const other = await dispatch(folder.$, { ...callFor(build), subagent_type: 'orchestra:reviewer' })
-  expect(other.made).toHaveLength(0)
-  expect(other.deny).toContain('is for the type orchestra:writer, and the call names orchestra:reviewer')
-  expect(other.deny).toContain('call again with the type orchestra:writer')
-  // Each may be passed, and says so.
-  for (const { deny } of [missing, nameless, other]) expect(deny).toContain('call "override"')
-  expect(logged(folder)).toEqual(['refused', 'refused', 'refused'])
-})
+/** The record of CHECK, and one of an agent that has ended. */
+const recordOf = `${shop}/agents/CHECK.json`
+const ended = JSON.stringify({ name: 'CHECK', session: 'shop-1', state: 'ended', report: null })
 
-/** The record of S1-BUILD, and one of an agent that has ended. */
-const recordOf = `${shop}/agents/S1-BUILD.json`
-const ended = JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'ended', report: null })
-
-test("a name that holds a path opens no running agent's order", async () => {
-  const folder = await folderOf({ orders: [build] })
-  folder.files.set(recordOf, ended)
-  /** As a file system reads a path, with `..` resolved. */
-  const resolved = (path: string): string => {
-    const parts: string[] = []
-    for (const part of path.split('/')) {
-      if (part === '..') parts.pop()
-      else parts.push(part)
-    }
-    return parts.join('/')
-  }
-  const read = (path: string) => folder.$.fs.read(resolved(path))
-  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
-  for (const name of ['../briefs/S1-BUILD', 'S1-BUILD/../S1-BUILD']) {
-    const { made, deny } = await dispatch($, { ...callFor(build), name })
-    expect([name, made]).toEqual([name, []])
-    expect(deny).toContain('call brief')
-  }
-})
-
-// The prompt, the model and the isolation
-
-test('for each job the prompt holds the pages its order lists, the goal additions, the job page and the order', async () => {
-  // Whoever checks a work without a plan gets the order alone, which tests/simple.test.ts holds.
-  for (const job of jobs.filter((one) => one !== 'check')) {
-    const order = orderOf(job)
-    const folder = await folderOf({ orders: [order] })
-    const { made } = await dispatch(folder.$, callFor(order))
-    expect([job, made.length]).toEqual([job, 1])
-    const [call = {}] = made
-    // A writer gets a tree, and a runner on each job but research.
-    const hasTree = typeOf(job) === 'writer' || (typeOf(job) === 'runner' && job !== 'research')
-    expect([job, call.isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
-    const path = briefFile(shop, order.name)
-    const text = folder.files.get(path) ?? ''
-    const jobPage = `${root}/jobs/${job}.md`
-    const pages = listedIn(text).filter((page) => page !== jobPage)
-    expect([job, listedIn(text).at(-1)]).toEqual([job, jobPage])
-    expect(documentsOf(call.prompt)).toEqual([
-      ...pages.map((page) => ({ source: page, text: `${guide[page] ?? ''}\n` })),
-      { source: `${goalAdditions}, this project's own goals`, text: '# Our goals\n' },
-      { source: jobPage, text: jobPages[jobPage] },
-      { source: path, text },
-    ])
-    expect(String(call.prompt).split('\n').at(-1)).toBe(`Your order is the file \`${path}\`.`)
-  }
-})
-
-test('whoever reads a large work gets the page that its order names, in place of the page of its job', async () => {
-  const reads = ['src/till.ts']
-  const order: Order = { ...orderOf('review-proof'), reading: { stage: 'whole', number: 1, commit: null, paths: reads, reader: { asks: [], holds: [], reads } } }
-  const large = `${root}/jobs/review-large.md`
-  const folder = await folderOf({ orders: [order], files: { [large]: '# A large work\n' } })
-  const [call] = (await dispatch(folder.$, callFor(order))).made
-  const isOfJob = (source = '') => source.startsWith(`${root}/jobs/`)
-  expect([documentsOf(call?.prompt).map(({ source }) => source), listedIn(folder.files.get(briefFile(shop, order.name)) ?? '')].map((all) => all.filter(isOfJob))).toEqual([[large], [large]])
-})
-
-test("a plan session's build gets the goals, an order's own paths choose its pages, and a page not there is left out", async () => {
-  const plan = orderOf('build', { isPlanSession: true })
-  const planning = (kind: 'plan' | 'build') => {
-    const work = { ...recorded, kind, sessions: [{ ...recorded.sessions[0], name: 'shop-plan' }] }
-    return folderOf({ orders: [plan], files: { [`${shop}/work.json`]: JSON.stringify(work) } })
-  }
-  const sources = async (folder: Awaited<ReturnType<typeof folderOf>>, order: Order) =>
-    documentsOf((await dispatch(folder.$, callFor(order))).made[0]?.prompt).map(({ source }) => source)
-  expect((await sources(await planning('plan'), plan))[0]).toBe(`${root}/guide/goals.md`)
-  // Where the person has the plan built after all, its session keeps the name.
-  expect(await sources(await planning('build'), plan)).not.toContain(`${root}/guide/goals.md`)
-  // An order whose paths name words as well as code, as where brief was given paths beside the item's.
-  const both = orderOf('build', { paths: ['src/till.ts', 'docs/till.md'] })
-  const words = await folderOf({ orders: [both] })
-  expect(await sources(words, both)).toContain(`${root}/guide/writing.md`)
-  const bare = await folderOf({ orders: [build] })
-  bare.files.delete(goalAdditions)
-  bare.files.delete(`${root}/jobs/build.md`)
-  bare.files.delete(`${root}/guide/traps.md`)
-  expect(await sources(bare, build)).toEqual([
-    `${root}/guide/method.md`,
-    `${root}/guide/code.md`,
-    briefFile(shop, 'S1-BUILD'),
-  ])
-  // Without git there is no tree.
-  const plain = await folderOf({ orders: [build], hasGit: false })
-  expect((await dispatch(plain.$, callFor(build))).made[0]).not.toHaveProperty('isolation')
-})
-
-// What override passes
-
-test('override passes a call without an order and one of another type, which go on as made', async () => {
-  const cases = [
-    { ...callFor(build), name: 'S9-BUILD' },
-    { ...callFor(build), subagent_type: 'orchestra:runner' },
-  ]
-  for (const fields of cases) {
-    const folder = await folderOf({ orders: [build] })
+test('a call that names the order of a check and is not made as one is refused, and override passes it as made', async () => {
+  // One of another type could read an order that is not its own, and one without a name would check unknown to orchestra.
+  const nameless = { ...ordered, name: undefined }
+  for (const fields of [nameless, { ...ordered, name: '../briefs/CHECK' }, { ...ordered, subagent_type: 'Explore' }]) {
+    const folder = folderOf()
+    const refused = await dispatch(folder.$, fields)
+    expect(refused.made).toEqual([])
+    expect(refused.deny).toContain(dispatchRefusals.noCheck)
+    expect(refused.deny).toContain('call "override"')
     folder.passOnce()
-    const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
-    // With nothing noted of it.
-    const same = { tool: 'Agent', tool_use_id: 'u1', ...fields, model: 'fable', effort: 'low' }
-    expect(made).toEqual([same])
-    expect(result).toEqual({ result: 'started' })
-    expect(logged(folder)).toEqual(['overridden'])
+    const passed = await dispatch(folder.$, fields)
+    expect([passed.result, passed.made]).toEqual([{ result: 'started' }, [{ tool: 'Agent', tool_use_id: 'u1', ...fields }]])
+    expect(logged(folder)).toEqual(['refused', 'overridden'])
     expect(folder.files.has(recordOf)).toBe(false)
     expect(folder.values.get('passOnce#')).toBeNull()
   }
 })
 
-test('override does not pass a name that has started', async () => {
-  const refusals = {
-    started: (folder: Awaited<ReturnType<typeof folderOf>>) => {
-      folder.files.set(recordOf, ended)
-      return Promise.resolve(callFor(build))
-    },
-    // A refusal that may be passed comes after the started name, so a pass of it cannot start a second agent of the name.
-    startedOfOtherType: (folder: Awaited<ReturnType<typeof folderOf>>) => {
-      folder.files.set(recordOf, ended)
-      return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
-    },
-    // A record that cannot be read may be a running agent's.
-    unreadableOfOtherType: (folder: Awaited<ReturnType<typeof folderOf>>) => {
-      folder.files.set(recordOf, '{')
-      return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
-    },
-  }
-  for (const [what, prepare] of Object.entries(refusals)) {
-    const folder = await folderOf({ orders: [build] })
-    const fields = await prepare(folder)
+test('an agent that checks nothing goes on as made, with nothing noted of it', async () => {
+  const folder = folderOf()
+  const fields = { subagent_type: 'Explore', name: 'CHECK', prompt: 'Where is the till?' }
+  const { made } = await dispatch(folder.$, fields)
+  expect(made).toEqual([{ tool: 'Agent', tool_use_id: 'u1', ...fields }])
+  expect([folder.files.has(recordOf), folder.files.has(briefFile(shop, 'CHECK'))]).toEqual([false, false])
+})
+
+test('override does not pass a name that has started, nor one whose record cannot be read', async () => {
+  for (const record of [ended, '{']) {
+    const folder = folderOf()
+    folder.files.set(recordOf, record)
     folder.passOnce()
-    const { made, deny } = await dispatch(folder.$, fields)
-    expect([what, made]).toEqual([what, []])
-    expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
-    expect(deny).toContain('call brief with after="S1-BUILD"')
+    const { made, deny } = await dispatch(folder.$, ordered)
+    expect([record, made]).toEqual([record, []])
+    expect(deny).toContain(dispatchRefusals.started('CHECK'))
     expect(deny).not.toContain('override')
     expect(logged(folder)).toEqual(['refused'])
     // A refusal that stands uses the pass up.
@@ -442,8 +251,7 @@ test('override does not pass a name that has started', async () => {
 // The record
 
 /**
- * The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler. `type` is the agent's
- * type as it reaches the spawn.
+ * The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler.
  */
 async function spawn(
   $: EngineInterface,
@@ -451,14 +259,12 @@ async function spawn(
     resume,
     holds = [],
     agentId = 'a7',
-    type = 'orchestra:writer',
     name,
     fails = false,
   }: {
     resume?: string
     holds?: readonly DispatchHold[]
     agentId?: string
-    type?: string
     name?: string
     fails?: boolean
   } = {},
@@ -466,8 +272,8 @@ async function spawn(
   const e = {
     tool_use_id: 'u1',
     prompt: 'Go on.',
-    description: 'build of S1',
-    subagentType: type,
+    description: 'check of shop-1',
+    subagentType: 'general-purpose',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -509,34 +315,33 @@ const ledgerOf = (files: ReadonlyMap<string, string>): unknown[] =>
     .map((line) => JSON.parse(line) as unknown)
 
 test('the record stands as dispatched before the call goes on, and its spawn, its first step and each step fill it', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const seen: unknown[] = []
-  const scratch = `${cache}/shop/shop-1/scratch/S1-BUILD`
+  const scratch = `${cache}/shop/shop-1/scratch/CHECK`
   const beneath = async (): Promise<ToolCallResult> => {
     // Its scratch folder stands empty before it starts.
     seen.push(await folder.$.fs.list(scratch), readRecord(folder.files))
     return starting(folder.$)()
   }
-  const { made } = await dispatch(folder.$, callFor(build), { beneath })
+  const { made } = await dispatch(folder.$, ordered, { beneath })
   expect(made).toHaveLength(1)
   expect(seen).toEqual([
     [],
     {
-      name: 'S1-BUILD',
+      name: 'CHECK',
       session: 'shop-1',
       state: 'dispatched',
       report: null,
       agentId: null,
-      type: 'orchestra:writer',
-      job: 'build',
-      item: 'S1',
+      type: 'general-purpose',
+      job: 'check',
+      item: 'shop-1',
       tree: null,
       branch: null,
       rounds: 1,
       dispatchedAt: now,
       lastEventAt: null,
       succeeds: null,
-      isSentBack: false,
     },
   ])
   const tree = '/shop/.claude/worktrees/agent-a7'
@@ -549,7 +354,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     lastEventAt: now,
     created: [{ kind: 'tree', path: tree }],
   })
-  const index = { work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me }
+  const index = { work: 'shop', name: 'CHECK', type: 'general-purpose', session: 'shop-1', conversation: me }
   expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
   // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
   // last heard of stands in the state alone, for the next write of the record.
@@ -566,31 +371,26 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   expect([...folder.files]).toEqual(before)
 })
 
-test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
-  const folder = await folderOf({ orders: [build] })
+test("the spawn writes the agent's index and its record's id before anything that can fail", async () => {
+  const folder = folderOf()
   const set = (ref: { key: string }, value: unknown) =>
     ref.key === 'lastEventAt' ? Promise.reject(new Error('planted')) : folder.$.state.set(ref as never, value as never)
   const $ = { ...folder.$, state: { ...folder.$.state, set } } as unknown as EngineInterface
-  // A hook of another plugin above orchestra's changed the type the agent starts as.
-  const beneath = async (): Promise<ToolCallResult> => {
-    await spawn($, { type: 'orchestra:runner' })
-    return { result: 'started' }
-  }
-  const broke = await dispatch($, callFor(build), { beneath }).then(
+  const broke = await dispatch($, ordered, { beneath: starting($) }).then(
     () => 'went on',
     (error: unknown) => String(error),
   )
   expect(broke).toBe('Error: planted')
   expect(await findStarted(folder.$, 'a7')).toMatchObject({
     kind: 'found',
-    value: { name: 'S1-BUILD', type: 'orchestra:runner' },
+    value: { name: 'CHECK', type: 'general-purpose' },
   })
   // Its record holds its id, so nothing takes the agent for one that never started.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7', model: 'claude-opus-5-5' })
 })
 
 test('in a linked worktree the record names the tree under the main checkout, where Claude Code makes it', async () => {
-  const folder = await folderOf({ orders: [build], files: { '/main/a.txt': '' } })
+  const folder = folderOf({ files: { '/main/a.txt': '' } })
   const checkout = {
     vcs: 'git',
     root: '/shop',
@@ -601,13 +401,13 @@ test('in a linked worktree the record names the tree under the main checkout, wh
     remote: null,
   }
   const $ = { ...folder.$, vcs: { detect: () => Promise.resolve(checkout) } } as unknown as EngineInterface
-  await dispatch($, callFor(build), { beneath: starting($) })
+  await dispatch($, ordered, { beneath: starting($) })
   const tree = '/main/.claude/worktrees/agent-a7'
   expect(readRecord(folder.files)).toMatchObject({ tree, created: [{ kind: 'tree', path: tree }] })
 })
 
 test('where the call does not start the agent, however it ends, its record goes, so that its name is free again', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
   const ends: readonly [ToolCallResult, NonNullable<Beneath['beneath']>][] = [
     [{ deny: 'A hook beneath said no.' }, () => Promise.resolve({ deny: 'A hook beneath said no.' })],
@@ -620,46 +420,46 @@ test('where the call does not start the agent, however it ends, its record goes,
     [{ deny: 'Error: It threw.' }, () => Promise.reject(new Error('It threw.'))],
   ]
   for (const [answer, beneath] of ends) {
-    const given = await dispatch(folder.$, callFor(build), { beneath }).then(
+    const given = await dispatch(folder.$, ordered, { beneath }).then(
       ({ result }) => result,
       (error: unknown) => ({ deny: String(error) }),
     )
     expect([given, folder.files.has(recordOf)]).toEqual([answer, false])
   }
-  await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
+  await dispatch(folder.$, ordered, { beneath: starting(folder.$) })
   expect(folder.files.has(recordOf)).toBe(true)
 })
 
 test('where the record cannot be made, nothing starts, and the answer says so and that the call may be made again', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   folder.holdFile(recordOf, 'EPERM', Infinity)
-  const { made, deny } = await dispatch(folder.$, callFor(build))
+  const { made, deny } = await dispatch(folder.$, ordered)
   expect(made).toEqual([])
-  expect(deny).toStartWith('S1-BUILD did not start, since orchestra could not write its record. ')
+  expect(deny).toStartWith('CHECK did not start, since orchestra could not write its record. ')
   expect(deny).toContain(recordOf)
   expect(deny).toEndWith(' The Agent call may be made again.')
 })
 
 test('where its scratch folder cannot be made, the agent starts all the same', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const write = (path: string, text: string) =>
     path.startsWith(cache) ? Promise.reject(new Error('EACCES: failed: EACCES')) : folder.$.fs.write(path, text)
   const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
-  expect((await dispatch($, callFor(build))).made).toHaveLength(1)
+  expect((await dispatch($, ordered)).made).toHaveLength(1)
 })
 
 test('a record that another program holds after a call that started nothing is a fault', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const remove = () => Promise.reject(new Error('EPERM: operation not permitted, unlink failed: EPERM'))
   const $ = { ...folder.$, fs: { ...folder.$.fs, remove } } as unknown as EngineInterface
   const beneath = () => Promise.resolve({ deny: 'A hook of another plugin said no.' })
-  await expect(dispatch($, callFor(build), { beneath })).rejects.toThrow(
+  await expect(dispatch($, ordered, { beneath })).rejects.toThrow(
     'remove the record of an agent that did not start',
   )
 })
 
 test("the call answers only once the spawn's writes are done, so that the record holds the agent's id", async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   /** Lets other work run for this many turns of the queue of promises. */
   const turns = async (count: number): Promise<void> => {
     for (let turn = 0; turn < count; turn += 1) await Promise.resolve()
@@ -677,29 +477,29 @@ test("the call answers only once the spawn's writes are done, so that the record
     void writes.catch(() => undefined)
     return { result: 'started' }
   }
-  const { result } = await dispatch($, callFor(build), { beneath })
+  const { result } = await dispatch($, ordered, { beneath })
   expect(result).toEqual({ result: 'started' })
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
 })
 
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const limit =
     'Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS.'
-  const { made, deny } = await dispatch(folder.$, callFor(build), {
+  const { made, deny } = await dispatch(folder.$, ordered, {
     beneath: () => Promise.resolve({ isError: true, result: limit, text: limit }),
   })
   expect(made).toHaveLength(1)
-  expect(deny).toContain('the dispatch of S1-BUILD waits in the ledger as L-1')
+  expect(deny).toContain('the dispatch of CHECK waits in the ledger as L-1')
   expect(deny).toContain('Orchestra names it once an agent ends')
   const entry = {
     id: 'L-1',
     event: 'open',
     kind: 'dispatch',
     trigger: 'slot',
-    agent: 'S1-BUILD',
+    agent: 'CHECK',
     holder: 'coordinator',
-    text: holdTexts.dispatch('S1-BUILD'),
+    text: holdTexts.dispatch('CHECK'),
   }
   expect(ledgerOf(folder.files)).toEqual([expect.objectContaining(entry)])
   expect(folder.files.has(recordOf)).toBe(false)
@@ -728,9 +528,9 @@ const startingUnder = ($: EngineInterface, holds: readonly DispatchHold[]) => as
 }
 
 test('a stop that falls between the call and its spawn refuses the start, holds the call and frees the name', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const holds = [stopAfter(1)]
-  const { result } = await dispatch(folder.$, callFor(build), { holds, beneath: startingUnder(folder.$, holds) })
+  const { result } = await dispatch(folder.$, ordered, { holds, beneath: startingUnder(folder.$, holds) })
   expect(result).toEqual({ isError: true, result: stopSentence, text: stopSentence })
   expect(folder.files.has(recordOf)).toBe(false)
   expect(folder.files.has(`${data}/started/a7.json`)).toBe(false)
@@ -739,8 +539,8 @@ test('a stop that falls between the call and its spawn refuses the start, holds 
       id: 'L-1',
       kind: 'dispatch',
       trigger: 'go-on',
-      agent: 'S1-BUILD',
-      text: holdTexts.dispatch('S1-BUILD'),
+      agent: 'CHECK',
+      text: holdTexts.dispatch('CHECK'),
     }),
   ])
 })
@@ -749,35 +549,25 @@ test('a stop that falls between the call and its spawn refuses the start, holds 
 const broken: DispatchHold = { name: 'planted', ask: () => Promise.reject(new Error('planted')) }
 
 test('a hold that breaks before the spawn keeps nothing from being written, and the fault is thrown once it started', async () => {
-  // An ordered dispatch, and one whose dispatch handler broke so that its spawn comes with no call in flight.
-  for (const isOrdered of [true, false]) {
-    const folder = await folderOf({ orders: [build] })
-    const thrown: string[] = []
-    const spawned = () =>
-      spawn(folder.$, { holds: [broken], ...(isOrdered ? {} : { name: 'S1-BUILD' }) }).then(
-        ({ starts }) => starts.length,
-        (error: unknown) => (thrown.push(String(error)), 1),
-      )
-    if (isOrdered) {
-      const beneath = async (): Promise<ToolCallResult> => {
-        await spawned()
-        return { result: 'started' }
-      }
-      expect((await dispatch(folder.$, callFor(build), { beneath })).result).toEqual({ result: 'started' })
-    } else expect(await spawned()).toBe(1)
-    expect([isOrdered, thrown]).toEqual([isOrdered, ['Error: planted']])
-    expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
-    expect(folder.files.has(`${data}/started/a7.json`)).toBe(true)
+  const folder = folderOf()
+  const thrown: string[] = []
+  const beneath = async (): Promise<ToolCallResult> => {
+    await spawn(folder.$, { holds: [broken] }).catch((error: unknown) => thrown.push(String(error)))
+    return { result: 'started' }
   }
+  expect((await dispatch(folder.$, ordered, { beneath })).result).toEqual({ result: 'started' })
+  expect(thrown).toEqual(['Error: planted'])
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+  expect(folder.files.has(`${data}/started/a7.json`)).toBe(true)
 })
 
 test('a dispatch held again finds its open entry, and opens no second one', async () => {
-  const folder = await folderOf({ orders: [build] })
+  const folder = folderOf()
   const limit = 'Concurrent subagent limit reached. You can run 2 subagents at once.'
   const atLimit = () => Promise.resolve({ isError: true, result: limit, text: limit } as const)
   for (let time = 0; time < 2; time += 1) {
-    expect((await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })).deny).toBe(stopSentence)
-    expect((await dispatch(folder.$, callFor(build), { beneath: atLimit })).deny).toContain(
+    expect((await dispatch(folder.$, ordered, { holds: [stopAfter(0)] })).deny).toBe(stopSentence)
+    expect((await dispatch(folder.$, ordered, { beneath: atLimit })).deny).toContain(
       'waits in the ledger as L-2',
     )
   }
@@ -791,69 +581,57 @@ test('a dispatch held again finds its open entry, and opens no second one', asyn
   ])
 })
 
-test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
-  const folder = await folderOf({
-    orders: [build],
-    files: sentOutBy('other', 'other'),
-  })
-  const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
-  expect(made).toEqual([])
-  // No ledger is this conversation's, so the answer says that nothing waits, and no entry is opened.
-  expect(deny).toBe(
-    'S1-BUILD did not start: it has to wait until the person goes on. Nothing waits for it in the ledger, so make the same call again then.',
-  )
-  expect(ledgerOf(folder.files)).toEqual([])
-  // Where nothing holds, the call goes on as made, and a message starts its agent.
-  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
-  expect((await spawn(folder.$, { resume: 'a7' })).starts).toHaveLength(1)
+test("outside a session the call is the person's own and goes on as made", async () => {
+  for (const session of [null, { end: at }]) {
+    const folder = folderOf({ session })
+    const { e, calls } = await dispatch(folder.$, ordered, { holds: [stopAfter(0)] })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toBe(e)
+    expect(folder.files.has(recordOf)).toBe(false)
+  }
 })
 
-/** The folder's file naming `holder`, with the index and the record of S1-BUILD as `a7`, which `by` sent out. */
+/** The folder's file naming `holder`, with the index and the record of CHECK as `a7`, which `by` sent out. */
 const sentOutBy = (holder: string, by: string): Record<string, string> => ({
   [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
   [`${data}/started/a7.json`]: JSON.stringify({
     agentId: 'a7',
     workspace: '/shop',
     work: 'shop',
-    name: 'S1-BUILD',
-    type: 'orchestra:writer',
+    name: 'CHECK',
+    type: 'general-purpose',
     session: 'shop-1',
     conversation: by,
     dispatchedAt: at,
   }),
-  [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+  [recordOf]: JSON.stringify({ name: 'CHECK', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
 })
 
 test('a conversation that lost the folder starts no agent, by a call or by a message', async () => {
-  const folder = await folderOf({ orders: [build], files: sentOutBy('other', me) })
-  folder.values.set('heldWork#', 'shop')
-  const called = await dispatch(folder.$, callFor(build))
+  const folder = folderOf({ files: sentOutBy('other', me) })
+  const called = await dispatch(folder.$, ordered)
   expect([called.made, called.deny]).toEqual([[], takeoverStrings.noAgent])
   const messaged = await spawn(folder.$, { resume: 'a7' })
   expect([messaged.starts, messaged.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
-  // One that no index names, as one a pass let out without an order.
-  folder.files.delete(`${data}/started/a7.json`)
-  const unindexed = await spawn(folder.$, { resume: 'a7' })
-  expect([unindexed.starts, unindexed.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
 })
 
 test('the person is told of a message for which Claude Code started no agent, as once its copy is gone', async () => {
-  const folder = await folderOf({ files: sentOutBy(me, me) })
+  const folder = folderOf({ files: sentOutBy(me, me) })
   await expect(spawn(folder.$, { resume: 'a7', fails: true })).rejects.toThrow('did not start')
-  expect(shownIn(folder)).toEqual([holdTexts.undelivered('S1-BUILD')])
+  expect(shownIn(folder)).toEqual([holdTexts.undelivered('CHECK')])
 })
 
 test('once a dispatch that waited starts, its entries close whatever their trigger, before the call answers and also where it is abandoned, and the next end names nothing', async () => {
   const opened = (id: string, fields: object) =>
     JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
   const lines = [
-    opened('L-1', { kind: 'dispatch', trigger: 'slot', agent: 'S1-BUILD' }),
-    opened('L-2', { kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
-    opened('L-3', { kind: 'question', agent: 'S2-BUILD' }),
-    opened('L-4', { kind: 'dispatch', trigger: 'go-on', agent: 'S2-BUILD' }),
-    opened('L-5', { kind: 'question', agent: 'S1-BUILD' }),
+    opened('L-1', { kind: 'dispatch', trigger: 'slot', agent: 'CHECK' }),
+    opened('L-2', { kind: 'dispatch', trigger: 'go-on', agent: 'CHECK' }),
+    opened('L-3', { kind: 'question', agent: 'CHECK-3' }),
+    opened('L-4', { kind: 'dispatch', trigger: 'go-on', agent: 'CHECK-3' }),
+    opened('L-5', { kind: 'question', agent: 'CHECK' }),
   ]
-  const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
+  const folder = folderOf({ files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
   const closes: unknown[] = []
   // In the foreground, the call answers at the agent's end. The person interrupts the call as Claude Code starts the
   // agent, which aborts the call's signal and not the spawn's.
@@ -863,10 +641,10 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
     closes.push(...ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close'))
     return { result: 'started' }
   }
-  const { result } = await dispatch(folder.$, callFor(build), { beneath })
+  const { result } = await dispatch(folder.$, ordered, { beneath })
   expect(result).toEqual({ result: 'started' })
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
-  const evidence = `The agent S1-BUILD started at ${now}.`
+  const evidence = `The agent CHECK started at ${now}.`
   // Another agent's entries, and a question, stay open.
   expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: now, event: 'close', how: 'started', evidence })))
   // The agent ends, and no dispatch waits for a free place any more.
@@ -875,7 +653,7 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
   const $ = { ...folder.$, prompt } as unknown as EngineInterface
   const e = {
     agentId: 'a7',
-    subagentType: 'orchestra:writer',
+    subagentType: 'general-purpose',
     status: 'stopped',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     text: '',
@@ -889,8 +667,9 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
 
 // Through the registered mod, as Claude Code answers
 
-/** A folder in which this conversation works on `shop`, with the order of S1-BUILD, answered as Claude Code would. */
+/** A folder in which this conversation works on `shop`, answered as Claude Code would. */
 async function registered(
+  $: Mod,
   on: On,
   {
     answer = () => ({ result: 'started' }),
@@ -900,8 +679,7 @@ async function registered(
     planted?: Readonly<Record<string, () => unknown>>
   } = {},
 ) {
-  const engine = makeCaller(worked(me))
-  engine.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(build, []))
+  const engine = makeCaller({ files: { ...worked(me).files, [`${shop}/request.md`]: 'A till that adds up tea.\n' } })
   // What a test plants in place of Claude Code's own answer.
   const others = ((event: string, ...rest: unknown[]) =>
     Object.hasOwn(planted, event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
@@ -910,12 +688,15 @@ async function registered(
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
   on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
   /** Each `Agent` call that reached Claude Code beneath the mod. */
   const reached: Record<string, unknown>[] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     reached.push({ ...e })
     return answer(e)
   })
+  // The start of the conversation notes the work that it holds.
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
   return { engine, reached }
 }
 
@@ -924,32 +705,35 @@ async function registered(
  * at whether another conversation took the folder then throws, as where the file is half written and the state does not
  * answer in time. The file is whole again as the state refuses.
  */
-function breakTheLook(on: On, { files }: { readonly files: Map<string, string> }) {
+function breakTheLook(on: On, folder: { readonly files: Map<string, string> }) {
   const once = { isOn: false, file: '' }
   on('state.get', { plugin: 'orchestra', key: 'heldWork' }, (_$, e, next) => {
     if (!once.isOn) return next(e)
     once.isOn = false
-    files.set(held, once.file)
+    folder.files.set(held, once.file)
     return { deny: 'did not answer within 10000ms' }
   })
   return () => {
     once.isOn = true
-    once.file = files.get(held) ?? ''
-    files.set(held, '{')
+    once.file = folder.files.get(held) ?? ''
+    folder.files.set(held, '{')
   }
 }
 
 test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const breaking: { breakOnce?: () => void } = {}
-  const { engine, reached } = await registered(on, {
+  const files: { files: Map<string, string> } = { files: new Map() }
+  const breakOnce = breakTheLook(on, files)
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
+  const { engine, reached } = await registered($, on, {
     answer: async (e) => {
       breaking.breakOnce?.()
       const started = await $.agent.spawn({
         tool_use_id: e.tool_use_id,
         prompt: String((e as { readonly prompt?: unknown }).prompt),
-        description: 'build of S1',
-        subagentType: 'orchestra:writer',
-        name: 'S1-BUILD',
+        description: 'check of shop-1',
+        subagentType: 'general-purpose',
+        name: 'CHECK',
         provider: { plugin: 'orchestra@inline', tier: 'user' },
         parentModel: 'claude-opus-5-5',
         background: true,
@@ -958,75 +742,32 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
       return { result: `started ${String(started.agentId)}` }
     },
   })
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
-  breaking.breakOnce = breakTheLook(on, engine)
+  files.files = engine.files
+  breaking.breakOnce = breakOnce
   // Nothing answers for git here, so the call is one for an agent without a tree.
-  const { result } = await $.tool.call({ tool: 'Agent', ...treeless(callFor(build)) })
+  const { result } = await $.tool.call({ tool: 'Agent', ...treeless })
   expect(result).toBe('started a7')
-  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
+  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'CHECK', agentId: 'a7' })
   expect(engine.files.has(`${data}/started/a7.json`)).toBe(true)
   expect(faultsIn(engine)).toHaveLength(1)
   // A second call of the name starts nothing.
-  const again = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  const again = await $.tool.call({ tool: 'Agent', ...ordered })
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", { timeoutMs: loadLimit }, async ($, on) => {
-  // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
-  const looks = { count: 0 }
+test('where the handler throws before it goes on, the call goes on once as it was made, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
+  // Claude Code's look at the folder by git gives no answer at the call.
+  const looks = { isBroken: false }
   const look = () => {
-    looks.count += 1
-    if (looks.count === 1) throw new Error('did not answer within 10000ms')
-    return null
+    if (!looks.isBroken) return null
+    looks.isBroken = false
+    throw new Error('did not answer within 10000ms')
   }
-  const planted = Object.fromEntries([['vcs.detect', look]])
-  const { engine, reached } = await registered(on, { planted })
-  on('agent.spawn', (_$, e) => ({ model: 'claude-opus-5-5', agentId: e.name === 'S1-BUILD' ? 'a7' : 'a8' }))
-  on('session.redact', (_$, e) => ({ value: e.text }))
-  // Claude Code itself would ask about a read in the work's folder.
-  on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
-  const made = { ...callFor(build), model: 'fable', effort: 'low' } as const
-  await $.tool.call({ tool: 'Agent', ...made })
-  expect(reached).toEqual([expect.objectContaining(made)])
-  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
-  const spawnOf = (name: string, toolUseId: string) =>
-    $.agent.spawn({
-      tool_use_id: toolUseId,
-      prompt: callFor(build).prompt,
-      description: 'build of S1',
-      subagentType: 'orchestra:writer',
-      name,
-      provider,
-      parentModel: 'claude-opus-5-5',
-      background: true,
-      fork: false,
-    })
-  expect((await spawnOf('S1-BUILD', 'u1')).agentId).toBe('a7')
-  const read = await $.tool.check({ tool: 'Read', input: { file_path: briefFile(shop, 'S1-BUILD') }, agentId: 'a7' })
-  expect(read.decision).toBe('allow')
-  const filed = await $.tool.call({
-    tool: 'mcp__orchestra__report',
-    agentId: 'a7',
-    status: 'done',
-    summary: 'The till is built.',
-    done: [],
-    requirements: [],
-    findings: [],
-    questions: [],
-    notVerified: [],
-    wrongInBrief: [],
-    besides: [],
-    notTested: [],
-    checks: [],
-    riskiestLine: 'src/till.ts :: total',
-  })
-  expect(filed.deny).toBeUndefined()
-  expect(engine.files.has(`${shop}/reports/S1-BUILD.1.json`)).toBe(true)
+  const { engine, reached } = await registered($, on, { planted: Object.fromEntries([['vcs.detect', look]]) })
+  looks.isBroken = true
+  await $.tool.call({ tool: 'Agent', ...ordered })
+  expect(reached).toEqual([expect.objectContaining(ordered)])
   expect(faultsIn(engine)).toHaveLength(1)
-  // An agent passed out without an order of its own keeps no record.
-  expect((await spawnOf('S9-BUILD', 'u3')).agentId).toBe('a8')
-  expect(engine.files.has(`${shop}/agents/S9-BUILD.json`)).toBe(false)
-  expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
 })
 
 // A fault at each request of an agent's loop
@@ -1053,8 +794,8 @@ test("where the step's handler throws, the request goes on once, and one fault i
   await $.agent.spawn({
     tool_use_id: 'u2',
     prompt: 'Blue.',
-    description: 'build of S1',
-    subagentType: 'orchestra:writer',
+    description: 'check of shop-1',
+    subagentType: 'general-purpose',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,

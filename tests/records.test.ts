@@ -3,7 +3,6 @@ import type { FaultReport } from '../mod/core/fault.ts'
 import { cacheFiles, dataFiles } from '../mod/core/files.ts'
 import { workFile, workFolder } from '../mod/core/paths.ts'
 import {
-  asAmendment,
   asAsked,
   asHeld,
   asStarted,
@@ -12,7 +11,6 @@ import {
   asLedgerLine,
   asLeftBySetUp,
   asLogLine,
-  asPlan,
   asPolicy,
   asReport,
   asRuling,
@@ -26,8 +24,6 @@ import {
   writtenKinds,
 } from '../mod/core/records.ts'
 import type {
-  Amendment,
-  GivenReport,
   Held,
   Helper,
   Issue,
@@ -38,12 +34,10 @@ import type {
   LeftBySetUp,
   LogFields,
   LogLine,
-  Plan,
   Policy,
+  Report,
   Ruling,
-  SessionStage,
   Started,
-  UnstructuredReport,
   WaitingEntry,
   Work,
   WrittenThing,
@@ -74,23 +68,13 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `leaves`, `class`, `item`, `mendedAs` and `ruling`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `class` and `ruling`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
-  about: ['L-3'],
-  calls: ['fix L-3'],
   note: 'It costs nothing.',
-  classBy: 'S1-CHECK 1',
-  harm: 'A bill is too low.',
-  likelihood: 'Every cart with taxes.',
-  proof: 'grep -n tax src/cart.ts',
-  stage: 'slice',
-  requirement: 'REQ-4',
-  repair: 1,
-  from: 'S1-BUILD 1 F3',
 } as const
 const waiting: Required<WaitingEntry> = {
   id: 'L-1',
@@ -101,9 +85,6 @@ const waiting: Required<WaitingEntry> = {
   ...besideEntry,
   class: 'minor',
   askedAt: at,
-  leaves: 'No',
-  item: 'S1',
-  mendedAs: 'One line in the readme.',
   ruling: 3,
   work: 'shop',
   movedAt: at,
@@ -130,18 +111,6 @@ const issue: Required<Issue> = {
   report,
   isShown: true,
   newer: '1.0.1',
-}
-const stage: Required<SessionStage> = {
-  stage: 'whole',
-  number: 1,
-  item: 'S9',
-  commit: '0123abc',
-  base: '0a1b2c3',
-  tree: 'worktree',
-  readers: ['S9-READ', 'S9-READ-2'],
-  further: [{ name: 'S9-READ-2', of: 'S9-READ' }],
-  fixes: 1,
-  endedAt: at,
 }
 const work: Required<Work> = {
   format: 1,
@@ -171,68 +140,17 @@ const work: Required<Work> = {
       carried: ['src/price.ts'],
       sweptAt: at,
       mayUseCredits: true,
-      stages: [stage],
       nextStage: 'The members.',
     },
   ],
   away: { since: at, told: ['waits'] },
 }
-const plan: Required<Plan> = {
-  format: 1,
-  sessions: [
-    {
-      number: 1,
-      name: 'shop-1',
-      state: 'planned',
-      specification: 'specs/shop-1.md',
-      preconditions: [
-        { text: 'The tests pass.', command: ['npm', 'test'] },
-        { text: 'The page is there.', requirement: 'REQ-4' },
-      ],
-      builds: 'The cart.',
-      buys: 'People can order.',
-      costs: 'Two agents.',
-    },
-  ],
-  requirements: [
-    {
-      id: 'REQ-4',
-      statement: 'The cart shows its total.',
-      source: 'sentence 2',
-      proof: 'by test, one cart of two',
-      kind: 'test',
-      needs: ['REQ-3'],
-      session: 'shop-1',
-      carried: { holder: 'shop-2', ruling: 3 },
-      dropped: { ruling: 4 },
-      notBuilt: 'AM-1',
-      evidence: [{ at, kind: 'test', what: 'npm test', result: '0', commit: '0123abc', landing: '0123abc' }],
-    },
-  ],
-  items: [
-    {
-      id: 'S1',
-      title: 'The total of the cart',
-      paths: ['src/cart.ts'],
-      requirements: ['REQ-4'],
-      premises: [{ claim: 'Prices are in cents.', source: 'src/price.ts' }],
-      landed: '0123abc',
-      after: ['S2'],
-      dropped: 'It is in S2 now.',
-      stage: 'whole',
-      tier: 'high',
-      face: true,
-      flows: ['ordering'],
-    },
-  ],
-  context: [1, 'ruling 2'],
-}
 const helper: Required<Helper> = {
-  name: 'CART',
+  name: 'CHECK-2',
   agentId: 'a1',
-  type: 'writer',
-  job: 'write',
-  item: 'S4',
+  type: 'general-purpose',
+  job: 'check',
+  item: 'shop-1',
   session: 'shop-1',
   model: 'opus',
   effort: 'high',
@@ -242,13 +160,9 @@ const helper: Required<Helper> = {
   state: 'running',
   dispatchedAt: at,
   lastEventAt: at,
-  report: 'reports/CART.1.md',
+  report: 'reports/CHECK-2.1.md',
   created: ['/shop/.claude/worktrees/agent-a1'],
-  succeeds: 'S4-BUILD',
-  isSentBack: false,
-  isCompacted: false,
-  stepsBegan: at,
-  landCommits: ['0123abc'],
+  succeeds: 'CHECK',
   keptAt: at,
   use: 0.42,
   tokens: 120_000,
@@ -256,50 +170,9 @@ const helper: Required<Helper> = {
 const left: Required<LeftBySetUp> = {
   files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
 }
-const given: Required<GivenReport> = {
-  name: 'CART',
-  round: 1,
-  at,
-  status: 'done-with-concerns',
-  summary: 'The cart shows its total.',
-  done: [{ what: 'Added the total.', evidence: 'npm test, exit 0' }],
-  requirements: [{ id: 'REQ-4', verdict: 'met-in-part', evidence: 'npm test' }],
-  findings: [
-    {
-      title: 'The total ignores taxes',
-      class: 'minor',
-      place: { path: 'src/cart.ts', symbol: 'total' },
-      harm: 'A bill is too low.',
-      likelihood: 'Every cart with taxes.',
-      repair: 'Add the taxes in total.',
-      proof: 'grep -n tax src/cart.ts',
-      unproven: false,
-    },
-  ],
-  questions: ['Are taxes shown apart?'],
-  notVerified: ['The page in a browser.'],
-  wrongInBrief: ['Prices are in euros, not in cents.'],
-  besides: ['The price list is old.'],
-  notTested: ['A cart of a thousand items.'],
-  riskiestLine: 'src/cart.ts :: total',
-  stage: 'slice',
-  commit: '0123abc',
-  evidenceHolds: [{ id: 'REQ-4', holds: true, reason: 'The test was red without the line.' }],
-  verdicts: [{ entry: 'L-3', verdict: 'corrected', class: 'minor', proof: 'src/cart.ts adds the taxes.' }],
-  reread: [{ entry: 'L-3', state: 'closed', evidence: 'npm test, exit 0' }],
-  checks: [{ check: 'npm test', exitCode: 0 }],
-  unread: [{ what: 'src/price.ts', left: 'All of it.' }],
-}
-const unstructured: Required<UnstructuredReport> = {
-  name: 'CART',
-  round: 2,
-  at,
-  unstructured: 'I am done.',
-  stage: 'slice',
-  commit: '0123abc',
-}
-/** Without the six fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'> = {
+const reported: Required<Report> = { name: 'CHECK', round: 2, at, commit: '0123abc', unstructured: 'Nothing is wrong.' }
+/** Without the three fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'class' | 'ruling'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -308,71 +181,29 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'class' | 'it
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, leaves: 'No', class: 'minor', item: 'S1', mendedAs: 'One line in the readme.', ruling: 3 }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, class: 'minor', ruling: 3 }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
 const kindFields = {
   treeMade: { agentId: 'a7', path: '/trees/one', branch: 'worktree-agent-a7', commit: '0a1b2c3', isOurs: true },
-  landed: {
-    agent: 'CART',
-    commit: '4d5e6f7',
-    item: 'S1',
-    paths: ['src/cart.ts'],
-    steps: [{ command: 'pnpm run format', exitCode: 0 }],
-  },
-  undone: { landing: '4d5e6f7', revert: '8a9b0c1' },
   discarded: { agent: 'CART', branches: [{ branch: 'worktree-agent-a7', tip: '4d5e6f7' }], reason: 'Not needed.' },
   gateRan: {
     commit: '4d5e6f7',
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
     notRun: ['pnpm e2e'],
   },
-  notLanded: { agent: 'CART' },
-  ownEdit: { path: '/shop/src/cart.ts' },
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
-  judged: { agent: 'CART', round: 1, verdict: 'sent-back', reason: 'The total is wrong.' },
-  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', job: 'build', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
-  counted: { minutes: 90, agents: 31, parts: 7 },
-  toldEnd: { end: at, parts: 7, as: ['week'] },
-  weekFull: { stop: 98, hasExtra: false },
-  savings: { why: 'grown', agents: 31 },
-  waste: { sign: 'dear', job: 'build', parts: 31 },
-} satisfies {
-  readonly [
-    K in
-      | 'treeMade'
-      | 'landed'
-      | 'notLanded'
-      | 'undone'
-      | 'discarded'
-      | 'gateRan'
-      | 'ownEdit'
-      | 'heldPrompt'
-      | 'away'
-      | 'judged'
-      | 'noted'
-      | 'ending'
-      | 'counted'
-      | 'toldEnd'
-      | 'weekFull'
-      | 'savings'
-      | 'waste'
-  ]: LogFields<K>
-}
+} satisfies { readonly [K in 'treeMade' | 'discarded' | 'gateRan' | 'heldPrompt' | 'away' | 'ending']: LogFields<K> }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
 const emptyInKind = [
   'commit of treeMade',
-  'agent of landed',
-  'item of landed',
   'commands.0.exitCode of gateRan',
   'agent of heldPrompt',
-  'reason of judged',
-  'job of waste',
 ]
-const missingInKind = ['notRun of gateRan', 'job of noted', 'replaces of noted']
+const missingInKind = ['notRun of gateRan']
 const ruling: Required<Ruling> = {
   number: 3,
   at,
@@ -391,26 +222,6 @@ const ruling: Required<Ruling> = {
   round: 1,
   item: 4,
   marked: true,
-}
-const amendment: Required<Amendment> = {
-  id: 'AM-1',
-  at,
-  changes: [
-    {
-      requirement: 'REQ-4',
-      planned: { statement: 'A page.', proof: 'by test' },
-      built: { statement: 'A dialog.', proof: 'by test' },
-      added: false,
-      notBuilt: false,
-      dropped: false,
-    },
-  ],
-  reason: 'It is read at once.',
-  evidence: 'The run of the second of January.',
-  decidedBy: 'coordinator',
-  ruling: 3,
-  specificationLines: ['REQ-4'],
-  costOfReversal: 'One file.',
 }
 const asked = {
   format: 1,
@@ -449,7 +260,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'class', 'ruling'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -459,7 +270,6 @@ const cases: readonly Case[] = [
     form: asWork,
     value: work,
     nullable: [
-      ...['commit', 'base', 'tree'].map((name) => `sessions.0.stages.0.${name}`),
       'remote',
       'confirmed',
       'end',
@@ -471,44 +281,14 @@ const cases: readonly Case[] = [
       'sessions.0.stoppedAt',
     ],
     optional: [
-      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages', 'nextStage'].map(
+      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'].map(
         (name) => `sessions.0.${name}`,
       ),
-      ...['further', 'fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),
       'away',
       'away.told',
     ],
   },
-  {
-    file: '<work>/plan.json',
-    form: asPlan,
-    value: plan,
-    nullable: [
-      'sessions.0.specification',
-      'requirements.0.carried.ruling',
-      'requirements.0.evidence.0.commit',
-      'requirements.0.evidence.0.landing',
-    ],
-    optional: [
-      ...['requirements', 'items', 'context'],
-      ...['builds', 'buys', 'costs'].map((name) => `sessions.0.${name}`),
-      ...['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
-        (name) => `requirements.0.${name}`,
-      ),
-      ...['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'].map((name) => `items.0.${name}`),
-    ],
-  },
-  {
-    file: '<work>/reports/<NAME>.<round>.json',
-    form: asReport,
-    value: given,
-    nullable: ['findings.0.proof'],
-    optional: [
-      ...['notTested', 'riskiestLine', 'findings.0.unproven', 'verdicts.0.class', 'stage', 'commit'],
-      ...['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread'],
-    ],
-  },
-  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured, optional: ['stage', 'commit'] },
+  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: reported, optional: ['commit', 'unstructured'] },
   {
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
@@ -521,7 +301,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'class', 'ruling'] },
   {
     file: ledger,
     form: asLedgerLine,
@@ -543,13 +323,6 @@ const cases: readonly Case[] = [
     value: ruling,
     nullable: ['question', 'recommended', 'withdraws', 'sets', 'note', 'replaces'],
     optional: ['page', 'round', 'item', 'marked'],
-  },
-  {
-    file: '<work>/amendments.jsonl',
-    form: asAmendment,
-    value: amendment,
-    nullable: ['ruling', 'changes.0.planned', 'changes.0.built'],
-    optional: ['added', 'notBuilt', 'dropped'].map((name) => `changes.0.${name}`),
   },
   { file: '<work>/asked/<page>.json', form: asAsked, value: asked, nullable: ['link', 'rounds.0.ruling'] },
 ]
@@ -643,12 +416,6 @@ test('a word outside its list and a number outside its range are refused, and so
       [asWrittenThing, written, 'kind', writtenKinds, ['page']],
       [asHelper, helper, 'effort', ['high', 32_000], [true]],
       [asLedgerLine, opened, 'id', ['L-12'], ['L-0', 'L-1a', '12']],
-      [asAmendment, amendment, 'id', ['AM-12'], ['AM-0', '12']],
-      [asPlan, plan, 'items.0.id', ['S12'], ['S0', 'S-1', '12']],
-      [asPlan, plan, 'requirements.0.id', ['REQ-12'], ['REQ-0', 'REQ12', '12']],
-      [asPlan, plan, 'items.0.requirements.0', ['REQ-12'], ['REQ-0', 'REQ12', '12']],
-      [asPlan, plan, 'context.0', [3, 'ruling 3'], [0, 'ruling 0', '3']],
-      [asPlan, plan, 'requirements.0.kind', ['test', 'command', 'driven', 'evaluation', 'reading', 'look'], ['other']],
       [asLedgerLine, opened, 'class', ['important', 'minor', 'optional'], ['other']],
     ]
   for (const [form, value, path, fitting, other] of fields) {
@@ -658,18 +425,18 @@ test('a word outside its list and a number outside its range are refused, and so
 })
 
 test('a line of a kind that is read again is told from the others', () => {
-  const landed = { ...logged, kind: 'landed', ...kindFields.landed }
-  const commits: readonly string[] = [logged, landed]
-    .filter((line) => isOfKind(line, 'landed'))
+  const ran = { ...logged, kind: 'gateRan', ...kindFields.gateRan }
+  const commits: readonly string[] = [logged, ran]
+    .filter((line) => isOfKind(line, 'gateRan'))
     .map(({ commit }) => commit)
   expect(commits).toEqual(['4d5e6f7'])
 })
 
-test('a work or a plan of a later format is named as newer with its version, and any other misfit as broken', () => {
+test('a work of a later format is named as newer with its version, and any other misfit as broken', () => {
   const newer = { kind: 'misfit', cause: 'newer' }
   const sentence = 'This work was written by orchestra 1.4.0. Update orchestra to go on with it.'
   expect(asWork({ format: 2, pluginVersion: '1.4.0' })).toEqual({ ...newer, reason: sentence })
-  expect(asPlan({ format: 2, sessions: 'elsewhere' })).toEqual({
+  expect(asWork({ format: 2, sessions: 'elsewhere' })).toEqual({
     ...newer,
     reason: 'This work was written by a later orchestra. Update orchestra to go on with it.',
   })
@@ -678,21 +445,16 @@ test('a work or a plan of a later format is named as newer with its version, and
   }
 })
 
+test('a work of a kind that an earlier version had reads as a question, which it ran as', () => {
+  for (const kind of ['review', 'plan']) {
+    expect(asWork({ ...plain(work), kind })).toEqual({ kind: 'fits', value: { ...work, kind: 'question' } })
+  }
+})
+
 test('a wrong time or id is refused in words that show a right one', () => {
   const time = '"createdAt" takes a time such as 2026-01-02T03:04:05+01:00'
   expect(reasonOf(asWork(changeAt(work, ['createdAt'], 'yesterday')))).toBe(time)
   expect(reasonOf(asLedgerLine(changeAt(opened, ['id'], '7')))).toBe('"id" takes an id such as L-7')
-  expect(reasonOf(asAmendment(changeAt(amendment, ['id'], '7')))).toBe('"id" takes an id such as AM-7')
-})
-
-test('a precondition has a command or a requirement, and says so where it has neither', () => {
-  const given = (precondition: JsonValue) =>
-    reasonOf(asPlan(changeAt(plan, ['sessions', '0', 'preconditions', '1'], precondition)))
-  const neither = '"sessions[0].preconditions[1]" needs a "command" or a "requirement"'
-  expect(given({ text: 'The tests pass.', comand: ['npm', 'test'] })).toBe(neither)
-  expect(given({ text: 'The tests pass.', command: null, requirement: null })).toBe(neither)
-  expect(given({ text: 'The tests pass.', command: [] })).toContain('at least 1 entry')
-  expect(given({ text: 'The tests pass.', command: ['npm', 'test'], requirement: null })).toBe('')
 })
 
 test('a line of the ledger with an event nobody knows is refused with the three there are', () => {
@@ -701,9 +463,8 @@ test('a line of the ledger with an event nobody knows is refused with the three 
   }
 })
 
-test('what does not fit is named for the event of its line alone, and for the form of its report', () => {
+test('what does not fit is named for the event of its line alone', () => {
   expect(reasonOf(asLedgerLine(changeAt(closed, ['how'], undefined)))).toBe('"how" is missing; it takes a text')
-  expect(reasonOf(asReport(changeAt(unstructured, ['unstructured'], 7)))).toBe('"unstructured" takes a text')
 })
 
 test('an entry stays open over the sessions of a work until a line closes it', () => {

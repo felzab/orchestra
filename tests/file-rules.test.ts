@@ -7,12 +7,14 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { agentFiles, broken, faultsIn, logged, makeCaller, me, run, worked } from './caller.ts'
 
 const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
-const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
+const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK'
 
-/** `a1` has a record and `a2` was let out without an order. `a3` is a reviewer, which has no tree. */
-const types = { a1: 'orchestra:writer', a2: 'orchestra:writer', a3: 'orchestra:reviewer' }
+/** Two that check in a copy of their own, and `a3`, which has none. */
+const types = { a1: 'general-purpose', a2: 'general-purpose', a3: 'general-purpose' }
 const files = {
-  ...agentFiles('a1', 'S1-BUILD'),
+  ...agentFiles('a1', 'CHECK'),
+  ...agentFiles('a2', 'CHECK-2'),
+  ...agentFiles('a3', 'CHECK-3', { tree: null, branch: null }),
   ...Object.fromEntries(
     ['a1', 'a2'].flatMap((id) => [`${tree(id)}/.git`, `${tree(id)}/.env`]).map((path) => [path, '']),
   ),

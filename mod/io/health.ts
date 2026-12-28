@@ -5,24 +5,20 @@ import type { EngineInterface } from 'claude-code'
 import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
   agentsFolder,
-  amendmentsFile,
   askedFolder,
   issuesFolder,
   ledgerFolder,
   logFolder,
-  planFile,
   policiesFolder,
   reportsFolder,
   workFolder,
   writtenFolder,
 } from '../core/paths.ts'
 import {
-  asAmendment,
   asAsked,
   asHelper,
   asIssue,
   asLedgerLine,
-  asPlan,
   asPolicy,
   asReport,
   asWaitingEntry,
@@ -37,7 +33,7 @@ import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
 import { isSandboxed } from './sandbox.ts'
-import { readEntries, readJson, readLines } from './store.ts'
+import { readEntries, readLines } from './store.ts'
 import { waitingPlace } from './waiting.ts'
 import { findWorks } from './works.ts'
 
@@ -170,15 +166,10 @@ async function readWaiting(
 /** The files of a work but `work.json`, which is read among the works, and the rulings, among the settings. */
 function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gathered<unknown>>[] {
   return [
-    readJson($, planFile(folder), asPlan).then((plan) => ({
-      items: [],
-      unreadable: plan.kind === 'unreadable' ? [plan.file] : [],
-    })),
     readEntries($, agentsFolder(folder), asHelper),
     // The page beside each report is no `.json` file, so it stays out.
     readEntries($, reportsFolder(folder), asReport),
     readEntries($, askedFolder(folder), asAsked),
-    readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asIs),
   ]

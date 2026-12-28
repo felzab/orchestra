@@ -70,7 +70,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
     return stops(ownChangesTexts.unfinished(work.name, session.name))
   if (session.branch === null) return goes
   const { branch } = session
-  const whose = { work: work.name, session: session.name, branch }
+  const whose = { work: work.name, branch }
   const folder = call.place.workspace
 
   const history = await historyOf($, folder)

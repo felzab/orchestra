@@ -1,8 +1,7 @@
 // Which refusals `override` passes, each met by the call that meets it in a session and passed by the
-// operation itself. Held elsewhere: the dispatch by dispatch.test.ts, an order by brief.test.ts and brief-claims.test.ts, a
-// planted reason of a landing by land.test.ts, the person's rules on an agent's copy by file-rules.test.ts, an agent's
-// change outside its places by edit-fence.test.ts, and a folder another conversation took by do.test.ts and
-// takeover.test.ts.
+// operation itself. Held elsewhere: the dispatch by dispatch.test.ts, the person's rules on an agent's copy by
+// file-rules.test.ts, an agent's change outside its places by edit-fence.test.ts, and a folder another conversation took by
+// do.test.ts and takeover.test.ts.
 import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
@@ -12,7 +11,7 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { agentFiles, callOf, cutAt, data, logged, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a7'
@@ -22,14 +21,10 @@ interface Setting {
   /** The folder the session runs in. */
   readonly root?: string
   readonly isWindows?: boolean
-  /** Whether the agent is still at work. */
-  readonly runs?: boolean
-  /** A file of the project a rule of the person's closes to Claude. */
-  readonly denied?: string
 }
 
-/** A session on `shop-1`, whose agent `a7` has committed `src/till.ts` in its tree, and which nothing keeps from landing. */
-async function shop({ root = '/shop', isWindows = false, runs = false, denied }: Setting = {}) {
+/** A session on `shop-1`, whose agent `a7` has committed `src/till.ts` in its tree. */
+async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
   const drive = isWindows ? 'C:' : ''
   const [session] = recorded.sessions
   const record = {
@@ -45,12 +40,7 @@ async function shop({ root = '/shop', isWindows = false, runs = false, denied }:
       work: 'shop',
     }),
     [`${data}/shop/work.json`]: JSON.stringify(record),
-    [`${data}/shop/plan.json`]: JSON.stringify({
-      format: 1,
-      sessions: [],
-      items: [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }],
-    }),
-    ...agentFiles('a7', 'S1-BUILD', { state: runs ? 'running' : 'reported' }),
+    ...agentFiles('a7', 'CHECK', { state: 'reported' }),
   }
   const made = makeCaller({
     files: Object.fromEntries(Object.entries(files).map(([path, text]) => [`${drive}${path}`, text])),
@@ -76,17 +66,12 @@ async function shop({ root = '/shop', isWindows = false, runs = false, denied }:
   const engine = isWindows ? made : withGit(made, git)
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
-  const agents = [{ id: 'a7', type: 'orchestra:writer', status: runs ? 'running' : 'completed' }]
+  const agents = [{ id: 'a7', type: 'general-purpose', status: 'completed' }]
   const $ = {
     ...engine.$,
     agent: { list: () => Promise.resolve(agents as unknown as AgentInfo[]) },
     plugin: { root: '/plugins/orchestra' },
     session: { ...engine.$.session, root: () => Promise.resolve(`${drive}${root}`) },
-    tool: {
-      ...engine.$.tool,
-      check: ({ input }: { readonly input: { readonly file_path?: string } }) =>
-        Promise.resolve({ decision: input.file_path === denied ? 'deny' : 'allow' }),
-    },
   } as unknown as EngineInterface
   return { ...engine, $, does }
 }
@@ -147,18 +132,8 @@ test("override leaves an agent's guarded command refused and passes the coordina
   expect(await shell(made, command)).toBeNull()
 })
 
-test('override passes no denied path, another branch, a running agent, a refused place or a publishing agent', async () => {
-  const land = (shop: Shop) => operate(shop, 'land', { agent: 'S1-BUILD' })
-  const cases: readonly (readonly [string, (shop: Shop) => Promise<string | null>, Setting?])[] = [
-    ['forbid Claude to change "src/till.ts"', land, { denied: '/shop/src/till.ts' }],
-    [
-      'has the branch "main" checked out',
-      (shop) => {
-        shop.does('/shop', 'switch', 'main')
-        return land(shop)
-      },
-    ],
-    ['S1-BUILD still runs', land, { runs: true }],
+test('override passes no refused place and no publishing agent', async () => {
+  const cases: readonly (readonly [string, (shop: Shop) => Promise<string | null>])[] = [
     [
       'where orchestra never sets up Git',
       ({ $, ...rest }) => {
@@ -177,14 +152,11 @@ test('override passes no denied path, another branch, a running agent, a refused
       },
     ],
   ]
-  for (const [words, call, setting] of cases) {
-    const made = await shop(setting)
+  for (const [words, call] of cases) {
+    const made = await shop()
     await pass(made)
     const refused = await call(made)
     expect(refused).toContain(words)
     expect(refused).not.toContain('override')
-    expect(logged(made)).not.toContain('landed')
   }
-  // Nothing but the reason keeps the work from landing.
-  expect(await land(await shop())).toBeNull()
 })

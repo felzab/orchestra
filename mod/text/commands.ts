@@ -7,10 +7,9 @@ const closed = (text: string): string => (/[.?]$/.test(text) ? text : `${text}.`
  * What the one who called does next. An agent is told of no way past a refusal, since passing one is not its choice. What
  * it is told has to be true behind every reason, as some name the right way to do it and some none.
  */
-function nextStep({ reason, instead, isPassable }: Refusal, caller: Caller): string {
+function nextStep({ instead, isPassable }: Refusal, caller: Caller): string {
   if (caller === 'agent') {
-    if (reason.includes('message the coordinator')) return ''
-    return ' Where this says how to do it right, do that. Otherwise message the coordinator, and look for no way round it.'
+    return ' Where this says how to do it right, do that. Otherwise leave it out, say so in your answer, and look for no way round it.'
   }
   if (caller === 'person') {
     if (instead !== null) return ` Type ${instead} instead.`
@@ -58,8 +57,7 @@ export const commandStrings = {
   refused: (operation: string, refusal: Refusal, caller: Caller): string =>
     `Orchestra refused "${operation}". ${closed(refusal.reason)}${nextStep(refusal, caller)}`,
   isForPerson: 'Only the person may call it',
-  isForCoordinator: 'Only the coordinator and the person may call it',
-  isForAgents: 'Only an agent may call it',
+  isForCoordinator: 'Only the main conversation and the person may call it',
   /** Where the conversation went to another work between the judging of a call and its pass. */
   workMoved: (work: string): string =>
     `The call was judged on the work "${work}", which this conversation no longer holds, so nothing was done. Make the same call again`,
@@ -74,5 +72,4 @@ export const commandStrings = {
       ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),
     ].join('\n'),
   sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,
-  checkSkipped: (name: string, told: string): string => `The check "${name}" broke and was skipped. ${told}`,
 }

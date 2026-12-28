@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { isSessionName, refuseName, refuseTaken } from '../mod/core/names.ts'
+import { refuseName, refuseTaken } from '../mod/core/names.ts'
 import { nameTexts } from '../mod/text/names.ts'
 
 test('a name is one to three words of small letters and digits, and none orchestra uses itself', () => {
@@ -25,11 +25,4 @@ test('the name of another work is refused, and that of a folder that is no work,
   const work = { name: 'booking-page', value: 'work' } as const
   expect(refuseTaken('booking-page', [work])).toBe(nameTexts.work('booking-page'))
   expect(refuseTaken('old-shop', [{ name: 'Old-Shop', value: 'other' }])).toBe(nameTexts.other('Old-Shop'))
-})
-
-test("a session is named after its work, with a number from 1 on or as the work's plan", () => {
-  for (const name of ['shop-plan', 'shop-1', 'shop-20']) expect(isSessionName('shop', name), name).toBe(true)
-  for (const name of ['checkout', 'Phase 2', 'shop', 'shop-', 'shop-0', 'shop-02', 'Shop-1', 'till-1', 'shop-1\n']) {
-    expect(isSessionName('shop', name), name).toBe(false)
-  }
 })

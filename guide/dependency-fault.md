@@ -1,6 +1,6 @@
 # A fault that seems to be a dependency's
 
-Read by the coordinator when it arises, and by the agent that gets the repair.
+Read this before you repair what seems a library's fault, or work around it.
 
 **C21 · Prove it first.** It is the dependency's only when the smallest example that uses nothing but
 that dependency, at the installed version, shows it. Until then it is the project's.

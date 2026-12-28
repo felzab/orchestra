@@ -1,7 +1,7 @@
 // What is said of the person's stop for the week as a turn ends: the message on the stop, and what goes on after the reset.
-import type { Waiting } from '../core/due.ts'
+import type { LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import { dueTexts, opening } from './due.ts'
+import { opening } from './due.ts'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -15,11 +15,11 @@ export function momentOf(resetsAt: string, between = ' '): string {
 export const onceAnew = (resetsAt: string | null): string =>
   `Once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
 
-/** When the week begins anew, and whether the session then goes on by itself. */
-export interface After {
+/** How the week stands, as `WeekStand` of `mod/io/week-held.ts` holds it. */
+interface Stand {
+  readonly share: number
+  readonly stop: number
   readonly resetsAt: string | null
-  /** Whether the reset lies at most 24 hours ahead. */
-  readonly isNear: boolean
   readonly continueAfterReset: boolean
 }
 
@@ -29,7 +29,7 @@ const used = (share: number): string => `${String(share)} % of your weekly limit
  * What happens at the reset, in the words the person reads. A message here is the one way on, as every other sentence on the
  * stop says, and the command is for a conversation that was closed.
  */
-function whatFollows({ resetsAt, isNear, continueAfterReset }: After): string {
+function whatFollows({ resetsAt, continueAfterReset }: Stand, isNear: boolean): string {
   const write = `${onceAnew(resetsAt)}, write me a message here and I go on`
   const closed = 'If this conversation is closed by then, type `/orchestra:start` in a new one.'
   if (resetsAt === null || !isNear) {
@@ -43,24 +43,19 @@ function whatFollows({ resetsAt, isNear, continueAfterReset }: After): string {
 }
 
 export const weekStopTexts = {
-  /** The message on the stop. `wasReckoned` says that the person heard before that the rest would fit. */
-  stopped: (share: number, stop: number, after: After, wasReckoned: boolean): string =>
+  /** The message on the stop. `isNear` is whether the reset lies at most 24 hours ahead. */
+  stopped: (stand: Stand, isNear: boolean): string =>
     [
-      ...(wasReckoned ? ['The week has filled up faster than I reckoned.'] : []),
-      `${used(share)}, and orchestra stops at ${String(stop)} %. So no new agent starts, and the rest of the work waits.`,
-      ...(share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
-      whatFollows(after),
+      `${used(stand.share)}, and orchestra stops at ${String(stand.stop)} %. So no new agent starts, and the rest of the work waits.`,
+      ...(stand.share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
+      whatFollows(stand, isNear),
     ].join(' '),
-  /** That the session goes on above the stop. `end` is the share it ends at at most. */
-  goesOn: (share: number, stop: number, end: number): string =>
-    `${used(share)}, and your stop is ${String(stop)} %. If nothing else uses Claude meanwhile, the rest should bring the ` +
-    `week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
   /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
   waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
   /** On the phone of a person who is away, where a longer one is cut off before what they can do. */
   phone: (
     work: string,
-    { share, stop, resetsAt }: { readonly share: number; readonly stop: number; readonly resetsAt: string | null },
+    { share, stop, resetsAt }: Omit<Stand, 'continueAfterReset'>,
     isByItself: boolean,
   ): string => {
     if (share < stop) return weekStopTexts.waits
@@ -75,22 +70,19 @@ export const weekStopTexts = {
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
   /**
-   * For a conversation that builds by itself, while its turn runs. Where the reply that brought the figure was the turn's
-   * last, it is read in the next one, which may begin with their word or after the reset.
+   * For the conversation while its turn runs. Where the reply that brought the figure was the turn's last, it is read in the
+   * next one, which may begin with their word or after the reset.
    */
   stopBuilding: (message: string): string =>
     `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
-  /** For the same conversation after the reset, where nothing else waited. */
+  /** For the conversation after the reset, where no agent waited. */
   goOn: 'This work has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.',
-  /** After the reset, where the session goes on by itself, with what waited for it. */
-  begun: ({ entries, items, others }: Waiting): string =>
+  /** After the reset, where the session goes on by itself: the starts that waited for it, and what else goes on. */
+  begun: (starts: readonly LedgerEntry[], goOn: string | null): string =>
     [
       `${opening} The week has begun anew, and by the person's setting the work goes on by itself.`,
-      ...(entries.length === 0
-        ? []
-        : ['These waited for it; make each again now:', ...entries.map(({ id, text }) => `- ${id}: ${text}`)]),
-      ...(items.length === 0 ? [] : [dueTexts.ready(items)]),
-      ...others,
+      ...(starts.length === 0 ? [] : ['These waited for it; make each again now:', ...starts.map(({ id, text }) => `- ${id}: ${text}`)]),
+      ...(goOn === null ? [] : [goOn]),
     ].join('\n'),
 }
 

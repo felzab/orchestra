@@ -5,9 +5,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { timeAt } from '../mod/core/time.ts'
-import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
-import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import type { Given } from './engine.ts'
@@ -91,36 +89,16 @@ const asked = (kind: Work['kind']) => ({ kind, request: ['Make a shop.'] })
 const workIn = ({ files }: Pick<Shop, 'files'>): Work =>
   JSON.parse(files.get(`${data}/shop/work.json`) ?? 'null') as Work
 
-/** A work whose plan session has ended, with its first session planned. */
-const planned = (workspace: string): Readonly<Record<string, string>> => {
-  const [session] = recorded.sessions
-  return {
-    [`${data}/shop/work.json`]: JSON.stringify({
-      ...recorded,
-      kind: 'plan',
-      workspace,
-      sessions: [{ ...session, name: 'shop-plan', end: recorded.createdAt }],
-    }),
-    [`${data}/shop/plan.json`]: JSON.stringify({
-      format: 1,
-      sessions: [{ number: 1, name: 'shop-1', state: 'planned', specification: null, preconditions: [] }],
-    }),
-  }
-}
-
 test('where nothing can be built open ends with 1, says why and changes nothing', async () => {
   const synced = { folder: cloud, platform: 'macos' } as const
   const traced = { files: { [trace]: '' } }
   const cases: readonly (readonly [Place, JsonObject, string | RegExp])[] = [
     [{ git: 'missing' }, asked('build'), 'Git is not installed on this computer'],
-    [{ git: 'missing', records: planned('/shop') }, { session: 'shop-1' }, 'Git is not installed on this computer'],
-    [{ git: 'refuses', records: planned('/shop') }, { session: 'shop-1' }, '> fatal: detected dubious ownership'],
+    [{ git: 'refuses' }, asked('build'), '> fatal: detected dubious ownership'],
     // The person's word does not count against the system's.
     [synced, { ...asked('build'), place: 'stay' }, 'OneDrive syncs this folder'],
-    [{ ...synced, git: 'has' }, asked('plan'), 'OneDrive syncs this folder'],
-    [{ ...synced, records: planned(cloud) }, { session: 'shop-1' }, 'OneDrive syncs this folder'],
+    [{ ...synced, git: 'has' }, asked('build'), 'OneDrive syncs this folder'],
     [traced, asked('build'), 'with "place" at "stay"'],
-    [{ ...traced, git: 'has' }, asked('plan'), 'with "place" at "stay"'],
     [{ folder: '/home/ada' }, asked('build'), 'where orchestra never sets up Git'],
     [{ git: 'has', added: 5000 }, asked('build'), 'into a file named .gitignore'],
     // The lock stands before the first commit, so git has written none of the files and none is offered for deletion.
@@ -152,24 +130,22 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
   expect(text).not.toContain('This folder is your home folder')
 })
 
-test('a work that only reads, and a plan outside a synced folder, is opened anywhere and leaves the folder alone', async () => {
-  const cases: readonly (readonly [Place, Work['kind'], JsonObject?])[] = [
+test('a work that only reads is opened anywhere and leaves the folder alone', async () => {
+  const cases: readonly (readonly [Place, Work['kind']])[] = [
     [{ git: 'missing' }, 'research'],
     [{ folder: cloud, platform: 'macos' }, 'question'],
-    [{ files: { [trace]: '' } }, 'review'],
+    [{ files: { [trace]: '' } }, 'question'],
     [{ git: 'has' }, 'research'],
-    [{ git: 'missing' }, 'plan'],
-    [{ folder: '/home/ada' }, 'plan'],
-    [{ files: { [trace]: '' } }, 'plan', { place: 'stay' }],
+    [{ folder: '/home/ada' }, 'question'],
   ]
-  for (const [place, kind, more] of cases) {
+  for (const [place, kind] of cases) {
     const shop = placeOf(place)
     const project = () =>
       [...shop.files].filter(([path]) => path.startsWith(`${shop.folder}/`) && !path.startsWith(data))
     const before = [project(), shop.made.checkouts()]
-    expect([place, kind, (await open(shop, { ...asked(kind), ...more })).exitCode]).toEqual([place, kind, 0])
+    expect([place, kind, (await open(shop, asked(kind))).exitCode]).toEqual([place, kind, 0])
     expect([project(), shop.made.checkouts()]).toEqual(before)
-    expect(workIn(shop).sessions[0]).toEqual(sessionOf(kind === 'plan' ? 'shop-plan' : 'shop-1'))
+    expect(workIn(shop).sessions[0]).toEqual(sessionOf('shop-1'))
   }
 })
 
@@ -267,8 +243,8 @@ test('the record holds what open made of each folder, and nothing of git for a w
   const setUp = await open(plain, asked('build'))
   expect(setUp.exitCode).toBe(0)
   expect(setUp.text.split('my.key')).toHaveLength(2)
-  expect(setUp.text).toContain(briefGitTexts.gitSince)
-  expect(opened.text).not.toContain(briefGitTexts.gitSince)
+  expect(setUp.text).toContain(openWorkspaceTexts.gitSince)
+  expect(opened.text).not.toContain(openWorkspaceTexts.gitSince)
   const first = plain.made.commitOf('main') ?? ''
   const ofSetUp = { branch: 'main', base: null, isBranchOurs: false, beganAt: first, carried: [] }
   expect(workIn(plain)).toMatchObject({ kind: 'build', remote: null })
@@ -317,28 +293,8 @@ test('the record holds what open made of each folder, and nothing of git for a w
   inner.unreadable.clear()
   const { text, exitCode } = await open(ignored, asked('build'))
   expect(exitCode).toBe(0)
-  expect(text).toContain(briefGitTexts.newSessionNeeded)
+  expect(text).toContain(openWorkspaceTexts.newSessionNeeded)
   expect(workIn(ignored)).toMatchObject({ workspace: '/outer/site', sessions: [{ branch: 'main' }] })
-})
-
-test('a planned session builds, after a work that was a plan until then', async () => {
-  for (const [git, branch] of [
-    ['has', 'shop-1'],
-    ['none', 'main'],
-  ] as const) {
-    const shop = placeOf({ git, records: planned('/shop') })
-    const answers = [await open(shop, { session: 'shop-1' }), await open(shop, { session: 'shop-1' })]
-    expect(answers.map(({ exitCode }) => exitCode)).toEqual([0, 0])
-    // Only the session that stays on the main version is told so, and once.
-    expect(answers.map(({ text }) => text.includes(sessionCutTexts.stays('main', true)))).toEqual([git === 'none', false])
-    expect(workIn(shop)).toMatchObject({ kind: 'build', sessions: [{}, { name: 'shop-1', branch }] })
-    expect(shop.made.checkouts()).toEqual([{ path: '/shop', branch }])
-  }
-  // Named by its session, one that only read until now builds as well.
-  const reading = placeOf({ git: 'has' })
-  expect((await open(reading, asked('research'))).exitCode).toBe(0)
-  expect((await open(reading, { session: 'shop-1' })).exitCode).toBe(0)
-  expect(workIn(reading)).toMatchObject({ kind: 'build', sessions: [{ name: 'shop-1', branch: 'shop-1' }] })
 })
 
 test('what git did is said though the record then stops, and a call that lost the folder is not to be made again', async () => {
@@ -435,7 +391,7 @@ test('a second call leaves where the session began, and one that was cut short f
     const tip = shop.made.commitOf(start) ?? ''
     shop.files.set('/shop/c.txt', 'mine\n')
     expect((await open(shop, input)).exitCode).toBe(0)
-    commit('landed\n')
+    commit('later\n')
     shop.files.set('/shop/b.txt', 'mine\n')
     const before = workIn(shop)
     expect(before.sessions).toMatchObject([{ beganAt: tip, carried: ['c.txt'] }])
@@ -460,6 +416,8 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     readonly records?: Readonly<Record<string, string>>
     /** Whether the base here has a commit of its own. */
     readonly isApart?: true
+    /** Whether the person has changed a file that the newer commits change too, so that nothing is switched either. */
+    readonly isInWay?: true
     readonly folder?: string
     readonly moves?: true
     readonly said: string | null
@@ -467,15 +425,8 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     readonly at?: 'main' | 'origin/main'
   }[] = [
     { name: 'new work', moves: true, said: 'was 2 commits behind origin/main', at: 'origin/main' },
-    {
-      name: 'a planned session',
-      input: { session: 'shop-1' },
-      records: planned('/shop'),
-      moves: true,
-      said: 'was 2 commits behind origin/main',
-      at: 'origin/main',
-    },
     { name: 'a commit of its own', isApart: true, said: 'does not have those 2 commits', at: 'main' },
+    { name: 'a change of the person in the way', isInWay: true, said: 'origin/main, and could not be brought up to it. Git stopped with these words' },
     { name: 'the person said no', input: { ...asked('build'), base: 'main' }, said: null, at: 'origin/main' },
     { name: 'a session that has its branch in the record', records: { [`${data}/shop/work.json`]: begun }, said: null },
     { name: 'it only reads', input: asked('research'), said: null },
@@ -493,7 +444,7 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     },
     { name: 'a linked worktree', folder: '/till', said: null },
   ]
-  for (const { name, input = asked('build'), records, isApart, folder = '/shop', moves, said, at } of cases) {
+  for (const { name, input = asked('build'), records, isApart, isInWay, folder = '/shop', moves, said, at } of cases) {
     const shop = placeOf({ git: 'has', records })
     const git = (...args: readonly string[]) => {
       expect([args, shop.made.run('/shop', args).exitCode]).toEqual([args, 0])
@@ -507,6 +458,7 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     git('push', 'origin', 'main')
     for (const words of ['switch --detach main~2', 'branch -D main', 'switch -c main']) git(...words.split(' '))
     if (isApart) commit('mine\n')
+    if (isInWay) shop.files.set('/shop/a.txt', 'mine\n')
     if (folder !== '/shop') git('worktree', 'add', '-b', 'till', folder)
     const before = shop.made.commitOf('refs/heads/main')
     const calls: string[] = []
@@ -517,13 +469,14 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     const root = () => Promise.resolve(folder)
     const $ = { ...shop.$, session: { ...shop.$.session, root }, process: { ...shop.$.process, run } }
     const { text, exitCode } = await open({ $ }, input)
-    expect([name, exitCode, text.includes('origin/main')]).toEqual([name, 0, said !== null])
+    expect([name, exitCode, text.includes('origin/main')]).toEqual([name, isInWay ? 1 : 0, said !== null])
     expect(text).toContain(said ?? '')
     expect([name, shop.made.commitOf('refs/heads/main')]).toEqual([
       name,
       moves ? shop.made.commitOf('refs/remotes/origin/main') : before,
     ])
     if (at !== undefined) expect([name, shop.made.commitOf('shop-1')]).toEqual([name, shop.made.commitOf(at)])
+    if (isInWay) expect(shop.files.get('/shop/a.txt')).toBe('mine\n')
     expect(calls.filter((words) => words.startsWith('git fetch'))).toEqual([])
   }
 })

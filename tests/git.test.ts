@@ -68,11 +68,11 @@ test('where a file cannot be read or replaced each command ends, and leaves the 
   await git($, '/shop', ['add', '-A'])
   await git($, '/shop', ['commit', '-m', 'young'])
   await git($, '/shop', ['switch', 'main'])
-  const merge = ['merge', '--no-ff', '--no-edit', 'side']
+  const merge = ['merge', '--ff-only', 'side']
 
   made.held.add('/shop/held.txt')
   expect(await after(...merge)).toEqual([
-    [2, ''],
+    [1, ''],
     [0, '?? new.txt\n'],
   ])
   await $.fs.write('/shop/held.txt', 'mine')
@@ -82,7 +82,6 @@ test('where a file cannot be read or replaced each command ends, and leaves the 
   ])
   made.held.clear()
   made.unreadable.add('/shop/held.txt')
-  expect((await after(...merge))[0]).toEqual([128, ''])
   expect(await after('add', '-A', '--ignore-errors')).toEqual([
     [1, ''],
     [0, ' M held.txt\nA  new.txt\n'],

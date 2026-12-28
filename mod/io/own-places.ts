@@ -8,7 +8,7 @@ import { asWork, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
-import { canBeOwn, findStarted, lookFor, ownTypeOf } from './agents.ts'
+import { canBeOwn, findStarted, lookFor } from './agents.ts'
 import { historyOf } from './history.ts'
 import { findRoots, readJson } from './store.ts'
 import { treeOf } from './tree-record.ts'
@@ -32,23 +32,20 @@ interface OwnPlace {
 }
 
 /**
- * The places of the agent of this id, or `null` for one that is not orchestra's. One that no entry of `started/` names, as
- * one `override` let start without an order, has its tree and the session's scratchpad. One whose work another
- * conversation has taken, after a clear too, has its tree alone. Where that entry cannot be read it throws: Claude Code
+ * The places of the agent of this id, or `null` for one that is not orchestra's. One whose work another conversation has
+ * taken, after a clear too, has its tree alone. Where its entry cannot be read it throws: Claude Code
  * then asks, and the person is told once which file keeps the agent's reads shut.
  */
 export async function placesOf($: EngineInterface, scope: Scope, agentId: string): Promise<OwnPlaces | null> {
-  // The list's type decides where it names the agent, and the record of its spawn where it does not.
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   if (listed !== undefined && !canBeOwn(listed.type)) return null
   const started = await findStarted($, agentId)
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
-  const entry = started.kind === 'found' ? started.value : null
-  const type = ownTypeOf(listed?.type) ?? ownTypeOf(entry?.type)
-  if (type === null) return null
+  if (started.kind === 'missing') return null
+  const { value: entry } = started
   const { roots } = scope.place
-  const standing = entry === null ? null : await lookFor($, scope, entry.conversation)
-  const isTaken = standing?.kind === 'replaced' || standing?.kind === 'unknown'
+  const standing = await lookFor($, scope, entry.conversation)
+  const isTaken = standing.kind === 'replaced' || standing.kind === 'unknown'
   const kept = isTaken ? null : entry
   // One whose look is refused, or that a link leads nowhere, admits nothing and takes nothing from the others.
   // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
@@ -59,20 +56,18 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   const scratch = kept === null || session === null ? null : scratchFolder(session, kept.name)
   const changes = async (): Promise<readonly OwnPlace[]> => {
     const places = admittedPlaces({
-      type,
-      // The data root holds no log, so the tree of an agent without a work is found by its id alone.
-      tree: await findTree($, scope, agentId, entry === null ? roots.data : workFolder(roots, entry.work)),
+      tree: await findTree($, scope, agentId, workFolder(roots, entry.work)),
       scratch,
       session: isTaken ? {} : await $.session.info(),
     })
     const found: OwnPlace[] = []
     for (const { kind, path: given } of places) {
-      const path = kind === 'scratch' || given === null ? given : await spellOrNull($, given)
+      const path = kind === 'scratch' ? given : await spellOrNull($, given)
       if (path !== null) found.push({ kind, path })
     }
     return found
   }
-  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...ownPages($)]
+  const reads = kept === null ? [] : [workFolder(roots, kept.work)]
   return { session, reads, scratch, changes }
 }
 
@@ -104,11 +99,6 @@ export async function workAt($: EngineInterface, path: string): Promise<Work | n
   return null
 }
 
-/** The folders of orchestra's own pages that an agent reads. */
-function ownPages($: EngineInterface): readonly string[] {
-  return ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-}
-
 const mainCheckouts = new Map<string, string>()
 
 /**
@@ -137,8 +127,8 @@ async function findTree(
   scope: Scope,
   agentId: string,
   folder: string,
-): Promise<{ readonly path: string } | null> {
+): Promise<string | null> {
   const root = await mainCheckoutOf($, scope.place.workspace)
   const { path } = await treeOf($, { agentId, root, folder })
-  return (await $.fs.exists(`${path}/.git`)) ? { path } : null
+  return (await $.fs.exists(`${path}/.git`)) ? path : null
 }

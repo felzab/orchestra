@@ -28,12 +28,10 @@ const readers: Readonly<Record<string, readonly [string, string?]>> = {
   faultReports: ['io/fault.ts', 'await readFaultReports('],
   publishPages: ['ops/show-publish.ts'],
   thoroughness: ['ops/open.ts'],
-  reviewFixRounds: ['ops/fix-rounds.ts'],
   agentModel: ['core/model.ts'],
   keepWorkingFilesDays: ['io/sweep.ts'],
   base: ['io/session-cut.ts'],
   gate: ['ops/gate.ts'],
-  'land.steps': ['io/land-steps.ts'],
   'tree.setup': ['io/tree-setup.ts'],
 }
 

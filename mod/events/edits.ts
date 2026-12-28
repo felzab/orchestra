@@ -1,18 +1,14 @@
-// A call of a tool for files before it runs: the fence, then the person's own rules, then the graphics card, then the claim
-// on the path, then the call itself. The coordinator's own change of the project is a line of the log first.
+// A call of a tool for files before it runs: the fence, then the person's own rules, then the graphics card, then the call
+// itself.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { type FaultPlace, StepFailed } from '../core/fault.ts'
-import { workFolder } from '../core/paths.ts'
+import { type FaultPlace } from '../core/fault.ts'
 import { liesIn } from '../core/places.ts'
 import { type FileCall, fileCallOf } from '../core/tool-calls.ts'
 import type { GoingOn, Refusal, Scope } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
-import { claimPath } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { logLine } from '../io/log.ts'
 import { spellPath } from '../io/workspace.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
-import { ownEditSteps } from '../text/edits.ts'
 import { fenceEdit, wholePath } from './edit-fence.ts'
 import { judgeFile } from './file-rules.ts'
 import { stepBack, workToLose } from './holder.ts'
@@ -58,57 +54,25 @@ export async function answerFileCall<E extends ToolCallInput>(
       return settle(rule?.decision === 'deny' ? { reason: rule.reason, instead: null, isPassable: false } : null)
     },
     async () => (isWrite ? settle(await fenceScript($, scope, call, e)) : null),
-    async () => {
-      if (!isWrite) return null
-      return settle(agentId === null ? await noteOwnEdit($, scope, call) : await claimPath($, scope, call))
-    },
+    async () => (isWrite && agentId === null ? settle(await meetTaker($, scope, call)) : null),
   ])
   return deny === null ? withContext(await run.goOn(e), missed) : { deny }
 }
 
 /**
- * Writes the log's line on a change the coordinator is about to make, so that the end of an agent does not name the file
- * as somebody else's. The line is not written where another conversation has taken the folder since, and then the change
- * is refused. Where it cannot be written for another reason that is thrown, and the change goes on.
- */
-async function noteOwnEdit($: EngineInterface, scope: Scope, call: FileCall): Promise<Refusal | null> {
-  const path = await findWatched($, scope, call)
-  if (path === null) return null
-  const written = await logLine($, scope, 'ownEdit', { path })
-  if (written === null || written.kind === 'stopped') return meetTaker($, scope, call)
-  if (written.kind !== 'written') throw new StepFailed(ownEditSteps.writeLine, new Error(written.kind))
-  return null
-}
-
-/**
- * The refusal of the coordinator's change where another conversation has taken the folder, or `null`. It comes once, since
- * the conversation is a plain chat from then on.
+ * The refusal of the main conversation's own change of the project where another one has taken the folder, or `null`. It
+ * comes once, since the conversation is a plain chat from then on.
  */
 async function meetTaker($: EngineInterface, scope: Scope, call: FileCall): Promise<Refusal | null> {
-  if ((await findWatched($, scope, call)) === null) return null
+  if ((await workToLose($)) === null) return null
+  if (!liesIn(await spellPath($, await wholePath($, call.path)), scope.place.workspace)) return null
   const sentence = await stepBack($, scope)
   return sentence === null ? null : { reason: sentence, instead: null, isPassable: false }
 }
 
 /**
- * The whole path of the file, where it is one of the project's or a document in the `design/` or `specs/` of the work this
- * conversation holds, and else `null`.
- */
-async function findWatched($: EngineInterface, scope: Scope, call: FileCall): Promise<string | null> {
-  const { roots, workspace } = scope.place
-  const work = await workToLose($)
-  if (work === null) return null
-  const path = await spellPath($, await wholePath($, call.path))
-  if (liesIn(path, workspace)) return path
-  const folder = workFolder(roots, work)
-  // The path is spelled, so what it is compared with is too: the home folder may be reached through a link.
-  const own = await Promise.all(['design', 'specs'].map((name) => spellPath($, `${folder}/${name}`)))
-  return own.some((place) => liesIn(path, place)) ? path : null
-}
-
-/**
  * The first refusal's text these questions give, asked one after the other, or `null` for none. One that breaks is recorded
- * as a fault and counts as no refusal, and the next is asked, so that a broken fence costs no claim on the path.
+ * as a fault and counts as no refusal, and the next is asked, so that a broken fence costs none of those behind it.
  */
 export async function askEach(
   $: EngineInterface,

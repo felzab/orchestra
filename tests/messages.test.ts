@@ -2,7 +2,6 @@
 // that lets the message through.
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { fixMessage } from '../mod/core/review-message.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
@@ -29,7 +28,7 @@ const indexOf = (agentId: string, name: string, conversation = me) =>
     workspace: '/shop',
     work: 'shop',
     name,
-    type: 'orchestra:writer',
+    type: 'general-purpose',
     session: 'shop-1',
     conversation,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
@@ -39,7 +38,7 @@ const indexOf = (agentId: string, name: string, conversation = me) =>
 const names: Readonly<Record<string, string>> = { a1: 'CART', a2: 'SHELF' }
 
 /** An agent as `$.agent.list()` gives it: one of orchestra's unless another type is named. */
-const listed = (id: string, status: AgentInfo['status'] = 'running', type = 'orchestra:writer') => ({
+const listed = (id: string, status: AgentInfo['status'] = 'running', type = 'general-purpose') => ({
   id,
   name: names[id],
   status,
@@ -82,9 +81,6 @@ function beneath(answer: ToolCallResult = { result: 'queued' }, seen: () => void
   return { passed, run }
 }
 
-/** Whose call the hook sees, as `next.origin` names it: the coordinator's is Claude Code's own. */
-const engineOrigin = { plugin: 'engine' }
-
 const send = (to: string, message: string, agentId?: string): ToolCallInput => ({
   tool: 'SendMessage',
   tool_use_id: 'u1',
@@ -97,7 +93,7 @@ const send = (to: string, message: string, agentId?: string): ToolCallInput => (
 /** Runs the handler as the mod does, through `guard`, and answers whether it threw. */
 async function guarded({ $ }: { $: EngineInterface }, e: ToolCallInput, below = beneath()): Promise<boolean> {
   const place = { event: 'tool.call', operation: null, tool: 'SendMessage', agentId: null }
-  const run = guard($, place, below.run.signal, (know) => answerMessage($, e, { ...below.run, know }, engineOrigin))
+  const run = guard($, place, below.run.signal, (know) => answerMessage($, e, { ...below.run, know }))
   return run.then(
     () => false,
     () => true,
@@ -152,7 +148,7 @@ test("an agent's question to main stands in its file and opens an entry, which t
   const standing: unknown[] = []
   const asked = beneath(undefined, () => standing.push(engine.files.get(fileOf('CART')), openIn(engine.files).at(-1)))
   const asking = send('main', question, 'a1')
-  expect(await answerMessage(engine.$, asking, asked.run, engineOrigin)).toEqual({ result: 'queued' })
+  expect(await answerMessage(engine.$, asking, asked.run)).toEqual({ result: 'queued' })
   expect(asked.passed).toEqual([{ ...asking, message: `${question}\n\n${messageTexts.entered('L-3', 'CART')}` }])
   const opened = {
     id: 'L-3',
@@ -177,7 +173,7 @@ test("an agent's question to main stands in its file and opens an entry, which t
     shut.files.set(ledger, `${shut.files.get(ledger) ?? ''}${openLine('L-4', 'question', 'CART')}`)
   })
   const answering = send('CART', answer)
-  expect(await answerMessage(shut.$, answering, answered.run, engineOrigin)).toEqual({ result: 'queued' })
+  expect(await answerMessage(shut.$, answering, answered.run)).toEqual({ result: 'queued' })
   expect(answered.passed).toEqual([answering])
   const reply = `## ${at} · round 2 · the coordinator to CART\n\n\`\`\`\n${answer}\n\`\`\`\n`
   const text = shut.files.get(fileOf('CART')) ?? ''
@@ -207,7 +203,7 @@ test("in auto and plan mode an agent's question goes on as it came, and stands o
     expect([mode, asked.passed]).toEqual([mode, [mode === 'default' ? { ...asking, message: lines } : asking]])
     expect([mode, open]).toEqual([mode, [entered ? ['L-1'] : []]])
     if (!entered) continue
-    await answerMessage(engine.$, send('CART', 'Blue.'), beneath().run, engineOrigin)
+    await answerMessage(engine.$, send('CART', 'Blue.'), beneath().run)
     expect([mode, openIn(engine.files)]).toEqual([mode, []])
   }
 })
@@ -219,17 +215,9 @@ test('a message that says a question stays open closes only the others', async (
     ['L-1 is blue.', []],
   ] as const) {
     const engine = shop([listed('a1')], { [ledger]: lines })
-    await answerMessage(engine.$, send('CART', text), beneath().run, engineOrigin)
+    await answerMessage(engine.$, send('CART', text), beneath().run)
     expect([text, openIn(engine.files).map(({ id }) => id)]).toEqual([text, [...open]])
   }
-})
-
-test('the message that asks for the reading of a fix answers no question of the reader', async () => {
-  const engine = shop([listed('a1')], { [ledger]: openLine('L-1', 'question', 'CART') })
-  const message = fixMessage({ commit: 'a1b2c3', tree: '/shop/tree', diff: '/shop/diff.txt', entries: ['L-9'] })
-  await answerMessage(engine.$, send('CART', message), beneath().run, engineOrigin)
-  expect(engine.files.get(fileOf('CART'))).toContain(message)
-  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
 test('a message to an agent answers none of its questions that went to the person', async () => {
@@ -237,7 +225,7 @@ test('a message to an agent answers none of its questions that went to the perso
   const engine = shop([listed('a1')], {
     [ledger]: `${openLine('L-1', 'question', 'CART')}${JSON.stringify(change)}\n${openLine('L-2', 'question', 'CART')}`,
   })
-  await answerMessage(engine.$, send('CART', 'File your report.'), beneath().run, engineOrigin)
+  await answerMessage(engine.$, send('CART', 'File your report.'), beneath().run)
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
@@ -269,7 +257,7 @@ test('a message that is none between the coordinator and an agent of the work it
   ] as const) {
     for (const call of calls) {
       const { passed, run } = beneath()
-      await answerMessage(engine.$, call, run, engineOrigin)
+      await answerMessage(engine.$, call, run)
       expect([what, passed]).toEqual([what, [call]])
     }
     expect([what, engine.steps]).toEqual([what, []])
@@ -284,9 +272,9 @@ test('a message that was refused or not delivered stands in the file as that, an
     const engine = shop([listed('a1')], cartAsks)
     // The line names the message's time, so that it is not read as another message's.
     const note = `\nThe message of ${at} was not delivered: ${reason}\n`
-    expect(await answerMessage(engine.$, send('CART', 'Blue.'), beneath(answer).run, engineOrigin)).toEqual(answer)
+    expect(await answerMessage(engine.$, send('CART', 'Blue.'), beneath(answer).run)).toEqual(answer)
     expect(engine.files.get(fileOf('CART'))).toEndWith(`Blue.\n\`\`\`\n${note}`)
-    await answerMessage(engine.$, send('main', 'Red?', 'a1'), beneath(answer).run, engineOrigin)
+    await answerMessage(engine.$, send('main', 'Red?', 'a1'), beneath(answer).run)
     expect(engine.files.get(fileOf('CART'))).toEndWith(`Red?\n\`\`\`\n${note}`)
     expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
     expect(linesIn(engine.files).at(-1)).toMatchObject({ id: 'L-2', event: 'close', how: 'not sent' })
@@ -298,7 +286,7 @@ test("in a new process, the coordinator's message to an agent of an earlier one 
     // Claude Code lists no agent of the earlier process until a message has started it.
     const engine = shop([], cartAsks)
     const { passed, run } = beneath()
-    await answerMessage(engine.$, send(to, 'Blue.'), run, engineOrigin)
+    await answerMessage(engine.$, send(to, 'Blue.'), run)
     expect([to, passed.length]).toEqual([to, 1])
     expect(engine.files.get(fileOf('CART'))).toBe(
       `## ${at} · round 2 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`,
@@ -315,7 +303,7 @@ test('the line on a message not delivered stands below that message, where one t
   const below = beneath({ deny: 'no' }, () => {
     engine.files.set(fileOf('CART'), `${engine.files.get(fileOf('CART')) ?? ''}\n${quoting}`)
   })
-  await answerMessage(engine.$, send('CART', 'Blue.'), below.run, engineOrigin)
+  await answerMessage(engine.$, send('CART', 'Blue.'), below.run)
   const note = `The message of ${at} was not delivered: no`
   expect(engine.files.get(fileOf('CART'))).toBe(`${first}\n${note}\n\n${quoting}`)
 })

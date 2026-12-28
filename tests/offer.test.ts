@@ -8,7 +8,6 @@ import { loadLimit, makeEngine } from './engine.ts'
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
-const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
 const end = { reason: 'clear', sessionId: 's1', resume: { id: 's1' } } as const
 
 const typed = (page: string): CommandRunInput => ({
@@ -21,7 +20,6 @@ const typed = (page: string): CommandRunInput => ({
 /** Answers as Claude Code does beneath the mod. */
 function answerBeneath(on: On): void {
   on('tool.offer', () => ({ isOffered: true }))
-  on('agent.offer', () => ({ isOffered: true }))
   on('command.run', () => ({ text: 'the page' }))
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('classic.UserPromptSubmit', () => ({}))
@@ -30,7 +28,7 @@ function answerBeneath(on: On): void {
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
 }
 
-const offers = async ($: Engine) => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
+const offers = async ($: Engine) => (await $.tool.offer(tool)).isOffered
 
 test('a page under way and the end of a conversation each reach the next request', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
@@ -48,29 +46,19 @@ test('a page under way and the end of a conversation each reach the next request
   expect(askedAgain).toEqual(['tool.offer', 'tool.offer'])
 })
 
-test('each page for a model brings the tools and the agents, until the conversation ends', { timeoutMs: loadLimit }, async ($, on) => {
+test('each page for a model brings the tools to the conversation and to no agent, until the conversation ends', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   for (const page of ['start', 'setup', 'away', 'issue']) {
-    expect(await offers($)).toEqual([false, false])
+    expect(await offers($)).toBe(false)
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
-    expect(await offers($)).toEqual([true, true])
-    // Whoever checks a work without a plan is Claude Code's own general agent, and answers by a last message alone.
-    expect((await $.tool.offer({ ...tool, agentId: 'a1', subagentType: 'general-purpose' })).isOffered).toBe(false)
+    expect(await offers($)).toBe(true)
+    for (const subagentType of ['general-purpose', 'Explore']) {
+      expect((await $.tool.offer({ ...tool, agentId: 'a1', subagentType })).isOffered).toBe(false)
+    }
     await $.session.end(end)
-    expect(await offers($)).toEqual([false, false])
+    expect(await offers($)).toBe(false)
   }
-})
-
-test("an agent of orchestra's is offered its tools after a clear too, and another agent and the chat are not", { timeoutMs: loadLimit }, async ($, on) => {
-  answerBeneath(on)
-  await $.command.run(typed('start'))
-  await $.session.end(end)
-  const asked = { tool: 'mcp__orchestra__report', provider, for: 'call', agentId: 'a1' } as const
-  const isOfferedTo = async (subagentType: string) => (await $.tool.offer({ ...asked, subagentType })).isOffered
-  expect(await isOfferedTo('orchestra:runner')).toBe(true)
-  expect(await isOfferedTo('general-purpose')).toBe(false)
-  expect((await $.tool.offer(tool)).isOffered).toBe(false)
 })
 
 // A folder with a work of this conversation's, and what a start of the mod finds there
@@ -174,7 +162,7 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
     state.push(e.key)
     return next(e)
   })
-  expect(await offers($)).toEqual([false, false])
+  expect(await offers($)).toBe(false)
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
   await $.classic.UserPromptSubmit({ prompt: 'hello', session_title: 'mine' })
   await $.turn.start({ text: 'hello', turnId: 't1' })

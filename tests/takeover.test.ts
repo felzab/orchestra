@@ -10,7 +10,6 @@ import { answerReport } from '../mod/events/end.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
-import { claimPath } from '../mod/io/claims.ts'
 import { recordFault } from '../mod/io/fault.ts'
 import { countsAsTyped, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
@@ -189,16 +188,16 @@ test("an agent's turn and a plain chat are told nothing", async () => {
 
 // Its own agents
 
-/** The agents a1 as S1-BUILD and a2 as S2-BUILD, which 'old' sent out in the session `shop-1`, each with its index. */
+/** The agents a1 as CHECK and a2 as CHECK-2, which 'old' sent out in the session `shop-1`, each with its index. */
 const agentFiles = (state = 'running'): [string, string][] =>
   [1, 2].flatMap((number) => {
-    const [agentId, name] = [`a${String(number)}`, `S${String(number)}-BUILD`]
+    const [agentId, name] = [`a${String(number)}`, number === 1 ? 'CHECK' : `CHECK-${String(number)}`]
     const index = {
       agentId,
       workspace: '/shop',
       work: 'shop',
       name,
-      type: 'orchestra:writer',
+      type: 'general-purpose',
       session: 'shop-1',
       conversation: 'old',
       dispatchedAt: start,
@@ -219,7 +218,7 @@ const endOf = ($: EngineInterface, agentId: string) => {
   const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
   const e: AgentReportInput = {
     agentId,
-    subagentType: 'orchestra:writer',
+    subagentType: 'general-purpose',
     status: 'stopped',
     provider,
     text: 'stopped',
@@ -241,7 +240,7 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     const before = [...old.files]
     await old.turn()
     expect([label, old.stops]).toEqual([label, ['a1', 'a2']])
-    expect(old.shown).toEqual([`${goesOn("the conversation 'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
+    expect(old.shown).toEqual([`${goesOn("the conversation 'Booking 2'")} ${takeoverStrings.stopped('shop', ['CHECK', 'CHECK-2'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
     await old.turn()
@@ -249,37 +248,12 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
   }
 })
 
-test("an agent's next change of a file finds the folder taken too: it is refused, and the agents stop", async () => {
-  const old = await holding({ files: agentFiles(), listed: bothRun() })
-  const change = () => claimPath(old.$, old.scope, { tool: 'Edit', agentId: 'a1', path: '/shop/a.txt', isWrite: true })
-  // Where the file is gone nobody has gone on with the work.
-  old.files.delete(heldPath)
-  expect([await change(), old.stops]).toEqual([null, []])
-  old.takeOver('Booking 2')
-  const refused = { reason: takeoverStrings.noEdit, instead: null, isPassable: false }
-  expect([await change(), old.stops, old.shown.length]).toEqual([refused, ['a1', 'a2'], 1])
-  // One that did not stop is refused again, and nothing is said twice.
-  expect([await change(), old.shown.length]).toEqual([refused, 1])
-})
-
-test("an agent's report finds the folder taken too: it is refused with what to do, and the agents stop", async () => {
-  const old = await holding({ files: agentFiles(), listed: bothRun() })
-  old.takeOver('Booking 2')
-  const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count', checks: [] }
-  const call = { operation: 'report', input, caller: 'agent', agentId: 'a1', origin: null } as const
-  const { text, exitCode } = await answerCall(old.$, makeRegistry(old.$), call, run)
-  expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])
-  expect([old.stops, old.shown.length]).toEqual([['a1', 'a2'], 1])
-  expect([...old.files.keys()].filter((path) => path.includes('/reports/'))).toEqual([])
-})
-
 test('the person and the model read once which agents of which work orchestra stopped, and that their work is kept', async () => {
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   old.takeOver('Till', 'till')
   await old.turn()
-  const done = takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])
-  expect(done).toContain('S1-BUILD and S2-BUILD. Nothing they wrote is deleted.')
+  const done = takeoverStrings.stopped('shop', ['CHECK', 'CHECK-2'])
+  expect(done).toContain('CHECK and CHECK-2. Nothing they wrote is deleted.')
   const sentence = `${goesOn("the conversation 'Till'")} ${done}`
   expect([old.shown, old.toModel]).toEqual([[sentence], [takeoverStrings.forModel(sentence)]])
   await old.turn()
@@ -302,7 +276,7 @@ test('a typed start that still counts and a plain chat stop nobody', async () =>
 // A conversation taken up again in a new process, whose state is empty
 
 const statesIn = ({ files }: Pick<Conversation, 'files'>): unknown[] =>
-  ['S1-BUILD', 'S2-BUILD'].map((name) => {
+  ['CHECK', 'CHECK-2'].map((name) => {
     const record = JSON.parse(files.get(`${data}/shop/agents/${name}.json`) ?? 'null') as { state: string } | null
     return record?.state
   })

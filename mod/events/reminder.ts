@@ -1,5 +1,5 @@
-// Claude Code's reminder to write a word to the person after some silent steps, which speaks against the rule of
-// guide/coordinator.md on what Claude writes to them while a work goes on.
+// Claude Code's reminder to write a word to the person after some silent steps, which speaks against what
+// the start's page says of what Claude writes to them while a work goes on.
 import type { EngineInterface, PromptAttachmentInput } from 'claude-code'
 import { workToLose } from './holder.ts'
 

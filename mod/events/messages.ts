@@ -1,11 +1,10 @@
 // The messages between the coordinator and its agents, which go by Claude Code's own `SendMessage`.
 //
 // An agent of orchestra's asks the coordinator by `SendMessage` to `main`, and its message opens a question that the
-// coordinator holds. The coordinator's next message to that agent closes it, once delivered, but for the one `review`
-// words for the reading of a fix. Each message of the two stands in `messages/<NAME>.md`. Any other message, as one between two agents, goes on as it came.
+// coordinator holds. The coordinator's next message to that agent closes it, once delivered. Each message of the two stands
+// in `messages/<NAME>.md`. Any other message, as one between two agents, goes on as it came.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { fixReadingOf } from '../core/review-message.ts'
 import { timeAt } from '../core/time.ts'
 import type { Found, GoingOn, Unreadable, Written } from '../core/types.ts'
 import {
@@ -21,9 +20,9 @@ import {
 } from '../io/messages.ts'
 import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
-import { orderFreshCheck } from '../ops/review-fresh.ts'
+import { orderFreshCheck } from '../ops/fresh-check.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
-import { simpleSteps } from '../text/simple.ts'
+import { checkSteps } from '../text/check.ts'
 import { mustStayAsMade } from './dispatch.ts'
 import { makeScope } from './session.ts'
 
@@ -72,31 +71,25 @@ function partyOf(found: Found<Party>, missed: Missed): Party | null {
   return found.kind === 'found' ? found.value : null
 }
 
-/** Orchestra's own plugin as Claude Code names it, with where it came from, as `orchestra@inline`. */
-export const ownPlugin = /^orchestra(@|$)/
-
 /**
  * The answer to a `SendMessage` call. Each path that lets the message through calls `goOn` once, after the record and
  * the question are written, so that the question is open before the coordinator can read it. What `goOn` answers decides
- * the rest: a message that was not delivered is noted below its record and closes no question. The program's own send, by
- * which it sends an agent back, comes through here too, as `origin` names it: it is no message of the coordinator's, so
- * it goes straight on, kept in no file and answering no question.
+ * the rest: a message that was not delivered is noted below its record and closes no question.
  *
  * Below an agent's question stands what became of it in the ledger, but where a call has to go on as it was made: there the
  * line at the end of the coordinator's turn names the question.
  *
- * A message that would wake whoever checked a work without a plan, where that costs more than a fresh agent, does not go on:
+ * A message that would wake whoever checked the work, where that costs more than a fresh agent, does not go on:
  * its answer gives the call of that agent. It is asked for here and not at the start, before which a copy would be made anew.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
   e: E,
   run: GoingOn<E, ToolCallResult>,
-  origin: { readonly plugin: string },
 ): Promise<ToolCallResult> {
   const call: ToolCallInput = e
   // The hook's matcher lets no other tool through. The test narrows the call to the fields of `SendMessage`.
-  if (call.tool !== 'SendMessage' || ownPlugin.test(origin.plugin)) return run.goOn(e)
+  if (call.tool !== 'SendMessage') return run.goOn(e)
   const { agentId } = call
   const to = textOf(call.to)
   const text = textOf(call.message) ?? ''
@@ -149,11 +142,11 @@ export async function answerMessage<E extends ToolCallInput>(
   if (shut !== undefined) missed.unread(messageSteps.close, shut)
   // The end of a session takes the copy of whoever checked the work, and Claude Code wakes no agent without its copy. A later
   // wish goes to them all the same.
-  const { job, tree = null } = receiver.record
+  const { tree = null } = receiver.record
   // An answer to a question of its own is for the one who asked.
-  if (job === 'check' && recorded.written.kind === 'written' && open.items.length === 0 && shut === undefined) {
+  if (recorded.written.kind === 'written' && open.items.length === 0 && shut === undefined) {
     const fresh = await orderFreshCheck($, scope, receiver, text).catch((error: unknown) => {
-      missed.first ??= new StepFailed(simpleSteps.giveFresh, error)
+      missed.first ??= new StepFailed(checkSteps.giveFresh, error)
       return null
     })
     if (fresh !== null) {
@@ -161,7 +154,7 @@ export async function answerMessage<E extends ToolCallInput>(
       return { deny: fresh.text }
     }
   }
-  if (job === 'check' && tree !== null) {
+  if (tree !== null) {
     try {
       if (!(await $.fs.exists(`${tree}/.git`))) await remakeTree($, scope, receiver.record)
     } catch (error) {
@@ -171,8 +164,6 @@ export async function answerMessage<E extends ToolCallInput>(
   const answer = await run.goOn(e)
   const reason = undelivered(answer)
   if (reason === null) {
-    // The program words the message that asks for the reading of a fix, and that answers nothing.
-    if (fixReadingOf(text) !== null) return missed.answer(answer)
     const answered = { how: 'answered', evidence: messageTexts.answered(at) }
     const named = text.toLowerCase()
     const settled = open.items.filter((id) => !named.includes(messageTexts.staysOpen(id).toLowerCase()))

@@ -2,7 +2,7 @@
 // costs no other, and one that does not parse is named and never written over.
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
-import type { EntryName, Layers, Setting, SettingsFile } from '../core/config.ts'
+import type { EntryName, Layers, Setting, Owner } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findMisfit, findMisfits } from '../core/json-schema.ts'
 import { rulingsFile, settingsFile, workFile, workFolder } from '../core/paths.ts'
@@ -31,7 +31,7 @@ export interface Settings {
    * What each file alone gives: its value, or the default where it holds none that counts. Here and in `defaults` the
    * default of the weekly stop is right on every plan only where no stop is stored, or with `needsDefaultStop`.
    */
-  readonly byFile: Readonly<Record<SettingsFile, Values>>
+  readonly byFile: Readonly<Record<Owner, Values>>
   /** What counts where nobody set anything. */
   readonly defaults: Values
   /** What somebody set and orchestra could not take. `status` says it, and the next reply says it once. */
@@ -46,7 +46,7 @@ export interface Settings {
 
 export const entryNames: readonly EntryName[] = Object.keys(configSchema.properties).filter(isEntry)
 
-export function settingsPath(scope: Scope, file: SettingsFile): string {
+export function settingsPath(scope: Scope, file: Owner): string {
   const { roots, workspace } = scope.place
   return file === 'person' ? settingsFile(roots) : `${workspace}/.claude/orchestra/config.json`
 }
@@ -129,7 +129,7 @@ const asObject: Form<JsonObject> = (value) =>
     ? { kind: 'fits', value: value as JsonObject }
     : { kind: 'misfit', cause: 'broken', reason: configFileTexts.noObject }
 
-async function readLayer($: EngineInterface, scope: Scope, file: SettingsFile): Promise<Layer> {
+async function readLayer($: EngineInterface, scope: Scope, file: Owner): Promise<Layer> {
   const path = settingsPath(scope, file)
   const found = await readText($, path)
   if (found.kind === 'missing') return { values: {}, refused: [], ignored: [], unsure: [] }
@@ -144,7 +144,7 @@ async function readLayer($: EngineInterface, scope: Scope, file: SettingsFile): 
   }
 }
 
-function sortOut(path: string, file: SettingsFile, given: JsonObject): Layer {
+function sortOut(path: string, file: Owner, given: JsonObject): Layer {
   const values: Record<string, JsonValue> = {}
   const refused: PassedOver[] = []
   const ignored: PassedOver[] = []
@@ -251,7 +251,7 @@ export function findWrongIn(
 export function changeSettings(
   $: EngineInterface,
   scope: Scope,
-  file: SettingsFile,
+  file: Owner,
   values: JsonObject,
   { isAnswered }: { readonly isAnswered: boolean },
 ): Promise<Written> {

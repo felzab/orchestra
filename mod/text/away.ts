@@ -52,7 +52,7 @@ export const awayTexts = {
   // The reply to a call with `on`, written for the person but for the two sentences to Claude
   tell: 'Tell the person this in your reply:',
   goesOn: `You count as away now. The work goes on, and what is finished is kept in Git. ${needs}`,
-  /** In a session without a Git branch, such as one that plans or researches. */
+  /** In a session without a Git branch, such as one that researches. */
   goesOnKept: `You count as away now. The work goes on, and what is finished is kept for you. ${needs}`,
   goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
   /** At the weekly stop. `isByItself` says that the session goes on after the reset without a message of theirs. */
@@ -86,7 +86,7 @@ export const awayTexts = {
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
 
   noWork: 'Orchestra works on nothing in this folder, so there is nothing to hold while you are away.',
-  /** Behind `noWork`: a yes to the playback can say good night too, and the work is opened only then. */
+  /** Behind `noWork`: a yes to "Shall I build this?" can say good night too, and the work is opened only then. */
   onceOpen:
     'For you, Claude: where their words also begin a work or say yes to one, make the same call again right after open, and tell them what it answers then.',
   notAway: 'Nobody counted as away, so nothing changed.',
@@ -124,11 +124,10 @@ export const awayTexts = {
     readonly asksLater: boolean
     readonly prompts: readonly RefusedPrompt[]
     readonly morePrompts: number
-    readonly landed: readonly string[]
     /** Whether a file that may hold more of it could not be read. */
     readonly isCut: boolean
   }): string => {
-    const { questions, asksLater, prompts, morePrompts, landed, isCut } = found
+    const { questions, asksLater, prompts, morePrompts, isCut } = found
     return [
       asksLater
         ? 'You count as back, so questions and permission prompts wait for you again. If you are still away, type /orchestra:away.'
@@ -141,7 +140,6 @@ export const awayTexts = {
       ...(prompts.length === 0 ? [] : [
             `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
           ]),
-      ...(landed.length === 0 ? [] : [`Finished meanwhile: ${landed.join(', ')}.`]),
       ...(isCut ? ['Part of what waited could not be read; /orchestra:status full names the file.'] : []),
     ].join(' ')
   },

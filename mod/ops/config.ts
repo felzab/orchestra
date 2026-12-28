@@ -6,7 +6,7 @@ import {
   touchOf,
   type EntryName,
   type Setting,
-  type SettingsFile,
+  type Owner,
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
 import { commandsIn, commandsOf, withoutYes } from '../io/command-approval.ts'
@@ -53,7 +53,7 @@ export function config($: EngineInterface): Operation {
     findMisfit: ({ set, setup, answers, project, words }) => {
       const wrong =
         findWrongIn('answers', answers, askable) ??
-        findWrongIn('project', project, ['gate', 'land.steps', 'tree.setup'])
+        findWrongIn('project', project, ['gate', 'tree.setup'])
       if (wrong !== null) return wrong
       if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
       if (words !== undefined && project === undefined) return configTexts.wordsAlone
@@ -127,7 +127,7 @@ async function change(
   const wasChanged = setsCommands && (await isFileChanged($, call))
 
   /** The line on an entry of a file once it holds the given value, or gives its default back. */
-  const told = (file: SettingsFile, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
+  const told = (file: Owner, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
     const [old, unset, value = null] = [before.byFile[file][name], before.defaults[name], set[name]]
     const now: Setting = value === null ? unset : { value, source: file }
     const path = settingsPath(call, file)
@@ -138,7 +138,7 @@ async function change(
           isNew: !isSame(old.value, now.value) || old.source !== now.source,
         }
   }
-  const saved: { name: EntryName; file: SettingsFile }[] = []
+  const saved: { name: EntryName; file: Owner }[] = []
   const unsaved: string[] = []
   for (const { file, mine } of inUse) {
     const values = Object.fromEntries(mine.map((name) => [name, set[name] ?? null]))

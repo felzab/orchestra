@@ -3,8 +3,6 @@ import type { EngineInterface } from 'claude-code'
 import type { FaultPlace } from '../core/fault.ts'
 import type { Call, Scope, Section } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { FileShut } from '../io/readings.ts'
-import { step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 
 /** Whether the person typed `status` without asking for everything. Claude goes on by what it reads, so it gets everything. */
@@ -49,24 +47,6 @@ export async function tellFault(
   const told = await recordFault($, scope, error, place)
   showFault($, place, told)
   return told.text
-}
-
-/** What a step says beside what the operation has done, which stands by now, so that a fault here is only told. */
-export async function stepBeside<T>(
-  $: EngineInterface,
-  call: Call,
-  operation: string,
-  name: string,
-  look: () => Promise<readonly T[]>,
-): Promise<readonly T[]> {
-  try {
-    return await step(name, look)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    // `status` names a file that cannot be read.
-    if (!(error instanceof FileShut)) call.notes.push(await tellFault($, call, error, call, operation))
-    return []
-  }
 }
 
 function placeOf(call: Pick<Call, 'caller' | 'agentId'>, operation: string): FaultPlace {

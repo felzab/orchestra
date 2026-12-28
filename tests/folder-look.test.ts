@@ -78,8 +78,8 @@ test('with git begin says in a sentence what is not committed, each file by its 
   expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths }])
   const [found, git, said] = await linesIn($)
   expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
-  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". The playback says')
-  expect(said).toContain('or without a plan before you change one yourself, commit that file alone by its path')
+  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". "Shall I build this?" says')
+  expect(said).toContain('Before you change one of them, commit that file alone by its path')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 
@@ -96,7 +96,7 @@ test('of many files in no commit begin names the first five and how many more gi
   ] as const) {
     add(count)
     const said = (await linesIn($)).at(-1) ?? ''
-    expect([count, said]).toEqual([count, expect.stringContaining(`no Git commit yet: ${says}. The playback says`)])
+    expect([count, said]).toEqual([count, expect.stringContaining(`no Git commit yet: ${says}. "Shall I build this?" says`)])
   }
 })
 
@@ -122,7 +122,7 @@ test('without git the look names each repository further down, past a folder nob
   const { $ } = makeCaller({ files })
   const list = (path: string) => (path === '/shop/shut' ? Promise.reject(new Error('EACCES')) : $.fs.list(path))
   const without = outsideGit({ files }, list).$
-  expect((await linesIn(without)).at(-1)).toContain('projects of their own: "/shop/one/two", "/shop/one/tree". The')
+  expect((await linesIn(without)).at(-1)).toContain('projects of their own: "/shop/one/two", "/shop/one/tree". "Shall I')
   expect(await look(without)).toEqual({
     ...plain,
     git: 'no',
@@ -214,12 +214,11 @@ test('begin says how a folder without a commit gets Git, and offers none where n
   }
 })
 
-test('begin says where a work without a plan, which has no playback, puts what the playback is to hold', async () => {
+test('begin says where the question whether to build puts what the person has to know of the folder', async () => {
   const said = (await linesIn(outsideGit({ files: { '/shop/a.txt': '' } }).$)).join('\n')
   const inOrder = [
-    'A work without a plan has no playback: what the playback is to hold then stands whole in the question "Shall I build ' +
-      'this?", above its five lines, and where nothing is asked, in the closing message.',
-    'The playback holds this word for word',
+    'What "Shall I build this?" is to hold stands there whole, above its five lines',
+    '"Shall I build this?" holds this word for word',
     '> So that I can bring back an earlier state of your files, I set up a version history here with your yes.',
     'The option for a no says this:\n> I set nothing up and stop.',
     'A wish that needs no other question still needs this yes.',
@@ -292,8 +291,8 @@ test('where a folder has two peculiarities at once begin gives no two orders tha
       'refused and maybe synced',
       outsideGit(given).$,
       documents,
-      'iCloud may sync this folder. For a plan alone, ask this before the playback:',
-      'folder. Ask this before the playback',
+      '> I do not set up Git for your whole Documents folder.',
+      'iCloud may sync this folder',
     ],
     [
       'in a repository of the home folder',
