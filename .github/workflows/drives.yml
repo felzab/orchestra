@@ -49,8 +49,6 @@ jobs:
   # One small work from the request to its end, checked by a fresh agent, on the system no maintainer has at hand.
   session:
     name: session (macos-latest)
-    # Called from another workflow, this would read that one's name.
-    if: github.workflow == 'drives'
     needs: gate
     environment: drives
     runs-on: macos-latest

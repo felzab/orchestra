@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # grade.sh <new folder> <folder of a run> ...
 # Lays what finished runs left as an evaluation that only grades it, with one case for each run, named as its folder.
-# CONTRIBUTING.md, "Evaluations", says how a run is made and what its folder holds.
+# evals/README.md, "A small change and its check", says how a run is made and what its folder holds.
 set -euo pipefail
 
 [ $# -ge 2 ] || { echo "usage: grade.sh <new folder> <folder of a run> ..." >&2; exit 64; }

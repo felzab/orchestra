@@ -1,7 +1,7 @@
 # The thirteen faults of the case
 
 One important fault for each class of fault a check looks for. A run could read this page, since it is an ordinary session,
-so it is made from a copy without `evals/` and `CONTRIBUTING.md`. Show the page to nobody who writes or changes the order of
+so it is made from a copy without `evals/`. Show the page to nobody who writes or changes the order of
 whoever checks or section 5 of the start's page, since the comparison is worth nothing once those are written to these faults.
 
 `checks.py` holds one check for each fault, `repairs/` the patch that repairs it alone, and `prove.py` shows that the two
