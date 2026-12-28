@@ -23,6 +23,8 @@ const clock = (minutes: number): string => at(minutes).slice(11, 16)
 interface Made {
   readonly start: number
   readonly check?: number
+  /** When somebody went out to read how it is made, who got a message a minute later. */
+  readonly read?: number
   /** When a further wish came into the open session, and when whoever checks it got a message on that. */
   readonly wish?: number
   readonly asked?: number
@@ -34,7 +36,7 @@ interface Made {
   readonly session?: Partial<Session>
 }
 
-function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], newWeek, workspace = '/shop', session }: Made): Record<string, string> {
+function filesOf(name: string, { start, check, read, wish, asked, end, week = [40, 40], newWeek, workspace = '/shop', session }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z' }
   const own = sessionRecord({ name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), ...session })
@@ -43,11 +45,16 @@ function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40]
   const later = [
     ...(wish === undefined ? [] : [{ ...line, at: at(wish), kind: 'wentOn', operation: 'open' }]),
     ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
+    ...(read === undefined ? [] : [{ ...line, at: at(read + 1), kind: 'messaged', agent: 'CHECK-2', round: 2 }]),
   ]
+  const agent = (called: string, sentAt: number, more: object = {}) => ({
+    [`${folder}/agents/${called}.json`]: JSON.stringify({ name: called, session: `${name}-1`, state: 'reported', report: null, rounds: 1, dispatchedAt: at(sentAt), ...more }),
+  })
   return {
     [`${folder}/work.json`]: JSON.stringify(workRecord({ name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] })),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
-    ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, rounds: 1, dispatchedAt: at(check) }) }),
+    ...(check === undefined ? {} : agent('CHECK', check)),
+    ...(read === undefined ? {} : agent('CHECK-2', read, { errand: { where: '', asks: 'howMade' } })),
   }
 }
 
@@ -94,6 +101,8 @@ test('the typed estimate names the end of a work by the ended ones on this compu
     ['being checked', own, sent, `Probably done around ${clock(3)}, by ${clock(8)} if it goes as usual.`],
     ['being checked, with one time for the likely and the longest', own, { start: -30, check: -7 }, `Probably done by ${clock(3)} if it goes as usual.`],
     ['checked for longer than any', own, { start: -30, check: -14 }, 'The check and what it brings take longer than usual, so I name no end.'],
+    // Whoever read how a work is made was no check, neither in this one nor in theirs.
+    ['read for how it is made', own.map((one) => ({ ...one, read: one.start + 1 })), { ...building, read: -5 }, `and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 5 to 9 minutes more.`],
     ['one in which the computer slept', [...own, slept], building, 'Your last 4 such works mostly took 12 to 47 minutes in all'],
     ['one of two in which the computer slept', [...own.slice(0, 1), slept], building, 'Your last 2 such works mostly took about 12 minutes in all'],
     ['two that both count', own.slice(0, 2), building, 'Your last 2 such works mostly took 12 to 20 minutes in all'],

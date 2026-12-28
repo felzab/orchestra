@@ -19,7 +19,7 @@ import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { freshCheckTexts } from '../mod/text/fresh-check.ts'
-import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
+import { checkOrderTexts, checkTexts as texts, howMadeLine, wishTexts } from '../mod/text/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { at, callOf, data, inProject, makeCaller, me, run } from './caller.ts'
@@ -1505,6 +1505,84 @@ test('what was built after two checks or after the look at a wish gets one furth
     short.change('more.ts', lines(300))
     expect([last, (await short.call('end')).exitCode]).toEqual([last, 0])
   }
+})
+
+// Whoever reads how the work is made
+
+test('whoever read how the work is made checked nothing: the end, the order of the check and a later wish pass them over', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  await folder.answer('CHECK-2', 'The till adds up twice.')
+  const early = await folder.call('end')
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringMatching(/^Nobody who did not build it has checked it yet\.[^]*"name": "CHECK",/)])
+  const { order } = await folder.send(early.text, '')
+  expect([order.includes(`\n\n${checkOrderTexts.all}\n\n`), order.includes('It was checked before')]).toEqual([true, false])
+  await folder.answer('CHECK', 'It adds up.')
+  // The name of a reader is taken all the same, also where it went out last.
+  await folder.wait()
+  await folder.send(text.replaceAll('CHECK', 'CHECK-3'), howMadeLine)
+  await folder.answer('CHECK-3', 'Nothing is worth a change.')
+  folder.change('more.ts', lines(fewestInPart))
+  expect((await folder.call('end')).text).toContain('"name": "CHECK-4"')
+  const ended = await folder.call('end', { endsWork: 'Good enough.' })
+  expect(ended.text).toContain(texts.checked(1, folder.git('rev-parse', 'HEAD~1'), null, null))
+  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK`, who knows the work')
+})
+
+test('at the level `thorough` whoever read how the work is made is no second one who checks', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.', { way: 'thorough' })
+  const { text } = await folderOf().call('open', wish)
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  await folder.answer('CHECK-2', 'The till adds up twice.')
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-3') })
+})
+
+test('a message goes to whoever read how the work is made, however dear they are to wake', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text, howMadeLine)
+  await folder.answer('CHECK', 'The till adds up twice.')
+  folder.change('till.ts', lines(4))
+  await folder.rest('CHECK')
+  expect(await folder.wake('CHECK', 'Where is the second one?')).toBeNull()
+})
+
+test('whoever reads how the work is made gets an order of its own, also where nothing changed yet', async () => {
+  for (const isBuilt of [true, false]) {
+    const folder = folderOf()
+    folder.files.set('/shop/.claude/orchestra/goals.md', 'No second currency.\n')
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'work' })
+    const began = folder.git('rev-parse', 'HEAD')
+    // So large that a check would follow each thing, and that Claude would hear of it.
+    if (isBuilt) folder.change('till.ts', lines(mostLines + 1))
+    // What stood behind the prompt of a check does not count for it.
+    const { order, deny, context } = await folder.send(text, `${checkOrderTexts.further(began)}\n${howMadeLine}`)
+    const parts = [
+      checkOrderTexts.opening(isBuilt ? checkOrderTexts.commit(folder.git('rev-parse', 'HEAD'), began) : checkOrderTexts.noCommit('/shop', false), null),
+      checkOrderTexts.request(folder.files.get(`${shop}/request.md`) ?? ''),
+      checkOrderTexts.answers([{ question: 'With tax?', answer: 'Yes.', note: null }]),
+      checkOrderTexts.goals('/shop/.claude/orchestra/goals.md'),
+      checkOrderTexts.howMade,
+      checkOrderTexts.closing(null),
+    ]
+    expect([isBuilt, deny, order]).toEqual([isBuilt, null, `${parts.join('\n\n')}\n`])
+    expect([isBuilt, context.includes('Such a check is due')]).toEqual([isBuilt, false])
+  }
+})
+
+test('whoever had to wait before they read how the work is made reads it all the same', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+  expect((await folder.send(text, howMadeLine, { holds: [hold] })).deny).toBe('The week is full.')
+  const { order } = await folder.send(text, '', { prompt: 'Go on.' })
+  expect([order.includes(checkOrderTexts.howMade), order.includes(checkOrderTexts.all)]).toEqual([true, false])
 })
 
 // Whoever checked and is dear to wake

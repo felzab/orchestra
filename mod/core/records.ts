@@ -149,7 +149,7 @@ export interface Conversation {
 }
 
 /**
- * What an agent that checks was sent out for. Its order says it in words, which nothing reads again. As an alias it fits
+ * What an agent was sent out for. Its order says it in words, which nothing reads again. As an alias it fits
  * a line of the ledger, whose fields are any of JSON's.
  */
 export type Errand = Readonly<{
@@ -157,6 +157,8 @@ export type Errand = Readonly<{
   where: string
   /** The one thing it is to make happen, leaving all else to others, or `null` for whoever checks all of it. */
   harm: string | null
+  /** `howMade` where it only reads how the work is made and checks nothing, and else `null`. */
+  asks: 'howMade' | null
   /** The commit up to which others checked, where it goes out for what was built since, or `null`. */
   further: string | null
   /** The agent whose work it takes up, or `null`. */
@@ -468,7 +470,7 @@ const writtenThing = object<WrittenThing>({
 })
 
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
-const errand = object<Errand>({ where: text, harm: textOrNull, further: textOrNull, succeeds: textOrNull })
+const errand = object<Errand>({ where: text, harm: textOrNull, asks: orNull({ enum: ['howMade'] }), further: textOrNull, succeeds: textOrNull })
 
 /** The fields an entry may have beside the ones it always has. */
 const besideEntry = {

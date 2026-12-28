@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, type Helper, type LedgerLine, type LogLine, openEntries, type Session, type Work } from '../core/records.ts'
-import { fewestInPart, hasOneHarm, isNewPart, type Level, levelOf, wholeLooks } from '../core/check.ts'
+import { fewestInPart, hasOneHarm, isNewPart, isReader, type Level, levelOf, wholeLooks } from '../core/check.ts'
 import type { Roots, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { readTier } from '../io/plan-tier.ts'
@@ -45,7 +45,7 @@ const minutesFrom = (from: string, to: string): number => (Date.parse(to) - Date
 
 /** When the first of those who check it was sent out, or `null` before that. */
 function firstCheck(helpers: readonly Helper[], { name }: Session): string | null {
-  const sent = helpers.flatMap((one) => (one.session === name ? (one.dispatchedAt ?? []) : []))
+  const sent = helpers.flatMap((one) => (one.session === name && !isReader(one) ? (one.dispatchedAt ?? []) : []))
   return sent.sort((one, other) => Date.parse(one) - Date.parse(other))[0] ?? null
 }
 
@@ -130,7 +130,7 @@ function checkSentAt(helpers: readonly Helper[], log: readonly LogLine[], sessio
   const ofSession = log.filter((line) => line.session === session.name)
   const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
   const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
-  const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at)
+  const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at) && helpers.some(({ name }) => name === line.agent)
   return firstCheck(helpers.filter((one) => isSince(one.dispatchedAt)), session) ?? ofSession.find(isAsked)?.at ?? null
 }
 

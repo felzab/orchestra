@@ -303,7 +303,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       rounds: 1,
       dispatchedAt: timeAt(now),
       lastEventAt: null,
-      errand: { where: 'The till stands in src/till.ts.', harm: null, further: null, succeeds: null },
+      errand: { where: 'The till stands in src/till.ts.', harm: null, asks: null, further: null, succeeds: null },
       reads: null,
     },
   ])

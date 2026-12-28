@@ -366,7 +366,7 @@ const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
 })
 /** The entry of an agent that waits to go out in the place of `succeeds`. */
 const waits = (agent: string, succeeds: string): Partial<LedgerOpen> => {
-  return { kind: 'dispatch', holder: 'coordinator', agent, trigger: 'reset', errand: { where: '', harm: null, further: null, succeeds } }
+  return { kind: 'dispatch', holder: 'coordinator', agent, trigger: 'reset', errand: { where: '', harm: null, asks: null, further: null, succeeds } }
 }
 const theWork = [
   'The work in this folder:',

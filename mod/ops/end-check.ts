@@ -44,8 +44,8 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
 }
 
 /** What is still to be checked, with the call or the message that has it checked. */
-async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers, built }: CheckFacts): Promise<string> {
-  const name = await nextCheckName($, facts.folder, checkers.map((one) => one.name))
+async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers, readers, built }: CheckFacts): Promise<string> {
+  const name = await nextCheckName($, facts.folder, [...checkers, ...readers].map((one) => one.name))
   const next = (behind: string | null = null): Promise<string> => callOfCheck($, facts.call, facts, name, behind)
   const tip = (await facts.tip()) ?? ''
   switch (due.kind) {
@@ -74,10 +74,10 @@ async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers,
 export async function sayNextCheck($: EngineInterface, scope: Scope, progress: Progress): Promise<string | null> {
   const { folder, session } = progress
   if (session.way === 'quick') return null
-  const { looks, checkers } = await progress.checked()
+  const { looks, checkers, readers } = await progress.checked()
   const own = checkers.filter((one) => one.session === session.name && !hasOneHarm(one))
   const running = await Promise.all(own.map((one) => runs($, one)))
-  const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, checkers.map(({ name }) => name)))
+  const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, [...checkers, ...readers].map(({ name }) => name)))
   if (wholeLooks(looks).length === 0 && !running.includes(true)) return texts.makeCall(call)
   return texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
 }
