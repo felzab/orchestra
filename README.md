@@ -32,7 +32,7 @@ For one small thing you can check at a glance,
 
 You need a [paid Claude account](https://code.claude.com/docs/en/setup#authenticate),
 [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) and Git, a free program that
-keeps earlier versions of your files. Orchestra uses it for you and helps install it.
+keeps earlier versions of your files. Orchestra uses it and helps install it.
 
 ## Install
 
@@ -55,7 +55,7 @@ If asked where to install, choose **Install for you (user scope)**. For
 
 ### In the desktop app
 
-1. Open the **Code** tab and say this to Claude, which also turns on automatic updates:
+1. In the **Code** tab, tell Claude this, which also turns on automatic updates:
 
    ```text
    In my own settings, ~/.claude/settings.json, add this
@@ -85,22 +85,23 @@ it should not see.
 
 ## Remove orchestra
 
-First type `/orchestra:remove`, which shows what goes and asks. Then, in a terminal, run
+Type `/orchestra:remove`, which shows what goes and asks. Then, in a terminal, run
 `claude plugin marketplace remove orchestra`; in the app, click **Customize** or **Plugins** in the
 [sidebar](https://code.claude.com/docs/en/desktop#install-plugins) and uninstall it. What stays: your
-files, your tasks' Git branches, published pages, anything on GitHub and an unused copy of orchestra.
+files, your tasks' Git branches, published pages, anything on GitHub and an unused copy.
 
 ## What orchestra guards, and what it does not
 
-Orchestra guards against mistakes, not against people who mean harm. Only the newest release is mended.
+Orchestra guards against mistakes, not people who mean harm. Only the newest release is mended.
 
 Orchestra's refusals of commands and your deny rules are reminders, no boundary: a command written
 differently can pass. Claude Code's
 [`permissions.blockWritesOutsideWorkingDirectories`](https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories)
-and [sandbox](https://code.claude.com/docs/en/sandboxing) go further.
+and [sandbox](https://code.claude.com/docs/en/sandboxing) go further, but the first keeps orchestra from
+some working files.
 
 Before Claude publishes with Git, orchestra looks for secret keys. It misses pushes made in a script, put
-together while running or sent by `gh api`, and also passwords, keys with no known beginning, private
+together while running or sent by `gh api`, and passwords, keys with no known beginning, private
 names and pictures. What was public cannot be taken back.
 
 ## Documentation

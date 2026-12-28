@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Untried: a whole task on a Mac or in the extension for VS Code; plan mode; Claude Code's sandbox;
   PowerShell in place of Git Bash; installing and updating with the desktop app's buttons; letting orchestra
   install Git.
+- With `permissions.blockWritesOutsideWorkingDirectories` on, orchestra's agents cannot save drafts until you
+  add [its cache folder](docs/state.md#where-the-files-are) with `/add-dir`.
 - Accept-edits mode may ask you more often than you expect.
 - In the desktop app several conversations may be called "Orchestra start", and after the stop button an
   agent may go on. `/orchestra:stop` ends them all.
