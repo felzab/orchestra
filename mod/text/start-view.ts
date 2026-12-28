@@ -15,8 +15,8 @@ const askedLess =
 export const startViewTexts = {
   // How it was started
   nobodyThere:
-    'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
-    'and name in the reply what you would have asked. Go on only where the words of the request themselves say yes beforehand, ' +
+    'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below ' +
+    "or on the start's page, and name in the reply what you would have asked. Go on only where the words of the request themselves say yes beforehand, " +
     'and then as `open` says. Otherwise open no session and send out no agent: say in the reply what "Shall I ' +
     'build this?" would say, and, in that case alone, as its last line /orchestra:start and nothing else.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
