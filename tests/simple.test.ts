@@ -1033,7 +1033,7 @@ test('whoever goes on with a work without a plan is given the call for its next 
   folder.listed.splice(0)
   await folder.answer('CHECK', 'It adds up.')
   const after = await folder.call('begin')
-  for (const part of ['Somebody has checked it already or is checking it now.', '"CHECK-2"', `stands in ${shop}/rulings.jsonl.`]) expect(after.text).toContain(part)
+  for (const part of ['Somebody has checked it already or is checking it now.', '"CHECK-2"', `stands in \`${shop}/reports/CHECK.1.md\``, `stands in ${shop}/rulings.jsonl.`]) expect(after.text).toContain(part)
 
   const uncheckedOrPlanned: readonly JsonObject[] = [{ unchecked: true }, { kind: 'review' }, { kind: 'plan' }]
   for (const input of uncheckedOrPlanned) {
