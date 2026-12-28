@@ -115,6 +115,9 @@ export interface Call extends Scope {
   readonly notes: string[]
 }
 
+/** A scope that can take a sentence for whoever made the call. */
+export type Noting = Scope & Partial<Pick<Call, 'notes'>>
+
 /** Where a conversation stands. */
 export interface Place {
   readonly conversation: string
@@ -226,7 +229,7 @@ export type Approval = 'allowed' | 'refused' | 'unasked'
  */
 export interface StartSteps {
   /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
-  readonly mayRun: (scope: Scope, command: string) => Promise<Approval>
+  readonly mayRun: (scope: Noting, command: string) => Promise<Approval>
   readonly treeOf: (asked: AskedTree) => Promise<AgentTree>
   readonly takeClaims: (
     scope: Scope,

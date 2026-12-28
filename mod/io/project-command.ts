@@ -1,9 +1,9 @@
 // The commands of the project's own file, run through a shell.
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { randomHex } from '../core/time.ts'
-import type { Approval, Scope } from '../core/types.ts'
+import type { Approval, Noting, Scope } from '../core/types.ts'
 import { projectCommandTexts } from '../text/project-command.ts'
-import { mayRun, type Noting } from './command-approval.ts'
+import { mayRun } from './command-approval.ts'
 import { git } from './git.ts'
 import { isSandboxed } from './sandbox.ts'
 import { writeText } from './store.ts'

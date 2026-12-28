@@ -19,7 +19,6 @@ import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
 import { findStarted, hasStarted, isName, isOwnType, mayBeCheck, recordFile } from '../io/agents.ts'
-import type { Noting } from '../io/command-approval.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live, look } from '../io/holder.ts'
@@ -336,8 +335,7 @@ async function closeWaiting(
 async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings): Promise<readonly string[]> {
   const { value } = inForce['tree.setup']
   const notes: string[] = []
-  const noting: Noting = { ...scope, notes }
-  if (typeof value === 'string') await steps.mayRun(noting, value)
+  if (typeof value === 'string') await steps.mayRun({ ...scope, notes }, value)
   return notes
 }
 

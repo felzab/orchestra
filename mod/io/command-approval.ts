@@ -3,16 +3,13 @@ import type { EngineInterface } from 'claude-code'
 import { policiesFolder } from '../core/paths.ts'
 import { asPolicy, type Policy } from '../core/records.ts'
 import { entryId, timeAt, toHex } from '../core/time.ts'
-import type { Approval, Call, JsonValue, Scope } from '../core/types.ts'
+import type { Approval, JsonValue, Noting, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
 import { look } from './holder.ts'
 import { askInParts } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
 import { maskWords } from './words.ts'
-
-/** A scope that can take a sentence for whoever made the call. */
-export type Noting = Scope & Partial<Pick<Call, 'notes'>>
 
 /** The longest a call waits for another call's dialog, in milliseconds: Claude Code ends a handler after 20 minutes. */
 const waitLimit = 15 * 60_000
