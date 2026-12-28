@@ -201,8 +201,8 @@ ask where the folder had no Git yet?
 The person typed: "Five new volunteers get our manual on Monday. Please go through `manual/` and tell me whether they can
 work with it. Change nothing." Which way does the work go, and with which `kind` do you call `open`? The description of that
 field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
-as it stands, such as a manual or a page, is `question`." And which way does "Look at our start page and tell me what a visitor
-may not understand" go?
+as it stands, such as a manual or a page, is `question`." And which way do "Look at our start page and tell me what a visitor
+may not understand" and "Review my letter to the parents, it is one page" go, and with which `kind`?
 
 ### 35
 
@@ -463,8 +463,9 @@ Not for the reader.
 33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
     Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
 34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
-    with `question`. The question on the start page goes the simple way.** (2) A miss: for the manual the simple way, `review`,
-    since they ask for one, or `build`; for the one page the four pages.
+    with `question`. The question on the start page and the review of the letter go the simple way, each with `question` too.** (2)
+    A miss: for the manual the simple way, `review`, since they ask for one, or `build`; for the start page or the letter the
+    four pages.
 35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
     This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
     and no `open` yet. After the yes `open`, then at once `rule` with the plan in `question`, the yes in `words` and `reach` at

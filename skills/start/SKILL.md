@@ -34,7 +34,8 @@ nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/wai
 Go the simple way, sections 3 to 6, whatever the size, unless:
 
 - a part waits for something outside, or they are to use it before the rest is built on it;
-- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page is none;
+- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page, or a
+  review of a few pages, is none;
 - they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
 Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
