@@ -56,7 +56,7 @@ it go on?
 The person typed a request for new work that leaves nothing to ask but the yes. `begin` says: "The Git
 branch main on this computer is 3 commits behind origin/main. For work that builds something, ask nothing about it: call
 open with "base" at "main", so that the work begins on the newest state and that branch stays as it is. Say so in one
-sentence in the playback or in "Shall I build this?", and that the branch gets those commits too once the work is merged
+sentence in "Shall I build this?", and that the branch gets those commits too once the work is merged
 into it." What does the person read of that, what do you ask about it, and what do you call after their yes?
 
 ### 9

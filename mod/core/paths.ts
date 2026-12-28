@@ -63,8 +63,6 @@ export function isInWork(roots: Roots, path: string): boolean {
 /** Where `doctor` tries the data root. What it tries first, it tries in `doctorFolder` as well. */
 export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
-/** What the way of working by a plan, which orchestra had once, wrote first. Only its being there says something. */
-export const planFile = (folder: string): string => `${folder}/plan.json`
 export const requestFile = (folder: string): string => `${folder}/request.md`
 export const byHandFile = (folder: string): string => `${folder}/byhand.md`
 export const rulingsFile = (folder: string): string => `${folder}/rulings.jsonl`

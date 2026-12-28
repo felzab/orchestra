@@ -18,7 +18,6 @@ const sentence = 'The person has stopped the work: it waits until they go on.'
 function stopping(trigger = 'go-on'): DispatchHold & { readonly asked: string[] } {
   const asked: string[] = []
   return {
-    name: 'planted',
     asked,
     ask: (_scope, agent) => {
       asked.push(agent)
@@ -108,11 +107,8 @@ const ended = {
     agentId: 'a1',
   }),
   [`${data}/started/a1.json`]: JSON.stringify({
-    agentId: 'a1',
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',

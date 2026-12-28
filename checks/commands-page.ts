@@ -113,8 +113,7 @@ function takenBy(schema: Schema): string {
 
 /** By `mayCall`: the person may call what the coordinator may, and what is the person's alone no script may. */
 function callersInWords(callers: readonly string[]): string {
-  if (callers.includes('coordinator')) return callers.includes('agent') ? 'Claude, you and an agent' : 'Claude and you'
-  return callers.includes('person') ? 'you alone, and no script' : 'an agent alone'
+  return callers.includes('coordinator') ? 'Claude and you' : 'you alone, and no script'
 }
 
 const table = (head: readonly string[], rows: readonly (readonly string[])[]): string =>

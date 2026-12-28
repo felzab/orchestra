@@ -43,7 +43,7 @@ test('Health names a damaged answer, and passes over a sound one and its page', 
   const shop = workFolder(roots, 'shop')
   const work = {
     ...{ format: 1, name: 'shop', kind: 'build', workspace: '/home/me/shop', remote: null, pluginVersion: '1.0.0' },
-    ...{ createdAt: '2026-01-02T03:04:05+00:00', confirmed: null, end: null },
+    ...{ createdAt: '2026-01-02T03:04:05+00:00', end: null },
     sessions: [{ number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: '2026-01-02T03:04:05+00:00', end: null, way: 'simple', wayReason: null, stoppedAt: null }],
   }
   const sound = { ...answer, unstructured: 'It holds.' }

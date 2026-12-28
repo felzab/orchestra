@@ -6,9 +6,8 @@ import { makeScope } from '../mod/events/session.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { agentFiles, callOf, data, held, logged, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 import type { Given } from './engine.ts'
-import { makeGit } from './git.ts'
 
 type Session = Work['sessions'][0]
 
@@ -40,7 +39,7 @@ const rulingOf = (value: number, change: Partial<Ruling> = {}) =>
     ...change,
   }) + '\n'
 const filesOf = (work: string, session: string) => ({
-  [`${cache}/${work}/${session}/scratch/S1-BUILD/a.txt`]: 'a',
+  [`${cache}/${work}/${session}/scratch/CHECK/a.txt`]: 'a',
   [`${cache}/${work}/${session}/gate/b.txt`]: 'b',
 })
 
@@ -103,7 +102,7 @@ test('the record notes the date once the folder is gone, and the log of the open
   const read = JSON.parse(files.get(path) ?? '') as typeof old & { later: number }
   expect([read.later, read.sessions[0]]).toEqual([1, { ...shop[0], later: 2, sweptAt: one }])
   expect(logged({ files })).toEqual(['swept'])
-  expect(files.get(`${data}/shop/log/0001.jsonl`)).toContain('"sessions":["shop-1"],"branches":[]')
+  expect(files.get(`${data}/shop/log/0001.jsonl`)).toContain('"sessions":["shop-1"]}')
 
   engine.steps.length = 0
   expect([await sweepIn($), engine.steps]).toEqual([[], []])
@@ -116,7 +115,7 @@ test('the record notes the date once the folder is gone, and the log of the open
 
 test('a link goes and what it leads to stays', async () => {
   const mine = { '/mine/c.txt': 'c' }
-  const links = { [`${cache}/shop/shop-1/scratch/S1-BUILD/out`]: '/mine' }
+  const links = { [`${cache}/shop/shop-1/scratch/CHECK/out`]: '/mine' }
   const folder = makeFolder({ ...workOf('shop', [sessionOf('shop-1')]), ...filesOf('shop', 'shop-1'), ...mine }, links)
   expect(await sweepIn(folder.$)).toEqual([])
   expect(standing(folder.files, 'shop', 'shop-1')).toBe(false)
@@ -137,146 +136,15 @@ test('a file that is held is named and the date waits, and the next sweep takes 
   expect([await sweepIn($), standing(files, 'shop', 'shop-1'), sweptAtIn(files).length]).toEqual([[], false, 1])
 })
 
-/** The folder `/shop` on `main`, with a branch of an agent's for each name, one commit ahead, discarded in that session. */
-function makeShop(sessions: readonly Session[], discards: Readonly<Record<string, readonly [string, string]>>) {
-  const engine = makeFolder({ ...holds('shop'), ...workOf('shop', sessions) })
-  const made = makeGit(engine.files)
-  const git = (...args: string[]): void => {
-    const { exitCode, stderr } = made.run('/shop', args)
-    if (exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)
-  }
-  git('init', '-b', 'main')
-  git('add', '-A')
-  git('commit', '-m', 'first')
-  const branchOf = (id: string): string => `worktree-agent-${id}`
-  const grow = (id: string): void => {
-    git('switch', branchOf(id))
-    git('commit', '--allow-empty', '-m', id)
-    git('switch', 'main')
-  }
-  const lines = Object.entries(discards).map(([id, [session, at]]) => {
-    git('switch', '-c', branchOf(id), 'main')
-    grow(id)
-    const branches = [{ branch: branchOf(id), tip: made.commitOf(branchOf(id)) }]
-    return JSON.stringify({ at, kind: 'discarded', session, conversation: me, agent: id, branches, reason: 'no' })
-  })
-  engine.files.set(`${data}/shop/log/0001.jsonl`, `${lines.join('\n')}\n`)
-  const left = (): string[] => Object.keys(discards).filter((id) => made.commitOf(branchOf(id)) !== null)
-  return { ...withGit(engine, made), made, git, grow, left, branchOf }
-}
-
-test('a branch of discarded work goes as old as the files do, where it still ends there and belongs to this folder', async () => {
-  const shop = makeShop(
-    [
-      sessionOf('shop-1', { sweptAt: ago(1) }),
-      sessionOf('shop-2', { end: ago(1) }),
-      sessionOf('shop-3', { end: null }),
-    ],
-    {
-      old: ['shop-1', ago(9)],
-      moved: ['shop-1', ago(9)],
-      checkedOut: ['shop-1', ago(9)],
-      ofEndedYesterday: ['shop-2', ago(9)],
-      ofOpen: ['shop-3', ago(9)],
-      // Between two sessions the line bears the name of the one before.
-      discardedToday: ['shop-1', ago(0)],
-    },
-  )
-  shop.grow('moved')
-  shop.git('worktree', 'add', '/other', shop.branchOf('checkedOut'))
-  // Nobody decided against this one, and the next is another folder's, whose repository has a branch of that name.
-  shop.git('switch', '-c', 'worktree-agent-unlanded', 'main')
-  shop.git('switch', '-c', 'worktree-agent-till', 'main')
-  shop.git('switch', 'main')
-  const tip = shop.made.commitOf('main')
-  const branches = [{ branch: 'worktree-agent-till', tip }]
-  const line = { at: ago(9), kind: 'discarded', session: 'till-1', conversation: me, agent: 'till', branches }
-  shop.files.set(`${data}/till/log/0001.jsonl`, `${JSON.stringify({ ...line, reason: 'no' })}\n`)
-  // Its session's branch is one that `main` holds, too.
-  const elsewhere = sessionOf('till-1', { branch: 'till-1', base: 'main', isBranchOurs: true })
-  shop.git('switch', '-c', 'till-1', 'main')
-  shop.git('switch', 'main')
-  for (const [path, text] of Object.entries(workOf('till', [elsewhere], { workspace: '/till' }))) {
-    shop.files.set(path, text)
-  }
-  shop.files.set(settings, '{"keepWorkingFilesDays": 3')
-  await sweepIn(shop.$)
-  expect(shop.left()).toContain('old')
-
-  shop.files.delete(settings)
-  await sweepIn(shop.$)
-  const kept = ['moved', 'checkedOut', 'ofEndedYesterday', 'ofOpen', 'discardedToday']
-  expect(shop.left()).toEqual(kept)
-  expect(shop.files.get(`${data}/shop/log/0001.jsonl`)).toContain('"branches":["worktree-agent-old"]}')
-
-  shop.files.set(settings, JSON.stringify({ keepWorkingFilesDays: 0 }))
-  await sweepIn(shop.$)
-  expect(shop.left()).toEqual(['moved', 'checkedOut', 'ofOpen'])
-  for (const name of ['worktree-agent-unlanded', 'worktree-agent-till', 'till-1']) {
-    expect([name, shop.made.commitOf(name)]).toEqual([name, tip])
-  }
-})
-
-test('a branch of discarded work stays where the person said to keep it since, and goes where they had said so before', async () => {
-  const shop = makeShop([sessionOf('shop-1')], {
-    keptSince: ['shop-1', ago(9)],
-    keptBefore: ['shop-1', ago(9)],
-    unreadable: ['shop-1', ago(9)],
-  })
-  const write = (id: string, change: object): void => {
-    for (const [path, text] of Object.entries(agentFiles(id, id, { state: 'reported', ...change }))) {
-      shop.files.set(path, text)
-    }
-  }
-  write('keptSince', { keptAt: ago(8) })
-  write('keptBefore', { keptAt: ago(10) })
-  shop.files.set(`${data}/shop/agents/unreadable.json`, '{')
-  await sweepIn(shop.$)
-  expect(shop.left()).toEqual(['keptSince', 'unreadable'])
-})
-
-test('nothing goes while the settings cannot be read, and what belongs to a tree stays while git lists it', async () => {
-  const shop = makeShop([sessionOf('shop-1')], { a1: ['shop-1', ago(9)] })
-  const tree = '/shop/.claude/worktrees/agent-a1'
-  shop.git('worktree', 'add', tree, shop.branchOf('a1'))
-  const folder = `${cache}/shop/shop-1`
-  const list = `${folder}/scratch/agent-a1/set-up.json`
-  const other = `${folder}/scratch/agent-a2/set-up.json`
-  for (const path of [list, other, ...Object.keys(filesOf('shop', 'shop-1'))]) shop.files.set(path, '{}')
-  const below = (): string[] => [...shop.files.keys()].filter((path) => path.startsWith(folder))
+test('nothing goes while the settings cannot be read', async () => {
+  const { $, files } = makeFolder({ ...workOf('shop', [sessionOf('shop-1')]), ...filesOf('shop', 'shop-1') })
   for (const text of ['{"keepWorkingFilesDays": 3', '{"keepWorkingFilesDays": -1}']) {
-    shop.files.set(settings, text)
-    expect([text, await sweepIn(shop.$), below().length]).toEqual([text, [], 4])
+    files.set(settings, text)
+    expect([text, await sweepIn($), standing(files, 'shop', 'shop-1'), sweptAtIn(files)]).toEqual([text, [], true, [undefined]])
   }
-  shop.files.delete(settings)
-
-  // Git may list the trees, so what belongs to them stays while git cannot be asked.
-  const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
-  await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
-  const both = [[list, other], [undefined]]
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
-  // So it does while the project's drive is away, or where its folder cannot be listed for a moment.
-  const { fs } = shop.$
-  const exists = (path: string) => (path.startsWith('/shop') ? Promise.resolve(false) : fs.exists(path))
-  expect(await sweepIn({ ...shop.$, fs: { ...fs, exists } })).toEqual([])
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
-  const scratch = `${folder}/scratch`
-  let isShut = true
-  const listOf = (path: string) => {
-    if (path !== scratch || !isShut) return fs.list(path)
-    isShut = false
-    return Promise.reject(new Error(`EACCES: ${path}: EACCES`))
-  }
-  expect(await sweepIn({ ...shop.$, fs: { ...fs, list: listOf } } as unknown as EngineInterface)).toEqual([
-    expect.stringContaining(scratch),
-  ])
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
-  await sweepIn(shop.$)
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual([[list], [undefined]])
-
-  shop.git('worktree', 'remove', tree)
-  await sweepIn(shop.$)
-  expect([below(), sweptAtIn(shop.files).map((at) => at === undefined)]).toEqual([[], [false]])
+  files.delete(settings)
+  await sweepIn($)
+  expect(standing(files, 'shop', 'shop-1')).toBe(false)
 })
 
 test('a sweep that has taken long leaves the next session to the next sweep', async () => {
@@ -302,13 +170,11 @@ test('a sweep that has taken long leaves the next session to the next sweep', as
 test('a server that does not answer is asked for the sessions that ended last and not for all in one sweep', async () => {
   const names = ['shop-1', 'shop-2', 'shop-3', 'shop-4', 'shop-5']
   const swept = { base: 'main', isBranchOurs: true, sweptAt: ago(1) }
-  const shop = makeShop(
-    names.map((name, index) => sessionOf(name, { ...swept, branch: name, end: ago(20 - index) })),
-    {},
-  )
-  for (const name of names) shop.git('switch', '-c', name, 'main')
-  shop.git('switch', 'main')
-  shop.git('remote', 'add', 'origin', '../origin.git')
+  const sessions = names.map((name, index) => sessionOf(name, { ...swept, branch: name, end: ago(20 - index) }))
+  const shop = inProject(makeFolder({ ...holds('shop'), ...workOf('shop', sessions) }))
+  for (const name of names) shop.made.run('/shop', ['switch', '-c', name, 'main'])
+  shop.made.run('/shop', ['switch', 'main'])
+  shop.made.run('/shop', ['remote', 'add', 'origin', '../origin.git'])
   const asked: string[] = []
   const process = {
     run: async (...[args, init]: Parameters<typeof shop.$.process.run>) => {

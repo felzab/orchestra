@@ -62,11 +62,8 @@ const roots: Roots = { data: '<data>', cache: '<cache>' }
 const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', roots }
 const work = '<data>/<work>'
 
-/**
- * What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. `planFile` is
- * a file that an earlier orchestra wrote.
- */
-const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn' | 'planFile'>, string>> =
+/** What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. */
+const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn'>, string>> =
   {
     settingsFile: paths.settingsFile(roots),
     policiesFolder: paths.policiesFolder(roots),

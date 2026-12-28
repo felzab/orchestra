@@ -25,7 +25,6 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
     target: file,
     value: line,
     work: 'shop',
-    session: 'shop-1',
     at: recorded.createdAt,
     takenBack: null,
     ...change,
@@ -160,7 +159,6 @@ test('a line in a file that another program holds stays and is named', async () 
 })
 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
-  const discarded = { agent: 'S2-BUILD', branches: [{ branch: 'worktree-agent-a2', tip: '0a1b2c3' }], reason: 'no' }
   const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
   const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other' }
   const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
@@ -218,19 +216,20 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...workOf('shop', {
         sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
       }),
-      ...agentFiles('a1', 'S1-BUILD'),
-      // Its tree and its branch are gone by now.
-      ...agentFiles('a5', 'S5-BUILD'),
-      ...agentFiles('a6', 'S6-BUILD'),
-      ...agentFiles('a7', 'S7-BUILD'),
-      ...agentFiles('a8', 'S8-BUILD'),
-      ...agentFiles('a9', 'S9-BUILD'),
-      ...agentFiles('b1', 'S10-BUILD'),
-      ...agentFiles('b2', 'S11-BUILD'),
-      ...agentFiles('c2', 'S12-BUILD'),
+      ...agentFiles('a1', 'CHECK'),
+      ...agentFiles('a2', 'CHECK-2'),
+      // Of this one nothing stands any more.
+      ...agentFiles('a5', 'CHECK-5'),
+      ...agentFiles('a6', 'CHECK-6'),
+      ...agentFiles('a7', 'CHECK-7'),
+      ...agentFiles('a8', 'CHECK-8'),
+      ...agentFiles('a9', 'CHECK-9'),
+      ...agentFiles('b1', 'CHECK-10'),
+      ...agentFiles('b2', 'CHECK-11'),
+      ...agentFiles('c2', 'CHECK-12'),
       [`${treeOf('c2')}/.git`]: 'gitdir: /old/.git/worktrees/agent-c2\n',
       [`${data}/shop/log/0001.jsonl`]: [
-        { ...inLog, kind: 'discarded', ...discarded },
+        { ...inLog, kind: 'opened' },
         { ...inLog, kind: 'treeMade', ...noted },
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
@@ -374,7 +373,7 @@ test('of a work whose linked worktree is gone, all is named that its agents left
   const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
   const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
   for (const noted of [
-    agentFiles('a1', 'S1-BUILD'),
+    agentFiles('a1', 'CHECK'),
     { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },
   ]) {
     const { $ } = project({
@@ -391,7 +390,7 @@ test('of a work whose linked worktree is gone, all is named that its agents left
 })
 
 test('where git cannot be asked, that is said in place of the branches', async () => {
-  const files = { ...workOf('shop'), ...agentFiles('a1', 'S1-BUILD') }
+  const files = { ...workOf('shop'), ...agentFiles('a1', 'CHECK') }
   const { $ } = project({ files, hasNoGit: true })
   expect((await list($, 'shop'))[0]).toMatchObject({ thing: '/shop' })
 })

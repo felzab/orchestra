@@ -14,7 +14,7 @@ const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/CHECK'
 interface Setting {
   readonly tool?: 'Bash' | 'PowerShell'
   readonly platform?: 'windows' | 'wsl' | 'macos'
-  /** `a1` is a writer of the work `shop`, and `a9` an agent that is not orchestra's. */
+  /** `a1` checks the work `shop`, and `a9` an agent that is not orchestra's. */
   readonly agentId?: string
   readonly cwd?: string
   /** Whether git answers, with the tree of `a1` as a folder that lost its `.git`. */

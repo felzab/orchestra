@@ -3,7 +3,7 @@ import { reportTexts as texts } from '../text/report.ts'
 import type { Report } from './records.ts'
 
 /** The page `reports/<NAME>.<round>.md` of a stored answer. What the agent wrote adds no block to it: see `prose`. */
-export const renderReport = ({ name, round, at, unstructured = '' }: Report): string =>
+export const renderReport = ({ name, round, at, unstructured }: Report): string =>
   `${[texts.title(name, round), '', texts.filed(at), '', ...prose(unstructured)].join('\n').trimEnd()}\n`
 
 /**

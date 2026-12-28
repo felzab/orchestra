@@ -72,15 +72,14 @@ export interface MadeUpGit {
    */
   readonly held: Set<string>
   /**
-   * The submodules that are checked out in a worktree, each by its folder's whole path: a test sets `clean`, `changed`,
-   * where a file in it was changed, or `moved`, where it stands on another commit than the worktree records. Then
-   * `submodule status --recursive` lists them, the status shows one that is not clean, also for one further down, a
-   * status in the submodule's own folder answers, and the worktree goes by `--force` alone. No list of files names them.
+   * The submodules of a checkout, each by its folder's whole path: a test sets `changed`, where a file in it was changed, or
+   * `moved`, where it stands on another commit than the checkout records. The status shows each of them. No list of files
+   * names them.
    */
-  readonly submodules: Map<string, 'clean' | 'changed' | 'moved'>
+  readonly submodules: Map<string, 'changed' | 'moved'>
   /**
-   * The hook that refuses each commit that is not made with `--no-verify`, with what it prints: a test sets it, and deletes
-   * it again. For a commit that fails with 128, as where a key does not sign, a test runs `git config commit.gpgsign true`.
+   * The hook that refuses each commit, with what it prints: a test sets it, and deletes it again. For a commit that fails
+   * with 128, as where a key does not sign, a test runs `git config commit.gpgsign true`.
    */
   readonly hooks: Map<'pre-commit', string>
   /** Takes a branch from the remote alone, as its host does after a merge: `refs/remotes/<remote>/<branch>` stands here still. */
@@ -217,7 +216,7 @@ function takesIn(line: string, path: string): boolean {
 
 
 /** The commands that git ends with 128 at once where `index.lock` stands. The others that write look for it themselves. */
-const takesLock = ['add', 'read-tree', 'commit', 'reset', 'checkout', 'restore']
+const takesLock = ['add', 'read-tree', 'commit', 'checkout']
 
 /** How the text of a link begins, by which a commit holds it: where it leads follows. */
 const linkSign = '\u0001link to '
@@ -338,18 +337,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   /** Whether git takes the folder for a checkout, which it does by its `.git`. */
   const hasGit = (one: Checkout): boolean => files.has(`${one.path}/.git${one === checkouts[0] ? '/HEAD' : ''}`)
 
-  /** The submodules below a folder by their ways from there, and whether one, or one further down in it, is not clean. */
-  const submodulesOf = (folder: string) =>
-    [...submodules]
-      .filter(([path]) => path.startsWith(`${folder}/`))
-      .sort()
-      .map(([path, state], _index, all) => ({
-        name: path.slice(folder.length + 1),
-        state,
-        isTop: !all.some(([other]) => path.startsWith(`${other}/`)),
-        isDirty: all.some(([other, its]) => `${other}/`.startsWith(`${path}/`) && its !== 'clean'),
-      }))
-
   /** The files below a checkout as its git sees them, and each folder below that is a repository of its own. */
   const diskOf = ({ path }: Checkout) => {
     const own = new Map<string, string>()
@@ -390,8 +377,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const second = staged === undefined || staged === now ? ' ' : now === undefined ? 'D' : 'M'
       return first + second === '  ' ? [] : [[first + second, path] as const]
     })
-    const moved = submodulesOf(at.path).flatMap(({ name, state, isTop, isDirty }) =>
-      isTop && (isDirtLeftOut ? state === 'moved' : isDirty) ? [[' M', name] as const] : [],
+    const moved = [...submodules].flatMap(([path, state]) =>
+      path.startsWith(`${at.path}/`) && !(isDirtLeftOut && state === 'changed')
+        ? [[' M', path.slice(at.path.length + 1)] as const]
+        : [],
     )
     const changed = [...tracked, ...moved].sort(([, one], [, other]) => (one < other ? -1 : 1))
     const names = [...index.keys(), ...unmerged.keys()]
@@ -435,8 +424,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   }
 
   /** Why a commit is refused: by the hook, or since no key signs it. */
-  const refusalOf = (isUnchecked: boolean): GitAnswer | null => {
-    const said = isUnchecked ? undefined : hooks.get('pre-commit')
+  const refusalOf = (): GitAnswer | null => {
+    const said = hooks.get('pre-commit')
     if (said !== undefined) return ended(1, '', said)
     const isSigned = (config.local.get('commit.gpgsign') ?? config.global.get('commit.gpgsign')) === 'true'
     return isSigned ? ended(128, '', 'error: gpg failed to sign the data\n') : null
@@ -640,30 +629,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   }
   const isBelow = (path: string, name: string): boolean => name === '' || `${path}/`.startsWith(`${name}/`)
 
-  /**
-   * Puts paths back on the disk, from the index where `source` is `null`, and otherwise from that commit's files and into
-   * the index too, where a path that the commit lacks goes.
-   */
-  const bringBack = (at: Checkout, source: Tree | null, names: readonly string[]): GitAnswer => {
-    const from = source ?? new Map(at.index)
-    const unmerged = at.open?.unmerged ?? new Map<string, string>()
-    const known = [...new Set([...from.keys(), ...at.index.keys(), ...unmerged.keys()])]
-    const lost = names.find((name) => !known.some((path) => isBelow(path, name)))
+  /** Puts paths back on the disk as the index holds them. */
+  const bringBack = (at: Checkout, names: readonly string[]): GitAnswer => {
+    const lost = names.find((name) => ![...at.index.keys()].some((path) => isBelow(path, name)))
     if (lost !== undefined) return ended(1, '', `error: pathspec '${lost}' did not match any file(s) known to git\n`)
-    const paths = known.filter((path) => names.some((name) => isBelow(path, name)))
-    const stuck = source === null ? paths.find((path) => unmerged.has(path)) : undefined
-    if (stuck !== undefined) return ended(1, '', `error: path '${stuck}' is unmerged\n`)
+    const paths = [...at.index].filter(([path]) => names.some((name) => isBelow(path, name)))
     const { own } = diskOf(at)
-    const kept = paths.find((path) => own.has(path) && own.get(path) !== from.get(path) && isHeld(at, path))
-    for (const path of paths) {
-      const text = from.get(path)
-      put(at, path, text)
-      if (source === null) continue
-      if (text === undefined) at.index.delete(path)
-      else at.index.set(path, text)
-      unmerged.delete(path)
-    }
-    return kept === undefined ? ok() : ended(255, '', unlinkFailed(kept))
+    const kept = paths.find(([path, text]) => own.has(path) && own.get(path) !== text && isHeld(at, path))
+    for (const [path, text] of paths) put(at, path, text)
+    return kept === undefined ? ok() : ended(255, '', unlinkFailed(kept[0]))
   }
 
   /** The remote of this name, which no other word than a remote's name reaches here. */
@@ -680,10 +654,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   /** Checks another branch out, a new one, or by "--detach" a commit alone. */
   const switchTo = (at: Checkout, args: readonly string[]): GitAnswer => {
     const isNew = args.includes('-c')
-    const ignoring = ['--no-overwrite-ignore', '--overwrite-ignore']
-    allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', ...ignoring], isNew ? 2 : 1)
-    // The last of the two counts.
-    const sparesIgnored = args.findLast((arg) => ignoring.includes(arg)) === ignoring[0]
+    allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', '--no-overwrite-ignore'], isNew ? 2 : 1)
     const words = wordsOf(args)
     const [name = '', base = 'HEAD'] = words
     if (at.open !== null) {
@@ -704,7 +675,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     const locked = isNew && words.length === 1 ? null : lockedBy(at)
     if (locked !== null) return locked
     const from = treeOf(headOf(at))
-    const ways = inTheWay(at, from, treeOf(to), sparesIgnored)
+    const ways = inTheWay(at, from, treeOf(to), args.includes('--no-overwrite-ignore'))
     if (ways.length > 0) return overwritten(at, ways, 1)
     const kept = lay(at, from, treeOf(to)).filter((path) => treeOf(to).has(path) && isHeld(at, path))
     at.branch = args.includes('--detach') ? null : name
@@ -722,7 +693,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     >
   > = {
     revParse: (at, args, _stdin, folder) => {
-      const options = ['--verify', '--quiet', '--show-toplevel', '--git-common-dir', '--git-path', '--abbrev-ref']
+      const options = ['--verify', '--quiet', '--show-toplevel', '--git-common-dir', '--git-path']
       const absolute = '--path-format=absolute'
       allow('rev-parse', args, [...options, absolute], args.includes('--verify') ? 1 : Infinity, ['--git-path'])
       const main = checkouts[0]?.path ?? ''
@@ -746,10 +717,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           // A whole id is taken for one unseen, unless "^{commit}" behind it asks what it is.
           const commit = resolve(arg, at) ?? (/^[0-9a-f]{40}$/.test(arg) ? arg : null)
           if (commit === null) return args.includes('--quiet') ? ended(1) : fatal(`ambiguous argument '${arg}'`)
-          // `origin/HEAD` is written as the branch it points to.
-          const short =
-            arg === 'HEAD' ? (at.branch ?? 'HEAD') : arg.replace(/(?<=\/)HEAD$/, trackedAt(arg)?.[1] ?? 'HEAD')
-          lines.push(args.slice(0, index).includes('--abbrev-ref') ? short : commit)
+          lines.push(commit)
         }
       }
       return ok(printed(lines))
@@ -785,13 +753,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(printed(found.map(([ref, tip]) => (form === refForm ? `${tip} ${ref}\0\0` : ref))))
     },
     symbolicRef: (at, args) => {
-      allow('symbolic-ref', args, ['--quiet', '-q', '--short'], 1)
+      allow('symbolic-ref', args, ['--quiet', '--short'], 1)
       const [name = ''] = wordsOf(args)
       const remote = /^refs\/remotes\/([^/]+)\/HEAD$/.exec(name)?.[1]
       if (name !== 'HEAD' && remote === undefined) throw new Error('The made-up git follows the ref HEAD alone.')
       const branch = remote === undefined ? at.branch : (remotes.get(remote)?.head ?? null)
       if (branch === null) {
-        return args.includes('--quiet') || args.includes('-q') ? ended(1) : fatal(`ref ${name} is not a symbolic ref`)
+        return args.includes('--quiet') ? ended(1) : fatal(`ref ${name} is not a symbolic ref`)
       }
       const [above, short] = remote === undefined ? ['refs/heads/', branch] : ['refs/remotes/', `${remote}/${branch}`]
       return ok(`${args.includes('--short') ? '' : above}${short}\n`)
@@ -907,6 +875,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok()
     },
     checkIgnore: (at, args, _stdin, folder) => {
+      if (!args.includes('-q')) throw new Error('The made-up git says what is ignored by "-q" alone.')
       allow('check-ignore', args, ['-q'], 1)
       const [path = ''] = wordsOf(args)
       const name = nameOf(at, folder, path, true)
@@ -914,7 +883,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const isFolder = path.endsWith('/') || [...files.keys()].some((file) => file.startsWith(`${at.path}/${name}/`))
       const isTracked = [...at.index.keys()].some((one) => isBelow(one, name))
       if (name === '' || isTracked || !isIgnored(at, isFolder ? `${name}/` : name)) return ended(1)
-      return ok(args.includes('-q') ? '' : `${path}\n`)
+      return ok()
     },
     // Behind "--" it lists what lies below the paths alone.
     status: (at, words, stdin, folder, isLiteral) => {
@@ -970,7 +939,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     // Its paths behind the options, or by "--pathspec-from-file=-" with "--pathspec-file-nul" from standard input.
     add: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
-      allow('add', before, ['-A', '--ignore-errors', ...fromInput], paths === null ? Infinity : 0)
+      allow('add', before, ['-A', ...fromInput], paths === null ? Infinity : 0)
       const given = paths ?? wordsOf(before)
       const out = ':(exclude,top,literal)'
       const isOut = (word: string): boolean => !isLiteral && word.startsWith(out)
@@ -1001,12 +970,11 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const isShut = (path: string): boolean =>
         unreadable.has(`${at.path}/${path}`) && own.get(path) !== at.index.get(path) && !isIgnored(at, path)
       const shut = [...own.keys()].filter((path) => isTaken(path) && isShut(path))
-      if (shut.length > 0 && !args.includes('--ignore-errors')) {
+      if (shut.length > 0) {
         const lines = [`open("${shut[0] ?? ''}"): Permission denied`, `unable to index file '${shut[0] ?? ''}'`]
         return ended(128, '', printed([...lines.map((line) => `error: ${line}`), 'fatal: adding files failed']))
       }
-      stage(at, (path) => isTaken(path) && !shut.includes(path))
-      if (shut.length > 0) return ended(1, '', `error: unable to index file '${shut[0] ?? ''}'\n`)
+      stage(at, isTaken)
       return ignored.length > 0 ? ended(1, '', `The following paths are ignored:\n${printed(ignored)}`) : ok()
     },
     readTree: (at, args) => {
@@ -1033,7 +1001,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     commit: (at, given, stdin, folder, isLiteral) => {
       const { before: args, paths } = pathsOf(given, stdin)
       const messages = ['-m', '-am']
-      allow('commit', args, [...messages, '--allow-empty', '--no-verify'], 0, messages)
+      allow('commit', args, [...messages, '--allow-empty'], 0, messages)
       const isAll = args.includes('-am')
       const message = valueOf(args, isAll ? '-am' : '-m')
       if (message === undefined || at.open !== null || (isAll && args.includes('-m'))) {
@@ -1060,7 +1028,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (!args.includes('--allow-empty') && same(treeOf(head), tree)) {
         return ended(1, 'nothing to commit\n')
       }
-      const refusal = refusalOf(args.includes('--no-verify'))
+      const refusal = refusalOf()
       if (refusal !== null) {
         // What "-a" staged is staged no more.
         at.index = before
@@ -1070,32 +1038,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (paths !== null) stage(at, isNamed)
       return ok()
     },
-    // It takes the index back alone.
-    reset: (at, args) => {
-      allow('reset', args, [], 0)
-      at.index = new Map(treeOf(headOf(at)))
-      at.open = null
-      return ok()
-    },
     // "checkout -- <path>", from the index; the paths may come as those of "add".
     checkout: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
       if (paths === null) throw new Error('The made-up git checks out paths alone, behind "--".')
       allow('checkout', before, fromInput, 0)
-      return bringBack(at, null, paths.map((path) => nameOf(at, folder, path, isLiteral)))
-    },
-    // "restore --source=HEAD --staged --worktree" puts back what is staged too and takes a new file away that is staged.
-    restore: (at, args, stdin, folder, isLiteral) => {
-      const { before, paths } = pathsOf(args, stdin)
-      const source = before.find((arg) => arg.startsWith('--source='))
-      allow('restore', before, [source ?? '', '--staged', '--worktree', ...fromInput], paths === null ? Infinity : 0)
-      if (source === undefined || !before.includes('--staged') || !before.includes('--worktree')) {
-        throw new Error('The made-up git restores by "--source=<commit> --staged --worktree" alone.')
-      }
-      const commit = resolve(source.slice('--source='.length), at)
-      if (commit === null) return fatal(`could not resolve ${source.slice('--source='.length)}`)
-      const names = (paths ?? wordsOf(before)).map((path) => nameOf(at, folder, path, isLiteral))
-      return bringBack(at, treeOf(commit), names)
+      return bringBack(at, paths.map((path) => nameOf(at, folder, path, isLiteral)))
     },
     merge: (at, args) => {
       const isFast = args.includes('--ff-only')
@@ -1112,7 +1060,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const head = headOf(at)
       if (pastOf(head).includes(theirs)) return ok('Already up to date.\n')
       if (isFast) return follows(at, theirs, args.includes('--no-overwrite-ignore'))
-      if (hooks.size > 0 || refusalOf(true) !== null) throw new Error('The made-up git asks no hook and no key at a merge.')
+      if (refusalOf() !== null) throw new Error('The made-up git asks no hook and no key at a merge.')
       const conflict = bringIn(at, 'merge', theirs, treeOf(baseOf(head ?? '', theirs)), treeOf(theirs))
       if (conflict !== null) return conflict
       const into = at.branch === 'main' ? '' : ` into ${at.branch ?? 'HEAD'}`
@@ -1195,18 +1143,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const found = rangeOf(range, at, args.includes(first))
       if (found === null) return fatal(`bad revision '${range}'`)
       const say = (id: string): string => {
-        const { parents, message, at: made } = commits.get(id) ?? { parents: [], message: '', at: 0 }
+        const { message, at: made } = commits.get(id) ?? { message: '', at: 0 }
         const known = {
           H: id,
-          P: parents.join(' '),
           s: message.split('\n')[0] ?? '',
-          B: `${message}\n`,
           // An hour ahead of UTC, since git writes UTC itself as "Z" or as "+00:00" by its release.
           cI: `${new Date(made + 3_600_000).toISOString().slice(0, 19)}+01:00`,
-          x00: '\0',
-          n: '\n',
         }
-        return form.slice('--format='.length).replace(/%(x00|cI|.)/g, (sign, name: string) => {
+        return form.slice('--format='.length).replace(/%(cI|.)/g, (sign, name: string) => {
           if (!Object.hasOwn(known, name)) throw new Error(`The made-up git does not know "${sign}" of a log.`)
           return known[name as keyof typeof known]
         })
@@ -1268,20 +1212,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       })
       return listed('diff', args, entries)
     },
-    // The submodules of the checkout, each in a line: a sign, a space or a "+" where it moved, the commit, the way to it.
-    submodule: (at, [action, ...args], _stdin, folder) => {
-      allow('submodule status', args, ['--recursive'], 0)
-      if (action !== 'status' || folder !== at.path) {
-        throw new Error('The made-up git gives the status of its submodules alone, from the top.')
-      }
-      const shown = submodulesOf(at.path).filter(({ isTop }) => isTop || args.includes('--recursive'))
-      const signs = { clean: ' ', changed: ' ', moved: '+' }
-      return ok(
-        printed(
-          shown.map(({ name, state }) => `${signs[state]}${objectOf(`${name} ${signs[state]}`)} ${name} (heads/main)`),
-        ),
-      )
-    },
     worktree: (at, [action = '', ...args], _stdin, folder) => {
       const placed = (path: string): string => (/^(?:\/|[A-Za-z]:\/)/.test(path) ? path : `${folder}/${path}`)
       // One whose folder was deleted by hand is still listed. A folder that holds nothing counts as gone here.
@@ -1304,6 +1234,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         allow(`worktree ${action}`, args, { remove: ['--force'], lock: ['--reason'], unlock: [] }[action], 1, [
           '--reason',
         ])
+        if (action === 'remove' && forces === 0) {
+          throw new Error('The made-up git removes a worktree by "--force" alone.')
+        }
         const [name = ''] = wordsOf(args, ['--reason'])
         const one = checkouts.find(({ path }) => path === placed(name))
         if (one === undefined) return fatal(`'${name}' is not a working tree`)
@@ -1317,12 +1250,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         // Without its ".git" the folder is no checkout, and git takes it away by no option.
         if (!isGone(one) && !hasGit(one))
           return fatal(`validation failed, cannot remove working tree: '${one.path}/.git'`)
-        if (forces === 0 && submodulesOf(one.path).length > 0) {
-          return fatal('working trees containing submodules cannot be moved or removed')
-        }
-        if (forces === 0 && !isGone(one) && statusOf(one, false).length > 0) {
-          return fatal(`'${name}' contains modified or untracked files, use --force to delete it`)
-        }
         // It stops at a file that is held, and the worktree is off the list all the same.
         const below = [...namesBelow(one.path)].sort()
         const stuck = below.findIndex((path) => held.has(path) || unreadable.has(path))
@@ -1330,7 +1257,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           files.delete(path)
           links.delete(path)
         }
-        for (const path of [...submodules.keys()]) if (path.startsWith(`${one.path}/`)) submodules.delete(path)
         checkouts.splice(checkouts.indexOf(one), 1)
         return stuck === -1 ? ok() : ended(255, '', `error: failed to delete '${one.path}': Invalid argument\n`)
       }
@@ -1404,16 +1330,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         checkouts.push({ path: folder, name: '', branch, detached: null, index: new Map(), open: null, lock: null })
         files.set(`${folder}/.git/HEAD`, `ref: refs/heads/${branch}\n`)
         return ok()
-      }
-      const inside = [...submodules.keys()].sort().findLast((path) => `${folder}/`.startsWith(`${path}/`))
-      if (inside !== undefined) {
-        if (command !== 'status' || folder !== inside) {
-          throw new Error('The made-up git answers in the folder of a submodule for its status alone.')
-        }
-        allow('status', args, ['--porcelain', '-z', '-uall', '--no-renames'], 0)
-        const deeper = submodulesOf(inside).flatMap(({ name, isTop, isDirty }) => (isTop && isDirty ? [name] : []))
-        const changed = [...(submodules.get(inside) === 'changed' ? ['changed.txt'] : []), ...deeper]
-        return ok(changed.map((name) => ` M ${name}${args.includes('-z') ? '\0' : '\n'}`).join(''))
       }
       const around = checkouts.filter(({ path }) => `${folder}/`.startsWith(`${path}/`))
       // The nearest that still has its ".git": in a worktree that lost it git answers for the checkout around it.

@@ -24,7 +24,7 @@ export async function askAboutAgents($: EngineInterface, facts: EndFacts): Promi
   // Without what one of them is to say of this session, or with something else still due, it would not end once they are
   // stopped. Where the person ends the whole work, neither keeps it open.
   const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
-  const isNeeded = helpers.some(({ value: { name, item } }) => names.includes(name) && item === session.name)
+  const isNeeded = helpers.some(({ value: one }) => names.includes(one.name) && one.session === session.name)
   const hold = endsWork !== null ? null : isNeeded ? 'needed' : (await askCheck($, facts)) !== null ? 'anyway' : null
   const { question, wait, stop, stay } = endAgentTexts
   const words = await $.ui

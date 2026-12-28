@@ -37,28 +37,12 @@ export const endTexts = {
   readReply: "Claude's last message says what came of it and what is yours to do.",
   /**
    * `why` says what stays, a tree or a part of it, and why. It may end with Git's own words, so the way on stands before
-   * it. `agent` is `null` where only the log knows of the tree.
+   * it. `agent` is `null` where only the log knows of the tree, and `why` is then `ofNobody`.
    */
   stays: (agent: string | null, why: string): string =>
     `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
     `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
-  /**
-   * Of an agent that was stopped, ended with an error or was not seen to end. `tree` is the path of its copy of the project,
-   * in which Git names nothing: https://code.claude.com/docs/en/worktrees, "Clean up subagent and background session
-   * worktrees".
-   */
-  stopped: (agent: string, tree: string): string =>
-    `The agent ${agent} was stopped, or broke off, before it was done. Its copy of the project stays at ${tree}. ` +
-    'Claude Code may delete it after some weeks. Tell Claude to keep it if you want it for longer, or to remove it if ' +
-    'you do not need it.',
-  /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
-  kept: (agent: string, branch: string, tree: string | null): string =>
-    `What the agent ${agent} left stays, as you said, ` +
-    `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}. ` +
-    'Once you no longer need it, tell Claude to remove it.',
-  /** In front of what became of the files that whoever checked left. */
-  changedNothing: (agent: string): string =>
-    `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
+  ofNobody: (path: string, branch: string): string => `It lies at ${path}, on the Git branch ${branch}.`,
   /** Behind the sentences on what did not reach the project's list. */
   listNotWhole: (session: string): string =>
     `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +
@@ -72,11 +56,7 @@ export const endSteps = {
   maskWords: "take secrets out of the person's words",
   note: "write the person's words into the work's log",
   endsWork: "end the work on the person's word",
-  giveUp: "keep what an agent left and remove the agent's tree",
   sweep: "delete the old working files and the session's merged Git branch",
   tell: 'tell the person who is away',
   unsetWindow: 'unset the window',
 }
-
-/** Why what whoever checked left is given up, as the log then holds it. */
-export const endReason = (session: string): string => `The session ${session} ended.`

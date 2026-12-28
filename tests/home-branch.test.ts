@@ -10,7 +10,6 @@ const setUp: WrittenThing = {
   target: '/shop/.git',
   value: null,
   work: 'shop',
-  session: 'shop-1',
   at: recorded.createdAt,
   takenBack: null,
 }

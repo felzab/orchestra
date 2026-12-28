@@ -64,7 +64,6 @@ function logOf(end: string | null = null) {
     remote: null,
     pluginVersion: '1.0.0',
     createdAt: since,
-    confirmed: since,
     end: null,
     sessions: [session],
   }

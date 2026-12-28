@@ -52,11 +52,8 @@ const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 /** An agent of orchestra's of the work `shop`, by its id and name, with its index and its record. */
 const agentOf = (agentId: string, name: string, state = 'running'): Record<string, string> => ({
   [`${data}/started/${agentId}.json`]: JSON.stringify({
-    agentId,
-    workspace: '/shop',
     work: 'shop',
     name,
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: timeAt(now),

@@ -14,8 +14,6 @@ import type { LogLine } from '../mod/core/records.ts'
 import type { AgentTree } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolate.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { changedBeyondSetUp } from '../mod/io/tree-setup.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { headTexts } from '../mod/text/check.ts'
 import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
@@ -326,26 +324,6 @@ test('a start that is stopped as it waits lets no later one go on before the sta
   for (let turn = 0; turn < 100; turn += 1) await Promise.resolve()
   ask()
   expect([await slow, await last]).toEqual([later, began])
-})
-
-test('a private file copied into a tree is not taken for the work of the agent whose commit does not ignore it', async () => {
-  // With a set-up nobody has said yes to, and without one.
-  for (const config of ['{"tree.setup":"pnpm install"}', '{}']) {
-    const one = project()
-    const frozen = one.git.commitOf('main')
-    one.files.set('/shop/.gitignore', '.env\n')
-    one.git.run('/shop', ['add', '--', '.gitignore'])
-    one.git.run('/shop', ['commit', '-m', 'ignore'])
-    one.files.set('/shop/.claude/orchestra/config.json', config)
-    const goOn = () => {
-      one.git.run('/shop', ['worktree', 'add', '-b', branch, path])
-      one.files.set(`${path}/.env`, 'private')
-      return Promise.resolve({ path, vcs: 'git', branch })
-    }
-    await startInTurn(one.$, run.signal, frozen, () => answerIsolate(one.$, event, { ...run, goOn }))
-    expect(one.git.run(path, ['status', '--porcelain', '-uall']).stdout).toBe('?? .env\n')
-    expect(await changedBeyondSetUp(one.$, await makeScope(one.$, run), own)).toEqual([])
-  }
 })
 
 test("Claude Code's own spelling of a path is answered, and the log holds orchestra's", async () => {

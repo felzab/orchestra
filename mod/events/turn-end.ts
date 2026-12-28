@@ -23,8 +23,6 @@ const event = 'turn.complete'
  */
 export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run: Run): Promise<void> {
   if (e.agentId !== undefined) return
-  // Also where no work is held yet, since "Shall I build this?" can end its turn before one is opened.
-  if (e.reason === 'answer') await $.state.set({ plugin: 'orchestra', key: 'hasReplied' }, true)
   // The state is asked before any file, so that a plain chat costs none.
   if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)

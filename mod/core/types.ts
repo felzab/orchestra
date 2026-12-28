@@ -242,7 +242,6 @@ export interface Section {
  * start of an agent that waits for its own work pass it. What is held waits in the ledger under the trigger.
  */
 export interface DispatchHold {
-  readonly name: string
   /** The agent's name, as its order has it. */
   readonly ask: (scope: Scope, agent: string) => Promise<{ readonly trigger: string; readonly sentence: string } | null>
 }

@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isTakenUp } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
-import { isLetStand } from '../core/left-entries.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
@@ -13,22 +12,18 @@ import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson } from '../io/store.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
-import { namedAtMost } from '../text/end-waiting.ts'
 import { startViewTexts } from '../text/start-view.ts'
-import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
 import { baseParts } from './start-base.ts'
-import { leftParts } from './start-left.ts'
 import { setUpParts } from './start-setup.ts'
 import { weekParts } from './start-week.ts'
+import { listLeft } from './status.ts'
 
 /** What an answer of `begin` shows. */
 export interface View {
   /** The works that wait in this folder, or the one that is gone on with. */
   readonly states: readonly WorkState[]
-  /** The works of this folder that have ended. */
-  readonly ended: readonly Work[]
   /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
   readonly goesOn: boolean
   /** Whether a model called and nobody had typed the command, as where a script did. */
@@ -68,7 +63,7 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
 export function startParts($: EngineInterface, view: View): readonly Section[] {
   return [
     ...baseParts($, view),
-    ...leftParts($, view),
+    { name: 'waiting list', lines: (scope) => listLeft($, scope) },
     ...weekParts($, view),
     ...setUpParts($, view),
   ]
@@ -98,15 +93,11 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   // The stop may have been lifted since the state was read.
   const open = findOpenSession(record.kind === 'found' ? record.value : state.work)
   if (open === null) return []
-  const others = entries.filter((one) => one.holder !== 'person' && !isLetStand(one))
-  const theirs = entries.filter((one) => !others.includes(one))
   const list = (heading: string, items: readonly LedgerEntry[]): ViewPart => ({
     lines: items.length === 0 ? [] : [heading, ...items.map(startViewTexts.entry)],
     count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),
   })
-  const persons = list(startViewTexts.persons, theirs.filter((one) => !isLetStand(one)))
-  const settled = list(statusTexts.letStand, theirs.filter(isLetStand))
-  const letStand: ViewPart = settled.lines.length > namedAtMost + 1 && settled.count !== undefined ? { lines: [settled.count] } : settled
+  const persons = list(startViewTexts.persons, entries.filter(({ holder }) => holder === 'person'))
   const starts = [...new Set(entries.flatMap(({ kind, agent }) => (kind === 'dispatch' || kind === 'message' ? (agent ?? []) : [])))]
   const page = await tellWaiting($, call, { work: name, folder, session: open })
   return composeView([
@@ -115,8 +106,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     { lines: await listAgents($, call, [state]) },
     { lines: persons.lines },
     { lines: page === null ? [] : [page] },
-    list(startViewTexts.undecided, others.filter(({ kind }) => kind === 'question' || kind === 'finding')),
-    letStand,
+    list(startViewTexts.undecided, entries.filter(({ kind, holder }) => kind === 'question' && holder !== 'person')),
     { lines: starts.length === 0 ? [] : [startViewTexts.held(starts)] },
   ])
 }

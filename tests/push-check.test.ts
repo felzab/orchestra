@@ -543,7 +543,6 @@ test('while a session is live its branch goes out once the gate has passed on th
         conversation: me,
         commit: engine.made.commitOf('shop-1'),
         commands: [{ command: 'npm test', exitCode, seconds: 1, output: '/out.txt' }],
-        notRun: [],
       }
       engine.files.set(`${data}/shop/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
     }

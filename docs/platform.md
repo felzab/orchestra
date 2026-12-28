@@ -421,7 +421,7 @@ Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/tree-fallba
 
 Claude Code passes `core.hookspath` with the null device and `log.showsignature=false` to each Git a mod starts, behind
 the person's own settings. So no hook of the project runs unless the call names the hooks' folder by
-`-c core.hooksPath=<folder>` (2.1.352 in WSL, 2.1.354 on Windows). Used in: `mod/io/hooks.ts`, `mod/io/left-work.ts`,
+`-c core.hooksPath=<folder>` (2.1.352 in WSL, 2.1.354 on Windows). Used in: `mod/io/hooks.ts`,
 `mod/io/own-changes.ts`, `mod/ops/check-order.ts`.
 
 **A first commit that keeps the person's files.** With `core.autocrlf` at `false` before the first commit a merge taken

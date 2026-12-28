@@ -83,7 +83,7 @@ export async function answerReport(
   // One that a command of its own wakes ends again. A longer text is its answer then, and a shorter one, such as "my report
   // stands", comes behind the one before.
   const commit = await commitOfRound($, scope, folder, name, round)
-  const before = stored.kind === 'found' ? (stored.value.unstructured ?? '') : ''
+  const before = stored.kind === 'found' ? stored.value.unstructured : ''
   const answer = e.text.length < before.length ? `${before}\n\n${e.text}` : e.text
   const filed = await fileAnswer($, ending, answer, commit)
   if (filed === null) return { text: endTexts.notKept(name) }

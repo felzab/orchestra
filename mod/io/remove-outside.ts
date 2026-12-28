@@ -8,10 +8,10 @@ import { notUtf8 } from '../text/exclude-line.ts'
 import { type Borne, lineReasons, outsideTexts } from '../text/remove-outside.ts'
 import { settingsPath } from './config.ts'
 import { changeExclude } from './exclude-line.ts'
-import { git } from './git.ts'
-import { untrackedLinks } from './remove-tree.ts'
+import { ask, askLines, git } from './git.ts'
+import { linksIn } from './remove-tree.ts'
 import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
-import { askGit, listTrees } from './left-work.ts'
+import { listTrees } from './tree-record.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -216,9 +216,8 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
   // An agent whose record cannot be read counts as running, and then nothing is removed.
   const agents = (await readEntries($, agentsFolder(records), asHelper)).items.map(({ value }) => value)
   const log = await readLines($, logFolder(records), asLogLine)
-  // The log alone knows the tree of an agent that was killed before its record named it, and what was discarded.
+  // The log alone knows the tree of an agent that was killed before its record named it.
   const made = log.items.flatMap((line) => (isOfKind(line, 'treeMade') ? [line] : []))
-  const discarded = log.items.flatMap((line) => (isOfKind(line, 'discarded') ? line.branches : []))
   const sessions = work.sessions.filter(({ isBranchOurs }) => isBranchOurs === true)
   const paths = [...agents.map(({ tree }) => tree ?? ''), ...made.map(({ path }) => path)]
   let folder: string | null = null
@@ -231,7 +230,7 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
     repository: await repositoryOf($, folder ?? work.workspace),
     trees: new Set([...agents, ...made].flatMap(({ agentId }) => (agentId ? [`agent-${agentId}`] : []))),
     branches: new Map([
-      ...[...agents, ...made, ...discarded].flatMap(({ branch }) => (branch ? [[branch, null] as const] : [])),
+      ...[...agents, ...made].flatMap(({ branch }) => (branch ? [[branch, null] as const] : [])),
       ...sessions.flatMap(({ branch, base }) => (branch ? [[branch, base] as const] : [])),
     ]),
     unreadable: log.unreadable,
@@ -264,7 +263,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   }
 
   const checkouts = await listCheckouts($, folder)
-  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads']).catch(() => null)
+  const refs = await askLines($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads']).catch(() => null)
   if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }]
   const nameOf = ({ path }: Checkout): string => path.split(`/${treesLine}`).at(-1) ?? ''
   const ours = checkouts.filter((one) => going.trees.has(nameOf(one)))
@@ -307,7 +306,7 @@ async function judgeTree($: EngineInterface, folder: string, { path, head, branc
   // Git removes a tree on no branch without a word, also where its commit is on none.
   const holding =
     branch === null
-      ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']).catch(
+      ? await askLines($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']).catch(
           () => null,
         )
       : [branch]
@@ -340,11 +339,26 @@ async function listCheckouts($: EngineInterface, folder: string): Promise<readon
 async function findLinks($: EngineInterface, tree: string): Promise<readonly string[]> {
   const top = (await landing($, tree)) ?? tree
   const links: string[] = []
-  for (const link of await untrackedLinks($, tree, false)) {
+  for (const link of await untrackedLinks($, tree)) {
     const landed = (await landing($, link)) ?? ''
     if (!`${landed}/`.startsWith(`${top}/`)) links.push(link)
   }
   return links
+}
+
+/** So many paths fit into one command of Windows, which holds 32,767 signs. */
+const pathsAtOnce = 50
+
+/** Those of its links that git does not track, since it takes away itself what it tracks. It throws where git does not say. */
+async function untrackedLinks($: EngineInterface, tree: string): Promise<readonly string[]> {
+  const links = await linksIn($, tree)
+  const untracked: string[] = []
+  for (let at = 0; at < links.length; at += pathsAtOnce) {
+    const some = links.slice(at, at + pathsAtOnce)
+    const tracked = (await ask($, tree, ['--literal-pathspecs', 'ls-files', '-z', '--', ...some])).split('\0')
+    untracked.push(...some.filter((one) => !tracked.includes(one)).map((link) => `${tree}/${link}`))
+  }
+  return untracked
 }
 
 /** Where a path leads, or `null` where that is nowhere or not known. */

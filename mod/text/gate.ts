@@ -25,9 +25,10 @@ export const gateTexts = {
 
   ranOn: (commit: string): string =>
     `The project's check ran in the project's folder as it stands now: at the Git commit ${commit}, together with any change there that is in no commit yet.`,
-  result: (command: string, exitCode: number | null, seconds: number, output: string): string =>
+  /** `before` is how long the last run took in which it passed, where this one took much longer. */
+  result: (command: string, exitCode: number | null, seconds: number, output: string, before: number | null = null): string =>
     `- \`${command}\` ${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)}` +
-    ` after ${String(seconds)} seconds. What it printed: ${output}`,
+    ` after ${String(seconds)} seconds${before === null ? '' : `, ${String(before)} when it last passed`}. What it printed: ${output}`,
   lastLines: (tail: string): string => `Its last lines:\n${quoteShort(tail)}`,
   notRun: (command: string, why: Exclude<Approval, 'allowed'>): string =>
     `- \`${command}\` was not allowed to run: ` +

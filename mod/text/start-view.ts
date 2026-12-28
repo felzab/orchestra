@@ -42,9 +42,14 @@ export const startViewTexts = {
     `These agents wait to go out: ${agents.join(', ')}. Where this answer says to make one of these calls again, make it now. ` +
     'Otherwise orchestra names each once it may go out.',
 
+  /** What ended works left for the project. */
+  leftWaits:
+    'Still open in this project, left by works that have ended. Once one is done or answered, close it with `settle` by ' +
+    'its name:',
+
   // The open entries
   persons: 'The person has these to do or to answer:',
-  undecided: 'Other open questions, and findings nobody has decided on:',
+  undecided: 'Other open questions:',
   /** The person's stand under a heading that says so. */
   entry: ({ id, kind, text, holder }: LedgerEntry): string => {
     const has = holder === 'person' ? '' : holder === 'coordinator' ? ', Claude has it' : `, with: ${holder}`

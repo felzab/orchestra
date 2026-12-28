@@ -1,6 +1,5 @@
 // What a work leaves open for its project as it ends.
 import type { EngineInterface } from 'claude-code'
-import { sortEntries } from '../core/left-entries.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asWaitingEntry, type LedgerEntry } from '../core/records.ts'
 import type { Call, EndFacts } from '../core/types.ts'
@@ -13,9 +12,9 @@ import { entryTexts } from '../text/entries.ts'
 
 /**
  * Whether an entry is still owed once its work has ended. A call held back, an action and an agent's question all wait for
- * agents of that work. A finding stands in the ledger of a work that began with an earlier version of orchestra.
+ * agents of that work.
  */
-export const outlives = (entry: LedgerEntry): boolean => ['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry)
+export const outlives = (entry: LedgerEntry): boolean => ['step', 'upstream'].includes(entry.kind) || isForPerson(entry)
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
 interface LeftForProject {
@@ -36,10 +35,8 @@ export async function leaveForProject($: EngineInterface, { call, work }: Pick<E
   const left = await leaveOpen($, call, work.name, outliving)
   // Where a part of the ledger cannot be read, what stands there may be open still.
   const unremoved = unreadable.length > 0 ? [] : await dropClosed($, call, work.name, outliving)
-  const waiting = sortEntries(outliving).waiting.map(({ id }) => leftName(work.name, id))
   const told = left.map(({ name, written }) => ({ name, why: endUnwritten(written)?.text ?? null }))
-  // What the person let stand and what is wrong with orchestra stand in the list too, and are nothing to be done here.
-  const standing = told.filter(({ name, why }) => why === null && waiting.includes(name))
+  const standing = told.filter(({ why }) => why === null)
   const missing = told.filter(({ why }) => why !== null)
   const lines = outliving.filter(({ id }) => standing.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry))
   const { text } = ran([

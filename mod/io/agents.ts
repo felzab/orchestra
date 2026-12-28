@@ -117,7 +117,7 @@ export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
  * Whether an agent runs, by Claude Code's own list, which names each agent at work from its first turn on, after a
  * compaction and after a `/clear` too. One the list does not name does not run, as an agent of an earlier process.
  */
-export async function runs($: EngineInterface, { agentId = null }: Helper): Promise<boolean> {
+export async function runs($: EngineInterface, { agentId = null }: Pick<Helper, 'agentId'>): Promise<boolean> {
   if (agentId === null) return false
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   return listed !== undefined && !hasEnded(listed.status)

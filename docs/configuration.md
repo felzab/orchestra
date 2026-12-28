@@ -34,7 +34,7 @@ that is committed with it.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with agents' work that was put aside in it | a whole number from 0 to 3650 | `7` | `person` |
+| `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
 
 ### This project
 

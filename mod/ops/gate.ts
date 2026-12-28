@@ -1,7 +1,7 @@
 // Runs the project's own check on what the session's branch holds.
 import type { EngineInterface } from 'claude-code'
-import { gateFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
+import { gateFolder, logFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
+import { asLogLine, asWork } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Passable } from '../core/types.ts'
 import { listStatus } from '../io/commit-own.ts'
@@ -10,11 +10,11 @@ import { ask } from '../io/git.ts'
 import { barOf, type Unbarred } from '../io/branch-bars.ts'
 import { logLine } from '../io/log.ts'
 import { runProject } from '../io/project-command.ts'
-import { readJson } from '../io/store.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { endUnwritten, ran, step } from '../io/work.ts'
 import { gateSteps, gateTexts } from '../text/gate.ts'
 import { noteByHand } from '../text/work.ts'
-import { type Check, findDue } from './gate-stand.ts'
+import { type Check, findDue, lastPassOf } from './gate-stand.ts'
 
 export function gate($: EngineInterface): Operation {
   return {
@@ -35,6 +35,9 @@ export function gate($: EngineInterface): Operation {
     ],
   }
 }
+
+/** A command that takes less than so many seconds is not called slower: such a run differs from the last one by chance. */
+const longRun = 60
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
@@ -75,8 +78,8 @@ async function runAll(
   const { roots, workspace } = call.place
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
-  const notRun: string[] = []
   const lines: string[] = []
+  const { items: logged } = await step(gateSteps.run, () => readLines($, logFolder(bar.folder), asLogLine))
   // A person who closed the dialog does not get it again at once.
   let mayAsk = true
   for (const command of commands) {
@@ -86,18 +89,19 @@ async function runAll(
     if (run.kind === 'notRun') {
       // A no is noted for each command the dialog showed, so only an open question could come again.
       if (run.why === 'unasked') mayAsk = false
-      notRun.push(command)
       lines.push(gateTexts.notRun(command, run.why))
       continue
     }
     const { exitCode, seconds, tail } = run
     results.push({ command, exitCode, seconds, output })
-    lines.push(gateTexts.result(command, exitCode, seconds, output))
+    const before = exitCode === 0 && seconds >= longRun ? lastPassOf(logged, command)?.seconds : undefined
+    const isSlower = before !== undefined && seconds >= 2 * before
+    lines.push(gateTexts.result(command, exitCode, seconds, output, isSlower ? before : null))
     if (exitCode !== 0 && tail !== '') lines.push(gateTexts.lastLines(tail))
   }
 
   // It answers `null` where this conversation holds no work any more.
-  const fields = { commit, commands: results, ...(notRun.length === 0 ? {} : { notRun }) }
+  const fields = { commit, commands: results }
   const note = async () =>
     (await logLine($, call, 'gateRan', fields, bar.work)) ?? { kind: 'stopped' as const }
   const unlogged = results.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))

@@ -29,7 +29,6 @@ const work = (sessions: readonly object[]): string =>
     remote: null,
     pluginVersion: '1.0.0',
     createdAt: at,
-    confirmed: at,
     end: null,
     sessions,
   })

@@ -29,21 +29,6 @@ test('a page of setting out counts from the turn it begins, where the person typ
   }
 })
 
-test('the person has read a reply once a turn after the start was answered, whether a work is held or not', async () => {
-  const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one' } as const
-  const { $, state } = makeCaller()
-  const typed = { command: 'orchestra:start', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
-  await answerCommand($, typed, run)
-  const seen: unknown[] = [state.get('hasReplied')]
-  const ends = [{ ...ended, reason: 'answer', agentId: 'a0000000000000001' }, { ...ended, reason: 'aborted' }, { ...ended, reason: 'answer' }] as const
-  for (const e of ends) {
-    await noteTurnEnd($, e, run)
-    seen.push(state.get('hasReplied'))
-  }
-  await answerCommand($, typed, run)
-  expect([...seen, state.get('hasReplied')]).toEqual([false, false, false, true, false])
-})
-
 test("the main conversation's next turn ends the set-up, and an agent's does not", async () => {
   const { $, state } = makeCaller()
   state.set('setUpOpen', true)

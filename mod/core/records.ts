@@ -15,7 +15,6 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 /** A stored yes to a command of the project's file, which the program itself reads later. */
 export interface Policy {
-  readonly id: string
   /** The person's own words. */
   readonly words: string
   /** The command as it was shown. */
@@ -38,7 +37,6 @@ export interface WrittenThing {
   readonly value: JsonValue
   /** `null` where it was written with no work in the folder, as a project's setting can be. */
   readonly work: string | null
-  readonly session: string | null
   readonly at: string
   readonly takenBack: string | null
 }
@@ -46,7 +44,6 @@ export interface WrittenThing {
 /** An entry that was open when its work ended, as it last stood. */
 export interface WaitingEntry extends LedgerEntry {
   readonly work: string
-  readonly movedAt: string
 }
 
 /** Names the conversation that works in a folder. It bars nobody and never expires. */
@@ -65,8 +62,6 @@ export interface Started {
   readonly work: string
   /** Its name, by which its record and its order stand in the work. */
   readonly name: string
-  /** As the `Agent` call named it, such as `general-purpose`. */
-  readonly type: string
   /** The session that sent it out. */
   readonly session: string
   /**
@@ -99,8 +94,6 @@ export interface Work {
   readonly remote: string | null
   readonly pluginVersion: string
   readonly createdAt: string
-  /** When the person said yes to "Shall I build this?". */
-  readonly confirmed: string | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
   /** Since when the person is away. Missing where they are not. */
@@ -166,9 +159,6 @@ export interface Helper {
   readonly state: 'dispatched' | 'running' | 'reported' | 'ended' | 'failed' | 'stopped'
   readonly report: string | null
   readonly agentId?: string | null
-  readonly type?: string
-  readonly job?: string | null
-  readonly item?: string | null
   readonly model?: string
   /** As the agent's first `turn.step` carries it: a word such as `high`, or a number. */
   readonly effort?: string | number
@@ -177,34 +167,12 @@ export interface Helper {
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** Its tree, with the `commit` it began at where that is known. */
-  readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
-  /** When the person said to keep its tree. */
-  readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
   /** The tokens of its conversation as it last ended. */
   readonly tokens?: number
-}
-
-/** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
-export interface LeftBySetUp {
-  readonly files: readonly LeftFile[]
-}
-
-interface LeftFile {
-  /** Relative to the tree. */
-  readonly path: string
-  /** False for a tracked file that the set-up changed. */
-  readonly isNew: boolean
-  /**
-   * Its size in bytes and its time of change in milliseconds, as `$.fs.list` gives both: 0 for a link and for a file the
-   * set-up deleted.
-   */
-  readonly size: number
-  readonly mtimeMs: number
 }
 
 /** One line of the ledger. `id` is `L-<n>` by one counter for the work. */
@@ -216,12 +184,10 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `class` and `ruling`, which `null` takes off.
+ * for `askedAt`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'class' | 'ruling'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt'>> {
   readonly askedAt?: string | null
-  readonly class?: LedgerEntry['class'] | null
-  readonly ruling?: number | null
   readonly id: string
   readonly at: string
   readonly event: 'change'
@@ -242,7 +208,7 @@ export interface LedgerEntry {
   readonly at: string
   /**
    * `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
-   * `finding` from an earlier version, or one this release does not know.
+   * or one this release does not know.
    */
   readonly kind: string
   readonly text: string
@@ -261,10 +227,6 @@ export interface LedgerEntry {
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
-  // For a finding of an earlier version
-  readonly class?: 'important' | 'minor' | 'optional'
-  /** The number of the ruling by which the person let it stay open. */
-  readonly ruling?: number
 }
 
 /** One question and its answer. */
@@ -320,8 +282,8 @@ export interface Report {
   readonly at: string
   /** The commit it looked at, which the program takes from the order or from the message that began the round. */
   readonly commit?: string
-  /** Its last message, as it stands. Missing in a report that an earlier version filed in fields. */
-  readonly unstructured?: string
+  /** Its last message, as it stands. */
+  readonly unstructured: string
 }
 
 /**
@@ -343,7 +305,6 @@ export const logKinds = [
   'stopped',
   'stopLifted',
   'treeMade',
-  'discarded',
   'gateRan',
   'swept',
   'heldPrompt',
@@ -364,14 +325,6 @@ interface TreeMade {
   readonly isOurs: boolean
 }
 
-interface Discarded {
-  /** The name of the agent whose work was given up. */
-  readonly agent: string
-  /** Each branch that was kept, with its last commit then. The sweep takes one only while it still ends there. */
-  readonly branches: readonly { readonly branch: string; readonly tip: string }[]
-  readonly reason: string
-}
-
 interface GateRan {
   /** The commit it ran on. */
   readonly commit: string
@@ -384,8 +337,6 @@ interface GateRan {
     /** The path of the file its output went into. */
     readonly output: string
   }[]
-  /** Each command that was due beside them and that the person has not allowed to run. */
-  readonly notRun?: readonly string[]
 }
 
 /** A permission prompt that was refused while the person was away. */
@@ -414,7 +365,6 @@ interface KindFields {
   readonly away: AwaySet
   readonly ending: EndStepDone
   readonly treeMade: TreeMade
-  readonly discarded: Discarded
   readonly gateRan: GateRan
 }
 
@@ -484,7 +434,6 @@ const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
 const policy = object<Policy>({
-  id: text,
   words: text,
   question: text,
   work: text,
@@ -498,7 +447,6 @@ const writtenThing = object<WrittenThing>({
   target: text,
   value: { default: null },
   work: textOrNull,
-  session: textOrNull,
   at: time,
   takenBack: timeOrNull,
 })
@@ -512,17 +460,15 @@ const besideEntry = {
   recommended: text,
   note: text,
   askedAt: time,
-  class: { enum: ['important', 'minor', 'optional'] },
-  ruling: ordinal,
 }
 const namesBeside = Object.keys(besideEntry) as (keyof typeof besideEntry)[]
 const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, ...besideEntry }
 
-const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt: time }, namesBeside)
+const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text }, namesBeside)
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
-const started = object<Started>({ work: text, name: text, type: text, session: text, conversation: text })
+const started = object<Started>({ work: text, name: text, session: text, conversation: text })
 
 const issue = object<Issue>(
   {
@@ -542,19 +488,15 @@ const issue = object<Issue>(
   ['isShown', 'newer'],
 )
 
-/** Kinds that an earlier version wrote. Each ran as a question does. */
-const formerKinds = ['review', 'plan']
-
 const work = object<Work>(
   {
     format: { enum: [1] },
     name: text,
-    kind: { enum: ['build', 'research', 'question', ...formerKinds] },
+    kind: { enum: ['build', 'research', 'question'] },
     workspace: text,
     remote: textOrNull,
     pluginVersion: text,
     createdAt: time,
-    confirmed: timeOrNull,
     end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
     sessions: listOf(
       object<Session>(
@@ -595,9 +537,6 @@ const helper = object<Helper>(
     state: { enum: ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped'] },
     report: textOrNull,
     agentId: text,
-    type: text,
-    job: text,
-    item: text,
     model: text,
     effort: { type: ['string', 'number'] },
     tree: text,
@@ -605,17 +544,12 @@ const helper = object<Helper>(
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
     lastEventAt: time,
-    created: { type: 'array' },
     succeeds: text,
-    keptAt: time,
     use: { type: 'number', minimum: 0 },
     tokens: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
-    'type',
-    'job',
-    'item',
     'model',
     'effort',
     'tree',
@@ -623,19 +557,11 @@ const helper = object<Helper>(
     'rounds',
     'dispatchedAt',
     'lastEventAt',
-    'created',
     'succeeds',
-    'keptAt',
     'use',
     'tokens',
   ],
 )
-
-const leftBySetUp = object<LeftBySetUp>({
-  files: listOf(
-    object<LeftFile>({ path: text, isNew: { type: 'boolean' }, size: { type: 'number' }, mtimeMs: { type: 'number' } }),
-  ),
-})
 
 const ledgerEvent: Schema = {
   type: 'object',
@@ -669,26 +595,17 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     commit: textOrNull,
     isOurs: { type: 'boolean' },
   }),
-  discarded: object<Discarded>({
-    agent: text,
-    branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
-    reason: text,
+  gateRan: object<GateRan>({
+    commit: text,
+    commands: listOf(
+      object<GateRan['commands'][number]>({
+        command: text,
+        exitCode: orNull({ type: 'integer' }),
+        seconds: { type: 'number' },
+        output: text,
+      }),
+    ),
   }),
-  gateRan: object<GateRan>(
-    {
-      commit: text,
-      commands: listOf(
-        object<GateRan['commands'][number]>({
-          command: text,
-          exitCode: orNull({ type: 'integer' }),
-          seconds: { type: 'number' },
-          output: text,
-        }),
-      ),
-      notRun: listOf(text),
-    },
-    ['notRun'],
-  ),
 }
 
 const ruling = object<Ruling>(
@@ -730,7 +647,7 @@ const asked = object<Asked>({
   ),
 })
 
-const report = object<Report>({ name: text, round: ordinal, at: time, commit: text, unstructured: text }, ['commit', 'unstructured'])
+const report = object<Report>({ name: text, round: ordinal, at: time, commit: text, unstructured: text }, ['commit'])
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {
@@ -747,7 +664,6 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   '<work>/ledger/<k>.jsonl': { anyOf: [ledgerOpen, ledgerChange, ledgerClose] },
   '<work>/agents/<NAME>.json': helper,
   '<work>/reports/<NAME>.<round>.json': report,
-  '<work>/<session>/scratch/agent-<id>/set-up.json': leftBySetUp,
 }
 
 // The readers
@@ -799,14 +715,8 @@ export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
 export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
-const asAnyWork: Form<Work> = versioned(formOf(work))
-/** A work of a kind that is no more reads as a question. */
-export const asWork: Form<Work> = (value) => {
-  const read = asAnyWork(value)
-  return read.kind === 'fits' && formerKinds.includes(read.value.kind) ? { ...read, value: { ...read.value, kind: 'question' } } : read
-}
+export const asWork: Form<Work> = versioned(formOf(work))
 export const asHelper: Form<Helper> = formOf(helper)
-export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAsked: Form<Asked> = versioned(formOf(asked))
 export const asReport: Form<Report> = formOf(report)
@@ -825,13 +735,10 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-const emptied = ['askedAt', 'class', 'ruling'] as const
-/** Leaves a `null` of the fields in `emptied` standing, by which a change takes the field off. */
+/** Leaves a `null` in `askedAt` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
-  if (read.kind !== 'fits' || !isObject(value)) return read
-  const off = Object.fromEntries(emptied.filter((name) => value[name] === null).map((name) => [name, null]))
-  return { kind: 'fits', value: { ...read.value, ...off } }
+  return read.kind === 'fits' && isObject(value) && value.askedAt === null ? { kind: 'fits', value: { ...read.value, askedAt: null } } : read
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -844,13 +751,6 @@ export const asLedgerLine: Form<LedgerLine> = (value) => {
   if (event === 'close') return asLedgerClose(value)
   return asLedgerOpen(value)
 }
-
-/**
- * Whether the agent was stopped, ended with an error before it had reported, or was not seen to end. Its copy of the
- * project is kept, since Git names no file in it that it ignores.
- */
-export const isCutShort = ({ state, report }: Helper): boolean =>
-  state !== 'reported' && state !== 'ended' && (state !== 'failed' || report === null)
 
 /**
  * The entries no line has closed, each as it last stood, in the order they were opened. An id is the entry's that opened
