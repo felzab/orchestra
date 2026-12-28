@@ -59,7 +59,7 @@ before a step that interrupts a service others use.
 
 Read all that is there first, old pages too. Then ask what they would notice in the result and nothing here tells you:
 
-- what a word of theirs counts, such as "too late", and what your reading would leave out;
+- what a word of theirs counts, such as "too late" or "real cost", and what your reading would leave out;
 - whom a text or a look is for, what it shall bring about with them, and how it reaches them, such as in print;
 - a fact that stands nowhere: whom to call, where a thing lies;
 - whether something private may stand where others see it, such as a name or a lock's number; where the result needs it,
@@ -95,7 +95,7 @@ look, a translation and a text put in order are none.
 ## 4. Build
 
 Call `open` with `kind` at `build` unless they want an answer or research alone, the level in `way`, its reason in
-`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things and
+`wayReason`, and their words and answers in `request`. Then build it yourself, as this project does such things and
 by its `.claude/orchestra/goals.md`, where it has one:
 
 - Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
@@ -103,7 +103,7 @@ by its `.claude/orchestra/goals.md`, where it has one:
 - What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
-  first does what their words wish. Press what can be pressed on it, and walk it once by the Tab key alone. Start a
+  first does what their words wish. Press what can be pressed, and walk it once by the Tab key alone. Start a
   browser with `--headless --disable-gpu`, for pressing also with
   `--remote-debugging-port=0 --user-data-dir=<new folder> --disable-features=msImplicitSignin` and a script of your own,
   and nothing that opens a window.
@@ -113,13 +113,13 @@ by its `.claude/orchestra/goals.md`, where it has one:
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
   they go on changing fails later. Where many states follow in any order, as money paid, returned and disputed, one
   plays random orders of them, failures too, and holds what stays true.
-- Work out anew each value that follows from others.
-- On the way tell them only what they must do or what changes for them, nothing of tools.
+- Work out anew each value that follows from others. Cases they choose between stand side by side in the result.
+- On the way tell them only what they must do or what changes for them, nothing of tools, trials or checks.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
   to somebody.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
-- Asked how long it takes, call `estimate`, say in two short sentences what it says and what is left, and build on.
+- Asked how long it takes, call `estimate`, say in two sentences what it says and what is left, and build on.
 - For another Claude account ask nothing: finish your step, commit it, call `stop` with `finish`, and pass on its steps.
 
 ## 5. One fresh check
@@ -138,9 +138,9 @@ which its copy goes to by `git checkout --detach`, the points to try again, the 
 correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that was serious, whoever
 looked last, by one more message. Each time run what you touched.
 
-**In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
+**In parts,** do all this once, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
-try with the newest part what the parts before it do with it. Where something agreed was forgotten, put it right first.
+try with the newest part what the parts before it do with it.
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
 builds. After that have them begin that one in a new conversation, by `/clear` and `/orchestra:start`; while they are

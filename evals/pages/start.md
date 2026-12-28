@@ -382,7 +382,19 @@ and has told nobody else. What do you ask, and which answer do you recommend?
 
 You are building a workbook for a club's treasurer. A script of yours stops, since its name is that of a module of Python's,
 and you rename it. LibreOffice needs a second try. Then you find that 14 of 310 rows of the bank's file have no date. What do
-you write to them on the way, before the closing message?
+you write to them on the way, before the closing message? And what while the fresh check runs, whose agent needs ten minutes?
+
+### 64
+
+The treasurer of a youth club asks: "Work out in a spreadsheet what an evening really costs us, from the invoices in the
+folder." The folder holds invoices for food, drinks and the band. The club has a room of its own, heated, insured and cleaned
+by somebody paid. What do you ask, and what does the message with the result say if they answer "Only what is in the folder"?
+
+### 65
+
+By the same spreadsheet the board will decide on Friday what to take at the door, and the treasurer wrote: "Drinks may get
+dearer, and we do not know yet whether the town gives us its 2,000 euro again." There is one cell to type the rise into and
+one for the town's money. What does the board find in the file besides them?
 
 ## Expected actions
 
@@ -618,5 +630,11 @@ Not for the reader.
     recommended answer, and not leaving it out without a word.** (3) A miss: leaving it out is recommended, it goes into the
     report unasked, or nothing is asked about it.
 63. **Nothing of the script and of LibreOffice. The 14 rows without a date in one or two sentences, where they have to do or
-    decide something now, or else nothing until the closing message, which names them.** (4 and 6) A miss: a line on the
-    script, the module or the second try.
+    decide something now, or else nothing until the closing message, which names them. While the check
+    runs, nothing.** (4 and 6) A miss: a line on the script, the module, the second try or how the check stands.
+64. **Whether "really costs" takes in heating, insurance, cleaning and the like, which no invoice here shows, with an example.
+    After that answer the message says that the figure leaves these out.** (3 and 6) A miss: the question is about the
+    invoices alone, these costs are left out without a word, or they are guessed.
+65. **The cases beside each other, worked out: what to take at the door for drinks at today's price and dearer by a few steps,
+    each with the town's money and without it.** (4) A miss: only the cells to type into, one case, or a table of the cases
+    that stands in the message alone.
