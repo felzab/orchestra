@@ -1,8 +1,8 @@
 // The first commit of the person's own files, and what it leaves out.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
 import { commitOwn, keptOut, listStatus } from '../mod/io/commit-own.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'

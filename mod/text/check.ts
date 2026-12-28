@@ -1,22 +1,17 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
+import type { Changes } from '../core/changed-lines.ts'
 import { fenceOf } from '../core/report.ts'
-import { type Level, linesOfOwnSize } from '../core/check.ts'
+import { type Level, linesOfLargeCheck, linesOfOwnSize } from '../core/check.ts'
+import type { Errand } from '../core/records.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
 
 const block = (text: string): string => `---\n${text.trim()}\n---`
 
-/** What stands before it in an order says where the result is. */
-const asked = 'What the person asked for, in their words:'
-
-/** The lines the program reads at the head of an order, which the agent's prompt leaves out. */
-export const headTexts = {
-  agent: (name: string) => `Agent: ${name}`,
-  /** The agent in whose place this one goes out. */
-  succeeds: (name: string) => `Succeeds: ${name}`,
-  /** The commit that is looked at. */
-  reads: (commit: string) => `Reads: ${commit}`,
-}
+/** How a line behind the prompt opens that gives an agent one harm alone. */
+const harmOpening = 'Make this happen:'
+/** How a line opens by which whoever checks a large work follows each thing. The start page has Claude write one of its own. */
+const followOpening = 'Follow each thing that is kept'
 
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
@@ -31,20 +26,13 @@ export const checkOrderTexts = {
   /** Of a result that no commit since the start holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
   noCommit: (folder: string, hasPlace: boolean): string =>
     `The work to check stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
-  request: (words: string): string => `${asked}\n\n${block(words)}`,
-  /**
-   * Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. The opening
-   * names no file, and its words, such as "copy" and "mail", are left out.
-   */
-  whereIn: (order: string): string =>
-    order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands [^\n]*/, ''),
+  request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   /**
    * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
    * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
    */
   follow:
-    'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
-  isFollowing: /\bFollow each thing that is kept\b/i,
+    `${followOpening}, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?`,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of the project's own goals. Whoever has one harm alone gets none, since its order says to leave all else. */
@@ -63,8 +51,6 @@ export const checkOrderTexts = {
   /** Behind the one harm, where somebody with one harm had looked before. */
   harmSince: (seen: string, commit: string): string =>
     `The work was checked before, at the commit ${seen}. Begin with what came since, as \`git diff ${seen} ${commit}\` shows it, and then try the same in what stood before.`,
-  /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
-  harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
   /**
    * The words on the tests found a test that holds nothing in each of six readings of small works, and every harm was tried in
    * them all the same. In a large one a break for each thing asked for took most of the time and found nothing of weight, so
@@ -82,15 +68,10 @@ export const checkOrderTexts = {
             'Name a missing test only where otherwise nobody would see the harm.',
         ].join('\n\n')
       : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
-  /** For whoever `end` has sent out for what was built after an earlier check. By this line their order is known again. */
+  /** For whoever `end` has sent out for what was built after an earlier check, as a line behind the prompt, by which `errandIn` knows them, and in their order. */
   further: (commit: string): string => `The newest part is all that changed since the commit ${commit}, and no check has reached it yet.`,
-  isFurther: /^The newest part is all that changed since the commit [0-9a-f]+, and no check has reached it yet\.$/m,
-  /**
-   * Behind the prompt of whoever goes out in place of one that checked and would cost more to wake. By this line the order is
-   * written for what changed alone.
-   */
+  /** Behind the prompt of whoever goes out in place of one that checked and would cost more to wake. `errandIn` reads it. */
   inPlace: (checker: string): string => `This check takes the place of ${checker}.`,
-  placeBehind: /^This check takes the place of (CHECK(?:-\d+)?)\.$/m,
   /**
    * What that one left. `message` was written to it, and the files it names count as named to the new one. One on a wish
    * holds a block of the person's words, so another fence stands around it.
@@ -104,14 +85,37 @@ export const checkOrderTexts = {
     'and look for what the change broke elsewhere. The rest was checked before, so read of it only what this needs.',
   /** Behind the one harm, in place of one that had it. */
   changedOfHarm: (seen: string): string => `Begin with what changed since the commit ${seen} and with what the message names.`,
-  /** The same harm as an order of either form holds it. */
-  harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
   /** `browser` is the path of the one that stands here, or `null` where none was found. */
   answer: (browser: string | null): string =>
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
     (browser === null ? '' : `The browser here is \`${browser}\`, so look for no other. `) +
     'Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
+
+/** What fills the gap in the line of `lines` that is this sentence, or `null` where none is. */
+function gapIn(lines: readonly string[], sentence: (gap: string) => string): string | null {
+  const [before = '', behind = ''] = sentence('\n').split('\n')
+  const line = lines.find((one) => one.startsWith(before) && one.endsWith(behind))
+  return line === undefined ? null : line.slice(before.length, line.length - behind.length)
+}
+
+/**
+ * What the lines behind the prompt of a call send an agent out for. The two sentences that orchestra gives stand each on a
+ * line of its own, and behind the opening of the harm all is the harm.
+ */
+export function errandIn(behind: string): Errand {
+  const lines = behind.split(/\r?\n/)
+  const { further: since, inPlace } = checkOrderTexts
+  const further = gapIn(lines, since)
+  const succeeds = gapIn(lines, inPlace)
+  const given = [...(further === null ? [] : [since(further)]), ...(succeeds === null ? [] : [inPlace(succeeds)])]
+  const own = lines.filter((line) => !given.includes(line)).join('\n')
+  const [, where = own, harm] = new RegExp(`^([^]*?)\\b${harmOpening}\\s*([^]+?)[\\s.]*$`).exec(own) ?? []
+  return { where: where.trim(), harm: harm?.replace(/\s+/g, ' ') ?? null, further, succeeds }
+}
+
+/** Whether Claude wrote with two examples of the work what to follow, so that the general sentence is not needed. */
+export const isFollowing = (where: string): boolean => where.toLowerCase().includes(followOpening.toLowerCase())
 
 /** What is said of a later wish. */
 export const wishTexts = {
@@ -126,16 +130,6 @@ export const wishTexts = {
   takenBack: (ids: readonly string[]): string =>
     `What the work had left in this project's list is its own again, and \`settle\` finds it by its number alone now: ${ids.map((id) => `\`${id}\``).join(', ')}.`,
 }
-
-/** Above so many changed lines that one check looks at, one more agent goes out beside it: section 5 of the start page. */
-export const linesOfLargeCheck = 5000
-
-/**
- * Up to so many lines that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the
- * first named 12 of 25 known faults and the second 5 and 3, and at 39,000 the second held. Nothing was measured between the
- * two, so the bound is a judgement.
- */
-export const linesForOwnHarm = 20_000
 
 /** Behind the message to somebody who may be gone, as one that worked for an earlier conversation is. */
 const orElse = (call: string): string => `Where it does not arrive and no other call comes in its place, make this one, as it stands:\n${call}`
@@ -152,13 +146,6 @@ function files(paths: readonly string[]): string {
 
 const changedIn = (count: number | null, paths: readonly string[]): string =>
   count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`
-
-interface Changes {
-  readonly paths: readonly string[]
-  readonly changedLines: number
-  /** Whether one changed in which Git counts no lines. */
-  readonly hasUncounted: boolean
-}
 
 /** Those who looked at the last commit that was checked, where not all looked at that one alone. */
 interface Later {
@@ -208,11 +195,11 @@ export const checkTexts = {
 
   // Why `end` keeps the session open
   /** `what` is all of it, a wish that somebody fresh checks for its size, or what was built after the last check. */
-  unchecked: (call: string, what: 'all' | 'wish' | 'further' = 'all'): string =>
+  unchecked: (call: string, what: 'all' | 'wish' | 'part'): string =>
     `Nobody who did not build it has checked ${{
       all: 'it yet',
       wish: `the last wish yet, which changed more than about ${String(linesOfOwnSize)} lines`,
-      further: `what was built after the last check yet, more than about ${String(linesOfOwnSize)} lines`,
+      part: `what was built after the last check yet, more than about ${String(linesOfOwnSize)} lines`,
     }[what]}. ` +
     `Commit what stands, and make this call as it stands:\n${call}`,
   wishUnchecked: (name: string, message: string, call: string): string =>
@@ -220,7 +207,7 @@ export const checkTexts = {
   orElse,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** What somebody is to make happen beside a check above `linesForOwnHarm`, and at `thorough` beside each large one. */
-  missingHarm: 'Make this happen: I am told that everything is finished, and I rely on it, although something I asked for is missing and nobody says so.',
+  missingHarm: `${harmOpening} I am told that everything is finished, and I rely on it, although something I asked for is missing and nobody says so.`,
   /**
    * `harm` is which one is asked for: this work's own, which Claude writes, or `missingHarm`, which the call holds, as it does
    * for both. Nothing tells which of the two has answered.
@@ -228,7 +215,7 @@ export const checkTexts = {
   largeCheck: (call: string, harm: 'own' | 'missing' | 'both'): string => {
     const ofStage = 'Of a stage, say before the last line of the prompt what only a later one brings.'
     return `The check looked at more than about ${String(linesOfLargeCheck)} lines, so ${harm === 'both' ? 'two more are' : 'one more is'} asked for beside it. ${{
-      own: "Make this call with one line more behind its prompt, \"Make this happen: \" and this work's own harm",
+      own: `Make this call with one line more behind its prompt, "${harmOpening} " and this work's own harm`,
       missing: `${ofStage} Make this call`,
       both: `${ofStage} Make this call, unless one with its harm has answered beside this check, and one with the next number and this work's own harm in its place, unless that one has`,
     }[harm]}:\n${call}`
@@ -280,23 +267,8 @@ export const checkTexts = {
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
-  /** `line` is one of `updates`. */
+  /** `line` is one of `updateTexts`. */
   howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
-  /** How to switch them on. */
-  updates: {
-    terminal:
-      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
-    app:
-      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-    /** Where Claude Code does not say which of the two it is. */
-    either:
-      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
-      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-  },
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
@@ -314,6 +286,3 @@ export const checkSteps = {
   sayUpdates: 'say how updates come',
   giveFresh: 'order a fresh agent in place of one that rests',
 }
-
-/** Above so many changed lines Claude asks itself whether one conversation can still hold the work. */
-export const mostLines = 7000

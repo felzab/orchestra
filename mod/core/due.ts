@@ -23,19 +23,16 @@ interface Due {
   readonly sentence: string
 }
 
-/** What `toldDue` holds of this line begins so, since the text on the week's stop notes there too. */
-const mark = 'due '
-
 /**
- * The line, or `null` where nothing is due that `told` does not hold, and what `told` is from then on. A thing that is not
- * due now, or is silent, leaves `told`, so that it is named once it is due again.
+ * The line, or `null` where nothing is due that `told` does not hold, and the keys of all that is due. A thing that is not
+ * due now, or is silent, is not among them, so that it is named once it is due again.
  */
 export function nameDue(facts: DueFacts, told: readonly string[]): { readonly line: string | null; readonly told: readonly string[] } {
   const due = [...findCome(facts), ...findQuestions(facts), ...(facts.isWeekHeld ? [] : findAlone(facts))]
-  const fresh = due.filter(({ key }) => !told.includes(`${mark}${key}`))
+  const fresh = due.filter(({ key }) => !told.includes(key))
   return {
     line: fresh.length === 0 ? null : [dueTexts.opening, ...fresh.map(({ sentence }) => sentence)].join(' '),
-    told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
+    told: due.map(({ key }) => key),
   }
 }
 
@@ -82,14 +79,18 @@ function findCome(facts: DueFacts): readonly Due[] {
   })
 }
 
-function whyCome({ kind, trigger = '' }: LedgerEntry, { isWeekHeld, helpers, running }: DueFacts): string | null {
-  if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
-  // The lift of the stop names it too, and the turn may have ended before it went out.
-  if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
-  // Where an agent runs, the text at its end names what waits for a free place.
-  if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
-  const [, name] = /^reported:(.+)$/.exec(trigger) ?? []
-  const agent = kind === 'action' ? helpers.find((one) => one.name === name) : undefined
-  if (agent === undefined || agent.state === 'dispatched' || agent.state === 'running') return null
-  return agent.state === 'reported' ? dueTexts.reported(agent.name) : dueTexts.unreported(agent.name)
+function whyCome({ trigger }: LedgerEntry, { isWeekHeld, running }: DueFacts): string | null {
+  if (isWeekHeld) return null
+  switch (trigger) {
+    case 'reset':
+      return dueTexts.weekFree
+    // The lift of the stop names it too, and the turn may have ended before it went out.
+    case 'go-on':
+      return dueTexts.wentOn
+    // Where an agent runs, the text at its end names what waits for a free place.
+    case 'slot':
+      return running.length > 0 ? null : dueTexts.slotFree
+    default:
+      return null
+  }
 }

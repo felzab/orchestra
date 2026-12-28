@@ -13,7 +13,6 @@ import { runProject } from '../io/project-command.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { endUnwritten, ran, step } from '../io/work.ts'
 import { gateSteps, gateTexts } from '../text/gate.ts'
-import { noteByHand } from '../text/work.ts'
 import { type Check, findDue, lastPassOf } from './gate-stand.ts'
 
 export function gate($: EngineInterface): Operation {
@@ -28,11 +27,6 @@ export function gate($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runGate($, call),
-    byHand: [
-      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that changed in this session since that command last ended with 0; in doubt run them all.",
-      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. Run them only where git status lists no file of this work, or none but a change that the person wants left as it is.',
-      noteByHand,
-    ],
   }
 }
 

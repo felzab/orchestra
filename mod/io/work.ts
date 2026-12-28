@@ -2,13 +2,14 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { hasNotReported } from '../core/holder.ts'
-import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, type LogLine, type Work } from '../core/records.ts'
+import { logFolder, workFolder } from '../core/paths.ts'
+import { asLogLine, type LogLine, type Work } from '../core/records.ts'
 import type { Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 import { workTexts } from '../text/work.ts'
 import type { Settled } from './holder.ts'
-import { readEntries, readLines } from './store.ts'
+import { readLines } from './store.ts'
+import { type WorkFiles, workFiles } from './work-files.ts'
 
 /** What the files of a work's folder say of it. */
 export interface WorkState {
@@ -19,12 +20,14 @@ export interface WorkState {
   readonly helpers: readonly string[]
 }
 
-export async function readState($: EngineInterface, scope: Scope, work: Work): Promise<WorkState> {
-  const folder = workFolder(scope.place.roots, work.name)
-  const [lines, agents] = await Promise.all([
-    readLines($, logFolder(folder), asLogLine, 1),
-    readEntries($, agentsFolder(folder), asHelper),
-  ])
+/** `files` are handed over where somebody else reads them for the same answer. */
+export async function readState(
+  $: EngineInterface,
+  scope: Scope,
+  work: Work,
+  files: WorkFiles = workFiles($, workFolder(scope.place.roots, work.name)),
+): Promise<WorkState> {
+  const [lines, agents] = await Promise.all([readLines($, logFolder(files.folder), asLogLine, 1), files.agents()])
   const last = work.sessions.at(-1)
   return {
     work,

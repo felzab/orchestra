@@ -5,8 +5,8 @@ import { keyOf, waitingFolder } from '../mod/core/paths.ts'
 import type { LedgerEntry } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { readOpen } from '../mod/io/ledger.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -59,28 +59,25 @@ test('each kind is opened with its holder, listed by status and closed, and what
     { kind: 'dispatch', text: 'Start CHECK-2.', holder: 'coordinator', trigger: 'slot', agent: 'CHECK-2' },
     { kind: 'message', text: 'Go on.', holder: 'coordinator', trigger: 'go-on', agent: 'CHECK' },
     { kind: 'question', text: 'Which port?', holder: 'coordinator', agent: 'CHECK' },
-    { kind: 'action', text: 'Look at the till.', holder: 'coordinator', trigger: 'slot' },
   ])
-  const triggers = ['reported:CHECK', 'slot', 'reset', 'go-on']
   const opened: readonly (JsonObject & { kind: string; text: string; holder: string })[] = [
     { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
     { kind: 'upstream', text: 'The printer driver stops.', holder: 'https://example.org/issues/7' },
     { kind: 'question', text: 'Which colour?', holder: 'person', options: ['Red', 'Blue'], recommended: 'Red' },
-    ...triggers.map((trigger) => ({ kind: 'action', text: `At ${trigger}.`, holder: 'coordinator', trigger })),
   ]
   const { text } = await one.settle({ open: opened })
   expect(text.split('\n\n')).toEqual([
-    settleTexts.opened(opened.map(({ kind }, index) => ({ id: `L-${String(index + 5)}`, kind }))),
-    settleTexts.waitsOnThem(['L-5', 'L-7']),
+    settleTexts.opened(opened.map(({ kind }, index) => ({ id: `L-${String(index + 4)}`, kind }))),
+    settleTexts.waitsOnThem(['L-4', 'L-6']),
   ])
-  expect((await one.open()).slice(4)).toMatchObject(opened)
+  expect((await one.open()).slice(3)).toMatchObject(opened)
   const listed = await one.status()
   for (const [index, { text: said, kind, holder }] of opened.entries()) {
     const has = { coordinator: 'Claude has it', person: 'waits for you' }[holder] ?? `with: ${holder}`
-    expect(listed).toContain(`- L-${String(index + 5)}: "${said}" (${kind}, ${has})`)
+    expect(listed).toContain(`- L-${String(index + 4)}: "${said}" (${kind}, ${has})`)
   }
 
-  const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'moot', 'ruled', ...triggers.map(() => 'moot')]
+  const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'ruled']
   const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: how === 'ruled' ? 'ruling 5' : 'Seen.' }))
   one.steps.length = 0
   expect((await one.settle({ close })).exitCode).toBe(0)
@@ -102,19 +99,16 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
   const seen = { id: 'L-1', how: 'fixed', evidence: 'Seen.' }
   const malformed: readonly (readonly [string, JsonObject])[] = [
     [settleTexts.nothingGiven, {}],
-    [settleTexts.needs('open[0].trigger', 'action'), { open: [{ kind: 'action', text: 'Look.', holder: 'coordinator' }] }],
     [settleTexts.needs('open[1].options', 'question'), { open: [step, { kind: 'question', text: 'Which?', holder: 'person', recommended: 'Red' }] }],
-    [settleTexts.notOf('open[0].trigger', 'step'), { open: [{ ...step, trigger: 'slot' }] }],
+    [settleTexts.notOf('open[0].options', 'step'), { open: [{ ...step, options: ['Red', 'Blue'] }] }],
     [settleTexts.forPerson('open[0].holder'), { open: [{ ...question, holder: 'coordinator' }] }],
     [settleTexts.notAnOption('open[0].recommended'), { open: [{ ...question, recommended: 'Green' }] }],
     [settleTexts.apart, { close: [seen, { ...seen, id: 'old-L-1' }] }],
     [settleTexts.apart, { open: [step], close: [{ ...seen, id: 'old-L-1' }] }],
-    ['"open[0].kind" takes action, step, upstream or question', { open: [{ kind: 'claim', text: 'The till is slow.', holder: 'coordinator' }] }],
-    ['trigger', { open: [{ kind: 'action', text: 'Look.', holder: 'coordinator', trigger: 'landed:S1' }] }],
+    ['"open[0].kind" takes step, upstream or question', { open: [{ kind: 'claim', text: 'The till is slow.', holder: 'coordinator' }] }],
   ]
   for (const [says, input] of malformed) expect([input, await one.settle(input)]).toEqual([input, { exitCode: 2, text: expect.stringContaining(says) }])
   const refused: readonly (readonly [string, JsonObject])[] = [
-    [settleTexts.noAgent('reported:CHECK-7'), { open: [step, { kind: 'action', text: 'Look.', holder: 'coordinator', trigger: 'reported:CHECK-7' }] }],
     [settleTexts.notOpen('L-9'), { close: [seen, { ...seen, id: 'L-9' }] }],
     [settleTexts.twice('L-1'), { close: [seen, seen] }],
     [settleTexts.onlyMoot('L-2'), { close: [{ ...seen, id: 'L-2' }] }],

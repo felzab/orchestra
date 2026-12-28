@@ -8,7 +8,7 @@ import { asWork, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
-import { canBeOwn, findStarted, lookFor } from './agents.ts'
+import { canBeOwn, findListed, findStarted, lookFor } from './agents.ts'
 import { historyOf } from './history.ts'
 import { findRoots, readJson } from './store.ts'
 import { treeOf } from './tree-record.ts'
@@ -17,8 +17,11 @@ import { spellOrNull, spellPath } from './workspace.ts'
 export interface OwnPlaces {
   /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where it has none to read. */
   readonly session: string | null
-  /** The other folders it reads, as orchestra puts them together: whoever compares a path spells them. */
-  readonly reads: readonly string[]
+  /**
+   * The folder of its work, which it reads, as orchestra puts it together, and its name there, or `null` where another
+   * conversation has the work. Whoever compares a path spells the folder.
+   */
+  readonly own: { readonly folder: string; readonly name: string } | null
   /** Its scratch folder, spelled, or `null` where it has none to write in. */
   readonly scratch: string | null
   /** The places it may change, for whoever refuses a change: found when it is called, since a read needs none of them. */
@@ -37,7 +40,7 @@ interface OwnPlace {
  * then asks, and the person is told once which file keeps the agent's reads shut.
  */
 export async function placesOf($: EngineInterface, scope: Scope, agentId: string): Promise<OwnPlaces | null> {
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   if (listed !== undefined && !canBeOwn(listed.type)) return null
   const started = await findStarted($, agentId)
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
@@ -67,8 +70,8 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     }
     return found
   }
-  const reads = kept === null ? [] : [workFolder(roots, kept.work)]
-  return { session, reads, scratch, changes }
+  const own = kept === null ? null : { folder: workFolder(roots, kept.work), name: kept.name }
+  return { session, own, scratch, changes }
 }
 
 /**

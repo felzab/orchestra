@@ -20,7 +20,6 @@ export function override($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runOverride($, call),
-    byHand: ['A refusal by rule stays a refusal: ask the person.'],
   }
 }
 

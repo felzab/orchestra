@@ -11,18 +11,17 @@ import {
   minutesBetween,
   typePage,
 } from '../core/holder.ts'
-import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asWork, type Held, type Session, type Work } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
-import { setOffered } from '../events/offer.ts'
-import { dispatchSteps } from '../text/dispatch.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { isUnderWay, recordFile, runs } from './agents.ts'
-import { recordFault, showFault } from './fault.ts'
+import { orFault } from './fault.ts'
+import { setOffered } from './offered.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
+import { readRecord } from './work-record.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
   return readJson($, heldFile(scope.place), asHeld)
@@ -233,25 +232,19 @@ export async function takeFolder(
   return { kind: 'written' }
 }
 
-/** Where a fault of `markGone` came up: wherever a conversation goes on with a session. */
-const gonePlace: FaultPlace = { event: 'folder.take', operation: null, tool: null, agentId: null }
-
 /**
  * Sets to `stopped` each record of the open session of this work that reads `dispatched` or `running` and whose agent
  * does not run by `runs`, so that nobody waits for an agent that died with an earlier process. One the list names as
  * running, as after a `/clear` in the same process, stays as it is. Run where a conversation goes on with a session, and
  * at each later call of it that changes the work, since a record that another program held then is written now. In such
  * a call (`wasNamed`) one without an id is this conversation's own dispatch on its way, and stays too.
- * What cannot be read or written is one fault, which it records and shows, and it throws nothing.
+ * What cannot be read or written is one fault, and costs the call nothing.
  */
 export async function markGone($: EngineInterface, scope: Scope, work: string, wasNamed = false): Promise<void> {
-  try {
+  await orFault($, { event: 'folder.take', scope, signal: scope.signal }, takeoverStrings.markGone, async () => {
     const missed = await findMissed($, scope, work, wasNamed)
     if (missed !== null) throw new Error(missed)
-  } catch (error) {
-    if (scope.signal.aborted) return
-    showFault($, gonePlace, await recordFault($, scope, new StepFailed(takeoverStrings.markGone, error), gonePlace))
-  }
+  })
 }
 
 /**
@@ -260,11 +253,10 @@ export async function markGone($: EngineInterface, scope: Scope, work: string, w
  * block names it, so it is no fault at each call.
  */
 async function findMissed($: EngineInterface, scope: Scope, work: string, wasNamed: boolean): Promise<string | null> {
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
+  const record = await readRecord($, scope, work)
   if (record.kind === 'unreadable') return isPassing(record.file) ? record.file.cause : null
-  const open = record.kind === 'found' ? findOpenSession(record.value) : null
-  if (open === null) return null
+  if (record.kind !== 'found' || record.session === null) return null
+  const { folder, session: open } = record
   const agents = await readEntries($, agentsFolder(folder), asHelper)
   const causes: string[] = agents.unreadable.filter(isPassing).map(({ cause }) => cause)
   for (const { value } of agents.items) {
@@ -319,30 +311,4 @@ export async function look($: EngineInterface, scope: Scope): Promise<Standing> 
   if (heldWork === null) return { kind: 'stranger' }
   if (held.kind === 'unreadable') return { kind: 'unknown', file: held.file }
   return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
-}
-
-/** The live session of the work a conversation holds. */
-export interface Live {
-  /** The name of the work. */
-  readonly work: string
-  /** Its folder. */
-  readonly folder: string
-  readonly kind: Work['kind']
-  readonly session: Session
-}
-
-/**
- * The session of the work this conversation holds, where it has no end. Where the folder's file or the work's record
- * cannot be read, nothing tells whether a session is live: that is a fault.
- */
-export async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
-  if (standing.kind !== 'holds') return null
-  const folder = workFolder(scope.place.roots, standing.held.work)
-  const read = await readJson($, workFile(folder), asWork)
-  if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
-  if (read.kind !== 'found' || read.value.end !== null) return null
-  const session = findOpenSession(read.value)
-  return session === null ? null : { work: standing.held.work, folder, kind: read.value.kind, session }
 }

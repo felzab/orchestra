@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Away, Session } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { readAway, tellWhileAway } from '../mod/io/away.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const at = recorded.createdAt

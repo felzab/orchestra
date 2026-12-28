@@ -21,14 +21,13 @@ import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadab
 import { isUnderWay, runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
 import { askShort } from '../io/long-question.ts'
-import { removeFolder } from '../io/remove-folder.ts'
+import { removeAlone, removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
 import { isTemporary, reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
 import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
-import { statePage } from '../text/work.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
@@ -52,9 +51,6 @@ export function remove($: EngineInterface): Operation {
     // To take the folder would mark the agents of the conversation that holds it as stopped, before anybody has answered.
     changes: 'outside the work',
     handler: (call) => runRemove($, call),
-    byHand: [
-      `Delete the files and folders yourself that ${statePage}#a-work-is-to-go-altogether lists. Claude never does this by hand.`,
-    ],
   }
 }
 
@@ -415,8 +411,8 @@ async function takeThing($: EngineInterface, { path, inside }: Thing): Promise<r
   const stayed: Unreadable[] = []
   for (const one of inside) stayed.push(...(await takeThing($, one)))
   if (stayed.length > 0) return stayed
-  const removed = await reach($, path, $.fs.remove(path))
-  if (removed.kind !== 'unreadable') return []
-  const { file } = removed
-  return [file.reason.includes('ENOTEMPTY') ? { ...file, reason: removeTexts.notEmpty } : file]
+  const removed = await removeAlone($, path)
+  if (removed.kind === 'unreadable') return [removed.file]
+  const isFull = removed.kind === 'found' && removed.value === 'full'
+  return isFull ? [{ path, line: null, cause: 'held', reason: removeTexts.notEmpty }] : []
 }

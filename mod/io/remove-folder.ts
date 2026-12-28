@@ -1,8 +1,8 @@
 // The removal of a folder with all that lies in it. Claude Code removes one name at a time and no folder that holds anything.
 import type { EngineInterface } from 'claude-code'
 import { takeInGroups } from '../core/groups.ts'
-import type { Unreadable } from '../core/types.ts'
-import { reach } from './store.ts'
+import type { Found, Unreadable } from '../core/types.ts'
+import { codeOf, reach } from './store.ts'
 
 /**
  * Deletes the folder, the deepest first, and gives each path that stayed with the reason; one that is gone already is no
@@ -14,18 +14,23 @@ import { reach } from './store.ts'
  * D81).
  */
 export async function removeFolder($: EngineInterface, path: string): Promise<readonly Unreadable[]> {
-  // Of the path given no listing tells whether it is a link. Its removal does: it takes a link away, and fails for a
-  // folder that holds something, which alone is then listed.
+  // Of the path given no listing tells whether it is a link. Its removal does: it takes a link away, and a folder that
+  // holds something, which stays, is then listed.
+  const removed = await removeAlone($, path)
+  if (removed.kind === 'unreadable') return [removed.file]
+  return removed.kind === 'found' && removed.value === 'full' ? emptyAndRemove($, path) : []
+}
+
+/** Deletes a file, a link or an empty folder, and finds `full` for a folder that holds something, which stays. */
+export function removeAlone($: EngineInterface, path: string): Promise<Found<'gone' | 'full'>> {
   const removal = $.fs.remove(path).then(
     () => 'gone' as const,
     (error: unknown) => {
-      if (/ failed: ENOTEMPTY/.test(String(error))) return 'full' as const
+      if (codeOf(error) === 'ENOTEMPTY') return 'full' as const
       throw error
     },
   )
-  const removed = await reach($, path, removal)
-  if (removed.kind === 'unreadable') return [removed.file]
-  return removed.kind === 'found' && removed.value === 'full' ? emptyAndRemove($, path) : []
+  return reach($, path, removal)
 }
 
 /**

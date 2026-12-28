@@ -2,9 +2,10 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LogLine, Work } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { beginTurn } from '../mod/events/turn.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { makeTree, remakeTree } from '../mod/io/tree-fallback.ts'
+import { gitTexts } from '../mod/text/git.ts'
 import { treeFallbackTexts } from '../mod/text/tree-fallback.ts'
 import { agentFiles, data, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -213,7 +214,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
       () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: dubious\n' }),
       'fatal: dubious',
     ],
-    ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
+    ['for-each-ref', () => Promise.reject(new Error('git failed to start')), gitTexts.missing],
     ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'git worktree list --porcelain: fatal: damaged'],
     ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
   ] as const) {

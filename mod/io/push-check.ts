@@ -29,8 +29,9 @@ type Ask = (...args: readonly string[]) => Promise<string | null>
 /** What Git prints, or `null` where it ends with 1, by which it says "none" to these questions. */
 async function say($: EngineInterface, folder: string, args: readonly string[], stdin?: string): Promise<string | null> {
   const answer = await git($, folder, args, stdin === undefined ? {} : { stdin })
-  if (answer === 'missing' || answer.exitCode > 1 || answer.isCut) throw new Unread()
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
+  if (answer.kind === 'done') return answer.printed.trim()
+  if (answer.kind === 'refused' && answer.code === 1) return null
+  throw new Unread()
 }
 
 const shortOf = (name: string): string => name.replace(/^refs\/heads\//, '')
@@ -113,13 +114,12 @@ async function knownThere(
 ): Promise<readonly string[]> {
   const urls = await git($, folder, [...own, 'remote', 'get-url', '--push', '--all', remote])
   // Where no remote has that name it is the address itself.
-  const [address, second] = urls === 'missing' || urls.exitCode !== 0 ? [remote] : linesOf(urls.stdout.trim())
+  const [address, second] = urls.kind === 'done' ? linesOf(urls.printed) : [remote]
   if (address === undefined || second !== undefined) return []
   // Nobody is asked for a password here.
   const init = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: longestAnswer }
-  const there = await git($, folder, [...own, 'ls-remote', '--heads', '--tags', address], init).catch(() => 'missing')
-  if (typeof there === 'string' || there.exitCode !== 0) return []
-  return [...there.stdout.matchAll(/^(\w{40,})\t/gm)].map(([, id = '']) => id)
+  const there = await git($, folder, [...own, 'ls-remote', '--heads', '--tags', address], init).catch(() => null)
+  return there?.kind !== 'done' ? [] : [...there.printed.matchAll(/^(\w{40,})\t/gm)].map(([, id = '']) => id)
 }
 
 /** The commit at which the push would send this branch, or `null` where it does not send it. */

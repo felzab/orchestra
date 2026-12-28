@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { heldStarts } from '../core/due.ts'
 import type { Scope } from '../core/types.ts'
 import { isHeld } from '../core/week-stop.ts'
+import { findLiveSession } from './at-hand.ts'
 import { readSettings } from './config.ts'
-import { findLiveSession } from './holder.ts'
 import { readOpen } from './ledger.ts'
 import { readUsage } from './usage.ts'
 
@@ -17,6 +17,9 @@ export interface WeekStand {
   readonly continueAfterReset: boolean
   readonly isHeld: boolean
 }
+
+/** How far ahead a reset may lie for the session to go on by itself, in milliseconds. */
+const longest = 24 * 60 * 60_000
 
 const waitsForPerson = { plugin: 'orchestra', key: 'waitsForPerson' } as const
 
@@ -58,4 +61,15 @@ export async function holdsWorkBack($: EngineInterface, scope: Scope): Promise<b
   if (!(await isWeekHeld($, scope))) return false
   const live = await findLiveSession($, scope)
   return live !== null && heldStarts({ session: live.session, entries: (await readOpen($, scope, live.work)).items }).length > 0
+}
+
+/** Milliseconds from now to the reset, where it lies at most 24 hours ahead, or else `null`. */
+export async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
+  const wait = Date.parse(resetsAt ?? '') - (await $.clock.now())
+  return wait >= 0 && wait <= longest ? wait : null
+}
+
+/** Whether the work goes on at the reset without a message: as the person set it, and where the timer can wait for it. */
+export async function goesOnByItself($: EngineInterface, { continueAfterReset, resetsAt }: WeekStand): Promise<boolean> {
+  return continueAfterReset && (await untilReset($, resetsAt)) !== null
 }

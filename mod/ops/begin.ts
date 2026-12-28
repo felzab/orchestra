@@ -1,17 +1,18 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asWork, readByHand, type Session, type Work } from '../core/records.ts'
+import { isFromPerson } from '../core/holder.ts'
+import { requestFile, rulingsFile, workFolder } from '../core/paths.ts'
+import type { Work } from '../core/records.ts'
 import { levelOf } from '../core/check.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
-import { endAway } from '../events/away.ts'
+import { endAway } from '../io/away.ts'
+import { stagesOf } from '../core/stages.ts'
 import { readSettings } from '../io/config.ts'
 import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch, takeBranch } from '../io/own-changes.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   endUnreadable,
@@ -24,28 +25,22 @@ import {
   refuse,
   step,
 } from '../io/work.ts'
-import { maskWords } from '../io/words.ts'
+import { readRecord } from '../io/work-record.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { checkSteps } from '../text/check.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
+import { workSteps, workTexts } from '../text/work.ts'
 import { sayNextCheck, sayStand } from './end-check.ts'
 import { pastSection } from './likely-end.ts'
-import { endBeside } from './estimate.ts'
+import { endBeside, findAtWork } from './estimate.ts'
+import { progressOf } from './progress.ts'
 import { browserSection } from './render.ts'
-import { printSections, tellFault } from './sections.ts'
-import { type ByHand, parts, startParts, type View } from './start-parts.ts'
+import { attempt, printSections, sayOrFault } from './sections.ts'
+import { parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
 import { tookWork } from './taken.ts'
-
-/** Which file in `held/` is the folder's, for the recipes. */
-export const heldByHand =
-  "the folder's file in held/, named by the first 16 digits that printf %s '<workspace of work.json>' | sha256sum prints, on a Mac shasum -a 256, and .json"
-/** What a conversation writes into it. */
-export const mineByHand =
-  'its id as conversation, which the Bash tool holds in CLAUDE_CODE_SESSION_ID, null as title, and the name of the work as work'
 
 export function begin($: EngineInterface): Operation {
   return {
@@ -63,17 +58,6 @@ export function begin($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'outside the work',
     handler: (call) => runBegin($, call),
-    byHand: [
-      `Find the work whose work.json in the data root names this folder and has no end. ${statePage} says at its top where the data root lies.`,
-      `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
-      `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
-      'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
-      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and, where the week lets new agents start, name each open entry of the ledger whose trigger is go-on, slot or reset.',
-      'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
-      "Read work.json and the open entries in ledger/ in the work's folder, and say what waits for the person.",
-      'Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.',
-      noteByHand,
-    ],
   }
 }
 
@@ -108,9 +92,9 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     // Side by side, so that a file that does not come back costs the wait of one.
     const [states, files] = await Promise.all([
       Promise.all(waiting.map((work) => readState($, call, work))),
-      findUnreadable($, call, both.here),
+      findUnreadable($, call, { works: both.here }),
     ])
-    const view: View = { states, goesOn: false, isUntyped, byHand: null, unreadable: files }
+    const view: View = { states, goesOn: false, isUntyped, unreadable: files }
     const sections = [...first, ...parts($, view), ...startParts($, view)]
     return ran([...before, ...stages, await printSections($, call, 'begin', sections)])
   }
@@ -154,21 +138,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
 
-/** A stage that is still to be built, of the work of this name, whose `last` session named it as it ended. */
-export interface NextStage {
-  readonly name: string
-  readonly last: Session
-  readonly stage: string
-}
-
-/** The stages still to be built of those among these works that belong to the folder and have ended. */
-export const stagesOf = (works: readonly Work[], workspace: string): readonly NextStage[] =>
-  works.flatMap((work) => {
-    const last = work.sessions.at(-1)
-    const isMeant = work.workspace === workspace && work.end !== null
-    return isMeant && last?.nextStage !== undefined ? [{ name: work.name, last, stage: last.nextStage }] : []
-  })
-
 /** Each stage still to be built in this folder with the call that begins it. `isAlone` is whether no work waits here. */
 async function nameStages($: EngineInterface, call: Call, works: readonly Work[], isAlone: boolean): Promise<readonly string[]> {
   return Promise.all(
@@ -198,27 +167,10 @@ function levelSection($: EngineInterface, work?: string): Section {
   }
 }
 
-/** Deletes what ended sessions left, and gives the sentences on it. */
-function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return follow($, call, workSteps.sweep, () => sweep($, call, true))
-}
-
-/**
- * Runs what follows beside the answer, and gives its sentences. Where it breaks, the sentence on the fault stands in their
- * place, since the folder is taken and the rest of the answer holds.
- */
-async function follow(
-  $: EngineInterface,
-  call: Call,
-  name: string,
-  run: () => Promise<readonly string[]>,
-): Promise<readonly string[]> {
-  try {
-    return await step(name, run)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    return [await tellFault($, call, error, call, 'begin')]
-  }
+/** Deletes what ended sessions left, and gives the sentences on it. The folder is taken, and the rest of the answer holds. */
+async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  const swept = await attempt($, call, 'begin', workSteps.sweep, () => sweep($, call, true))
+  return swept.isDone ? swept.value : [swept.fault]
 }
 
 /** `others` are the works to name beside this one, where nobody chose it by its name. */
@@ -239,19 +191,17 @@ async function goOn(
   if (taken !== null) return taken
   // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
   if (call.isTyped) {
-    const back = await follow($, call, workSteps.endAway, async () => [(await endAway($, call)) ?? ''])
-    const said = back.filter((text) => text !== '')
-    if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
+    const back = await sayOrFault($, call, 'begin', workSteps.endAway, () => endAway($, call))
+    if (back !== null) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), back)
   }
-  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  const open = findOpenSession(work.value)
+  await step(workSteps.seeToBranch, () => takeBranch($, call))
+  const found = await readRecord($, call, name)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found') return refuse(workTexts.noWork(name))
+  const { work, session: open } = found
   if (open === null) return refuse(workTexts.workEnded(name))
 
-  const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, here)])
-  const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
+  const [state, files] = await Promise.all([readState($, call, work), findUnreadable($, call, { works: here })])
   // The folder's file names this conversation before the log does, so a call that was cut short left the line out.
   const logged =
     isHolder && state.lastLine?.conversation === call.place.conversation
@@ -261,28 +211,25 @@ async function goOn(
   // before the branch can end this call, since the next `begin` no longer counts as typed.
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
   // Before anything is dispatched or written in the project.
-  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
+  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work))
   if (branch.kind === 'stops') {
     // What waited for the lift is named here, and each agent's tree starts at the commit that is checked out.
     const after = lifted === null ? [] : [workTexts.dispatchLater, lifted.text]
     return { kind: 'failed', text: ran([branch.text, ...after]).text }
   }
 
-  const prepared = await follow($, call, workSteps.takeWork, async () => {
-    await tookWork($, call)
-    return []
-  })
-  const end = call.isTyped ? await endBeside($, call, 'begin') : null
+  const taking = await attempt($, call, 'begin', workSteps.takeWork, () => tookWork($, call))
+  const progress = progressOf($, call.place.workspace, { folder, session: open })
+  const end = call.isTyped ? await endBeside($, call, 'begin', findAtWork($, call)) : null
   const view: View = {
     states: [state],
     goesOn: true,
     isUntyped,
-    byHand,
-    unreadable: [...files, ...byHand.unreadable],
+    unreadable: files,
   }
   const unlogged = endUnwritten(logged)
-  const stand = await sayStand($, call.place, work.value).catch(() => null)
-  const nextCheck = await follow($, call, checkSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, session: open })) ?? ''])
+  const stand = await sayStand($, progress).catch(() => null)
+  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, progress))
   const said = ran([
     [
       workTexts.goesOnInSession(name, open.name, open.way),
@@ -294,17 +241,16 @@ async function goOn(
       ...startParts($, view),
       levelSection($, name),
     ]),
-    ...nextCheck.filter((text) => text !== ''),
+    nextCheck,
     others.length === 0
       ? null
       : [
           workTexts.waitToo(name, others),
           ...others.map((other) => startViewTexts.filesOf(other, workFolder(call.place.roots, other))),
         ].join('\n'),
-    byHand.fault,
     lifted?.text ?? null,
     end,
-    ...prepared,
+    taking.fault,
     ...branch.said,
     ...(await sweepUp($, call)),
     unlogged?.text ?? null,
@@ -345,22 +291,4 @@ async function findNewer(
     if (workspace === place.workspace) return reason
   }
   return null
-}
-
-// What was done by hand
-
-/**
- * Reads the lines and leaves the file as it is: it is the reminder until the coordinator has entered each. The text is
- * masked as a whole, since a private key runs over several lines.
- */
-async function findByHand($: EngineInterface, call: Call, path: string): Promise<ByHand> {
-  const found = await readText($, path)
-  const { text, isMasked, fault } = await maskWords($, call, found.kind === 'found' ? found.value : '')
-  return {
-    path,
-    lines: readByHand(text),
-    unreadable: found.kind === 'unreadable' ? [found.file] : [],
-    isMasked,
-    fault,
-  }
 }

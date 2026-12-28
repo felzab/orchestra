@@ -1,15 +1,17 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
-import { findLiveSession } from '../io/holder.ts'
-import type { Run } from '../ops/do.ts'
+import type { Told } from '../../types/index.d.ts'
+import type { Run } from '../core/types.ts'
+import { findLiveSession } from '../io/at-hand.ts'
+import { orFault } from '../io/fault.ts'
+import { makeScope } from '../io/scope.ts'
+import { noteTold, readTold } from '../io/told.ts'
 import { opening } from '../text/due.ts'
 import { estimateTexts } from '../text/estimate.ts'
 import { tellNothingRuns } from './away.ts'
 import { dueLine } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
-import { makeScope } from './session.ts'
-import { askPart } from './turn.ts'
 import { weekLine } from './week-stop.ts'
 
 const event = 'turn.complete'
@@ -32,13 +34,13 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
   const isAnswered = e.reason === 'answer'
   const ask = { event, signal: run.signal }
   const before = await readTold($)
-  const week = await askPart($, ask, 'the week', () => weekLine($, scope, live, isAnswered))
-  const tellAway = () => askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live, isAnswered))
+  const week = await orFault($, ask, 'the week', () => weekLine($, scope, live, isAnswered))
+  const tellAway = () => orFault($, ask, 'nothing runs', () => tellNothingRuns($, scope, live, isAnswered))
   if (!isAnswered) {
     if (e.reason !== 'aborted') await tellAway()
     return
   }
-  const due = await askPart($, ask, 'what is due', () => dueLine($, scope, live))
+  const due = await orFault($, ask, 'what is due', () => dueLine($, scope, live))
   const lines = [week, due].filter((line) => line !== null)
   if (lines.length > 0) {
     // Not awaited: the answer comes as the new turn starts, and this handler would stay open until then.
@@ -47,7 +49,7 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
     return
   }
   await tellAway()
-  await askPart($, ask, 'compact', () => compactAtSeam($, scope, live))
+  await orFault($, ask, 'compact', () => compactAtSeam($, scope, live))
 }
 
 /**
@@ -71,28 +73,24 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
 
 /**
  * Sends the text in, and throws nothing. One that did not go in, as where the person stopped the turn it waited behind,
- * counts as not told: `toldDue` goes back to `before`, unless something was noted since this turn's end left it at `after`.
+ * counts as not told: what was told goes back to `before`, unless something was noted since this turn's end left it at `after`.
  */
 async function submit(
   $: EngineInterface,
   text: string,
-  before: readonly string[],
-  after: readonly string[],
+  before: Told,
+  after: Told,
 ): Promise<void> {
   // The handler's own signal says nothing of a call that outlives it.
   const { signal } = new AbortController()
-  await askPart($, { event, signal }, 'send the text', async () => {
+  await orFault($, { event, signal }, 'send the text', async () => {
     let isIn = false
     try {
       isIn = (await $.prompt.submit({ text })).drop === undefined
     } finally {
       if (!isIn && JSON.stringify(await readTold($)) === JSON.stringify(after)) {
-        await $.state.set({ plugin: 'orchestra', key: 'toldDue' }, [...before])
+        await noteTold($, before)
       }
     }
   })
-}
-
-async function readTold($: EngineInterface): Promise<readonly string[]> {
-  return (await $.state.get({ plugin: 'orchestra', key: 'toldDue' })).value ?? []
 }

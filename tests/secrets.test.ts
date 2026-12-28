@@ -82,12 +82,21 @@ test('a private key whose first dashes were not marked is taken out whole', () =
   expect(clean(`Use\n${key}\nfor it.`)).toBe('Use\n#\nfor it.')
 })
 
-test('a text made to slow the look down ends within five seconds', () => {
-  const texts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-', `AKIA${capitals(16)} `].map((part) => part.repeat(100_000))
-  const start = performance.now()
-  expect(texts.slice(0, 3).flatMap(findSecrets)).toEqual([])
-  findSecrets(texts[3] ?? '')
-  expect(performance.now() - start).toBeLessThan(5000)
+test('the time of the look grows with a text made to slow it down, and not with its square', () => {
+  /** The shortest of several looks, since whatever else the computer does only adds to one. */
+  const timeOf = (text: string): number => {
+    const times = Array.from({ length: 5 }, () => {
+      const start = performance.now()
+      findSecrets(text)
+      return performance.now() - start
+    })
+    return Math.min(...times)
+  }
+  const parts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-']
+  for (const part of parts) expect(findSecrets(part.repeat(2000))).toEqual([])
+  // Ten times the text takes about ten times as long, on a slow computer too, and with a square about a hundred times.
+  const slow = parts.map((part) => [part, timeOf(part.repeat(20_000)) / timeOf(part.repeat(2000))] as const).filter(([, growth]) => growth > 30)
+  expect(slow).toEqual([])
 })
 
 test('the secret half of a key of AWS is found behind its id, and a commit there is not', () => {
@@ -99,6 +108,9 @@ test('the secret half of a key of AWS is found behind its id, and a commit there
   )
   const commit = 'c00f888a'.repeat(5)
   expect(clean(`${id} went with ${commit}.`)).toBe(`# went with ${commit}.`)
+  // Far behind the id it may be anything.
+  const between = 'and so on '.repeat(20)
+  expect(clean(`${id} ${between}${half}`)).toBe(`# ${between}${half}`)
 })
 
 test('a token of GitLab is found by each of its beginnings', () => {

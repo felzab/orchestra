@@ -1124,13 +1124,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         const left = pastsOf(names.filter(isOut).map((word) => word.slice(1)))
         return ok(printed([...pastsOf(names.filter((word) => !isOut(word)))].filter((one) => !left.has(one))))
       }
-      allow('rev-list', args, [], 1)
+      allow('rev-list', args, ['--count'], 1)
       const [range = ''] = wordsOf(args)
       if (!range.includes('..')) {
         throw new Error('The made-up git lists the commits of "<a>..<b>", or of the names it takes with "--ignore-missing".')
       }
       const commits = rangeOf(range, at)
-      return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
+      if (commits === null) return fatal(`bad revision '${range}'`)
+      return ok(args.includes('--count') ? `${String(commits.length)}\n` : printed(commits))
     },
     log: (at, args) => {
       const form = args.find((arg) => arg.startsWith('--format='))
@@ -1160,7 +1161,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     diff: (at, args, stdin, folder, isLiteral) => {
       const forms = ['--name-only', '--numstat', '--raw']
       const { before: options, paths: limits } = pathsOf(args, stdin)
-      allow('diff', options, [...forms, '--no-renames', '--no-abbrev', '-z'], 2)
+      allow('diff', options, [...forms, '--no-renames', '--find-renames', '--no-abbrev', '-z'], 2)
       const limitedTo = limits?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
       const names = wordsOf(options)
       const isCounted = args.includes('--numstat')

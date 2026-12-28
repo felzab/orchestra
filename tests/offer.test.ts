@@ -1,8 +1,9 @@
 import type { CommandRunInput, EngineInterface, On, SessionMeasureInput, UsageUnit } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import { isOffered, setOffered } from '../mod/events/offer.ts'
-import { findHeldWork, makeScope } from '../mod/events/session.ts'
+import { isOffered, setOffered } from '../mod/io/offered.ts'
+import { makeScope } from '../mod/io/scope.ts'
+import { findHeldWork } from '../mod/events/session.ts'
 import { loadLimit, makeEngine } from './engine.ts'
 
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */

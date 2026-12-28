@@ -1,18 +1,20 @@
 // The verdict on a tool call before it runs, which decides whether Claude Code asks. An agent of orchestra's reads the
 // work's folder, this session's cache folder and orchestra's own pages, and writes its own scratch folder, all outside
-// its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60). The main conversation
-// reads the whole plugin, the person's settings and what orchestra keeps for this folder's works.
+// its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60). It may bring its tree
+// to a commit that it was given too. The main conversation reads the whole plugin, the person's settings and what orchestra
+// keeps for this folder's works.
 import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { isAbsoluteOn } from '../core/paths.ts'
 import { liesIn } from '../core/places.ts'
-import { type FileCall, fileCallOf, globCallOf, shellCallOf } from '../core/tool-calls.ts'
+import { type FileCall, fileCallOf, globCallOf, type ShellCall, shellCallOf } from '../core/tool-calls.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { allowOpen } from '../core/verdict.ts'
 import { isOwnAgent } from '../io/agents.ts'
+import { judgeFile } from '../io/file-rules.ts'
 import { isForEveryProject, placesOf, workAt } from '../io/own-places.ts'
+import { makeScope } from '../io/scope.ts'
 import { spellOrNull } from '../io/workspace.ts'
-import { judgeFile } from './file-rules.ts'
-import { makeScope } from './session.ts'
+import { commitsGivenTo } from '../ops/check-order.ts'
 import { fenceShell } from './shell-fence.ts'
 
 /**
@@ -38,7 +40,7 @@ export async function answerCheck(
   run.know(scope)
   if (shell !== null) {
     const reason = await fenceShell($, scope, shell)
-    return reason === null ? beneath : { decision: 'deny', reason }
+    return reason === null ? allowOpen(beneath, () => isStepToCommit($, scope, shell)) : { decision: 'deny', reason }
   }
   const ruled = file === null ? null : await judgeFile($, scope, file)
   return ruled ?? allowOpen(beneath, async () => place !== null && (await isOwnPlace($, scope, place)))
@@ -86,10 +88,10 @@ async function isOwnPlace(
   // Each place is spelled as `spellPath` spells it, so that `..` or a link in the asked path leads nowhere else. One whose
   // look is refused, or that leads nowhere, admits nothing and takes nothing from the others. An asked path that this user
   // may not look at is no fault: Claude Code answers for it.
-  const { session, reads, scratch } = places
+  const { session, own, scratch } = places
   const [path, ...folders] = await Promise.all([
     spellOrNull($, asked),
-    ...(isWrite ? [] : reads.map((folder) => spellOrNull($, folder))),
+    ...(isWrite || own === null ? [] : [spellOrNull($, own.folder)]),
   ])
   folders.push(isWrite ? scratch : session)
   return path !== null && liesInOne(path, folders)
@@ -98,3 +100,21 @@ async function isOwnPlace(
 /** A root ends with its separator, so a place that a link makes one admits nothing below it. */
 const liesInOne = (path: string, folders: readonly (string | null)[]): boolean =>
   folders.some((folder) => folder !== null && liesIn(path, folder))
+
+/** The whole of the command by which orders and messages have an agent bring its tree to a commit. */
+const stepToCommit = /^git checkout --detach ([0-9a-f]{40})$/
+
+/**
+ * Whether the command does nothing but bring the agent's own tree to a commit that its order or a message to it names. Without
+ * `--force` git keeps what the agent changed there. Another form of it, or a hash the agent found itself, is left to Claude
+ * Code.
+ */
+async function isStepToCommit($: EngineInterface, scope: Scope, { command, agentId, leavesSandbox }: ShellCall): Promise<boolean> {
+  const [, commit] = stepToCommit.exec(command) ?? []
+  if (commit === undefined || agentId === null || leavesSandbox) return false
+  const places = await placesOf($, scope, agentId)
+  if (places === null || places.own === null) return false
+  const [folder, changes] = await Promise.all([spellOrNull($, await $.session.cwd()), places.changes()])
+  if (folder === null || !changes.some(({ kind, path }) => kind === 'tree' && liesIn(folder, path))) return false
+  return (await commitsGivenTo($, places.own.folder, places.own.name)).includes(commit)
+}

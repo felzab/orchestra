@@ -1,12 +1,7 @@
-// Every operation there is, and what holds for each of them. A later session adds a file beside this one and its one line
-// to the list.
+// Every operation there is, and what holds for each of them.
 import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
-import type { Answer, Caller, DispatchHold, JsonObject, Operation, Outcome, StartSteps, Touch } from '../core/types.ts'
-import { mayRun } from '../io/command-approval.ts'
-import { treeOf } from '../io/tree-record.ts'
-import { setUpNote } from '../io/tree-setup.ts'
-import { stopTexts } from '../text/stop.ts'
+import type { Answer, Caller, DispatchHold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
 import { answers } from './answers.ts'
 import { away } from './away.ts'
 import { begin } from './begin.ts'
@@ -24,7 +19,7 @@ import { rule } from './rule.ts'
 import { settle } from './settle.ts'
 import { show } from './show.ts'
 import { status } from './status.ts'
-import { stop, stopHold, type StopWords } from './stop.ts'
+import { stop, stopHold } from './stop.ts'
 import { weekHold } from './week-hold.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
@@ -41,7 +36,7 @@ function operations($: EngineInterface): readonly Operation[] {
     show($),
     answers($),
     away($),
-    stop($, stopWords()),
+    stop($),
     gate($),
     end($),
     remove($),
@@ -50,27 +45,9 @@ function operations($: EngineInterface): readonly Operation[] {
   ]
 }
 
-/**
- * What `stop` does and how it differs from the stop button, standing here once: its reply and docs/commands.md both take it
- * from here, so that they cannot differ, and every reply and text of a change of account takes `steps`.
- */
-export function stopWords(): StopWords {
-  const { atOnce, kept, noneStarts, howToGoOn, button, afterTurn, steps } = stopTexts
-  return { atOnce, kept, noneStarts, howToGoOn, button, afterTurn, steps }
-}
-
 /** What is asked before an agent starts or is started again by a message. */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
   return [stopHold($), weekHold($)]
-}
-
-/** What the start of an agent asks of the modules around it. */
-export function startSteps($: EngineInterface): StartSteps {
-  return {
-    mayRun: (scope, command) => mayRun($, scope, command),
-    treeOf: (asked) => treeOf($, asked),
-    setUpNote: (agentId) => setUpNote($, agentId),
-  }
 }
 
 /** What a call of an operation reads. */

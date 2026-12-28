@@ -1,12 +1,12 @@
 // The trace of a work. Its last line is the sign that a conversation is working, so no timer writes one.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Held, type LogFields, type LogKind } from '../core/records.ts'
+import { logFolder } from '../core/paths.ts'
+import type { Held, LogFields, LogKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Scope, Written } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
-import { appendLine, readJson } from './store.ts'
+import { appendLine } from './store.ts'
+import { readRecord } from './work-record.ts'
 
 /**
  * Adds a line to the log of the work this conversation holds, with the time, its session and the conversation that holds
@@ -30,14 +30,14 @@ export async function logLine<K extends LogKind>(
   if (held === null || 'kind' in held) return held
   // The line is owed to that work, so its loss is said.
   if (about !== null && held.work !== about) return { kind: 'stopped' }
-  const folder = workFolder(scope.place.roots, held.work)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return work
+  const found = await readRecord($, scope, held.work)
+  if (found.kind === 'unreadable') return found
   // A work that moved to another folder is logged from there.
-  if (work.kind === 'missing' || work.value.workspace !== scope.place.workspace) return null
+  if (found.kind !== 'found') return null
+  const { folder, work } = found
   // What is used between two sessions was not used by the last.
-  const last = kind === 'usage' ? undefined : work.value.sessions.at(-1)
-  const session = findOpenSession(work.value) ?? last
+  const last = kind === 'usage' ? undefined : work.sessions.at(-1)
+  const session = found.session ?? last
   if (session === undefined) return null
   return lineInto($, scope, { folder, session: session.name, conversation: held.conversation }, kind, fields)
 }

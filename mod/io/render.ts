@@ -5,7 +5,8 @@
 // the folder.
 import type { EngineInterface } from 'claude-code'
 import { browserFlags, browserPlaces, type BrowserPlace, probePage, type Scheme, schemeIn } from '../core/browser.ts'
-import type { Surroundings } from '../core/paths.ts'
+import { messageOf } from '../core/fault.ts'
+import { type Surroundings, systemOf } from '../core/paths.ts'
 import { randomHex } from '../core/time.ts'
 import type { Found } from '../core/types.ts'
 import { removeFolder } from './remove-folder.ts'
@@ -33,7 +34,7 @@ export type BrowserFound =
 /** The first browser of `browserPlaces` that this computer has. */
 export async function findBrowser($: EngineInterface): Promise<BrowserFound> {
   const { platform } = await $.session.info()
-  const system = platform === 'windows' || platform === 'macos' ? platform : 'linux'
+  const system = systemOf(platform)
   const places = browserPlaces(system, await programFolders($, system))
   for (const { name, path } of places) {
     const standing = await findStanding($, path)
@@ -132,7 +133,7 @@ export type Picture = Taken & Profile & { readonly width: number }
 export async function takePicture($: EngineInterface, browser: Browser, shot: Shot): Promise<Picture> {
   const { result, ...own } = await inProfile($, shot.folder, (profile) =>
     draw($, browser, shot, profile).catch(
-      (error: unknown): Taken => ({ kind: 'broke', reason: error instanceof Error ? error.message : String(error) }),
+      (error: unknown): Taken => ({ kind: 'broke', reason: messageOf(error) }),
     ),
   )
   return { ...result, ...own, width: shot.width }

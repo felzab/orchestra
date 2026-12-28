@@ -10,36 +10,37 @@ import { refuseName, refuseTaken } from '../core/names.ts'
 import { agentsFolder, logFolder, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asWork, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
-import { knownChecker, type Level, levelOf, levels } from '../core/check.ts'
+import { knownChecker, type Level, levelOf, levels, linesOfOwnSize } from '../core/check.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { nextCheckName } from '../io/agents.ts'
 import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
+import { commitAt } from '../io/git.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { readManifest } from '../io/manifest.ts'
 import { findBase, baseBelow } from '../io/session-cut.ts'
 import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
-import { changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
-import { commitOf } from '../io/tree-record.ts'
+import { changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
+import { changeSession, readRecord } from '../io/work-record.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { checkTexts, wishTexts } from '../text/check.ts'
-import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
-import { heldByHand, mineByHand } from './begin.ts'
-import { callOfCheck, withoutHarm } from './check-order.ts'
+import { workSteps, workTexts } from '../text/work.ts'
+import { callOfCheck } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
-import { tellFault } from './sections.ts'
+import { attempt } from './sections.ts'
 import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
@@ -74,7 +75,7 @@ export function open($: EngineInterface): Operation {
         unchecked: {
           type: 'boolean',
           description:
-            'True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about 300 lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
+            `True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about ${String(linesOfOwnSize)} lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.`,
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         place: {
@@ -93,19 +94,6 @@ export function open($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runOpen($, call),
-    byHand: [
-      `Write no key, password or other secret into work.json or request.md, and put "${secretStrings.removed}" in its place.`,
-      'For words to add to a work that stands, put each into its request.md under the next number, and go to the last step.',
-      'For the kind build make nothing in a folder that a service syncs, and set up no Git in the home folder, at the root of a drive or in all of Desktop, Documents or Downloads. Where a sync is not sure, ask the person first.',
-      `Read ${heldByHand}. Where it names another conversation whose session has no end, ask the person before going on, and open nothing while a session of the same work has none.`,
-      `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them. The workspace is what git rev-parse --show-toplevel prints, and without Git the folder's path with forward slashes, on Windows as C:/Users/ada/shop.`,
-      `Write this conversation into the folder's file in held/: ${mineByHand}.`,
-      'For the kinds research and question go to the last step.',
-      "Where the folder has Git and a commit, make the session's branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>, and then write it, its base and isBranchOurs at true into work.json. Where Git refuses, change nothing and tell the person what it said. The branch is named as the session. The base is the entry base in .claude/orchestra/config.json, or else the default branch of the remote, which git symbolic-ref --short refs/remotes/origin/HEAD prints; without either leave it out. Start from origin/<base> where there is no local branch of that name, or where git merge-base --is-ancestor <base> origin/<base> ends with 0. In work.json the base stands without origin/ in front. In a linked worktree make none, and write down the one that is checked out, with isBranchOurs at false.",
-      'Write each part of this step into written/ before you take it. Where the folder has no Git, run git init -b main there, and set core.autocrlf to false and core.longpaths to true. Where it has Git and no commit yet, leave those three out. Where git config user.name or git config user.email prints nothing, set Orchestra and orchestra@localhost for this repository alone, since Git makes no commit without them. Write .claude/worktrees/, .env*, *.pem and ~$* into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. The sessions stay on that one branch, with isBranchOurs at false.',
-      'Write into the session in work.json what git rev-parse HEAD prints as beganAt and the paths git -c core.quotePath=false status --porcelain -uall prints as carried, and into remote what git remote get-url origin prints, without a password. Send out nobody before that.',
-      noteByHand,
-    ],
   }
 }
 
@@ -169,7 +157,7 @@ async function openWork($: EngineInterface, call: Call, given: Wish): Promise<Ou
   if (bar !== null) return bar
   const judged = await judge($, call, { work: name, kind })
   if (judged.kind !== 'judged') return judged
-  const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
+  const { version: pluginVersion } = await step(workSteps.readVersion, () => readManifest($))
   const request = await mask()
   const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
 
@@ -242,8 +230,7 @@ async function sayNext(
   const session = work.sessions.at(-1)
   if (session === undefined || session.way === 'quick') return null
   const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
-  const whoKnow = wish === null ? [] : await withoutHarm($, folder, helpers)
-  const known = knownChecker(whoKnow, session)
+  const known = wish === null ? null : knownChecker(helpers, session)
   if (wish !== null && known !== null) {
     // The commit it begins at was written as the workspace was set up.
     const standing = await readJson($, workFile(folder), asWork)
@@ -273,7 +260,7 @@ async function findEnded($: EngineInterface, call: Call, work: Work | null, { na
  */
 async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
-  try {
+  const { fault } = await attempt($, call, 'open', null, async () => {
     const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
     if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
@@ -281,11 +268,8 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
     const credits = isToLimit ? await step(workSteps.askCredits, () => askCredits($, call)) : null
     if (credits !== null) said.push(credits)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    said.push(await tellFault($, call, error, call, 'open'))
-  }
-  return said
+  })
+  return fault === null ? said : [...said, fault]
 }
 
 /**
@@ -314,7 +298,7 @@ async function findUnmerged($: EngineInterface, call: Call, sessions: readonly S
   const { branch } = before
   const remote = await remoteName($, workspace)
   const pull = remote === null ? null : await askPull($, workspace, branch)
-  const tip = await commitOf($, workspace, `refs/heads/${branch}`)
+  const tip = await commitAt($, workspace, `refs/heads/${branch}`)
   const base = (await findBase($, call, null, baseBelow(sessions, await checkedOut($, workspace))))?.name ?? before.base
   if (tip === null) return pull === null || pull.state === 'MERGED' ? null : { branch, base }
   // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
@@ -381,26 +365,19 @@ async function goOn(
   if (judged.kind !== 'judged') return judged
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, note)))
   if (taken !== null) return taken
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (session === null) return refuse(workTexts.noWork(name))
+  const found = await readRecord($, call, name)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found' || found.session === null) return refuse(workTexts.noWork(name))
+  const { session, work } = found
   // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
   // person has answered for this folder by now though the set-up may stop.
   const reason = await step(workSteps.maskReason, () => maskReason($, call, wayReason))
-  const isTurned = wanted.kind === 'build' && work.kind === 'found' && work.value.kind !== 'build'
+  const isTurned = wanted.kind === 'build' && work.kind !== 'build'
   const way = levelFrom(session.way, isLevelGiven || given === 'quick' ? given : null)
   const unturned =
     isTurned || way !== session.way
       ? await save(workSteps.writeWork, () =>
-          changeJson($, call, workFile(folder), asWork, (old) =>
-            old === null
-              ? null
-              : {
-                  ...(isTurned ? { kind: 'build' as const } : {}),
-                  sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, way, wayReason: reason.text } : one)),
-                },
-          ),
+          changeSession($, call, folder, session.name, () => ({ way, wayReason: reason.text }), () => (isTurned ? { kind: 'build' } : {})),
         )
       : null
   const path = requestFile(folder)
@@ -418,7 +395,7 @@ async function goOn(
   const isWish = added !== null && given !== 'quick'
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session, isWish)))
   // A call that was cut short before the branch was made begins it where the first would have.
-  const before = session.branch === null && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
+  const before = session.branch === null ? work.sessions.slice(0, -1) : []
   const workspace = await setUp($, call, name, judged, unsaved, before)
   const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([
@@ -519,11 +496,6 @@ function maskReason(
   reason: string | null,
 ): Promise<Omit<Masked, 'text'> & { readonly text: string | null }> {
   return reason === null ? Promise.resolve({ text: null, isMasked: false, fault: null }) : maskWords($, call, reason)
-}
-
-async function readVersion($: EngineInterface): Promise<string> {
-  const manifest = await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)
-  return (JSON.parse(manifest) as { readonly version: string }).version
 }
 
 function sessionOf(call: Call, name: string, number: number, at: string, { way, wayReason }: Way): Session {

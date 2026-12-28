@@ -1,13 +1,13 @@
 // The person's own deny and ask rules, kept in force on a file's copy in an agent's tree.
 import type { EngineInterface } from 'claude-code'
+import { treesFolder } from '../core/agent-tree.ts'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
-import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
-import { mainCheckoutOf } from '../io/own-places.ts'
-import { spellOrNull, spellPath } from '../io/workspace.ts'
+import { mayHoldRules, ruleFor } from './deny-rules.ts'
+import { mainCheckoutOf } from './own-places.ts'
+import { spellOrNull, spellPath, wholePath } from './workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
-import { wholePath } from './edit-fence.ts'
 
 /**
  * What a rule of the person's says of an agent's call on a copied file, with the sentence for it, or `null` for none. A
@@ -60,7 +60,7 @@ async function askOf($: EngineInterface, call: FileCall, original: string): Prom
  */
 async function findOriginals($: EngineInterface, scope: Scope): Promise<(path: string) => string | null> {
   const { workspace } = scope.place
-  const trees = await spellPath($, `${await mainCheckoutOf($, workspace)}/.claude/worktrees`)
+  const trees = await spellPath($, `${await mainCheckoutOf($, workspace)}/${treesFolder}`)
   return (path) => {
     const below = liesIn(path, trees) ? /^\/agent-[^/]+(\/.+)$/.exec(path.slice(trees.length))?.[1] : undefined
     return below === undefined ? null : `${workspace}${below}`

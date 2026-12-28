@@ -1,6 +1,6 @@
 // What orchestra says of a fault of its own: structured values and never free text.
 import { checkType } from './model.ts'
-import { toHex } from './time.ts'
+import { digestOf } from './time.ts'
 import type { JsonObject } from './types.ts'
 
 /**
@@ -16,6 +16,9 @@ export class StepFailed extends Error {
     this.step = step
   }
 }
+
+/** The words of what was thrown, which need not be an error. */
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** Where an error came up. */
 export interface FaultPlace {
@@ -80,7 +83,7 @@ export async function describeFault(
   const steps = causes.map(({ step }) => step).filter((step) => step !== '')
   const { event, operation, tool, agentId } = place
   return {
-    signature: await digest([name, first, event, ...steps].join('\n')),
+    signature: (await digestOf([name, first, event, ...steps].join('\n'))).slice(0, 12),
     versions,
     where: {
       event,
@@ -92,11 +95,6 @@ export async function describeFault(
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
   }
-}
-
-async function digest(text: string): Promise<string> {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return toHex(new Uint8Array(bytes)).slice(0, 12)
 }
 
 interface Cause extends Stackless {

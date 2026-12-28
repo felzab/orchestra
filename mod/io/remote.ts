@@ -5,7 +5,7 @@ import { git } from './git.ts'
 /** `origin`, else the only remote, else `null`, as outside git. */
 export async function remoteName($: EngineInterface, folder: string): Promise<string | null> {
   const listed = await git($, folder, ['remote'])
-  const names = listed === 'missing' ? [] : listed.stdout.split('\n').filter((one) => one !== '')
+  const names = listed.kind === 'done' ? listed.printed.split('\n').filter((one) => one !== '') : []
   return names.includes('origin') ? 'origin' : names.length === 1 ? (names[0] ?? null) : null
 }
 
@@ -14,7 +14,7 @@ export async function remoteOf($: EngineInterface, folder: string): Promise<stri
   const name = await remoteName($, folder)
   if (name === null) return null
   const answer = await git($, folder, ['remote', 'get-url', name])
-  if (answer === 'missing' || answer.exitCode !== 0) return null
+  if (answer.kind !== 'done') return null
   // Up to the last `@` before the path, since a password may hold one.
-  return answer.stdout.trim().replace(/^([^/]+:\/\/)[^/]*@/, '$1')
+  return answer.printed.trim().replace(/^([^/]+:\/\/)[^/]*@/, '$1')
 }

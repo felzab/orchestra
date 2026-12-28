@@ -2,13 +2,13 @@
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { checkType } from '../core/model.ts'
-import { succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started, type Work } from '../core/records.ts'
 import { freeCheckName, isCheckName } from '../core/check.ts'
-import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
+import { messageOf } from '../core/fault.ts'
+import type { Found, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readJson, readText } from './store.ts'
+import { findRoots, reach, readJson } from './store.ts'
 import { findAllWorks } from './works.ts'
 
 /**
@@ -26,39 +26,6 @@ async function namesBeside($: EngineInterface, folder: string): Promise<readonly
   const others = (await findAllWorks($, roots)).items.filter(isHere).map(({ name }) => workFolder(roots, name)).filter((one) => one !== folder)
   const listed = await Promise.all(others.map((one) => reach($, briefsFolder(one), $.fs.list(briefsFolder(one)))))
   return listed.flatMap((one) => (one.kind === 'found' ? one.value.flatMap(({ name }) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])) : []))
-}
-
-/** An order in a work's `briefs/`: its agent's name, its text, and the agent whose work it takes up, or `null`. */
-export interface Filed {
-  readonly name: string
-  readonly text: string
-  readonly succeeds: string | null
-}
-
-/**
- * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`CHECK-10` after
- * `CHECK-2`), with each file that could not be read, the folder itself among them. The first block of an order names
- * the agent whose work it takes up, by its line `Succeeds:`. Whoever asks which order takes up whose work asks here.
- */
-export async function readOrders($: EngineInterface, folder: string): Promise<Gathered<Filed>> {
-  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-  if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
-  const names = (listed.kind === 'found' ? listed.value : [])
-    .map(({ name }) => name)
-    .filter((name) => name.endsWith('.md'))
-    .map((file) => file.slice(0, -'.md'.length))
-    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
-  const read = await Promise.all(
-    names.map(async (name) => ({ name, text: await readText($, briefFile(folder, name)) })),
-  )
-  return {
-    items: read.flatMap(({ name, text }) =>
-      text.kind === 'found'
-        ? [{ name, text: text.value, succeeds: succeedsIn(text.value) }]
-        : [],
-    ),
-    unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
-  }
 }
 
 /** A name an agent can have, which names a file in `briefs/` and in `agents/` and no other. */
@@ -113,13 +80,20 @@ const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 /** Whether `$.agent.list()` gives an agent with this status as one that has ended. */
 export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
 
+type Listed = Awaited<ReturnType<EngineInterface['agent']['list']>>[number]
+
+/** The agent of this id as Claude Code lists it, which drops one soon after its end. */
+export async function findListed($: EngineInterface, agentId: string): Promise<Listed | undefined> {
+  return (await $.agent.list()).find(({ id }) => id === agentId)
+}
+
 /**
  * Whether an agent runs, by Claude Code's own list, which names each agent at work from its first turn on, after a
  * compaction and after a `/clear` too. One the list does not name does not run, as an agent of an earlier process.
  */
 export async function runs($: EngineInterface, { agentId = null }: Pick<Helper, 'agentId'>): Promise<boolean> {
   if (agentId === null) return false
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   return listed !== undefined && !hasEnded(listed.status)
 }
 
@@ -131,7 +105,7 @@ export const mayBeCheck = (type: unknown, name: unknown): boolean => canBeOwn(ty
 
 /** Whether the agent of this id is orchestra's. By the type Claude Code lists, a call of most other agents reads no file. */
 export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const listed = await findListed($, agentId)
   if (listed !== undefined && !canBeOwn(listed.type)) return false
   return (await findStarted($, agentId)).kind !== 'missing'
 }
@@ -199,7 +173,7 @@ export async function stopOne($: EngineInterface, taskId: string): Promise<strin
     const result = await $.tool.call({ tool: 'TaskStop', task_id: taskId })
     return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return messageOf(error)
   }
 }
 

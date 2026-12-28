@@ -19,11 +19,11 @@ import type { Refusal, Scope } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { placesOf } from '../io/own-places.ts'
 import { readLines, readText } from '../io/store.ts'
-import { below, spellPath } from '../io/workspace.ts'
+import { below, spellPath, wholePath } from '../io/workspace.ts'
 import { commandStrings } from '../text/commands.ts'
 import { editFenceTexts } from '../text/edit-fence.ts'
 import { cardTexts, shellFenceTexts } from '../text/shell-fence.ts'
-import { copyFor, wholePath } from './edit-fence.ts'
+import { copyFor } from './edit-fence.ts'
 
 type Part = ShellCommand['parts'][number]
 

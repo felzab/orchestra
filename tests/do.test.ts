@@ -213,14 +213,14 @@ test('a long answer of a typed command ends behind a whole line with "and more",
 
 // A fault
 
-test('an operation that breaks names its step, prints its recipe and is recorded once', async () => {
+test('an operation that breaks names its step and is recorded once', async () => {
   const engine = makeCaller()
   const broken = planted(() => Promise.reject(new StepFailed('write work.json', new Error('a secret path'))))
   const { text, exitCode } = await call(engine, broken)
   expect(exitCode).toBe(1)
   expect(text).toStartWith('"planted" did not finish. Orchestra had a fault of its own in "planted".')
   expect(text).toContain('It broke at this step: write work.json.')
-  expect(text).toEndWith('1. Do the first thing.\n2. Then do the second.')
+  expect(text).toEndWith(commandStrings.withoutOrchestra)
   expect(text).not.toContain('a secret path')
   const [path = '', ...others] = faultsIn(engine)
   expect(others).toEqual([])
@@ -295,14 +295,14 @@ test('a log that cannot be written takes nothing from a call, and the person is 
   const answer = await call(engine, answering(forGood), 'person')
   expect(answer).toEqual({ text: 'Orchestra refused "planted". The folder is shut.', exitCode: 1 })
   // The call itself did not break off, and stays refused also once there is space.
-  expect([shownIn(engine), faultsIn(engine)]).toEqual([[faultTexts.full(null)], []])
+  expect([shownIn(engine), faultsIn(engine)]).toEqual([[faultTexts.full], []])
 })
 
-test('on a full disk the agents can still be stopped by hand', async () => {
+test('on a full disk a stop says that Claude can do the same by hand', async () => {
   const engine = onFullDisk(makeCaller(worked(me)), '/')
   const { operations } = makeRegistry(engine.$)
   const stopped = await answerCall(engine.$, { operations }, callOf('stop', 'coordinator'), run)
-  for (const says of [faultTexts.full(null), "with Claude Code's own TaskStop"]) expect(stopped.text).toContain(says)
+  for (const says of [faultTexts.full, commandStrings.withoutOrchestra]) expect(stopped.text).toContain(says)
 })
 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {

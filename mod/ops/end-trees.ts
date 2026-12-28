@@ -1,30 +1,12 @@
 // What becomes of the agents' trees as a session ends.
 import type { EngineInterface } from 'claude-code'
 import { type Helper, isOfKind, type LogLine } from '../core/records.ts'
-import type { AgentTree, Call, EndFacts } from '../core/types.ts'
+import type { AgentTree, Call } from '../core/types.ts'
 import { hasEnded } from '../io/agents.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { findStanding, treeIn } from '../io/tree-record.ts'
-import { step } from '../io/work.ts'
 import { endTexts } from '../text/end.ts'
-import { tellFault } from './sections.ts'
-
-/**
- * What a step says. Where it breaks, the sentence on the fault stands in its place, since the session ends all the same.
- */
-export async function tried(
-  $: EngineInterface,
-  call: Call,
-  name: string,
-  run: () => Promise<readonly (string | null)[]>,
-): Promise<readonly (string | null)[]> {
-  try {
-    return await step(name, run)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    return [await tellFault($, call, error, call, 'end')]
-  }
-}
+import type { EndFacts } from './progress.ts'
 
 /**
  * Removes the tree of each agent of the work, and gives a sentence on each that stays. One that the log alone names is

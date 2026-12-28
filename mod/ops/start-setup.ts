@@ -5,10 +5,9 @@ import { settingsPath } from '../io/config.ts'
 import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { readText } from '../io/store.ts'
 import { setUpTexts } from '../text/setup.ts'
-import type { View } from './start-parts.ts'
 
 /** The set-up is due at a start the person typed, where their file is not there yet. */
-export function setUpParts($: EngineInterface, _view: View): readonly Section[] {
+export function setUpParts($: EngineInterface): readonly Section[] {
   return [
     {
       name: 'set-up',

@@ -2,13 +2,13 @@
 import type { EngineInterface } from 'claude-code'
 import { isEntry } from '../core/config.ts'
 import type { Call, JsonObject, JsonValue, Outcome, Phase } from '../core/types.ts'
+import { findLiveSession, type Live } from '../io/at-hand.ts'
 import { readAway } from '../io/away.ts'
 import { commandsIn, keepYes, mayRun, withoutYes } from '../io/command-approval.ts'
-import { askGit, listStatus } from '../io/commit-own.ts'
+import { askGit, eachFile, listStatus } from '../io/commit-own.ts'
 import { changeSettings, isSame, readSettings } from '../io/config.ts'
-import { git } from '../io/git.ts'
-import { findLiveSession, type Live } from '../io/holder.ts'
-import { gitWithHooks, isLate } from '../io/hooks.ts'
+import { isLate, refusalIn, tell } from '../io/git.ts'
+import { gitWithHooks } from '../io/hooks.ts'
 import { barOf } from '../io/branch-bars.ts'
 import { logLine } from '../io/log.ts'
 import { maskWords } from '../io/words.ts'
@@ -180,7 +180,7 @@ function withOthers(old: JsonValue, given: JsonValue): JsonValue {
 
 /** The two letters of Git's status for the file, or an empty text where it lists none. */
 async function stateOf($: EngineInterface, folder: string): Promise<Phase<{ readonly code: string }>> {
-  const listed = await listStatus($, folder, '--', file)
+  const listed = await listStatus($, folder, [...eachFile, '--', file])
   if (listed.kind === 'failed') return { kind: 'stops', text: listed.text }
   return { kind: 'goes', said: [], code: listed.changes[0]?.code ?? '' }
 }
@@ -198,18 +198,17 @@ async function commit(
   if (now.kind === 'stops') return failed(now.text)
   if (now.code === '') {
     // Git lists neither a file it ignores nor one without a change.
-    const ignored = await git($, folder, ['check-ignore', '-q', file])
-    return { kind: 'ran', text: ignored !== 'missing' && ignored.exitCode === 0 ? texts.ignored : texts.already }
+    const isIgnored = (await tell($, folder, ['check-ignore', '-q', file])) === null
+    return { kind: 'ran', text: isIgnored ? texts.ignored : texts.already }
   }
   // Git commits no path it does not know yet, and by "--" with a path that path alone (git-commit, "--only").
   const added = await askGit($, folder, ['add', '--', file])
   if (added.kind === 'failed') return failed(added.words || added.text)
-  const made = await gitWithHooks($, folder, ['commit', '-m', texts.message, '--', file]).catch((error: unknown) => {
-    if (isLate(error)) return 'late' as const
+  const made = gitWithHooks($, folder, ['commit', '-m', texts.message, '--', file])
+  const refusal = await made.then(refusalIn, (error: unknown) => {
+    if (isLate(error)) return mergeTexts.late
     throw error
   })
-  if (made === 'missing') return failed(mergeTexts.noGit)
-  if (made === 'late') return failed(mergeTexts.late)
-  if (made.exitCode !== 0) return failed(`${made.stdout}\n${made.stderr}`.trim())
+  if (refusal !== null) return failed(refusal)
   return { kind: 'ran', text: texts.committed(branch) + (wasChanged ? ` ${texts.alsoHeld}` : '') }
 }

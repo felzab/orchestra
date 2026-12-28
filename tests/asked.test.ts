@@ -2,12 +2,12 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
-import { toHex } from '../mod/core/time.ts'
+import { digestOf } from '../mod/core/time.ts'
 import { dueLine } from '../mod/events/due.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { findLiveSession } from '../mod/io/at-hand.ts'
 import { findUnreadable } from '../mod/io/health.ts'
-import { findLiveSession } from '../mod/io/holder.ts'
 import { closeByRuling, readForPerson } from '../mod/io/questions.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
@@ -119,7 +119,7 @@ test('a session has one page, whose rounds follow each other under one link, and
   const [{ page, ...rest } = { page: '', rounds: [] }] = first.kept()
   expect(page).toMatch(/^[a-z0-9]{4}$/)
   const bytes = Uint8Array.from(`${png}a`, (sign) => sign.charCodeAt(0))
-  const sha256 = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+  const sha256 = await digestOf(bytes)
   const picture = { file: '/shop/a.png', text: 'The header.', sha256 }
   expect(rest).toEqual({
     format: 1,

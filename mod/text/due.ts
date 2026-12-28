@@ -8,10 +8,8 @@ export const opening = 'Orchestra wrote this for Claude, not the person, who nee
 
 export const dueTexts = {
   opening: 'Due now:',
-  /** An entry of the ledger whose trigger has come. `why` is one of the five below, and `text` stands on one line. */
+  /** An entry of the ledger whose trigger has come. `why` is one of the three below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,
-  reported: (name: string): string => `${name} has answered`,
-  unreported: (name: string): string => `${name} has ended without an answer`,
   weekFree: "the week's usage lets new agents start again",
   wentOn: 'the person went on after their stop',
   slotFree: 'no agent runs and there is room for one',

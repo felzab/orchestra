@@ -1,7 +1,7 @@
 // The file of a page: the pictures that go into it, the template it is made of, and its writing.
 import type { EngineInterface } from 'claude-code'
 import { isAbsoluteOn, pagesFolder } from '../core/paths.ts'
-import { randomHex, toHex } from '../core/time.ts'
+import { digestOf, randomHex } from '../core/time.ts'
 import type { JsonObject, Scope, Written } from '../core/types.ts'
 import { pictureTexts } from '../text/page-file.ts'
 import { ruleFor } from './deny-rules.ts'
@@ -43,7 +43,7 @@ export async function readPicture(
   const type = typeOf(signs)
   if (type === null) return fault(pictureTexts.noPicture(path))
   const bytes = Uint8Array.from(signs, (sign) => sign.charCodeAt(0))
-  const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+  const digest = await digestOf(bytes)
   return { kind: 'picture', digest, address: `data:${type};base64,${data}` }
 }
 

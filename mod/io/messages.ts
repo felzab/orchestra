@@ -1,16 +1,17 @@
 // The messages between the coordinator and its agents: the file `messages/<NAME>.md` of each agent, and the question an
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
-import { messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { messagesFile } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { asHelper, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
-import { messageTexts } from '../text/messages.ts'
+import { messageTexts, senderOf } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
-import { look } from './holder.ts'
+import { readAtHand } from './at-hand.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
-import { changeText, readJson } from './store.ts'
+import { changeText, readJson, readText } from './store.ts'
+import { readRecord } from './work-record.ts'
 
 /** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
 export interface Party {
@@ -52,23 +53,16 @@ async function partyOf(
   scope: Scope,
   { work: own, name }: { readonly work?: string; readonly name: string },
 ): Promise<Found<Party>> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return missing
-  const work = own ?? standing.held.work
-  const found = await folderOf($, scope, work)
-  if (found.kind !== 'found') return found
-  const folder = found.value
+  const atHand = await readAtHand($, scope)
+  if (atHand.kind === 'unreadable') return atHand
+  if (!('held' in atHand)) return missing
+  const work = own ?? atHand.held.work
+  const found = work === atHand.held.work ? atHand : await readRecord($, scope, work)
+  if (found.kind === 'unreadable') return found
+  if (found.kind !== 'found') return missing
+  const { folder } = found
   const record = await readJson($, recordFile(folder, name), asHelper)
   return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
-}
-
-/** The folder of a work whose record names this folder, as the ledger finds it. */
-async function folderOf($: EngineInterface, scope: Scope, work: string): Promise<Found<string>> {
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind !== 'found') return record
-  return record.value.workspace === scope.place.workspace ? { kind: 'found', value: folder } : missing
 }
 
 /**
@@ -114,15 +108,25 @@ function entryOf({ at, text, isFromAgent }: { readonly at: string; readonly text
   return [messageTexts.heading(at, round, name, isFromAgent), '', fence, text, fence, ''].join('\n')
 }
 
+/** A message as its file holds it. `sender` is who wrote it, as `senderOf` names them. */
+interface Message {
+  readonly at: string
+  readonly sender: string
+  readonly text: string
+}
+
 /**
  * Each message a messages file holds, in its order, with the time its heading opens with, as `recordMessage` writes it:
  * below its heading, between two fences of the same run of backticks, longer than any run in the text.
  */
-export function messagesOf(file: string): readonly { readonly at: string; readonly text: string }[] {
-  return [...file.matchAll(/^## (\S+) · [^\n]*\n\n(`{3,})\n([\s\S]*?)\n\2$/gm)].map(([, at = '', , text = '']) => ({
-    at,
-    text,
-  }))
+export function messagesOf(file: string): readonly Message[] {
+  return [...file.matchAll(/^## (\S+) · round \d+ · ([^\n]*)\n\n(`{3,})\n([\s\S]*?)\n\3$/gm)].map(([, at = '', sender = '', , text = '']) => ({ at, sender, text }))
+}
+
+/** The messages an agent got, in their order, and none that it wrote itself. */
+export async function messagesTo($: EngineInterface, folder: string, name: string): Promise<readonly Message[]> {
+  const file = await readText($, messagesFile(folder, name))
+  return file.kind === 'found' ? messagesOf(file.value).filter(({ sender }) => sender === senderOf(name, false)) : []
 }
 
 /** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */

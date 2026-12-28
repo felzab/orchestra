@@ -3,11 +3,12 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { EndFacts, JsonObject } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { leaveForProject } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import type { EndFacts } from '../mod/ops/progress.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { entryTexts } from '../mod/text/entries.ts'
 import { settleTexts } from '../mod/text/settle.ts'
@@ -16,7 +17,7 @@ import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from
 const left = {
   id: 'L-1',
   at: recorded.createdAt,
-  kind: 'action',
+  kind: 'step',
   text: 'Ask for the logo',
   holder: 'person',
   trigger: null,
@@ -92,7 +93,7 @@ test('what a work leaves is one file each, and any conversation of the project c
     open('L-4', 'question', 'person', { options: ['Red', 'Blue'], recommended: 'Red' }),
     open('L-5', 'step', 'person'),
     open('L-6', 'upstream', 'https://example.org/issues/7'),
-    open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
+    open('L-7', 'message', 'coordinator', { trigger: 'reset', agent: 'CHECK' }),
     open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
     open('L-10', 'step', 'coordinator', { text: 'Order the sign.' }),
   ]

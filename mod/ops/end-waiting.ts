@@ -2,17 +2,18 @@
 import type { EngineInterface } from 'claude-code'
 import { isForPerson } from '../core/questions.ts'
 import { asWaitingEntry, type LedgerEntry } from '../core/records.ts'
-import type { Call, EndFacts } from '../core/types.ts'
+import type { Call } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, removeFile } from '../io/store.ts'
 import { leaveOpen, leftName, waitingPlace } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
 import { entryTexts } from '../text/entries.ts'
+import type { EndFacts } from './progress.ts'
 
 /**
- * Whether an entry is still owed once its work has ended. A call held back, an action and an agent's question all wait for
- * agents of that work.
+ * Whether an entry is still owed once its work has ended. A call held back and an agent's question both wait for agents
+ * of that work.
  */
 export const outlives = (entry: LedgerEntry): boolean => ['step', 'upstream'].includes(entry.kind) || isForPerson(entry)
 
@@ -36,9 +37,9 @@ export async function leaveForProject($: EngineInterface, { call, work }: Pick<E
   // Where a part of the ledger cannot be read, what stands there may be open still.
   const unremoved = unreadable.length > 0 ? [] : await dropClosed($, call, work.name, outliving)
   const told = left.map(({ name, written }) => ({ name, why: endUnwritten(written)?.text ?? null }))
-  const standing = told.filter(({ why }) => why === null)
+  const progress = told.filter(({ why }) => why === null)
   const missing = told.filter(({ why }) => why !== null)
-  const lines = outliving.filter(({ id }) => standing.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry))
+  const lines = outliving.filter(({ id }) => progress.some(({ name }) => name === leftName(work.name, id))).map((entry) => lineOf(work.name, entry))
   const { text } = ran([
     ...unreadable.map(nameFile),
     lines.length === 0 ? null : endWaitingTexts.left(lines),

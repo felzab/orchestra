@@ -1,9 +1,9 @@
 // The commands of the project's own file.
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, ProcessSpawnChunk, ProcessSpawnRequest, ProcessSpawnResult } from 'claude-code'
-import { toHex } from '../mod/core/time.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { digestOf } from '../mod/core/time.ts'
 import { runProject } from '../mod/io/project-command.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
@@ -32,7 +32,7 @@ interface Computer {
 
 /** The person's yes to the command, as `mayRun` looks for it. */
 async function yesTo(text: string): Promise<Given['files']> {
-  const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))))
+  const digest = await digestOf(text)
   const entry = { id: 'p1', words: '', question: text, work: 'shop', at: '2026-01-02T03:04:05+00:00' }
   return { [`${data}/policies/p1.json`]: JSON.stringify({ ...entry, workspace: '/shop', digest }) }
 }

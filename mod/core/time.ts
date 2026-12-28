@@ -1,4 +1,4 @@
-// The forms a moment and a random name have in orchestra's files.
+// The forms a moment, a digest and a random name have in orchestra's files.
 
 /** ISO 8601 to the second, with an offset from UTC in minutes: that of this computer's clock where none is given. */
 export function timeAt(milliseconds: number, offset = -new Date(milliseconds).getTimezoneOffset()): string {
@@ -17,8 +17,14 @@ export function entryId(milliseconds: number): string {
   return `${stampAt(milliseconds)}-${randomHex()}`
 }
 
-export function toHex(bytes: Uint8Array): string {
+function toHex(bytes: Uint8Array): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** The SHA-256 of a text or of bytes, as hex digits. */
+export async function digestOf(content: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
 }
 
 /** Eight random lower-case hex digits. */

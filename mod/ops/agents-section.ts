@@ -3,57 +3,51 @@
 import type { AgentInfo, EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
-import type { Call, Gathered, Section } from '../core/types.ts'
-import { hasEnded, isUnderWay, readOrders, runs } from '../io/agents.ts'
+import { type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
+import type { WaitsFor } from '../core/silence.ts'
+import type { Call, Section } from '../core/types.ts'
+import { hasEnded, isUnderWay, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
-import { readHeld } from '../io/holder.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import type { WorkFiles } from '../io/work-files.ts'
 import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
 export const agentKinds: readonly string[] = ['dispatch', 'message']
 
-export function agentsSection(
-  $: EngineInterface,
-  works: Promise<Gathered<Work>>,
-  settings: Promise<Settings>,
-): Section {
-  return { name: 'agents', lines: (call) => describeAgents($, call, works, settings) }
+/** The work a conversation holds, with its agents. */
+export interface WithAgents {
+  readonly work: Work
+  readonly files: WorkFiles
+  readonly agents: Agents
 }
 
 /**
- * The agents of the work this folder holds. In a conversation that `held/` does not name, one after a clear among them,
- * it says nothing: Claude Code's own list names its agents. A record or an order that cannot be read costs its own line
- * alone; the health block names it.
+ * The agents of the work this conversation holds. In any other it says nothing, since only this one knows whether they run.
+ * A record or an order that cannot be read costs its own line alone; the health block names it.
  */
-async function describeAgents(
-  $: EngineInterface,
-  call: Call,
-  works: Promise<Gathered<Work>>,
-  settings: Promise<Settings>,
-): Promise<readonly string[]> {
-  const [held, { items }] = await Promise.all([readHeld($, call), works])
-  if (held.kind !== 'found' || held.value.conversation !== call.place.conversation) return []
-  const work = items.find(({ name }) => name === held.value.work)
-  if (work === undefined) return []
-  const folder = workFolder(call.place.roots, work.name)
+export function agentsSection(settings: Promise<Settings>, findAtWork: () => Promise<WithAgents | null>): Section {
+  return { name: 'agents', lines: (call) => describeAgents(call, settings, findAtWork) }
+}
+
+async function describeAgents(call: Call, settings: Promise<Settings>, findAtWork: () => Promise<WithAgents | null>): Promise<readonly string[]> {
+  const at = await findAtWork()
+  if (at === null) return []
+  const { work, files, agents } = at
   const isPlain = call.caller === 'person'
-  const [{ running, ended }, ledger, { layers }] = await Promise.all([findAgents($, folder), readLines($, ledgerFolder(folder), asLedgerLine), settings])
+  const [ledger, { layers }] = await Promise.all([files.ledger(), settings])
   const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   // The person reads what an agent does in place of its name.
   const nameOf = (name: string): string => (isPlain ? atStart(statusTexts.anAgent) : name)
-  const runningLines = running.map(({ record, waitsFor, quiet }) => {
+  const runningLines = agents.running.map(({ record, waitsFor, quiet }) => {
     const { name, model = null, effort = null } = record
     return statusTexts.running({ name: nameOf(name), model, effort: effort === null || String(effort) === named ? null : String(effort), waitsFor, quiet })
   })
-  const endedLines = ended.map(({ record: { name }, how, successor }) => {
+  const endedLines = agents.ended.map(({ record: { name }, how, successor }) => {
     if (how === 'failed') return statusTexts.failedAgent(nameOf(name))
     return statusTexts.stoppedAgent(nameOf(name), successor !== null && isPlain ? statusTexts.anotherAgent : successor)
   })
-  const isLeft = ended.some(({ successor }) => successor === null)
+  const isLeft = agents.ended.some(({ successor }) => successor === null)
   const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain))
   // While the stop stands the section on the work says how to go on.
   const lines = [...runningLines, ...waiting, ...endedLines, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
@@ -63,7 +57,7 @@ async function describeAgents(
 /** An agent at work: what it waits for once its turn is over, and the minutes since it was last heard from, `null` where no time is known. */
 interface AtWork {
   readonly record: Helper
-  readonly waitsFor: 'command' | 'agent' | null
+  readonly waitsFor: WaitsFor
   readonly quiet: number | null
 }
 
@@ -75,13 +69,21 @@ interface BrokenOff {
 }
 
 /** The agents of a work that run, and those that broke off. `isWhole` is whether each of their records could be read. */
-export async function findAgents(
-  $: EngineInterface,
-  folder: string,
-): Promise<{ readonly running: readonly AtWork[]; readonly ended: readonly BrokenOff[]; readonly isWhole: boolean }> {
-  const [records, orders, now] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readOrders($, folder), $.clock.now()])
-  // An order that cannot be read names nobody. Of two that take up one agent's work, the newest is named.
-  const successors = new Map(orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])))
+interface Agents {
+  readonly running: readonly AtWork[]
+  readonly ended: readonly BrokenOff[]
+  readonly isWhole: boolean
+}
+
+export async function findAgents($: EngineInterface, files: WorkFiles): Promise<Agents> {
+  const [records, ledger, now] = await Promise.all([files.agents(), files.ledger(), $.clock.now()])
+  // One that waits to start takes up the work too. Of two that do, the newest is named, by the number in its name.
+  const sent = [...records.items.map(({ value }) => value), ...openEntries(ledger.items).map(({ agent: name = '', errand }) => ({ name, errand }))]
+  const successors = new Map(
+    sent
+      .toSorted((one, other) => one.name.localeCompare(other.name, 'en', { numeric: true }))
+      .map(({ name, errand }) => [errand?.succeeds ?? null, name]),
+  )
   const running: AtWork[] = []
   const ended: BrokenOff[] = []
   for (const { value: record } of records.items) {
@@ -104,7 +106,7 @@ export async function findAgents(
  * What the agent waits for once its turn is over, or `null` for one at work. Claude Code says `waiting` of both and names
  * the agent that sent out another beside that one.
  */
-export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): 'command' | 'agent' | null {
+export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): WaitsFor {
   if (!listed.some(({ id, status }) => id === agentId && status === 'waiting')) return null
   return listed.some(({ parentId, status }) => parentId === agentId && !hasEnded(status)) ? 'agent' : 'command'
 }

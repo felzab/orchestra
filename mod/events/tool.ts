@@ -3,8 +3,8 @@
 // They are answered at `tool.call`, ahead of the permission check: answered at `tool.run`, Claude Code would ask the
 // person about each call in most modes (docs/platform.md, D14).
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import type { JsonObject } from '../core/types.ts'
-import { answerCall, type Run } from '../ops/do.ts'
+import type { JsonObject, Run } from '../core/types.ts'
+import { answerCall } from '../ops/do.ts'
 import { findOperation, makeRegistry } from '../ops/registry.ts'
 import { operationOf } from '../ops/sections.ts'
 

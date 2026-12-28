@@ -66,17 +66,14 @@ anything else:
      `CLAUDE_CONFIG_DIR` names. Claude Code writes such a file only where it was started with `--debug`. The
      person may also have pasted such lines or named a file with them.
 2. Give the person the text in this form, whole and in one block they can copy. Keep the title's form, the
-   seven names and their order:
+   four names below it and their order:
 
    ```text
    Title: <report, question or wish>: <what it is about, on one line>
-   Kind: <report, question or wish>
    Versions: orchestra <version>, Claude Code <version>, <the system and its version>
    Where: <the command, page or part of orchestra it is about>
    What happened or what is asked: <what happened, with the errors and lines you found, or the question or the wish>
    Expected: <what they expected in its place, or what the answer is for>
-   Signature: none
-   Filed by: a person, through orchestra
    ```
 
 3. Give them the address of the form of that kind, and say that they put each part into the field of its

@@ -79,12 +79,24 @@ export const hasNotReported = ({ report, state }: Helper): boolean =>
 
 /** Whether one of these agents has taken up the work of this one, which is then no longer to be named as cut off. */
 export const isTakenUp = ({ name }: Pick<Helper, 'name'>, helpers: readonly Helper[]): boolean =>
-  helpers.some(({ succeeds }) => succeeds === name)
+  helpers.some(({ errand }) => errand?.succeeds === name)
+
+/**
+ * The work's sessions with what `change` gives for one of them, or `null` where it gives none and where there is no such
+ * session. `name` is `null` for the open one.
+ */
+export function withSession(
+  work: Work,
+  name: string | null,
+  change: (session: Session, work: Work) => Partial<Session> | null,
+): Pick<Work, 'sessions'> | null {
+  const own = name === null ? findOpenSession(work) : work.sessions.find((session) => session.name === name)
+  const fields = own ? change(own, work) : null
+  return fields === null ? null : { sessions: work.sessions.map((session) => (session === own ? { ...session, ...fields } : session)) }
+}
 
 /** The sessions with this conversation in the open one, or `null` where it stands there already. */
-export function goOnWith(work: Work, conversation: Conversation): Pick<Work, 'sessions'> | null {
-  const open = findOpenSession(work)
-  if (open === null || open.conversations.some(({ id }) => id === conversation.id)) return null
-  const joined = { ...open, conversations: [...open.conversations, conversation] }
-  return { sessions: work.sessions.map((session) => (session === open ? joined : session)) }
-}
+export const goOnWith = (work: Work, conversation: Conversation): Pick<Work, 'sessions'> | null =>
+  withSession(work, null, ({ conversations }) =>
+    conversations.some(({ id }) => id === conversation.id) ? null : { conversations: [...conversations, conversation] },
+  )

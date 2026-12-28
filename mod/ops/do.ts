@@ -2,23 +2,23 @@
 //
 // The order is: the fields, who calls, the folder, the handler. Nothing is read or changed for a call whose fields are
 // wrong.
-import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
-import { isDiskFull, StepFailed } from '../core/fault.ts'
+import type { EngineInterface, ToolCallResult } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import type { LogKind } from '../core/records.ts'
-import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
-import { makeScope } from '../events/session.ts'
+import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Run, Scope } from '../core/types.ts'
+import { orFault } from '../io/fault.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { makeScope } from '../io/scope.ts'
 import { maskWords } from '../io/words.ts'
 import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
-import { noteByHand } from '../text/work.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
-import { tellFault } from './sections.ts'
+import { placeOf, tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
 
 /** One call as its event brings it. */
@@ -29,13 +29,6 @@ export interface Incoming {
   readonly agentId: string | null
   /** The kind of the event's origin, or `null` for a tool call, which carries none. */
   readonly origin: string | null
-}
-
-/** What every step of a handler needs: the signal of its event, the time it has, and the way to tell `guard` its scope. */
-export interface Run {
-  readonly signal: AbortSignal
-  readonly budget: Pick<NextBudget, 'remainingMs'>
-  readonly know: (scope: Scope) => void
 }
 
 /** What somebody typed behind `/orchestra:do`, or behind a page of its own. */
@@ -53,10 +46,10 @@ export async function answerTyped(
       return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
     case 'fields': {
       const operation = findOperation(registry, typed.operation)
-      return operation === null ? unknown() : { text: describe(operation), exitCode: exitCodes.ran }
+      return operation === null ? unknown : { text: describe(operation), exitCode: exitCodes.ran }
     }
     case 'unknown':
-      return unknown()
+      return unknown
     case 'malformed':
       return malformed($, typed.operation, typed.reason, 'person')
     case 'call':
@@ -78,7 +71,7 @@ export async function answerCall(
   const { input, caller, agentId, origin } = incoming
   const { signal, know } = run
   const operation = findOperation(registry, incoming.operation)
-  if (operation === null) return unknown()
+  if (operation === null) return unknown
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
@@ -113,36 +106,31 @@ export async function answerCall(
     }
     const outcome = 'goOn' in handled ? await handled.goOn() : handled
     const answer = await answerOf($, operation, call, outcome, unsaved)
-    notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
+    notes.push(...(await tellRefusedSettings($, call, operation, answer)))
     const noted = withNotes(notes, answer)
     return withUnsaved(unsaved, caller === 'person' ? { ...noted, text: endShort(noted.text) } : noted)
   } catch (error) {
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
-    // Steps by hand that end in a line in a file fail on a full disk too, and some have changed Git by then.
-    if (isDiskFull(error) && operation.byHand.includes(noteByHand)) {
-      return finish({ text: faultTexts.full(operation.name), exitCode: exitCodes.failed })
-    }
     const broken = error instanceof StepFailed ? error.step : null
     return finish({
-      text: commandStrings.broke(operation.name, told, broken, operation.byHand),
+      text: commandStrings.broke(operation.name, told, broken),
       exitCode: exitCodes.failed,
     })
   }
 }
 
 /**
- * For a `.catch`: the sentence on a fault that came up past the dispatch, above all for a call that ran out of its time,
- * with the steps that do its work by hand. It is `null` where orchestra has no such operation.
+ * For a `.catch`: the answer to a call that broke past the dispatch, above all one that ran out of its time. It is `null`
+ * where orchestra has no such operation.
  */
 export function breakOff($: EngineInterface, operation: string | null, told: string): string | null {
   const found = operation === null ? null : findOperation(makeRegistry($), operation)
-  return found && commandStrings.broke(found.name, told, null, found.byHand)
+  return found && commandStrings.broke(found.name, told, null)
 }
 
-// A function, since this module and the registry load each other: `exitCodes` may not stand yet while this one loads.
-const unknown = (): Answer => ({ text: commandStrings.unknownOperation, exitCode: exitCodes.malformed })
+const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
 
 /**
  * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret
@@ -268,13 +256,10 @@ async function writeLine(
   unsaved: string[],
   work: string | null = null,
 ): Promise<void> {
-  try {
+  await orFault($, { ...placeOf(call, name), scope: call, signal: call.signal }, null, async () => {
     const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }, work))
     if (unwritten !== null) unsaved.push(unwritten.text)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    await tellFault($, call, error, call, name, false)
-  }
+  })
 }
 
 // Passing a refusal

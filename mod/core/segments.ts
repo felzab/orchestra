@@ -1,6 +1,7 @@
 // What stands in a file of JSON or of JSON lines, and which segment of a log or a ledger the next line goes into.
 import { configFileTexts } from '../text/config-file.ts'
 import { storeTexts } from '../text/store.ts'
+import { messageOf } from './fault.ts'
 import { jsonFaultAt } from './fields.ts'
 import type { Form, Gathered, JsonValue, Read, Unreadable } from './types.ts'
 
@@ -40,7 +41,7 @@ export function parseAs<T>(text: string, form: Form<T>): Read<T> {
   try {
     value = JSON.parse(json) as JsonValue
   } catch (error) {
-    const fault = placeOfFault(json) ?? (error instanceof Error ? error.message : String(error))
+    const fault = placeOfFault(json) ?? messageOf(error)
     return { kind: 'misfit', cause: 'broken', reason: storeTexts.noJson(fault) }
   }
   return form(value)

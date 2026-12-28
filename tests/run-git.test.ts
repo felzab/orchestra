@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { git } from '../mod/io/git.ts'
+import { gitTexts } from '../mod/text/git.ts'
 import { makeCaller } from './caller.ts'
 
 const running = (run: (...given: unknown[]) => Promise<unknown>): EngineInterface =>
@@ -14,7 +15,7 @@ test('git runs in the folder given with its own words, and its exit code is an a
     calls.push(given)
     return Promise.resolve({ ...answer, signal: null })
   })
-  expect(await git($, '/shop', ['status'], { timeoutMs: 5, env: { GIT_DIR: '/shop/.git' } })).toEqual(answer)
+  expect(await git($, '/shop', ['status'], { timeoutMs: 5, env: { GIT_DIR: '/shop/.git' } })).toEqual({ kind: 'refused', code: 1, printed: 'out', words: 'out\nerr' })
   expect(calls).toEqual([
     [
       ['git', 'status'],
@@ -24,7 +25,7 @@ test('git runs in the folder given with its own words, and its exit code is an a
 })
 
 test('one that cannot be started is missing, and one that ran out of its time says so', async () => {
-  expect(await git(makeCaller().$, '/shop', ['status'])).toBe('missing')
+  expect(await git(makeCaller().$, '/shop', ['status'])).toEqual({ kind: 'missing', words: gitTexts.missing })
   // A Mac's own stand-in for git starts. What a commit hook says of `xcrun` is an answer.
   for (const [stderr, isMissing] of [
     ['xcode-select: note: No developer tools were found, requesting install.\n', true],
@@ -38,7 +39,7 @@ test('one that cannot be started is missing, and one that ran out of its time sa
         '/shop',
         ['status'],
       ),
-    ).toEqual(isMissing ? 'missing' : answer)
+    ).toMatchObject(isMissing ? { kind: 'missing' } : { kind: 'refused', words: stderr.trim() })
   }
   const late = running(() => Promise.reject(new Error('did not finish within 5ms')))
   await expect(git(late, '/shop', ['status'])).rejects.toThrow('did not finish within 5ms')

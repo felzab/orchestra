@@ -6,13 +6,13 @@ import { liesIn } from '../core/places.ts'
 import { type FileCall, fileCallOf } from '../core/tool-calls.ts'
 import type { GoingOn, Refusal, Scope } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
-import { recordFault, showFault } from '../io/fault.ts'
-import { spellPath } from '../io/workspace.ts'
+import { orFault } from '../io/fault.ts'
+import { judgeFile } from '../io/file-rules.ts'
+import { makeScope } from '../io/scope.ts'
+import { spellPath, wholePath } from '../io/workspace.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
-import { fenceEdit, wholePath } from './edit-fence.ts'
-import { judgeFile } from './file-rules.ts'
+import { fenceEdit } from './edit-fence.ts'
 import { stepBack, workToLose } from './holder.ts'
-import { makeScope } from './session.ts'
 import { fenceScript } from './shell-fence.ts'
 import { holdsSession } from './shell.ts'
 
@@ -81,14 +81,8 @@ export async function askEach(
   questions: readonly (() => Promise<string | null>)[],
 ): Promise<string | null> {
   for (const ask of questions) {
-    try {
-      const deny = await ask()
-      if (deny !== null) return deny
-    } catch (error) {
-      // Claude Code has given up on the handler, and its calls reject for that alone.
-      if (scope.signal.aborted) throw error
-      showFault($, place, await recordFault($, scope, error, place))
-    }
+    const deny = await orFault($, { ...place, scope, signal: scope.signal }, null, ask)
+    if (deny !== null) return deny
   }
   return null
 }

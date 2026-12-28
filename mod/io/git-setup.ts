@@ -1,9 +1,10 @@
 // The set-up of git in a folder that has none.
 import type { EngineInterface } from 'claude-code'
+import { treesLine } from '../core/agent-tree.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
-import { askGit, commitOwn, isPrivateName, listStatus } from './commit-own.ts'
+import { askGit, commitOwn, eachFile, isPrivateName, listStatus } from './commit-own.ts'
 import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
 import { spellPath } from './workspace.ts'
@@ -13,7 +14,7 @@ const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
 /** Office lays the last beside each open document, and Git cannot read it. */
-const excluded = ['.claude/worktrees/', '.env*', '*.pem', '~$*']
+const excluded = [treesLine, '.env*', '*.pem', '~$*']
 
 /**
  * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that
@@ -42,7 +43,7 @@ export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase>
   await $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)
 
   // What git still reports was left out by its path, and what it ignores by a line.
-  const left = await listStatus($, workspace, '--ignored=matching')
+  const left = await listStatus($, workspace, [...eachFile, '--ignored=matching'])
   if (left.kind === 'failed') return { kind: 'stops', text: left.text }
   const paths = left.changes
     .filter(({ code, path }) => code === '??' || (code === '!!' && isPrivateName(path)))

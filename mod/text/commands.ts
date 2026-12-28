@@ -32,6 +32,10 @@ interface Field {
   readonly description: string
 }
 
+const withoutOrchestra =
+  'Whatever orchestra does by itself Claude can also do by hand, and it says at the end what was not recorded. What was ' +
+  'refused stays refused, and what is for the person alone stays theirs.'
+
 export const commandStrings = {
   /** What the person is shown where a call of the model's passed a refusal. */
   passedOnce: (operation: string, refusal: string, reason: string): string =>
@@ -64,12 +68,13 @@ export const commandStrings = {
 
   // A fault
   /** `told` is the sentence on the fault, which need not name the operation: a held file or a refused call is none. */
-  broke: (operation: string, told: string, step: string | null, byHand: readonly string[]): string =>
+  broke: (operation: string, told: string, step: string | null): string =>
     [
       `"${operation}" did not finish. ${told}`,
       ...(step === null ? [] : [`It broke at this step: ${closed(step)}`]),
-      'First make the same call once more. If it breaks again, do this without it:',
-      ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),
+      `Make the same call once more. If it breaks again, the work goes on without it. ${withoutOrchestra}`,
     ].join('\n'),
+  /** Where orchestra did not load, the pages of `start` and `status` say the same. */
+  withoutOrchestra,
   sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,
 }

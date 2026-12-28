@@ -63,7 +63,7 @@ const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', ro
 const work = '<data>/<work>'
 
 /** What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. */
-const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn'>, string>> =
+const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn' | 'systemOf'>, string>> =
   {
     settingsFile: paths.settingsFile(roots),
     policiesFolder: paths.policiesFolder(roots),
@@ -78,7 +78,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     workFolder: paths.workFolder(roots, '<work>'),
     workFile: paths.workFile(work),
     requestFile: paths.requestFile(work),
-    byHandFile: paths.byHandFile(work),
     rulingsFile: paths.rulingsFile(work),
     logFolder: paths.logFolder(work),
     ledgerFolder: paths.ledgerFolder(work),

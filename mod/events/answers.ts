@@ -1,21 +1,20 @@
 // The answers from a page that stand as a block in the person's message.
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { findBlock } from '../core/block.ts'
-import type { Scope } from '../core/types.ts'
+import type { Run, Scope } from '../core/types.ts'
 import { look } from '../io/holder.ts'
+import { makeScope } from '../io/scope.ts'
 import { maskWords } from '../io/words.ts'
 import { ran } from '../io/work.ts'
-import type { Run } from '../ops/do.ts'
 import { recordAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/answers.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { makeScope } from './session.ts'
 
 /**
  * Records the block a message of the person's holds and gives the text that goes on in its place, with the person's own
  * words behind it, or `null` where it holds none. Behind a page's comment Claude Code orders the model to change the page
  * and to answer there, so the text stands in the place of the whole message, also where the recording breaks. `attempt` is
- * `askPart` for this step.
+ * `orFault` for this step.
  */
 export async function takeBlock(
   $: EngineInterface,

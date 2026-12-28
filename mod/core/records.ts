@@ -1,4 +1,4 @@
-// The forms of orchestra's files. The page docs/state.md describes every one.
+// The forms of orchestra's files.
 //
 // Each file has its interface here and, below, one schema. The compiler holds the names of a schema's fields to those of
 // its interface, but for `LogLine`, which takes any name beside those of its kind. The kinds, and which field may be empty,
@@ -149,6 +149,21 @@ export interface Conversation {
 }
 
 /**
+ * What an agent that checks was sent out for. Its order says it in words, which nothing reads again. As an alias it fits
+ * a line of the ledger, whose fields are any of JSON's.
+ */
+export type Errand = Readonly<{
+  /** What Claude wrote behind the prompt on where the result is, or an empty text. */
+  where: string
+  /** The one thing it is to make happen, leaving all else to others, or `null` for whoever checks all of it. */
+  harm: string | null
+  /** The commit up to which others checked, where it goes out for what was built since, or `null`. */
+  further: string | null
+  /** The agent whose work it takes up, or `null`. */
+  succeeds: string | null
+}>
+
+/**
  * One agent of a work. The folder's rules read the four fields that are always there. A record that lacks another one
  * still counts, since a helper at work would otherwise go unnamed when its folder is taken.
  */
@@ -167,8 +182,9 @@ export interface Helper {
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** The name of the agent whose work it takes up, `null` where it follows none. */
-  readonly succeeds?: string | null
+  readonly errand?: Errand
+  /** The commit its order has it look at, `null` where the result is in none. */
+  readonly reads?: string | null
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
   /** The tokens of its conversation as it last ended. */
@@ -207,7 +223,7 @@ export interface LedgerEntry {
   /** When it was opened. */
   readonly at: string
   /**
-   * `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
+   * `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
    * or one this release does not know.
    */
   readonly kind: string
@@ -215,12 +231,16 @@ export interface LedgerEntry {
   /** `coordinator`, `person`, an agent's name or the outside party's. */
   readonly holder: string
   /**
-   * What an action waits for: `reported:<NAME>`, `slot` for a free place among the agents that run at once, `go-on` for the
-   * person to lift a stop, `reset`, or one this release does not know.
+   * With `dispatch` and `message`: what it waits for, which is `slot` for a free place among the agents that run at once,
+   * `go-on` for the person to lift a stop, `reset` for the week, or one this release does not know.
    */
   readonly trigger?: string
   /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */
   readonly agent?: string
+  /** With `dispatch`: what the agent goes out for, since the call may come again without it. */
+  readonly errand?: Errand
+  /** With `message`: the time that heads it in the agent's messages. */
+  readonly messageAt?: string
   // For a question to the person
   readonly options?: readonly string[]
   readonly recommended?: string
@@ -257,7 +277,7 @@ export interface Ruling {
 }
 
 /** What a page that put decisions to the person asked, in `asked/`. */
-interface Asked {
+export interface Asked {
   readonly format: 1
   readonly page: string
   readonly session: string
@@ -289,29 +309,27 @@ export interface Report {
 /**
  * The kinds of the log's lines. `KindFields` names the fields of those the program reads again. Two more carry a field of
  * their own: `stopped` carries `finish`, true where the person let the agents finish, and `ended` carries `state`, one of
- * `ended`, `failed` and `stopped`. docs/state.md lists every kind.
+ * `ended`, `failed` and `stopped`.
  */
-export const logKinds = [
-  'opened',
-  'wentOn',
-  'configured',
-  'overridden',
-  'refused',
-  'fault',
-  'usage',
-  'reported',
-  'ended',
-  'messaged',
-  'stopped',
-  'stopLifted',
-  'treeMade',
-  'gateRan',
-  'swept',
-  'heldPrompt',
-  'away',
-  'ending',
-] as const
-export type LogKind = (typeof logKinds)[number]
+export type LogKind =
+  | 'opened'
+  | 'wentOn'
+  | 'configured'
+  | 'overridden'
+  | 'refused'
+  | 'fault'
+  | 'usage'
+  | 'reported'
+  | 'ended'
+  | 'messaged'
+  | 'stopped'
+  | 'stopLifted'
+  | 'treeMade'
+  | 'gateRan'
+  | 'swept'
+  | 'heldPrompt'
+  | 'away'
+  | 'ending'
 
 /** An agent's tree, noted by the agent's id before its set-up starts, since no record knows it yet. */
 interface TreeMade {
@@ -452,10 +470,14 @@ const writtenThing = object<WrittenThing>({
 })
 
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
+const errand = object<Errand>({ where: text, harm: textOrNull, further: textOrNull, succeeds: textOrNull })
+
 /** The fields an entry may have beside the ones it always has. */
 const besideEntry = {
   trigger: text,
   agent: text,
+  errand,
+  messageAt: time,
   options: listOf(text),
   recommended: text,
   note: text,
@@ -544,7 +566,8 @@ const helper = object<Helper>(
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
     lastEventAt: time,
-    succeeds: text,
+    errand,
+    reads: text,
     use: { type: 'number', minimum: 0 },
     tokens: { type: 'number', minimum: 0 },
   },
@@ -557,7 +580,8 @@ const helper = object<Helper>(
     'rounds',
     'dispatchedAt',
     'lastEventAt',
-    'succeeds',
+    'errand',
+    'reads',
     'use',
     'tokens',
   ],
@@ -783,15 +807,4 @@ export function nextEntryIds(lines: readonly LedgerLine[], count: number): reado
     return number > most ? number : most
   }, 0n)
   return Array.from({ length: count }, (_, index) => `L-${String(highest + BigInt(index + 1))}`)
-}
-
-/**
- * What stands in `byhand.md`, one text for each line, without its hyphen. The form of a line is
- * `- <time> · <operation> · <what was done> · <evidence>`, and one that was written otherwise is given all the same.
- */
-export function readByHand(text: string): readonly string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim().replace(/^- +/, ''))
-    .filter((line) => line !== '')
 }

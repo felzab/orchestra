@@ -3,9 +3,9 @@
 import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fileCallOf } from '../mod/core/tool-calls.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { fenceEdit } from '../mod/events/edit-fence.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { agentFiles, data, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 

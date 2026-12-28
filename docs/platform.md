@@ -337,7 +337,8 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
   can make no tree, it answers `{ deny: <reason> }` and does not throw.
 - **An agent's own `git checkout --detach <commit>`** draws a permission prompt in accept-edits mode, and refused, it
   leaves `HEAD` where it was (2.1.354 on Windows, 2.1.352 in WSL). So the program brings a new agent's tree to its
-  commit, before the set-up. An agent that is sent a later commit makes the call itself.
+  commit, before the set-up. An agent that is sent a later commit makes the call itself, and the program allows that one
+  command with a hash it was given: `mod/events/check.ts`.
 
 The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/settings.ts`,
 `mod/events/isolate.ts`, `mod/io/tree-record.ts`, `mod/io/remove-tree.ts`, `mod/events/file-rules.ts`.

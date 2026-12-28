@@ -7,11 +7,11 @@ import type { Helper, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Call, JsonObject } from '../mod/core/types.ts'
 import { isHeld, type WeekFacts } from '../mod/core/week-stop.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { takePrompt } from '../mod/events/turn.ts'
 import { stopBuilding, weekLine } from '../mod/events/week-stop.ts'
-import { findLiveSession } from '../mod/io/holder.ts'
+import { findLiveSession } from '../mod/io/at-hand.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { holdsWorkBack } from '../mod/io/week-held.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -621,7 +621,7 @@ test('a start names the stop from 10 points below it on, says above it when new 
   ]
   for (const [given, line] of cases) {
     const { $ } = folderOf({ settings: { usageStopPercent: 90 }, ...given })
-    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, unreadable: [] }
     const part = startParts($, view).find(({ name }) => name === 'the week')
     const lines = await part?.lines((await makeScope($, run)) as Call)
     expect([given, lines]).toEqual([given, line === null ? [] : [line]])
@@ -639,7 +639,7 @@ test('a start at the stop gives the message on it for the reply, and the end of 
   ]
   for (const [what, given, says] of cases) {
     const folder = folderOf(given)
-    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, unreadable: [] }
     const part = startParts(folder.$, view).find(({ name }) => name === 'the week')
     const [line, ...more] = (await part?.lines((await makeScope(folder.$, run)) as Call)) ?? []
     expect([what, line, more]).toEqual([what, expect.stringContaining(says), []])

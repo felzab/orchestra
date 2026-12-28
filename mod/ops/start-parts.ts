@@ -11,7 +11,6 @@ import { isHolder, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson } from '../io/store.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
-import type { Masked } from '../io/words.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
@@ -28,15 +27,7 @@ export interface View {
   readonly goesOn: boolean
   /** Whether a model called and nobody had typed the command, as where a script did. */
   readonly isUntyped: boolean
-  readonly byHand: ByHand | null
   /** Every file that concerns this folder and cannot be read. */
-  readonly unreadable: readonly Unreadable[]
-}
-
-/** What was done by hand. */
-export interface ByHand extends Omit<Masked, 'text'> {
-  readonly path: string
-  readonly lines: readonly string[]
   readonly unreadable: readonly Unreadable[]
 }
 
@@ -52,7 +43,6 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
   return [
     { name: 'way of the start', lines: () => Promise.resolve(isUntyped ? [startViewTexts.nobodyThere] : []) },
     ...works,
-    { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
     folderSection($, states.map(({ work }) => work), goesOn),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
     { name: 'permission mode', lines: () => nameMode($) },
@@ -64,8 +54,8 @@ export function startParts($: EngineInterface, view: View): readonly Section[] {
   return [
     ...baseParts($, view),
     { name: 'waiting list', lines: (scope) => listLeft($, scope) },
-    ...weekParts($, view),
-    ...setUpParts($, view),
+    ...weekParts($),
+    ...setUpParts($),
   ]
 }
 
@@ -147,12 +137,6 @@ async function listAgents(
     if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
   }
   return lines
-}
-
-function listByHand({ byHand }: View): readonly string[] {
-  if (byHand === null || byHand.lines.length === 0) return []
-  const { path, lines, isMasked } = byHand
-  return [workTexts.byHand(path), ...lines.map(workTexts.quote), ...(isMasked ? [workTexts.byHandSecret(path)] : [])]
 }
 
 function listUnreadable({ unreadable }: View): readonly string[] {

@@ -1,10 +1,12 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { rulingsFile, workFolder } from '../core/paths.ts'
 import { matchQuestion } from '../core/questions.ts'
-import { asRuling, asWork } from '../core/records.ts'
+import { asRuling } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
-import type { GoingOn, Scope } from '../core/types.ts'
+import type { GoingOn, Run, Scope } from '../core/types.ts'
+import { readAtHand } from '../io/at-hand.ts'
+import { orFault } from '../io/fault.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
@@ -17,15 +19,14 @@ import {
   readQuestions,
 } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { makeScope } from '../io/scope.ts'
+import { readLines } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
-import { type Run, withContext } from '../ops/do.ts'
+import { withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
 import { holdAsk } from './away.ts'
 import { workToLose } from './holder.ts'
 import { ownPlugin } from '../core/names.ts'
-import { makeScope } from './session.ts'
-import { askPart } from './turn.ts'
 
 /**
  * The answer to a call of the ask tool: a refusal while the person is away, and otherwise the dialog's own. Beside it stands
@@ -54,7 +55,7 @@ export async function answerAsk<E extends ToolCallInput>(
   const later = { ...run, signal: new AbortController().signal, budget: { remainingMs: run.budget.remainingMs } }
   $.clock.after(0, () => {
     const ask = { event: 'tool.call', signal: later.signal }
-    void askPart($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
+    void orFault($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
   })
   return result
 }
@@ -148,7 +149,7 @@ async function recordDialog(
   const told: string[] = []
   let numbers: readonly number[] = []
   if (answered.length > 0) {
-    const recorded = await askPart($, ask, dialogSteps.record, async () =>
+    const recorded = await orFault($, ask, dialogSteps.record, async () =>
       recordRulings($, scope, await toRulings($, scope, answered)),
     )
     if (recorded?.kind !== 'recorded') told.push(dialogTexts.unrecorded)
@@ -162,7 +163,7 @@ async function recordDialog(
     const ruling = numbers[place]
     return ruling === undefined ? [] : [{ question, ruling }]
   })
-  const said = await askPart($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
+  const said = await orFault($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
   return [...told, ...(said ?? [dialogTexts.questions(numbers)])]
 }
 
@@ -190,10 +191,9 @@ async function toRulings(
  * not be recorded.
  */
 async function takesAnswers($: EngineInterface, scope: Scope): Promise<boolean> {
-  const standing = await look($, scope)
-  if (standing.kind !== 'holds') return standing.kind === 'unknown'
-  const work = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
-  return work.kind !== 'found' || work.value.end === null
+  const found = await readAtHand($, scope)
+  if (found.kind === 'found') return found.work.end === null
+  return found.kind === 'missing' || found.kind === 'unreadable'
 }
 
 /**

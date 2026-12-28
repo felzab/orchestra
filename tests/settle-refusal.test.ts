@@ -1,6 +1,6 @@
 // What becomes of a refusal of one of Claude Code's own tools: refused with orchestra's words, or passed once.
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { settleRefusal, withContext } from '../mod/ops/do.ts'
 import { logged, makeCaller, me, run, worked } from './caller.ts'
 

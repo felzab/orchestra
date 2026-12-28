@@ -5,7 +5,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { logFolder, workFile } from '../core/paths.ts'
 import { asLogLine, asWork, isOfKind, type LogLine, type Session, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
-import { changedPaths } from '../io/changed-count.ts'
+import { readChanges } from '../io/changed-count.ts'
 import { mayRun } from '../io/command-approval.ts'
 import { readSettings } from '../io/config.ts'
 import { commitAt, isIn } from '../io/git.ts'
@@ -109,7 +109,7 @@ export async function findDue($: EngineInterface, at: At, checks: readonly Check
 /** What the session changed since the command passed on the commit `last`, or since it began where that is none of its own. */
 async function changedSince($: EngineInterface, { workspace, commit }: At, began: string, last: string | null): Promise<readonly string[]> {
   const isOwn = last !== null && (await isIn($, workspace, began, last, 'no')) && (await isIn($, workspace, last, commit, 'no'))
-  return changedPaths($, workspace, isOwn ? last : began, commit)
+  return (await readChanges($, workspace, isOwn ? last : began, commit)).paths
 }
 
 /** Why the project's own check keeps the session open, in a sentence each. */

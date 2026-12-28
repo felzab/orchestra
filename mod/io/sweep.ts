@@ -1,8 +1,8 @@
 // The sweep of what ended sessions left. The program makes it at `begin` and at `end` by itself.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
-import { sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session, type Work } from '../core/records.ts'
+import { sessionCacheFolder, workFolder } from '../core/paths.ts'
+import type { Session, Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Unreadable } from '../core/types.ts'
 import { sweepTexts } from '../text/sweep.ts'
@@ -11,7 +11,8 @@ import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
 import { baseBelow } from './session-cut.ts'
-import { changeJson, reach } from './store.ts'
+import { reach } from './store.ts'
+import { changeSession } from './work-record.ts'
 import { findAllWorks } from './works.ts'
 import { listBranches } from './workspace.ts'
 
@@ -106,7 +107,5 @@ async function clearSession($: EngineInterface, call: Call, work: Work, session:
 /** Notes in the session's record, read anew, that its folder is gone. Where that cannot be written the next sweep does it. */
 async function noteSwept($: EngineInterface, call: Call, work: string, session: string): Promise<void> {
   const sweptAt = timeAt(await $.clock.now())
-  await changeJson($, call, workFile(workFolder(call.place.roots, work)), asWork, (old) =>
-    old === null ? null : { sessions: old.sessions.map((one) => (one.name === session ? { ...one, sweptAt } : one)) },
-  )
+  await changeSession($, call, workFolder(call.place.roots, work), session, () => ({ sweptAt }))
 }

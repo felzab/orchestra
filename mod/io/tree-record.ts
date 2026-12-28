@@ -1,15 +1,13 @@
 // Which tree belongs to which agent: the one whose id its folder and its branch bear. And which trees stand.
 import type { EngineInterface } from 'claude-code'
+import { branchOf, treeFolder } from '../core/agent-tree.ts'
 import { logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isOfKind } from '../core/records.ts'
 import type { AgentTree, AskedTree, Scope, Written } from '../core/types.ts'
-import { askLines, git } from './git.ts'
+import { askLines, commitAt } from './git.ts'
 import { logLine } from './log.ts'
 import { readLines } from './store.ts'
 import { listBranches } from './workspace.ts'
-
-/** The branch of the tree of the agent of this id, as Claude Code names it and orchestra after it. */
-export const branchOf = (agentId: string): string => `worktree-agent-${agentId}`
 
 /**
  * Notes in the log that an agent's tree is about to be set up, by its id, since no record knows the tree yet. A commit
@@ -17,7 +15,7 @@ export const branchOf = (agentId: string): string => `worktree-agent-${agentId}`
  */
 export async function noteTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
   const { agentId, path, branch, isOurs = false } = tree
-  const commit = tree.commit ?? (await commitOf($, path, 'HEAD'))
+  const commit = tree.commit ?? (await commitAt($, path, 'HEAD').catch(() => null))
   failOn(await logLine($, scope, 'treeMade', { agentId, path, branch, commit, isOurs }))
 }
 
@@ -40,7 +38,7 @@ export async function findNoted($: EngineInterface, folder: string, agentId: str
 export async function treeOf($: EngineInterface, asked: AskedTree): Promise<AgentTree> {
   const { agentId, root, folder } = asked
   const noted = await findNoted($, folder, agentId)
-  const path = `${root}/.claude/worktrees/agent-${agentId}`
+  const path = treeFolder(root, agentId)
   return noted ?? { agentId, path, branch: branchOf(agentId), commit: null }
 }
 
@@ -66,6 +64,8 @@ export async function findStanding<T extends { readonly tree: AgentTree }>(
 /** A checkout as `git worktree list` names it. */
 interface Listed {
   readonly path: string
+  /** Whether it is a repository without a checkout, as the first may be. */
+  readonly isBare: boolean
   readonly head: string
   /** `null` where it stands on a commit alone. */
   readonly branch: string | null
@@ -80,18 +80,13 @@ export async function listTrees($: EngineInterface, folder: string): Promise<rea
   for (const line of await askLines($, folder, ['worktree', 'list', '--porcelain'])) {
     const [, word = '', value = ''] = /^(\S+)(?: (.*))?$/.exec(line) ?? []
     const last = listed.at(-1)
-    if (word === 'worktree') listed.push({ path: value, head: '', branch: null, lock: null })
+    if (word === 'worktree') listed.push({ path: value, isBare: false, head: '', branch: null, lock: null })
+    else if (word === 'bare' && last) listed.splice(-1, 1, { ...last, isBare: true })
     else if (word === 'HEAD' && last) listed.splice(-1, 1, { ...last, head: value })
     else if (word === 'branch' && last) listed.splice(-1, 1, { ...last, branch: value.replace(/^refs\/heads\//, '') })
     else if (word === 'locked' && last) listed.splice(-1, 1, { ...last, lock: value })
   }
   return listed
-}
-
-/** The commit a name stands for in this folder, or `null` where it stands for none, or there is no git or no folder. */
-export async function commitOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
-  return answer === 'missing' || answer.exitCode !== 0 ? null : answer.stdout.trim()
 }
 
 /** Throws where a write did not go through. Where another conversation took the folder, or none is held, nothing is amiss. */

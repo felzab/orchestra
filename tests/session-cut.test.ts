@@ -3,7 +3,7 @@ import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work, WrittenThing } from '../mod/core/records.ts'
 import type { JsonObject, Phase } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
@@ -57,6 +57,7 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   }
   const cut = async (base: string | null = null, folder = '/shop'): Promise<Phase> => {
     const root = { ...made.$.session, root: () => Promise.resolve(folder) }
+    engine.files.set(record, (engine.files.get(record) ?? '').replace('"workspace":"/shop"', `"workspace":"${folder}"`))
     // Claude Code's own guess at the default branch, by which no session is cut.
     const detect = async (at: { path: string }) => ({ ...(await made.$.vcs.detect(at)), defaultBranch: 'guessed' })
     const $ = { ...made.$, process, session: root, vcs: { detect } } as unknown as EngineInterface

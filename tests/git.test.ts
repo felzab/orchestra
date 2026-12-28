@@ -21,7 +21,6 @@ test('a call the made-up git does not know, or would have to guess at, throws an
     [['worktree', 'remove', 'till'], '"--force" alone'],
     [['ls-files'], 'from the top', '/shop/sub'],
     [['rev-parse', '--git-path', 'MERGE_HEAD'], '--verify --quiet'],
-    [['status', '--porcelain'], 'missing', '/shop/nowhere'],
     [['checkout', 'main'], 'behind "--"'],
     [['init'], 'by "-b"'],
     [['init', '-b', 'main'], 'holds one repository', '/shop/till'],
@@ -42,7 +41,7 @@ test('where git would show a renamed file, or a name in quotes, a call that does
   await git($, '/shop', ['add', '-A'])
   for (const args of lists) {
     expect([args, await git($, '/shop', args).catch(String)]).toEqual([args, expect.stringContaining('--no-renames')])
-    expect(await git($, '/shop', [...args, '--no-renames'])).toMatchObject({ exitCode: 0 })
+    expect(await git($, '/shop', [...args, '--no-renames'])).toMatchObject({ kind: 'done' })
   }
   await git($, '/shop', ['commit', '-m', 'renamed'])
 
@@ -50,7 +49,7 @@ test('where git would show a renamed file, or a name in quotes, a call that does
   await git($, '/shop', ['add', '-A'])
   for (const args of [...lists, ['ls-files']]) {
     expect([args, await git($, '/shop', args).catch(String)]).toEqual([args, expect.stringContaining('with "-z"')])
-    expect(await git($, '/shop', [...args, '-z'])).toMatchObject({ stdout: expect.stringContaining('ä.txt\0') })
+    expect(await git($, '/shop', [...args, '-z'])).toMatchObject({ printed: expect.stringContaining('ä.txt\0') })
   }
   await git($, '/shop', ['commit', '-m', 'one'])
   // The status alone quotes a space too.
@@ -62,7 +61,7 @@ test('where a file cannot be read or replaced each command ends, and leaves the 
   const { $, made } = inProject(makeCaller({ files: { '/shop/held.txt': 'old' } }))
   const after = async (...args: readonly string[]) => {
     const answers = [await git($, '/shop', args), await git($, '/shop', ['status', '--porcelain'])]
-    return answers.map((answer) => (answer === 'missing' ? answer : [answer.exitCode, answer.stdout]))
+    return answers.map((answer) => [answer.kind === 'refused' ? answer.code : 0, 'printed' in answer ? answer.printed : ''])
   }
   await git($, '/shop', ['switch', '-c', 'side'])
   for (const name of ['held', 'new']) await $.fs.write(`/shop/${name}.txt`, 'young')

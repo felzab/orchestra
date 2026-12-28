@@ -3,15 +3,13 @@
 // https://code.claude.com/docs/en/costs, "Check your usage-credits spend"; its form is `SDKUsageReport` of the Agent SDK.
 import type { EngineInterface } from 'claude-code'
 import { asOneLine } from '../core/one-line.ts'
-import { workFile } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
 import type { Call, JsonObject, Scope } from '../core/types.ts'
 import { extraUsageTexts } from '../text/extra-usage.ts'
+import { findLiveSession, type Live } from './at-hand.ts'
 import { readAway } from './away.ts'
-import { findLiveSession, type Live } from './holder.ts'
 import { findClaude } from './plan-tier.ts'
-import { changeJson } from './store.ts'
 import { readUsage } from './usage.ts'
+import { changeSession } from './work-record.ts'
 import { endUnwritten } from './work.ts'
 
 /** In milliseconds. The report took 5 to 17 seconds on Windows, the longest on a computer with much else to do. */
@@ -49,11 +47,7 @@ async function keep(
   { folder, session }: Live,
   mayUseCredits: boolean,
 ): Promise<string | null> {
-  const written = await changeJson($, scope, workFile(folder), asWork, (old) =>
-    old === null
-      ? null
-      : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, mayUseCredits } : one)) },
-  )
+  const written = await changeSession($, scope, folder, session.name, () => ({ mayUseCredits }))
   return endUnwritten(written)?.text ?? null
 }
 

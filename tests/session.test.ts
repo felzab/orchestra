@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
-import { findHeldWork, lastWorkOf, makeScope, refusedTools, registerTools } from '../mod/events/session.ts'
+import { refusedTools } from '../mod/io/refused-tools.ts'
+import { makeScope } from '../mod/io/scope.ts'
+import { findHeldWork, lastWorkOf, registerTools } from '../mod/events/session.ts'
 import { data, faultsIn, held, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 
 test('each tool is registered by name, and one that is refused costs only itself', async () => {

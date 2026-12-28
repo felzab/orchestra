@@ -3,8 +3,8 @@ import type { AgentInfo, EngineInterface, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerCheck } from '../mod/events/check.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { placesOf } from '../mod/io/own-places.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { agentFiles, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 interface Setting {

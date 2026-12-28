@@ -19,14 +19,14 @@ import { answerReport } from './events/end.ts'
 import { isolatePastFault } from './events/isolate-fault.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerMessage } from './events/messages.ts'
-import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
+import { answerToolOffer } from './events/offer.ts'
 import { noteOwnWindow } from './events/own-window.ts'
 import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
 import { answerCompact } from './events/seam.ts'
-import { findHeldWork, makeScope, registerTools } from './events/session.ts'
+import { findHeldWork, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
 import { noteTitleEnd, titleOf } from './events/title.ts'
@@ -40,9 +40,11 @@ import { ownPlugin } from './core/names.ts'
 import { mayBeCheck } from './io/agents.ts'
 import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
+import { isOffered, setOffered } from './io/offered.ts'
+import { makeScope } from './io/scope.ts'
 import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
-import { exitCodes, makeRegistry, startSteps } from './ops/registry.ts'
+import { exitCodes, makeRegistry } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
 import { pushTexts } from './text/push-check.ts'
@@ -175,9 +177,7 @@ export const register: Register = (on) => {
   })
 
   on('command.run', { command: 'autocompact' }, async ($, e, next) => {
-    await guard($, placeAt('command.run'), next.signal, (know) =>
-      noteOwnWindow($, e.args, { signal: next.signal, budget: next.budget, know }),
-    )
+    await guard($, placeAt('command.run'), next.signal, () => noteOwnWindow($, e.args))
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
@@ -241,7 +241,6 @@ export const register: Register = (on) => {
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
-        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {
@@ -261,7 +260,6 @@ export const register: Register = (on) => {
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
-        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {

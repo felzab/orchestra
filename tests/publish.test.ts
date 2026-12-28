@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { publishWay } from '../mod/ops/show-publish.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
 

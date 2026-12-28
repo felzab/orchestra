@@ -1,4 +1,5 @@
 // What Claude or the person reads of the end of a work and of what it takes of the week.
+import { linesOfOwnSize } from '../core/check.ts'
 import { timeAt } from '../core/time.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
 
@@ -178,7 +179,7 @@ export const estimateTexts = {
   ofWeek: (points: number, isPart: boolean): string =>
     `Since this ${isPart ? 'part of the work' : 'work'} began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
 
-  quick: 'Only words or a look change here, so it is done once it is built. Above about 300 changed lines somebody checks it first.',
+  quick: `Only words or a look change here, so it is done once it is built. Above about ${String(linesOfOwnSize)} changed lines somebody checks it first.`,
   /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
   building: (start: number | null, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
     const took = `${count > 0 ? `Your last ${String(count)} such works mostly` : 'Such works'} took ${span(whole)} in all${under(whole)}`

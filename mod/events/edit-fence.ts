@@ -1,12 +1,13 @@
 // The fence over the tools that change a file.
 import type { EngineInterface } from 'claude-code'
+import { treesFolder } from '../core/agent-tree.ts'
 import { StepFailed } from '../core/fault.ts'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
-import { git } from '../io/git.ts'
 import { mainCheckoutOf, placesOf } from '../io/own-places.ts'
-import { spellOrNull, spellPath } from '../io/workspace.ts'
+import { listTrees } from '../io/tree-record.ts'
+import { spellOrNull, spellPath, wholePath } from '../io/workspace.ts'
 import { editFenceSteps, editFenceTexts } from '../text/edit-fence.ts'
 
 /** Why this change is refused: an agent's outside its places, or the coordinator's beside its worktree; or `null`. */
@@ -48,19 +49,7 @@ export async function copyFor(
  * lies below `.git` is the repository's, which every worktree shares.
  */
 const isFileOf = (checkout: string, path: string): boolean =>
-  liesIn(path, checkout) && !['.claude/worktrees', '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
-
-/** The path as the tool reads it: `~` as the home folder, and a relative one from the caller's own folder. */
-export async function wholePath($: EngineInterface, path: string): Promise<string> {
-  const { platform } = await $.session.info()
-  const isWindows = platform === 'windows'
-  if (/^~(?:$|[\\/])/.test(path)) {
-    const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-    return `${home ?? ''}${path.slice(1)}`
-  }
-  const isWhole = (isWindows ? /^(?:[\\/]|[A-Za-z]:)/ : /^\//).test(path)
-  return isWhole ? path : `${await $.session.cwd()}/${path}`
-}
+  liesIn(path, checkout) && ![treesFolder, '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
 
 /**
  * Where the session runs in a linked worktree and the path is a file of the main checkout, that file's copy in the
@@ -72,13 +61,11 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   const main = await mainCheckoutOf($, workspace)
   if (main === workspace || !isFileOf(main, path)) return null
   // A bare repository has worktrees too, and no checkout beside them. A worktree may stand elsewhere below the main one.
-  const listed = await git($, workspace, ['worktree', 'list', '--porcelain'])
-  if (listed === 'missing' || listed.exitCode !== 0) {
-    throw new StepFailed(editFenceSteps.listWorktrees, new Error(listed === 'missing' ? listed : listed.stderr))
-  }
-  if (/^bare$/m.test(listed.stdout)) return null
-  const [, ...others] = [...listed.stdout.matchAll(/^worktree (.+)$/gm)].map(([, folder = '']) => folder)
+  const [first, ...others] = await listTrees($, workspace).catch((error: unknown) => {
+    throw new StepFailed(editFenceSteps.listWorktrees, error)
+  })
+  if (first?.isBare === true) return null
   // One on a drive that is not there, or behind a link that leads nowhere, holds no file.
-  const trees = await Promise.all(others.map((folder) => spellOrNull($, folder)))
+  const trees = await Promise.all(others.map(({ path: tree }) => spellOrNull($, tree)))
   return trees.some((tree) => tree !== null && liesIn(path, tree)) ? null : `${workspace}${path.slice(main.length)}`
 }

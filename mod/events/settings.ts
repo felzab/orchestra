@@ -1,8 +1,8 @@
 // The settings as Claude Code reads them, of which orchestra answers one value in its own sessions.
 import type { EngineInterface, ResultOf, SettingsReadInput } from 'claude-code'
 import type { GoingOn } from '../core/types.ts'
-import { findLiveSession } from '../io/holder.ts'
-import { makeScope } from './session.ts'
+import { findLiveSession } from '../io/at-hand.ts'
+import { makeScope } from '../io/scope.ts'
 
 /**
  * Lays `"head"` over `worktree.baseRef` in a live session, so that each agent's tree starts at the session's work. A read

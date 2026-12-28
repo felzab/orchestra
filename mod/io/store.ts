@@ -3,7 +3,7 @@
 // A read that does not come back is given up after 20 seconds and answers `unreadable` with the cause `slow`. Before each
 // write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
 import type { EngineInterface } from 'claude-code'
-import { isInWork, rootsOf } from '../core/paths.ts'
+import { isInWork, rootsOf, systemOf } from '../core/paths.ts'
 import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
 import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
@@ -32,7 +32,7 @@ export async function readHome($: EngineInterface): Promise<string> {
 
 export async function findRoots($: EngineInterface): Promise<Roots> {
   const { platform } = await $.session.info()
-  const system = platform === 'windows' || platform === 'macos' ? platform : 'linux'
+  const system = systemOf(platform)
   const home = await readHome($)
   const dataHome = (await $.env.get('XDG_DATA_HOME')) ?? null
   const cacheHome = (await $.env.get('XDG_CACHE_HOME')) ?? null
@@ -40,7 +40,7 @@ export async function findRoots($: EngineInterface): Promise<Roots> {
 }
 
 /** The code at the end of Claude Code's own text, as in `$.fs.rename(<path>) failed: EPERM`, or an empty text. */
-function codeOf(error: unknown): string {
+export function codeOf(error: unknown): string {
   return / failed: (E[A-Z]+)/.exec(String(error))?.[1] ?? ''
 }
 

@@ -5,7 +5,6 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
-import type { Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -70,9 +69,9 @@ export interface Operation {
   /** Who may call it, which no agent may. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Exclude<Caller, 'agent'>[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
+  /** Whether its answer names each setting that does not count, in the health block. */
+  readonly printsHealth?: boolean
   readonly handler: (call: Call) => Promise<Outcome | Passable>
-  /** The steps that do the work without the program, one entry a step. */
-  readonly byHand: readonly string[]
 }
 
 /** What each handler of an event hands down, and with it each function that reads or writes. */
@@ -127,14 +126,15 @@ export interface Roots {
   readonly cache: string
 }
 
-/**
- * What the handler of an event is handed where it goes on by itself: the signal of its event, the time it has, the way to
- * tell `guard` its scope, and the rest of the chain, which it calls once, with the event as it is or changed.
- */
-export interface GoingOn<E, R> {
+/** What the handler of an event is handed: the signal of its event, the time it has, and the way to tell `guard` its scope. */
+export interface Run {
   readonly signal: AbortSignal
   readonly budget: { readonly remainingMs: number }
   readonly know: (scope: Scope) => void
+}
+
+/** The same for one that goes on by itself, by the rest of the chain, which it calls once, with the event as it is or changed. */
+export interface GoingOn<E, R> extends Run {
   readonly goOn: (e: E) => Promise<R>
 }
 
@@ -213,22 +213,7 @@ export interface AskedTree {
  */
 export type Approval = 'allowed' | 'refused' | 'unasked'
 
-/**
- * What the start of an agent asks of the modules that keep its tree. Built by a function that takes `$`, each entry closing
- * over it.
- */
-export interface StartSteps {
-  /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
-  readonly mayRun: (scope: Noting, command: string) => Promise<Approval>
-  readonly treeOf: (asked: AskedTree) => Promise<AgentTree>
-  /**
-   * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
-   * got a tree.
-   */
-  readonly setUpNote: (agentId: string) => Promise<string | null>
-}
-
-// Lists a later session adds a line to. An entry's place in its list is its place in the order.
+// Lists, in which an entry's place is its place in the order
 
 /** A part of what `status` prints or of the view `begin` answers with. */
 export interface Section {
@@ -282,23 +267,4 @@ export type Written =
 export interface Gathered<T> {
   readonly items: readonly T[]
   readonly unreadable: readonly Unreadable[]
-}
-
-/** What an end of a session is judged by and told from, as the files stood before this call changed anything. */
-export interface EndFacts {
-  readonly call: Call
-  /** The work's folder. */
-  readonly folder: string
-  readonly work: Work
-  /** Where none is open, the one that ended last. */
-  readonly session: Session
-  /** The person's words that the work ends here. */
-  readonly endsWork: string | null
-  /** Whether the end stands recorded already and this call says again what came of it. */
-  readonly isAgain: boolean
-  /**
-   * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
-   * of the tree. Only what is said behind the end is given it.
-   */
-  readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
 }

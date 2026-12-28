@@ -5,15 +5,14 @@ import { isOffice, isPdf } from '../core/file-kinds.ts'
 import { isFromPerson } from '../core/holder.ts'
 import { capturesFolder, sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
-import { judgeFile } from '../events/file-rules.ts'
+import { findLiveSession } from '../io/at-hand.ts'
 import { ruleFor } from '../io/deny-rules.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { judgeFile } from '../io/file-rules.ts'
 import { addressOf, type Browser, type BrowserFound, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
 import { reach } from '../io/store.ts'
 import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { renderSteps, renderTexts } from '../text/render.ts'
-import { noteByHand } from '../text/work.ts'
 
 export function render($: EngineInterface): Operation {
   return {
@@ -58,14 +57,6 @@ export function render($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runRender($, call),
-    byHand: [
-      "Take the first of these browsers that is there. On Windows: Edge, then the newest msedge.exe under Microsoft\\EdgeCore\\<version> in the program folders, then Chrome. On macOS and Linux: Chrome, then Chromium, then Edge. Where there is none, say that the page was not rendered. Never open the desktop app's own browser pane for this.",
-      'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --disable-gpu --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --virtual-time-budget=5000 --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off. Ask for no picture of a PDF or of a file of Word, Excel or a slide program: open the PDF itself, or one made from the file.',
-      'Where the light or the dark look is asked for, add --blink-settings=preferredColorScheme=1 for light or --blink-settings=preferredColorScheme=0 for dark. Run it first with --dump-dom in place of --screenshot, on a page of your own whose script writes whether (prefers-color-scheme: dark) matches, and call no picture light or dark where that page says otherwise.',
-      'Write each picture under a name that is still free, into captures/ in the folder of the session under the cache root. Render no file and no address that a permission rule keeps Claude from.',
-      'Delete the new folder after each run, also after one that failed. Look at the width and height of each picture, delete one of another size than you asked for, and name the paths of the others.',
-      noteByHand,
-    ],
   }
 }
 

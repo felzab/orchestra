@@ -3,9 +3,9 @@
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall, askEach } from '../mod/events/edits.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { agentFiles, broken, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 

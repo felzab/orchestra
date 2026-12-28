@@ -4,6 +4,14 @@ import checkFile from 'eslint-plugin-check-file'
 import { defineConfig, includeIgnoreFile } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
+/** Each folder of mod/ with those above it, from which its files load nothing. */
+const layers = [
+  ['core', ['io', 'ops', 'events']],
+  ['text', ['io', 'ops', 'events']],
+  ['io', ['ops', 'events']],
+  ['ops', ['events']],
+]
+
 export default defineConfig(
   includeIgnoreFile(fileURLToPath(new URL('.gitignore', import.meta.url))),
   { linterOptions: { noInlineConfig: true } },
@@ -22,8 +30,6 @@ export default defineConfig(
       // The preset passes over strings, where such a character is as hard to see.
       'no-irregular-whitespace': ['error', { skipStrings: false }],
       '@typescript-eslint/consistent-type-imports': 'error',
-      // A function whose body is still to be written has its parameters already.
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       // Node's runner waits for its tests by itself.
       '@typescript-eslint/no-floating-promises': [
         'error',
@@ -43,6 +49,15 @@ export default defineConfig(
       'check-file/folder-naming-convention': ['error', { '**/': 'KEBAB_CASE' }],
     },
   },
+  ...layers.map(([folder, above]) => ({
+    files: [`mod/${folder}/*.ts`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: `^\\.\\./(${above.join('|')})/`, message: `It stands above mod/${folder}/.` }] },
+      ],
+    },
+  })),
   {
     // JSON allows no control character within a string, so the pattern for one names them.
     files: ['mod/core/fields.ts'],

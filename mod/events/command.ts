@@ -1,19 +1,19 @@
 // The command pages a person types. Most are answered by the program itself, without calling a model.
 import type { CommandRunInput, EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
-import type { Answer } from '../core/types.ts'
+import type { Answer, Run } from '../core/types.ts'
+import { endAway } from '../io/away.ts'
+import { orFault } from '../io/fault.ts'
 import { countsAsTyped, noteStart } from '../io/holder.ts'
-import { answerTyped, type Run } from '../ops/do.ts'
+import { setOffered } from '../io/offered.ts'
+import { makeScope } from '../io/scope.ts'
+import { answerTyped } from '../ops/do.ts'
 import { exitCodes, findOperation, makeRegistry } from '../ops/registry.ts'
 import { awaySteps } from '../text/away.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { stopTexts } from '../text/stop.ts'
-import { endAway } from './away.ts'
 import { workToLose } from './holder.ts'
-import { setOffered } from './offer.ts'
-import { makeScope } from './session.ts'
 import { noteEstimateTyped } from './turn-end.ts'
-import { askPart } from './turn.ts'
 
 interface Page {
   /** The prefixed name, which Claude Code gives however the command was typed. */
@@ -66,7 +66,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     const answer = await answerTyped($, makeRegistry($), short[e.args.trim()] ?? e.args, e.origin.kind, run, { command, words })
     const isLooked = answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate'
     const look = isLooked
-      ? await askPart($, { event: 'command.run', signal: run.signal }, estimateSteps.look, () => noteEstimateTyped($, run))
+      ? await orFault($, { event: 'command.run', signal: run.signal }, estimateSteps.look, () => noteEstimateTyped($, run))
       : null
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
     const said = look === null ? answer.text : `${answer.text}\n\n${look}`
@@ -87,7 +87,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
 async function comeBack($: EngineInterface, run: Run): Promise<string | null> {
   // The state is asked before any file, so that a plain chat costs none.
   if ((await workToLose($)) === null) return null
-  return askPart($, { event: 'command.run', signal: run.signal }, awaySteps.endAway, async () => {
+  return orFault($, { event: 'command.run', signal: run.signal }, awaySteps.endAway, async () => {
     const scope = await makeScope($, run)
     run.know(scope)
     return endAway($, scope, true)

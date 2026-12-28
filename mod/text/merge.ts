@@ -10,8 +10,6 @@ export const mergeTexts = {
   late:
     'Git needed longer than ten minutes, so it was stopped. The project probably has a check that Git runs by itself ' +
     '(a hook), and it did not finish.',
-  /** It stands where git's own words would. */
-  noGit: 'Git could not be started.',
 
   held: (path: string): string => `Another program holds ${path} open. Close it there. ${again}`,
   /** Behind git's words where it refused over what the person has in the checkout. */

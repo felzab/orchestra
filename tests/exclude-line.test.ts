@@ -1,9 +1,9 @@
 // The lines in the repository's info/exclude.
 import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { excludeLines } from '../mod/io/exclude-line.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 

@@ -4,8 +4,8 @@ import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
 import type { Helper, LedgerEntry, LogLine, Session } from '../mod/core/records.ts'
 import { dueLine } from '../mod/events/due.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { findLiveSession } from '../mod/io/holder.ts'
+import { findLiveSession } from '../mod/io/at-hand.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { data, held, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -24,31 +24,26 @@ const lineOf = (facts: Partial<DueFacts>): string | null => nameDue({ ...base, .
 const reset = entry('L-1', 'dispatch', { trigger: 'reset', agent: 'CHECK' })
 const lifted = entry('L-2', 'dispatch', { trigger: 'go-on', agent: 'CHECK' })
 const slot = entry('L-3', 'dispatch', { trigger: 'slot', agent: 'CHECK' })
-const answered = entry('L-4', 'action', { trigger: 'reported:CHECK' })
-const failed = entry('L-5', 'action', { trigger: 'reported:CHECK-2' })
-const pending = entry('L-6', 'action', { trigger: 'reported:CHECK-3' })
 const ofAgent = entry('L-7', 'question', { agent: 'CHECK' })
 const toPerson = entry('L-8', 'question', { holder: 'person' })
 const asked = entry('L-9', 'question', { holder: 'person', askedAt: at })
 const plain = entry('L-10', 'step')
 const helpers = [helper('CHECK', 'reported'), helper('CHECK-2', 'failed'), helper('CHECK-3', 'running')]
-const all = [reset, lifted, slot, answered, failed, pending, ofAgent, toPerson, asked, plain]
+const all = [reset, lifted, slot, ofAgent, toPerson, asked, plain]
 
 test('the line names each thing whose time has come, in one order, and no other', () => {
   const says = (...sentences: readonly string[]) => [dueTexts.opening, ...sentences].join(' ')
   const ofReset = dueTexts.entry('L-1', dueTexts.weekFree, reset.text)
   const ofLift = dueTexts.entry('L-2', dueTexts.wentOn, lifted.text)
   const ofSlot = dueTexts.entry('L-3', dueTexts.slotFree, slot.text)
-  const ofAnswer = dueTexts.entry('L-4', dueTexts.reported('CHECK'), answered.text)
-  const ofEnd = dueTexts.entry('L-5', dueTexts.unreported('CHECK-2'), failed.text)
   const ofQuestion = dueTexts.question('L-7', 'CHECK', true)
   const cases: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
-    ['nothing', { entries: [pending, asked, plain] }, null],
-    ['no agent runs', {}, says(ofReset, ofLift, ofSlot, ofAnswer, ofEnd, ofQuestion, dueTexts.unasked(1))],
+    ['nothing', { entries: [asked, plain] }, null],
+    ['no agent runs', {}, says(ofReset, ofLift, ofSlot, ofQuestion, dueTexts.unasked(1))],
     // Its end names what waits for a free place.
-    ['an agent runs', { running: ['CHECK-3'] }, says(ofReset, ofLift, ofAnswer, ofEnd, ofQuestion, dueTexts.unasked(1))],
+    ['an agent runs', { running: ['CHECK-3'] }, says(ofReset, ofLift, ofQuestion, dueTexts.unasked(1))],
     ['the agent that asked runs', { running: ['CHECK'], entries: [ofAgent] }, says(dueTexts.question('L-7', 'CHECK', false))],
-    ['the week holds new agents', { isWeekHeld: true }, says(ofAnswer, ofEnd, ofQuestion, dueTexts.unasked(1))],
+    ['the week holds new agents', { isWeekHeld: true }, says(ofQuestion, dueTexts.unasked(1))],
     ['the person stopped the work', { session: { ...session, stoppedAt: at } }, says(ofQuestion)],
     ['the person is away', { isAway: true, running: ['CHECK-3'], entries: [toPerson] }, null],
     ['two questions to the person', { entries: [toPerson, { ...toPerson, id: 'L-11' }] }, says(dueTexts.unasked(2))],
@@ -74,12 +69,12 @@ test('a work that lies still while the person is away is taken up again, once fo
 })
 
 test('each thing is named once, and again once its own state has changed', () => {
-  const facts = { ...base, helpers, entries: [toPerson, answered] }
-  const first = nameDue(facts, ['of the week'])
+  const facts = { ...base, helpers, entries: [toPerson, lifted] }
+  const first = nameDue(facts, ['question L-99'])
   expect(nameDue(facts, first.told)).toEqual({ line: null, told: first.told })
   // What another text noted there stays.
-  expect(first.told).toContain('of the week')
-  const second = nameDue({ ...facts, entries: [toPerson, answered, { ...toPerson, id: 'L-11' }] }, first.told)
+  expect(first.told).not.toContain('question L-99')
+  const second = nameDue({ ...facts, entries: [toPerson, lifted, { ...toPerson, id: 'L-11' }] }, first.told)
   expect(second.line).toBe(`${dueTexts.opening} ${dueTexts.unasked(2)}`)
   // One that was no longer due in between is named anew.
   expect(nameDue(facts, nameDue({ ...facts, entries: [] }, second.told).told).line).toBe(first.line)
@@ -92,7 +87,7 @@ test("a turn's end reads what is due from the work's files, and notes what it na
       [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
       [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, away: { since: at } }),
       [`${data}/shop/agents/CHECK.json`]: JSON.stringify(helpers[0]),
-      [`${data}/shop/ledger/0001.jsonl`]: lines({ ...answered, event: 'open' }, { ...plain, event: 'open' }),
+      [`${data}/shop/ledger/0001.jsonl`]: lines({ ...lifted, event: 'open' }, { ...plain, event: 'open' }),
       [`${data}/shop/log/0001.jsonl`]: lines(left(true)),
     },
   })
@@ -101,7 +96,7 @@ test("a turn's end reads what is due from the work's files, and notes what it na
   const scope = await makeScope(own, run)
   const live = await findLiveSession(own, scope)
   if (live === null) throw new Error('no session is live')
-  const line = `${dueTexts.opening} ${dueTexts.entry('L-4', dueTexts.reported('CHECK'), answered.text)} ${dueTexts.alone}`
+  const line = `${dueTexts.opening} ${dueTexts.entry('L-2', dueTexts.wentOn, lifted.text)} ${dueTexts.alone}`
   expect(await dueLine(own, scope, live)).toBe(line)
   expect(await dueLine(own, scope, live)).toBeNull()
 })

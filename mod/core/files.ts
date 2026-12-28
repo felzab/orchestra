@@ -16,7 +16,6 @@ export const dataFiles: readonly string[] = [
   'doctor/',
   '<work>/work.json',
   '<work>/request.md',
-  '<work>/byhand.md',
   '<work>/rulings.jsonl',
   '<work>/log/<k>.jsonl',
   '<work>/ledger/<k>.jsonl',

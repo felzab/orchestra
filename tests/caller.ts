@@ -2,8 +2,8 @@
 import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
-import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
+import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
+import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
@@ -96,7 +96,6 @@ export const planted = (handler: Operation['handler'], changes: Operation['chang
   callers: ['coordinator'],
   changes,
   handler,
-  byHand: ['Do the first thing.', 'Then do the second.'],
 })
 
 export const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))

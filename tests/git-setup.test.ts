@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { setUpGit } from '../mod/io/git-setup.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { gitSetUpTexts } from '../mod/text/git-setup.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
@@ -191,7 +191,7 @@ test('a step that fails ends the set-up with the words of git and no commit, and
       'add',
       (_command, runOut) => {
         runOut()
-        return Promise.reject(new Error('did not finish'))
+        return Promise.reject(new Error('$.process.run(git) aborted: still running after 600000ms'))
       },
       commitOwnTexts.tooLong,
     ],

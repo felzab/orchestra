@@ -5,8 +5,8 @@ import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerCommand } from '../mod/events/command.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { noteWeek } from '../mod/io/week-log.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -137,7 +137,7 @@ function inParts(steps: readonly Step[], { share = 41, start = -200, holder = me
       git('commit', '-m', 'more')
     } else if (what === 'sent') {
       running.push(which)
-      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, rounds: 1, dispatchedAt: at(minutes) }))
+      files.set(`${data}/shop/agents/${which}.json`, JSON.stringify({ name: which, session: 'shop-1', state: 'running', report: null, agentId: `a-${which}`, rounds: 1, dispatchedAt: at(minutes), reads: git('rev-parse', 'HEAD') }))
     } else if (what === 'wished') {
       const log = `${data}/shop/log/0001.jsonl`
       files.set(log, `${files.get(log) ?? ''}${JSON.stringify({ session: 'shop-1', conversation: me, at: at(minutes), kind: 'wentOn', operation: 'open' })}\n`)
@@ -158,11 +158,11 @@ test('a work built in parts names no end that is only that of the part checked l
     `${measured(lines)} Where they ask how long it takes, name first one rough time when it will be done, with an earliest and a latest, as a guess; in a work in stages that of this stage, and say so. Then say in half a sentence what it rests on. Reckon it from what is still open of what was agreed for it and from the pace so far without such pauses, with the check and what it brings behind it.`
   const building = `Your last 3 such works mostly took 12 to 47 minutes in all, and this one began at ${clock(-200)}. It takes longer than they did, so I name no end. Once it is built, the check and what it brings mostly take 5 to 9 minutes more. Where you told them a longer time for what is being built now, name one rough end by that instead, as a guess, counted from its start and with each pause since then added; where that has passed, say so and name a new one from what is still open.`
   const first: readonly Step[] = [[-150, 'built', 900], [-100, 'sent', 'CHECK'], [-90, 'answered', 'CHECK']]
-  const second: readonly Step[] = [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 301]]
+  const second: readonly Step[] = [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 301]]
   /** What `estimate` says, and whether `status` says it too, which is silent on the end while more of a small work is being built. */
   const cases: readonly (readonly [string, readonly Step[], string, boolean])[] = [
-    ['one part, its repair under way', [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 300]], `P${usual}`, true],
-    ['the second part is being built', second, byClaude('1,201'), false],
+    ['one part, its repair under way', [[-9, 'built', 900], [-4, 'sent', 'CHECK'], [-2, 'answered', 'CHECK'], [-1, 'built', 800]], `P${usual}`, true],
+    ['one more part is being built', second, byClaude('2,001'), false],
     ['the check of the second part is out', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2']], soFar, true],
     ['that one has answered', [...first, [-9, 'built', 800], [-4, 'sent', 'CHECK-2'], [-2, 'answered', 'CHECK-2'], [-1, 'built', 20]], soFar, true],
     ['that one answered long ago', [...first, [-40, 'built', 800], [-30, 'sent', 'CHECK-2'], [-20, 'answered', 'CHECK-2']], byClaude('1,700'), true],
@@ -193,7 +193,7 @@ test('a work built in parts names no end that is only that of the part checked l
   for (const command of ['estimate', 'status']) expect([command, await large('other').type(command)]).toEqual([command, expect.stringContaining(there)])
   const later = await large(me, true).type()
   for (const says of [since.replace('The work', 'This part of the work'), 'Since this part of the work began, about 1 % of your week was used']) expect(later).toContain(says)
-  // The check of the second part is still to go out, so the weekly stop holds it back.
+  // The check of that part is still to go out, so the weekly stop holds it back.
   expect(await inParts(second, { share: 94 }).call('estimate')).toContain('There is no end to tell now')
 })
 

@@ -1,7 +1,7 @@
 import type { ContextWindowSource, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { noteOwnWindow } from '../mod/events/own-window.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { setWindow } from '../mod/io/window.ts'
 import { faultsIn, makeCaller, run } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -64,7 +64,7 @@ test('a size the person types wins over the one that is set, and none is set aft
   for (const [args, before, after, later] of rows) {
     const { $, variable } = windowOf(before)
     // A plain chat: it reads no file.
-    await noteOwnWindow({ ...$, fs: {} } as unknown as EngineInterface, args, run)
+    await noteOwnWindow({ ...$, fs: {} } as unknown as EngineInterface, args)
     const typed = variable()
     await setWindow($, await makeScope($, run))
     expect([args, before, typed, variable()]).toEqual([args, before, after, later])

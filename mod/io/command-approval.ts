@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { policiesFolder } from '../core/paths.ts'
 import { asPolicy, type Policy } from '../core/records.ts'
-import { entryId, timeAt, toHex } from '../core/time.ts'
+import { digestOf, entryId, timeAt } from '../core/time.ts'
 import type { Approval, JsonValue, Noting, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
@@ -202,8 +202,4 @@ async function noteAnswer(
 ): Promise<void> {
   const id = await answerKey(place.workspace, command)
   await $.state.set({ plugin: 'orchestra', key: 'refusedCommands', id }, isRefused)
-}
-
-async function digestOf(command: string): Promise<string> {
-  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(command))))
 }

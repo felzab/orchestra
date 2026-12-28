@@ -1,4 +1,5 @@
-// Holds the header of each command page, and docs/commands.md to what the pages and the registry say. Claude Code ignores
+// Holds the header of each command page, docs/commands.md to what the pages and the registry say, and the forms for issues
+// to the fields that orchestra's link fills in. Claude Code ignores
 // a key it does not know and a header it cannot read, and its validation passes both (docs/platform.md, D51), so a slip
 // would put the page's description into every conversation in silence.
 //
@@ -11,6 +12,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { commandsPage } from './commands-page.ts'
 import { readHeader } from './header.ts'
+import { issueTexts } from '../mod/text/issue.ts'
 
 const skills = join(import.meta.dirname, '../skills')
 
@@ -28,3 +30,13 @@ test('docs/commands.md is what the command pages and the registry say', (t) => {
     serializers: [(text: string) => text],
   })
 })
+
+// GitHub says nothing of a field its form does not have, so a text would arrive without that part.
+for (const form of ['report', 'question', 'wish']) {
+  test(`the form ${form}.yml has the fields that a link of orchestra's fills in, and no other`, () => {
+    const text = readFileSync(join(import.meta.dirname, `../.github/ISSUE_TEMPLATE/${form}.yml`), 'utf8')
+    const fields = [...text.matchAll(/^ {4}id: (.+)\n {4}attributes:\n {6}label: (.+)$/gm)].map(([, id, label]) => [id, label])
+    const { signature, ...ofAll } = issueTexts.headings
+    assert.deepEqual(Object.fromEntries(fields), form === 'report' ? { ...ofAll, signature } : ofAll)
+  })
+}

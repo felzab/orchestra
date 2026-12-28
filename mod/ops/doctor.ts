@@ -1,9 +1,10 @@
 // Tries on the real disk what the store rests on, with the store's own functions, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
+import { messageOf } from '../core/fault.ts'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
-import { health } from '../io/health.ts'
+import { healthBlock, readHealth } from '../io/health.ts'
 import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { spellPath } from '../io/workspace.ts'
@@ -22,11 +23,8 @@ export function doctor($: EngineInterface): Operation {
     },
     callers: ['coordinator'],
     changes: 'nothing',
+    printsHealth: true,
     handler: (call) => runDoctor($, call),
-    byHand: [
-      `${statusTexts.readStateFiles}.`,
-      'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
-    ],
   }
 }
 
@@ -78,7 +76,7 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     ...lines,
     ...(results.length < steps.length ? [statusTexts.notRun] : []),
   ]
-  const block = await printSections($, call, 'doctor', [health($)])
+  const block = await printSections($, call, 'doctor', [{ name: 'health', lines: async () => healthBlock(await readHealth($, call)) }])
   return { kind: results.every(({ why }) => why === null) ? 'ran' : 'failed', text: `${test.join('\n')}\n\n${block}` }
 }
 
@@ -87,7 +85,7 @@ async function reasonOf(folder: string, run: () => Promise<string | null>): Prom
   try {
     return await run()
   } catch (error) {
-    return statusTexts.threw(folder, error instanceof Error ? error.message : String(error))
+    return statusTexts.threw(folder, messageOf(error))
   }
 }
 
