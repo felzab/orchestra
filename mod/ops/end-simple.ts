@@ -17,7 +17,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { checkOrderTexts, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, tipOfSession, withoutHarm } from './check-order.ts'
+import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, sizeOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
@@ -41,12 +41,14 @@ interface Where {
   readonly session: Session
 }
 
-/** What changed in the session's work since this commit, or `null` where the result is in no commit. */
+/** What changed in the session's work since this commit, with the `size` a bound is held to, or `null` where the result is in no commit. */
 async function changesSince($: EngineInterface, { call, session }: Where, commit: string | null) {
   const { workspace } = call.place
   if (commit === null) return null
   const tip = await tipOfSession($, workspace, session)
-  return tip === null ? null : { tip, ...(await spanOf($, workspace, { base: commit, commit: tip })) }
+  if (tip === null) return null
+  const [span, size] = await Promise.all([spanOf($, workspace, { base: commit, commit: tip }), sizeOf($, workspace, commit, tip)])
+  return { tip, size, ...span }
 }
 
 export async function askCheck($: EngineInterface, facts: EndFacts): Promise<string | null> {
@@ -68,7 +70,7 @@ async function harmsBesideLarge($: EngineInterface, { call, session }: Where, lo
   // Several who go out at once look at the same commit and are one check.
   const before = looks.findLastIndex((one, index) => index < at && !one.isOneHarm && one.commit !== commit)
   const base = looks[before]?.commit ?? session.beganAt ?? null
-  if (base === null || (await spanOf($, call.place.workspace, { base, commit })).changedLines <= linesOfLargeCheck) return null
+  if (base === null || (await sizeOf($, call.place.workspace, base, commit)) <= linesOfLargeCheck) return null
   return looks.slice(before + 1).filter((one) => one.isOneHarm && !one.isAgain && one.commit !== base).length
 }
 
@@ -85,7 +87,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
     const built = known === null ? null : await changesSince($, facts, base)
     if (known === null || base === null || built === null) return texts.unchecked(next)
-    if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, 'wish')
+    if (built.size > linesOfOwnSize) return texts.unchecked(next, 'wish')
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
   // A stage is as large as a work, so it is checked as the first build of one is.
@@ -118,13 +120,13 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // After the first check more than a repair may have been built, such as another part. What the check of that brings sends
   // out nobody fresh, or each long repair would send out the next one.
   const isLater = isWish || isLookedAt || newest.length < whole.length
-  const isPart = since.changedLines >= fewestInPart
+  const isPart = since.size >= fewestInPart
   const callFurther = async (seen: string): Promise<string> =>
     callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), checkOrderTexts.further(seen))
-  if (isPart || (isLater && since.changedLines > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
+  if (isPart || (isLater && since.size > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
     return texts.unchecked(await callFurther(last.commit), 'further')
   }
-  if (isWish || isLookedAt || (!since.hasUncounted && since.changedLines <= linesToLookAt)) return null
+  if (isWish || isLookedAt || (!since.hasUncounted && since.size <= linesToLookAt)) return null
   const look = texts.lookAgain((newest[0] ?? last).name, since.hasUncounted ? null : since.changedLines, since.tip)
   return `${look}\n\n${texts.orElse(await callFurther(last.commit))}`
 }

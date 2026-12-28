@@ -4,12 +4,14 @@ import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
 import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { isLockFile } from '../core/pieces.ts'
 import { isTest } from '../core/readers.ts'
 import { asHelper, asLogLine, asPlan, asReport, asRuling, type Helper, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
+import { countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
@@ -43,6 +45,12 @@ export async function tipOfSession($: EngineInterface, workspace: string, { bran
   if (branch === null) return null
   const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
   return own ?? (await commitAt($, workspace, 'HEAD'))
+}
+
+/** How many lines changed between two commits that say something of the size of the work, as those of a lock file do not. */
+export async function sizeOf($: EngineInterface, workspace: string, base: string, commit: string): Promise<number> {
+  const counts = await countByPath($, workspace, base, commit)
+  return [...counts].reduce((sum, [path, count]) => sum + (isLockFile(path) ? 0 : count), 0)
 }
 
 /** What the coordinator wrote behind the prompt it was given, or all it wrote where that is not in it. */
@@ -244,6 +252,8 @@ export function writeCheckOrder(
     const isRead = listed?.kind === 'done' && listed.changes.length === 0
     const last = isInCommit && left === null ? await seenBefore($, folder, harm !== null) : null
     const seen = last === commit ? null : last
+    const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
+    const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -268,11 +278,7 @@ export function writeCheckOrder(
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    if (span === null || commit === null) return null
-    const { looks } = await readLooks($, { folder, session })
-    const checked = looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
-    const { changedLines } = checked === null ? span : await spanOf($, workspace, { base: checked, commit })
-    return changedLines > mostLines ? simpleTexts.grown(changedLines, checked !== null) : null
+    return size > mostLines ? simpleTexts.grown(size, checked !== null) : null
   })
 }
 

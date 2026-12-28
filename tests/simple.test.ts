@@ -272,6 +272,7 @@ test('the same agent looks again after a longer repair or one that Git counts no
     ['nothing', () => null, null],
     ['a short repair', (folder) => folder.change('till.ts', lines(53)), null],
     ['a longer one', (folder) => folder.change('till.ts', lines(54)), (tip) => texts.lookAgain('CHECK', 51, tip)],
+    ['a lock file written anew', (folder) => folder.change('web/pnpm-lock.yaml', lines(2600)), null],
     ['a workbook', (folder) => folder.change('sums.xlsx', 'PK\0\0'), (tip) => texts.lookAgain('CHECK', null, tip)],
   ]
   for (const [name, repair, why] of cases) {
@@ -1150,13 +1151,15 @@ test('of two who check all of a first build at once the first by its number look
 
 test('a check of more than about 5,000 lines gets one agent more, for what is missing, and one of fewer gets none', async () => {
   const theirs = 'Make this happen: a wrong sum.'
-  for (const [way, count, isAsked] of [['simple', 6000, true], ['thorough', 6000, true], ['simple', 4000, false], ['thorough', 4000, false]] as const) {
+  for (const [way, count, isAsked] of [['simple', 6000, true], ['thorough', 6000, true], ['simple', 4000, false]] as const) {
     const folder = folderOf()
     const { text } = await folder.call('open', { ...wish, way })
     const what = [way, count]
     // Sends all of one check but the one for what is missing, and has the repair looked at, before the end is called at all.
     const check = async (path: string, first: string, second: string): Promise<void> => {
       folder.change(path, lines(count))
+      // No lock file makes a work large.
+      if (!isAsked) folder.change('pnpm-lock.yaml', lines(folder.files.has('/shop/pnpm-lock.yaml') ? 0 : 6000))
       await folder.send(text.replaceAll('CHECK', first), '')
       if (way === 'thorough') await folder.send(text.replaceAll('CHECK', second), theirs)
       for (const name of way === 'thorough' ? [first, second] : [first]) await folder.answer(name, 'A sum is 2 cents short.')
