@@ -1,12 +1,16 @@
 """speed.py: the wall time a plugin adds to each tool call of one fixed scripted session, with it on and off in turn.
 
-    python speed.py <claude program> <plugin folder> <new folder> [--pairs 5] [--rounds 10]
+    python speed.py <claude program> <plugin folder> <new folder> [--pairs 5] [--rounds 10] [--open]
 
 A local server takes the model's place and asks for the same tool calls in the same order in every run: a round is
 Read, Edit, Write, Bash (reads only) and Bash (writes). It uses no account, no network and no usage. A call's time
 runs from the end of the answer that asks for it to the arrival of the request that carries its result, so it holds
 the tool, its hooks and Claude Code's own work, and no model time. The plugin's share is "on" less "off".
-The first pair warms the caches and is not counted. Exit 1 where a call failed or a run held the wrong plugins.
+--open takes the figures with a work open, the state people work in, since orchestra does nearly nothing without one.
+Before each timed run another one, whose time is in no figure, opens a work by a typed command, and the timed run goes
+on with that conversation. The opening has the plugin on both sides, so the timed runs differ by the plugin alone.
+The first pair warms the caches and is not counted. Exit 1 where a call failed, a run held the wrong plugins, or
+with --open its conversation had no session open.
 Needs Python 3.11 and git; the folder must not exist yet and must lie outside every checkout.
 """
 
@@ -124,9 +128,11 @@ def run(given, name, plugin, port):
     # What the calling session hands its children would make this run a child of it, or sign it in.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC"))}
     ident = str(uuid.uuid4())
+    # Orchestra reads every work there as a session starts, so in a shared folder each run would start later.
+    data = base / "data" / name
     env |= {
         "CLAUDE_CONFIG_DIR": str(base / "config"),
-        "XDG_DATA_HOME": str(base / "data"),
+        "XDG_DATA_HOME": str(data),
         "XDG_CACHE_HOME": str(base / "cache"),
         "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}",
         "ANTHROPIC_API_KEY": "stand-in",
@@ -143,14 +149,27 @@ def run(given, name, plugin, port):
         ["switch", "-q", "-c", "work"],
     ):
         subprocess.run([*git, *words], cwd=work, env=env, check=True)
+    mode = ["--model", "claude-sonnet-4-5", "--permission-mode", "acceptEdits"]
+    mode += ["--allowedTools", "Read,Edit,Write,Bash"]
+    load = ["--plugin-dir", str(given.plugin)]
+    if given.open:
+        Model.steps = []  # Where the plugin did not load, the line reaches the model, which must ask for no call.
+        typed = "/orchestra:do open work=speed kind=build request='[\"Run the script.\"]'"
+        opening = [given.claude, "-p", typed, "--session-id", ident, *mode, *load]
+        opened = subprocess.run(
+            opening, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False
+        )
     Model.steps, Model.sent, Model.came, Model.failed = list(script(work, given.rounds)), {}, {}, []
-    words = [given.claude, "-p", "Run the script.", "--model", "claude-sonnet-4-5", "--session-id", ident]
-    words += ["--permission-mode", "acceptEdits", "--allowedTools", "Read,Edit,Write,Bash"]
+    words = [given.claude, "-p", "Run the script.", "--resume" if given.open else "--session-id", ident, *mode]
     words += ["--output-format", "stream-json", "--verbose"]
-    words += ["--plugin-dir", str(given.plugin)] if plugin else []
+    words += load if plugin else []
     began = time.perf_counter()
     done = subprocess.run(words, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
     ended = time.perf_counter()
+    holders = [json.loads(file.read_bytes())["conversation"] for file in data.glob("orchestra/held/*.json")]
+    if given.open and ident not in holders:
+        said = opened.stdout.decode(errors="replace")[:300]
+        sys.exit(f"{name}: the timed conversation had no session open; the opening: exit {opened.returncode}, {said}")
     lines = [json.loads(line) for line in done.stdout.splitlines() if line.startswith(b"{")]
     plugins = next((said.get("plugins", []) for said in lines if said.get("subtype") == "init"), None)
     # Claude Code lists its own built-in plugins on both sides.
@@ -179,13 +198,17 @@ def main():
     say.add_argument("folder", type=lambda p: pathlib.Path(p).resolve())
     say.add_argument("--pairs", type=int, default=5)
     say.add_argument("--rounds", type=int, default=10)
+    say.add_argument("--open", action="store_true", help="time each run in a conversation that has a work open")
     given = say.parse_args()
     # Asked before the folder is made, so that a wrong program leaves none behind.
     version = subprocess.run([given.claude, "--version"], capture_output=True, check=True).stdout.decode().strip()
     given.folder.mkdir(parents=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"{version}; {sys.platform}; Python {sys.version.split()[0]}; {5 * given.rounds} calls a run")
+    print(
+        f"{version}; {sys.platform}; Python {sys.version.split()[0]}; {5 * given.rounds} calls a run;"
+        f" {'a work' if given.open else 'no work'} open"
+    )
     pairs = []
     with (given.folder / "pairs.jsonl").open("w", newline="\n", encoding="utf-8") as kept:
         for n in range(given.pairs + 1):
