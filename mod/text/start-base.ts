@@ -144,8 +144,9 @@ const onNo = ({ name }: Level): string =>
 export const startBaseTexts = {
   /** For new work. */
   offer: (level: Level): string =>
-    `${isBehind(level)}. For work that builds something, ask in the playback, or beside "Shall I build this?": "Your work begins on the newest state ` +
-    `either way. Shall I also bring your own Git branch ${level.name} up to it?" On a yes open does it. ${onNo(level)}`,
+    `${isBehind(level)}. For work that builds something, ask nothing about it: call open with "base" at ${quoted(level.name)}, so that the ` +
+    'work begins on the newest state and that branch stays as it is. Say so in one sentence in the playback or in "Shall I build ' +
+    'this?", and that the branch gets those commits too once the work is merged into it.',
   /** The same in a folder where the session works on that branch itself. */
   offerOwn: (level: Level): string =>
     `${isBehind(level)}. For work that builds something, ask in the playback, or beside "Shall I build this?": "Your work goes on in the Git branch ` +

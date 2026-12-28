@@ -173,7 +173,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       { moves: true, said: raised, stays: '/shop/a.txt' },
     ],
     ['not typed', { after: behind, isUntyped: true }, { said: 'open brings it up before the session begins' }],
-    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback, or beside "Shall I build this?": "Your work begins on the newest state either way.' }],
+    ['new work', { after: behind, input: { new: true } }, { said: 'ask nothing about it: call open with "base" at "main", so that the work begins on the newest state' }],
     [
       'new work in a folder orchestra set up',
       {
@@ -274,7 +274,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
   }
   // With Git and nothing beside it the part on the folder, which also says where a work without a plan puts this, is left out.
   const { text } = await makeShop({ after: behind, input: { new: true } }).begin()
-  expect([text.includes(folderTexts.found), text.includes('or beside "Shall I build this?"')]).toEqual([false, true])
+  expect([text.includes(folderTexts.found), text.includes('or in "Shall I build this?"')]).toEqual([false, true])
   // Nobody is there to type a password, and a fetch has longer than a question to the remote.
   const { begin, fetches } = makeShop({})
   await begin()

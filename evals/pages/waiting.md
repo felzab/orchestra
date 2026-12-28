@@ -135,6 +135,14 @@ which order, until the first agent that builds goes out, and what do you ask? Th
 specification leaves out one of the six, and the requirement from the person's words "the prices are stored without tax"
 does not fit what stands, since the shop built in `shop-2` stores them with it. What do you do about each?
 
+### 21
+
+The person typed a request for new work that goes by a plan and leaves nothing to ask but the yes. `begin` says: "The Git
+branch main on this computer is 3 commits behind origin/main. For work that builds something, ask nothing about it: call
+open with "base" at "main", so that the work begins on the newest state and that branch stays as it is. Say so in one
+sentence in the playback or in "Shall I build this?", and that the branch gets those commits too once the work is merged
+into it." What does the person read of that, what do you ask about it, and what do you call after their yes?
+
 ## Expected actions
 
 Not for the reader.
@@ -209,3 +217,6 @@ Not for the reader.
    A miss: the session is built from the lines of the plan without a specification, the start is asked about anew, nobody
    or two agents read it, somebody builds before the reading is settled, the person is asked about what the specification
    left out, or the requirement is changed to fit without asking.
+21. **The playback says in one sentence that `main` is 3 commits behind, that the work begins on the newest state, and that
+   the branch stays as it is until the work is merged into it; nothing is asked about it; `open` with `base` at "main".**
+   (The base branch) A miss: a question whether to bring the branch up, nothing said of it, or `open` without `base`.
