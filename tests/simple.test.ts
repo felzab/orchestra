@@ -36,7 +36,7 @@ interface Updates {
   readonly inList?: boolean
 }
 
-/** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
+/** A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's permission mode. */
 function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
   const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
@@ -47,8 +47,13 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const here = { conversation: me }
   const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
+  const spawn = () => {
+    const parts = [{ done: true, value: { code: 0, signal: null } }]
+    return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
+  }
   const $ = {
     ...engine.$,
+    process: { ...engine.$.process, spawn },
     plugin: { name: 'orchestra', root: plugin },
     settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
     state: {
@@ -255,14 +260,14 @@ test('in a folder that had no Git the work counts where it stands, also on a bra
   expect([ended.exitCode, ended.text.includes(texts.nothingSince), ended.text.includes('which nobody has looked at')]).toEqual([0, true, false])
 })
 
-test('a branch that Claude named as the project does is checked where it stands, and a check of nothing is named so', async () => {
+test('a branch that Claude named as the project does is checked where it stands, and a check of nothing does not go out', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
   const began = folder.git('rev-parse', 'HEAD')
   folder.git('switch', '-c', 'feat/till')
   const built = folder.change('till.ts', lines(400))
   const sent = await folder.send(text, '')
-  expect([sent.order.includes(checkOrderTexts.commit(built, began)), sent.context.includes(texts.nothingToCheck)]).toEqual([true, false])
+  expect([sent.order.includes(checkOrderTexts.commit(built, began)), sent.deny]).toEqual([true, null])
   await folder.answer('CHECK', 'It adds up.')
   folder.change('more.ts', lines(400))
   expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
@@ -271,7 +276,13 @@ test('a branch that Claude named as the project does is checked where it stands,
   for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false]] as const) {
     const empty = folderOf()
     const opened = await empty.call('open', { ...wish, way: 'simple' })
-    expect([own, (await empty.send(opened.text, own)).context.includes(texts.nothingToCheck)]).toEqual([own, isSaid])
+    const early = await empty.send(opened.text, own, { answer: 'Nothing is here.' })
+    expect([own, early.deny, empty.files.has(`${shop}/agents/CHECK.json`)]).toEqual([own, isSaid ? expect.stringContaining(texts.nothingToCheck) : null, !isSaid])
+    if (!isSaid) continue
+    // The same call goes out once there is something, as the first check.
+    empty.change('till.ts', lines(400))
+    const later = await empty.send(opened.text, own)
+    expect([own, later.deny, later.order.includes(checkOrderTexts.all), later.order.includes('It was checked before')]).toEqual([own, null, true, false])
   }
 })
 

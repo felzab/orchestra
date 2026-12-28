@@ -44,6 +44,7 @@ import { markReportFault } from '../ops/report.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, dispatchTexts, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
+import { simpleTexts } from '../text/simple.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
 import { startInTurn } from './isolate.ts'
@@ -202,7 +203,9 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const orderLine = dispatchTexts.orderLine(briefFile(live.folder, name))
   let grown = null as string | null
   if (isCheck) {
-    grown = await writeCheckOrder($, scope, live, { name, notes: linesBehind(given, orderLine) })
+    const written = await writeCheckOrder($, scope, live, { name, notes: linesBehind(given, orderLine) })
+    if (written === null) return deny(standing(simpleTexts.nothingToCheck))
+    grown = written.grown
   }
   const order = await readOrder($, live.folder, name)
   if (order === null) return refuseUnordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))

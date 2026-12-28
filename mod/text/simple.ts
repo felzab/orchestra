@@ -176,9 +176,9 @@ export const simpleTexts = {
   grown: (count: number, isSince: boolean): string =>
     `${lines(count)} changed since ${isSince ? 'all of it was last checked' : 'the start, and no check of all of it has come back yet'}. Such a check is due: build nothing more on them until it is back and what it names is corrected.`,
 
-  /** The same for a first check whose order covers no change, as where the work stands on another branch or in no commit. */
+  /** Why a first check that covers no change does not go out, as where the work stands on another branch or in no commit. */
   nothingToCheck:
-    'This check has nothing to look at: the commit its order names holds no change since the start, and no line behind the prompt names a file, so commit the result where this folder stands, or write behind the prompt where it is, and send out the next one.',
+    'This check has nothing to look at: the commit it would get holds no change since the start, and no line behind the prompt names a file, so commit the result where this folder stands, or write behind the prompt where it is, and make the same call again.',
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',

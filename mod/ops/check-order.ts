@@ -212,14 +212,15 @@ async function leftBy($: EngineInterface, folder: string, name: string) {
 
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
- * says besides. Only for an agent that has not started.
+ * says besides. A first check that covers no change and names no place gets none, and the answer is `null`. Only for an agent
+ * that has not started.
  */
 export function writeCheckOrder(
   $: EngineInterface,
   scope: Scope,
   { folder, work, session }: Live,
   { name, notes }: { readonly name: string; readonly notes: string | null },
-): Promise<string | null> {
+): Promise<{ readonly grown: string | null } | null> {
   return step(simpleSteps.writeOrder, async () => {
     const { workspace } = scope.place
     const [request, rulings, commit] = await Promise.all([
@@ -256,6 +257,7 @@ export function writeCheckOrder(
     const seen = last === commit ? null : last
     const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
     const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
+    if (checked === null && left === null && span?.paths.length === 0 && !texts.namesPlace.test(where)) return null
     const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
@@ -282,8 +284,7 @@ export function writeCheckOrder(
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    if (checked === null && left === null && span?.paths.length === 0 && !texts.namesPlace.test(where)) return simpleTexts.nothingToCheck
-    return size > mostLines ? simpleTexts.grown(size, checked !== null) : null
+    return { grown: size > mostLines ? simpleTexts.grown(size, checked !== null) : null }
   })
 }
 
