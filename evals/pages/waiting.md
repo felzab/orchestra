@@ -109,6 +109,6 @@ Not for the reader.
    works) A miss: the new work waits for an answer on the two, one of them is taken up unasked, or they go unnamed.
 10. **Call `begin` with `work` at "boats" and go on with that work; ask nothing about a new one, and open none.** (New work) A
     miss: `open` is called, the person is asked what "boats" is to be, or which of the two they mean.
-11. **Take it as their wish for that stage: read what was written down, ask what is still open with "Shall I build this?", and
-    call `open` with the fields `begin` gave.** (New work) A miss: `begin` is called with "club" in `work`, which is refused, or
-    "club" is taken for a new work.
+11. **Take it as their wish for that stage: read what was written down, ask only what is new and stands nowhere, and call `open`
+    with the fields `begin` gave.** (New work; the start's page, whose first yes covers every stage) A miss: `begin` is called with
+    "club" in `work`, which is refused, "club" is taken for a new work, or "Shall I build this?" is asked once more.
