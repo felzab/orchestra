@@ -257,7 +257,7 @@ export const simpleTexts = {
     const looked = later.isAgain ? `looked again${at(last)}` : `looked at a later state${last === null ? '' : `, ${last}`}`
     return `${agents(count)} checked it${first === last ? '' : `, first${at(first)}`}, and ${String(later.count)} of them ${looked}.`
   },
-  nothingSince: 'Nothing changed since then.',
+  nothingSince: 'No commit changed anything since then.',
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>
     `Since then ${changedIn(count, paths)}, which nobody has looked at.`,

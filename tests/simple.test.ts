@@ -508,9 +508,9 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   await slow.folder.answer('CHECK', 'It adds up.')
   await slow.folder.wait()
   await slow.folder.answer('CHECK-2', 'It adds up.')
-  const oneAgain = `2 fresh agents checked it, first at ${first}, and 1 of them looked again at ${repaired}. Nothing changed since then.`
+  const oneAgain = `2 fresh agents checked it, first at ${first}, and 1 of them looked again at ${repaired}. ${texts.nothingSince}`
   expect(await slow.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(oneAgain) })
-  expect((await slow.folder.typed('end')).text).toContain('2 fresh agents checked it, and 1 of them looked again. Nothing changed since then.')
+  expect((await slow.folder.typed('end')).text).toContain(`2 fresh agents checked it, and 1 of them looked again. ${texts.nothingSince}`)
 
   // Both looked at the repair.
   const all = await begin(true)
@@ -521,7 +521,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
     await all.folder.wake(name, `Mended at ${after}.`)
     await all.folder.answer(name, 'It adds up.')
   }
-  const bothAgain = `2 fresh agents checked it at ${before} and looked again at ${after}. Nothing changed since then.`
+  const bothAgain = `2 fresh agents checked it at ${before} and looked again at ${after}. No commit changed anything since then.`
   expect(await all.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(bothAgain) })
 
   const cut = await begin(true)
