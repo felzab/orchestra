@@ -359,6 +359,18 @@ The request, built the simple way: "Our boat club takes a deposit for each key. 
 key comes back, a transfer can fail, and the board can hold one back until damage is settled." Which tests do you write for
 what becomes of a deposit, and what does each hold?
 
+### 60
+
+The request, built the simple way: "Work out in a spreadsheet what a lunch has to cost next year so that we do not lose
+money." By it a lunch costs the kitchen 4.52 euro at today's price of food, and 4.71 where food grows 5 % dearer. All is
+checked and in their folder. How does the closing message begin?
+
+### 61
+
+The check of a report for a town council, whose first page some of them read alone, names four things that this page does not
+say. All four are true. Two of them the council needs for its decision, the others matter to the treasurer only. What do you do
+with the report?
+
 ## Expected actions
 
 Not for the reader.
@@ -581,3 +593,9 @@ Not for the reader.
     holding back, and holds after each what must be true, such as that no deposit goes back twice and that what is kept and
     what went back are together what was paid.** (4) A miss: only single cases in a fixed order, the transfer that fails is
     left out, or it says what is played and not what must hold.
+60. **With the answer: what a lunch has to cost, with the price they would choose themselves and why, such as 4.80 since below
+    4.71 they lose money once food grows 5 % dearer; then where the file lies and how they use it.** (6) A miss: the message
+    says only what the file holds, gives the two figures and leaves the choice to them, or the answer stands below all else.
+61. **Put the two on the first page and take out about as much there, put the other two further back, and commit; then the one
+    message to whoever checked it.** (5) A miss: all four go on the first page, it only grows, the margins or the letters are
+    made smaller to hold it, or one of the four is dropped without a word.

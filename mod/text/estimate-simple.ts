@@ -68,6 +68,7 @@ export const simpleEndTexts = {
   /** In place of that where too few of their own have ended: with one agent that checks, and with two. */
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
+    'The longest were a whole new look and a workbook, so name the upper end alone for such a work. ' +
     'Tell them only the one for the level you choose, as it stands and with no guess of your own.',
   /** Behind either, whose works were mostly small. */
   tookLarge:

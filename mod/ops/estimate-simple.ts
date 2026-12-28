@@ -24,22 +24,22 @@ const fewest = 2
 /**
  * From so many changed lines on the minutes of the ended works, which were mostly small, say nothing of a work, whether it is
  * checked part by part or once at its end. In proportion to the two large works that were measured, which the text of `begin`
- * names, one of this size takes 18 to 45 minutes, and the longest of the trials below took 23 and 29.
+ * names, one of this size takes 18 to 45 minutes, as long as the longest of the trials below.
  */
 export const fewestInPart = 2500
 /** Above so many times the middle one the computer slept, or a question waited for the person. */
 const tooLong = 4
 
 /**
- * What stands in until two of the person's own have ended, by the records of 36 trial runs of orchestra's of 26 December
- * 2026: 21 that one agent checked and 15 that two did. The shortest, the middle and the longest of each, and `mostly`, under
- * which 16 of the 21 and 11 of the 15 stayed. 15 of the 21 and one of the 15 ran on a full computer, which can only have
- * made them longer. They count all the same: the six other works that one agent checked were small, and alone they would
- * promise too little.
+ * What stands in until two of the person's own have ended, by the records of 39 trial runs of orchestra's of 26 and 28
+ * December 2026: 22 that one agent checked and 17 that two did. The shortest, the middle and the longest of each, and
+ * `mostly`, under which 16 of the 22 and 12 of the 17 stayed. The two longest were a page with its flyer and a workbook.
+ * 16 of the 22 and three of the 17 ran on a full computer, which can only have made them longer. They count all the same:
+ * the six other works that one agent checked were small, and alone they would promise too little.
  */
 const trials: Readonly<Record<Level, { readonly whole: Range; readonly rest: Range }>> = {
-  simple: { whole: { from: 1, likely: 4, to: 23, mostly: 10 }, rest: { from: 1, likely: 3, to: 10 } },
-  thorough: { whole: { from: 3, likely: 18, to: 29, mostly: 20 }, rest: { from: 3, likely: 12, to: 20 } },
+  simple: { whole: { from: 1, likely: 4, to: 40, mostly: 10 }, rest: { from: 1, likely: 3, to: 27 } },
+  thorough: { whole: { from: 3, likely: 18, to: 44, mostly: 20 }, rest: { from: 3, likely: 12, to: 32 } },
 }
 
 /** What the ended ones took: minutes from the start to the end, and from the first check on, and points of the week. */

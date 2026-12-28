@@ -105,10 +105,10 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['one of two in which the computer slept', [...own.slice(0, 1), slept], building, 'Your last 2 such works mostly took about 12 minutes in all'],
     ['two that both count', own.slice(0, 2), building, 'Your last 2 such works mostly took 12 to 20 minutes in all'],
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
-    ['too few, one checks', own.slice(0, 1), { start: -10, session: { way: 'simple' } }, `Such works took 1 to 23 minutes in all, mostly under 10, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 1 to 10 minutes more. That goes by trials, until two`],
-    ['too few, two check', own.slice(0, 1), { start: -10, session: { way: 'thorough' } }, `Such works took 3 to 29 minutes in all, mostly under 20, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 3 to 20 minutes more. That goes by trials, until two`],
-    ['too few, one is checking', [], { start: -30, check: 0, session: { way: 'simple' } }, `Probably done around ${clock(3)}, by ${clock(13)} if it goes as usual. That goes by trials, until two`],
-    ['too few, two are checking', [], { start: -30, check: 0, session: { way: 'thorough' } }, `Probably done around ${clock(13)}, between ${clock(3)} and ${clock(23)}. That goes by trials, until two`],
+    ['too few, one checks', own.slice(0, 1), { start: -10, session: { way: 'simple' } }, `Such works took 1 to 40 minutes in all, mostly under 10, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 1 to 27 minutes more. That goes by trials, until two`],
+    ['too few, two check', own.slice(0, 1), { start: -10, session: { way: 'thorough' } }, `Such works took 3 to 44 minutes in all, mostly under 20, and this one began at ${clock(-10)}. Once it is built, the check and what it brings mostly take 3 to 32 minutes more. That goes by trials, until two`],
+    ['too few, one is checking', [], { start: -30, check: 0, session: { way: 'simple' } }, `Probably done around ${clock(3)}, by ${clock(28)} if it goes as usual. That goes by trials, until two`],
+    ['too few, two are checking', [], { start: -30, check: 0, session: { way: 'thorough' } }, `Probably done around ${clock(13)}, between ${clock(3)} and ${clock(33)}. That goes by trials, until two`],
     ['taken up by another conversation', own, { start: -900, session: { conversations: [{ id: 'other', title: null, since: at(-900) }, { id: me, title: null, since: at(-1) }] } }, 'Your last 3 such works mostly took 12 to 47 minutes in all. Once this one is built'],
     ['nobody checks it', own, { start: -3, session: { way: 'quick' } }, texts.quick],
     ['stopped', own, { ...sent, session: { stoppedAt: at(-1) } }, estimateTexts.noEndNow({ kind: 'stopped' })],
@@ -252,7 +252,7 @@ test('Claude reads the same end by a call and in status, and a start says before
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
     expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. For a far larger work name instead')
     expect(await folderOf([], null).call('begin', input)).toContain(
-      'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.',
+      'In trials such works took 1 to 40 minutes, mostly under 10, where one agent checks, and 3 to 44 minutes, mostly under 20, where two do. The longest were a whole new look and a workbook, so name the upper end alone for such a work. Tell them only the one for the level you choose, as it stands and with no guess of your own.',
     )
   }
 })
@@ -271,7 +271,7 @@ test('a start says for a work without a plan how long it takes and how much of t
   const left = (stop: number): string =>
     ` 41 % of this week is used, and the work stops at ${String(stop)} %. Where it needs more than is left until then, say so in that question and ask beside it which part comes first.`
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
-  const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
+  const trials = 'In trials such works took 1 to 40 minutes, mostly under 10, where one agent checks, and 3 to 44 minutes, mostly under 20, where two do. The longest were a whole new look and a workbook, so name the upper end alone for such a work. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
   const large =
     'For a far larger work name instead, as a rough guess from two works, the 47 to 152 minutes that plain Claude Code with one agent that checked took for about 6,400 to 8,400 changed lines. ' +
     'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.'

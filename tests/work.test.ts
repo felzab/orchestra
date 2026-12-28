@@ -723,7 +723,7 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   const till = JSON.stringify(work([], { name: 'till', workspace: '/till' }))
   const folder = folderOf({ [`${data}/till/work.json`]: till, '/till/a.txt': '' })
   const none = renderTexts.noneHere(['Chrome', 'Chromium', 'Edge'])
-  const long = `${simpleEndTexts.beforeYes} ${simpleEndTexts.tookInTrials({ from: 1, likely: 4, to: 23, mostly: 10 }, { from: 3, likely: 18, to: 29, mostly: 20 })} ${simpleEndTexts.tookLarge} ${simpleEndTexts.reckonedOfWeek(null)}`
+  const long = `${simpleEndTexts.beforeYes} ${simpleEndTexts.tookInTrials({ from: 1, likely: 4, to: 40, mostly: 10 }, { from: 3, likely: 18, to: 44, mostly: 20 })} ${simpleEndTexts.tookLarge} ${simpleEndTexts.reckonedOfWeek(null)}`
   expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${long}\n${estimateTexts.beforePlan(null, null)} ${estimateTexts.staysOn}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
 })

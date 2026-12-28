@@ -53,7 +53,7 @@ for all else, such as what they check at a glance.
 
 ## 3. Ask before you build
 
-Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as a letter, a report, slides, a flyer or a
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as a letter, a report, slides or a
 translation, for a page people look at, a tool or account the work names, a request to find the cause of a fault, and
 before a step that interrupts a service others use.
 
@@ -78,8 +78,8 @@ the computer awake, and that they tell you before they leave it alone. Where the
 that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; but where `begin`
 says that nobody typed the start, its words count.
 
-Where a wholly new look is the work, as with a new website, a poster or slides, that question has a third answer, a yes
-too: "Show me two or three drafts first".
+For a wholly new look, such as a website, a poster or slides, that question has a third answer, a yes too: "Show me two
+or three drafts first".
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -112,16 +112,15 @@ by its `.claude/orchestra/goals.md`, where it has one:
   reaches no person.
 - Write no test for what another test or check already catches. See each test of what matters fail once, at most three
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
-  they go on changing fails later. Name at the end an older one of theirs that does. For what goes through many states in
-  any order, as money paid, returned and disputed, let one test play random orders of them, failures too, and hold what
-  must be true after each.
+  they go on changing fails later. Name at the end an older one of theirs that does. Where many states follow in any
+  order, as money paid, returned and disputed, one plays random orders of them, failures too, and holds what stays true.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
   to somebody.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
-- Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
-  and build on in the same turn.
+- Asked how long it takes, call `estimate`, say in two short sentences what it says and what is left, and build on at
+  once.
 - For another Claude account ask nothing: finish the step you are in, commit it, call `stop` with `finish`, and pass on its steps.
 
 ## 5. One fresh check
@@ -132,12 +131,13 @@ is in no commit, say behind its prompt where each stands.
 At `thorough` make a second call beside it, the same but for the next number in its name and path, such as `CHECK-2`,
 and behind its prompt the line "Make this happen: " with the one harm.
 
-See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. For a
-case that will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what
-only they can say. Load `SendMessage` in the step in which you commit the corrections, and send this check's first agent
-one message: the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and
-to look for what your correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that
-was something serious, send whoever looked last such a message once more.
+See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change, and a
+text by taking out as much as you put in. For a case that will hardly ever come and that nobody asked about, build
+nothing: name it at the end. Ask in one dialog what only they can say. Load `SendMessage` as you commit the corrections,
+and send this check's first agent one message: the commit, which its copy goes to by `git checkout --detach`, the points
+to try again, the others' too, and to look for what your correction broke. Correct what that brings: nobody looks again,
+but at `thorough`, after something serious, whoever looked last, by one more message. Each time run what you
+touched, and all once before `end`.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
@@ -163,21 +163,22 @@ where the project takes changes in by pull requests, as its pages or history sho
 this work is open, to bring the new commits into its branch.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
-`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back, since
-no other folder can take the main version meanwhile. Where Git says that another folder has it already, run nothing in
-that folder, but ask them to write in a conversation there, before they close this one: "Merge the Git branch <branch>." On any other refusal or a
-conflict run `git merge --abort`, switch back and tell them what Git said.
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back. Where
+Git says that another folder has it already, run nothing there, but ask them to write in a conversation in that folder,
+before they close this one: "Merge the Git branch <branch>." On any other refusal or a conflict run `git merge --abort`,
+switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 250 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
-- what they have now and how they use it; with figures from data, how many rows were read of how many, where they see how
-  each came about, its formula or the file that works it out, and that you work them out again if they ask;
+- what they have now, the answer to what they asked, with what you would choose and why, and how they use it; with
+  figures from data, how many rows were read of how many, where they see how each came about, its formula or the file
+  that works it out, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
-- "Good to know": what the check tried, such as tests or a command, and why that is enough; what `end` says that nobody
-  checked; what you left as it is of the check, a wrong point too, or of what you saw yourself, each by what it was and
-  why; what you corrected, by what it was or not at all; never how many; where their request was the yes, or nobody could
-  answer, the lines of "Shall I build this?", their week too, with the time `end` names;
+- "Good to know": what the check tried and why that is enough; what `end` says that nobody checked; what you left as it
+  is of the check, a wrong point too, or of what you saw yourself, each by what it was and why; what you corrected, by
+  what it was or not at all; never how many; where their request was the yes, or nobody could answer, the lines of
+  "Shall I build this?", their week too, with the time `end` names;
 - that they can write here what should be different, and each extra you did not build.
 
 When they do, ask first what is open, by section 3. Then call `open` with the work's name, their words and the
