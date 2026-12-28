@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Nora Example <nora@example.org>
 Date: Sat, 6 Jun 2026 11:10:00 +0200
-Subject: [PATCH 8/9] Show at the desk and in the catalogue who waits
+Subject: [PATCH 7/8] Show at the desk and in the catalogue who waits
 
 
 diff --git a/shed/__main__.py b/shed/__main__.py

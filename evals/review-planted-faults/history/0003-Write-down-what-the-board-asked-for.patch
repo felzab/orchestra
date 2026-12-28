@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Nora Example <nora@example.org>
 Date: Wed, 6 May 2026 19:30:00 +0200
-Subject: [PATCH 4/9] Write down what the board asked for
+Subject: [PATCH 3/8] Write down what the board asked for
 
 
 diff --git a/docs/waiting-list.md b/docs/waiting-list.md

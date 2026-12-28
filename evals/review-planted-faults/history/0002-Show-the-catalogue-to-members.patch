@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Milo Example <milo@example.org>
 Date: Sat, 7 Mar 2026 16:40:00 +0100
-Subject: [PATCH 2/9] Show the catalogue to members
+Subject: [PATCH 2/8] Show the catalogue to members
 
 
 diff --git a/shed/catalogue.py b/shed/catalogue.py
