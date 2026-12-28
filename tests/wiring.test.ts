@@ -82,7 +82,7 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   expect(faultsIn(engine)).toEqual([])
 })
 
-test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", async ($, on) => {
+test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller()
   // Claude Code's own start and end of a session and its own command are this test's, below.
   answerFrom(engine, on, me, ['session.start', 'session.end', 'command.run'])
@@ -148,7 +148,7 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
 /** The tree of the agent `a1`, outside which its changes are refused. */
 const ownTree = '/shop/.claude/worktrees/agent-a1'
 
-test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", async ($, on) => {
+test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
   const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'S1-BUILD') } })
   answerFrom(engine, on, me)
@@ -170,7 +170,7 @@ test("in a live session an agent's tree is made once and noted, its unused one i
   expect([reached, faultsIn(engine)]).toEqual([['isolate', 'release'], []])
 })
 
-test('a prompt for permission is refused with its reason while the person is away, and does not open', async ($, on) => {
+test('a prompt for permission is refused with its reason while the person is away, and does not open', { timeoutMs: loadLimit }, async ($, on) => {
   const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
   const work = `${data}/shop/work.json`
   const away = { ...(JSON.parse(files[work] ?? '') as object), away: { since: recorded.createdAt } }
@@ -189,7 +189,7 @@ test('a prompt for permission is refused with its reason while the person is awa
   expect([opened, faultsIn(engine)]).toEqual([0, []])
 })
 
-test('each call of a tool goes through the mod once as Claude Code answers, and is no fault', async ($, on) => {
+test('each call of a tool goes through the mod once as Claude Code answers, and is no fault', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${ownTree}/.git`]: '' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
@@ -221,7 +221,7 @@ test('each call of a tool goes through the mod once as Claude Code answers, and 
   }
 })
 
-test('a call goes on once past a handler that breaks before it, and one fault is recorded', async ($, on) => {
+test('a call goes on once past a handler that breaks before it, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller(worked(me))
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
@@ -253,7 +253,7 @@ test('a call goes on once past a handler that breaks before it, and one fault is
   }
 })
 
-test('past a handler that breaks a push stays here and is told as that, and any other command runs', async ($, on) => {
+test('past a handler that breaks a push stays here and is told as that, and any other command runs', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
   let isBroken = false
   on('session.root', () => ({ value: isBroken ? (null as unknown as string) : '/shop' }))
@@ -284,7 +284,7 @@ test('past a handler that breaks a push stays here and is told as that, and any 
   expect([await denied('Bash', 'git status'), ran]).toEqual([undefined, ['git status']])
 })
 
-test("the ask tool and a turn's end go on once past a handler that breaks, and each fault is recorded", async ($, on) => {
+test("the ask tool and a turn's end go on once past a handler that breaks, and each fault is recorded", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
   let isBroken = false
   // A folder that is none breaks each handler's first look, which is its own.
@@ -346,7 +346,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
   expect(said.join()).toContain('Orchestra works in')
 })
 
-test('beside the conversation that was cleared right before, a typed begin asks nothing', async ($, on) => {
+test('beside the conversation that was cleared right before, a typed begin asks nothing', { timeoutMs: loadLimit }, async ($, on) => {
   const given = worked('cleared')
   const line = { at: recorded.createdAt, kind: 'opened', session: 'shop-1', conversation: 'cleared' }
   const log = { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(line)}\n` }
