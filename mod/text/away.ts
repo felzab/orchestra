@@ -11,7 +11,7 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
-const toAuto = 'Switch to auto mode before you go, so that agents can work without you.'
+const toAuto = 'Switch to auto mode now, and then type `/orchestra:away` once more: Claude then takes up what was refused meanwhile.'
 const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
 
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
@@ -24,6 +24,10 @@ const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claud
 /** This message ends being away, so it says itself that they stay. */
 const byClaude =
   'say to Claude: "Let Claude send messages to my phone. I stay away." Claude then sets `agentPushNotifEnabled` to `true` in your Claude Code settings.'
+
+/** Nothing says that it holds in the desktop app: https://code.claude.com/docs/en/interactive-mode, "Start a wait yourself" */
+const afterLimit =
+  'Outside the desktop app Claude Code does not go on by itself after your five-hour limit while `/remote-control` is on: a message of yours after the reset lets it go on.'
 
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
@@ -73,10 +77,10 @@ export const awayTexts = {
   } as Readonly<Partial<Record<string, string>>>,
   /** By where the person changes that setting of Claude Code's, since nothing says that the app's `/config` holds it. */
   phone: {
-    terminal: `${toHear} Second, ${inTerminal}.`,
+    terminal: `${toHear} Second, ${inTerminal}. ${afterLimit}`,
     app: `${toHear} Second, ${byClaude}`,
     /** Where Claude Code does not say which of the two it is. */
-    either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude}`,
+    either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude} ${afterLimit}`,
   },
   stillHere:
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
@@ -145,7 +149,9 @@ export const awayTexts = {
   forClaude: (back: string): string =>
     'The person was away until this message, and counts as back now. Where the message shows that they stay away, call ' +
     '`away` with `state` at `on` and their words before anything else, and tell them that they still count as away and ' +
-    `the rest of this. Otherwise open your reply by telling them this: ${back}`,
+    'the rest of this. Otherwise open your reply by telling them the text below. Where the message does not say that they are ' +
+    'back, such as a question on how far the work is, say behind that text that questions and permission prompts wait for ' +
+    `them again, and that they can tell you that they stay away. The text: ${back}`,
 }
 
 /** The steps, as a fault names the one that broke. */
