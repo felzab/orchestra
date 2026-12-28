@@ -309,23 +309,27 @@ follows its merge. Whoever updates gets the new version from that merge on, so e
    git diff --stat orchestra--v<last version> -- skills guide checklists jobs agents mod
    ```
 
-   Run all of them where `opus`, which the definitions in `agents/` name, has come to mean a new model since
-   then, and put that model into the commands there.
+   A change in `mod` or `agents` calls for `small-change` where it touches how such a work goes. Run all of them
+   where `opus`, which the definitions in `agents/` name, has come to mean a new model since then, and put that
+   model into the commands there. A case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
-   it and the date. With the old version nobody gets the release.
+   it and the date. Move "Known limits" into that section, without those that have ended. With the old version
+   nobody gets the release.
 5. **Raise the range under `engines`** in the same manifest, and the figure in `README.md`, only where the
    plugin uses something that Claude Code has had since a later release. Take a release that the desktop app
    brings too: in a shell that Claude started in the app, `"$CLAUDE_CODE_EXECPATH" --version` prints the app's.
    No code is kept for an older one.
-6. **Tag it** once the job `gate` is green on the newest commit of `main`, on all three systems:
+6. **Tag it** once `gate` is green on the newest commit of `main`, on all three systems. In a clean checkout:
 
    ```sh
-   gh run list --workflow gate --branch main --limit 1
+   git switch main
+   git pull
+   gh run list --workflow gate --commit "$(git rev-parse HEAD)" --limit 1
    ```
 
-   Where GitHub had no Mac free, start that job again with **Re-run failed jobs** on the run's page. Tag nothing
-   without the Mac. Then, in a clean checkout of `main`, look at what the first command would tag before you run
-   the second:
+   The last command prints nothing until the run has begun. Where GitHub had no Mac free, start that job again
+   with **Re-run failed jobs** on the run's page. Tag nothing without the Mac. Then see with the first of these two
+   commands what would be tagged, and run the second:
 
    ```sh
    claude plugin tag --dry-run
