@@ -162,7 +162,8 @@ takes back the part that was finished last, as long as no other work came behind
 with what waits there. Where several works wait, type the name of one behind it. For something new, type your
 wish there. One conversation works in a folder at a time: the one in which you last typed `/orchestra:start`.
 For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app,
-or start `claude --worktree <name>` in a terminal.
+or start `claude --worktree <name>` in a terminal. Where that work cannot go into your main version from
+there, Claude gives you the one sentence to write in the first folder.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If
