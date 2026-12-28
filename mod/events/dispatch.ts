@@ -9,7 +9,7 @@ import type {
 import { messageOf, StepFailed } from '../core/fault.ts'
 import { checkCallOf, modelOf } from '../core/model.ts'
 import { briefFile, briefsFolder, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
-import { asHelper, type Helper, type Started } from '../core/records.ts'
+import { asHelper, type Errand, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, Refusal, Run, Scope, Written } from '../core/types.ts'
 import { findStarted, hasStarted, mayBeCheck, recordFile } from '../io/agents.ts'
@@ -23,7 +23,7 @@ import { logLine } from '../io/log.ts'
 import { treeOf } from '../io/tree-record.ts'
 import { setUpNote } from '../io/tree-setup.ts'
 import { spellPath } from '../io/workspace.ts'
-import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
+import { changeEntry, closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
 import { makeScope, scopeFor } from '../io/scope.ts'
 import {
   changeJson,
@@ -88,6 +88,7 @@ interface Sending {
   readonly treeRoot: string | null
   /** The commit its order names, to which its tree is brought, or `null` for none. */
   readonly commit: string | null
+  readonly errand: Errand
 }
 
 const sendings = new Map<string, Sending>()
@@ -176,11 +177,11 @@ export async function answerAgentCall<E extends ToolCallInput>(
   if (await hasStarted($, live.folder, name)) return deny(standing(dispatchRefusals.started(name)))
   const path = briefFile(live.folder, name)
   const orderLine = dispatchTexts.orderLine(path)
-  const order = await writeCheckOrder($, scope, live, { name, notes: linesBehind(given, orderLine) })
+  const order = await writeCheckOrder($, scope, live, { name, behind: linesBehind(given, orderLine) })
   if (order === null) return deny(standing(checkTexts.nothingToCheck))
 
   const held = await findHold(holds, scope, name)
-  if (held !== null) return { deny: await holdBack($, scope, dispatchEntry(name, held.trigger), { ...held, who: name }) }
+  if (held !== null) return { deny: await holdBack($, scope, dispatchEntry(name, held.trigger, order.errand), { ...held, who: name }) }
   const settings = await readSettings($, scope)
   const { layers } = settings
   const { root: treeRoot, refusal } = await treeFor($, scope)
@@ -236,7 +237,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
-  const opened = await enter($, scope, dispatchEntry(name, 'slot'))
+  const opened = await enter($, scope, dispatchEntry(name, 'slot', order.errand))
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
   }
@@ -345,14 +346,15 @@ async function claimRecord(
     rounds: 1,
     dispatchedAt,
     lastEventAt: null,
-    succeeds: order.succeeds,
+    errand: order.errand,
+    reads: order.commit,
   }
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
   // The order names it, and a shell's `>` into a folder that does not stand fails.
   if (claimed.kind === 'written') await makeFolder($, scratch)
   const started = { work: live.work, name, session, conversation }
-  return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit }, path }
+  return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit, errand: order.errand }, path }
 }
 
 /** A refusal that nothing passes. */
@@ -404,7 +406,12 @@ async function enter($: EngineInterface, scope: Scope, entry: NewEntry, work?: s
   const same = items.find(
     (open) => open.kind === entry.kind && open.agent === entry.agent && open.trigger === entry.trigger && open.text === entry.text,
   )
-  if (same !== undefined) return { kind: 'opened', id: same.id }
+  if (same !== undefined) {
+    // The call may have come again with another harm, and the last one counts.
+    const isOther = JSON.stringify(same.errand) !== JSON.stringify(entry.errand)
+    const changed = isOther ? await changeEntry($, scope, same.id, { errand: entry.errand }, work) : null
+    return changed === null || changed.kind === 'written' ? { kind: 'opened', id: same.id } : changed
+  }
   return openEntry($, scope, entry, work)
 }
 
@@ -448,7 +455,7 @@ export async function answerSpawn(
     holds,
     name,
     // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
-    holdBack: (held) => holdBack($, scope, dispatchEntry(name, held.trigger), { ...held, who: name }),
+    holdBack: (held) => holdBack($, scope, dispatchEntry(name, held.trigger, sending.errand), { ...held, who: name }),
     write: async (started) => {
       const noted = await noteSpawn($, { ...sending, scope }, started).then(
         () => null,
@@ -531,9 +538,9 @@ async function start(
  * The ledger entry of a dispatch that waits under a hold, at its call and at its spawn alike, so that the same dispatch
  * held twice finds its entry.
  */
-const dispatchEntry = (name: string, trigger: string): NewEntry & { readonly agent: string } => ({
+const dispatchEntry = (name: string, trigger: string, errand: Errand): NewEntry => ({
   ...{ kind: 'dispatch', holder: 'coordinator', trigger },
-  ...{ text: holdTexts.dispatch(name), agent: name },
+  ...{ text: holdTexts.dispatch(name), agent: name, errand },
 })
 
 /** The start of an agent that checks nothing. Its call, which `others` names, says what the set-up of its tree came to. */
@@ -642,7 +649,7 @@ async function answerResume(
         }
         const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
         const text = holdTexts.message(name, messages, at)
-        const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
+        const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name, messageAt: at }
         return holdBack($, scope, entry, { ...held, who: name }, work)
       },
       write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, isUnderWay }),

@@ -67,6 +67,8 @@ const written: Required<WrittenThing> = {
 const besideEntry = {
   trigger: 'slot',
   agent: 'CART',
+  errand: { where: 'It stands in /till.', harm: 'a wrong sum', further: '4d5e6f7', succeeds: 'CHECK' },
+  messageAt: at,
   options: ['Yes', 'No'],
   recommended: 'Yes',
   note: 'It costs nothing.',
@@ -148,7 +150,8 @@ const helper: Required<Helper> = {
   dispatchedAt: at,
   lastEventAt: at,
   report: 'reports/CHECK-2.1.md',
-  succeeds: 'CHECK',
+  errand: { where: '', harm: null, further: null, succeeds: 'CHECK' },
+  reads: '4d5e6f7',
   use: 0.42,
   tokens: 120_000,
 }
@@ -223,6 +226,8 @@ const ledger = '<work>/ledger/<k>.jsonl'
 /** The fields that such a list names of one kind. */
 const fieldsIn = (named: readonly string[], kind: string): readonly string[] =>
   named.filter((one) => one.endsWith(` of ${kind}`)).map((one) => one.split(' of ')[0] ?? '')
+/** The fields of an errand that read as `null` where they are `null` or missing. */
+const nullInErrand = ['errand.harm', 'errand.further', 'errand.succeeds']
 const cases: readonly Case[] = [
   {
     file: 'policies/<id>.json',
@@ -239,6 +244,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
+    nullable: nullInErrand,
     optional: [...Object.keys(besideEntry), 'askedAt'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
@@ -272,14 +278,15 @@ const cases: readonly Case[] = [
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
     value: helper,
-    nullable: ['report'],
+    nullable: ['report', ...nullInErrand],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt'] },
+  { file: ledger, form: asLedgerLine, value: opened, nullable: nullInErrand, optional: [...Object.keys(besideEntry), 'askedAt'] },
   {
     file: ledger,
     form: asLedgerLine,
     value: changed,
+    nullable: nullInErrand,
     optional: ['kind', 'text', 'holder', ...Object.keys(besideEntry)],
   },
   { file: ledger, form: asLedgerLine, value: closed },

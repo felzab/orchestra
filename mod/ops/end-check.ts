@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { reportPage, rulingsFile, workFolder } from '../core/paths.ts'
 import { asRuling, type Session, type Work } from '../core/records.ts'
-import { knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/check.ts'
+import { hasOneHarm, knownChecker, linesOfOwnSize, linesToLookAt, type Look } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import { isNextStage } from '../core/stages.ts'
 import type { EndFacts, Place, Scope } from '../core/types.ts'
@@ -20,7 +20,7 @@ import { findAllWorks } from '../io/works.ts'
 import { gateTexts } from '../text/gate.ts'
 import { entryTexts, sentence } from '../text/entries.ts'
 import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, checkTexts as texts, wishTexts } from '../text/check.ts'
-import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, spanOf, tipOfSession, withoutHarm } from './check-order.ts'
+import { type Asked, callOfCheck, findTold, readLooks, sizeOf, spanOf, tipOfSession } from './check-order.ts'
 import { gateStand, whysOfGate } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './likely-end.ts'
 import { statusTexts } from '../text/status.ts'
@@ -87,8 +87,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // A stage is as large as a work, so it is checked as the first build of one is.
   const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
   if (last === undefined) {
-    const whoKnow = await withoutHarm($, folder, checkers)
-    return askLook(isLaterWish ? knownChecker(whoKnow, session) : null, session.beganAt ?? null)
+    return askLook(isLaterWish ? knownChecker(checkers, session) : null, session.beganAt ?? null)
   }
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
@@ -114,9 +113,10 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // out nobody fresh, or each long repair would send out the next one.
   const isLater = isWish || isLookedAt || newest.length < whole.length
   const isPart = since.size >= fewestInPart
+  const isFurther = (checkers.find(({ name }) => name === last.name)?.errand?.further ?? null) !== null
   const callFurther = async (seen: string): Promise<string> =>
     callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), checkOrderTexts.further(seen))
-  if (isPart || (isLater && since.size > linesOfOwnSize && !(await isFurtherCheck($, folder, last.name)))) {
+  if (isPart || (isLater && since.size > linesOfOwnSize && !isFurther)) {
     return texts.unchecked(await callFurther(last.commit), 'further')
   }
   if (isWish || isLookedAt || (!since.hasUncounted && since.size <= linesToLookAt)) return null
@@ -131,7 +131,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
 export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, session }: Pick<Live, 'folder' | 'session'>): Promise<string | null> {
   if (session.way === 'quick') return null
   const { looks, checkers } = await readLooks($, { folder, session })
-  const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
+  const own = checkers.filter((one) => one.session === session.name && !hasOneHarm(one))
   const running = await Promise.all(own.map((one) => runs($, one)))
   const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, checkers.map(({ name }) => name)))
   if (!looks.some(({ isOneHarm }) => !isOneHarm) && !running.includes(true)) return texts.makeCall(call)
@@ -207,7 +207,7 @@ export async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<s
 /** That the work has ended, and what of it nobody checked, for the closing message. */
 export async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
-  const { looks, lines } = await readLooks($, ending)
+  const { looks, lines, checkers } = await readLooks($, ending)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const last = whole.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
@@ -220,7 +220,7 @@ export async function sayUnchecked($: EngineInterface, ending: EndFacts): Promis
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
   const names = [...new Set(looks.map(({ name }) => name))]
-  const told = await findTold($, call, folder, names, loose)
+  const told = await findTold($, call, folder, checkers.filter(({ name }) => names.includes(name)), loose)
   const unseen = loose.filter((path) => !told.includes(path))
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'

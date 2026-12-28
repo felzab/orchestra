@@ -212,7 +212,7 @@ test('the sentence names each helper that had not reported and whose work no oth
   // Sent out again after its first report.
   const again = { name: 'D', session: 'shop-1', state: 'running', report: 'reports/D.1.md' }
   const stopped = { name: 'E', session: 'shop-1', state: 'stopped', report: null }
-  const successor = { ...reported, name: 'F', succeeds: 'E' }
+  const successor = { ...reported, name: 'F', errand: { where: '', harm: null, further: null, succeeds: 'E' } }
   const files = Object.fromEntries([reported, again, stopped, successor].map((one) => [`${root}/shop/agents/${one.name}.json`, text(one)]))
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })

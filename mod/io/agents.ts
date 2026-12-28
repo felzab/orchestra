@@ -2,14 +2,13 @@
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { checkType } from '../core/model.ts'
-import { succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started, type Work } from '../core/records.ts'
 import { freeCheckName, isCheckName } from '../core/check.ts'
 import { messageOf } from '../core/fault.ts'
-import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
+import type { Found, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readJson, readText } from './store.ts'
+import { findRoots, reach, readJson } from './store.ts'
 import { findAllWorks } from './works.ts'
 
 /**
@@ -27,39 +26,6 @@ async function namesBeside($: EngineInterface, folder: string): Promise<readonly
   const others = (await findAllWorks($, roots)).items.filter(isHere).map(({ name }) => workFolder(roots, name)).filter((one) => one !== folder)
   const listed = await Promise.all(others.map((one) => reach($, briefsFolder(one), $.fs.list(briefsFolder(one)))))
   return listed.flatMap((one) => (one.kind === 'found' ? one.value.flatMap(({ name }) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])) : []))
-}
-
-/** An order in a work's `briefs/`: its agent's name, its text, and the agent whose work it takes up, or `null`. */
-export interface Filed {
-  readonly name: string
-  readonly text: string
-  readonly succeeds: string | null
-}
-
-/**
- * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`CHECK-10` after
- * `CHECK-2`), with each file that could not be read, the folder itself among them. The first block of an order names
- * the agent whose work it takes up, by its line `Succeeds:`. Whoever asks which order takes up whose work asks here.
- */
-export async function readOrders($: EngineInterface, folder: string): Promise<Gathered<Filed>> {
-  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-  if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
-  const names = (listed.kind === 'found' ? listed.value : [])
-    .map(({ name }) => name)
-    .filter((name) => name.endsWith('.md'))
-    .map((file) => file.slice(0, -'.md'.length))
-    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
-  const read = await Promise.all(
-    names.map(async (name) => ({ name, text: await readText($, briefFile(folder, name)) })),
-  )
-  return {
-    items: read.flatMap(({ name, text }) =>
-      text.kind === 'found'
-        ? [{ name, text: text.value, succeeds: succeedsIn(text.value) }]
-        : [],
-    ),
-    unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
-  }
 }
 
 /** A name an agent can have, which names a file in `briefs/` and in `agents/` and no other. */

@@ -9,11 +9,10 @@ import type {
   VcsIsolateResult,
 } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { briefFile, keyOf } from '../mod/core/paths.ts'
+import { keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerIsolate, startInTurn } from '../mod/events/isolate.ts'
-import { headTexts } from '../mod/text/check.ts'
 import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -189,7 +188,7 @@ test('a step that breaks because Claude Code has given up on the handler is no f
 })
 
 test('each of several agents that start at once is set up at the commit its own order names, or where its tree began', async () => {
-  const given = { files: { ...worked(me).files, [`${data}/shop/request.md`]: 'A till.\n', ...agentFiles('a5', 'CHECK-3'), ...agentFiles('a6', 'CHECK-4') } }
+  const given = { files: { ...worked(me).files, [`${data}/shop/request.md`]: 'A till.\n' } }
   const one = project({ given })
   Object.entries(worked(me, cutAt(one.git.commitOf('main') ?? '')).files ?? {}).forEach(([file, text]) => one.files.set(file, text))
   // The session's branch, whose work is checked, while the folder stands on another commit.
@@ -205,11 +204,6 @@ test('each of several agents that start at once is set up at the commit its own 
   const began = one.git.commitOf('main')
   one.files.set('/shop/.claude/orchestra/config.json', '{"tree.setup":"pnpm install"}')
   const nowhere = '1234567890123456789012345678901234567890'
-  /** The order of one that went out earlier. */
-  const order = (name: string, commit: string | null) => {
-    const lines = [headTexts.agent(name), headTexts.reads(commit ?? '')]
-    one.files.set(briefFile(`${data}/shop`, name), `${lines.join('\n')}\n`)
-  }
   const folderOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
   /** By the agent's id: the commit its tree stands on as its set-up runs, and whether the later file is there. */
   const setUpAt: Record<string, unknown> = {}
@@ -267,11 +261,11 @@ test('each of several agents that start at once is set up at the commit its own 
   }
   const started = await Promise.all(calls.map(start))
   expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))
-  // Two whose trees are gone are started again by a message, one of them by an order whose commit exists no more.
-  order('CHECK-3', built)
-  await isolate('a5')
-  order('CHECK-4', nowhere)
-  await isolate('a6')
+  // Two whose trees are gone are started again by a message, one of them for a commit that exists no more.
+  for (const [id, name, reads] of [['a5', 'CHECK-3', built], ['a6', 'CHECK-4', nowhere]] as const) {
+    Object.entries(agentFiles(id, name, { reads })).forEach(([file, text]) => one.files.set(file, text))
+    await isolate(id)
+  }
   const [read, base] = [
     [built, false],
     [began, true],

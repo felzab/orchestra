@@ -134,7 +134,6 @@ test('the call of a check gets its order for a prompt, the model of the settings
   const { result, made } = await dispatch($, { ...ordered, ...given, run_in_background: true })
   expect(result).toEqual({ result: 'started' })
   const order = files.get(briefFile(shop, 'CHECK')) ?? ''
-  const [, ...body] = order.split('\n\n')
   expect(made).toEqual([
     {
       tool: 'Agent',
@@ -143,7 +142,7 @@ test('the call of a check gets its order for a prompt, the model of the settings
       name: 'CHECK',
       description: 'check of shop-1',
       run_in_background: true,
-      prompt: body.join('\n\n'),
+      prompt: order,
       model: 'sonnet',
       effort: 'high',
       isolation: 'worktree',
@@ -337,7 +336,8 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       rounds: 1,
       dispatchedAt: now,
       lastEventAt: null,
-      succeeds: null,
+      errand: { where: 'The till stands in src/till.ts.', harm: null, further: null, succeeds: null },
+      reads: null,
     },
   ])
   const tree = '/shop/.claude/worktrees/agent-a7'

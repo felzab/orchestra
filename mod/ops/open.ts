@@ -37,7 +37,7 @@ import { secretStrings } from '../text/secrets.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { checkTexts, wishTexts } from '../text/check.ts'
 import { workSteps, workTexts } from '../text/work.ts'
-import { callOfCheck, withoutHarm } from './check-order.ts'
+import { callOfCheck } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { attempt } from './sections.ts'
@@ -230,8 +230,7 @@ async function sayNext(
   const session = work.sessions.at(-1)
   if (session === undefined || session.way === 'quick') return null
   const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
-  const whoKnow = wish === null ? [] : await withoutHarm($, folder, helpers)
-  const known = knownChecker(whoKnow, session)
+  const known = wish === null ? null : knownChecker(helpers, session)
   if (wish !== null && known !== null) {
     // The commit it begins at was written as the workspace was set up.
     const standing = await readJson($, workFile(folder), asWork)

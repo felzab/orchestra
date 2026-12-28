@@ -289,11 +289,6 @@ const agent = (name: string, fields: Partial<Helper> = {}): Files => ({
   } satisfies Helper),
 })
 
-/** The order of an agent that goes out in the place of `succeeds`. */
-const order = (name: string, succeeds: string): Files => ({
-  [`${data}/cart/briefs/${name}.md`]: `Agent: ${name}\nJob: check\nSucceeds: ${succeeds}\n\nCheck it.\n`,
-})
-
 /**
  * `status` where this conversation, or `holder`, works on `cart`: `$.agent.list()` gives `listed` with `status`, and
  * `$.state` keeps `kept` as when each agent was last heard from, by its id.
@@ -396,6 +391,10 @@ async function typeStatus(
 const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
   [`${data}/cart/ledger/0001.jsonl`]: entries.map((one) => `${JSON.stringify({ ...entry(''), ...one })}\n`).join(''),
 })
+/** The entry of an agent that waits to go out in the place of `succeeds`. */
+const waits = (agent: string, succeeds: string): Partial<LedgerOpen> => {
+  return { kind: 'dispatch', holder: 'coordinator', agent, trigger: 'reset', errand: { where: '', harm: null, further: null, succeeds } }
+}
 const theWork = [
   'The work in this folder:',
   '- "cart" (build): session "cart-1", level of checking: simple, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
@@ -792,22 +791,27 @@ test('a dispatch and a message that wait are named with what they wait for, in t
   ])
 })
 
-test('an agent that broke off is listed, one that failed until an order takes its place, and a stopped one with whoever does', async () => {
+test('an agent that broke off is listed, one that failed until another takes its place, and a stopped one with whoever does', async () => {
   const failed = agent('CHECK', { state: 'failed' })
   const line = '- CHECK ended with an error and was not continued'
   expect(await agentLines(makeAgents(failed, []))).toEqual([statusTexts.agentsHeading, line, statusTexts.goOnWithLeft])
-  expect(await agentLines(makeAgents({ ...failed, ...order('CHECK-3', 'CHECK-2') }, []))).toContain(line)
-  // The order of whoever comes in its place was never dispatched, so it has no record.
-  expect(await agentLines(makeAgents({ ...failed, ...order('CHECK-2', 'CHECK') }, []))).toEqual([])
+  const isWaiting = (name: string): string => statusTexts.waitsToStart('L-1', name, 'reset')
+  expect(await agentLines(makeAgents({ ...failed, ...inLedger(waits('CHECK-3', 'CHECK-2')) }, []))).toContain(line)
+  // Whoever comes in its place waits, so that no record names it.
+  expect(await agentLines(makeAgents({ ...failed, ...inLedger(waits('CHECK-2', 'CHECK')) }, []))).toEqual([statusTexts.agentsHeading, isWaiting('CHECK-2')])
   // One that a message started again reads running.
   expect((await agentLines(makeAgents(agent('CHECK'), ['id-CHECK'])))[1]).toContain('at work')
 
   const stopped = agent('CHECK', { state: 'stopped' })
   const cut = '- CHECK was stopped before it answered'
   expect(await agentLines(makeAgents(stopped, []))).toEqual([statusTexts.agentsHeading, cut, statusTexts.goOnWithLeft])
-  expect(await agentLines(makeAgents({ ...stopped, ...order('CHECK-2', 'CHECK') }, []))).toEqual([statusTexts.agentsHeading, `${cut}; CHECK-2 takes its work up`])
-  // Where two orders take its place, the newest is named: the numbers decide and not the letters, so 10 comes after 2.
-  const both = { ...order('CHECK-10', 'CHECK'), ...order('CHECK-2', 'CHECK') }
+  expect(await agentLines(makeAgents({ ...stopped, ...inLedger(waits('CHECK-2', 'CHECK')) }, []))).toEqual([
+    statusTexts.agentsHeading,
+    isWaiting('CHECK-2'),
+    `${cut}; CHECK-2 takes its work up`,
+  ])
+  // Where two take its place, the newest is named: the numbers decide and not the letters, so 10 comes after 2.
+  const both = { ...agent('CHECK-10', { state: 'reported', errand: waits('', 'CHECK').errand }), ...inLedger(waits('CHECK-2', 'CHECK')) }
   expect(await agentLines(makeAgents({ ...stopped, ...both }, []))).toContain(`${cut}; CHECK-10 takes its work up`)
 })
 
@@ -875,7 +879,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
   const text = await typeStatus({
     ...inLedger({ kind: 'message', holder: 'coordinator', agent: 'CHECK', trigger: 'go-on' }),
     ...agent('CHECK', { state: 'stopped' }),
-    ...order('CHECK-2', 'CHECK'),
+    ...agent('CHECK-2', { state: 'reported', errand: waits('', 'CHECK').errand }),
     [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })),
   })
   expect(text).toStartWith(`${idle} Nothing new starts until you go on: type /orchestra:start.\n\n`)

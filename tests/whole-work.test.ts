@@ -1,7 +1,6 @@
 // A whole work, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
 import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { commitIn } from '../mod/core/order.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -175,9 +174,8 @@ test('a work is built, checked once by a fresh agent, looked at again and ended 
     // In auto mode a call goes on as it came, or Claude Code refuses it.
     expect([mode, sent.deny, sent.passed]).toEqual([mode, null, mode === 'auto'])
     // It goes out as Claude Code's own agent, whose prompt is the order itself.
-    const [head = '', ...body] = sent.order.split('\n\n')
-    expect([sent.went.subagent_type, sent.went.isolation, head.split('\n')[1]]).toEqual(['general-purpose', 'worktree', `Reads: ${built}`])
-    if (mode !== 'auto') expect(sent.went.prompt).toBe(body.join('\n\n'))
+    expect([sent.went.subagent_type, sent.went.isolation]).toEqual(['general-purpose', 'worktree'])
+    if (mode !== 'auto') expect(sent.went.prompt).toBe(sent.order)
     // The person's words and answers stand whole in it, and nothing says how to check.
     const parts = [
       checkOrderTexts.opening(checkOrderTexts.commit(built, began), null),
@@ -185,11 +183,9 @@ test('a work is built, checked once by a fresh agent, looked at again and ended 
       '---\nAsked: With tax?\nAnswer: Yes.\n---',
       `${checkOrderTexts.all}\n\n${checkOrderTexts.answer(null)}\n`,
     ]
-    for (const part of [`Reads: ${built}`, 'A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
+    for (const part of ['A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
     // A call without its name would start somebody of whom nobody knows.
     expect((await folder.send(early.text.replace('"name": "CHECK",', ''), '')).deny).toContain(dispatchRefusals.noCheck)
-    // A line of a head in their words is none of the order's.
-    expect(commitIn(sent.order.replace('1. A till', '\nReads: 9999999\n\n1. A till'), 'CHECK')).toBe(built)
     const said = 'A sum of three cups is 2 cents short.'
     expect(await folder.answer('CHECK', said)).toBe(endTexts.answered('CHECK', said, `${shop}/reports/CHECK.1.md`))
 
@@ -209,6 +205,46 @@ test('a work is built, checked once by a fresh agent, looked at again and ended 
       ].join(' '),
     )
   }
+})
+
+test('no decision hangs on a sentence of an order: orders in other words end a work alike', async () => {
+  const decide = async (isReworded: boolean): Promise<readonly string[]> => {
+    const folder = folderOf()
+    /** Sends one out, whose order then says all of it in other words, and has it answer. */
+    const look = async (given: string, own: string): Promise<void> => {
+      const { order } = await folder.send(given, own)
+      const [path = ''] = [...folder.files].findLast(([file, text]) => file.startsWith(`${shop}/briefs/`) && text === order) ?? []
+      if (isReworded) folder.files.set(path, 'Kindly go over this.\n')
+      await folder.wait()
+      await folder.answer(path.slice(path.lastIndexOf('/') + 1, -'.md'.length), 'A sum is 2 cents short.')
+      await folder.wait()
+    }
+    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+    folder.change('till.ts', lines(3))
+    folder.files.set('/shop/loose.ts', 'new\n')
+    const said: string[] = []
+    const end = async (input: JsonObject = {}): Promise<string> => {
+      const ended = (await folder.call('end', input)).text
+      said.push(ended)
+      return ended
+    }
+    await look(text, 'A part of it stands in loose.ts.')
+    await end()
+    await look(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+    folder.change('till.ts', lines(3000))
+    // The call of somebody fresh for what was built since, and what that one brings sends out nobody.
+    await look(await end(), '')
+    folder.change('till.ts', lines(3400))
+    await end()
+    // Whoever comes in its place knows the harm and where that one was to look.
+    await folder.rest('CHECK-2')
+    await look((await folder.wake('CHECK-2', `Mended at ${folder.git('rev-parse', 'HEAD')}.`)) ?? '', '')
+    await end({ endsWork: 'Good enough.' })
+    return said
+  }
+  const [first, ...rest] = await decide(false)
+  expect([first, rest.length]).toEqual([texts.oneMore('CHECK-2'), 3])
+  expect(await decide(true)).toEqual([first, ...rest])
 })
 
 test('the order of a check holds each answer that counts once, with its note, in the order they were given', async () => {
@@ -324,7 +360,7 @@ test('a session taken up anew on a branch that goes on with its own keeps that o
   // It holds the first of the work, and is the way back to it.
   expect(branches(folder)).toContain('refs/heads/shop-1')
   const { order } = await folder.send(text, '')
-  expect(order).toContain(`Reads: ${folder.git('rev-parse', 'feat/till')}`)
+  expect(order).toContain(`The work to check stands at the commit ${folder.git('rev-parse', 'feat/till')}`)
   await folder.answer('CHECK', 'It adds up.')
   expect((await folder.call('end')).exitCode).toBe(0)
   folder.git('switch', 'main')
@@ -651,8 +687,10 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
   folder.change('till.ts', lines(3))
   const second = text.replaceAll('CHECK', 'CHECK-2')
   const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
-  expect((await folder.send(second, 'Make this happen: a wrong sum.', { holds: [hold] })).deny).toBe('The week is full.')
+  // The last harm it was called with counts, and its entry stands once.
+  for (const harm of ['a lost card', 'a wrong sum']) expect((await folder.send(second, `Make this happen: ${harm}.`, { holds: [hold] })).deny).toBe('The week is full.')
   const entry = folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
+  expect(entry.match(/"event":"open"/g)).toHaveLength(1)
   const [, type = '', prompt = ''] = /the type `([^`]+)` and the prompt \\"([^"\\]+)\\"/.exec(entry) ?? []
   const sent = await folder.send(JSON.stringify({ name: 'CHECK-2', subagent_type: type }), '', { prompt })
   expect([sent.deny, sent.order.includes(checkOrderTexts.oneHarm('a wrong sum', false)), sent.order.includes(checkOrderTexts.all)]).toEqual([null, true, false])
@@ -1403,7 +1441,7 @@ test('the order of a large check has its reader follow each thing that is kept, 
     const mended = folder.change('more.ts', lines(6000))
     await folder.rest('CHECK')
     const again = await folder.send((await folder.wake('CHECK', `Mended at ${mended}.`)) ?? '', '')
-    expect([count, again.order.includes('\nSucceeds: CHECK\n'), again.order.includes('Follow each thing')]).toEqual([count, true, false])
+    expect([count, again.order.includes('CHECK checked this work before you'), again.order.includes('Follow each thing')]).toEqual([count, true, false])
   }
 })
 
@@ -1477,7 +1515,7 @@ test('a long repair is looked at by a fresh agent where the one who checked is d
   expect(folder.files.has(`${shop}/reports/CHECK.2.md`)).toBe(false)
 
   const { order } = await folder.send(held, '')
-  for (const part of ['\nSucceeds: CHECK\n', `\`\`\`\n${message}\n\`\`\``, `\`${shop}/reports/CHECK.1.md\``, checkOrderTexts.changed(seen, mended)]) expect(order).toContain(part)
+  for (const part of ['CHECK checked this work before you', `\`\`\`\n${message}\n\`\`\``, `\`${shop}/reports/CHECK.1.md\``, checkOrderTexts.changed(seen, mended)]) expect(order).toContain(part)
   expect(order).not.toContain(checkOrderTexts.all)
   await folder.answer('CHECK-2', 'It adds up.')
   // Its look is the one at the repair, so that nobody is asked for what it brings.
@@ -1556,7 +1594,7 @@ test('a message that a hold kept back closes once a fresh agent has it, and anot
   const [earlier, other] = ['2026-01-02T03:04:05+00:00', '2026-01-02T03:05:05+00:00']
   folder.files.set(file, [[earlier, message], [other, 'Is it dear?']].map(([at = '', text = '']) => `## ${at} · round 2 · coordinator\n\n\`\`\`\n${text}\n\`\`\`\n`).join(''))
   const entry = (id: string, at: string): string =>
-    `${JSON.stringify({ id, at, event: 'open', kind: 'message', text: holdTexts.message('CHECK', file, at), holder: 'coordinator', trigger: 'go-on', agent: 'CHECK' })}\n`
+    `${JSON.stringify({ id, at, event: 'open', kind: 'message', text: holdTexts.message('CHECK', file, at), holder: 'coordinator', trigger: 'go-on', agent: 'CHECK', messageAt: at })}\n`
   folder.files.set(`${shop}/ledger/0001.jsonl`, entry('L-1', earlier) + entry('L-2', other))
   await folder.rest('CHECK')
   expect(await folder.wake('CHECK', message)).toContain(freshCheckTexts.rests('CHECK'))

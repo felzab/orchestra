@@ -2,8 +2,7 @@
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
 import { branchOf, treesLine } from '../core/agent-tree.ts'
 import { StepFailed } from '../core/fault.ts'
-import { briefFile, workFolder } from '../core/paths.ts'
-import { commitIn } from '../core/order.ts'
+import { workFolder } from '../core/paths.ts'
 import { asHelper, type Helper } from '../core/records.ts'
 import type { AgentTree, GoingOn, Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
@@ -13,7 +12,7 @@ import { orFault, type StepAt } from '../io/fault.ts'
 import { ask } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { makeScope } from '../io/scope.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
 import { findNoted, noteTree } from '../io/tree-record.ts'
 import { setUpTree } from '../io/tree-setup.ts'
@@ -134,10 +133,9 @@ export async function answerIsolate(
   const known = await findRecord($, scope, agentId)
   const tree = known?.record.tree ?? null
   if (known !== null && tree !== null) {
-    const { record, folder } = known
+    const { record } = known
     if (await $.fs.exists(`${tree}/.git`)) return { path: tree, vcs: 'orchestra', branch: record.branch ?? undefined }
-    const read = await commitToRead($, folder, record.name)
-    return answerWith(await remakeTree($, scope, record, (made) => bringTo($, scope, e, made, read)))
+    return answerWith(await remakeTree($, scope, record, (made) => bringTo($, scope, e, made, record.reads ?? null)))
   }
   // An agent of nobody's record that has had a tree before: whether it can go on is Claude Code's to say.
   if ((await findNoted($, live.folder, agentId)) !== null) return run.goOn(e)
@@ -180,12 +178,6 @@ async function bringTo(
     const args = ['-c', 'core.longpaths=true', 'switch', '--detach', commit]
     await ask($, tree.path, args, { timeoutMs: longest })
   })
-}
-
-/** The commit that the order of the agent of this name in the work's folder has it read, or `null` where none can be read. */
-async function commitToRead($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const order = await readText($, briefFile(folder, name))
-  return order.kind === 'found' ? commitIn(order.value, name) : null
 }
 
 /** The record of the agent of this id and the folder of its work, or `null` where none holds it, as for one that starts now. */

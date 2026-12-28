@@ -7,7 +7,7 @@ import { agentsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { WaitsFor } from '../core/silence.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
-import { hasEnded, isUnderWay, readOrders, runs } from '../io/agents.ts'
+import { hasEnded, isUnderWay, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readLines } from '../io/store.ts'
@@ -80,9 +80,14 @@ export async function findAgents(
   $: EngineInterface,
   folder: string,
 ): Promise<{ readonly running: readonly AtWork[]; readonly ended: readonly BrokenOff[]; readonly isWhole: boolean }> {
-  const [records, orders, now] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readOrders($, folder), $.clock.now()])
-  // An order that cannot be read names nobody. Of two that take up one agent's work, the newest is named.
-  const successors = new Map(orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])))
+  const [records, ledger, now] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, ledgerFolder(folder), asLedgerLine), $.clock.now()])
+  // One that waits to start takes up the work too. Of two that do, the newest is named, by the number in its name.
+  const sent = [...records.items.map(({ value }) => value), ...openEntries(ledger.items).map(({ agent: name = '', errand }) => ({ name, errand }))]
+  const successors = new Map(
+    sent
+      .toSorted((one, other) => one.name.localeCompare(other.name, 'en', { numeric: true }))
+      .map(({ name, errand }) => [errand?.succeeds ?? null, name]),
+  )
   const running: AtWork[] = []
   const ended: BrokenOff[] = []
   for (const { value: record } of records.items) {
