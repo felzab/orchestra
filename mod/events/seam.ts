@@ -120,7 +120,7 @@ async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<
   const { text } = ran([
     seamTexts.goOnBy(`${$.plugin.root}/skills/start/SKILL.md`, requestFile(folder), rulingsFile(folder), ledgerFolder(folder)),
     // The page counts for more than the call, which `end` gives too.
-    await sayNextCheck($, scope, progressOf($, scope.place.workspace, live)).catch(() => null),
+    await sayNextCheck($, scope, progressOf($, scope.place.workspace, live), live.kind).catch(() => null),
     await tellWaiting($, scope, live),
   ])
   await tellModel($, text)

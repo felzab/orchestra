@@ -229,7 +229,7 @@ async function goOn(
   }
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, progress).catch(() => null)
-  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, progress))
+  const nextCheck = await sayOrFault($, call, 'begin', checkSteps.nextCheck, () => sayNextCheck($, call, progress, work.kind))
   const said = ran([
     [
       workTexts.goesOnInSession(name, open.name, open.way),

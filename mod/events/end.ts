@@ -91,14 +91,15 @@ export async function answerReport(
   const filed = await fileAnswer($, ending, answer, commit)
   if (filed === null) return { text: endTexts.notKept(name) }
   const answered = endTexts.answered(name, filed, page)
-  const isToCorrect = isReader(record.value) && (await isFirstAnswer($, ending))
-  return closeEnd($, ending, { state: 'reported', report: page }, { text: isToCorrect ? `${answered}\n\n${checkTexts.correct}` : answered })
+  const whatNext = isReader(record.value) ? await sayWhatNext($, ending) : null
+  return closeEnd($, ending, { state: 'reported', report: page }, { text: whatNext === null ? answered : `${answered}\n\n${whatNext}` })
 }
 
-/** Whether this round of whoever read how the work is made, once its answer is filed, is the one that names the points. */
-async function isFirstAnswer($: EngineInterface, { folder, name, round }: Ending): Promise<boolean> {
-  const { items } = await workFiles($, folder).reports()
-  return answerOfReader(name, items.map(({ value }) => value))?.round === round
+/** What to do with the points of whoever read how the work is made, once they are filed, or `null` where this round names none. */
+async function sayWhatNext($: EngineInterface, { scope, work, folder, name, round }: Ending): Promise<string | null> {
+  const [{ items }, found] = await Promise.all([workFiles($, folder).reports(), readRecord($, scope, work)])
+  const isAnswer = answerOfReader(name, items.map(({ value }) => value))?.round === round
+  return isAnswer && found.kind === 'found' ? checkTexts.correct(found.work.kind) : null
 }
 
 /** What an end says, which `closeEnd` tells. */

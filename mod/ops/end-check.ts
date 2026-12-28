@@ -2,7 +2,7 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { reportPage, rulingsFile } from '../core/paths.ts'
-import { asRuling, type Helper } from '../core/records.ts'
+import { asRuling, type Helper, type Work } from '../core/records.ts'
 import { type CheckFacts, type Due, dueOf, hasOneHarm, lastFresh, linesOfOwnSize, type Look, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
@@ -72,7 +72,7 @@ async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers,
  * `null` where nobody is to check it. In front of it stands what a reader named and is to be corrected before, or that the
  * reader broke off.
  */
-export async function sayNextCheck($: EngineInterface, scope: Scope, progress: Progress): Promise<string | null> {
+export async function sayNextCheck($: EngineInterface, scope: Scope, progress: Progress, kind: Work['kind']): Promise<string | null> {
   const { folder, session } = progress
   if (session.way === 'quick') return null
   const { looks, checkers, readers, toCorrect, unanswered } = await progress.checked()
@@ -82,7 +82,7 @@ export async function sayNextCheck($: EngineInterface, scope: Scope, progress: P
   const isFirst = wholeLooks(looks).length === 0 && !running.includes(true)
   const next = isFirst ? texts.makeCall(call) : texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
   const isLost = unanswered !== null && !(await runs($, unanswered))
-  const before = toCorrect !== null ? texts.correctFirst(reportPage(folder, toCorrect.name, toCorrect.round)) : isLost ? texts.readerLost(unanswered.name) : null
+  const before = toCorrect !== null ? texts.correctFirst(reportPage(folder, toCorrect.name, toCorrect.round), kind) : isLost ? texts.readerLost(unanswered.name) : null
   return before === null ? next : `${before}\n\n${next}`
 }
 
