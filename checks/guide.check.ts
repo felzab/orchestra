@@ -29,10 +29,13 @@ const pageSizes: Record<string, number> = {
   'guide/dependency-fault.md': 1676,
   'guide/ending.md': 4983,
   'guide/goals.md': 1890,
+  'guide/look.md': 2267,
+  'guide/measure.md': 850,
   'guide/method.md': 1428,
   'guide/other-work.md': 2120,
   'guide/own-change.md': 1320,
   'guide/planning.md': 8837,
+  'guide/research.md': 1305,
   'guide/review.md': 4566,
   'guide/traps.md': 2219,
   'guide/waiting.md': 8100,
@@ -70,7 +73,6 @@ const checklists: Record<string, string> = {
   security: 'code',
   sources: 'proof',
   tests: 'proof',
-  visual: 'exercise',
   words: 'words',
 }
 
@@ -84,7 +86,7 @@ function isKnown(applies: string): boolean {
   return globs.every(isReadable) && globs.some((glob) => !glob.startsWith('!'))
 }
 
-test('the fifteen checklists stand, each in the one form', () => {
+test('the fourteen checklists stand, each in the one form', () => {
   const files = globSync('checklists/**/*.*', { cwd: root }).map((path) => path.replaceAll('\\', '/'))
   assert.deepEqual(
     files.sort(),
