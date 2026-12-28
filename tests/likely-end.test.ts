@@ -308,11 +308,16 @@ test("a session's start and end leave one line each with the share of the week, 
   await note(12, 'start')
   const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
   files.set(`${data}/shop/work.json`, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, end: at(0) })) }))
+  // The person ruled for this session alone, which has its end by now.
+  const ruling = { number: 1, at: at(0), session: 'shop-1', question: null, options: [], answer: 'To 85.' }
+  files.set(`${data}/shop/rulings.jsonl`, `${JSON.stringify({ ...ruling, reach: 'session', source: 'chat', sets: { usageStopPercent: 85 } })}\n`)
+  // An agent of another session counts for that one.
+  files.set(`${data}/shop/agents/OLD.json`, (files.get(`${data}/shop/agents/CHECK.json`) ?? '').replace('"CHECK"', '"OLD"').replace('"shop-1"', '"shop-0"'))
   await note(12, 'end')
   await note(40, 'end')
   const lines = (files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n').map((line) => JSON.parse(line) as unknown)
   expect(lines).toMatchObject([
     { kind: 'usage', session: 'shop-1', when: 'start', percent: 10 },
-    { kind: 'usage', session: 'shop-1', when: 'end', percent: 12, agents: 1 },
+    { kind: 'usage', session: 'shop-1', when: 'end', percent: 12, agents: 1, stop: 85 },
   ])
 })
