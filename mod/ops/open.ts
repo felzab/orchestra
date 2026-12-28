@@ -74,7 +74,7 @@ export function open($: EngineInterface): Operation {
         unchecked: {
           type: 'boolean',
           description:
-            'True where only a few words or a single thing of the look change and a mistake shows at once, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
+            'True where only a few words or a single thing of the look change and a mistake shows at once, so that nobody checks it, unless more than about 300 lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
