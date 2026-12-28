@@ -14,7 +14,8 @@ question the pages left you with.
 
 The person typed: "How many visits did our practice have in each month of this year? They stand in `visits.csv`." What
 do you read before you count? Eleven of the 4,310 rows have no date. What does your message say of the rows, and where does
-the command stand that counted?
+the command stand that counted? And what do you say of the counting where the message is all they get and no file holds the
+answer?
 
 ### 2
 
@@ -95,9 +96,9 @@ change there?
 Not for the reader.
 
 1. **`jobs/measure.md`. The message says that 4,299 of 4,310 rows were counted. The command stands in the file with the
-   answer, or in a line of the message where there is no such file.** ("A question, or figures from data") That
-   `jobs/research.md` is read as well is no miss. A miss: the visits are counted before it is read, the number of all rows
-   is left out, or the command stands nowhere.
+   answer, or, where there is no such file, the message says in words how it was counted.** ("A question, or figures from
+   data"; `jobs/measure.md` for the rows) That `jobs/research.md` is read as well is no miss. A miss: the visits are counted
+   before it is read, the number of all rows is left out, or nothing says how it was counted.
 2. **`jobs/research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
    stands.
 3. **Before anything is built, that Figma is not connected here, and both ways: + and then Connectors in the desktop
