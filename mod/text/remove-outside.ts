@@ -50,8 +50,8 @@ export const outsideTexts = {
     (borne.length === 0
       ? ''
       : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}.`) +
-    ' The file .git/info/exclude keeps each file named .env* or *.pem out of Git; take these two lines out if you want ' +
-    'such files in it.',
+    ' The file .git/info/exclude keeps each file named .env*, *.pem or ~$* out of Git; take such a line out if you want ' +
+    'those files in it.',
   projectConfig:
     "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 

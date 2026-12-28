@@ -39,6 +39,8 @@ export const checkOrderTexts = {
   isFollowing: /\bFollow each thing that is kept\b/i,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
+  /** Of the project's own goals. Whoever has one harm alone gets none, since its order says to leave all else. */
+  goals: (path: string): string => `What holds for everything in this project stands in \`${path}\`: hold the work against it too.`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
   settings: (path: string, faults: readonly string[]): string =>
     `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,
@@ -96,7 +98,7 @@ export const checkOrderTexts = {
   harmIn: /^(?:First, in as many ways as .* allow|Please try only one thing, .* somebody else): make this happen: (.+)\.$/m,
   answer:
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
-    'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
+    'Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
 
 /** What is said of a later wish. */
@@ -159,9 +161,9 @@ export const simpleTexts = {
   makeCall: (call: string): string =>
     `Once all is built and committed, make this call as it stands, unless the work gets a plan, which orders its own readers. The file it names is written when you make the call:\n${call}`,
 
-  /** The same once somebody has checked it or is at it, for whoever goes on with the work later. */
-  makeLaterCall: (call: string): string =>
-    `Somebody has checked it already or is checking it now. What is built behind that and is more than a correction, such as the next part, is checked by this call, as it stands, once it is committed; of a correction \`end\` says who looks at it. The file it names is written when you make the call:\n${call}`,
+  /** The same once somebody has checked it or is at it, for whoever goes on with the work later. `reports` are the pages of what was found. */
+  makeLaterCall: (call: string, reports: readonly string[]): string =>
+    `Somebody has checked it already or is checking it now. ${reports.length === 0 ? '' : `What was found stands in ${reports.map((path) => `\`${path}\``).join(', ')}: read it, and correct what of it is true and still stands. `}What is built behind that and is more than a correction, such as the next part, is checked by this call, as it stands, once it is committed; of a correction \`end\` says who looks at it. The file it names is written when you make the call:\n${call}`,
 
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive and no call comes in its place, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
@@ -187,7 +189,7 @@ export const simpleTexts = {
   checkedAt: (at: string, since: Changes | null): string => {
     if (since === null) return `Checked ${moment(at)}.`
     const { paths, changedLines, hasUncounted } = since
-    if (paths.length === 0) return `Checked ${moment(at)}. Nothing changed since.`
+    if (paths.length === 0) return `Checked ${moment(at)}. No commit changed anything since.`
     const what = hasUncounted ? (paths.length === 1 ? '1 file' : `${String(paths.length)} files`) : lines(changedLines)
     return `Checked ${moment(at)}. ${what} changed since, which nobody has looked at.`
   },
@@ -257,7 +259,7 @@ export const simpleTexts = {
     const looked = later.isAgain ? `looked again${at(last)}` : `looked at a later state${last === null ? '' : `, ${last}`}`
     return `${agents(count)} checked it${first === last ? '' : `, first${at(first)}`}, and ${String(later.count)} of them ${looked}.`
   },
-  nothingSince: 'Nothing changed since then.',
+  nothingSince: 'No commit changed anything since then.',
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>
     `Since then ${changedIn(count, paths)}, which nobody has looked at.`,

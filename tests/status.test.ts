@@ -1322,14 +1322,13 @@ test('what the person reads of agents that ended or wait, of another conversatio
   }
 })
 
-test('a folder or a version with a fault is still named to the person', async () => {
+test('a file or a version with a fault is still named to the person', async () => {
   const older = { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }
   const cut = { [`${data}/policies/b.json`]: '{"id": "b", "wor' }
-  const lines = (await printStatus(makeStatus(cut, { XDG_CACHE_HOME: 'cache' }, older), 'person', true)).split('\n')
+  const lines = (await printStatus(makeStatus(cut, {}, older), 'person', true)).split('\n')
   expect(lines.slice(0, 3)).toEqual([statusTexts.noWork, '', statusTexts.health])
   expect(lines.slice(3).map((line) => line.slice(0, 40))).toEqual([
     '- Claude Code 2.1.346 is older than 2.1.347',
-    "- Orchestra cannot use the folder in XDG_CACHE_HOME",
     `- ${data}/policies/b.json cannot be read`,
   ].map((line) => line.slice(0, 40)))
 })
@@ -1340,10 +1339,6 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
   'a release below the floor': {
     line: '- Claude Code 2.1.346 is older than 2.1.347, ',
     plant: () => makeStatus({}, {}, { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }),
-  },
-  'a variable that is passed over': {
-    line: '- Orchestra cannot use the folder in XDG_CACHE_HOME',
-    plant: () => makeStatus({}, { XDG_CACHE_HOME: 'cache' }),
   },
   'a tool that was refused': {
     line: '- Claude Code did not take the tool "begin", ',
@@ -1515,7 +1510,7 @@ test('where the settings cannot be looked at, the answer of an operation stands'
 test('the health block names the versions and both folders, and no other variable', async () => {
   const block = await printStatus(makeStatus({}, { XDG_DATA_HOME: 'planted-value' }))
   expect(block).toContain('- Versions: orchestra 1.0.0, Claude Code 2.1.352, linux\n')
-  expect(block).toContain(`- Data folder: ${data}\n- Cache folder: /home/ada/.cache/orchestra\n`)
+  expect(block).toContain(`- Data folder: ${data}\n- Cache folder: /home/ada/.cache/orchestra`)
   expect(block).not.toContain('planted-value')
 })
 

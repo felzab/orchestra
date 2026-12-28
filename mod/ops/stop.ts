@@ -190,6 +190,8 @@ async function nameLeft($: EngineInterface, call: Call, { work, folder, session 
   const left = helpers.filter(
     (one) =>
       one.session === session.name &&
+      // Whoever reads for the end has the session as its item, and `end` sends it out again.
+      one.item !== session.name &&
       hasNotReported(one) &&
       unlanded.some(({ agent, isRunning }) => agent === one.name && !isRunning) &&
       !taken.includes(one.name) &&

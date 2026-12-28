@@ -1,5 +1,4 @@
-// The frame Claude Code puts around a comment that a page sent. A recorded one stands in
-// checks/payloads/windows/prompt.submit.artifact-comment.json.
+// The frame Claude Code puts around a comment that a page sent, as recorded with 2.1.352.
 import { commentFrame } from '../text/comment-frame.ts'
 
 /**

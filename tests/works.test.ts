@@ -8,7 +8,7 @@ import { nameTexts } from '../mod/text/names.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { makeEngine } from './engine.ts'
 
-const roots = { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] }
+const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
 
 function scopeOf(workspace: string): Scope {
   return {

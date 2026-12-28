@@ -168,7 +168,7 @@ function callIn($: EngineInterface, over: Partial<Call> = {}): Call {
       conversation: 'me',
       workspace: '/shop',
       workspaceKey: 'key',
-      roots: { data: root, cache: '/cache/orchestra', passedOver: [] },
+      roots: { data: root, cache: '/cache/orchestra' },
     },
     signal: new AbortController().signal,
     patience: { msLeft: 0 },

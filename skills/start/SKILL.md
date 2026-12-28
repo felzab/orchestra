@@ -34,7 +34,8 @@ nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/wai
 Go the simple way, sections 3 to 6, whatever the size, unless:
 
 - a part waits for something outside, or they are to use it before the rest is built on it;
-- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page is none;
+- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page, or a
+  review of a few pages, is none;
 - they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
 Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
@@ -73,8 +74,9 @@ get, what you took for granted, who checks it, one fresh agent or two at `thorou
 lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
 that it then lies in their folder, or where they use Git themselves in their main version or on its branch, by section 6,
 and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and
-the computer awake. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask
-only for the yes to Git, where `begin` wants one; but where `begin` says that nobody typed the start, its words count.
+the computer awake, and that they tell you before they leave it alone. Where the request says yes already, as one does
+that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; but where `begin`
+says that nobody typed the start, its words count.
 
 Where a wholly new look is the work, as with a new website, a poster or slides, that question has a third answer, a yes
 too: "Show me two or three drafts first".
@@ -93,7 +95,8 @@ with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a tr
 ## 4. Build
 
 Call `open` with `kind` at `build` unless they want an answer or research alone, the level in `way`, its reason in
-`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things:
+`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things and
+by its `.claude/orchestra/goals.md`, where it has one:
 
 - Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
   Where the arrangement is open too, ask for it in the dialog, with a sketch in each option's `preview`.
@@ -101,8 +104,9 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Press what can be pressed on it, and walk it once by the Tab key alone. Start a
-  browser with `--headless --disable-gpu`, for pressing also with `--remote-debugging-port=0 --user-data-dir=<new folder>`
-  and a script of your own, and nothing that opens a window.
+  browser with `--headless --disable-gpu`, for pressing also with
+  `--remote-debugging-port=0 --user-data-dir=<new folder> --disable-features=msImplicitSignin` and a script of your own,
+  and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
 - Write no test for what another test or check already catches. See each test of what matters fail once, at most three
@@ -110,7 +114,8 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
   they go on changing fails later. Name at the end an older one of theirs that does.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
-- Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
+- Commit your own files by their paths, and nothing secret or of theirs, nor, where Git has a remote here, what is private
+  to somebody.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
   and build on in the same turn.
@@ -142,19 +147,22 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 
 1. The first call gets the line "Follow each thing that is kept, such as <two of this work>, from where it is written to
    every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
-2. One more gets "Make this happen: " with this work's harm; above about 20,000 "Make this happen: I am told that everything
-   is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say before it
-   what only a later one brings.
+2. One more gets "Make this happen: " with this work's harm; from about 20,000 on "Make this happen: I am told that
+   everything is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say
+   before it what only a later one brings.
 3. At `thorough` both of 2 go out, so three in all.
 
 ## 6. The end
 
 Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, leave its branch as it is
-where the project takes changes in by pull requests, as its pages or history show: say so and offer one.
+where the project takes changes in by pull requests, as its pages or history show: say so and offer one, or, where one of
+this work is open, to bring the new commits into its branch.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
-`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict run
-`git merge --abort`, switch back and tell them what Git said.
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back, since
+no other folder can take the main version meanwhile. Where Git says that another folder has it already, run nothing in
+that folder, but ask them to write in a conversation there: "Merge the Git branch <branch>." On any other refusal or a
+conflict run `git merge --abort`, switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
@@ -172,6 +180,8 @@ When they do, ask first what is open, by section 3. Then call `open` with the wo
 level this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open` gives in
 place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
-Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say
-they leave, call `away` with their words and end the turn with all it has you tell them. Orchestra wakes you then:
-build on by what you would have recommended, where that can be undone, and name it at the end.
+Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Before a push look
+through all that the remote lacks, older commits and the folder's first one too, since the program looks for keys alone,
+and ask about what is secret or private in it. Where they say they leave, call `away` with their words and end the turn
+with all it has you tell them. Orchestra wakes you then: build on by what you would have recommended, where that can be
+undone, and name it at the end.

@@ -26,7 +26,7 @@ export async function treeAt($: EngineInterface, folder: string, commit: string)
 
 /** How many lines a commit with one parent changed. The lines of a new file are among git's own numbers here. */
 export async function countCommit($: EngineInterface, folder: string, commit: string): Promise<number> {
-  return countLines(await numbersOf($, folder, commit), [])
+  return countLines(await numbersOf($, folder, commit))
 }
 
 /**
@@ -51,5 +51,5 @@ function numbersOf($: EngineInterface, folder: string, commit: string): Promise<
 export async function countAll($: EngineInterface, folder: string, commits: readonly string[]): Promise<number | null> {
   const all = await Promise.all(commits.map((commit) => numbersOf($, folder, commit)))
   // Git gives a hyphen in the place of each number.
-  return all.some((numbers) => /^-\t-\t/m.test(numbers)) ? null : all.reduce((sum, numbers) => sum + countLines(numbers, []), 0)
+  return all.some((numbers) => /^-\t-\t/m.test(numbers)) ? null : all.reduce((sum, numbers) => sum + countLines(numbers), 0)
 }

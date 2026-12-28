@@ -28,7 +28,7 @@ function makeScope(
   msLeft = 30_000,
   signal = new AbortController().signal,
 ): Scope {
-  const roots = { data, cache, passedOver: [] }
+  const roots = { data, cache }
   const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
   return { place, signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
 }
@@ -48,7 +48,6 @@ test('the two roots are found from what Claude Code says of the computer', async
   expect(await findRoots($)).toEqual({
     data: 'C:/Users/ada/.local/share/orchestra',
     cache: 'D:/cache/orchestra',
-    passedOver: [],
   })
   const mac = makeEngine({ platform: 'macos', env: { HOME: '/Users/ada' } })
   expect((await findRoots(mac.$)).data).toBe('/Users/ada/Library/Application Support/orchestra')

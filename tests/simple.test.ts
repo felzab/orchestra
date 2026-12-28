@@ -37,8 +37,11 @@ interface Updates {
   readonly inList?: boolean
 }
 
-/** A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's permission mode. */
-function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
+/**
+ * A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's
+ * permission mode, and `push` gets each message to the person's phone.
+ */
+function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }, push: (message: string) => void = () => undefined) {
   const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
   const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
@@ -62,6 +65,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
     },
     agent: { list: () => Promise.resolve(listed) },
+    tool: { ...engine.$.tool, call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
     session: { ...engine.$.session, id: () => Promise.resolve(here.conversation), surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
   } as unknown as EngineInterface
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
@@ -504,9 +508,9 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   await slow.folder.answer('CHECK', 'It adds up.')
   await slow.folder.wait()
   await slow.folder.answer('CHECK-2', 'It adds up.')
-  const oneAgain = `2 fresh agents checked it, first at ${first}, and 1 of them looked again at ${repaired}. Nothing changed since then.`
+  const oneAgain = `2 fresh agents checked it, first at ${first}, and 1 of them looked again at ${repaired}. ${texts.nothingSince}`
   expect(await slow.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(oneAgain) })
-  expect((await slow.folder.typed('end')).text).toContain('2 fresh agents checked it, and 1 of them looked again. Nothing changed since then.')
+  expect((await slow.folder.typed('end')).text).toContain(`2 fresh agents checked it, and 1 of them looked again. ${texts.nothingSince}`)
 
   // Both looked at the repair.
   const all = await begin(true)
@@ -517,7 +521,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
     await all.folder.wake(name, `Mended at ${after}.`)
     await all.folder.answer(name, 'It adds up.')
   }
-  const bothAgain = `2 fresh agents checked it at ${before} and looked again at ${after}. Nothing changed since then.`
+  const bothAgain = `2 fresh agents checked it at ${before} and looked again at ${after}. No commit changed anything since then.`
   expect(await all.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(bothAgain) })
 
   const cut = await begin(true)
@@ -556,7 +560,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   expect([text.includes(texts.notChecked), text.includes('reports/CHECK-2.1')]).toEqual([true, true])
 })
 
-test('a wish goes to the first who checked the work, by the number and not by the letters', async () => {
+test('a wish goes to the last who checked the work, by the number and not by the letters', async () => {
   const folder = folderOf()
   let given = ''
   for (const work of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'shop']) {
@@ -568,7 +572,44 @@ test('a wish goes to the first who checked the work, by the number and not by th
   await folder.send(given.replaceAll('CHECK-9', 'CHECK-10'), '')
   for (const name of ['CHECK-9', 'CHECK-10']) await folder.answer(name, 'It adds up.')
   await folder.call('end', { endsWork: 'Enough.' })
-  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-9`, who knows')
+  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-10`, who knows')
+})
+
+test('a small wish behind one that somebody fresh checked for its size goes to that one', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  await folder.call('end')
+  await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })
+  folder.change('coffee.ts', lines(301))
+  await folder.send((await folder.call('end')).text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK-2`, who knows the work')
+})
+
+test('a small wish within a session goes to whoever checked its newest part', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  folder.change('members.ts', lines(3000))
+  await folder.send((await folder.call('end')).text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  await folder.wait()
+  await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })
+  folder.change('cocoa.ts', lines(5))
+  expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
+})
+
+test("whoever checks all of it holds the work against the project's goals, and whoever has one harm does not", async () => {
+  const path = '/shop/.claude/orchestra/goals.md'
+  for (const hasGoals of [true, false]) {
+    const folder = folderOf()
+    if (hasGoals) folder.files.set(path, 'No cookies.\n')
+    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
+    folder.change('till.ts', lines(3))
+    const whole = await folder.send(text, '')
+    const harm = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
+    expect([hasGoals, whole.order.includes(checkOrderTexts.goals(path)), harm.order.includes(path)]).toEqual([hasGoals, hasGoals, false])
+  }
 })
 
 test('two who checked all of it are no look for the harm', async () => {
@@ -874,6 +915,23 @@ test('a stage that was named at the end is begun in another conversation, and ch
   expect(fieldsIn((await folder.call('begin')).text)).toMatchObject({ work: 'shop', request: ['The loans.'] })
 })
 
+test('a person who is away hears of the end of each stage, and of none twice', async () => {
+  const messages: string[] = []
+  const folder = folderOf('default', [], { inSettings: true }, (message) => messages.push(message))
+  await checked(folder, 'It adds up.')
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), away: { since: folder.work().createdAt, told: ['week'] } }))
+  await folder.call('end', { nextStage: 'The members.' })
+  await folder.call('end', { nextStage: 'The members and their cards.' })
+  const { text } = await folder.call('open', { work: 'shop', request: ['The members.'], way: 'simple' })
+  folder.change('members.ts', lines(3))
+  await folder.send(text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  expect(messages).toEqual([closeTexts.ended('shop-1'), closeTexts.workEnded('shop')].map((ended) => `${ended} ${closeTexts.readReply}`))
+  // What was told of the week holds for the whole absence.
+  expect(folder.work()).toMatchObject({ away: { told: ['week', 'ended'] } })
+})
+
 test('a wish between two stages does not make the next one vanish unsaid', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')
@@ -1000,7 +1058,7 @@ test('whoever goes on with a work without a plan is given the call for its next 
   folder.listed.splice(0)
   await folder.answer('CHECK', 'It adds up.')
   const after = await folder.call('begin')
-  for (const part of ['Somebody has checked it already or is checking it now.', '"CHECK-2"', `stands in ${shop}/rulings.jsonl.`]) expect(after.text).toContain(part)
+  for (const part of ['Somebody has checked it already or is checking it now.', '"CHECK-2"', `stands in \`${shop}/reports/CHECK.1.md\``, `stands in ${shop}/rulings.jsonl.`]) expect(after.text).toContain(part)
 
   const uncheckedOrPlanned: readonly JsonObject[] = [{ unchecked: true }, { kind: 'review' }, { kind: 'plan' }]
   for (const input of uncheckedOrPlanned) {
@@ -1073,7 +1131,7 @@ test('status and a start say how far a work without a plan is, by its commits an
   folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'completed' })
   await folder.answer('CHECK', 'It adds up.')
   const at = moment((JSON.parse(folder.files.get(`${shop}/reports/CHECK.1.json`) ?? '') as { at: string }).at)
-  await stands(`Checked ${at}. Nothing changed since.`)
+  await stands(`Checked ${at}. No commit changed anything since.`)
   folder.change('till.ts', lines(44))
   await stands(`Checked ${at}. 41 lines changed since, which nobody has looked at.`)
 })

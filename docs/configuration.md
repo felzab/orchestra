@@ -166,8 +166,8 @@ Where Claude Code's sandbox is on, these hooks still run outside it, with all th
 ## What every agent is told
 
 A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
-`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
-whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
+`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project reads the
+whole of it, and so does Claude where it builds by itself, so keep it to 5,400 bytes at most, about 2,000 tokens.
 
 ## Checklists of your own
 
@@ -246,10 +246,10 @@ These refusals can be passed:
 - an order to build while a reader still goes through the requirements, or while you are asked about one of them that the
   part has to meet;
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
-- a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
-  every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
-  `git checkout -f`, `git clean` and a forced push do, or that sets them aside with `git stash`, whose one list your folder
-  and every agent's copy of the project share;
+- a shell command that on Windows starts Python with nothing to run or `cat` with no file, that holds backticks in double
+  quotes, that prints every environment variable, or that throws away uncommitted changes or commits, as
+  `git reset --hard`, `git restore .`, `git checkout -f`, `git clean` and a forced push do, or that sets them aside with
+  `git stash`, whose one list your folder and every agent's copy of the project share;
 - the landing of an agent's work that nobody has read as it is now, or on which an important finding is open, of which
   nothing is wanted any more, or whose newest report Claude sent back;
 - a message to an agent that built a part, on small findings alone, once it has made its first repair;
@@ -257,6 +257,7 @@ These refusals can be passed:
   read a change that Claude made itself and has not tried out yet;
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
+- a push of the work's Git branch while the project's own check has not passed on its newest commit;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 

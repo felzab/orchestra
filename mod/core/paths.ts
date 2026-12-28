@@ -21,18 +21,15 @@ export const isAbsoluteOn = (system: string | undefined, path: string): boolean 
  * holds no absolute path is passed over. On Windows that is a path with its drive: Claude Code reaches no network location.
  */
 export function rootsOf({ system, home, dataHome, cacheHome }: Surroundings): Roots {
-  const passedOver: string[] = []
   const spell = (path: string): string => (system === 'windows' ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
-  const folder = (variable: string, value: string | null, otherwise: string): string => {
+  const folder = (value: string | null, otherwise: string): string => {
     if (value !== null && isAbsoluteOn(system, value)) return `${spell(value)}/orchestra`
-    if (value !== null && value !== '') passedOver.push(variable)
     return `${spell(home)}/${otherwise}/orchestra`
   }
   const isMac = system === 'macos'
   return {
-    data: folder('XDG_DATA_HOME', dataHome, isMac ? 'Library/Application Support' : '.local/share'),
-    cache: folder('XDG_CACHE_HOME', cacheHome, isMac ? 'Library/Caches' : '.cache'),
-    passedOver,
+    data: folder(dataHome, isMac ? 'Library/Application Support' : '.local/share'),
+    cache: folder(cacheHome, isMac ? 'Library/Caches' : '.cache'),
   }
 }
 

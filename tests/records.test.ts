@@ -735,7 +735,7 @@ test('each line of byhand.md is read, in its form or not', () => {
 
 // Written and read back by the store
 
-const roots = { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] }
+const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
 const makeScope = (): Scope => ({
   place: { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots },
   signal: new AbortController().signal,

@@ -40,7 +40,7 @@ const scopeOf = (conversation: string): Scope => ({
     conversation,
     workspace: '/shop',
     workspaceKey: 'key',
-    roots: { data: root, cache: '/cache/orchestra', passedOver: [] },
+    roots: { data: root, cache: '/cache/orchestra' },
   },
   signal: new AbortController().signal,
   patience: { msLeft: 0 },

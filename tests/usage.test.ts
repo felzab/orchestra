@@ -12,7 +12,7 @@ const fiveHours: SessionRateLimit = { kind: 'five_hour', percentUsed: 80, resets
 
 // The reading
 
-/** What a reply leaves behind beside the windows: checks/payloads/windows/session.measure.without-rate-limits.json. */
+/** What a reply leaves behind beside the windows, as recorded with Claude Code 2.1.352. */
 const replied = { promptCache: { isWarm: false, ttl: '5m', recacheTokens: 1 } } as const
 
 const read = (given: Partial<SessionUsage>) => {
@@ -80,7 +80,7 @@ function logOf(end: string | null = null) {
       conversation,
       workspace: '/shop',
       workspaceKey: 'key',
-      roots: { data: root, cache: '/cache/orchestra', passedOver: [] },
+      roots: { data: root, cache: '/cache/orchestra' },
     },
     signal: new AbortController().signal,
     patience: { msLeft: 0 },

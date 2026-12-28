@@ -110,7 +110,7 @@ export function open($: EngineInterface): Operation {
       `Write this conversation into the folder's file in held/: ${mineByHand}.`,
       'For the kinds research, question, review and plan go to the last step.',
       "Where the folder has Git and a commit, make the session's branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>, and then write it, its base and isBranchOurs at true into work.json. Where Git refuses, change nothing and tell the person what it said. The branch is named as the session. The base is the entry base in .claude/orchestra/config.json, or else the default branch of the remote, which git symbolic-ref --short refs/remotes/origin/HEAD prints; without either leave it out. Start from origin/<base> where there is no local branch of that name, or where git merge-base --is-ancestor <base> origin/<base> ends with 0. In work.json the base stands without origin/ in front. In a linked worktree make none, and write down the one that is checked out, with isBranchOurs at false.",
-      'Write each part of this step into written/ before you take it. Where the folder has no Git, run git init -b main there, and set core.autocrlf to false and core.longpaths to true. Where it has Git and no commit yet, leave those three out. Where git config user.name or git config user.email prints nothing, set Orchestra and orchestra@localhost for this repository alone, since Git makes no commit without them. Write .claude/worktrees/, .env* and *.pem into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. The sessions stay on that one branch, with isBranchOurs at false.',
+      'Write each part of this step into written/ before you take it. Where the folder has no Git, run git init -b main there, and set core.autocrlf to false and core.longpaths to true. Where it has Git and no commit yet, leave those three out. Where git config user.name or git config user.email prints nothing, set Orchestra and orchestra@localhost for this repository alone, since Git makes no commit without them. Write .claude/worktrees/, .env*, *.pem and ~$* into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. The sessions stay on that one branch, with isBranchOurs at false.',
       'Write into the session in work.json what git rev-parse HEAD prints as beganAt and the paths git -c core.quotePath=false status --porcelain -uall prints as carried, and into remote what git remote get-url origin prints, without a password. Dispatch no writer before that.',
       noteByHand,
     ],
@@ -211,13 +211,19 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
   const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way, wayReason: reason.text })
+  const away = earlier?.work.away
   const made: Work =
     earlier === null
       ? {
           ...{ format: 1, name, kind, workspace: call.place.workspace, remote: null, pluginVersion },
           ...{ createdAt: at, confirmed: at, end: null, sessions: [added] },
         }
-      : { ...earlier.work, kind, end: null, sessions: [...earlier.work.sessions, added] }
+      : {
+          ...earlier.work,
+          // Each session's end is told once, also in one absence.
+          ...(away === undefined ? {} : { away: { ...away, told: away.told?.filter((what) => what !== 'ended') } }),
+          ...{ kind, end: null, sessions: [...earlier.work.sessions, added] },
+        }
   const unsaved =
     taken ??
     ((await isFree()) ? null : notFree) ??
