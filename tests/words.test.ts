@@ -11,7 +11,7 @@ const scope: Scope = {
     conversation: 'this-conversation',
     workspace: '/shop',
     workspaceKey: '0123456789abcdef',
-    roots: { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] },
+    roots: { data: '/data/orchestra', cache: '/cache/orchestra' },
   },
   signal: new AbortController().signal,
   patience: { msLeft: 0 },

@@ -10,7 +10,7 @@ import { fieldTexts } from '../mod/text/fields.ts'
 import { reportTexts } from '../mod/text/report.ts'
 import { makeEngine } from './engine.ts'
 
-const roots = { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] }
+const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
 const shop = workFolder(roots, 'shop')
 
 const scope: Scope = {

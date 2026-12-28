@@ -130,8 +130,6 @@ export interface Roots {
   readonly data: string
   /** `<cache root>/orchestra`, with forward slashes. */
   readonly cache: string
-  /** The variables that held no absolute path and so count as not set. */
-  readonly passedOver: readonly string[]
 }
 
 /**

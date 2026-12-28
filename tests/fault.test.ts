@@ -76,7 +76,7 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
 }
 
 function makeScope(signal = new AbortController().signal): Scope {
-  const roots = { data, cache: '/home/ada/.cache/orchestra', passedOver: [] }
+  const roots = { data, cache: '/home/ada/.cache/orchestra' }
   const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
   return { place, signal, patience: { msLeft: 30_000 }, whatBars: () => Promise.resolve(null) }
 }
