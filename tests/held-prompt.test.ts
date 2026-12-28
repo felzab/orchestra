@@ -10,7 +10,7 @@ import { agentFiles, data, makeCaller, me, recorded, run, worked } from './calle
 const shop = `${data}/shop`
 const log = `${shop}/log/0001.jsonl`
 
-/** The fields that are read of checks/payloads/windows/classic.PermissionRequest.json, whose command goes into `asked`. */
+/** The fields that are read of a permission prompt, as recorded with Claude Code 2.1.354. */
 const asked = { tool_name: 'Bash', tool_input: { command: "python -c \"open('ruled.txt','w').close()\"" } }
 
 /** The index of the agent `a1` with the conversation that sent it out. */

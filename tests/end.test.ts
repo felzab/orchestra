@@ -1,6 +1,6 @@
 // The end of an agent of orchestra's: what the coordinator receives, the send-back, the unstructured report, the end by
-// error and the dispatch that waits for a free place. The payloads are those recorded with Claude Code 2.1.352
-// (checks/payloads/windows/agent.report.*.json), with the agent's id and type made orchestra's.
+// error and the dispatch that waits for a free place. The payloads are those recorded with Claude Code 2.1.352,
+// with the agent's id and type made orchestra's.
 import type { AgentReportInput, AgentReportResult, EngineInterface, SessionSendArgs } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'

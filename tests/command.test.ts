@@ -5,7 +5,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { broken as breaks, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
-/** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
+/** What a script's typed command carries beside its name and words, as recorded with Claude Code 2.1.352. */
 const typed = (command: string, args = ''): CommandRunInput => ({
   command,
   args,
@@ -13,12 +13,12 @@ const typed = (command: string, args = ''): CommandRunInput => ({
   presentation: { isFullscreen: false, columns: 80 },
 })
 
-/** Who provides a tool or an agent, in the form of checks/payloads/windows/tool.offer.list.mod-tool.json. */
+/** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
 const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
 
-/** checks/payloads/windows/session.measure.with-rate-limits.json */
+/** A measure of the session, as recorded with Claude Code 2.1.352. */
 const measured: SessionMeasureInput = {
   context: { tokens: 35465, window: 1_000_000, percent: 4 },
   rateLimits: [{ kind: 'seven_day', percentUsed: 50, resetsAt: '2030-01-01T00:00:00.000Z' }],

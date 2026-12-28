@@ -130,8 +130,7 @@ interface Dialog {
 
 /**
  * The fields of the ask tool's result that are read, as Claude Code gives them:
- * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion". What each answer looks like is recorded in
- * checks/payloads/.
+ * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion".
  */
 interface AskResult {
   readonly answers?: Readonly<Record<string, string>>

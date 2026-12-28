@@ -5,7 +5,7 @@ import { answerRelease } from '../mod/events/release.ts'
 import { releaseTexts } from '../mod/text/release.ts'
 import { agentFiles, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
-/** As checks/payloads/windows/vcs.release.json holds it, with the path and the id of these tests. */
+/** As recorded with Claude Code 2.1.352, with the path and the id of these tests. */
 const event = {
   path: '/shop/.claude/worktrees/agent-a7',
   name: 'agent-a7',
