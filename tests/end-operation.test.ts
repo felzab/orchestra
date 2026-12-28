@@ -1,7 +1,7 @@
 // The operation `end`: which trees go and which stay, and in which order the session comes to its end.
 import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Work } from '../mod/core/records.ts'
+import type { Helper, Session, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
@@ -26,11 +26,10 @@ const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const ended = /^The work shop has ended\. It took [^.]*\. Nobody checked it\. Say so\.$/
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. It asks for no check. */
-const session = (change: Partial<Work['sessions'][0]> = {}) =>
-  worked(me, { way: 'quick', conversations: [{ id: me, title: null, since: at }], ...change })
+const session = (change: Partial<Session> = {}) => worked(me, { way: 'quick', ...change })
 
 /** A project with git, in whose open session agents have had trees of their own. */
-function shop(change: Partial<Work['sessions'][0]> = {}) {
+function shop(change: Partial<Session> = {}) {
   // Its branch was there before, so that it stays out of what is said.
   const made = makeCaller(session(cutAt('0a1b2c3', { isBranchOurs: false, ...change })))
   const { files } = made

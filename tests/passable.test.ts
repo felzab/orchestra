@@ -11,7 +11,7 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { agentFiles, callOf, cutAt, data, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, makeCaller, me, run, sessionRecord, withGit, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -27,12 +27,8 @@ interface Setting {
 /** A session on `shop-1`, whose agent `a7` has committed `src/till.ts` in its tree. */
 async function shop({ root = '/shop', isWindows = false }: Setting = {}) {
   const drive = isWindows ? 'C:' : ''
-  const [session] = recorded.sessions
-  const record = {
-    ...recorded,
-    workspace: `${drive}${root}`,
-    sessions: [{ ...session, ...cutAt('0a1b2c3', { way: 'quick' }) }],
-  }
+  const session = sessionRecord(cutAt('0a1b2c3', { way: 'quick' }))
+  const record = workRecord({ workspace: `${drive}${root}`, sessions: [session] })
   const files: Record<string, string> = {
     '/shop/a.txt': '',
     [`${data}/held/${await keyOf(record.workspace)}.json`]: JSON.stringify({

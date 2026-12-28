@@ -3,7 +3,7 @@ import type { Work } from '../mod/core/records.ts'
 import { refusedTools } from '../mod/io/refused-tools.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { findHeldWork, lastWorkOf, registerTools } from '../mod/events/session.ts'
-import { at, data, faultsIn, held, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { at, data, faultsIn, held, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 test('each tool is registered by name, and one that is refused costs only itself', async () => {
@@ -63,11 +63,8 @@ test('git is asked about a folder once in a process, and once more where it refu
 })
 
 test('the work a conversation went on with last is found at the start, and its tools are offered', async () => {
-  const since = (name: string, id: string, at: string): Work => ({
-    ...recorded,
-    name,
-    sessions: recorded.sessions.map((one) => ({ ...one, conversations: [{ id, title: null, since: at }] })),
-  })
+  const since = (name: string, id: string, at: string): Work =>
+    workRecord({ name, sessions: [sessionRecord({ conversations: [{ id, title: null, since: at }] })] })
   const works = [
     since('old', me, at),
     since('newest', 'other', '2026-03-02T03:04:05+00:00'),

@@ -11,7 +11,7 @@ import type { EndFacts } from '../mod/ops/progress.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { entryTexts } from '../mod/text/entries.ts'
 import { settleTexts } from '../mod/text/settle.ts'
-import { at, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { at, callOf, data, faultsIn, inProject, makeCaller, me, run, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const left = {
@@ -43,12 +43,11 @@ const open = (id: string, kind: string, holder: string, more: object = {}) => ({
   ...{ id, at: left.at, event: 'open', kind, text: `The ${kind} of ${holder}.`, holder, ...more },
 })
 const ledger = `${data}/shop/ledger/0001.jsonl`
-const session = { ...recorded.sessions[0], conversations: [{ id: me, title: null, since: left.at }] }
 
 /** The files of the work `shop`, which this conversation has at work in `folder`, with these entries open. */
 const shopIn = async (folder: string, entries: readonly object[]): Promise<Record<string, string>> => ({
   [`${data}/held/${await keyOf(folder)}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-  [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: folder, sessions: [session] }),
+  [`${data}/shop/work.json`]: JSON.stringify(workRecord({ workspace: folder })),
   [`${data}/shop/request.md`]: '',
   [ledger]: entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
 })
@@ -67,7 +66,7 @@ test('where git refuses the folder, status shows all else that waits, and begin 
   // A folder no other case has, since a process keeps the main checkout of each.
   const { $, call, files } = await conversationIn('/shut', '/shut', {
     [`${data}/held/${await keyOf('/shut')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: '/shut' }),
+    [`${data}/shop/work.json`]: JSON.stringify(workRecord({ workspace: '/shut' })),
     [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(entry)}\n`,
   })
   const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\nadd an exception\n' }
@@ -100,7 +99,7 @@ test('what a work leaves is one file each, and any conversation of the project c
     ...(await shopIn('/trees/left', entries)),
     // Another conversation is at work on another work in the main checkout.
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
-    [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
+    [`${data}/cart/work.json`]: JSON.stringify(workRecord({ name: 'cart', workspace: '/kept' })),
   })
   const ended = await call('end', undefined, { endsWork: 'Stop here.' })
   expect(ended.exitCode).toBe(0)
@@ -140,7 +139,7 @@ test('what a work leaves is one file each, and any conversation of the project c
 test('a second end adds what a first one could not write', async () => {
   const entries = [open('L-1', 'step', 'person'), open('L-2', 'step', 'person')]
   const { $, files, list, holdFile } = await conversationIn('/again', '/again', await shopIn('/again', entries))
-  const work = { ...recorded, workspace: '/again' }
+  const work = workRecord({ workspace: '/again' })
   const leave = async () => {
     const call = { ...(await makeScope($, run)), notes: [] }
     return leaveForProject($, { call, work } as unknown as EndFacts)

@@ -1,36 +1,17 @@
 import { expect, test } from 'claude-code/testing'
+import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { changeEntry, closeEntry, enter, openEntry, readOpen } from '../mod/io/ledger.ts'
+import { sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, now } from './engine.ts'
 
 const root = '/data/orchestra'
 const ledger = `${root}/shop/ledger`
 const at = timeAt(now)
 
-const session = (number: number, end: string | null) => ({
-  number,
-  name: `shop-${String(number)}`,
-  branch: null,
-  base: null,
-  conversations: [],
-  start: at,
-  end,
-  way: 'thorough',
-  wayReason: null,
-})
-const work = (sessions: readonly object[]): string =>
-  JSON.stringify({
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    pluginVersion: '1.0.0',
-    createdAt: at,
-    end: null,
-    sessions,
-  })
+const session = (number: number, end: string | null) => sessionRecord({ number, name: `shop-${String(number)}`, end })
+const work = (sessions: readonly Session[]): string => JSON.stringify(workRecord({ sessions }))
 
 const scopeOf = (conversation: string): Scope => ({
   place: {

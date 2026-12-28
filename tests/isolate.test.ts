@@ -13,7 +13,7 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerIsolate, startInTurn } from '../mod/events/isolate.ts'
-import { agentFiles, at, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, at, cutAt, data, faultsIn, logged, makeCaller, me, run, withGit, worked, workRecord } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -333,7 +333,7 @@ test("Claude Code's own spelling of a path is answered, and the log holds orches
     `${home}/held/${await keyOf(root)}.json`,
     JSON.stringify({ conversation: me, title: null, work: 'shop' }),
   )
-  one.files.set(`${home}/shop/work.json`, JSON.stringify({ ...recorded, workspace: root }))
+  one.files.set(`${home}/shop/work.json`, JSON.stringify(workRecord({ workspace: root })))
   expect(await one.isolate($)).toBe(one.answers[0])
   expect(linesIn(one)).toMatchObject([{ path: `${root}/.claude/worktrees/agent-a7`, commit: 'beef' }])
 })

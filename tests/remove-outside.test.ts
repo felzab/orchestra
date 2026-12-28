@@ -5,7 +5,7 @@ import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { agentFiles, at, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
+import { agentFiles, at, cutAt, data, makeCaller, run, sessionRecord, withGit, workRecord } from './caller.ts'
 import { type Engine, type Given, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
@@ -17,7 +17,7 @@ const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 type Files = Readonly<Record<string, string>>
 
 const workOf = (name: string, change: Partial<Work> = {}): Files => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })),
 })
 const written = (id: string, change: Partial<WrittenThing>): Files => ({
   [`${data}/written/${id}.json`]: JSON.stringify({
@@ -161,7 +161,6 @@ test('a line in a file that another program holds stays and is named', async () 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
   const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
   const inLog = { at, session: 'shop-1', conversation: 'other' }
-  const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
   const config = '/shop/.claude/orchestra/config.json'
   const { $: whole } = project({
     // A link is in the way there alone.
@@ -214,7 +213,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [config]: '{}',
       // The second session is on a branch of the person's, which `open` did not make.
       ...workOf('shop', {
-        sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
+        sessions: [sessionRecord(cutAt('0a1b2c3')), sessionRecord({ number: 2, name: 'shop-2', branch: 'mine' })],
       }),
       ...agentFiles('a1', 'CHECK'),
       ...agentFiles('a2', 'CHECK-2'),
@@ -234,9 +233,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
         .join('{\n'),
-      ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
-      ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
-      ...workOf('lost', { workspace: '/moved', sessions: session(cutAt('0a1b2c3', { branch: 'lost-1' })) }),
+      ...workOf('till', { sessions: [sessionRecord(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' }))] }),
+      ...workOf('gone', { workspace: '/moved', sessions: [sessionRecord(cutAt('0a1b2c3'))] }),
+      ...workOf('lost', { workspace: '/moved', sessions: [sessionRecord(cutAt('0a1b2c3', { branch: 'lost-1' }))] }),
       ...workOf('notes', { workspace: '/notes' }),
       [`${data}/notes/agents/S1-READ.json`]: JSON.stringify({
         name: 'S1-READ',

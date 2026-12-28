@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
 import { readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
+import { data } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 const running = '/opt/claude-app/claude'
@@ -26,7 +27,6 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
   return { $: standIn(engine.$, { process: { run } }), files: engine.files, started }
 }
 
-const data = '/home/ada/.local/share/orchestra'
 const scope: Scope = {
   place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots: { data, cache: '' } },
   signal: new AbortController().signal,

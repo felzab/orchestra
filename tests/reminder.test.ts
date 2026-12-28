@@ -1,6 +1,6 @@
 // Claude Code's reminder to write a word to the person: it stays away from the conversation that holds a work alone.
 import { expect, test } from 'claude-code/testing'
-import { answerFrom, at, makeCaller, me, started, worked } from './caller.ts'
+import { answerFrom, makeCaller, me, started, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
 const type = 'silent_turn_reminder'
@@ -15,7 +15,7 @@ for (const { what, isHeld = true, isBroken = false, given = {}, reaches = true }
   { what: 'the reminder where the look for the work breaks', isBroken: true },
 ]) {
   test(`${what} ${reaches ? 'reaches the model as it came' : 'is left out'}`, { timeoutMs: loadLimit }, async ($, on) => {
-    const engine = makeCaller(isHeld ? worked(me, { conversations: [{ id: me, title: null, since: at }] }) : {})
+    const engine = makeCaller(isHeld ? worked(me) : {})
     answerFrom(engine, on)
     let isStarted = false
     on('state.get', { key: 'heldWork' }, (_$, e, next) => (isBroken && isStarted ? { deny: 'planted' } : next(e)))

@@ -20,7 +20,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
-import { answerFrom, at, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, started, worked } from './caller.ts'
+import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 45)
@@ -65,11 +65,7 @@ interface Given {
 /** The work `shop`, held by this conversation in a project with git, with a stop of 95. */
 function folderOf(given: Given = {}) {
   const { settings = {}, helpers = [], entries = [], session = {} } = given
-  const work = {
-    ...recorded,
-    ...given.work,
-    sessions: recorded.sessions.map((one) => ({ ...one, way: 'simple', ...session })),
-  }
+  const work = workRecord({ ...given.work, sessions: [sessionRecord({ way: 'simple', ...session })] })
   const engine = inProject(
     makeCaller({
       now,
@@ -461,7 +457,7 @@ test('where the session was to go on by itself and cannot, or can after all, the
 const endsNow = 'Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "'
 
 test('at the stop a conversation that builds by itself is told to end its turn as soon as Claude Code names the new share', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const engine = makeCaller(worked(me))
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 81, resetsAt: inHours(23) }] }
   answerFrom({ $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
   const told: string[] = []
@@ -556,7 +552,7 @@ test('after the reset the session goes on by itself where the person lets it and
     ['never turned on', { ...left, settings: {} }, () => null, false],
     ['turned on later', { ...left, settings: {} }, (one) => one.change(settingsFile, on), true],
     ['turned off since', left, (one) => one.change(settingsFile, { continueAfterReset: false }), false],
-    ["the person's stop", left, (one) => one.change(`${shop}/work.json`, { sessions: [{ ...recorded.sessions[0], stoppedAt: timeAt(now) }] as unknown as JsonObject[] }), false],
+    ["the person's stop", left, (one) => one.change(`${shop}/work.json`, { sessions: [sessionRecord({ stoppedAt: timeAt(now) })] as unknown as JsonObject[] }), false],
     ['nothing left', { settings: on }, () => null, false],
     ['a clear', left, (one) => ((one.claude.id = 'after-the-clear'), one.change(held, { conversation: 'after-the-clear' })), false],
     ['another conversation', left, (one) => one.change(held, { conversation: 'other' }), false],

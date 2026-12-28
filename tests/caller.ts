@@ -2,7 +2,7 @@
 import type { On } from 'claude-code'
 import { mock } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper, Work } from '../mod/core/records.ts'
+import type { Helper, Session, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
@@ -126,7 +126,25 @@ export const logged = ({ files }: Pick<Engine, 'files'>): string[] =>
 /** The shared `now` in a record. What orchestra writes itself bears the computer's own offset, as `timeAt(now)`. */
 export const at = '2026-01-02T03:04:05+00:00'
 
-export const recorded: Work = {
+/** The record of the session `shop-1` of this conversation, whose set-up is finished, with `change` in it. */
+export const sessionRecord = ({ start = at, ...change }: Partial<Session> = {}): Session => ({
+  number: 1,
+  name: 'shop-1',
+  branch: null,
+  base: null,
+  conversations: [{ id: me, title: null, since: start }],
+  start,
+  end: null,
+  way: 'thorough',
+  wayReason: null,
+  stoppedAt: null,
+  beganAt: '0a1b2c3',
+  carried: [],
+  ...change,
+})
+
+/** The record of the work `shop`, which stands in that session, with `change` in it. */
+export const workRecord = (change: Partial<Work> = {}): Work => ({
   format: 1,
   name: 'shop',
   kind: 'build',
@@ -135,37 +153,23 @@ export const recorded: Work = {
   pluginVersion: '1.0.0',
   createdAt: at,
   end: null,
-  sessions: [
-    {
-      number: 1,
-      name: 'shop-1',
-      branch: null,
-      base: null,
-      conversations: [{ id: 'other', title: 'shop-1', since: at }],
-      start: at,
-      end: null,
-      way: 'thorough',
-      wayReason: null,
-      stoppedAt: null,
-      beganAt: '0a1b2c3',
-      carried: [],
-    },
-  ],
-}
-
-/** A folder in which a conversation works whose session has no end. */
-export const worked = (conversation: string, change: Partial<Work['sessions'][0]> = {}): Given => ({
-  files: {
-    [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify({
-      ...recorded,
-      sessions: recorded.sessions.map((session) => ({ ...session, ...change })),
-    }),
-  },
+  sessions: [sessionRecord()],
+  ...change,
 })
 
+/** A folder in which a conversation works whose session has no end. */
+export const worked = (conversation: string, change: Partial<Session> = {}): Given => {
+  const session = sessionRecord({ conversations: [{ id: conversation, title: null, since: at }], ...change })
+  return {
+    files: {
+      [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
+      [`${data}/shop/work.json`]: JSON.stringify(workRecord({ sessions: [session] })),
+    },
+  }
+}
+
 /** What a session's record holds besides once `open` has cut its branch at this commit. */
-export const cutAt = (commit: string, change: Partial<Work['sessions'][0]> = {}): Partial<Work['sessions'][0]> => ({
+export const cutAt = (commit: string, change: Partial<Session> = {}): Partial<Session> => ({
   branch: 'shop-1',
   base: 'main',
   isBranchOurs: true,

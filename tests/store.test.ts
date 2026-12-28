@@ -15,10 +15,10 @@ import {
   writeText,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
+import { data } from './caller.ts'
 import { makeEngine } from './engine.ts'
 import { type Engine, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
 const cache = '/home/ada/.cache/orchestra'
 
 /** What a handler hands down. `bars` gives what stops a write into a work, asked anew each time. */

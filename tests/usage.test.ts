@@ -4,6 +4,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
 import { readUsage, readWeek } from '../mod/io/usage.ts'
+import { me, sessionRecord, workRecord } from './caller.ts'
 import { makeEngine, now, standIn } from './engine.ts'
 
 const resetsAt = '2030-01-01T00:00:00.000Z'
@@ -37,44 +38,22 @@ test('where no week is read, an account without a weekly window is told from one
 
 const since = timeAt(now)
 const root = '/data/orchestra'
-const conversation = 'c1'
 
 /**
  * A conversation that is named for the work `shop`, which has a session. The point last seen outlives a test, so each
  * begins with another share than the test before it ended with.
  */
 function logOf(end: string | null = null) {
-  const session = {
-    number: 1,
-    name: 'shop-1',
-    branch: null,
-    base: null,
-    conversations: [{ id: conversation, title: null, since }],
-    start: since,
-    end,
-    way: 'thorough',
-    wayReason: null,
-  }
-  const work = {
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    pluginVersion: '1.0.0',
-    createdAt: since,
-    end: null,
-    sessions: [session],
-  }
+  const work = workRecord({ sessions: [sessionRecord({ start: since, end })] })
   const { $, files } = makeEngine({
     files: {
-      [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+      [`${root}/held/key.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
       [`${root}/shop/work.json`]: JSON.stringify(work),
     },
   })
   const scope: Scope = {
     place: {
-      conversation,
+      conversation: me,
       workspace: '/shop',
       workspaceKey: 'key',
       roots: { data: root, cache: '/cache/orchestra' },
@@ -102,7 +81,7 @@ test('each change of a whole point is one line, and none less, nor is a time wit
   // The week begins again.
   await measure(weekAt(0))
   expect(lines()).toMatchObject([
-    { kind: 'usage', session: 'shop-1', conversation, percent: 23, resetsAt },
+    { kind: 'usage', session: 'shop-1', conversation: me, percent: 23, resetsAt },
     { kind: 'usage', percent: 24, resetsAt },
     { kind: 'usage', percent: 0, resetsAt },
   ])

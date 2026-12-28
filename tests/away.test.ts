@@ -13,7 +13,7 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { agentFiles, at, callOf, data, faultsIn, held, logged, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, data, faultsIn, held, logged, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -36,10 +36,8 @@ interface Setting {
 /** The work `shop`, which this conversation holds with the person away, unless the case says otherwise. */
 function shopWith(setting: Setting = {}) {
   const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [], rateLimits = [] } = setting
-  const mine = { conversations: [{ id: me, title: null, since: at }], ...session }
-  const { files: made = {} } = worked(holder, mine)
-  const record = { ...(JSON.parse(made[workPath] ?? '') as object), ...work, ...(absence === null ? {} : { away: absence }) }
-  const engine = makeCaller({ files: { ...made, [workPath]: JSON.stringify(record), ...files } })
+  const record = workRecord({ sessions: [sessionRecord(session)], ...work, ...(absence === null ? {} : { away: absence }) })
+  const engine = makeCaller({ files: { ...worked(holder).files, [workPath]: JSON.stringify(record), ...files } })
   engine.state.set('heldWork', 'shop')
   engine.state.set('hearsClassic', true)
   const sent: unknown[] = []

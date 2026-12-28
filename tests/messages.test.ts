@@ -7,7 +7,7 @@ import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
+import { data, faultsIn, makeCaller, me, shownIn, worked, workRecord } from './caller.ts'
 import { now, standIn } from './engine.ts'
 
 const at = timeAt(now)
@@ -245,7 +245,7 @@ test('a message that is none between the coordinator and an agent of the work it
       'the work stands in another folder',
       shop(undefined, {
         ...cartAsks,
-        [`${folder}/work.json`]: JSON.stringify({ ...recorded, workspace: '/elsewhere' }),
+        [`${folder}/work.json`]: JSON.stringify(workRecord({ workspace: '/elsewhere' })),
       }),
       both,
     ],

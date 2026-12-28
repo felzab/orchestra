@@ -7,7 +7,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, inProject, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { callOf, data, inProject, makeCaller, me, run, withGit, workRecord } from './caller.ts'
 import { type Given, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
@@ -148,7 +148,7 @@ test('a work that only reads is opened anywhere and leaves the folder alone', as
 
 const at = timeAt(now)
 
-/** The record of a session this conversation opened. */
+/** The session `open` writes for this conversation, whole, before its set-up is finished. */
 const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({
   number: 1,
   name,
@@ -192,7 +192,7 @@ test("a repository of the person's without a commit is left to them, and one tha
     target: '/shop/.git',
     value: null,
     work: 'shop',
-    at: recorded.createdAt,
+    at,
   }
   shop.files.delete('/shop/n\uFFFD.key')
   shop.files.set(`${data}/written/0001.json`, JSON.stringify({ ...made, takenBack: null }))
@@ -403,9 +403,9 @@ test('a second call leaves where the session began, and one that was cut short f
 
 test('open brings the base up to what was fetched before it cuts the branch, and nowhere else', async () => {
   const written = { kind: 'git', target: '/shop/.git', value: null, work: 'shop', session: 'shop-1' }
-  const own = JSON.stringify({ ...written, at: recorded.createdAt, takenBack: null })
+  const own = JSON.stringify({ ...written, at, takenBack: null })
   const cut = sessionOf('shop-1', { branch: 'shop-1', base: 'main', isBranchOurs: true })
-  const begun = JSON.stringify({ ...recorded, sessions: [cut] })
+  const begun = JSON.stringify(workRecord({ sessions: [cut] }))
   const cases: readonly {
     readonly name: string
     readonly input?: JsonObject

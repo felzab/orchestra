@@ -1,10 +1,9 @@
 // Two conversations in one folder: 'old', whose `$` these tests hold, has worked on the work 'shop', and 'new' takes over.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, JsonObject, Outcome, Run } from '../mod/core/types.ts'
+import type { Call, JsonObject, Outcome } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { findHeldWork } from '../mod/events/session.ts'
@@ -18,44 +17,13 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import { planted } from './caller.ts'
+import { data, held, planted, run, sessionRecord, workRecord } from './caller.ts'
 import { makeEngine, now, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
-const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const start = timeAt(now - 3_600_000)
 const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
 
-const shop: Work = {
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: start,
-  end: null,
-  sessions: [
-    {
-      number: 1,
-      name: 'shop-1',
-      branch: null,
-      base: null,
-      conversations: [],
-      start,
-      end: null,
-      way: 'thorough',
-      wayReason: null,
-      stoppedAt: null,
-    },
-  ],
-}
-
-const run: Run = {
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-}
+const shop = workRecord({ createdAt: start, sessions: [sessionRecord({ start, conversations: [] })] })
 
 interface Started {
   readonly conversation?: string
@@ -118,7 +86,7 @@ async function started({
     await beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   }
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
-    engine.files.set(heldPath, JSON.stringify({ conversation, title, work }))
+    engine.files.set(held, JSON.stringify({ conversation, title, work }))
   return { ...engine, $, scope, shown, toModel, stops, turn, takeOver }
 }
 
@@ -161,9 +129,9 @@ test('the note stands before the turn, whose first request does not wait for its
 
 test('nothing is said where the file of the folder cannot be read or names nobody, and later it is', async () => {
   const old = await holding()
-  old.files.set(heldPath, '{')
+  old.files.set(held, '{')
   await old.turn()
-  old.files.delete(heldPath)
+  old.files.delete(held)
   await old.turn()
   expect(old.shown).toEqual([])
   old.takeOver('Booking 2')
@@ -364,7 +332,7 @@ const tool = ({ $ }: Conversation, operation: string, input: JsonObject) =>
 
 const begin = (one: Conversation) => tool(one, 'begin', { new: true })
 const openTill = (one: Conversation) => tool(one, 'open', { work: 'till', kind: 'research', request: ['Add a till.'] })
-const heldIn = ({ files }: Conversation): unknown => JSON.parse(files.get(heldPath) ?? 'null')
+const heldIn = ({ files }: Conversation): unknown => JSON.parse(files.get(held) ?? 'null')
 const ofShop = ({ files }: Conversation) => [...files].filter(([path]) => path.startsWith(`${data}/shop/`))
 
 test('beside a work going on, begin asks, open takes the yes, and the first conversation steps back', async () => {

@@ -1,37 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { logLine } from '../mod/io/log.ts'
+import { sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, now } from './engine.ts'
 
 const root = '/data/orchestra'
 const logPath = `${root}/shop/log/0001.jsonl`
 const start = timeAt(now - 3_600_000)
 
-const session = (name: string, end: string | null) => ({
-  number: 1,
-  name,
-  branch: null,
-  base: null,
-  conversations: [],
-  start,
-  end,
-  way: 'thorough',
-  wayReason: null,
-})
-const work = (sessions: readonly object[]): string =>
-  JSON.stringify({
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    pluginVersion: '1.0.0',
-    createdAt: start,
-    end: null,
-    sessions,
-  })
+const session = (name: string, end: string | null) => sessionRecord({ name, start, end })
+const work = (sessions: readonly Session[]): string => JSON.stringify(workRecord({ sessions }))
 
 const scope: Scope = {
   place: {

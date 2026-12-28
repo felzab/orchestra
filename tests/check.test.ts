@@ -2,9 +2,10 @@
 // writes outside its tree, and a fault, which leaves Claude Code's own verdict standing.
 import type { AgentInfo, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import type { Work } from '../mod/core/records.ts'
 import { answerCheck } from '../mod/events/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
+import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const work = `${data}/shop`
@@ -330,10 +331,10 @@ const inChat: Setting = { agentId: null }
 const guidePage = { file_path: `${root}/guide/asking.md` }
 
 /** The files of a work beside `shop`, as its record names its folder and its end. */
-const workOf = (name: string, workspace: string, end: object | null = null): Readonly<Record<string, string>> => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end }),
+const workOf = (name: string, workspace: string, end: Work['end'] = null): Readonly<Record<string, string>> => ({
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, workspace, end })),
 })
-const ended = { at, how: 'done' }
+const ended = { at, how: 'done' } as const
 const kiosk = workOf('kiosk', '/shop', ended)
 const others = workOf('other', '/bakery')
 const cache = '/home/ada/.cache/orchestra'

@@ -7,33 +7,14 @@ import type { Call } from '../mod/core/types.ts'
 import { look, noteEnd, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { writeText } from '../mod/io/store.ts'
 import { holderStrings } from '../mod/text/holder.ts'
+import { sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, now, standIn } from './engine.ts'
 
+const start = '2026-01-02T02:00:00+00:00'
 const minutesAgo = (minutes: number): number => now - minutes * 60_000
 
-const session: Session = {
-  number: 1,
-  name: 'shop-1',
-  branch: null,
-  base: null,
-  conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
-  start: '2026-01-02T02:00:00+00:00',
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-}
-const shop: Work = {
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: '2026-01-02T02:00:00+00:00',
-  end: null,
-  sessions: [session],
-}
+const session = sessionRecord({ start, conversations: [{ id: 'old', title: null, since: start }] })
+const shop = workRecord({ createdAt: start, sessions: [session] })
 
 // Who typed a call
 

@@ -4,7 +4,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { renderReport } from '../mod/core/report.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { reportTexts } from '../mod/text/report.ts'
-import { at } from './caller.ts'
+import { workRecord } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const answer = { name: 'CHECK', round: 3, at: '2026-01-02T05:06:07+00:00' }
@@ -42,15 +42,10 @@ test('Health names a damaged answer, and passes over a sound one and its page', 
     whatBars: () => Promise.resolve(null),
   }
   const shop = workFolder(roots, 'shop')
-  const work = {
-    ...{ format: 1, name: 'shop', kind: 'build', workspace: '/home/me/shop', remote: null, pluginVersion: '1.0.0' },
-    ...{ createdAt: at, end: null },
-    sessions: [{ number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: at, end: null, way: 'simple', wayReason: null, stoppedAt: null }],
-  }
   const sound = { ...answer, unstructured: 'It holds.' }
   const damaged = reportFile(shop, 'CHECK-2', 1)
   const files = {
-    [workFile(shop)]: JSON.stringify(work),
+    [workFile(shop)]: JSON.stringify(workRecord({ workspace: '/home/me/shop' })),
     [reportFile(shop, 'CHECK', 3)]: JSON.stringify(sound),
     [reportPage(shop, 'CHECK', 3)]: renderReport(sound),
     [damaged]: '{',

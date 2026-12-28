@@ -6,7 +6,7 @@ import { noteTitleEnd, titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { answerFrom, at, data, faultsIn, held, makeCaller, me, recorded, run, started, worked } from './caller.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const fileOf = (work: string): string => `${data}/${work}/work.json`
@@ -45,13 +45,11 @@ function openWindow() {
   /** Begins the next session of a work, as `open` does. */
   const open = async (name: string): Promise<void> => {
     const text = engine.files.get(fileOf(name))
-    const work = text === undefined ? { ...recorded, name, sessions: [] } : (JSON.parse(text) as Work)
-    const [first] = recorded.sessions
+    const work = text === undefined ? workRecord({ name, sessions: [] }) : (JSON.parse(text) as Work)
     const number = work.sessions.length + 1
-    const since = at
-    const conversations = [{ id: conversation, title: null, since }]
-    const added = { ...first, number, name: `${name}-${String(number)}`, conversations }
-    const sessions = [...work.sessions.map((one) => ({ ...one, end: since })), added]
+    const conversations = [{ id: conversation, title: null, since: at }]
+    const added = sessionRecord({ number, name: `${name}-${String(number)}`, conversations })
+    const sessions = [...work.sessions.map((one) => ({ ...one, end: at })), added]
     engine.files.set(fileOf(name), JSON.stringify({ ...work, sessions }))
     await take(name)
   }
@@ -219,9 +217,7 @@ test("the folder's file bears the title in force without its secrets, and anothe
 
 test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', { timeoutMs: loadLimit }, async ($, on) => {
   noteTitleEnd(me, 'other')
-  const since = at
-  const conversations = [{ id: me, title: null, since }]
-  const engine = makeCaller(worked(me, { conversations }))
+  const engine = makeCaller(worked(me))
   answerFrom(engine, on)
   on('classic.UserPromptSubmit', () => ({ additionalContext: ['from beneath'] }))
   await $.session.start(started)
@@ -232,7 +228,7 @@ test('the mod gives the title with the answer to a prompt, and forgets it where 
 
   await $.session.end({ reason: 'resume', sessionId: me, resume: { id: me } })
   // The record as of a conversation in which orchestra has set no title yet.
-  for (const [path, text] of Object.entries(worked(me, { name: 'shop-2', conversations }).files ?? {})) {
+  for (const [path, text] of Object.entries(worked(me, { name: 'shop-2' }).files ?? {})) {
     engine.files.set(path, text)
   }
   expect(await $.classic.UserPromptSubmit({ prompt: 'go on', session_title: 'shop-1' })).toEqual({

@@ -8,10 +8,9 @@ import { writeText } from '../mod/io/store.ts'
 import { step } from '../mod/io/work.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
-import { call, faultsIn, makeCaller, planted, shownIn } from './caller.ts'
+import { call, data, faultsIn, makeCaller, planted, shownIn, workRecord } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
 /** The signal of a handler that Claude Code has not given up on. */
 const whole = new AbortController().signal
 
@@ -373,26 +372,12 @@ test('on a full disk a call says so and names its step, and it is no fault', asy
 
 // The log of the work
 
-const at = '2026-01-02T03:04:05Z'
-const session = { number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: at, end: null }
-const work = {
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: at,
-  end: null,
-  sessions: [{ ...session, way: 'thorough', wayReason: null }],
-}
-
 /** A folder where `conversation` is named for the work 'shop', and the faults logged there. */
 function makeHeldEngine(conversation: string) {
   const log = `${data}/shop/log/0001.jsonl`
   const engine = makeFaultEngine({
     [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify(work),
+    [`${data}/shop/work.json`]: JSON.stringify(workRecord()),
   })
   const faults = () => {
     const logged = (engine.files.get(log) ?? '').split('\n').filter((line) => line.includes('"kind":"fault"'))

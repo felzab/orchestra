@@ -1,6 +1,6 @@
 // The trees orchestra makes itself.
 import { expect, test } from 'claude-code/testing'
-import type { Helper, LogLine, Work } from '../mod/core/records.ts'
+import type { Helper, LogLine, Session } from '../mod/core/records.ts'
 import { beginTurn } from '../mod/events/turn.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { makeTree, remakeTree } from '../mod/io/tree-fallback.ts'
@@ -17,7 +17,7 @@ const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.tx
 type Asked = (args: readonly string[], init: { cwd?: string; stdin?: string }) => Promise<unknown> | null
 
 interface Case {
-  readonly session?: Partial<Work['sessions'][0]>
+  readonly session?: Partial<Session>
   readonly root?: string
   readonly agent?: Partial<Helper>
   readonly hasCommand?: boolean

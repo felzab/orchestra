@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Answer, JsonObject, Run } from '../mod/core/types.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
@@ -14,10 +14,9 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
+import { data, held, run, sessionRecord, workRecord } from './caller.ts'
 import { type Calls, type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
-const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const shop = `${data}/shop`
 const before = timeAt(now - 86_400_000)
 
@@ -57,12 +56,6 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
   return { ...engine, $, ran }
 }
 
-const run: Run = {
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-}
-
 /** The same folder with some of the calls on files replaced. */
 const withFiles = (folder: Folder, fs: Calls['fs']): Folder => ({ ...folder, $: standIn(folder.$, { fs }) })
 
@@ -72,7 +65,7 @@ const call = ({ $ }: Pick<Folder, '$'>, operation: string, input: JsonObject, or
 
 const readWork = ({ files }: Pick<Engine, 'files'>, name = 'shop'): Work =>
   JSON.parse(files.get(`${data}/${name}/work.json`) ?? 'null') as Work
-const readHeld = ({ files }: Pick<Engine, 'files'>): unknown => JSON.parse(files.get(heldPath) ?? 'null')
+const readHeld = ({ files }: Pick<Engine, 'files'>): unknown => JSON.parse(files.get(held) ?? 'null')
 const logOf = ({ files }: Pick<Engine, 'files'>, work = 'shop'): { kind: string; session: string }[] =>
   (files.get(`${data}/${work}/log/0001.jsonl`) ?? '')
     .split('\n')
@@ -82,32 +75,11 @@ const kindsOf = (folder: Pick<Engine, 'files'>): string[] => logOf(folder).map((
 
 // The files
 
-const session = (name: string, conversation: string, over: Partial<Session> = {}): Session => ({
-  number: 1,
-  name,
-  branch: null,
-  base: null,
-  conversations: [{ id: conversation, title: null, since: before }],
-  start: before,
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-  ...over,
-})
+const session = (name: string, conversation: string, over: Partial<Session> = {}): Session =>
+  sessionRecord({ name, start: before, conversations: [{ id: conversation, title: null, since: before }], ...over })
 
-const work = (sessions: readonly Session[], over: Partial<Work> = {}): Work => ({
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: before,
-  end: null,
-  sessions,
-  ...over,
-})
+const work = (sessions: readonly Session[], over: Partial<Work> = {}): Work =>
+  workRecord({ createdAt: before, sessions, ...over })
 
 const heldBy = (conversation: string, name = 'shop'): string =>
   JSON.stringify({ conversation, title: 'Booking 2', work: name })
@@ -122,19 +94,30 @@ test('a new work is written whole, with the request in the words of the person',
   const answer = await call(folder, 'open', { ...newShop, way: 'simple', unchecked: true, wayReason: 'It is one page.' })
   expect(answer).toEqual({ text: workTexts.opened('shop-1', 'shop', shop), exitCode: 0 })
   const at = timeAt(now)
-  expect(readWork(folder)).toEqual(
-    work(
-      [
-        session('shop-1', 'me', {
-          start: at,
-          way: 'quick',
-          wayReason: 'It is one page.',
-          conversations: [{ id: 'me', title: null, since: at }],
-        }),
-      ],
-      { kind: 'research', createdAt: at },
-    ),
-  )
+  expect(readWork(folder)).toEqual({
+    format: 1,
+    name: 'shop',
+    kind: 'research',
+    workspace: '/shop',
+    remote: null,
+    pluginVersion: '1.0.0',
+    createdAt: at,
+    end: null,
+    sessions: [
+      {
+        number: 1,
+        name: 'shop-1',
+        branch: null,
+        base: null,
+        conversations: [{ id: 'me', title: null, since: at }],
+        start: at,
+        end: null,
+        way: 'quick',
+        wayReason: 'It is one page.',
+        stoppedAt: null,
+      },
+    ],
+  })
   expect(folder.files.get(`${shop}/request.md`)).toBe('1. Make a shop.\n2. It sells tea, e.g. green.\n')
   expect(readHeld(folder)).toEqual({ conversation: 'me', title: null, work: 'shop' })
   expect(logOf(folder)).toMatchObject([{ kind: 'opened', session: 'shop-1' }])
@@ -365,7 +348,7 @@ test('a work that another conversation made of this name meanwhile gets no word 
   const folder = withFiles(plain, {
     rename: async (from: string, to: string) => {
       await plain.$.fs.rename(from, to)
-      if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
+      if (to === held) plain.files.set(`${shop}/work.json`, others)
     },
   })
   const { text, exitCode } = await call(folder, 'open', newShop)
@@ -382,7 +365,7 @@ test('a next stage that another conversation begins meanwhile is not begun a sec
   const folder = withFiles(plain, {
     rename: async (from: string, to: string) => {
       await plain.$.fs.rename(from, to)
-      if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
+      if (to === held) plain.files.set(`${shop}/work.json`, others)
     },
   })
   const { text, exitCode } = await call(folder, 'open', { work: 'shop', request: ['The members.'] })
@@ -404,7 +387,7 @@ test('a work that another folder made of this name while this one waited gets no
   expect(exitCode).toBe(1)
   expect(text).toContain('already a work named "shop"')
   expect(folder.files.get(`${shop}/work.json`)).toBe(others)
-  expect(folder.files.has(heldPath)).toBe(false)
+  expect(folder.files.has(held)).toBe(false)
 })
 
 test('who opens a work again after another conversation took it is told of that one', async () => {
@@ -412,7 +395,7 @@ test('who opens a work again after another conversation took it is told of that 
   await call(folder, 'open', newShop)
   const line = JSON.parse(folder.files.get(logPath) ?? '') as JsonObject
   folder.files.set(logPath, `${JSON.stringify({ ...line, at: before })}\n`)
-  folder.files.set(heldPath, heldBy('other'))
+  folder.files.set(held, heldBy('other'))
   const { text } = await call(folder, 'open', newShop)
   expect(text).toContain(workTexts.openAlready('shop-1', 'shop'))
   expect(text).toContain('then stops')
@@ -490,9 +473,8 @@ const minutesAgo = (minutes: number): string => timeAt(now - minutes * 60_000)
 const stopped = (minutes: number, sessions = [session('shop-1', 'old')]): Record<string, string> => {
   const line = { at: minutesAgo(minutes), kind: 'opened', session: 'shop-1', conversation: 'old' }
   return {
-    [heldPath]: heldBy('old'),
-    // Its set-up came to the end.
-    [`${shop}/work.json`]: JSON.stringify(work(sessions.map((one) => ({ beganAt: '0a1b2c3', ...one })))),
+    [held]: heldBy('old'),
+    [`${shop}/work.json`]: JSON.stringify(work(sessions)),
     [`${shop}/log/0001.jsonl`]: `${JSON.stringify(line)}\n`,
   }
 }
@@ -557,7 +539,7 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect(text).toContain(looked)
   // Who was there before is said once.
   expect(text.split('last worked on')).toHaveLength(2)
-  expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())
+  expect(changedSince(folder, given)).toEqual([held, logPath, `${shop}/work.json`].sort())
   expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
 
@@ -577,7 +559,7 @@ test('a begin that was cut short before its line of the log writes it when it is
 
 test('a work is found though the file that names the conversation of its folder was deleted by hand', async () => {
   const folder = folderOf(stopped(1))
-  folder.files.delete(heldPath)
+  folder.files.delete(held)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
   // Nobody has to be told of another conversation, since none is named.
@@ -592,7 +574,7 @@ test('beside the damaged record of the work that stands in the folder begin take
     ['old', till],
     ['old', {}],
   ] as const) {
-    const given = { ...stopped(6), [heldPath]: heldBy(conversation), [`${shop}/work.json`]: '{"format":', ...others }
+    const given = { ...stopped(6), [held]: heldBy(conversation), [`${shop}/work.json`]: '{"format":', ...others }
     const folder = folderOf(given)
     const { text, exitCode } = await call(folder, 'begin', {})
     expect(exitCode).toBe(1)
@@ -785,7 +767,7 @@ test('a helper that still runs in this process is named as at work, and its task
     JSON.stringify({ name, session: 'shop-1', state: 'running', report: null, agentId: `id-${name}` })
   const folder = folderOf({
     ...stopped(6),
-    [heldPath]: heldBy('me'),
+    [held]: heldBy('me'),
     [`${shop}/agents/A.json`]: helper('A'),
     [`${shop}/agents/B.json`]: helper('B'),
     [`${shop}/agents/C.json`]: JSON.stringify({
@@ -831,7 +813,7 @@ test('begin names the agents of a work whose conversation is this one as cut off
 
 test('a typed start whose lift of the stop cannot be written ends with 1, and the stop stands', async () => {
   const stoppedAt = minutesAgo(1)
-  const folder = folderOf({ ...stopped(6, [session('shop-1', 'old', { stoppedAt })]), [heldPath]: heldBy('me') })
+  const folder = folderOf({ ...stopped(6, [session('shop-1', 'old', { stoppedAt })]), [held]: heldBy('me') })
   const workPath = `${shop}/work.json`
   // Only the write that empties `stoppedAt` is refused, as where another program holds the file just then.
   const rename = async (from: string, to: string): Promise<void> => {

@@ -7,7 +7,7 @@ import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
-import { at, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, callOf, data, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const workPath = `${data}/shop/work.json`
@@ -30,11 +30,9 @@ interface Given {
 
 /** The work `shop`, whose week is used up. */
 function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} }: Given = {}) {
-  const { files } = worked(me)
-  const record = { ...(JSON.parse(files?.[workPath] ?? '{}') as Work), ...work }
   const engine = makeCaller({
     env: { HOME: '/home/ada', CLAUDE_CODE_EXECPATH: '/opt/claude' },
-    files: { ...files, [workPath]: JSON.stringify(record) },
+    files: { ...worked(me).files, [workPath]: JSON.stringify(workRecord(work)) },
     answers,
   })
   const asked: { readonly argv: readonly string[]; readonly timeoutMs?: number }[] = []
@@ -120,10 +118,10 @@ test('the Claude Code that runs is asked for its report without a model, and eac
 })
 
 test('a session that begins with a stop of 100 asks for itself, since the yes to an earlier one is over', async () => {
-  const sessions = recorded.sessions.map((session) => ({ ...session, end: at }))
+  const ended = { end: { at, how: 'done' }, sessions: [sessionRecord({ end: at })] } as const
   const lamp = { work: 'lamp', kind: 'research', request: ['Which lamp fits us?'] }
   for (const [usageStopPercent, count] of [[100, 1], [99, 0]] as const) {
-    const folder = folderOf({ answers: [goOn, goOn], work: { end: { at, how: 'done' }, sessions } })
+    const folder = folderOf({ answers: [goOn, goOn], work: ended })
     folder.files.set('/plugin/.claude-plugin/plugin.json', '{"version":"1.0.0"}')
     // Nobody could be asked while no session was open.
     await folder.call('config', { set: { usageStopPercent } })
@@ -137,12 +135,10 @@ test('a session that begins with a stop of 100 asks for itself, since the yes to
 })
 
 test("a stop of 100 set in the person's settings asks as their word does, and any other stop or a work without a session does not", async () => {
-  const [session] = recorded.sessions
-  const ended = session === undefined ? [] : [{ ...session, end: at }]
   const cases: readonly (readonly [string, Given, number, boolean])[] = [
     ['100', {}, 100, true],
     ['99', {}, 99, false],
-    ['no open session', { work: { sessions: ended } }, 100, false],
+    ['no open session', { work: { sessions: [sessionRecord({ end: at })] } }, 100, false],
   ]
   for (const [what, given, usageStopPercent, asks] of cases) {
     const folder = folderOf({ answers: [goOn], ...given })

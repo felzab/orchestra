@@ -1,15 +1,13 @@
 // What the sweep takes of ended sessions, and what it leaves.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Ruling, Work } from '../mod/core/records.ts'
+import type { Ruling, Session, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { at, callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { at, callOf, data, held, inProject, logged, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
-
-type Session = Work['sessions'][0]
 
 const now = Date.UTC(2026, 0, 20, 3, 4, 5)
 const day = 24 * 60 * 60 * 1000
@@ -18,11 +16,9 @@ const ago = (days: number, seconds = 0): string => new Date(now - days * day + s
 
 const cache = '/home/ada/.cache/orchestra'
 const settings = `${data}/my-settings.json`
-const [first] = recorded.sessions
-const sessionOf = (name: string, change: Partial<Session> = {}): Session =>
-  ({ ...first, name, end: ago(8), ...change }) as Session
+const sessionOf = (name: string, change: Partial<Session> = {}): Session => sessionRecord({ name, end: ago(8), ...change })
 const workOf = (name: string, sessions: readonly Session[], change: Partial<Work> = {}) => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, sessions, ...change }),
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, sessions, ...change })),
 })
 const holds = (work: string) => ({ [held]: JSON.stringify({ conversation: me, title: null, work }) })
 const days = (value: number) => ({ [settings]: JSON.stringify({ keepWorkingFilesDays: value }) })

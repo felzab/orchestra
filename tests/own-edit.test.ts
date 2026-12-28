@@ -1,11 +1,10 @@
 // A change of a file that the coordinator makes itself, which is refused once another conversation has taken the folder.
 import type { ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Work } from '../mod/core/records.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { takePrompt } from '../mod/events/turn.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import { at, data, faultsIn, held, inProject, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { at, data, faultsIn, held, inProject, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -63,7 +62,7 @@ test('once another conversation has taken the folder, the change under way is re
 })
 
 test('a conversation whose work or session has ended, or that never held one, takes a prompt and changes a file without a word', async () => {
-  const sessions = recorded.sessions.map((session) => ({ ...session, end: at }))
+  const sessions = [sessionRecord({ end: at })]
   for (const [label, record, isTaken] of [
     ['its session ended', { sessions }, false],
     ['its work ended, and another conversation works here', { sessions, end: { at, how: 'done' } }, true],
@@ -71,7 +70,7 @@ test('a conversation whose work or session has ended, or that never held one, ta
   ] as const) {
     const one = holding()
     if (record === null) one.state.clear()
-    else one.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, ...record } satisfies Work))
+    else one.files.set(`${shop}/work.json`, JSON.stringify(workRecord(record)))
     if (isTaken) one.takeOver()
     await takePrompt(one.$, { text: 'go on', wait: false, origin: { kind: 'composer' } }, run)
     expect([label, await change(one, '/shop/a.txt')]).toEqual([label, null])

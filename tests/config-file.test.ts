@@ -3,7 +3,6 @@ import { expect, test } from 'claude-code/testing'
 import type { EntryName } from '../mod/core/config.ts'
 import { jsonFaultAt } from '../mod/core/fields.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
-import { keyOf } from '../mod/core/paths.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { changeSettings, entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
@@ -12,9 +11,9 @@ import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { configProjectTexts } from '../mod/text/config-project.ts'
 import { holderStrings } from '../mod/text/holder.ts'
+import { data, held, workRecord } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
 const mine = `${data}/my-settings.json`
 const projects = '/shop/.claude/orchestra/config.json'
 const start = '2026-01-02T02:00:00+00:00'
@@ -22,30 +21,7 @@ const start = '2026-01-02T02:00:00+00:00'
 /** A work that this conversation holds in the folder, with the rulings given. */
 const standing = (rulings: readonly JsonObject[] = []): Record<string, string> => ({
   [`${data}/held/key.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'shop' }),
-  [`${data}/shop/work.json`]: JSON.stringify({
-    format: 1,
-    name: 'shop',
-    kind: 'build',
-    workspace: '/shop',
-    remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
-    pluginVersion: '1.0.0',
-    createdAt: start,
-    end: null,
-    sessions: [
-      {
-        number: 1,
-        name: 'shop-1',
-        branch: null,
-        base: null,
-        conversations: [{ id: 'me', title: null, since: start }],
-        start,
-        end: null,
-        way: 'thorough',
-        wayReason: null,
-      },
-    ],
-  }),
+  [`${data}/shop/work.json`]: JSON.stringify(workRecord()),
   ...(rulings.length === 0
     ? {}
     : { [`${data}/shop/rulings.jsonl`]: rulings.map((one) => `${JSON.stringify(one)}\n`).join('') }),
@@ -454,10 +430,8 @@ test('a change is a line of the log where this conversation holds the folder, an
 
 // Who may change a value
 
-const heldByAnother = `${data}/held/${await keyOf('/shop')}.json`
-
 const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
-const beside = { ...standing(), [heldByAnother]: another }
+const beside = { ...standing(), [held]: another }
 
 /**
  * A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session unless other
@@ -475,7 +449,7 @@ async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: 
   const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
   const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, run)
-  const holder = (parsed(desk, heldByAnother) as JsonObject | null)?.conversation
+  const holder = (parsed(desk, held) as JsonObject | null)?.conversation
   const { steps, logged } = desk.engine
   const shown = logged.map((line) => line.text)
   return { text, exitCode, holder, shown, steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
@@ -510,7 +484,7 @@ test("a secret in the other conversation's title does not reach the answer that 
   // Put together as the test runs, so that no scanner takes this file for a leak.
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   const titled = JSON.stringify({ conversation: 'another', title: `Use ${key}`, work: 'shop' })
-  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [heldByAnother]: titled })
+  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [held]: titled })
   expect(exitCode).toBe(1)
   expect(text).toContain(holderStrings.declined('Use [a secret]'))
   expect(text).not.toContain(key)

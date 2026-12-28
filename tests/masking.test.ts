@@ -5,7 +5,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { at, callOf, data, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import { callOf, data, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import { type Engine, type Given, standIn } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
@@ -96,8 +96,7 @@ test('a fault of the masking is shown to the person once, whoever called', async
   expect(timesIn((await call(typed, 'open', input)).text, fault)).toBe(1)
   expect(shownIn(typed)).toEqual([])
 
-  const conversations = [{ id: me, title: null, since: at }]
-  const open = { ...worked(me, { conversations }).files, [`${shop}/request.md`]: '1. Make a shop.\n' }
+  const open = { ...worked(me).files, [`${shop}/request.md`]: '1. Make a shop.\n' }
   const again = folderOf({ files: open }, breakDown)
   const answer = await call(again, 'open', input)
   expect(answer.text).toStartWith(workTexts.openAlready('shop-1', 'shop'))

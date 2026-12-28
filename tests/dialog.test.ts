@@ -395,11 +395,10 @@ test('answers given before a work is open are its first rulings, and none stands
 })
 
 test('answers of a start that ends in a work that stood already are named for rule, and stand in no work', async () => {
-  const mine = { conversations: [{ id: me, title: null, since: timeAt(now) }] }
-  const { files = {} } = worked(me, { ...mine, end: timeAt(now) })
+  const { files = {} } = worked(me, { end: timeAt(now) })
   const ended = { ...(JSON.parse(files[`${data}/shop/work.json`] ?? '') as Work), end: { at: timeAt(now), how: 'done' } }
   const cases: readonly { readonly given: Given; readonly input: JsonObject }[] = [
-    { given: worked(me, mine), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
+    { given: worked(me), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
     { given: { files: { ...files, [`${data}/shop/work.json`]: JSON.stringify(ended) } }, input: { work: 'shop', request: ['It sells tea.'] } },
   ]
   for (const { given, input } of cases) {

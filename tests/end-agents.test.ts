@@ -27,7 +27,6 @@ interface Given {
 function project({ session, work, files = {}, answers = [] }: Given = {}) {
   const mine = worked(me, {
     ...cutAt('0a1b2c3', { isBranchOurs: false, way: 'quick' }),
-    conversations: [{ id: me, title: null, since: at }],
     ...session,
   })
   const record = JSON.parse(mine.files?.[`${shop}/work.json`] ?? '') as Work

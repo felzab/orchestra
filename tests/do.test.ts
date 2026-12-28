@@ -10,7 +10,7 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { answering, at, broken, call, callers, callOf, data, faultsIn, held, logged, makeCaller, me, planted, ran, recorded, run, shownIn, worked } from './caller.ts'
+import { answering, at, broken, call, callers, callOf, data, faultsIn, held, logged, makeCaller, me, planted, ran, run, shownIn, worked, workRecord } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
 /** The same engine on a disk that takes no file whose path holds `part`. */
@@ -289,7 +289,7 @@ test('on a full disk a stop says that Claude can do the same by hand', async () 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
   const path = `${data}/shop/work.json`
   const { $, files, steps, state } = makeCaller({
-    files: { ...worked(me).files, [path]: JSON.stringify({ ...recorded, format: 2, pluginVersion: '1.4.0' }) },
+    files: { ...worked(me).files, [path]: JSON.stringify({ ...workRecord(), format: 2, pluginVersion: '1.4.0' }) },
   })
   const before = [...files]
   for (const [name, input] of [

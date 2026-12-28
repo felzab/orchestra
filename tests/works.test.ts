@@ -6,7 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { at } from './caller.ts'
+import { sessionRecord, workRecord } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
@@ -21,19 +21,7 @@ function scopeOf(workspace: string): Scope {
 }
 
 function workNamed(name: string, fields: Partial<Work> = {}): string {
-  const work: Work = {
-    format: 1,
-    name,
-    kind: 'build',
-    workspace: '/home/me/shop',
-    remote: null,
-    pluginVersion: '1.0.0',
-    createdAt: at,
-    end: null,
-    sessions: [{ number: 1, name: `${name}-1`, branch: null, base: null, conversations: [], start: at, end: null, way: 'simple', wayReason: null, stoppedAt: null }],
-    ...fields,
-  }
-  return JSON.stringify(work)
+  return JSON.stringify(workRecord({ name, workspace: '/home/me/shop', sessions: [sessionRecord({ name: `${name}-1` })], ...fields }))
 }
 
 /** The files under the data root by their path there, and the links there with where each leads, `null` for nowhere. */

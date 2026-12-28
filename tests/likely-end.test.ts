@@ -1,6 +1,6 @@
 // When a work will be done and what it takes of the week, as the person who types the command reads it.
 import { expect, test } from 'claude-code/testing'
-import type { Work } from '../mod/core/records.ts'
+import type { Session, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerCommand } from '../mod/events/command.ts'
@@ -12,7 +12,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
 import { estimateTexts as texts } from '../mod/text/estimate.ts'
 import { checkTexts } from '../mod/text/check.ts'
-import { callOf, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { callOf, data, held, inProject, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const now = new Date(2026, 0, 2, 14, 2).getTime()
@@ -31,14 +31,13 @@ interface Made {
   /** When the week began anew by its end, where it did meanwhile. */
   readonly newWeek?: string
   readonly workspace?: string
-  readonly session?: Partial<Work['sessions'][0]>
+  readonly session?: Partial<Session>
 }
 
 function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], newWeek, workspace = '/shop', session }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z' }
-  const [first] = recorded.sessions
-  const own = { ...first, name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), conversations: [{ id: me, title: null, since: at(start) }], ...session }
+  const own = sessionRecord({ name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), ...session })
   const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1], ...(newWeek === undefined ? {} : { resetsAt: newWeek }) }])]
   const line = { session: `${name}-1`, conversation: me }
   const later = [
@@ -46,7 +45,7 @@ function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40]
     ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
   ]
   return {
-    [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
+    [`${folder}/work.json`]: JSON.stringify(workRecord({ name, workspace, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] })),
     [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
     ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, rounds: 1, dispatchedAt: at(check) }) }),
   }

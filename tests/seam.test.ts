@@ -6,7 +6,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answersTexts } from '../mod/text/answers.ts'
-import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, recorded, run, started, worked } from './caller.ts'
+import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -177,10 +177,10 @@ test('after a compaction at a seam the pages are named once, also where Claude C
 })
 
 test('after a compaction a work that is to be checked has the call for its check again, and no other has', async () => {
-  const session = recorded.sessions[0]
+  const quick = workRecord({ sessions: [sessionRecord({ way: 'quick' })] })
   const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean])[] = [
     ['one that builds', {}, true],
-    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, way: 'quick' }] }) }, false],
+    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify(quick) }, false],
   ]
   for (const [what, files, isGiven] of rows) {
     const one = await sessionWith(own, files)
@@ -198,7 +198,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
     return `${JSON.stringify({ id, at, event, ...about })}\n`
   }
   // The call for a check, which stands before the page, is left out: this session asks for none.
-  const quick = { ...recorded, sessions: [{ ...recorded.sessions[0], way: 'quick' }] }
+  const quick = workRecord({ sessions: [sessionRecord({ way: 'quick' })] })
   const path = `${shop}/asked/k3f2.json`
   const link = 'https://claude.ai/artifact/shop'
   const about = { page: 'k3f2', round: 2, path }
@@ -225,7 +225,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
 })
 
 test('after a compaction the coordinator of a live session reads where to go on, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
-  const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const { files } = worked(me)
   const engine = makeCaller({ files: { ...files, ...agent() } })
   answerFrom(engine, on)
   const { appended } = mock.session(on)

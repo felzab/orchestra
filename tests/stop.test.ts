@@ -26,21 +26,7 @@ import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import {
-  answerFrom,
-  callOf,
-  data,
-  faultsIn,
-  held,
-  inProject,
-  logged,
-  makeCaller,
-  me,
-  recorded,
-  run,
-  shownIn,
-  worked,
-} from './caller.ts'
+import { answerFrom, callOf, data, faultsIn, held, inProject, logged, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
 import { type Calls, loadLimit, now, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -482,8 +468,8 @@ test('what waited for a free place or for the week is named as the stop is lifte
 
 test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
   const folder = stoppedIn(me)
-  const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
-  const till = { ...recorded, name: 'till', workspace: '/till', sessions: ended }
+  const ended = sessionRecord({ name: 'till-1', end: '2020-01-02T03:04:05+00:00' })
+  const till = workRecord({ name: 'till', workspace: '/till', sessions: [ended] })
   folder.files.set(`${data}/till/work.json`, JSON.stringify(till))
   const swept = '/home/ada/.cache/orchestra/till/till-1'
   folder.files.set(`${swept}/a.txt`, '')

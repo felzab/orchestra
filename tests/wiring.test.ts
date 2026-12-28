@@ -140,7 +140,7 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
 const ownTree = '/shop/.claude/worktrees/agent-a1'
 
 test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", { timeoutMs: loadLimit }, async ($, on) => {
-  const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const { files } = worked(me)
   const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'CHECK-2') } })
   answerFrom(engine, on)
   const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
@@ -158,7 +158,7 @@ test("in a live session an agent's tree is made once and noted, its unused one i
 })
 
 test('a prompt for permission is refused with its reason while the person is away, and does not open', { timeoutMs: loadLimit }, async ($, on) => {
-  const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const { files = {} } = worked(me)
   const work = `${data}/shop/work.json`
   const away = { ...(JSON.parse(files[work] ?? '') as object), away: { since: at } }
   const engine = makeCaller({ files: { ...files, [work]: JSON.stringify(away) } })
@@ -226,7 +226,7 @@ test('a call goes on once past a handler that breaks before it, and one fault is
 })
 
 test('past a handler that breaks a push stays here and is told as that, and any other command runs', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const engine = makeCaller(worked(me))
   let isBroken = false
   const root = () => Promise.resolve(isBroken ? null : '/shop')
   answerFrom({ $: standIn(engine.$, { session: { root } }) }, on)
@@ -246,7 +246,7 @@ test('past a handler that breaks a push stays here and is told as that, and any 
 })
 
 test("the ask tool and a turn's end go on once past a handler that breaks, and each fault is recorded", { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const engine = makeCaller(worked(me))
   let isBroken = false
   // A folder that is none breaks each handler's first look, which is its own.
   const root = () => Promise.resolve(isBroken ? null : '/shop')
@@ -263,8 +263,7 @@ test("the ask tool and a turn's end go on once past a handler that breaks, and e
 })
 
 test('the mod registers its tools with their fields, answers one, logs the week and steps back', { timeoutMs: loadLimit }, async ($, on) => {
-  const mine = { conversations: [{ id: me, title: null, since: at }] }
-  const engine = makeCaller(worked(me, mine))
+  const engine = makeCaller(worked(me))
   answerFrom(engine, on, ['tool.register'])
   const tools: { name: string }[] = []
   on('tool.register', (_$, e) => {
@@ -329,7 +328,7 @@ for (const { what, conversation, isInFolder, looks } of [
   { what: 'a chat where nobody works', conversation: me, isInFolder: false, looks: 0 },
 ]) {
   test(`${what} looks through the works ${String(looks)} times, however long it goes on`, { timeoutMs: loadLimit }, async ($, on) => {
-    const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+    const { files = {} } = worked(me)
     const engine = makeCaller({ files, conversation })
     if (!isInFolder) engine.files.delete(held)
     const asked: string[] = []

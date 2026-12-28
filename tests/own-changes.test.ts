@@ -9,7 +9,7 @@ import { folderTexts } from '../mod/text/folder.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { at, cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { at, cutAt, inProject, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const whose = { work: 'shop', branch: 'shop-1' }
@@ -23,7 +23,7 @@ async function seeTo(
   folder = '/shop',
   kind: Work['kind'] = 'build',
 ): Promise<Phase> {
-  const work: Work = { ...recorded, kind, sessions: recorded.sessions.map((one) => ({ ...one, ...change })) }
+  const work = workRecord({ kind, sessions: [sessionRecord(change)] })
   const at = standIn($, { session: { root: () => Promise.resolve(folder) } })
   const call: Call = {
     ...(await makeScope(at, run)),

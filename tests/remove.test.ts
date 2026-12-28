@@ -10,7 +10,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { at, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
+import { at, callOf, cutAt, data, held, inProject, makeCaller, me, run, sessionRecord, shownIn, workRecord } from './caller.ts'
 import { now, standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
@@ -21,7 +21,7 @@ const minutesAgo = (minutes: number): string =>
   new Date(now - minutes * 60_000).toISOString().replace('.000Z', '+00:00')
 
 const workOf = (name: string, change: Partial<Work> = {}): Files => ({
-  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
+  [`${data}/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })),
   [`${data}/${name}/request.md`]: '1. A till.',
   [`${cache}/${name}/${name}-1/scratch/CHECK/notes.txt`]: 'notes',
 })
@@ -428,7 +428,7 @@ test('every answer but an offered one that deletes leaves each file as it was', 
 test('the whole list comes on an answer of its own, and the question names the first works and agents and what is to be done before a yes', async () => {
   const names = Array.from({ length: 100 }, (_, index) => `work-${String(index)}`)
   // The branch of a project that is no longer there, which nobody can name after the yes.
-  const lost = workOf('work-0', { sessions: recorded.sessions.map((one) => ({ ...one, ...cutAt('0a1b2c3') })) })
+  const lost = workOf('work-0', { sessions: [sessionRecord(cutAt('0a1b2c3'))] })
   const works = Object.assign({}, ...names.map((name) => ({ ...workOf(name), ...agentOf(name, 'running') })), lost) as Files
   const engine = computer({ files: { ...works, [`${data}/my-settings.json`]: '{}' }, answers: [answers.list] })
   const { text, exitCode } = await remove(engine)

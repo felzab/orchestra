@@ -9,7 +9,7 @@ import { folderSection } from '../mod/ops/folder-section.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { at, faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
+import { at, faultsIn, inProject, makeCaller, run, shownIn, withGit, workRecord } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -157,7 +157,7 @@ test('a folder that may be synced is noted with the way out until the person has
     ['/shop', 'build', []],
     [synced, 'build', [{ ...wayOut, isCertain: true, service: 'Dropbox' }]],
   ] as const) {
-    const work = { '/data/orchestra/shop/work.json': JSON.stringify({ ...recorded, kind, workspace: folder }) }
+    const work = { '/data/orchestra/shop/work.json': JSON.stringify(workRecord({ kind, workspace: folder })) }
     const env = { HOME: '/home/ada', XDG_DATA_HOME: '/data' }
     const { $ } = outsideGit({ platform: 'macos', env, files: { ...files, ...work } })
     expect([folder, (await lookIn($, folder)).notes]).toEqual([folder, notes])

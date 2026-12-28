@@ -52,7 +52,7 @@ test("the person's own prompt alone lets new work go out again, also where no wo
 })
 
 test('one message answers a page and ends being away, and what it answered counts as waiting no more', { timeoutMs: loadLimit }, async ($, on) => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const engine = makeCaller(worked(me))
   const { files } = engine
   const work = `${data}/shop/work.json`
   files.set(work, JSON.stringify({ ...(JSON.parse(files.get(work) ?? '') as object), away: { since: at } }))

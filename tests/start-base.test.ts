@@ -3,7 +3,7 @@ import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { at, callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
+import { at, callOf, data, inProject, makeCaller, run, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 type Git = (...args: readonly string[]) => string
@@ -33,7 +33,7 @@ function makeShop({ after, isOpen, folder = '/shop', remotes = ['origin'], fetch
     git('push', remote, 'main')
   }
   after?.(git, files)
-  if (isOpen) files.set(`${data}/shop/work.json`, JSON.stringify(recorded))
+  if (isOpen) files.set(`${data}/shop/work.json`, JSON.stringify(workRecord()))
   const fetches: { readonly words: string; readonly init: ProcessRunInit | undefined }[] = []
   const $ = standIn(engine.$, {
     process: {
