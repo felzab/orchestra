@@ -79,9 +79,14 @@ test('a typed setup counts for config, in its own turn alone', () => {
   expect(typed && beginTurn(typed, 'two')).toBe(null)
 })
 
-test('a typed setup does not end a start that still counts', () => {
+test('a typed setup does not end a start that still counts, and is noted for its own turn alone', () => {
   const start = beginTurn(typePage(null, 'start'), 'one')
-  expect(typePage(start, 'setup')).toEqual(start)
+  const typed = typePage(start, 'setup')
+  expect(typed).toEqual({ page: 'start', turnId: null, isSetUp: true })
+  expect(isTypedCall(null, typed, 'open')).toBe(true)
+  const inTurn = beginTurn(typed, 'two')
+  expect(inTurn).toEqual({ page: 'start', turnId: 'two', isSetUp: true })
+  expect(inTurn && beginTurn(inTurn, 'three')).toEqual({ page: 'start', turnId: 'two' })
 })
 
 // Going on beside another conversation
