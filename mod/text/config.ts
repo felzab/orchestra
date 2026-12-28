@@ -1,4 +1,4 @@
-// What a model reads of the operation `config`: what its fields take, and how its work is done by hand.
+// What a model reads of the operation `config`: what its fields take.
 
 /** Where each setting is described. */
 const configPage = 'https://github.com/felzab/orchestra/blob/main/docs/configuration.md'
@@ -23,10 +23,4 @@ export const configTexts = {
   answersAlone: '"answers" is taken only with "setup" at done',
   wordsAlone: '"words" is taken only with "project"',
 
-  byHand: [
-    `Read what is set in my-settings.json, in orchestra's data folder, and in the project's .claude/orchestra/config.json. ${configPage} says where the first lies, which value counts, and lists every setting with its default.`,
-    "Change one of the person's values in my-settings.json with the Edit tool, once they have said so. Keep a value they named also where it is the default.",
-    "For the set-up, ask the person how the weekly stop, how thoroughly work is checked, fault reports, pages and, where they typed `/orchestra:setup`, going on after the weekly reset and the model of the agents are to be, and write their answers into that file beside what stands there. Only where the file is missing and they answered nothing, make it with an empty object in it.",
-    "Change one of the project's values in .claude/orchestra/config.json. Commit that file alone, once the person has said yes to its commands, and not where Git ignores it.",
-  ],
 }

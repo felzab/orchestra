@@ -91,7 +91,3 @@ export const issueSteps = {
   findHome: 'find the home folder',
   readVersions: 'read the versions',
 }
-
-export const issueByHand = [
-  'Read `skills/issue/SKILL.md` in the folder the plugin orchestra is installed in, and follow its part "Without the tool".',
-]

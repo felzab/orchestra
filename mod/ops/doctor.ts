@@ -24,10 +24,6 @@ export function doctor($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runDoctor($, call),
-    byHand: [
-      `${statusTexts.readStateFiles}.`,
-      'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
-    ],
   }
 }
 

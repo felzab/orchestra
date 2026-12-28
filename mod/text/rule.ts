@@ -1,8 +1,6 @@
 // What the coordinator reads of a ruling, for its reply to the person.
 import { asOneLine } from '../core/one-line.ts'
 import type { LedgerEntry, Ruling } from '../core/records.ts'
-import { noteByHand } from './work.ts'
-import { secretStrings } from './secrets.ts'
 
 const heldFor: Readonly<Record<Ruling['reach'], string>> = {
   question: 'for this question alone',
@@ -95,11 +93,3 @@ export const ruleSteps = {
   readQuestions: 'look for the questions that are open for the person',
   endPage: 'note that the page was answered, once what the person said was recorded',
 }
-
-export const ruleByHand: readonly string[] = [
-  `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
-  "Quote the person's words in one line of byhand.md, and say there whether they hold for this question, this session or this work.",
-  'Where the words answer all of a page, set the state of its round that waits to "answered" in asked/<page>.json.',
-  'To take back the yes to a command, delete the file in policies/ whose "question" is that command.',
-  noteByHand,
-]

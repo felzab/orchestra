@@ -9,7 +9,6 @@ import { goesOnByItself, readStand } from '../io/week-held.ts'
 import { nameFile, ran } from '../io/work.ts'
 import { estimateTexts, type Hold } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand } from '../text/work.ts'
 import { sayStand } from './end-check.ts'
 import { type CheckStand, findCheckStand, isCheckOut, readRecords, type Records, sayEnd, sayWeek } from './likely-end.ts'
 import { placeOf } from './sections.ts'
@@ -22,7 +21,6 @@ export function estimate($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runEstimate($, call),
-    byHand: ['Say that there is no computed end, and give no figure from memory.', noteByHand],
   }
 }
 

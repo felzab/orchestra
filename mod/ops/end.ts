@@ -29,7 +29,7 @@ import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { noteByHand, workSteps } from '../text/work.ts'
+import { workSteps } from '../text/work.ts'
 import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-check.ts'
 import { askAboutAgents } from './end-agents.ts'
 import { clearTrees } from './end-trees.ts'
@@ -63,18 +63,6 @@ export function end($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runEnd($, call),
-    byHand: [
-      'Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.',
-      'Go on only once somebody who did not build it has checked what stands, or where the person said that the work ends here.',
-      "Name each agent's tree that git worktree list prints, and leave it.",
-      "Name each step, fault of a dependency and question to the person that the ledger holds open, and say that no later start shows them.",
-      "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
-      'Write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.',
-      "Where a further stage of the work is still to be built, write what it builds into the session's nextStage in work.json. Where the person no longer wants it, take that field out.",
-      "Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.",
-      "Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it.",
-      noteByHand,
-    ],
   }
 }
 

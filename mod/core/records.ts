@@ -1,4 +1,4 @@
-// The forms of orchestra's files. The page docs/state.md describes every one.
+// The forms of orchestra's files.
 //
 // Each file has its interface here and, below, one schema. The compiler holds the names of a schema's fields to those of
 // its interface, but for `LogLine`, which takes any name beside those of its kind. The kinds, and which field may be empty,
@@ -289,29 +289,27 @@ export interface Report {
 /**
  * The kinds of the log's lines. `KindFields` names the fields of those the program reads again. Two more carry a field of
  * their own: `stopped` carries `finish`, true where the person let the agents finish, and `ended` carries `state`, one of
- * `ended`, `failed` and `stopped`. docs/state.md lists every kind.
+ * `ended`, `failed` and `stopped`.
  */
-export const logKinds = [
-  'opened',
-  'wentOn',
-  'configured',
-  'overridden',
-  'refused',
-  'fault',
-  'usage',
-  'reported',
-  'ended',
-  'messaged',
-  'stopped',
-  'stopLifted',
-  'treeMade',
-  'gateRan',
-  'swept',
-  'heldPrompt',
-  'away',
-  'ending',
-] as const
-export type LogKind = (typeof logKinds)[number]
+export type LogKind =
+  | 'opened'
+  | 'wentOn'
+  | 'configured'
+  | 'overridden'
+  | 'refused'
+  | 'fault'
+  | 'usage'
+  | 'reported'
+  | 'ended'
+  | 'messaged'
+  | 'stopped'
+  | 'stopLifted'
+  | 'treeMade'
+  | 'gateRan'
+  | 'swept'
+  | 'heldPrompt'
+  | 'away'
+  | 'ending'
 
 /** An agent's tree, noted by the agent's id before its set-up starts, since no record knows it yet. */
 interface TreeMade {
@@ -783,15 +781,4 @@ export function nextEntryIds(lines: readonly LedgerLine[], count: number): reado
     return number > most ? number : most
   }, 0n)
   return Array.from({ length: count }, (_, index) => `L-${String(highest + BigInt(index + 1))}`)
-}
-
-/**
- * What stands in `byhand.md`, one text for each line, without its hyphen. The form of a line is
- * `- <time> · <operation> · <what was done> · <evidence>`, and one that was written otherwise is given all the same.
- */
-export function readByHand(text: string): readonly string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim().replace(/^- +/, ''))
-    .filter((line) => line !== '')
 }

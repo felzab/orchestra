@@ -19,7 +19,6 @@ import {
   fileSchemas,
   isOfKind,
   openEntries,
-  readByHand,
   writtenKinds,
 } from '../mod/core/records.ts'
 import type {
@@ -454,11 +453,6 @@ test('an entry stays open over the sessions of a work until a line closes it', (
     { id: 'L-1', at, kind: 'step', text: 'Mend the total.', addedLater: 'high', holder: 'CART' },
     { id: 'L-3', at, kind: 'of-a-later-release', text: 'Something new.', holder: 'coordinator', trigger: 'go-on' },
   ])
-})
-
-test('each line of byhand.md is read, in its form or not', () => {
-  const line = '2026-01-02T03:04:05+01:00 · close · closed L-2 · the key is there'
-  expect(readByHand(`- ${line}\r\n\nclosed L-3 too\n`)).toEqual([line, 'closed L-3 too'])
 })
 
 // Written and read back by the store

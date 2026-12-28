@@ -111,8 +111,7 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
   for (const [platform, fault, told] of [
     ['linux', undefined, /-1\.html/],
     ['windows', undefined, /-1\.html/],
-    // The recipe, up to its last line.
-    ['linux', 'join', /Ask the person the questions in the dialog[^]*byhand\.md/],
+    ['linux', 'join', /"show" did not finish/],
     ['windows', 'held', /could not change \S+-1\.html: another program holds it/],
   ] as const) {
     const isWhole = fault === undefined

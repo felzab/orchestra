@@ -8,7 +8,6 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { noteByHand } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
 
 const begins =
@@ -46,13 +45,4 @@ test('a start lists what ended works left open in the project, in a linked workt
     for (const path of [...standing.keys()]) if (path.startsWith(list)) standing.delete(path)
     expect((await call(input)).text).not.toContain(startViewTexts.leftWaits)
   }
-})
-
-test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {
-  // They enter no ruling, no entry of the ledger and no note.
-  const others = ['override']
-  const without = makeRegistry(makeCaller().$)
-    .operations.filter(({ name, changes }) => changes === 'the work' && !others.includes(name))
-    .filter(({ byHand }) => byHand.at(-1) !== noteByHand)
-  expect(without.map(({ name }) => name)).toEqual([])
 })

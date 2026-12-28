@@ -35,10 +35,6 @@ export function stop($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'outside the work',
     handler: (call) => runStop($, call),
-    byHand: [
-      "Stop each of orchestra's agents that runs with Claude Code's own TaskStop, or, before a change of account, let each one end by itself.",
-      'Make no Agent call and send no message to an agent that has ended, until the person says to go on.',
-    ],
   }
 }
 

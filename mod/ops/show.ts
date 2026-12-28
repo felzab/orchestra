@@ -26,7 +26,6 @@ import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { fixedWords } from '../text/page-input.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { showSteps, showTexts } from '../text/show.ts'
-import { noteByHand } from '../text/work.ts'
 import { publishWay } from './show-publish.ts'
 
 export function show($: EngineInterface): Operation {
@@ -38,12 +37,6 @@ export function show($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runShow($, call),
-    byHand: [
-      'Ask the person the questions in the dialog, at most four at a time: each with all its options, the recommended one first, and what speaks for it. The dialog takes four options: where a question has more, write them all into its text and offer the likeliest.',
-      'Name on the lines below each question the whole path of every picture that belongs to it, so that the person can open it.',
-      'See that rulings.jsonl in the work\'s folder holds each answer, and record one that is missing with the operation "rule", in the person\'s words.',
-      noteByHand,
-    ],
   }
 }
 

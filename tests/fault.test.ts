@@ -7,8 +7,8 @@ import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
 import { writeText } from '../mod/io/store.ts'
 import { step } from '../mod/io/work.ts'
+import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
-import { noteByHand } from '../mod/text/work.ts'
 import { call, faultsIn, makeCaller, planted, shownIn } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
@@ -360,7 +360,7 @@ test('where even the recording fails there is a sentence, and the person hears o
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: false })
 })
 
-test('on a full disk a call says so without the steps by hand, which write files too, and it is no fault', async () => {
+test('on a full disk a call says so and names its step, and it is no fault', async () => {
   for (const caller of ['person', 'coordinator'] as const) {
     const engine = makeCaller()
     const write = (path: string) => Promise.reject(refusal(`$.fs.write(${path}) failed: ENOSPC`))
@@ -369,10 +369,10 @@ test('on a full disk a call says so without the steps by hand, which write files
       await step('write the plan', () => writeText($, scope, `${data}/shop/plan.json`, '{}'))
       return { kind: 'ran', text: 'done' }
     })
-    const answer = { text: faultTexts.full('planted'), exitCode: 1 }
+    const answer = { text: commandStrings.broke('planted', faultTexts.full, 'write the plan'), exitCode: 1 }
     // Twice, since the person who did not type the call is shown the sentence once.
-    for (let round = 0; round < 2; round += 1) expect(await call({ $ }, { ...breaks, byHand: [noteByHand] }, caller)).toEqual(answer)
-    expect([shownIn(engine), faultsIn(engine)]).toEqual([caller === 'person' ? [] : [faultTexts.full(null)], []])
+    for (let round = 0; round < 2; round += 1) expect(await call({ $ }, breaks, caller)).toEqual(answer)
+    expect([shownIn(engine), faultsIn(engine)]).toEqual([caller === 'person' ? [] : [faultTexts.full], []])
   }
 })
 

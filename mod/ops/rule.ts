@@ -20,7 +20,7 @@ import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { shownAs } from '../text/command-approval.ts'
 import { configFileTexts } from '../text/config-file.ts'
-import { ruleByHand, ruleSteps, ruleTexts } from '../text/rule.ts'
+import { ruleSteps, ruleTexts } from '../text/rule.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
@@ -60,7 +60,6 @@ export function rule($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runRule($, call),
-    byHand: ruleByHand,
   }
 }
 

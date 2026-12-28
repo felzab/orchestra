@@ -78,7 +78,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     workFolder: paths.workFolder(roots, '<work>'),
     workFile: paths.workFile(work),
     requestFile: paths.requestFile(work),
-    byHandFile: paths.byHandFile(work),
     rulingsFile: paths.rulingsFile(work),
     logFolder: paths.logFolder(work),
     ledgerFolder: paths.ledgerFolder(work),

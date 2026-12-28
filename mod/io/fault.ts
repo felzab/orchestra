@@ -76,7 +76,7 @@ export async function recordFault(
   underWay += 1
   try {
     // Told once in a conversation, as a fault is.
-    if (isDiskFull(error)) return { text: faultTexts.full(null), isFirst: await isNews($, 'ENOSPC') }
+    if (isDiskFull(error)) return { text: faultTexts.full, isFirst: await isNews($, 'ENOSPC') }
     const known = scope ?? (await recallScope($))
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }

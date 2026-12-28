@@ -3,7 +3,7 @@
 // The order is: the fields, who calls, the folder, the handler. Nothing is read or changed for a call whose fields are
 // wrong.
 import type { EngineInterface, ToolCallResult } from 'claude-code'
-import { isDiskFull, StepFailed } from '../core/fault.ts'
+import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import type { LogKind } from '../core/records.ts'
@@ -17,7 +17,6 @@ import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
-import { noteByHand } from '../text/work.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { placeOf, tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
@@ -114,25 +113,21 @@ export async function answerCall(
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
-    // Steps by hand that end in a line in a file fail on a full disk too, and some have changed Git by then.
-    if (isDiskFull(error) && operation.byHand.includes(noteByHand)) {
-      return finish({ text: faultTexts.full(operation.name), exitCode: exitCodes.failed })
-    }
     const broken = error instanceof StepFailed ? error.step : null
     return finish({
-      text: commandStrings.broke(operation.name, told, broken, operation.byHand),
+      text: commandStrings.broke(operation.name, told, broken),
       exitCode: exitCodes.failed,
     })
   }
 }
 
 /**
- * For a `.catch`: the sentence on a fault that came up past the dispatch, above all for a call that ran out of its time,
- * with the steps that do its work by hand. It is `null` where orchestra has no such operation.
+ * For a `.catch`: the answer to a call that broke past the dispatch, above all one that ran out of its time. It is `null`
+ * where orchestra has no such operation.
  */
 export function breakOff($: EngineInterface, operation: string | null, told: string): string | null {
   const found = operation === null ? null : findOperation(makeRegistry($), operation)
-  return found && commandStrings.broke(found.name, told, null, found.byHand)
+  return found && commandStrings.broke(found.name, told, null)
 }
 
 const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }

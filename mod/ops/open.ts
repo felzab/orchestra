@@ -36,8 +36,7 @@ import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { checkTexts, wishTexts } from '../text/check.ts'
-import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
-import { heldByHand, mineByHand } from './begin.ts'
+import { workSteps, workTexts } from '../text/work.ts'
 import { callOfCheck, withoutHarm } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
@@ -95,19 +94,6 @@ export function open($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runOpen($, call),
-    byHand: [
-      `Write no key, password or other secret into work.json or request.md, and put "${secretStrings.removed}" in its place.`,
-      'For words to add to a work that stands, put each into its request.md under the next number, and go to the last step.',
-      'For the kind build make nothing in a folder that a service syncs, and set up no Git in the home folder, at the root of a drive or in all of Desktop, Documents or Downloads. Where a sync is not sure, ask the person first.',
-      `Read ${heldByHand}. Where it names another conversation whose session has no end, ask the person before going on, and open nothing while a session of the same work has none.`,
-      `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them. The workspace is what git rev-parse --show-toplevel prints, and without Git the folder's path with forward slashes, on Windows as C:/Users/ada/shop.`,
-      `Write this conversation into the folder's file in held/: ${mineByHand}.`,
-      'For the kinds research and question go to the last step.',
-      "Where the folder has Git and a commit, make the session's branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>, and then write it, its base and isBranchOurs at true into work.json. Where Git refuses, change nothing and tell the person what it said. The branch is named as the session. The base is the entry base in .claude/orchestra/config.json, or else the default branch of the remote, which git symbolic-ref --short refs/remotes/origin/HEAD prints; without either leave it out. Start from origin/<base> where there is no local branch of that name, or where git merge-base --is-ancestor <base> origin/<base> ends with 0. In work.json the base stands without origin/ in front. In a linked worktree make none, and write down the one that is checked out, with isBranchOurs at false.",
-      'Write each part of this step into written/ before you take it. Where the folder has no Git, run git init -b main there, and set core.autocrlf to false and core.longpaths to true. Where it has Git and no commit yet, leave those three out. Where git config user.name or git config user.email prints nothing, set Orchestra and orchestra@localhost for this repository alone, since Git makes no commit without them. Write .claude/worktrees/, .env*, *.pem and ~$* into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. The sessions stay on that one branch, with isBranchOurs at false.',
-      'Write into the session in work.json what git rev-parse HEAD prints as beganAt and the paths git -c core.quotePath=false status --porcelain -uall prints as carried, and into remote what git remote get-url origin prints, without a password. Send out nobody before that.',
-      noteByHand,
-    ],
   }
 }
 

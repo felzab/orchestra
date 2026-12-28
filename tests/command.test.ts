@@ -2,6 +2,7 @@ import type { CommandRunInput, EngineInterface, SessionMeasureInput } from 'clau
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { awayTexts } from '../mod/text/away.ts'
+import { commandStrings } from '../mod/text/commands.ts'
 import { broken as breaks, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
@@ -44,11 +45,11 @@ const noOrigin = undefined as unknown as CommandRunInput['origin']
 
 // No test here gives the mod a disk, a clock or a process, so each of its handlers breaks at its first call.
 
-test('a broken command ends with 1 and prints how its work is done by hand', { timeoutMs: loadLimit }, async ($) => {
+test('a broken command ends with 1 and says that Claude can do its work by hand', { timeoutMs: loadLimit }, async ($) => {
   const { text, exitCode } = await $.command.run(typed('orchestra:status'))
   expect(exitCode).toBe(1)
   expect(text).toStartWith('"status" did not finish.')
-  expect(text).toContain('1. Read the state files that docs/state.md names')
+  expect(text).toContain(commandStrings.withoutOrchestra)
 })
 
 test('a fault outside an operation ends a command with 1 too, and not as if it had run', { timeoutMs: loadLimit }, async ($) => {
@@ -59,7 +60,7 @@ test('a fault outside an operation ends a command with 1 too, and not as if it h
   const { text, exitCode } = await broken('status')
   expect(exitCode).toBe(1)
   expect(text).toStartWith('"status" did not finish.')
-  expect(text).toContain('1. Read the state files that docs/state.md names')
+  expect(text).toContain(commandStrings.withoutOrchestra)
   // What was typed may be anything, so a word that is no operation is not said of a fault.
   expect((await broken('a-secret')).text).not.toContain('a-secret')
 })
@@ -99,7 +100,7 @@ test('what a broken handler stands in front of goes on', { timeoutMs: loadLimit 
   const ended = await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
   expect(ended.sessionId).toBe('beneath')
   expect((await $.session.measure(measured)).changed).toEqual(['cost'])
-  expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
+  expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain(commandStrings.withoutOrchestra)
 })
 
 test('words typed after /orchestra:stop that are no field end with saying how to type it', async () => {

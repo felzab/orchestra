@@ -10,7 +10,7 @@ import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
 import { endUnreadable, ran, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
-import { issueByHand, issueSteps as steps, issueTexts as texts } from '../text/issue.ts'
+import { issueSteps as steps, issueTexts as texts } from '../text/issue.ts'
 import { secretStrings } from '../text/secrets.ts'
 
 /** A text that cannot word a further line. */
@@ -51,7 +51,6 @@ export function issue($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => writeIssue($, call),
-    byHand: issueByHand,
   }
 }
 

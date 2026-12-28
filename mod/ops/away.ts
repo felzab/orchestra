@@ -12,7 +12,6 @@ import { readStand, untilReset } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { findWay } from './end-check.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
-import { noteByHand } from '../text/work.ts'
 
 type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
 
@@ -36,11 +35,6 @@ export function away($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runAway($, call),
-    byHand: [
-      'As the person leaves: open no dialog, keep each question to them in your reply, and leave a call that asks for their permission until they are back.',
-      `As they write again: say that they count as back and name what waited. Where work.json in the work's folder still holds the field away, take it out.`,
-      noteByHand,
-    ],
   }
 }
 

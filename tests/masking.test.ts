@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
@@ -6,7 +5,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, held, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import { callOf, data, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
@@ -16,7 +15,6 @@ const unknown = `plum.${'orchard'.repeat(4)}`
 const { removed, notKept } = secretStrings
 
 const shop = `${data}/shop`
-const byHandPath = `${shop}/byhand.md`
 const request = ['Make a shop.']
 
 type Redact = (text: string) => Promise<string>
@@ -86,41 +84,6 @@ test('the reason of a new level is masked as well', async () => {
   expectNowhere(folder, answer, key)
 })
 
-test('the steps by hand say that no secret is written down', async () => {
-  const folder = folderOf()
-  const fs = { ...folder.$.fs, write: () => Promise.reject(new Error('no space left')) }
-  const $ = { ...folder.$, fs } as unknown as EngineInterface
-  const { text, exitCode } = await call({ ...folder, $ }, 'open', { work: 'shop', kind: 'research', request })
-  expect(exitCode).toBe(1)
-  expect(text).toContain(
-    `1. Write no key, password or other secret into work.json or request.md, and put "${removed}" in its place.`,
-  )
-})
-
-// What was done by hand
-
-const line = (what: string): string => `- 2026-01-02T01:00:00+00:00 · amend · ${what} · request.md`
-const withLines = (...lines: readonly string[]): Given => ({
-  files: { ...worked(me).files, [byHandPath]: `${lines.join('\n')}\n` },
-})
-
-test('lines done by hand are shown without a secret, also one that runs over several, and their file stays', async () => {
-  // A private key is known by its first line alone, so the lines are looked at together.
-  const edge = (word: string): string => ['-----', word, ' PRIVATE ', 'KEY-----'].join('')
-  const body = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4Zq7Rw2Lx']
-  const privateKey = [edge('BEGIN'), ...body, edge('END')].join('\n')
-  const given = withLines(line(`use ${key}`), line(`and ${unknown}`), line(`or ${privateKey}`), line('nothing'))
-  const folder = folderOf(given)
-  const answer = await call(folder, 'begin', {})
-  const shown = [`use ${removed}`, `and ${removed}`, `or ${removed}`, 'nothing'].map((what) => line(what).slice(2))
-  expect(answer.text).toContain(
-    [workTexts.byHand(byHandPath), ...shown.map((one) => `> ${one}`), workTexts.byHandSecret(byHandPath)].join('\n'),
-  )
-  expect(folder.files.get(byHandPath)).toBe(given.files?.[byHandPath])
-  folder.files.delete(byHandPath)
-  expectNowhere(folder, answer, key, unknown, ...body)
-})
-
 // Where Claude Code's masking breaks
 
 test('a fault of the masking is shown to the person once, whoever called', async () => {
@@ -142,8 +105,4 @@ test('a fault of the masking is shown to the person once, whoever called', async
   const answer = await call(again, 'open', input)
   expect(answer.text).toStartWith(workTexts.openAlready('shop-1', 'shop'))
   expect(timesIn(answer.text, fault)).toBe(1)
-
-  const begun = folderOf(withLines(line('nothing')), breakDown)
-  expect(timesIn((await call(begun, 'begin', {})).text, fault)).toBe(1)
-  expect(begun.files.has(held)).toBe(true)
 })

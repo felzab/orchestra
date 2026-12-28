@@ -20,7 +20,6 @@ import { configProjectTexts } from '../text/config-project.ts'
 import { faultTexts } from '../text/faults.ts'
 import { askable } from '../text/setup.ts'
 import { storeTexts } from '../text/store.ts'
-import { noteByHand } from '../text/work.ts'
 import { askAtOnce, holdKey, isFileChanged, saveProject } from './config-project.ts'
 import { answerSetUp } from './config-setup.ts'
 
@@ -67,7 +66,6 @@ export function config($: EngineInterface): Operation {
       return names.length === 0 ? 'nothing' : touchOf(names)
     },
     handler: (call) => runAndAsk($, call),
-    byHand: [...configTexts.byHand, noteByHand],
   }
 }
 

@@ -621,7 +621,7 @@ test('a start names the stop from 10 points below it on, says above it when new 
   ]
   for (const [given, line] of cases) {
     const { $ } = folderOf({ settings: { usageStopPercent: 90 }, ...given })
-    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, unreadable: [] }
     const part = startParts($, view).find(({ name }) => name === 'the week')
     const lines = await part?.lines((await makeScope($, run)) as Call)
     expect([given, lines]).toEqual([given, line === null ? [] : [line]])
@@ -639,7 +639,7 @@ test('a start at the stop gives the message on it for the reply, and the end of 
   ]
   for (const [what, given, says] of cases) {
     const folder = folderOf(given)
-    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, unreadable: [] }
     const part = startParts(folder.$, view).find(({ name }) => name === 'the week')
     const [line, ...more] = (await part?.lines((await makeScope(folder.$, run)) as Call)) ?? []
     expect([what, line, more]).toEqual([what, expect.stringContaining(says), []])

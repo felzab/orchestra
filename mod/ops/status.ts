@@ -39,7 +39,6 @@ export function status($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runStatus($, call),
-    byHand: [`${statusTexts.readStateFiles}: work.json, held/ and log/.`],
   }
 }
 

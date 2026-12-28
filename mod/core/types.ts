@@ -71,8 +71,6 @@ export interface Operation {
   readonly callers: readonly Exclude<Caller, 'agent'>[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
   readonly handler: (call: Call) => Promise<Outcome | Passable>
-  /** The steps that do the work without the program, one entry a step. */
-  readonly byHand: readonly string[]
 }
 
 /** What each handler of an event hands down, and with it each function that reads or writes. */

@@ -94,7 +94,6 @@ function call({ $ }: Engine, operation: string, caller: Caller = 'person', input
     callers: ['coordinator'],
     changes: 'nothing',
     handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
-    byHand: ['Do nothing.'],
   }
   return answerCall(
     $,

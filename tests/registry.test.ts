@@ -3,9 +3,9 @@ import type { Operation } from '../mod/core/types.ts'
 import { changesOf, hasTool, makeRegistry, mayCall } from '../mod/ops/registry.ts'
 import { callers, callOf, makeCaller, ran } from './caller.ts'
 
-test('each operation says what it does and how its work is done by hand', () => {
-  for (const { name, summary, byHand } of makeRegistry(makeCaller().$).operations) {
-    expect([name, summary === '', byHand.length === 0 || byHand.includes('')]).toEqual([name, false, false])
+test('each operation says what it does', () => {
+  for (const { name, summary } of makeRegistry(makeCaller().$).operations) {
+    expect([name, summary === '']).toEqual([name, false])
   }
 })
 

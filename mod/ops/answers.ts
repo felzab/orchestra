@@ -19,7 +19,7 @@ import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
 import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
 import { maskValue } from '../io/words.ts'
 import { ran, step } from '../io/work.ts'
-import { answersByHand, answersSteps, answersTexts } from '../text/answers.ts'
+import { answersSteps, answersTexts } from '../text/answers.ts'
 import { ruleTexts } from '../text/rule.ts'
 import { secretStrings } from '../text/secrets.ts'
 
@@ -37,7 +37,6 @@ export function answers($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => recordAnswers($, call, findBlock(call.input.block as string) as Block),
-    byHand: answersByHand,
   }
 }
 

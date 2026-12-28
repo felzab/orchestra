@@ -20,10 +20,7 @@ export const faultTexts = {
   unsaved: (operation: string | null, isAnswered = false) =>
     `${broke(operation, isAnswered)} What a report needs could not be saved. Type /orchestra:do doctor to test orchestra's files.`,
   /** Claude reads it too, so it asks nobody to free space: Claude could delete files for that. */
-  full: (operation: string | null) =>
-    operation === null
-      ? 'The disk is full, so orchestra could not save something. It saves again once there is space.'
-      : `The disk is full, so "${operation}" did not finish. The same call works once there is space.`,
+  full: 'The disk is full, so orchestra could not save something. It saves again once there is space.',
   /** `call` is Claude Code's own name for it, such as `$.env.set`. */
   refused: (call: string) => `Claude Code did not carry out ${call} for orchestra.`,
   held: (file: string) => `${storeTexts.notChanged(`"${file}"`)} Try again soon.`,

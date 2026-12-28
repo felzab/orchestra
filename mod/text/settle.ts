@@ -1,6 +1,4 @@
 // What Claude or the person reads where `settle` is called.
-import { secretStrings } from './secrets.ts'
-import { noteByHand } from './work.ts'
 
 const listed = (parts: readonly string[]): string => parts.join(', ')
 /** A text of the caller's, so that a line break in it cannot word a line of orchestra's own. */
@@ -64,11 +62,3 @@ export const settleSteps = {
   writeLedger: 'write the ledger of the work',
   closeLeft: 'close what an ended work left',
 }
-
-export const settleByHand: readonly string[] = [
-  `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
-  'For each entry of the ledger that is done with, write its id, how it ended, as fixed, not a defect, moot or ruled, and the evidence.',
-  'For each new entry, write its kind, its text and who holds it.',
-  "For an entry that an ended work left, such as shop-L-7, write its evidence into the byhand.md of that work, and delete the one file of that name below waiting/ in orchestra's data folder.",
-  noteByHand,
-]

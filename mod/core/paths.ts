@@ -69,7 +69,6 @@ export function isInWork(roots: Roots, path: string): boolean {
 export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
 export const requestFile = (folder: string): string => `${folder}/request.md`
-export const byHandFile = (folder: string): string => `${folder}/byhand.md`
 export const rulingsFile = (folder: string): string => `${folder}/rulings.jsonl`
 export const logFolder = (folder: string): string => `${folder}/log`
 export const ledgerFolder = (folder: string): string => `${folder}/ledger`

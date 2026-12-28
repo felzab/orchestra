@@ -8,7 +8,7 @@ import { inBrief, sentence } from './entries.ts'
 import { inConversation, moment } from './holder.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
-import { quote, statePage, workTexts } from './work.ts'
+import { quote, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
 
@@ -196,7 +196,6 @@ export const statusTexts = {
   anAgent: 'an agent that checks the work',
 
   // Without the program. The page does not lie in the person's folder.
-  readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
   /** Behind the short version, which the person gets. */
   isShort: 'All details: `/orchestra:status full`',

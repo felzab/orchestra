@@ -15,7 +15,7 @@ import { closeLeft, readLeft } from '../io/waiting.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
+import { settleFields, settleSteps, settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 
 interface Close {
@@ -100,7 +100,6 @@ export function settle($: EngineInterface): Operation {
     // What an ended work left is closed from any conversation, whoever has the folder.
     changes: (given) => ((given.close ?? []) as unknown as readonly Close[]).some(isLeft) ? 'outside the work' : 'the work',
     handler: (call) => runSettle($, call),
-    byHand: settleByHand,
   }
 }
 

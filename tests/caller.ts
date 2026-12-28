@@ -96,7 +96,6 @@ export const planted = (handler: Operation['handler'], changes: Operation['chang
   callers: ['coordinator'],
   changes,
   handler,
-  byHand: ['Do the first thing.', 'Then do the second.'],
 })
 
 export const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))

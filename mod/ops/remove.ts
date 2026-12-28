@@ -28,7 +28,6 @@ import { isTemporary, reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
 import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
-import { statePage } from '../text/work.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
@@ -52,9 +51,6 @@ export function remove($: EngineInterface): Operation {
     // To take the folder would mark the agents of the conversation that holds it as stopped, before anybody has answered.
     changes: 'outside the work',
     handler: (call) => runRemove($, call),
-    byHand: [
-      `Delete the files and folders yourself that ${statePage}#a-work-is-to-go-altogether lists. Claude never does this by hand.`,
-    ],
   }
 }
 
