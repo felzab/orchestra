@@ -213,7 +213,7 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
     // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
     const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
     if (paths.length === 0) return null
-    // One that git does not ignore would count as the agent's work. It ends with 1 where it ignores none of them.
+    // Claude Code copies none that git does not ignore. It ends with 1 where it ignores none of them.
     const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
     if (ignored.kind === 'refused' && ignored.code === 1) return null
     if (ignored.kind !== 'done') return treeFallbackTexts.notCopied(ignored.words)

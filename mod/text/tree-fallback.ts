@@ -15,7 +15,7 @@ export const treeFallbackTexts = {
     `branch ${branch}: switch that folder to another branch in Git, then send the message again.`,
   otherBranch: (other: string, branch: string): string =>
     `The agent's copy of the project is gone. It stood on the Git branch ${other} and not on the agent's own, ` +
-    `${branch}, so orchestra does not make it again. What it committed stands on ${other}.`,
+    `${branch}, so orchestra does not make it again.`,
   noBranch: (commit: string): string =>
     `The agent's copy of the project is gone. It stood on the Git commit ${commit}, which no branch holds, and Git would ` +
     `lose that commit with a new copy: keep it by \`git branch <a new name> ${commit}\`, then send the message again.`,
@@ -25,8 +25,8 @@ export const treeFallbackTexts = {
 
   /** What the agent reads at the start of its turn. */
   again: (branch: string): string =>
-    `Your copy of the project was gone, so orchestra made it again. What you committed is on your Git branch ${branch}, ` +
-    'and what you had not committed is lost: read a file again before you build on what you knew of it.',
+    `Your copy of the project was gone, so orchestra made it again, on your Git branch ${branch}. What you had written ` +
+    'there is lost: read a file again before you build on what you knew of it.',
   anew: (branch: string): string =>
     'Your copy of the project is new, since your earlier one was removed with its Git branch. ' +
     `Your new Git branch is ${branch}: read a file again before you build on what you knew of it.`,
