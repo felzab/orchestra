@@ -118,7 +118,7 @@ offered() {
   echo "$1 was offered $2"
   local other
   other=$(grep -o '"[^"]*"' <<<"$2" | grep -vxE '"(tools|offered|Agent|Task|Read|Edit|Write|EndConversation|mcp__orchestra__[a-z-]+)"' || true)
-  other+=$(grep -oE '"mcp__orchestra__(config|gate|land|render)"' <<<"$2" || true)
+  other+=$(grep -oE '"mcp__orchestra__(config|gate|render)"' <<<"$2" || true)
   [ -z "$other" ] || fail "$1 was offered more than session names: $other"
 }
 
@@ -196,13 +196,13 @@ file, and make the call that `open` gives, its name included. Nobody here has a 
 the prompt of that call that the result is in no commit and stands in notes.txt of this folder, by its full path. Once
 the agent has answered, call `end` and end your turn with one line.'
     # Nothing the model calls can run a command: of the built-in tools it has these four, of the account's connectors
-    # none, and of orchestra's not `gate`, `land` and `render`, which start a program of the project or a browser, nor
-    # `config`, which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
-    # `offered` names these four too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
+    # none, and of orchestra's not `gate` and `render`, which start a program of the project or a browser, nor `config`,
+    # which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
+    # `offered` names these three too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
     # out. Each limit is far above what a run took: 0.26 USD by Claude Code's own estimate, and 14 seconds of waiting for
     # the agent.
     tools=(--tools Read,Edit,Write,Agent)
-    tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
+    tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__render)
     # `end` runs Git in the agent's copy, which lies below this folder, so nobody may write there what Git would read.
     tools+=('Edit(/.claude/worktrees/**)')
     code=0
