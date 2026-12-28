@@ -51,7 +51,8 @@ const copying = [
     'and the letters a to f between `_` and `.db`.',
   '  Open no work here. Where the copy went through, the reply is this:',
   '> Your copy is ready. Open the folder `<to>` in a new conversation and send this: `/orchestra:start <the request, word for ' +
-    'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
+    'word>. When it is done, offer to copy the result back to <from>.` In a terminal you can stay in this conversation: type ' +
+    '`/cd <to>` first.',
   '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
     'or once the person says that it does not matter.',
 ]
