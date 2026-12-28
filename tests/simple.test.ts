@@ -1179,13 +1179,14 @@ test('of two who check all of a first build at once the first by its number look
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
-test('a check of more than about 5,000 lines gets one agent more, for what is missing, and one of fewer gets none', async () => {
+test('a check of more than about 5,000 lines gets one agent more, for the harm that its size asks for, and one of fewer gets none', async () => {
   const theirs = 'Make this happen: a wrong sum.'
-  for (const [way, count, isAsked] of [['simple', 6000, true], ['thorough', 6000, true], ['simple', 4000, false]] as const) {
+  for (const [way, count, isAsked] of [['simple', 6000, true], ['simple', 21_000, true], ['thorough', 6000, true], ['simple', 4000, false]] as const) {
     const folder = folderOf()
     const { text } = await folder.call('open', { ...wish, way })
     const what = [way, count]
-    // Sends all of one check but the one for what is missing, and has the repair looked at, before the end is called at all.
+    const isOwn = way === 'simple' && count === 6000
+    // Sends all of one check but the one that is asked for then, and has the repair looked at, before the end is called at all.
     const check = async (path: string, first: string, second: string): Promise<void> => {
       folder.change(path, lines(count))
       // No lock file makes a work large.
@@ -1200,10 +1201,11 @@ test('a check of more than about 5,000 lines gets one agent more, for what is mi
     }
     const askedFor = async (name: string): Promise<void> => {
       const early = await folder.call('end')
-      expect([what, early.exitCode, early.text.includes(`"name": "${name}"`), early.text.includes(texts.missingHarm)]).toEqual([what, 1, true, true])
-      const { order } = await folder.send(early.text, '')
-      expect([what, order.includes('make this happen: I am told that everything is finished'), order.includes(checkOrderTexts.all)]).toEqual([what, true, false])
-      await folder.answer(name, 'Nothing is missing.')
+      expect([what, early.exitCode, early.text.includes(`"name": "${name}"`), early.text.includes(texts.missingHarm)]).toEqual([what, 1, true, !isOwn])
+      expect([what, early.text.includes("this work's own harm")]).toEqual([what, isOwn || way === 'thorough'])
+      const { order } = await folder.send(early.text, isOwn ? theirs : '')
+      expect([what, order.includes(`make this happen: ${isOwn ? 'a wrong sum' : 'I am told that everything is finished'}`), order.includes(checkOrderTexts.all)]).toEqual([what, true, false])
+      await folder.answer(name, 'It holds.')
       await folder.wait()
     }
     await check('till.ts', 'CHECK', 'CHECK-2')

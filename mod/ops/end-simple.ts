@@ -16,7 +16,7 @@ import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
-import { checkOrderTexts, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
+import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, sizeOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
@@ -62,18 +62,19 @@ export async function askCheck($: EngineInterface, facts: EndFacts): Promise<str
 }
 
 /**
- * How many went out for one harm beside the last fresh check of all, or `null` where that one had no more to look at than one
- * agent reads well. It counts from the check of all before it, or from the start.
+ * How many lines the last fresh check of all had to look at and how many looked for one harm beside it, or `null` where the
+ * lines were no more than one agent reads well. It counts from the check of all before it, or from the start.
  */
-async function harmsBesideLarge($: EngineInterface, { call, session }: Where, looks: readonly Asked[]): Promise<number | null> {
+async function harmsBesideLarge($: EngineInterface, { call, session }: Where, looks: readonly Asked[]): Promise<{ readonly size: number; readonly harms: number } | null> {
   const at = looks.findLastIndex(({ isOneHarm, isAgain }) => !isOneHarm && !isAgain)
   const commit = looks[at]?.commit ?? null
   if (commit === null) return null
   // Several who go out at once look at the same commit and are one check.
   const before = looks.findLastIndex((one, index) => index < at && !one.isOneHarm && one.commit !== commit)
   const base = looks[before]?.commit ?? session.beganAt ?? null
-  if (base === null || (await sizeOf($, call.place.workspace, base, commit)) <= linesOfLargeCheck) return null
-  return looks.slice(before + 1).filter((one) => one.isOneHarm && !one.isAgain && one.commit !== base).length
+  const size = base === null ? 0 : await sizeOf($, call.place.workspace, base, commit)
+  if (size <= linesOfLargeCheck) return null
+  return { size, harms: looks.slice(before + 1).filter((one) => one.isOneHarm && !one.isAgain && one.commit !== base).length }
 }
 
 async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string | null> {
@@ -107,9 +108,10 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built === null || built.paths.length > 0) return askLook(first, before.commit)
   }
   const isHarmful = session.way === 'thorough' && isByNew
-  const harms = await harmsBesideLarge($, facts, looks)
-  if (harms !== null && harms < (isHarmful ? 2 : 1)) {
-    return texts.largeCheck(await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), texts.missingHarm), isHarmful)
+  const large = await harmsBesideLarge($, facts, looks)
+  if (large !== null && large.harms < (isHarmful ? 2 : 1)) {
+    const harm = isHarmful ? 'both' : large.size > linesForOwnHarm ? 'missing' : 'own'
+    return texts.largeCheck(await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names), harm === 'own' ? null : texts.missingHarm), harm)
   }
   if (isHarmful && !looks.some(({ isOneHarm }) => isOneHarm)) return texts.oneMore(await nextCheckName($, folder, names))
   // Each check gets one further look at its repairs, and a later wish the one look.
