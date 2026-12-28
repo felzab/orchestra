@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "types": "node scripts/declarations.ts && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "lint": "node scripts/declarations.ts && eslint --max-warnings 0 .",
+    "lint": "node scripts/declarations.ts && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --max-warnings 0 .",
     "unused": "knip --treat-config-hints-as-errors",
     "checks": "node --test \"checks/**/*.check.ts\"",
     "gate": "node scripts/declarations.ts && pnpm --reporter=append-only --aggregate-output --no-bail run \"/^(types|lint|unused|checks)$/\""
