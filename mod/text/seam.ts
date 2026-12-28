@@ -12,7 +12,7 @@ export const seamTexts = {
     whereDecided(rulings, ledger),
   /**
    * The same for a work without a plan. Claude Code puts the page of a typed command back behind the summary by itself, up to
-   * 5,000 tokens of it, and says there where it cut one: https://code.claude.com/docs/en/skills.
+   * 5,000 tokens of it (https://code.claude.com/docs/en/skills), and marks one it cut, as a transcript showed.
    */
   goOnBy: (page: string, request: string, rulings: string, ledger: string): string =>
     'This conversation was compacted. Where the page of `/orchestra:start` stands whole above, go on by it; where it is missing or cut short, ' +
