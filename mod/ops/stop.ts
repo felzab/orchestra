@@ -5,18 +5,17 @@
 // It changes no part of the work a conversation must take the folder for: called where another conversation holds the
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import type { Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Run, Scope, Unreadable } from '../core/types.ts'
 import { findRunning, stopRunning } from '../io/agents.ts'
-import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
+import { readAtHand } from '../io/at-hand.ts'
+import { isClearedFrom, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { makeScope } from '../io/scope.ts'
-import { changeJson, readJson } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
+import { changeSession } from '../io/work-record.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import { endBeside } from './estimate.ts'
@@ -66,18 +65,12 @@ type Found =
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 
 async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  const held = standing.kind === 'holds' ? { kind: 'found' as const, value: standing.held } : await readHeld($, scope)
-  if (held.kind === 'unreadable') return { kind: 'unreadable', file: held.file }
-  if (held.kind === 'missing') return { kind: 'none' }
-  const { work, title, conversation } = held.value
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind === 'unreadable') return { kind: 'unreadable', file: record.file }
-  const session = record.kind === 'found' ? findOpenSession(record.value) : null
-  if (session === null) return { kind: 'none' }
-  return standing.kind === 'holds'
+  const found = await readAtHand($, scope, 'anyones')
+  if (found.kind === 'unreadable') return found
+  if (found.kind !== 'found' || found.session === null) return { kind: 'none' }
+  const { folder, session } = found
+  const { work, title, conversation } = found.held
+  return conversation === scope.place.conversation
     ? { kind: 'live', live: { work, folder, session } }
     : { kind: 'elsewhere', work, conversation, title, stoppedAt: session.stoppedAt }
 }
@@ -155,12 +148,7 @@ async function hold(
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
   const written = await step(stopSteps.write, () =>
-    changeJson($, call, workFile(folder), asWork, (old) => {
-      const open = old === null ? null : findOpenSession(old)
-      if (old === null || open === null) return null
-      const stopped = { ...open, stoppedAt: at, isSwitching: finish }
-      return { sessions: old.sessions.map((one) => (one === open ? stopped : one)) }
-    }),
+    changeSession($, call, folder, null, () => ({ stoppedAt: at, isSwitching: finish })),
   )
   // Nothing may be stopped that nothing then keeps from starting again.
   const unwritten = endUnwritten(written)
@@ -227,12 +215,9 @@ async function lift(
   // Set within the change, which may run again where another program held the file.
   const change = { wasSet: false }
   const written = await step(stopSteps.write, () =>
-    changeJson($, scope, workFile(folder), asWork, (old) => {
-      const open = old === null ? null : findOpenSession(old)
-      change.wasSet = old !== null && open !== null && open.stoppedAt !== null
-      if (old === null || open === null || !change.wasSet) return null
-      const lifted = { ...open, stoppedAt: null, isSwitching: false }
-      return { sessions: old.sessions.map((one) => (one === open ? lifted : one)) }
+    changeSession($, scope, folder, null, ({ stoppedAt }) => {
+      change.wasSet = stoppedAt !== null
+      return change.wasSet ? { stoppedAt: null, isSwitching: false } : null
     }),
   )
   const unwritten = endUnwritten(written)

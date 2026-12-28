@@ -1,7 +1,6 @@
 // The branch of a session.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import type { Session } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
@@ -11,7 +10,7 @@ import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
 import { askPull, isOf } from './merged-branch.ts'
 import { remoteName } from './remote.ts'
-import { changeJson, readJson } from './store.ts'
+import { changeSession, readRecord } from './work-record.ts'
 import { endUnwritten, nameFile } from './work.ts'
 
 /**
@@ -40,18 +39,14 @@ export async function cutBranch(
   session: string,
   base: string | null,
 ): Promise<Phase> {
-  const { roots, workspace } = scope.place
+  const { workspace } = scope.place
   const name = session.slice(0, session.lastIndexOf('-'))
-  const file = workFile(workFolder(roots, name))
-  const work = await readJson($, file, asWork)
-  if (work.kind !== 'found') return stops(work.kind === 'missing' ? workTexts.noWork(name) : nameFile(work.file))
-  const recorded = work.value.sessions.find((one) => one.name === session)
+  const found = await readRecord($, scope, name)
+  if (found.kind !== 'found') return stops(found.kind === 'unreadable' ? nameFile(found.file) : workTexts.noWork(name))
+  const { folder, work } = found
+  const recorded = work.sessions.find((one) => one.name === session)
   const note = async (fields: Partial<Session>): Promise<string | undefined> => {
-    const written = await changeJson($, scope, file, asWork, (old) =>
-      old === null
-        ? null
-        : { sessions: old.sessions.map((one) => (one.name === session ? { ...one, ...fields } : one)) },
-    )
+    const written = await changeSession($, scope, folder, session, () => fields)
     return endUnwritten(written)?.text
   }
 
@@ -73,7 +68,7 @@ export async function cutBranch(
   }
 
   // After a kill the record alone may still hold the base that call was given.
-  const from = made === null ? await findBase($, scope, base ?? recorded?.base ?? null, baseBelow(work.value.sessions, standing)) : null
+  const from = made === null ? await findBase($, scope, base ?? recorded?.base ?? null, baseBelow(work.sessions, standing)) : null
   // Without a base the new branch begins at the commit that is checked out, and holds it.
   const isLeft = standing === null && (made !== null || from !== null)
   if (isLeft && history.git === 'yes' && !(await isReachable($, workspace, history.commit))) {

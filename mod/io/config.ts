@@ -3,16 +3,15 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
 import type { EntryName, Layers, Setting, Owner } from '../core/config.ts'
-import { findOpenSession } from '../core/holder.ts'
 import { findMisfit, findMisfits } from '../core/json-schema.ts'
-import { rulingsFile, settingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asRuling, asWork, type Ruling } from '../core/records.ts'
+import { rulingsFile, settingsFile, workFolder } from '../core/paths.ts'
+import { asRuling, type Ruling } from '../core/records.ts'
 import { parseAs } from '../core/segments.ts'
 import type { Form, JsonObject, JsonValue, Schema, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
-import { readHeld } from './holder.ts'
+import { readAtHand } from './at-hand.ts'
 import { readTier } from './plan-tier.ts'
-import { changeJson, readJson, readLines, readText } from './store.ts'
+import { changeJson, readLines, readText } from './store.ts'
 
 /** Something in a file that does not count. */
 interface PassedOver {
@@ -185,12 +184,9 @@ interface Standing {
 async function findStanding($: EngineInterface, scope: Scope): Promise<Standing> {
   const none = { work: null, session: null }
   // `status` and the folder's own rules name either file where it cannot be read.
-  const held = await readHeld($, scope)
-  if (held.kind !== 'found') return { ...none, isUnsure: held.kind === 'unreadable' }
-  const work = await readJson($, workFile(workFolder(scope.place.roots, held.value.work)), asWork)
-  if (work.kind !== 'found') return { ...none, isUnsure: work.kind === 'unreadable' }
-  if (work.value.end !== null) return { ...none, isUnsure: false }
-  return { work: held.value.work, session: findOpenSession(work.value)?.name ?? null, isUnsure: false }
+  const found = await readAtHand($, scope, 'anyones')
+  if (found.kind !== 'found' || found.work.end !== null) return { ...none, isUnsure: found.kind === 'unreadable' }
+  return { work: found.held.work, session: found.session?.name ?? null, isUnsure: false }
 }
 
 interface Ruled extends Pick<Settings, 'refused' | 'unsure'> {

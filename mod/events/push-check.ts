@@ -7,7 +7,7 @@ import { mayPublish, type Publishing, publishingIn } from '../core/pushed.ts'
 import { findSecrets, takeOut } from '../core/secrets.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { findLiveSession } from '../io/at-hand.ts'
 import { askInParts } from '../io/long-question.ts'
 import { isOffered } from '../io/offered.ts'
 import {

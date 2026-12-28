@@ -6,23 +6,24 @@
 // recorded end, since both stay for as long as the record names none. Each step does nothing twice, so a call that was cut
 // off is taken up by the next one.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asWork } from '../core/records.ts'
+import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine } from '../core/records.ts'
 import { stagesOf } from '../core/stages.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, EndFacts, Operation, Outcome } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { tellWhileAway } from '../io/away.ts'
-import { look, readHeld, takeFolder } from '../io/holder.ts'
+import { takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { takeBranch } from '../io/own-changes.ts'
-import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
+import { readEntries, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
 import { takeWindowBack } from '../io/window.ts'
 import { endUntaken, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { changeSession } from '../io/work-record.ts'
 import { findBothWorks } from '../io/works.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
@@ -80,28 +81,28 @@ const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
 async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const { endsWork: given, nextStage } = call.input as { readonly endsWork?: string; readonly nextStage?: string }
-  const standing = await look($, call)
-  const atHand = standing.kind === 'holds' ? standing.held.work : null
+  const standing = await readAtHand($, call)
   // Of a work at hand that has not ended the words end that one.
-  if (given !== undefined && nextStage === undefined && (atHand === null || (await isOver($, call, atHand)))) {
+  const holdsNone = standing.kind === 'none' || standing.kind === 'replaced'
+  const isOver = standing.kind === 'found' && standing.work.end !== null
+  if (given !== undefined && nextStage === undefined && (holdsNone || isOver)) {
     const dropped = await dropStage($, call, given)
     if (dropped !== null) return dropped
   }
-  const name = atHand ?? (await takeFinished($, call))
-  if (name === null) return failed(endTexts.noSession)
-  const folder = workFolder(call.place.roots, name)
+  if (holdsNone) await takeFinished($, call)
   // Before the record is read, by which the project's own check, the closing message and the merge go.
-  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind === 'unreadable') return failed(nameFile(record.file))
-  const work = record.kind === 'found' ? record.value : null
-  const session = work === null ? undefined : (findOpenSession(work) ?? work.sessions.at(-1))
-  if (work === null || session === undefined) return failed(endTexts.noSession)
+  await step(workSteps.seeToBranch, () => takeBranch($, call))
+  const found = await readAtHand($, call)
+  if (found.kind === 'unreadable') return failed(nameFile(found.file))
+  if (found.kind !== 'found') return failed(endTexts.noSession)
+  const { held, folder, work } = found
+  const session = found.session ?? work.sessions.at(-1)
+  if (session === undefined) return failed(endTexts.noSession)
 
   const [lines, agents, running] = await Promise.all([
     readLines($, logFolder(folder), asLogLine),
     readEntries($, agentsFolder(folder), asHelper),
-    findRunning($, name, folder),
+    findRunning($, held.work, folder),
   ])
   // A work that has ended keeps the end it has.
   const words =
@@ -126,7 +127,7 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     // A file that another program holds is waited for, so it is not tried for each answer.
     if (unlogged.length > 0) return
     const told = await tried($, call, endSteps.note, async () => [
-      endUnwritten(await logLine($, call, 'ending', { step, words }, name))?.text ?? null,
+      endUnwritten(await logLine($, call, 'ending', { step, words }, held.work))?.text ?? null,
     ])
     unlogged.push(...told.filter((one) => one !== null))
   }
@@ -175,29 +176,18 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     const at = timeAt(await $.clock.now())
     const ending = { at, how: words === null ? ('done' as const) : ('stopped' as const) }
     const unended = endUnwritten(
-      await changeJson($, call, workFile(folder), asWork, (old) =>
-        old === null
-          ? null
-          : {
-              sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, ...named, end: one.end ?? at } : one)),
-              end: old.end ?? ending,
-            },
-      ),
+      await changeSession($, call, folder, session.name, ({ end }) => ({ ...named, end: end ?? at }), ({ end }) => ({ end: end ?? ending })),
     )
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
   } else if (stage !== null) {
-    const unnamed = endUnwritten(
-      await changeJson($, call, workFile(folder), asWork, (old) =>
-        old === null ? null : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, ...named } : one)) },
-      ),
-    )
+    const unnamed = endUnwritten(await changeSession($, call, folder, session.name, () => named))
     if (unnamed !== null) return stop(endTexts.stageNotKept(unnamed.text))
   }
 
   const isStopped = words !== null || work.end?.how === 'stopped'
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  const ended = isStopped || stage === null ? endTexts.workEnded(name) : endTexts.ended(session.name)
+  const ended = isStopped || stage === null ? endTexts.workEnded(held.work) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
     return []
@@ -233,22 +223,12 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
 
 /**
  * Takes the folder for the finished work whose outcome the person asks for by a typed `end` in another conversation than
- * the one that ended it, and gives the work's name. `null` where there is none. As in that one, nothing else then finds
- * an open session.
+ * the one that ended it. As in that one, nothing else then finds an open session.
  */
-async function takeFinished($: EngineInterface, call: Call): Promise<string | null> {
-  if (call.caller !== 'person') return null
-  const held = await readHeld($, call)
-  if (held.kind !== 'found') return null
-  const { work } = held.value
-  if (!(await isOver($, call, work))) return null
-  return (await takeFolder($, call, work)).kind === 'written' ? work : null
-}
-
-/** Whether the record of this work says that it has ended. */
-async function isOver($: EngineInterface, { place }: Call, work: string): Promise<boolean> {
-  const record = await readJson($, workFile(workFolder(place.roots, work)), asWork)
-  return record.kind === 'found' && record.value.end !== null
+async function takeFinished($: EngineInterface, call: Call): Promise<void> {
+  if (call.caller !== 'person') return
+  const found = await readAtHand($, call, 'anyones')
+  if (found.kind === 'found' && found.work.end !== null) await takeFolder($, call, found.held.work)
 }
 
 /**
@@ -267,10 +247,8 @@ async function dropStage($: EngineInterface, call: Call, given: string): Promise
   if (untaken !== null) return untaken
   const unlogged = endUnwritten(await step(endSteps.note, () => logLine($, call, 'ending', { step: endSteps.endsWork, words: words.text }, name)))
   const kept = endUnwritten(
-    await changeJson($, call, workFile(workFolder(call.place.roots, name)), asWork, (old) =>
-      // JSON leaves out a field that is `undefined`.
-      old === null || old.end === null ? null : { sessions: old.sessions.map((one) => (one.name === last.name ? { ...one, nextStage: undefined } : one)) },
-    ),
+    // JSON leaves out a field that is `undefined`.
+    await changeSession($, call, workFolder(call.place.roots, name), last.name, (_session, { end }) => (end === null ? null : { nextStage: undefined })),
   )
   const beside = [words.isMasked ? secretStrings.notKept : null, words.fault, unlogged?.text ?? null]
   return kept === null ? ran([endTexts.stageDropped(name, stage), ...beside]) : failed(ran([endTexts.stageNotDropped(name, kept.text), ...beside]).text)

@@ -1,19 +1,18 @@
 // What the program does by itself while the person is away, and as they are back.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Started } from '../core/records.ts'
+import type { Started } from '../core/records.ts'
 import type { JsonValue, Run, Scope } from '../core/types.ts'
 import { findStarted, hasEnded, lookFor } from '../io/agents.ts'
+import type { Live } from '../io/at-hand.ts'
 import { readAway, tellWhileAway } from '../io/away.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import type { Live } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { holdForPerson, type PersonQuestion, readForPerson, readQuestions } from '../io/questions.ts'
 import { makeScope } from '../io/scope.ts'
-import { readJson } from '../io/store.ts'
 import { goesOnByItself, holdsWorkBack, readStand } from '../io/week-held.ts'
 import { maskValue } from '../io/words.ts'
+import { readRecord } from '../io/work-record.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
 import { weekStopTexts } from '../text/week-stop.ts'
 import { workToLose } from './holder.ts'
@@ -135,8 +134,8 @@ function aboutOf(input: unknown): JsonValue {
 async function isAwayFor($: EngineInterface, scope: Scope, { conversation, work }: Started): Promise<boolean> {
   const standing = await lookFor($, scope, conversation)
   if (standing.kind === 'replaced' || standing.kind === 'unknown') return false
-  const record = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
-  return record.kind === 'found' && record.value.away !== undefined
+  const record = await readRecord($, scope, work)
+  return record.kind === 'found' && record.work.away !== undefined
 }
 
 /**

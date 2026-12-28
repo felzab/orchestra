@@ -1,10 +1,11 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { rulingsFile, workFolder } from '../core/paths.ts'
 import { matchQuestion } from '../core/questions.ts'
-import { asRuling, asWork } from '../core/records.ts'
+import { asRuling } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Run, Scope } from '../core/types.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
@@ -18,7 +19,7 @@ import {
 } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { makeScope } from '../io/scope.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { readLines } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
@@ -190,10 +191,9 @@ async function toRulings(
  * not be recorded.
  */
 async function takesAnswers($: EngineInterface, scope: Scope): Promise<boolean> {
-  const standing = await look($, scope)
-  if (standing.kind !== 'holds') return standing.kind === 'unknown'
-  const work = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
-  return work.kind !== 'found' || work.value.end === null
+  const found = await readAtHand($, scope)
+  if (found.kind === 'found') return found.work.end === null
+  return found.kind === 'missing' || found.kind === 'unreadable'
 }
 
 /**

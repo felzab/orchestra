@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { nameDue } from '../core/due.ts'
 import type { Scope } from '../core/types.ts'
+import type { Live } from '../io/at-hand.ts'
 import { readDue } from '../io/due.ts'
-import type { Live } from '../io/holder.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 

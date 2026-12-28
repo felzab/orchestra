@@ -1,8 +1,8 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asWork, readByHand, type Work } from '../core/records.ts'
+import { isFromPerson } from '../core/holder.ts'
+import { byHandFile, requestFile, rulingsFile, workFolder } from '../core/paths.ts'
+import { readByHand, type Work } from '../core/records.ts'
 import { levelOf } from '../core/check.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../io/away.ts'
@@ -12,7 +12,7 @@ import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch, takeBranch } from '../io/own-changes.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   endUnreadable,
@@ -26,6 +26,7 @@ import {
   step,
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { readRecord } from '../io/work-record.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
 import { startViewTexts } from '../text/start-view.ts'
@@ -229,14 +230,14 @@ async function goOn(
     const said = back.filter((text) => text !== '')
     if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
   }
-  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  const open = findOpenSession(work.value)
+  await step(workSteps.seeToBranch, () => takeBranch($, call))
+  const found = await readRecord($, call, name)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found') return refuse(workTexts.noWork(name))
+  const { work, session: open } = found
   if (open === null) return refuse(workTexts.workEnded(name))
 
-  const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, here)])
+  const [state, files] = await Promise.all([readState($, call, work), findUnreadable($, call, here)])
   const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
   // The folder's file names this conversation before the log does, so a call that was cut short left the line out.
   const logged =
@@ -247,7 +248,7 @@ async function goOn(
   // before the branch can end this call, since the next `begin` no longer counts as typed.
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
   // Before anything is dispatched or written in the project.
-  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
+  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work))
   if (branch.kind === 'stops') {
     // What waited for the lift is named here, and each agent's tree starts at the commit that is checked out.
     const after = lifted === null ? [] : [workTexts.dispatchLater, lifted.text]
@@ -267,7 +268,7 @@ async function goOn(
     unreadable: [...files, ...byHand.unreadable],
   }
   const unlogged = endUnwritten(logged)
-  const stand = await sayStand($, call.place, work.value).catch(() => null)
+  const stand = await sayStand($, call.place, work).catch(() => null)
   const nextCheck = await follow($, call, checkSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, session: open })) ?? ''])
   const said = ran([
     [

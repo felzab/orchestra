@@ -1,14 +1,10 @@
 // What bars a `gate` and a commit of the project's settings, asked before each.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
 import type { Call, Phase, Scope } from '../core/types.ts'
 import { branchBarTexts } from '../text/branch-bars.ts'
+import { readAtHand } from './at-hand.ts'
 import { git, whatHolds } from './git.ts'
-import { look } from './holder.ts'
 import { takeBranch } from './own-changes.ts'
-import { readJson } from './store.ts'
 import { nameFile } from './work.ts'
 
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
@@ -28,25 +24,23 @@ export interface Unbarred {
  * takes that one for its own.
  */
 export async function barOf($: EngineInterface, scope: Scope & Partial<Pick<Call, 'notes'>>): Promise<Phase<Unbarred>> {
-  const standing = await look($, scope)
-  if (standing.kind === 'replaced') return stops(branchBarTexts.replaced)
-  if (standing.kind === 'unknown') return stops(branchBarTexts.holderUnknown(nameFile(standing.file)))
-  if (standing.kind === 'stranger') return stops(branchBarTexts.noSession)
-
-  const folder = workFolder(scope.place.roots, standing.held.work)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return stops(branchBarTexts.workUnread(nameFile(work.file)))
-  const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (work.kind === 'missing' || session === null) return stops(branchBarTexts.noSession)
-  if (session.branch === null) return stops(branchBarTexts.noBranch(session.name, work.value.kind))
+  const found = await readAtHand($, scope)
+  if (found.kind === 'replaced') return stops(branchBarTexts.replaced)
+  if (found.kind === 'unreadable') {
+    const told = nameFile(found.file)
+    return stops(found.of === 'folder' ? branchBarTexts.holderUnknown(told) : branchBarTexts.workUnread(told))
+  }
+  if (found.kind !== 'found' || found.session === null) return stops(branchBarTexts.noSession)
+  const { held, folder, work, session } = found
+  if (session.branch === null) return stops(branchBarTexts.noBranch(session.name, work.kind))
 
   const holds = await whatHolds($, scope.place.workspace)
   if (holds !== null) return stops(holds)
   const at = await branchAt($, scope.place.workspace)
   if (at.kind === 'stops') return at
-  const branch = at.branch === session.branch ? session.branch : await takeBranch($, scope, workFile(folder))
+  const branch = at.branch === session.branch ? session.branch : await takeBranch($, scope)
   if (branch === null) return stops(branchBarTexts.otherBranch(at.branch, session.branch))
-  return { kind: 'goes', said: [], work: standing.held.work, folder, session: session.name, branch }
+  return { kind: 'goes', said: [], work: held.work, folder, session: session.name, branch }
 }
 
 /** The branch a checkout stands on, `null` where it stands on none, or git's words where it does not say. */

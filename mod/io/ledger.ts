@@ -1,11 +1,12 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
-import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLedgerLine, asWork, type LedgerEntry, nextEntryIds, openEntries } from '../core/records.ts'
+import { ledgerFolder } from '../core/paths.ts'
+import { asLedgerLine, type LedgerEntry, nextEntryIds, openEntries } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
-import { look } from './holder.ts'
-import { appendLines, readJson, readLines } from './store.ts'
+import { readAtHand } from './at-hand.ts'
+import { appendLines, readLines } from './store.ts'
+import { readRecord } from './work-record.ts'
 
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
@@ -36,16 +37,9 @@ type Shut = { readonly kind: 'unreadable'; readonly file: Unreadable }
  * writes nothing where another conversation has taken the folder.
  */
 async function findLedger($: EngineInterface, scope: Scope, work?: string): Promise<string | Shut | null> {
-  if (work === undefined) {
-    const standing = await look($, scope)
-    if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-    return standing.kind === 'holds' ? findLedger($, scope, standing.held.work) : null
-  }
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind === 'unreadable') return record
-  if (record.kind === 'missing' || record.value.workspace !== scope.place.workspace) return null
-  return ledgerFolder(folder)
+  const found = work === undefined ? await readAtHand($, scope) : await readRecord($, scope, work)
+  if (found.kind === 'unreadable') return found
+  return found.kind === 'found' ? ledgerFolder(found.folder) : null
 }
 
 /** The call under way. Two openings at once would read the same highest id, so each call waits for the one before. */

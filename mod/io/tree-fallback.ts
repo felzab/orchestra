@@ -1,14 +1,11 @@
 // The trees orchestra makes itself: where Claude Code can make none, and where a recorded one is gone.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Helper } from '../core/records.ts'
+import type { Helper } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
+import { readAtHand } from './at-hand.ts'
 import { commitAt, git, tell } from './git.ts'
-import { look } from './holder.ts'
 import { mainCheckoutOf } from './own-places.ts'
-import { readJson } from './store.ts'
 import { branchOf, listTrees, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
@@ -165,12 +162,10 @@ interface Planned {
 
 /** The tree of a new agent under the main checkout, at the last commit of the session's branch. */
 async function planTree($: EngineInterface, scope: Scope, agentId: string): Promise<Planned> {
-  const { workspace, roots } = scope.place
+  const { workspace } = scope.place
   const root = await mainCheckoutOf($, workspace)
-  const standing = await look($, scope)
-  const work =
-    standing.kind === 'holds' ? await readJson($, workFile(workFolder(roots, standing.held.work)), asWork) : null
-  const branch = work?.kind === 'found' ? (findOpenSession(work.value)?.branch ?? null) : null
+  const found = await readAtHand($, scope)
+  const branch = found.kind === 'found' ? (found.session?.branch ?? null) : null
   // Without a recorded branch, what the session's checkout stands on.
   const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
   const commit = await commitAt($, workspace, start).catch(() => null)

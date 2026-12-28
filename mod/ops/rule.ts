@@ -2,21 +2,20 @@
 // line of the record is changed: each of the three adds one, and the words are recorded before anything else is done.
 import type { EngineInterface } from 'claude-code'
 import { countsIn, isEntry } from '../core/config.ts'
-import { findOpenSession } from '../core/holder.ts'
-import { ledgerFolder, policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { ledgerFolder, policiesFolder, rulingsFile } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
-import { asLedgerLine, asPolicy, asRuling, asWork, type Ruling, type Work } from '../core/records.ts'
+import { asLedgerLine, asPolicy, asRuling, type Ruling, type Work } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { endedEntries, unmarkedFor } from '../core/standing-answers.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { endRound, findWaiting, stillOpen } from '../io/asked.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { forgetYes } from '../io/command-approval.ts'
 import { findWrongIn, isSame, readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
-import { look } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
-import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
+import { readEntries, readLines, removeFile } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { shownAs } from '../text/command-approval.ts'
@@ -93,23 +92,20 @@ const inChat: Omit<NewRuling, 'answer' | 'reach'> = {
 
 async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   // The dispatch has taken the folder, unless no work stands there, as before a new one is opened.
-  const standing = await look($, call)
-  if (standing.kind !== 'holds') return { kind: 'failed', text: ruleTexts.notOpen }
-  const name = standing.held.work
-  const folder = workFolder(call.place.roots, name)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.value.end !== null) return refuse(workTexts.workEnded(name))
+  const found = await readAtHand($, call)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found') return { kind: 'failed', text: ruleTexts.notOpen }
+  const { folder, work, session } = found
+  if (work.end !== null) return refuse(workTexts.workEnded(work.name))
 
   const { words = '', question = null, reach = 'question', page, number, sets = null, withdraw } = call.input as Given
-  const isOpen = findOpenSession(work.value) !== null
+  const isOpen = session !== null
   // It would bear the name of the session that has ended, and hold in none.
   if (reach === 'session' && !isOpen) return refuse(ruleTexts.noSession)
   if (typeof withdraw === 'string') return withdrawYes($, call, words, withdraw)
   if (page !== undefined) {
     // Before the words are recorded, so that the call without it records them once.
-    const asked = await step(ruleSteps.readQuestions, () => findWaiting($, folder, sessionsOf(work.value)))
+    const asked = await step(ruleSteps.readQuestions, () => findWaiting($, folder, sessionsOf(work)))
     if (!asked.items.some((one) => one.page === page)) return asked.unreadable[0] ? endUnreadable(asked.unreadable[0]) : refuse(ruleTexts.noPage(page))
   }
   const known = number ?? withdraw
@@ -120,7 +116,7 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
     const done = await record($, call, { ...inChat, question, answer: words, reach, sets, replaces }, sets, isOpen)
     if ('kind' in done) return done
     const taken = [ruleTexts.taken(done.number, reach), ...done.said]
-    const left = await step(ruleSteps.readQuestions, () => findLeft($, call, folder, work.value, done.number, page))
+    const left = await step(ruleSteps.readQuestions, () => findLeft($, call, folder, work, done.number, page))
     return page === undefined ? ran([...taken, ...left]) : endPage($, call, folder, page, done.number, taken, left)
   }
 

@@ -1,12 +1,11 @@
 // The person's answers in a work's record. Its lines are written here alone, and only here is a ruling given its number.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asRuling, asWork, type Ruling } from '../core/records.ts'
+import { rulingsFile } from '../core/paths.ts'
+import { asRuling, type Ruling } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
-import { look } from './holder.ts'
-import { appendLines, inTurn, readJson, readLines } from './store.ts'
+import { readAtHand } from './at-hand.ts'
+import { appendLines, inTurn, readLines } from './store.ts'
 import { maskValue } from './words.ts'
 
 /** What a ruling is recorded with. Its number, its time and its session are the writer's. */
@@ -45,14 +44,11 @@ export function recordRulings(
 }
 
 async function record($: EngineInterface, scope: Scope, rulings: readonly NewRuling[]): Promise<Recorded | null> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return null
-  const folder = workFolder(scope.place.roots, standing.held.work)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return work
-  if (work.kind === 'missing' || work.value.workspace !== scope.place.workspace) return null
-  const session = findOpenSession(work.value) ?? work.value.sessions.at(-1)
+  const found = await readAtHand($, scope)
+  if (found.kind === 'unreadable') return found
+  if (found.kind !== 'found') return null
+  const { folder } = found
+  const session = found.session ?? found.work.sessions.at(-1)
   if (session === undefined) return null
 
   const path = rulingsFile(folder)

@@ -3,9 +3,8 @@
 // tells the person, by Claude's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
-import { findOpenSession } from '../core/holder.ts'
-import { reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asReport, asWork, type Helper, type Report } from '../core/records.ts'
+import { reportFile, reportPage, workFolder } from '../core/paths.ts'
+import { asHelper, asReport, type Helper, type Report } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
@@ -19,6 +18,7 @@ import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { readRecord } from '../io/work-record.ts'
 import { commitOfRound } from '../ops/check-order.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { stopTexts } from '../text/stop.ts'
@@ -151,14 +151,14 @@ interface WhileStopped {
 /**
  * What the end of an agent adds while the person's stop stands in its work: nothing under a plain one, and at the last end
  * after `/orchestra:stop finish`, whoever stopped the agent, what the coordinator does and tells the person. Where `work.json`
- * cannot be read, it names the file and claims no stop. It throws nothing, since `readJson` answers every failure: where
+ * cannot be read, it names the file and claims no stop. It throws nothing, since `readRecord` answers every failure: where
  * the look for other agents breaks, that is one fault, and the end says that nobody can tell whether one still works.
  */
 async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileStopped> {
-  const work = await readJson($, workFile(ending.folder), asWork)
-  if (work.kind === 'unreadable') return { stands: null, lines: [nameFile(work.file)] }
-  const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (session === null) return { stands: null, lines: [] }
+  const found = await readRecord($, ending.scope, ending.work)
+  if (found.kind === 'unreadable') return { stands: null, lines: [nameFile(found.file)] }
+  if (found.kind !== 'found' || found.session === null) return { stands: null, lines: [] }
+  const { session } = found
   if (session.stoppedAt === null) return { stands: false, lines: [] }
   if (session.isSwitching !== true) return { stands: true, lines: [] }
   const others = await orFault($, ending, endSteps.countRunning, () => findOther($, ending))

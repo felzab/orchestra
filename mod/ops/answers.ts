@@ -5,13 +5,13 @@
 // adds no ruling, and closes what a break between them left open.
 import type { EngineInterface } from 'claude-code'
 import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
-import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { askedFile, ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
-import { asAsked, asLedgerLine, asRuling, asWork, openEntries } from '../core/records.ts'
+import { asAsked, asLedgerLine, asRuling, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf, takenBack } from '../core/standing-answers.ts'
 import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
-import { look } from '../io/holder.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { readOpen } from '../io/ledger.ts'
 import { closeByRuling, leaveUnanswered } from '../io/questions.ts'
 import { recordRulings } from '../io/rulings.ts'
@@ -56,14 +56,12 @@ export function recordAnswers($: EngineInterface, scope: Scope, block: Block): P
 }
 
 async function record($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return failed(answersTexts.tryAgain(whyShut(standing.file)))
-  if (standing.kind !== 'holds') return failed(ruleTexts.notOpen)
-  const { work } = standing.held
-  const read = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
-  // Where the record is missing or cannot be read, nothing is recorded, and the reason is given there.
-  const isOver = read.kind === 'found' && read.value.end !== null
-  return { ...(await recordIn($, scope, { work, isOver }, block)), isOver }
+  const found = await readAtHand($, scope)
+  if (found.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(found.file)))
+  if (found.kind !== 'found') return failed(ruleTexts.notOpen)
+  const { held, work } = found
+  const isOver = work.end !== null
+  return { ...(await recordIn($, scope, { work: held.work, isOver }, block)), isOver }
 }
 
 async function recordIn(

@@ -1,14 +1,13 @@
 // Notes that the person is away, or that they are back. What follows from it is done in mod/events/away.ts.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { logFolder, workFile, workFolder } from '../core/paths.ts'
+import { logFolder, workFile } from '../core/paths.ts'
 import { asLogLine, asWork, isOfKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { endAway } from '../io/away.ts'
-import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
+import { changeJson, readLines } from '../io/store.ts'
 import { readStand, untilReset } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { findWay } from './end-check.ts'
@@ -51,16 +50,15 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const isTyped = call.caller === 'person'
   const noWork = ran([awayTexts.noWork, isTyped ? null : awayTexts.onceOpen]).text
   const none: Outcome = state === 'on' ? { kind: 'failed', text: noWork } : ran([awayTexts.notAway])
-  const standing = await look($, call)
-  if (standing.kind !== 'holds') return none
-  const folder = workFolder(call.place.roots, standing.held.work)
-  const record = await step(awaySteps.readWork, () => readJson($, workFile(folder), asWork))
-  if (record.kind === 'unreadable') return endUnreadable(record.file)
+  const found = await step(awaySteps.readWork, () => readAtHand($, call))
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found') return none
+  const { folder, work } = found
   if (state === 'off') {
     const back = await step(awaySteps.endAway, () => endAway($, call, isTyped))
     return ran(back === null ? [awayTexts.notAway] : [isTyped ? null : awayTexts.tell, back])
   }
-  if (record.kind === 'missing' || record.value.end !== null) return none
+  if (work.end !== null) return none
 
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   // A prompt of the person's sets both, the second as `null`, and a typed command raises none. So before the first prompt
@@ -80,7 +78,7 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
   const unlogged = endUnwritten(await logLine($, call, 'away', { isOn: true }))
-  const session = findOpenSession(record.value)
+  const { session } = found
   const runs = session !== null && session.stoppedAt === null
   const plainly = session?.branch === null ? awayTexts.goesOnKept : awayTexts.goesOn
   const week = await readWeek($, call)

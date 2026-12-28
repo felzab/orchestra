@@ -4,7 +4,7 @@ import type { KeptAnswer } from '../../types/index.d.ts'
 import { timeAt } from '../core/time.ts'
 import type { Scope } from '../core/types.ts'
 import { dialogTexts } from '../text/dialog.ts'
-import { findLiveSession } from './holder.ts'
+import { findLiveSession } from './at-hand.ts'
 import { type NewRuling, recordRulings } from './rulings.ts'
 import { maskValue } from './words.ts'
 

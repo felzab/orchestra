@@ -1,7 +1,7 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
 import type { Run } from '../core/types.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { findLiveSession } from '../io/at-hand.ts'
 import { makeScope } from '../io/scope.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { opening } from '../text/due.ts'

@@ -2,7 +2,7 @@
 import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-code'
 import type { GoingOn } from '../core/types.ts'
 import { findStarted } from '../io/agents.ts'
-import { findLiveSession } from '../io/holder.ts'
+import { findLiveSession } from '../io/at-hand.ts'
 import { makeScope } from '../io/scope.ts'
 import { releaseTexts } from '../text/release.ts'
 

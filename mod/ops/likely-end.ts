@@ -1,24 +1,13 @@
 // When a work will be done and what it takes of the week, by the ended ones on this computer.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, ledgerFolder, logFolder, workFile, workFolder } from '../core/paths.ts'
-import {
-  asHelper,
-  asLedgerLine,
-  asLogLine,
-  asWork,
-  type Helper,
-  type LedgerEntry,
-  type LogLine,
-  openEntries,
-  type Session,
-  type Work,
-} from '../core/records.ts'
+import { agentsFolder, ledgerFolder, logFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLedgerLine, asLogLine, type Helper, type LedgerEntry, type LogLine, openEntries, type Session, type Work } from '../core/records.ts'
 import { type Level, levelOf, linesOfOwnSize } from '../core/check.ts'
 import type { Place, Roots, Scope, Section, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
-import { readHeld } from '../io/holder.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { readTier } from '../io/plan-tier.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { readEntries, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { readStand } from '../io/week-held.ts'
 import { findAllWorks } from '../io/works.ts'
@@ -281,21 +270,19 @@ export async function readRecords(
   | { readonly kind: 'noWork'; readonly ended: Work | null }
   | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
 > {
-  const held = await readHeld($, scope)
-  if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
-  if (held.kind === 'missing') return { kind: 'noWork', ended: null }
-  const folder = workFolder(scope.place.roots, held.value.work)
-  const [work, agents, log, ledger] = await Promise.all([
-    readJson($, workFile(folder), asWork),
+  const found = await readAtHand($, scope, 'anyones')
+  if (found.kind === 'unreadable') return { kind: 'unreadable', files: [found.file] }
+  if (found.kind !== 'found') return { kind: 'noWork', ended: null }
+  const { folder, work } = found
+  if (work.end !== null) return { kind: 'noWork', ended: work }
+  const [agents, log, ledger] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
     readLines($, ledgerFolder(folder), asLedgerLine),
   ])
   // A figure from half of the records would be a wrong one.
-  const files = [...(work.kind === 'unreadable' ? [work.file] : []), ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
+  const files = [...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
   if (files.length > 0) return { kind: 'unreadable', files }
-  if (work.kind !== 'found') return { kind: 'noWork', ended: null }
-  if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
-  const records = { work: work.value, helpers: agents.items.map(({ value }) => value), lines: log.items, ledger: openEntries(ledger.items) }
+  const records = { work, helpers: agents.items.map(({ value }) => value), lines: log.items, ledger: openEntries(ledger.items) }
   return { kind: 'read', records }
 }

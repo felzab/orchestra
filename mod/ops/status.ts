@@ -1,29 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import {
-  agentsFolder,
-  heldFile,
-  ledgerFolder, policiesFolder,
-  workFile,
-  workFolder
-} from '../core/paths.ts'
-import {
-  asHelper,
-  asLedgerLine, asPolicy, asWaitingEntry,
-  asWork, openEntries,
-  type LedgerEntry, type WaitingEntry,
-  type Work
-} from '../core/records.ts'
+import { agentsFolder, ledgerFolder, policiesFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLedgerLine, asPolicy, asWaitingEntry, openEntries, type LedgerEntry, type WaitingEntry, type Work } from '../core/records.ts'
 import { isTooSilent } from '../core/silence.ts'
 import { stagesOf } from '../core/stages.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
+import { readAtHand } from '../io/at-hand.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { readEntries, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { goesOnByItself, readStand, type WeekStand } from '../io/week-held.ts'
 import { describeWork, readState } from '../io/work.ts'
@@ -142,23 +131,21 @@ type Here =
 async function findHere($: EngineInterface, scope: Call, works: Promise<Gathered<Work>>): Promise<Here> {
   const closed = (said: string, ended: Work | null = null): Here => ({ kind: 'closed', said, ended })
   const notKnown = (path: string): Here => closed(isShort(scope) ? statusTexts.short.notKnown : statusTexts.workNotKnown(path))
-  const held = await readHeld($, scope)
-  if (held.kind === 'missing') return closed(statusTexts.noWork)
-  if (held.kind === 'unreadable') return notKnown(heldFile(scope.place))
-  const { work: name, title } = held.value
-  const path = workFile(workFolder(scope.place.roots, name))
-  const shut = findShut(scope, name, (await works).unreadable)
+  const found = await readAtHand($, scope, 'anyones')
+  if (found.kind === 'unreadable') return notKnown(found.file.path)
+  if (!('held' in found)) return closed(statusTexts.noWork)
+  const { held } = found
+  const shut = findShut(scope, held.work, (await works).unreadable)
   if (shut !== undefined) return notKnown(shut.path)
-  const work = await readJson($, path, asWork)
-  if (work.kind === 'unreadable') return notKnown(path)
-  if (work.kind === 'missing') return closed(statusTexts.noWork)
+  if (found.kind === 'missing') return closed(statusTexts.noWork)
+  const { work } = found
   // A finished work stands in no folder any more.
-  if (work.value.end !== null) {
-    const goesOn = stagesOf([work.value], scope.place.workspace).length > 0
-    return closed((goesOn ? statusTexts.stageEnded : statusTexts.workEnded)(name, work.value.end.at), work.value)
+  if (work.end !== null) {
+    const goesOn = stagesOf([work], scope.place.workspace).length > 0
+    return closed((goesOn ? statusTexts.stageEnded : statusTexts.workEnded)(held.work, work.end.at), work)
   }
-  if (work.value.workspace !== scope.place.workspace) return closed(workTexts.elsewhere(name, work.value.workspace))
-  return { kind: 'open', work: work.value, title, isThisOne: isHolder(scope, held.value) }
+  if (found.kind === 'moved') return closed(workTexts.elsewhere(held.work, work.workspace))
+  return { kind: 'open', work, title: held.title, isThisOne: isHolder(scope, held) }
 }
 
 /** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */

@@ -1,16 +1,17 @@
 // The messages between the coordinator and its agents: the file `messages/<NAME>.md` of each agent, and the question an
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
-import { messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { messagesFile } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { asHelper, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
-import { look } from './holder.ts'
+import { readAtHand } from './at-hand.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readJson } from './store.ts'
+import { readRecord } from './work-record.ts'
 
 /** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
 export interface Party {
@@ -52,23 +53,16 @@ async function partyOf(
   scope: Scope,
   { work: own, name }: { readonly work?: string; readonly name: string },
 ): Promise<Found<Party>> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return missing
-  const work = own ?? standing.held.work
-  const found = await folderOf($, scope, work)
-  if (found.kind !== 'found') return found
-  const folder = found.value
+  const atHand = await readAtHand($, scope)
+  if (atHand.kind === 'unreadable') return atHand
+  if (!('held' in atHand)) return missing
+  const work = own ?? atHand.held.work
+  const found = work === atHand.held.work ? atHand : await readRecord($, scope, work)
+  if (found.kind === 'unreadable') return found
+  if (found.kind !== 'found') return missing
+  const { folder } = found
   const record = await readJson($, recordFile(folder, name), asHelper)
   return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
-}
-
-/** The folder of a work whose record names this folder, as the ledger finds it. */
-async function folderOf($: EngineInterface, scope: Scope, work: string): Promise<Found<string>> {
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind !== 'found') return record
-  return record.value.workspace === scope.place.workspace ? { kind: 'found', value: folder } : missing
 }
 
 /**

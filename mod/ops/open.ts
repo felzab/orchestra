@@ -25,9 +25,10 @@ import { logLine } from '../io/log.ts'
 import { findBase, baseBelow } from '../io/session-cut.ts'
 import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
-import { changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
+import { changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
+import { changeSession, readRecord } from '../io/work-record.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
@@ -381,26 +382,19 @@ async function goOn(
   if (judged.kind !== 'judged') return judged
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, note)))
   if (taken !== null) return taken
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (session === null) return refuse(workTexts.noWork(name))
+  const found = await readRecord($, call, name)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind !== 'found' || found.session === null) return refuse(workTexts.noWork(name))
+  const { session, work } = found
   // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
   // person has answered for this folder by now though the set-up may stop.
   const reason = await step(workSteps.maskReason, () => maskReason($, call, wayReason))
-  const isTurned = wanted.kind === 'build' && work.kind === 'found' && work.value.kind !== 'build'
+  const isTurned = wanted.kind === 'build' && work.kind !== 'build'
   const way = levelFrom(session.way, isLevelGiven || given === 'quick' ? given : null)
   const unturned =
     isTurned || way !== session.way
       ? await save(workSteps.writeWork, () =>
-          changeJson($, call, workFile(folder), asWork, (old) =>
-            old === null
-              ? null
-              : {
-                  ...(isTurned ? { kind: 'build' as const } : {}),
-                  sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, way, wayReason: reason.text } : one)),
-                },
-          ),
+          changeSession($, call, folder, session.name, () => ({ way, wayReason: reason.text }), () => (isTurned ? { kind: 'build' } : {})),
         )
       : null
   const path = requestFile(folder)
@@ -418,7 +412,7 @@ async function goOn(
   const isWish = added !== null && given !== 'quick'
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session, isWish)))
   // A call that was cut short before the branch was made begins it where the first would have.
-  const before = session.branch === null && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
+  const before = session.branch === null ? work.sessions.slice(0, -1) : []
   const workspace = await setUp($, call, name, judged, unsaved, before)
   const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([

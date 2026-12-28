@@ -5,8 +5,8 @@ import { agentsFolder, ledgerFolder, logFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, openEntries } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { findRunning } from './agents.ts'
+import type { Live } from './at-hand.ts'
 import { readAway } from './away.ts'
-import type { Live } from './holder.ts'
 import { readEntries, readLines } from './store.ts'
 
 /** Reads what decides what is due, but whether the week holds, which `mod/io/week-held.ts` says. */
