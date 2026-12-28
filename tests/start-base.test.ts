@@ -359,7 +359,7 @@ test('the work of the session before is asked about where it is not merged, and 
       'no remote, and not merged into the one other branch, with the folder still on it',
       {
         remotes: [],
-        before: { base: 'work' },
+        before: { base: 'work', isBranchOurs: false },
         after: (git, files) => {
           git('switch', '-c', 'work')
           git('branch', '-D', 'main')
