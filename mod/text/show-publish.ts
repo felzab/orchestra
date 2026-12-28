@@ -24,7 +24,9 @@ export const showPublishTexts = {
   declare:
     'Then, in a call of its own, declare the one capability "comments" for the page, by which its button sends the ' +
     'answers to you. Declare none from a terminal, where the options of your ask tool have no field "preview". Without ' +
-    'it the button copies the answers, so do not try again after a refusal.',
+    'it the button copies the answers, so do not try again after a refusal. They can come as a notice that a comment waits on ' +
+    "the page, which Claude Code does not take for the person's own word. Then read the comment, list its answers in your reply " +
+    'and ask there whether they are right. Once the person says yes, call `answers` with the comment\'s text.',
   later: (path: string, link: string): string =>
     `Publish this file with the page tools to the link the page has, ${link}, and declare nothing again: ${path}`,
   newPage:
