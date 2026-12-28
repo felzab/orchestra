@@ -100,8 +100,8 @@ by its `.claude/orchestra/goals.md`, where it has one:
   browser with `--headless --disable-gpu`, for pressing also with
   `--remote-debugging-port=0 --user-data-dir=<new folder> --disable-features=msImplicitSignin` and a script of your own,
   and nothing that opens a window.
-- Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
-  reaches no person.
+- Try things out in a copy in a new folder by `mktemp -d`, deleted afterwards, that touches no file or account of theirs
+  and reaches no person.
 - Write no test for what another test or check catches. See each test of what matters fail once, at most three
   for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
   they go on changing fails later. Where many states follow in any order, as money paid, returned and disputed, one
@@ -126,7 +126,7 @@ the line "Make this happen: " with the one harm.
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. A
 report gets no more words by it, nor does its first page: count them, and take out what matters least. For a case that
 will hardly ever come and nobody asked about, build nothing: name it at the end. Ask in one dialog what only they
-can say. Load `SendMessage` as you commit the corrections, and
+can say, and before you build against their word or pick. Load `SendMessage` as you commit the corrections, and
 send this check's first agent one message: the commit, which its copy goes to by `git checkout --detach`, the points to
 try again, the others' too, and to look for what your correction broke. Correct what that brings: nobody looks again, but
 at `thorough`, where that was serious, whoever looked last, by one more message. Each time run what you touched.
