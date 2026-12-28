@@ -85,6 +85,9 @@ export const workTexts = {
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
     `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${levelOf(way)}.`,
+  /** `own` is the session's branch so far. */
+  branchTaken: (branch: string, own: string): string =>
+    `The work went on on the Git branch "${branch}", which holds all of "${own}". It is the session's branch from now on, also at the end.`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
   /** Beside it, in a work without a plan. */
   rulings: (path: string): string => `What they decided on the way, with the list of its parts where it has one, stands in ${path}.`,

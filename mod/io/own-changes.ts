@@ -2,18 +2,50 @@
 // or overwrites them.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import type { Work } from '../core/records.ts'
+import { asWork, type Work } from '../core/records.ts'
 import type { Call, Phase } from '../core/types.ts'
 import { folderTexts } from '../text/folder.ts'
 import { ownChangesTexts } from '../text/own-changes.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
+import { ask, isIn } from './git.ts'
 import { historyOf } from './history.ts'
-import { isReachable, switchTo } from './session-cut.ts'
+import { findBase, isReachable, switchTo } from './session-cut.ts'
+import { changeJson, readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
+import { endUnwritten } from './work.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
+
+/**
+ * Has the open session in this record take the branch that is checked out where its work went on there, as under a name the
+ * project's rules ask for, and says so, or gives `null`. That branch holds the session's own, and its commits since the start
+ * are all younger than the session. An older one is of a branch that was there before, which would count as orchestra's own
+ * from here on and be deleted once it is merged. `all` are the works there are, whose sessions keep their branches.
+ */
+export async function takeBranch($: EngineInterface, call: Call, file: string, all: readonly Work[]): Promise<string | null> {
+  const { workspace } = call.place
+  const work = await readJson($, file, asWork)
+  const session = work.kind === 'found' ? findOpenSession(work.value) : null
+  if (session?.isBranchOurs !== true || session.branch === null || session.beganAt === undefined) return null
+  const own = session.branch
+  const history = await historyOf($, workspace)
+  if (history.git !== 'yes' || history.mainCheckout !== null || history.branch === null || history.branch === own) return null
+  const { branch } = history
+  if (branch === session.base || branch === (await findBase($, call, null, null))?.name) return null
+  if (!(await isIn($, workspace, `refs/heads/${own}`, 'HEAD', 'no'))) return null
+  // What a merge of the main version brought along may be older.
+  const since = (await ask($, workspace, ['log', '--first-parent', '--format=%cI', `${session.beganAt}..HEAD`])).split('\n').filter((at) => at !== '')
+  if (since.length === 0 || since.some((at) => Date.parse(at) < Date.parse(session.start))) return null
+  if (all.some((one) => one.workspace === workspace && one.sessions.some((other) => other.branch === branch))) return null
+  const written = await changeJson($, call, file, asWork, (old) =>
+    old === null ? null : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, branch } : one)) },
+  )
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) throw new Error(unwritten.text)
+  return workTexts.branchTaken(branch, own)
+}
 
 /**
  * Checks out the branch of the session `begin` goes on with, before anything is dispatched or written in the project. It

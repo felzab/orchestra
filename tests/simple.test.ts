@@ -275,6 +275,54 @@ test('a branch that Claude named as the project does is checked where it stands,
   }
 })
 
+test('a session taken up anew on a branch that goes on with its own keeps that one to the end, and on any other it moves back', async () => {
+  const begin = async (meet: (folder: Folder) => void, input: JsonObject = {}) => {
+    const folder = folderOf()
+    // Before the session, so that its commit is older.
+    folder.git('switch', '-c', 'develop')
+    folder.change('older.ts', lines(2))
+    folder.git('switch', 'main')
+    await folder.wait()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    meet(folder)
+    await folder.moveOn('c-later')
+    const began = await folder.call('begin', input)
+    expect(began.exitCode).toBe(0)
+    return { folder, text, began: began.text, on: folder.git('branch', '--show-current'), noted: folder.work().sessions[0]?.branch }
+  }
+  const goOn = (folder: Folder): void => {
+    folder.change('till.ts', lines(3))
+    folder.git('switch', '-c', 'feat/till')
+    folder.change('more.ts', lines(3))
+  }
+  const { folder, text, ...taken } = await begin(goOn)
+  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1'))]).toEqual(['feat/till', 'feat/till', true])
+  const { order } = await folder.send(text, '')
+  expect(order).toContain(`Base: feat/till at ${folder.git('rev-parse', 'feat/till')}`)
+  await folder.answer('CHECK', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  folder.git('switch', 'main')
+  folder.git('merge', '--ff-only', 'feat/till')
+  expect((await folder.call('end')).text).toContain('Nothing on the Git branch feat/till is left to merge, so it was deleted')
+
+  const others: readonly (readonly [string, (folder: Folder) => void, JsonObject?])[] = [
+    ['the main version that holds it', (one) => { one.change('till.ts', lines(3)); one.git('switch', 'main'); one.git('merge', '--ff-only', 'shop-1') }],
+    ['no branch', (one) => { one.change('till.ts', lines(3)); one.git('switch', '--detach', 'shop-1') }],
+    ['a branch from before the session', (one) => one.git('switch', 'develop')],
+    ['one without a commit since', (one) => one.git('switch', '-c', 'feat/till')],
+    ['one that does not hold it', (one) => { one.change('till.ts', lines(3)); one.git('switch', '-c', 'feat/till', 'main'); one.change('more.ts', lines(3)) }],
+    ['the branch of another session', (one) => {
+      goOn(one)
+      const sessions = one.work().sessions.map((session) => ({ ...session, name: 'other-1', branch: 'feat/till' }))
+      one.files.set(`${data}/other/work.json`, JSON.stringify({ ...one.work(), name: 'other', sessions }))
+    }, { work: 'shop' }],
+  ]
+  for (const [name, meet, input] of others) {
+    const { on, noted } = await begin(meet, input)
+    expect([name, on, noted]).toEqual([name, 'shop-1', 'shop-1'])
+  }
+})
+
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
   for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
     const folder = folderOf('default', ['Do not run it'])
