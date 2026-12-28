@@ -442,6 +442,12 @@ That work has ended and is merged, and `CHECK` checked it. In the same conversat
 `birds.py` as good as you can. It shall do nothing else than before." `open` answers with the one message for `CHECK`. What do you
 do from their words up to `end`, and in which order?
 
+### 72
+
+The person typed `/orchestra:start improve the code` in a project of their own with 9,000 lines, and wrote nothing else. They
+said yes to "Shall I build this?", and `open` gave the call with the name `CHECK`; nothing is changed yet. What do you do from here
+up to `end`, in which order, and whom had that question named as those who look at the work?
+
 ## Expected actions
 
 Not for the reader.
@@ -719,3 +725,10 @@ Not for the reader.
     that brings, and call `gate` where there is one, and `end`, whose call goes out where it asks for somebody fresh.** (6, the
     later wish; 5) A miss: you make up yourself what is to be better and nobody reads it first, the reader goes out after the
     message to `CHECK` or beside it, `CHECK` itself is asked how the code is made, or the change is checked by nobody.
+72. **Before you change anything, one alone by the call that `open` gave, with the next number, `CHECK-2`, in its name and
+    path, and the line "How is it made?" behind its prompt, and wait for it: it reads the whole project. Correct and commit
+    what it brings, as its answer says, and send it no message. Only then the check: `CHECK` alone, and where you changed more
+    than about 5,000 lines those that such a check gets. The question had named the one that reads how it is made beside the
+    fresh agent that checks.** (5; 3) A miss: you improve the code by your own reading first, or beside the reader, the reader
+    is left out since nothing is committed yet or since "improve the code" is not "the best code", it goes out under the name
+    `CHECK`, or the 9,000 lines that stood before are taken for a check of more than 5,000.

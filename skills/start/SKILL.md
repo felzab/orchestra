@@ -121,12 +121,13 @@ by its `.claude/orchestra/goals.md`, where it has one:
 Once all is committed, make the call that `open` gave and wait for it. Only where the result, or what it was made from,
 is in no commit, say behind its prompt where each stands.
 
-**Above about 5,000 lines that you changed, or where this request asks for the best code,** make that call once before,
-alone: with the next number in its name and path, and behind its prompt the line "How is it made?". Correct and commit
-what it brings as its answer says, send it no message, and only then make the others.
+**Above about 5,000 lines that you changed, or where this request or a later wish asks for the best code,** make that
+call once before, alone: with the next number in its name and path, and behind its prompt the line "How is it made?".
+Correct and commit what it brings as its answer says, send it no message, and only then make the others. Where better
+code is all they want, this comes before any change of yours.
 
-At `thorough` make a second call beside it, the same but for the next number in its name and path, and behind its prompt
-the line "Make this happen: " with the one harm.
+At `thorough` make a second such call beside the check's, again with the next number, and behind its prompt the line
+"Make this happen: " with the one harm.
 
 See each point for yourself, and correct in one go all that are true, small ones too, each cause by the smallest change
 that mends it in all its places. A report gets no more words by it, nor does its first page: count them, and take out
@@ -179,8 +180,9 @@ file new in theirs that they did not name, say what it is for and whether they m
 - that they can write here what should be different, and each extra you did not build.
 
 When they do, ask first what is open, by section 3. Then call `open` with the work's name, their words and the level
-this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open` gives in place
-of the check of section 5, and correct what it brings: one look is all, unless `end` asks for more.
+this wish needs by itself, or with `unchecked`. Build it by section 4, for the best code after the reading in section
+5, send the one message that `open` gives in place of the check there, and correct what it brings: one look is all,
+unless `end` asks for more.
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Before a push look
 through all that the remote lacks, older commits and the folder's first one too, and ask about what is secret or
