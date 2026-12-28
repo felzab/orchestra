@@ -27,7 +27,7 @@ Where `begin` says that nobody typed the start, what it orders stands above this
     goes to the person as a change of the plan does. Ask nothing else: the typed start stays the yes, and the playback
     names each case you added.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
-    never two. It holds by itself that nothing has begun yet, what the session builds, how many agents you
+    never two. That question holds by itself that nothing has begun yet, what the session builds, how many agents you
     expect, each check that failed, what each answer does, and that a remark on the plan can be written as
     their own answer. Open the session only on an answer that says so. Where a precondition alone failed, the
     answers are to begin all the same and to wait. Where the session before is not merged, two of the answers are to

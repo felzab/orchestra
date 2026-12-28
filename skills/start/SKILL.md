@@ -89,8 +89,9 @@ An extra is what they did not ask for, would notice or have to live with, and th
 that dialog, else at the end, with what it gives, and build only what they pick. What the wish cannot work without is
 none: build it and tell them.
 
-A wish that changes a few words or a single thing of the look, where a mistake shows at once, needs no question: do it
-with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a translation and a text put in order are none.
+A wish that changes only a few words or a single thing of the look, where a mistake shows at once, and no number that
+something reckons with, needs no question: do it with `way` at `simple` and `unchecked` at true in `open`. A whole new
+look, a translation and a text put in order are none.
 
 ## 4. Build
 
@@ -119,7 +120,7 @@ by its `.claude/orchestra/goals.md`, where it has one:
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
   and build on in the same turn.
-- For another Claude account ask nothing: commit what stands of yours, call `stop` with `finish`, and pass on its steps.
+- For another Claude account ask nothing: finish the step you are in, commit it, call `stop` with `finish`, and pass on its steps.
 
 ## 5. One fresh check
 
