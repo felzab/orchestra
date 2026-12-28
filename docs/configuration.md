@@ -93,6 +93,17 @@ The dot in the name `tree.setup` is a part of the name:
 }
 ```
 
+Several checks, each for the files it is about, are a list in `gate`:
+
+```json
+{
+  "gate": [
+    { "command": "npm test", "paths": ["src/**"] },
+    { "command": "npm run links", "paths": ["docs/**", "README.md"] }
+  ]
+}
+```
+
 A path pattern is read from the top of the repository. `*` stands for any characters within one folder or file name, `?`
 for one, and `**` for any folders, or none; at the end of a pattern, `**` stands for everything below. A pattern behind `!`
 takes paths out of what the others in its list match, as `!docs/**` does behind `**`. A list with none but such patterns
