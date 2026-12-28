@@ -2,7 +2,7 @@
 
 # Orchestra
 
-**Give [Claude Code](https://code.claude.com/docs/en/overview) a whole task and get back a finished, checked result.**
+**A plugin for [Claude Code](https://code.claude.com/docs/en/overview) that takes a whole task to a finished result, checked by a second Claude.**
 
 [![gate](https://github.com/felzab/orchestra/actions/workflows/gate.yml/badge.svg)](https://github.com/felzab/orchestra/actions/workflows/gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -35,21 +35,18 @@ something small that you can check at a glance,
 You need:
 
 - a [paid Claude account](https://code.claude.com/docs/en/setup#authenticate)
-- [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) 2.1.347 or later
+- [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) 2.1.347 or later, or the up-to-date
+  [desktop app](https://code.claude.com/docs/en/desktop-quickstart), which includes it
 - [Git](https://git-scm.com/downloads), a free program that keeps earlier versions of your files
 
 ### In a terminal
 
-Start `claude` and type each line:
-
 ```text
-/plugin marketplace add felzab/orchestra
-/plugin install orchestra@orchestra
+claude plugin install orchestra --marketplace felzab/orchestra
 ```
 
-If asked where to install, choose **Install for you (user scope)**. For
-[automatic updates](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated), type `/plugin`,
-open **Marketplaces**, choose `orchestra` and turn them on.
+For [automatic updates](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated), start `claude`,
+type `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
 
 ### In the desktop app
 
@@ -74,8 +71,10 @@ open **Marketplaces**, choose `orchestra` and turn them on.
 - **Where it runs:** on Windows, macOS and Linux, in a terminal and in the desktop app's **Code** tab. It does
   not run in cloud sessions, in Cowork or in the app's
   [WSL sessions](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run).
-- **Your files:** Claude sends what it reads for a task to Anthropic. Keep out of the folder what it should not
-  see.
+- **Your files:** Claude changes files in the folder you open. If it finds no Git there, it sets it up first, so
+  that earlier versions can come back. What it reads goes to Anthropic: keep out what it should not see.
+- **What it uses:** the second Claude counts towards your Claude limit too. Orchestra begins nothing new once a
+  share of your week is used, which you can set.
 - **Its limits:** orchestra guards against mistakes, not against people who mean harm.
   [What it guards](docs/safety.md#what-orchestra-guards-and-what-it-does-not)
 - **Removing it:** type `/orchestra:remove`. [What else to do, and what stays](docs/safety.md#remove-orchestra)

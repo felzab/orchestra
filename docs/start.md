@@ -92,6 +92,9 @@ yes. In all else it stays a work without a plan.
   not be undone.
 - **`simple`:** one agent checks everything. This is for all other work.
 
+Where only a few words or a single thing of the look change and a mistake shows at once, nobody else checks it,
+and the closing message says so.
+
 In a large work, above about 5,000 lines, one more agent joins. The first then follows each thing the result keeps,
 such as a payment, to every place that uses it. At `simple` the second looks for the mistake that would do the most
 harm or, from about 20,000 lines on, for something you asked for that is missing. At `thorough` there is one agent for

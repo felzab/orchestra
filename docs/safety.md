@@ -1,5 +1,11 @@
 # Safety, privacy and removal
 
+## What happens to your files
+
+Claude changes files in the folder you open, after your yes; a change of a few words needs none. Where the
+folder has no Git yet, Claude sets it up first, in a hidden folder beside your files, so that earlier versions
+can come back. Orchestra keeps its own notes [outside your project](state.md#where-the-files-are).
+
 ## What leaves your computer
 
 Claude sends what it reads for a task to Anthropic, personal data included. Keep out of the folder what it
@@ -19,8 +25,8 @@ typed `/orchestra:start`. Only the newest release is mended.
 same command written differently can pass: one that holds a file's name in a variable, for example. Claude
 Code itself has two settings that are stricter:
 
-- **Its [sandbox](https://code.claude.com/docs/en/sandboxing)** also covers shell commands. Windows itself has
-  none.
+- **Its [sandbox](https://code.claude.com/docs/en/sandboxing)** also covers shell commands, though it is no
+  security boundary either. Windows itself has none.
 - **[`permissions.blockWritesOutsideWorkingDirectories`](https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories)**
   limits only Claude's file tools, and keeps orchestra from saving drafts.
 
