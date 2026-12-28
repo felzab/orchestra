@@ -2,12 +2,13 @@ name: drives
 
 # Headless runs of Claude Code on hosted runners, with the plugin of the branch this run checks out.
 #
-# It starts from a push to `drive/**`, by hand, and once a day as a part of `watch.yml`, where the job `session` is skipped.
+# It starts from a push to `drive/**` and by hand.
 #
-# The three jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
-# usage.
+# The proofs of `gate.yml` start without an approval, on the three systems: they get no token of the Claude account, call
+# no model and cost no usage. To run them alone, on a Mac above all, push a branch `drive/<name>` and leave the approval
+# out.
 #
-# The job `session` waits until all three `proofs` are green, and then for an approval. A run takes this file from its own
+# The job `session` waits until they are green, and then for an approval. A run takes this file from its own
 # branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
 # reviewer approves. One approval starts it. It runs one short session on the account, on macOS alone: Sonnet, and
 # one agent on Opus that checks, about 0.01 percent of a normal week of the largest plan. Approve once you have read all
@@ -17,15 +18,13 @@ name: drives
 # remove the token in the Claude account's settings too, since a copy works until then:
 # https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions
 #
-# A further drive that needs no model is one more step of the job `proofs`: a call of scripts/candidate.sh, or of
-# scripts/drive.sh where an exit code alone does not prove it, with a folder of its own. One that calls the model is a
-# step at the end of the job `session`. Only such a step gets the token, and each adds its usage to the figure above.
+# A further drive that needs no model is one more proof of scripts/drive.sh. One that calls the model is a step at the end
+# of the job `session`. Only such a step gets the token, and each adds its usage to the figure above.
 on:
   push:
     branches: ["drive/**"]
   # GitHub offers this only for a file that stands on the default branch.
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
@@ -43,26 +42,16 @@ defaults:
     shell: bash
 
 jobs:
-  # Read once, so that every job runs the same release: the latest, for which the plugin is built.
-  release:
-    name: latest release of Claude Code
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      latest: ${{ steps.npm.outputs.latest }}
-    steps:
-      - id: npm
-        run: |
-          latest=$(npm view @anthropic-ai/claude-code dist-tags.latest)
-          echo "npm's tag latest names $latest"
-          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+  # On a run of this workflow it leaves the tests out: the proofs on the three systems, and what needs no Mac.
+  gate:
+    uses: $/.github/workflows/gate.yml
 
   # One small work from the request to its end, checked by a fresh agent, on the system no maintainer has at hand.
   session:
     name: session (macos-latest)
-    # Called from `watch.yml`, this reads `watch`, so the daily run asks for no approval.
+    # Called from another workflow, this would read that one's name.
     if: github.workflow == 'drives'
-    needs: [release, proofs]
+    needs: gate
     environment: drives
     runs-on: macos-latest
     timeout-minutes: 20
@@ -72,7 +61,7 @@ jobs:
           persist-credentials: false
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
         env:
-          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
+          CLAUDE_VERSION: ${{ needs.gate.outputs.latest }}
       - run: claude --version
       # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
@@ -91,41 +80,3 @@ jobs:
       # What the model wrote is data for this one: it gets no token and runs no file of it.
       - name: Orchestra's files hold the check and the end, and no tool that runs a command was offered
         run: bash scripts/drive.sh "$RUNNER_TEMP/session" ended
-
-  # Reads no token and names no environment, so it waits for no approval.
-  proofs:
-    name: proofs (${{ matrix.os }})
-    needs: release
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
-        env:
-          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
-      - run: claude --version
-      - name: An unknown operation ends with 2, so the mod loaded
-        run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
-      - name: status ends with 0
-        run: bash scripts/candidate.sh "$RUNNER_TEMP/status" '/orchestra:do status' </dev/null
-      - name: open ends with 1 beside the open session of another conversation
-        run: bash scripts/drive.sh "$RUNNER_TEMP/beside" beside
-      # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
-      # Of the other spellings of a path, the step of doctor below proves those that doctor tries and names.
-      - name: A run works in its checkout, and in a linked worktree in that one
-        run: bash scripts/drive.sh "$RUNNER_TEMP/workspace" workspace
-      - name: doctor passes its four steps and ends with 0
-        run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor
-      - name: doctor names a cache folder it cannot write into and ends with 1
-        run: bash scripts/drive.sh "$RUNNER_TEMP/blocked" blocked
-      # The runners bring Chrome or Edge. Both steps end with an error where no browser is found.
-      - name: render takes a picture of a page at two widths
-        run: bash scripts/drive.sh "$RUNNER_TEMP/render" render
-      - name: The page of questions works in a browser at five widths
-        run: node scripts/page-test.ts

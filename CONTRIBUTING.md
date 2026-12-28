@@ -68,10 +68,9 @@ The first line ends with exit code 0 where the plugin's program loaded, and need
 runs one prompt and ends with Claude Code's own exit code. A prompt that a model answers needs you signed
 in and counts against your usage.
 
-`scripts/drive.sh` runs one of the proofs that GitHub's machines run for `.github/workflows/drives.yml`, and
-ends with exit code 0 where it holds. Give it a folder that does not exist yet. Its heading lists the proofs.
-Of them `session` alone needs a sign-in and counts against your usage. This one tests that orchestra can keep
-its files on your computer:
+`scripts/drive.sh` runs one of the proofs in real runs of Claude Code, and ends with exit code 0 where it holds.
+Give it a folder that does not exist yet. Its heading lists the proofs. Of them `session` alone needs a sign-in
+and counts against your usage. This one tests that orchestra can keep its files on your computer:
 
 ```sh
 scripts/drive.sh ../orchestra-doctor doctor
@@ -86,29 +85,36 @@ If orchestra is also installed on your computer, read "Two orchestras" in
 
 ## Checks
 
-A pull request must pass each of these with exit code 0, run from the root of your clone:
+A pull request must pass this with exit code 0, run from the root of your clone:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run gate
-claude plugin validate --strict .
-claude plugin test .
 ```
 
-Where Windows has no `claude` on its path, write `node scripts/claude.ts` in place of `claude` in the last
-two, as in `node scripts/claude.ts plugin test .`.
+`pnpm run gate` runs side by side the type check, the linter, knip, which finds code and packages nothing uses,
+the checks in `checks/`, Claude Code's own validation of the plugin, and the tests in `tests/`. What each one
+printed comes whole when the others beside it have ended too, and all run to their end where one fails. While you
+work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a change in
+`docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-`pnpm run gate` runs the type check, the linter, knip, which finds code and packages nothing uses, and the
-checks in `checks/`, all four at once. What each one printed comes whole when that one ends, and all four run
-to their end where one fails. While you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says
-which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
-others.
+It must also pass the proofs that need no sign-in: orchestra installed from the marketplace's file, its commands in
+real runs of Claude Code, and the page of questions in a browser. CI runs them, so run them yourself only after a
+change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
 
-On each pull request into `main`, and again after its merge, CI runs the same checks on Windows, macOS and
-Linux with the latest release of Claude Code, and reads the workflows for security faults. Its job `gate`
-is green only where all of that passed. GitHub often has no Mac free and then gives up on that job after
-about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer starts the job
-again.
+```sh
+scripts/drive.sh ../orchestra-proofs all
+```
+
+Delete the folder afterwards. The proof of the installation takes your last commit, and every other one the files as
+they stand.
+
+On each pull request into `main`, and again after its merge, CI runs all of this with the latest release of Claude
+Code: the checks, the validation, the tests and the proofs on Windows, macOS and Linux, and the type check, the
+linter and knip on Linux alone, since they give the same answer everywhere. It also reads the workflows for
+security faults. Its job `gate` is green only where all of that passed. GitHub often has no Mac free and then gives
+up on that job after about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer
+starts the job again.
 
 ## What the repository does not take
 
@@ -268,7 +274,7 @@ line gives to the maintainer answers only to an account that administers the rep
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
   branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
-  which GitHub asks for only once the jobs `proofs` are green. It holds the secret
+  which GitHub asks for only once the proofs are green. It holds the secret
   `CLAUDE_CODE_OAUTH_TOKEN`. The last command is for the maintainer and prints the secret's name and the day
   it was stored: the token ends a year after that day. Make a new one only when such a run is next wanted.
 
@@ -307,9 +313,9 @@ line gives to the maintainer answers only to an account that administers the rep
 - **Automatic updates from orchestra's marketplace.** Each person has this switch in their own Claude
   Code: type `/plugin` in a terminal session and open orchestra's entry under **Marketplaces**. It is off
   by default, so a release reaches a person by itself only once they switch it on.
-- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs the checks, and the
-  proofs that need no model, with the newest release of Claude Code. GitHub mails a failed run to whoever last
-  changed the schedule or switched the job on again, where their notification settings say so. A run in which
+- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs all that a pull
+  request into `main` has to pass, with the newest release of Claude Code. GitHub mails a failed run to whoever
+  last changed the schedule or switched the job on again, where their notification settings say so. A run in which
   only a Mac is red, with no step run, and the jobs that wait for it, found no free machine: start it again with
   **Re-run failed jobs**. GitHub switches the schedule off after 60 days without activity in the repository. One
   click switches it on again: open the repository's **Actions** tab, choose `watch` in the left sidebar and

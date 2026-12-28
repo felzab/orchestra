@@ -1,8 +1,8 @@
 name: watch
 
 # For whoever maintains orchestra. A new release of Claude Code can break the plugin while nothing changes here, so once
-# a day this runs the gate, and the drives that need no model, with the newest release. GitHub mails a failed run to
-# whoever last changed the schedule or switched this workflow on again, where their notification settings say so.
+# a day this runs the gate with the newest release. GitHub mails a failed run to whoever last changed the schedule or
+# switched this workflow on again, where their notification settings say so.
 #
 # It stands apart from `gate.yml` because GitHub switches off a workflow with a schedule after 60 days without activity
 # in the repository, and the required check would then be off too. Somebody then switches this one on again: under
@@ -18,19 +18,3 @@ permissions:
 jobs:
   gate:
     uses: $/.github/workflows/gate.yml
-
-  drives:
-    uses: $/.github/workflows/drives.yml
-
-  # GitHub counts a job that ran out of time or got no machine as cancelled, and does not mail that as a failure. The
-  # gate ends in a job of its own that turns it into one.
-  drives-ended:
-    name: drives ended
-    if: always()
-    needs: drives
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: '[ "$RESULT" = success ]'
-        env:
-          RESULT: ${{ needs.drives.result }}

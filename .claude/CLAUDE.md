@@ -2,8 +2,8 @@
 
 - **Secrets:** Never write, print or send one, not even in part: a program reads it from the environment
   by its name. Nothing committed names a private person, machine or project, since this repository, its
-  issues and its workflow logs are public. A workflow reads Claude Code's token from a GitHub environment alone, since a workflow on any branch
-  could read a secret of the repository.
+  issues and its workflow logs are public. A workflow reads Claude Code's token from a GitHub environment
+  alone, since a workflow on any branch could read a secret of the repository.
 - **Branch and pull request:** work on a branch and open its pull request as a draft into `main`. The form of
   a commit stands in `CONTRIBUTING.md`, and the checks to run stand below.
   Marking the pull request ready and merging it are the maintainer's alone. No commit and no
@@ -30,10 +30,11 @@ merge that changes `pnpm-lock.yaml`.
 | --- | --- |
 | any file | `pnpm run checks` |
 | a `.ts` file | also `pnpm run types`, `pnpm run lint` and `pnpm run unused` |
-| `package.json`, `pnpm-lock.yaml` or a tool's settings, such as `eslint.config.js`, `knip.json` or `tsconfig.json` | `pnpm run gate`, which runs these four |
-| `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
-| `.claude-plugin/`, `hooks/`, `mod/`, `tests/`, `types/` or `skills/` | also `node scripts/claude.ts plugin validate --strict .` |
+| `mod/`, `tests/` or `types/` | also `pnpm test` |
+| `.claude-plugin/`, `hooks/`, `mod/`, `tests/`, `types/` or `skills/` | also `pnpm run plugin` |
+| `package.json`, `pnpm-lock.yaml` or a tool's settings, such as `eslint.config.js`, `knip.json` or `tsconfig.json` | `pnpm run gate`, which runs all of these side by side |
 | `pages/`, `scripts/page/` or `scripts/page-test.ts` | also `node scripts/page-test.ts`, in Git Bash on Windows, which needs Claude Code and Edge or Chrome |
+| `.claude-plugin/`, `hooks/` or a script in `scripts/` that runs Claude Code | also `scripts/drive.sh <folder> all`, the proofs that CI runs too, with the same needs |
 | a page in `guide/`, or one in `skills/` that has tasks in `evals/pages/` | also the two-reader test in `.claude/rules/pages.md` |
 
 ## Seeing a change work
