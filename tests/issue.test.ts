@@ -123,17 +123,15 @@ test('the first fault of its sort is one line that names the command for its rep
     const report = [
       'This link opens the report below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.',
       '',
-      `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&kind=fault&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+anonymous%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}&filed-by=a+person%2C+through+orchestra`,
+      `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+anonymous%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}`,
       '',
       '```text',
       'Title: fault: TypeError at readShare:88',
-      'Kind: fault',
       'Versions: orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
       'Where: event turn.complete, permission mode acceptEdits',
       'What happened or what is asked: TypeError: undefined is not an object, at readShare:88, anonymous:41',
       'Expected: The handler ends without an error.',
       `Signature: ${signature}`,
-      'Filed by: a person, through orchestra',
       '```',
       '',
       'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra". It works from your next conversation on.',
@@ -308,7 +306,7 @@ const asked = {
   expected: 'To know it beforehand.',
 }
 
-test('a report, a question and a wish each give the seven sections and a link of the same words, and send nothing', async () => {
+test('a report, a question and a wish each give their sections and a link of the same words, and send nothing', async () => {
   for (const kind of ['report', 'question', 'wish']) {
     const desk = sit({ tags: ['1.0.2'] })
     const { text, exitCode } = await issue(desk, { kind, ...asked })
@@ -324,15 +322,12 @@ test('a report, a question and a wish each give the seven sections and a link of
       '',
       '```text',
       `Title: ${kind}: ${asked.line}`,
-      `Kind: ${kind}`,
       `Versions: ${versions}`,
       `Where: ${asked.where}`,
       'What happened or what is asked: We both open the folder.',
       '',
       'What happens then?',
       `Expected: ${asked.expected}`,
-      'Signature: none',
-      'Filed by: a person, through orchestra',
       '```',
       '',
       `Before you send it, look for an update of orchestra, which may ${kind === 'report' ? 'hold the repair' : 'already bring what you ask for'}: say to Claude "Update orchestra". It works from your next conversation on.`,
@@ -342,11 +337,8 @@ test('a report, a question and a wish each give the seven sections and a link of
     expect(decoded(linkIn(text))).toEqual({
       template: `${kind}.yml`,
       title: `${kind}: ${line}`,
-      kind,
       versions,
       ...words,
-      signature: 'none',
-      'filed-by': 'a person, through orchestra',
     })
     expect(desk.calls).toEqual([])
   }
@@ -360,7 +352,7 @@ test('a report, a question and a wish each give the seven sections and a link of
 test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
   const fits = sit()
   const short = await issue(fits, { kind: 'wish', ...asked, what: 'x'.repeat(1200) })
-  expect(decoded(linkIn(short.text))).toMatchObject({ what: 'x'.repeat(1200), 'filed-by': 'a person, through orchestra' })
+  expect(decoded(linkIn(short.text))).toMatchObject({ what: 'x'.repeat(1200) })
 
   const desk = sit()
   // The block around the text holds one of its own.

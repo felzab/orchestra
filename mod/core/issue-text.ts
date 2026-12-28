@@ -1,4 +1,4 @@
-// Every text orchestra gives for its own tracker: one title, seven sections, and the link that opens the tracker's form
+// Every text orchestra gives for its own tracker: one title, its sections, and the link that opens the tracker's form
 // with both filled in. Orchestra sends none of them; the person does, on GitHub.
 import { issueTexts as texts, repository } from '../text/issue.ts'
 import type { FaultReport } from './fault.ts'
@@ -36,25 +36,23 @@ const longestLink = 1900
  */
 export function issueText(kind: IssueKind, { line, versions, where, what, expected, signature }: IssueSections): IssueText {
   const title = `${kind}: ${line}`
-  const fields: Readonly<Record<keyof typeof texts.headings, string>> = {
-    kind,
+  const fields: Readonly<Partial<Record<keyof typeof texts.headings, string>>> = {
     versions: texts.versions(versions.plugin, versions.claudeCode, versions.system),
     where,
     what,
     expected,
-    signature: signature ?? texts.noSignature,
-    'filed-by': texts.filedBy,
+    ...(signature === undefined ? {} : { signature }),
   }
+  const names = Object.keys(fields) as (keyof typeof fields)[]
   // The tracker has no form of its own for a fault.
   const template = `${kind === 'fault' ? 'report' : kind}.yml`
   const linkWith = (parts: Readonly<Record<string, string>>): string =>
     `https://github.com/${repository}/issues/new?${new URLSearchParams(parts).toString()}`
   const filled = linkWith({ template, title, ...fields })
   const isFilled = filled.length <= longestLink
-  const names = Object.keys(texts.headings) as (keyof typeof texts.headings)[]
   return {
     title,
-    body: names.map((name) => `${texts.headings[name]}: ${fields[name]}`).join('\n'),
+    body: names.map((name) => `${texts.headings[name]}: ${fields[name] ?? ''}`).join('\n'),
     link: isFilled ? filled : linkWith({ template, title }),
     isFilled,
   }

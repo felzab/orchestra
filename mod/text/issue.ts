@@ -6,20 +6,16 @@ import { updateTexts } from './updates.ts'
 export const repository = 'felzab/orchestra'
 
 export const issueTexts = {
-  /** The seven sections in their order, each under the id its field has in the forms. */
+  /** The sections in their order, each under the id its field has in the forms. A `signature` has only a fault, which goes into the form `report`. */
   headings: {
-    kind: 'Kind',
     versions: 'Versions',
     where: 'Where',
     what: 'What happened or what is asked',
     expected: 'Expected',
     signature: 'Signature',
-    'filed-by': 'Filed by',
   },
   versions: (orchestra: string, claudeCode: string, system: string): string =>
     `orchestra ${orchestra}, Claude Code ${claudeCode}, ${system}`,
-  noSignature: 'none',
-  filedBy: 'a person, through orchestra',
 
   // Of a fault
   /** What stands in front of each value that says where a fault came up. */
