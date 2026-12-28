@@ -291,7 +291,8 @@ repair of it before the next release. So release soon after a merge that changes
    closed until then. `pnpm install` brings the lockfile in line.
 2. **Look whether the fields of Claude Code's own tools still have their names,** such as `file_path` of
    `Edit`. No published file holds them, but Claude Code writes them down when it starts in a terminal with a
-   plugin's folder. Start its latest release so in your clone, on Windows in Git Bash, and leave it with `/exit`:
+   plugin's folder. Start its latest release so in your clone and leave it with `/exit`, on Windows in Git Bash,
+   since on macOS and Linux that file lacks the tools `PowerShell` and `Grep` and the check fails:
 
    ```sh
    CLAUDE_CODE_USE_POWERSHELL_TOOL=1 claude --plugin-dir .
@@ -299,12 +300,11 @@ repair of it before the next release. So release soon after a merge that changes
    ```
 
    The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. The second
-   command reads that file, and `pnpm run types` never does. On macOS and Linux the start needs PowerShell 7 too,
-   since this check fails where that file lacks the tool `PowerShell`. An error names a test that still gives a
-   tool the old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it
-   there as well. The type check cannot see each field, so compare with the file by eye what
-   `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of
-   `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
+   command reads that file, and `pnpm run types` never does. An error names a test that still gives a tool the
+   old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it there as
+   well. The type check cannot see each field, so compare with the file by eye what `mod/core/tool-calls.ts`
+   reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of `Bash`, and `kept` in
+   `mod/events/dispatch.ts`, the fields of `Agent`.
 3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
    which this lists:
 
