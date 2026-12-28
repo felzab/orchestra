@@ -84,7 +84,7 @@ export function begin($: EngineInterface): Operation {
 interface Findings {
   /** The works that wait in this folder. */
   readonly here: Gathered<Work>
-  /** Those of this folder that have ended. */
+  /** Those of this folder that have ended, those that this call ends among them. */
   readonly ended: readonly Work[]
   readonly isUntyped: boolean
 }
@@ -97,7 +97,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   const both = await step(workSteps.findWorks, () => findBothWorks($, call))
   const { items: waiting, unreadable } = both.here
-  const ended = both.all.items.filter(({ workspace, end }) => workspace === call.place.workspace && end !== null)
+  const ended = both.all.items.filter((work) => work.workspace === call.place.workspace && (work.end !== null || both.planned.includes(work)))
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)

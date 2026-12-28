@@ -1,22 +1,22 @@
 // The making of a tree, before the agent that works in it takes its first turn.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
-import { workFolder } from '../core/paths.ts'
+import { briefFile, workFolder } from '../core/paths.ts'
+import { commitIn } from '../core/order.ts'
 import { asHelper, type Helper } from '../core/records.ts'
 import type { AgentTree, GoingOn, Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { excludeLines } from '../io/exclude-line.ts'
 import { recordFault, showFault } from '../io/fault.ts'
+import { ask } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { readJson } from '../io/store.ts'
+import { readJson, readText } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
 import { branchOf, findNoted, noteTree } from '../io/tree-record.ts'
-import { noteStanding, setUpTree } from '../io/tree-setup.ts'
-import { askGit, commitToRead } from '../io/left-work.ts'
+import { setUpTree } from '../io/tree-setup.ts'
 import { findWorkspace, spellPath } from '../io/workspace.ts'
 import { isolateSteps } from '../text/isolate.ts'
-import { treeSetupTexts } from '../text/tree-setup.ts'
 import { workToLose } from './holder.ts'
 import { makeScope } from './session.ts'
 
@@ -154,7 +154,6 @@ export async function answerIsolate(
   const tree = known?.record.tree ?? null
   if (known !== null && tree !== null) {
     const { record, folder } = known
-    // A set-up here would count what the agent left in the tree as the set-up's own.
     if (await $.fs.exists(`${tree}/.git`)) return { path: tree, vcs: 'orchestra', branch: record.branch ?? undefined }
     const read = await commitToRead($, folder, record.name)
     return answerWith(await steps.remakeTree(scope, record, (made) => bringTo($, scope, e, made, read)))
@@ -186,8 +185,7 @@ export async function answerIsolate(
 
 /**
  * Brings a fresh tree to the commit its agent is to read, on no branch. Where that fails the agent still starts, and finds
- * the difference itself, since it compares the two first. A private file that was copied into the tree may be one the
- * `.gitignore` of that commit does not name, so what stands there by then is written down as not the agent's.
+ * the difference itself, since it compares the two first.
  */
 async function bringTo(
   $: EngineInterface,
@@ -199,9 +197,14 @@ async function bringTo(
   if (commit === null) return
   await orFault($, scope, e, isolateSteps.toCommit, async () => {
     const args = ['-c', 'core.longpaths=true', 'switch', '--detach', commit]
-    await askGit($, tree.path, args, { timeoutMs: longest })
+    await ask($, tree.path, args, { timeoutMs: longest })
   })
-  await orFault($, scope, e, treeSetupTexts.keep, () => noteStanding($, scope, tree))
+}
+
+/** The commit that the order of the agent of this name in the work's folder has it read, or `null` where none can be read. */
+async function commitToRead($: EngineInterface, folder: string, name: string): Promise<string | null> {
+  const order = await readText($, briefFile(folder, name))
+  return order.kind === 'found' ? commitIn(order.value, name) : null
 }
 
 /** The record of the agent of this id and the folder of its work, or `null` where none holds it, as for one that starts now. */

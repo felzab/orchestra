@@ -181,30 +181,12 @@ export interface Helper {
   readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
-  /** When the person said to keep its tree. */
+  /** When a start named its tree as one that stays, or, in an earlier version, when the person said to keep it. */
   readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
   readonly use?: number
   /** The tokens of its conversation as it last ended. */
   readonly tokens?: number
-}
-
-/** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
-export interface LeftBySetUp {
-  readonly files: readonly LeftFile[]
-}
-
-interface LeftFile {
-  /** Relative to the tree. */
-  readonly path: string
-  /** False for a tracked file that the set-up changed. */
-  readonly isNew: boolean
-  /**
-   * Its size in bytes and its time of change in milliseconds, as `$.fs.list` gives both: 0 for a link and for a file the
-   * set-up deleted.
-   */
-  readonly size: number
-  readonly mtimeMs: number
 }
 
 /** One line of the ledger. `id` is `L-<n>` by one counter for the work. */
@@ -343,7 +325,6 @@ export const logKinds = [
   'stopped',
   'stopLifted',
   'treeMade',
-  'discarded',
   'gateRan',
   'swept',
   'heldPrompt',
@@ -362,14 +343,6 @@ interface TreeMade {
   readonly commit: string | null
   /** Whether orchestra made it, and not Claude Code. Only such a one is removed though no agent's record names it. */
   readonly isOurs: boolean
-}
-
-interface Discarded {
-  /** The name of the agent whose work was given up. */
-  readonly agent: string
-  /** Each branch that was kept, with its last commit then. The sweep takes one only while it still ends there. */
-  readonly branches: readonly { readonly branch: string; readonly tip: string }[]
-  readonly reason: string
 }
 
 interface GateRan {
@@ -414,7 +387,6 @@ interface KindFields {
   readonly away: AwaySet
   readonly ending: EndStepDone
   readonly treeMade: TreeMade
-  readonly discarded: Discarded
   readonly gateRan: GateRan
 }
 
@@ -631,12 +603,6 @@ const helper = object<Helper>(
   ],
 )
 
-const leftBySetUp = object<LeftBySetUp>({
-  files: listOf(
-    object<LeftFile>({ path: text, isNew: { type: 'boolean' }, size: { type: 'number' }, mtimeMs: { type: 'number' } }),
-  ),
-})
-
 const ledgerEvent: Schema = {
   type: 'object',
   properties: { event: { enum: ['open', 'change', 'close'] } },
@@ -668,11 +634,6 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     branch: text,
     commit: textOrNull,
     isOurs: { type: 'boolean' },
-  }),
-  discarded: object<Discarded>({
-    agent: text,
-    branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
-    reason: text,
   }),
   gateRan: object<GateRan>(
     {
@@ -747,7 +708,6 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   '<work>/ledger/<k>.jsonl': { anyOf: [ledgerOpen, ledgerChange, ledgerClose] },
   '<work>/agents/<NAME>.json': helper,
   '<work>/reports/<NAME>.<round>.json': report,
-  '<work>/<session>/scratch/agent-<id>/set-up.json': leftBySetUp,
 }
 
 // The readers
@@ -806,7 +766,6 @@ export const asWork: Form<Work> = (value) => {
   return read.kind === 'fits' && formerKinds.includes(read.value.kind) ? { ...read, value: { ...read.value, kind: 'question' } } : read
 }
 export const asHelper: Form<Helper> = formOf(helper)
-export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAsked: Form<Asked> = versioned(formOf(asked))
 export const asReport: Form<Report> = formOf(report)
@@ -844,13 +803,6 @@ export const asLedgerLine: Form<LedgerLine> = (value) => {
   if (event === 'close') return asLedgerClose(value)
   return asLedgerOpen(value)
 }
-
-/**
- * Whether the agent was stopped, ended with an error before it had reported, or was not seen to end. Its copy of the
- * project is kept, since Git names no file in it that it ignores.
- */
-export const isCutShort = ({ state, report }: Helper): boolean =>
-  state !== 'reported' && state !== 'ended' && (state !== 'failed' || report === null)
 
 /**
  * The entries no line has closed, each as it last stood, in the order they were opened. An id is the entry's that opened

@@ -35,7 +35,6 @@ export const cacheFiles: readonly string[] = [
   'doctor/',
   '<work>/<session>/scratch/<NAME>/',
   '<work>/<session>/scratch/agent-<id>/set-up.txt',
-  '<work>/<session>/scratch/agent-<id>/set-up.json',
   '<work>/<session>/captures/',
   '<work>/<session>/pages/',
   '<work>/<session>/gate/',

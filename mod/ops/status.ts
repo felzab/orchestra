@@ -40,7 +40,6 @@ import { branchSection } from './branch-section.ts'
 import { sayStand } from './end-check.ts'
 import { endBeside } from './estimate.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
-import { leftSection } from './left-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -73,8 +72,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     stagesSection(both),
     { name: 'waiting', lines: () => describeWaiting($, call, works) },
     agentsSection($, works, settings),
-    // What an ended work left is named too, and so is the branch of an ended session.
-    leftSection($, allWorks, settings),
+    // The branch of an ended session is named too.
     branchSection($, allWorks),
     { name: 'stored yeses', lines: () => describePolicies($, call) },
     { name: 'health', lines: () => describeHealth(call, health($, works, settings)) },

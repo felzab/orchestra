@@ -330,7 +330,7 @@ export async function spanOf(
   const counting = ['diff', '--numstat', base, commit]
   const [changed, counts] = await Promise.all([
     changedPaths($, folder, base, commit),
-    ask($, folder, counting, 'throws'),
+    ask($, folder, counting, { whereCut: 'throws' }),
   ])
   return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
 }

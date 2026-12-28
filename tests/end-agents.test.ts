@@ -183,17 +183,16 @@ test('with agents at work the person says what becomes of them, and without an a
     expect([name, stopped]).toEqual([name, answers[0] === stop ? ['a7', 'a8'] : []])
     const [session] = one.work().sessions
     expect([name, session?.stoppedAt, typeof session?.end]).toEqual([name, null, says === null ? 'string' : 'object'])
+    // With the session the copies go, what was tried in them too.
     for (const agentId of ['a7', 'a8']) {
-      expect([name, agentId, one.made.commitOf(`worktree-agent-${agentId}`) !== null]).toEqual([name, agentId, true])
+      expect([name, agentId, one.made.commitOf(`worktree-agent-${agentId}`) !== null]).toEqual([name, agentId, says !== null])
     }
     if (says !== null) {
       const refused = name === 'one goes on' ? `${stopTexts.unstopped('CHECK-2', 'It is busy.')}\n\n` : ''
       expect([name, exitCode, text]).toEqual([name, 1, refused + says])
     } else {
       expect(exitCode).toBe(0)
-      // Each is named, whether it changed something or not.
-      expect(text).toContain(endTexts.stopped('CHECK', treeOf('a7')))
-      expect(text).toContain(endTexts.stopped('CHECK-2', treeOf('a8')))
+      expect(text).not.toContain(treeOf(''))
       expect(one.steps().filter(({ words }) => words === stop)).toHaveLength(1)
     }
   }
@@ -293,55 +292,6 @@ test('a person who is away is told of the end once', async () => {
       await one.end(input)
       expect([time, one.called]).toEqual([time, [{ tool: 'PushNotification', message, status: 'proactive' }]])
     }
-  }
-})
-
-test('an agent stopped for the end keeps its copy in every later call too, and one that finished meanwhile was not stopped', async () => {
-  for (const refusing of [false, true]) {
-    const one = project({ answers: [endAgentTexts.stop, endAgentTexts.stop] })
-    for (const [agentId, name] of [['a7', 'CHECK'], ['a8', 'CHECK-2'], ['a9', 'CHECK-3']] as const) {
-      one.addAgent(agentId, name, { job: 'check', item: 'shop-0' })
-      one.listed.push({ id: agentId, status: 'running', type: 'general-purpose' })
-    }
-    const record = (name: string, state: Helper['state']): void => {
-      const path = `${shop}/agents/${name}.json`
-      one.files.set(path, JSON.stringify({ ...(JSON.parse(one.files.get(path) ?? '') as Helper), state }))
-    }
-    // The third is done while the dialog stands open.
-    const done = one.listed[2]
-    const { ask } = one.$.ui
-    const slow = {
-      ...one.$,
-      ui: {
-        ...one.$.ui,
-        ask: (...given: Parameters<typeof ask>) => {
-          if (done !== undefined) done.status = 'completed'
-          record('CHECK-3', 'reported')
-          return ask(...given)
-        },
-      },
-    }
-    const { answer } = one.stops
-    if (refusing) one.stops.answer = (id) => (id === 'a8' ? { deny: 'It is busy.' } : answer(id))
-    expect((await one.end({}, { engine: slow })).exitCode).toBe(refusing ? 1 : 0)
-    // By now each end has written its record.
-    record('CHECK', 'stopped')
-    record('CHECK-2', 'stopped')
-    for (const listed of one.listed) listed.status = 'killed'
-
-    for (const call of ['the end', 'once more']) {
-      const { exitCode, text } = await one.end()
-      expect([call, exitCode]).toEqual([call, 0])
-      for (const [name, agentId] of [['CHECK', 'a7'], ['CHECK-2', 'a8']] as const) expect([call, text]).toEqual([call, expect.stringContaining(endTexts.stopped(name, treeOf(agentId)))])
-      expect([call, text.includes('CHECK-3')]).toEqual([call, false])
-      const stand = ['a7', 'a8', 'a9'].map((id) => one.made.commitOf(`worktree-agent-${id}`) !== null)
-      expect([call, stand]).toEqual([call, [true, true, false]])
-    }
-    // Once it was given up, it is like any other.
-    const log = `${shop}/log/0001.jsonl`
-    const line = { at, kind: 'discarded', session: 'shop-1', conversation: me, agent: 'CHECK-2', branches: [], reason: 'Not needed.' }
-    one.files.set(log, `${one.files.get(log) ?? ''}${jsonLines([line])}`)
-    expect((await one.end()).text).not.toContain('CHECK-2')
   }
 })
 

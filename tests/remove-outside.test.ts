@@ -160,7 +160,6 @@ test('a line in a file that another program holds stays and is named', async () 
 })
 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
-  const discarded = { agent: 'S2-BUILD', branches: [{ branch: 'worktree-agent-a2', tip: '0a1b2c3' }], reason: 'no' }
   const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
   const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other' }
   const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
@@ -201,7 +200,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       made.run(treeOf('a1'), ['add', '--', 'kept'])
       git('config', 'user.name', 'Orchestra')
       git('config', 'user.email', 'ada@shop.example')
-      git('switch', '-c', 'worktree-agent-a2')
+      // An earlier version kept there what an agent had left on no branch, whose own is gone.
+      git('switch', '-c', 'worktree-agent-a2-detached')
       git('switch', '-c', 'worktree-agent-x')
       git('switch', '-c', 'mine')
       git('switch', '-c', 'till-1')
@@ -219,6 +219,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
         sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
       }),
       ...agentFiles('a1', 'S1-BUILD'),
+      ...agentFiles('a2', 'S2-BUILD'),
       // Its tree and its branch are gone by now.
       ...agentFiles('a5', 'S5-BUILD'),
       ...agentFiles('a6', 'S6-BUILD'),
@@ -230,7 +231,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...agentFiles('c2', 'S12-BUILD'),
       [`${treeOf('c2')}/.git`]: 'gitdir: /old/.git/worktrees/agent-c2\n',
       [`${data}/shop/log/0001.jsonl`]: [
-        { ...inLog, kind: 'discarded', ...discarded },
+        { ...inLog, kind: 'opened' },
         { ...inLog, kind: 'treeMade', ...noted },
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
@@ -302,7 +303,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ],
     ],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
-    ['the Git branch worktree-agent-a2', ['Git commits. If you want to keep that work', `To delete the branch, and ${branch('worktree-agent-a2')}`]],
+    ['the Git branch worktree-agent-a2-detached', ['Git commits. If you want to keep that work', `To delete the branch, and ${branch('worktree-agent-a2-detached')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
     ['the Git branch worktree-agent-a8', [gone(treeOf('a8')), branch('worktree-agent-a8')]],
     ['the Git branch worktree-agent-a9', [unlock('a9'), gone(treeOf('a9')), branch('worktree-agent-a9')]],

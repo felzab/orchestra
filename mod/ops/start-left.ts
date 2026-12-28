@@ -1,12 +1,12 @@
 // What a start finds left behind: the project's waiting list, and the copies of agents that hold something.
 import type { EngineInterface } from 'claude-code'
-import { minutesBetween } from '../core/holder.ts'
-import { workFolder } from '../core/paths.ts'
+import { agentsFolder, workFolder } from '../core/paths.ts'
 import { asHelper } from '../core/records.ts'
+import { timeAt } from '../core/time.ts'
 import type { Scope, Section } from '../core/types.ts'
 import { recordFile } from '../io/agents.ts'
-import { readJson } from '../io/store.ts'
-import { type LeftWork, leftWork } from '../io/left-work.ts'
+import { changeJson, readEntries } from '../io/store.ts'
+import { findStanding, treeIn } from '../io/tree-record.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
 import { startLeftTexts } from '../text/start-left.ts'
 import type { View } from './start-parts.ts'
@@ -28,28 +28,30 @@ export function leftParts($: EngineInterface, view: View): readonly Section[] {
 }
 
 /**
- * Each agent's copy or branch of an ended work that nobody brought in, gave up or said to keep, the oldest first. Beside a
- * work that is gone on with none is named.
+ * Each agent's copy or branch that still stands of a work that has ended, once: the agent's record notes it as told. Such
+ * are those of the agents that built, whom an earlier version sent out and whose work orchestra never deletes, and a copy
+ * whose removal broke off. Beside a work that is gone on with none is named.
  */
 async function listCopies($: EngineInterface, scope: Scope, view: View): Promise<readonly string[]> {
   if (view.goesOn) return []
-  const found = await Promise.all(view.ended.map(({ name }) => findCopies($, scope, name)))
-  const timeOf = ({ at }: LeftWork): number => (at === null ? Number.MAX_SAFE_INTEGER : Date.parse(at))
-  const copies = found.flat().sort((one, other) => timeOf(one.left) - timeOf(other.left))
-  if (copies.length === 0) return []
-  const now = await $.clock.now()
-  const ageOf = (left: LeftWork): number | null => (left.at === null ? null : minutesBetween(timeOf(left), now))
-  return [startLeftTexts.copies, ...copies.map(({ work, left }) => startLeftTexts.copy(work, { ...left, age: ageOf(left) }))]
-}
-
-async function findCopies($: EngineInterface, scope: Scope, work: string) {
-  const folder = workFolder(scope.place.roots, work)
-  const ended = (await leftWork($, scope, work)).filter(({ isRunning }) => !isRunning)
-  const copies = await Promise.all(
-    ended.map(async (left) => {
-      const record = await readJson($, recordFile(folder, left.agent), asHelper)
-      return record.kind === 'found' && record.value.keptAt !== undefined ? [] : [{ work, left }]
+  const { workspace, roots } = scope.place
+  const works = await Promise.all(
+    view.ended.map(async ({ name }) => {
+      const folder = workFolder(roots, name)
+      const agents = (await readEntries($, agentsFolder(folder), asHelper)).items.filter(({ value }) => value.keptAt === undefined)
+      return agents.flatMap(({ value }) => {
+        const tree = treeIn(value)
+        return tree === null ? [] : [{ work: name, agent: value.name, record: recordFile(folder, value.name), tree }]
+      })
     }),
   )
-  return copies.flat()
+  const standing = await findStanding($, workspace, works.flat())
+  const keptAt = timeAt(await $.clock.now())
+  // One that cannot be noted is named once more at the next start.
+  for (const { record } of standing) await changeJson($, scope, record, asHelper, (old) => (old === null ? null : { keptAt }))
+  if (standing.length === 0) return []
+  return [
+    startLeftTexts.copies,
+    ...standing.map(({ work, agent, tree, hasFolder, branches }) => startLeftTexts.copy(work, agent, hasFolder ? tree.path : null, branches)),
+  ]
 }

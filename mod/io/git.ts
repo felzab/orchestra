@@ -50,13 +50,18 @@ export async function ask(
   $: EngineInterface,
   folder: string,
   args: readonly string[],
-  whereCut?: 'throws',
+  { whereCut, ...init }: Omit<ProcessRunInit, 'cwd'> & { readonly whereCut?: 'throws' } = {},
 ): Promise<string> {
-  const answer = await git($, folder, args)
+  const answer = await git($, folder, args, init)
   if (answer === 'missing') throw new Error('git could not be started')
   if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
   if (whereCut === 'throws' && answer.isCut) throw new Error('git gave no whole answer')
   return answer.stdout
+}
+
+/** The lines git prints, as `ask` gives the whole. */
+export async function askLines($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[]> {
+  return (await ask($, folder, args)).split('\n').filter((line) => line !== '')
 }
 
 /** Why nothing may begin in this checkout while git's own lock stands there, or `null`, also where git does not answer. */

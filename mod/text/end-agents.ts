@@ -12,7 +12,7 @@ export const endAgentTexts = {
     `${agents.length === 1 ? 'this agent still runs' : 'these agents still run'}: ${listed(agents)}. ` +
     'What should Claude do? ' +
     (hold === null
-      ? `If you stop ${agents.length === 1 ? 'it' : 'them'}, no answer comes any more, and what was tried stays in a copy of the project of its own.`
+      ? `If you stop ${agents.length === 1 ? 'it' : 'them'}, no answer comes any more, and what was tried goes with ${agents.length === 1 ? 'its copy' : 'their copies'} of the project.`
       : (hold === 'needed'
           ? 'The session cannot end before that is done. '
           : 'Without them too the session cannot end yet, since something is still to be checked or mended. ') +
@@ -31,8 +31,8 @@ export const endAgentTexts = {
   answered: (words: string): string => `The person answered: "${words}".`,
   /** Behind the sentences on each agent that did not stop and each file that could not be read. */
   notAllStopped: (session: string): string =>
-    `So an agent may still run, and the session ${session} was not ended. Every other agent is stopped, and what it wrote ` +
-    'stays in its copy of the project. End the session again once none runs.',
+    `So an agent may still run, and the session ${session} was not ended. Every other agent is stopped. ` +
+    'End the session again once none runs.',
 }
 
 /** The name of the step, as the log and the stored report of a fault give it. */

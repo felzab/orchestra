@@ -333,8 +333,7 @@ Orchestra never deletes it there.
 | --- | --- | --- | --- |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
-| `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
-| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that Git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
+| `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Orchestra, for each page Claude has rendered | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures, where Claude Code names no scratchpad folder for the session | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check printed, one file for each command that ran. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
@@ -574,14 +573,11 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `treeMade`: an agent got its own copy of the project. `agentId` is Claude Code's id of the agent, `path` the
   copy's folder, `branch` its branch, and `commit` the commit it began at, or `null`. `isOurs` is `true` where
   orchestra made the copy and `false` where Claude Code did.
-- `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
-  with its name as `branch` and its last commit as `tip`, and `reason` says why.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
   with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. `notRun`
   names each command that was due beside them and that you had not allowed to run. Where none ran there is no line.
-- `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
-  sessions and `branches` the branches. A `begin` that found several works and took none deletes them too and
-  writes no line; `sweptAt` in `work.json` holds the date.
+- `swept`: working files of ended sessions were deleted. `sessions` names the sessions. A `begin` that found several
+  works and took none deletes them too and writes no line; `sweptAt` in `work.json` holds the date.
 - `heldPrompt`: Claude Code would have asked for your permission while you were away, so the call was refused. `tool`
   is the tool, `about` what the call was about, and `agent` the agent's name, or `null` for Claude itself.
 - `away`: you went away or came back. `isOn` is `true` where you went.
@@ -652,7 +648,7 @@ field can be missing, and a missing field means `null`.
 | `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
 | `created` | a list or `null` | What was made for it: `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at |
 | `succeeds` | text or `null` | The agent in whose place it goes on |
-| `keptAt` | a time or `null` | When you said to keep its copy of the project |
+| `keptAt` | a time or `null` | When a start told you that its copy of the project or its Git branch still stands. An earlier version wrote here when you said to keep it |
 | `use` | a number or `null` | How much of your weekly limit it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 | `tokens` | a number or `null` | How long its conversation was as it last ended, in tokens. By it orchestra judges whether a new agent costs less than waking this one |
 
@@ -668,15 +664,3 @@ name, which is its `name` and its `round`.
 | `at` | a time | When the round ended |
 | `commit` | text or `null` | The commit it looked at |
 | `unstructured` | text or `null` | The message |
-
-### `<work>/<session>/scratch/agent-<id>/set-up.json`
-
-This one lies under the cache root.
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `files` | a list | The files the project's set-up command left in the agent's copy that Git does not ignore |
-| `files[].path` | text | The path in the copy |
-| `files[].isNew` | true or false | Whether the command made the file. `false` for a file of the project's that it changed |
-| `files[].size` | a number | Its size in bytes, 0 for a link and for a file the command deleted |
-| `files[].mtimeMs` | a number | When it was last changed, in milliseconds since 1970, 0 for a link and for a file the command deleted |

@@ -1,5 +1,5 @@
 // What `begin` says of what earlier works left behind.
-import { type Left, leftTexts } from './left-section.ts'
+import { asOneLine } from '../core/one-line.ts'
 
 export const startLeftTexts = {
   waits:
@@ -16,8 +16,11 @@ export const startLeftTexts = {
 
   /** For the model, before the lines of `copy`. */
   copies:
-    'Agents of works that have ended left something in their copies of the project that nobody brought in. Tell the person in one ' +
-    'sentence which there are and how old. Each stays until they say that you delete it; then remove the copy, where one is ' +
-    'named, and its Git branch with Git:',
-  copy: (work: string, left: Left): string => `${leftTexts.line(left)}, left by the work ${JSON.stringify(work)}`,
+    'Agents of works that have ended left their copies of the project behind, or a Git branch alone. Orchestra deletes none of ' +
+    'them and names them this once. Tell the person how many there are, where they stand, and that each may hold work that is in ' +
+    'no Git commit or on no other branch. Delete one only where they say so:',
+  /** `path` is `null` where the copy is gone. */
+  copy: (work: string, agent: string, path: string | null, branches: readonly string[]): string =>
+    `- ${asOneLine(agent)} of the work ${JSON.stringify(work)}: ` +
+    [...(path === null ? [] : [path]), ...branches.map((branch) => `the Git branch ${branch}`)].join(', '),
 }

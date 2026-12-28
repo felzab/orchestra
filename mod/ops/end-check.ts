@@ -148,7 +148,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
   if (built === null) return null
   const last = looks.findLast(({ isOneHarm }) => !isOneHarm)
   const [listed, running, since] = await Promise.all([
-    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
+    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], { whereCut: 'throws' }),
     Promise.all(checkers.map((one) => runs($, one))),
     changesSince($, { call: { place }, session }, last?.commit ?? null),
   ])

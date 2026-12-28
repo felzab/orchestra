@@ -90,7 +90,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
   thoroughness: (value) =>
     `How thoroughly work is checked: ${value === 'auto' ? 'Claude chooses for each piece of work' : plain(value)}`,
   agentModel: (value) => `Agents use: ${raised(plain(value))}`,
-  keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,
+  keepWorkingFilesDays: (value) => `Working files of ended sessions are kept for: ${plain(value)} days`,
   // Without a known branch the folder may have no Git at all, and nothing has explained Git by then.
   base: (value) => (value === null ? null : `Sessions start from the Git branch: ${asOneLine(plain(value))}`),
   gate: ofCommands("The project's own check"),

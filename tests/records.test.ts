@@ -9,7 +9,6 @@ import {
   asHelper,
   asIssue,
   asLedgerLine,
-  asLeftBySetUp,
   asLogLine,
   asPolicy,
   asReport,
@@ -31,7 +30,6 @@ import type {
   LedgerClose,
   LedgerLine,
   LedgerOpen,
-  LeftBySetUp,
   LogFields,
   LogLine,
   Policy,
@@ -167,9 +165,6 @@ const helper: Required<Helper> = {
   use: 0.42,
   tokens: 120_000,
 }
-const left: Required<LeftBySetUp> = {
-  files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
-}
 const reported: Required<Report> = { name: 'CHECK', round: 2, at, commit: '0123abc', unstructured: 'Nothing is wrong.' }
 /** Without the three fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
 const changed: Omit<Required<LedgerChange>, 'askedAt' | 'class' | 'ruling'> = {
@@ -187,7 +182,6 @@ const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: '
 /** What `logLine` is given for each kind whose fields the program reads again. */
 const kindFields = {
   treeMade: { agentId: 'a7', path: '/trees/one', branch: 'worktree-agent-a7', commit: '0a1b2c3', isOurs: true },
-  discarded: { agent: 'CART', branches: [{ branch: 'worktree-agent-a7', tip: '4d5e6f7' }], reason: 'Not needed.' },
   gateRan: {
     commit: '4d5e6f7',
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
@@ -196,7 +190,7 @@ const kindFields = {
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
   ending: { step: 'note', words: 'Go on.' },
-} satisfies { readonly [K in 'treeMade' | 'discarded' | 'gateRan' | 'heldPrompt' | 'away' | 'ending']: LogFields<K> }
+} satisfies { readonly [K in 'treeMade' | 'gateRan' | 'heldPrompt' | 'away' | 'ending']: LogFields<K> }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
 const emptyInKind = [
   'commit of treeMade',
@@ -295,11 +289,6 @@ const cases: readonly Case[] = [
     value: helper,
     nullable: ['report'],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
-  },
-  {
-    file: '<work>/<session>/scratch/agent-<id>/set-up.json',
-    form: asLeftBySetUp,
-    value: left,
   },
   { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'class', 'ruling'] },
   {

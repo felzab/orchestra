@@ -147,7 +147,7 @@ export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T>
 }
 
 /** What a listing tells of a file, by which one change of it is told from another. */
-export interface Stand {
+interface Stand {
   readonly size: number
   readonly mtimeMs: number
 }

@@ -10,9 +10,8 @@ import { git } from './git.ts'
 import { look } from './holder.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { changeJson, readJson } from './store.ts'
-import { branchOf, commitOf, noteTree } from './tree-record.ts'
+import { branchOf, commitOf, listTrees, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
-import { listTrees } from './left-work.ts'
 import { spellPath } from './workspace.ts'
 
 /** Ten minutes, the most Claude Code gives a call. */
