@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -9,7 +8,7 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { planted } from './caller.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const me = 'this-conversation'
 const data = '/home/ada/.local/share/orchestra'
@@ -50,12 +49,7 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
 }
 
 function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
-  const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
-  const $ = {
-    ...engine.$,
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
-  } as unknown as EngineInterface
-  return { ...engine, $ }
+  return makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
 }
 
 /** Calls an operation, or the planted one, which refuses. */
@@ -138,7 +132,7 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
     [breaks, [key]],
   ] as const) {
     const made = await makeWork(null)
-    const engine = { ...made, $: { ...made.$, session: { ...made.$.session, redact } } } as Engine
+    const engine = { ...made, $: standIn(made.$, { session: { redact } }) } as Engine
     const answers = [
       // A field's name, refused as a misfit.
       await call(engine, 'planted', { input: { [because]: 'x' }, caller: 'coordinator' }),

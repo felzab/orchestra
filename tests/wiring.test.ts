@@ -3,12 +3,12 @@
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
 // `settings.read` stands in none, since the test kit raises it nowhere: its function has a test in tests/settings.test.ts.
-import type { AgentInfo, EngineInterface } from 'claude-code'
+import type { AgentInfo } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
 import { awayTexts } from '../mod/text/away.ts'
 import { releaseTexts } from '../mod/text/release.ts'
 import { agentFiles, answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -382,18 +382,13 @@ for (const { what, conversation, isInFolder, looks } of [
     if (!isInFolder) engine.files.delete(held)
     const asked: string[] = []
     const { list, read } = engine.$.fs
-    const fs = {
-      ...engine.$.fs,
-      list: (path: string) => {
-        asked.push(path)
-        return list(path)
+    const $files = standIn(engine.$, {
+      fs: {
+        list: (path: string) => (asked.push(path), list(path)),
+        read: (path: string) => (asked.push(path), read(path)),
       },
-      read: (path: string) => {
-        asked.push(path)
-        return read(path)
-      },
-    }
-    answerFrom({ $: { ...engine.$, fs } as unknown as EngineInterface }, on, conversation)
+    })
+    answerFrom({ $: $files }, on, conversation)
     mock.env(on, { HOME: '/home/ada' })
     mock.clock(on, { now })
     const turn = async (turnId: string): Promise<boolean> => {

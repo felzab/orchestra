@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { StepFailed } from '../mod/core/fault.ts'
 import { readTyped } from '../mod/core/fields.ts'
@@ -30,13 +29,13 @@ import {
   shownIn,
   worked,
 } from './caller.ts'
-import type { Given } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 
 /** The same engine on a disk that takes no file whose path holds `part`. */
 const onFullDisk = (engine: ReturnType<typeof makeCaller>, part: string): ReturnType<typeof makeCaller> => {
   const write = (path: string, text: string): Promise<unknown> =>
     path.includes(part) ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: ENOSPC`)) : engine.$.fs.write(path, text)
-  return { ...engine, $: { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface }
+  return { ...engine, $: standIn(engine.$, { fs: { write } }) }
 }
 
 const usedUp = { reason: 'The week is used up.', instead: null, isPassable: true } as const

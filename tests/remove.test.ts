@@ -11,6 +11,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
 import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
+import { standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
 
@@ -66,18 +67,16 @@ function computer({ files = {}, links = {}, answers: given = [], closed, listed 
     return (path: string): Promise<T> =>
       refusing.has(path) ? Promise.reject(new Error(`EBUSY: busy, '${path}' failed: EBUSY`)) : call(path)
   }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
-    fs: { ...fs, list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
+    fs: { list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
     ui: {
-      ...ui,
       ask: (...asked: Parameters<typeof ui.ask>) => {
         for (const [path, text] of Object.entries(meanwhile)) engine.files.set(path, text)
         return closed === undefined ? ui.ask(...asked) : Promise.reject(new Error(closed))
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, kept, shut }
 }
 
@@ -337,8 +336,8 @@ test('an answer that would delete the same as another, or nothing of its own, is
     const engine = computer({ files, answers: [answers.nothing] })
     const given: unknown[] = []
     const { ask } = engine.$.ui
-    const ui = { ...engine.$.ui, ask: (...asked: Parameters<typeof ask>) => (given.push(asked[1]), ask(...asked)) }
-    await remove({ $: { ...engine.$, ui } }, input)
+    const listen = (...asked: Parameters<typeof ask>) => (given.push(asked[1]), ask(...asked))
+    await remove({ $: standIn(engine.$, { ui: { ask: listen } }) }, input)
     expect(given).toEqual([[...offered]])
   }
   const engine = computer({ files: settings, answers: [answers.everything] })

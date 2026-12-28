@@ -1,4 +1,4 @@
-import type { AgentInfo, EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
+import type { AgentInfo, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerCompact, compactAtSeam } from '../mod/events/seam.ts'
@@ -7,7 +7,7 @@ import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -36,16 +36,13 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
     ...(size.point === undefined ? {} : { autoCompactThreshold: size.point }),
   })
   const variable = size.isOwn === true ? '500000' : undefined
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(running === null ? [] : [{ id: running, status: 'running' } as AgentInfo]) },
     env: {
       get: (name: string) =>
         name === 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' ? Promise.resolve(variable) : engine.$.env.get(name),
     },
     session: {
-      ...engine.$.session,
       usage: () => Promise.resolve({ context: { breakdown: breakdown() } }),
       turns: () => Promise.resolve(said.turns),
       append: (row: object) => {
@@ -59,7 +56,7 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
         return said.compact()
       },
     },
-  } as unknown as EngineInterface
+  })
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
   if (live === null) throw new Error('the session is live')

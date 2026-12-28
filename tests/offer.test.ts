@@ -91,7 +91,7 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     end: null,
     sessions: [session],
   }
-  const engine = makeEngine({
+  return makeEngine({
     conversation: me,
     env: { HOME: '/home/ada' },
     files: {
@@ -100,8 +100,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
       [`${data}/shop/work.json`]: JSON.stringify(work),
     },
   })
-  const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
-  return { ...engine, $: { ...engine.$, process } as unknown as EngineInterface }
 }
 
 const start = async ($: EngineInterface): Promise<void> => {

@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
 import { readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const running = '/opt/claude-app/claude'
 const ultra = '{"loggedIn": true, "planTier": "max_20x"}'
@@ -23,7 +23,7 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
     if (answer === 'broken off') return Promise.reject(new Error(`$.process.run(${name}) was aborted`))
     return Promise.resolve({ exitCode: 0, stdout: answer, stderr: '' })
   }
-  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, files: engine.files, started }
+  return { $: standIn(engine.$, { process: { run } }), files: engine.files, started }
 }
 
 const data = '/home/ada/.local/share/orchestra'

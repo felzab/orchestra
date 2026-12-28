@@ -19,7 +19,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { planted } from './caller.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
@@ -94,8 +94,7 @@ async function started({
   const shown: string[] = []
   const toModel: string[] = []
   const stops: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
     tool: {
       call: (input: { task_id: string }) => {
@@ -105,17 +104,14 @@ async function started({
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
-    plugin: { name: 'orchestra', root: '/plugin' },
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     session: {
-      ...engine.$.session,
       append: ({ message }: { message: { content: { text: string }[] } }) => {
         toModel.push(...message.content.map(({ text }) => text))
         return Promise.resolve({ message, uuid: 'u' })
       },
     },
-    ui: { ...engine.$.ui, log: (text: string) => shown.push(text) },
-  } as unknown as EngineInterface
+    ui: { log: (text: string) => shown.push(text) },
+  })
   const scope = await makeScope($, run)
   let turns = 0
   const turn = async () => {

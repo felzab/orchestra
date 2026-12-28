@@ -1,9 +1,10 @@
 // What `begin` says of the branch a new work begins at.
-import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
+import { standIn } from './engine.ts'
 
 type Git = (...args: readonly string[]) => string
 
@@ -34,8 +35,7 @@ function makeShop({ after, isOpen, folder = '/shop', remotes = ['origin'], fetch
   after?.(git, files)
   if (isOpen) files.set(`${data}/shop/work.json`, JSON.stringify(recorded))
   const fetches: { readonly words: string; readonly init: ProcessRunInit | undefined }[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     process: {
       run: (argv: string[], init?: ProcessRunInit) => {
         if (argv.includes('fetch') && !argv.includes('.')) {
@@ -46,7 +46,7 @@ function makeShop({ after, isOpen, folder = '/shop', remotes = ['origin'], fetch
         return engine.$.process.run(argv, init)
       },
     },
-  } as unknown as EngineInterface
+  })
   const begin = () => answerCall($, makeRegistry($), callOf('begin', 'coordinator'), run)
   return { files, made, git, begin, fetches }
 }

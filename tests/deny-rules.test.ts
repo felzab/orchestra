@@ -1,8 +1,9 @@
 // What a rule of the person's says of a file: Claude Code is asked, and only where a rule can say something of files.
-import type { EngineInterface, ToolCheckResult } from 'claude-code'
+import type { ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeRuleSieve, ruleFor } from '../mod/io/deny-rules.ts'
 import { broken, makeCaller, me, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const secret = '/shop/.env'
 const read = { tool: 'Read', input: { file_path: secret } }
@@ -17,7 +18,7 @@ function asking(answer: (tool: string) => Promise<ToolCheckResult>) {
     calls.push(call)
     return answer(call.tool)
   }
-  const $ = { ...engine.$, tool: { ...engine.$.tool, check } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { tool: { check } })
   return {
     calls,
     setRules: (rules: readonly (readonly ['allow' | 'ask' | 'deny', string])[] | undefined) => {
@@ -108,7 +109,7 @@ test('a rule on one whole tool that changes files bars no file, and hides no rul
 test('a question that fails, or rules that cannot be read, is thrown on and answered neither way', async () => {
   await expect(asking(broken).ask('read')).rejects.toThrow('planted')
   const { $ } = asking(() => Promise.resolve(allowed))
-  const unread = { ...$, state: { ...$.state, get: broken } } as unknown as EngineInterface
+  const unread = standIn($, { state: { get: broken } })
   await expect(ruleFor(unread, 'read', secret)).rejects.toThrow('planted')
 })
 

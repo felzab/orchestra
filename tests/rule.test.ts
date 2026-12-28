@@ -1,5 +1,4 @@
 // What the person decides in the chat, driven through the dispatch as the coordinator calls it.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Ruling } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
@@ -11,7 +10,7 @@ import { configFileTexts } from '../mod/text/config-file.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 
 const path = `${data}/shop/rulings.jsonl`
 const mine = `${data}/my-settings.json`
@@ -41,7 +40,7 @@ function deskOf(rulings: readonly Ruling[], files: Given['files'] = {}, answers:
     [...stuck].some((one) => file.startsWith(one)) ? Promise.reject(new Error('EBUSY: failed: EBUSY')) : Promise.resolve()
   const remove = (file: string) => free(file).then(() => engine.$.fs.remove(file))
   const write = (file: string, text: string) => free(file).then(() => engine.$.fs.write(file, text))
-  const $ = { ...engine.$, fs: { ...engine.$.fs, remove, write } } as EngineInterface
+  const $ = standIn(engine.$, { fs: { remove, write } })
   const call = (operation: string, input: JsonObject = {}, caller: Caller | 'script' = 'coordinator'): Promise<Answer> => {
     const incoming = caller === 'script' ? { ...callOf(operation, 'person', input), origin: 'sdk' } : callOf(operation, caller, input)
     return answerCall($, makeRegistry($), incoming, run)

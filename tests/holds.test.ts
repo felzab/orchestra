@@ -30,12 +30,7 @@ function stopping(trigger = 'go-on'): DispatchHold & { readonly asked: string[] 
 function folderOf(files: Readonly<Record<string, string>> = {}) {
   const engine = makeCaller({ files: { ...worked(me).files, [`${shop}/request.md`]: 'A till that adds up tea.\n', ...files } })
   engine.state.set('heldWork', 'shop')
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
-  return { ...engine, $ }
+  return engine
 }
 
 const run = <E, R>(goOn: (e: E) => Promise<R>) => ({

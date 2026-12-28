@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
 import { nextCheckName, runs } from '../mod/io/agents.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 test('a name that another work of the same conversation gave is given to nobody else', async () => {
   const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
@@ -27,7 +27,7 @@ function listing(status: AgentStatus, id = 'a1'): AgentInfo {
 }
 
 const engineWith = (...list: AgentInfo[]): EngineInterface =>
-  ({ ...makeEngine().$, agent: { list: () => Promise.resolve(list) } }) as unknown as EngineInterface
+  standIn(makeEngine().$, { agent: { list: () => Promise.resolve(list) } })
 
 test('an agent runs where the list names its id as at work, whatever its record reads and whoever bears its name', async () => {
   for (const status of ['pending', 'running', 'waiting'] as const) {

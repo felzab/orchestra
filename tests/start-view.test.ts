@@ -1,5 +1,4 @@
 // What `begin` says of the work it goes on with, and of how it was started.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work } from '../mod/core/records.ts'
 import { composeView, type ViewPart } from '../mod/core/start-view.ts'
@@ -41,15 +40,7 @@ const recordOf = (change: Partial<Work>): string => JSON.stringify({ ...recorded
 const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number; from?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 
-const engineOf = (files: Readonly<Record<string, string>>) => {
-  const engine = makeCaller({ files })
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
-  return { ...engine, $ }
-}
+const engineOf = (files: Readonly<Record<string, string>>) => makeCaller({ files })
 type Folder = Pick<ReturnType<typeof engineOf>, '$' | 'state' | 'files'>
 
 /** The model's call of `begin`, by default in the turn of a start the person typed. */

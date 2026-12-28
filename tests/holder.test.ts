@@ -7,7 +7,7 @@ import type { Call } from '../mod/core/types.ts'
 import { look, noteEnd, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { writeText } from '../mod/io/store.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minutesAgo = (minutes: number): number => now - minutes * 60_000
@@ -357,7 +357,7 @@ test('where another program holds the file that names who works here, or the rec
     const { $, asked, steps } = beside({ lastLineAt: minutesAgo(6) })
     const read = (asIs: string): Promise<string> =>
       asIs === path ? Promise.reject(new Error(`${path} failed: EBUSY`)) : $.fs.read(asIs)
-    const shut = { ...$, fs: { ...$.fs, read } } as unknown as EngineInterface
+    const shut = standIn($, { fs: { read } })
     const settled = await settleFolder(shut, callIn(shut), goOn)
     expect(settled.kind === 'declined' && settled.refusal.reason).toMatch(`${path} cannot be read: `)
     expect([asked, steps]).toEqual([[], []])
@@ -448,7 +448,7 @@ function withAgents(given: Beside = {}) {
     { id: 'id-B', status: 'completed' },
     { id: 'id-C', status: 'running' },
   ]
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(listed) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve(listed) } })
   const states = () =>
     ['A', 'B', 'C', 'D', 'E'].map((name) => (read(engine, agentPath(name)) as { state: string } | null)?.state)
   return { ...engine, $, states }
@@ -506,7 +506,7 @@ test('a record whose agent ended between the read of the folder and the mark sta
     }
     return found
   }
-  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { fs: { read } })
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(engine.states()).toEqual(['ended', 'stopped', 'running', 'reported', 'running'])
 })

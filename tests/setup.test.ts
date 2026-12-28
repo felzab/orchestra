@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { configSchema } from '../mod/core/config.ts'
 import { beginTurn, typePage } from '../mod/core/holder.ts'
@@ -9,6 +8,7 @@ import { configFileTexts } from '../mod/text/config-file.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
 import { setUpTexts as texts } from '../mod/text/setup.ts'
 import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const mine = `${data}/my-settings.json`
 const projects = '/shop/.claude/orchestra/config.json'
@@ -50,12 +50,11 @@ function sit({ week, used = 12, pages, plan = 'max_5x', stored, project, isUntyp
     return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
   }
   const tools = ['Read', ...(pages === false ? [] : ['mcp__claude-artifacts__publish_files'])]
-  const $ = {
-    ...engine.$,
-    session: { ...engine.$.session, usage: () => Promise.resolve(usage) },
+  const $ = standIn(engine.$, {
+    session: { usage: () => Promise.resolve(usage) },
     process: { run: start },
-    tool: { ...engine.$.tool, list: () => Promise.resolve(tools.map((name) => ({ name }))) },
-  } as unknown as EngineInterface
+    tool: { list: () => Promise.resolve(tools.map((name) => ({ name }))) },
+  })
   if (isUntyped !== true) engine.state.set('typedStart', typed('setup'))
   return { ...engine, $ }
 }

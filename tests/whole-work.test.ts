@@ -1,5 +1,5 @@
 // A whole work, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
-import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fewestInPart, mostLines } from '../mod/core/check.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -23,7 +23,7 @@ import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/che
 import { messageTexts } from '../mod/text/messages.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
@@ -54,9 +54,8 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     const parts = [{ done: true, value: { code: 0, signal: null } }]
     return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
   }
-  const $ = {
-    ...engine.$,
-    process: { ...engine.$.process, spawn },
+  const $ = standIn(engine.$, {
+    process: { spawn },
     plugin: { name: 'orchestra', root: plugin },
     settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
     state: {
@@ -64,9 +63,9 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
     },
     agent: { list: () => Promise.resolve(listed) },
-    tool: { ...engine.$.tool, call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
-    session: { ...engine.$.session, id: () => Promise.resolve(here.conversation), surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
-  } as unknown as EngineInterface
+    tool: { call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
+    session: { id: () => Promise.resolve(here.conversation), usage: () => Promise.resolve({ rateLimits: [] }) },
+  })
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
   const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
   const typed = (operation: string) => answerCall($, makeRegistry($), callOf(operation, 'person'), run)

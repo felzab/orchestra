@@ -1,6 +1,5 @@
 // The list of what ended works left: which folder it stands in, who still answers where git cannot say, what a work that
 // ends puts there, and how an entry leaves it.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -13,6 +12,7 @@ import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { entryTexts } from '../mod/text/entries.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const left = {
   id: 'L-1',
@@ -31,8 +31,7 @@ async function conversationIn(folder: string, main: string, more: Readonly<Recor
   const engine = inProject(makeCaller({ files }), main)
   const { $, made, files: standing } = engine
   if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
-  const session = { ...$.session, root: () => Promise.resolve(folder), surfaces: () => Promise.resolve([]) }
-  const own = { ...$, session, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const own = standIn($, { session: { root: () => Promise.resolve(folder) } })
   const call = (operation: string, $ = own, input: JsonObject = {}) =>
     answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
   const listed = () =>
@@ -72,7 +71,7 @@ test('where git refuses the folder, status shows all else that waits, and begin 
     [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(entry)}\n`,
   })
   const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\nadd an exception\n' }
-  const refused = { ...$, process: { run: () => Promise.resolve(refusal) } } as unknown as EngineInterface
+  const refused = standIn($, { process: { run: () => Promise.resolve(refusal) } })
   const status = await call('status', refused)
   expect(status.text).toContain('"Which colour?"')
   expect(status.text).toContain(
@@ -113,7 +112,7 @@ test('what a work leaves is one file each, and any conversation of the project c
   expect(JSON.parse(files.get(`${list}/shop-L-4.json`) ?? '')).toMatchObject(question)
 
   // It held the work before, so its own look at the folder would bar every write into the folder of a work.
-  const there = { ...$, session: { ...$.session, root: () => Promise.resolve('/kept') } }
+  const there = standIn($, { session: { root: () => Promise.resolve('/kept') } })
   const close = (...closes: readonly string[]) =>
     call('settle', there, { close: closes.map((id) => ({ id, how: 'moot', evidence: 'It is gone.' })) })
   const before = files.get(ledger)

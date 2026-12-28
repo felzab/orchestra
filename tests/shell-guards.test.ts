@@ -1,11 +1,11 @@
 // The four guards against a shell command that does harm. Each list holds what is refused beside its near miss, which runs.
 // Whether a call is judged at all is held by own-calls.test.ts, and what passes a refusal by settle-refusal.test.ts.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/io/scope.ts'
 import { guardShell } from '../mod/events/shell-guards.ts'
 import { guardTexts } from '../mod/text/shell-guards.ts'
 import { agentFiles, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a1'
@@ -51,11 +51,9 @@ async function judge(
     { id: 'a1', type: 'general-purpose' },
     { id: 'a9', type: 'general-purpose' },
   ]
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
-    plugin: { root: '/plugins/orchestra' },
-  } as unknown as EngineInterface
+  })
   const call = { tool, command, isReadOnly: false, leavesSandbox: false, agentId: agentId ?? null }
   return guardShell($, await makeScope($, run), call)
 }

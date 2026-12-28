@@ -6,7 +6,7 @@ import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { removeTexts } from '../mod/text/remove.ts'
 import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
-import type { Engine, Given } from './engine.ts'
+import { type Engine, type Given, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -257,7 +257,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   })
   const shut = new Error('EACCES: permission denied, scandir failed: EACCES')
   const seen = (path: string) => (path === `${treeOf('b1')}/shut` ? Promise.reject(shut) : whole.fs.list(path))
-  const $ = { ...whole, fs: { ...whole.fs, list: seen } } as EngineInterface
+  const $ = standIn(whole, { fs: { list: seen } })
   const tree = (id: string): string => `\`git -c core.longpaths=true -C "/shop" worktree remove "${treeOf(id)}"\``
   const branch = (name: string): string =>
     `for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``

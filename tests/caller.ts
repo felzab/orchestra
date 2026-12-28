@@ -1,11 +1,11 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
-import type { EngineInterface, On } from 'claude-code'
+import type { On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
-import { type Engine, type Given, makeEngine } from './engine.ts'
+import { type Engine, type Given, makeEngine, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
@@ -22,9 +22,7 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     files: { '/shop/a.txt': '', ...given.files },
   })
   const tools: Record<string, unknown>[] = []
-  const $ = {
-    ...engine.$,
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+  const $ = standIn(engine.$, {
     tool: {
       // No rule of the person's on any file.
       check: () => Promise.resolve({ decision: 'allow' }),
@@ -35,22 +33,20 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
         return Promise.resolve({ tool: toolOf(spec.name), dispose: () => Promise.resolve() })
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, tools }
 }
 
 /** The same engine in a folder with git, which a test makes by `makeGit(engine.files)` and calls itself beforehand. */
 export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
-  const process = {
-    run: (
-      [program = '', ...args]: readonly string[],
-      init: { readonly cwd?: string; readonly stdin?: string } = {},
-    ) => {
-      if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
-      // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
-      const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
-      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
-    },
+  const run = (
+    [program = '', ...args]: readonly string[],
+    init: { readonly cwd?: string; readonly stdin?: string } = {},
+  ) => {
+    if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
+    // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
+    const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
+    return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
   }
   const detect = ({ path }: { readonly path: string }) => {
     const root = git.run(path, ['rev-parse', '--show-toplevel'])
@@ -67,7 +63,7 @@ export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit):
       remote: null,
     })
   }
-  return { ...engine, $: { ...engine.$, process, vcs: { detect } } as unknown as EngineInterface }
+  return { ...engine, $: standIn(engine.$, { process: { run }, vcs: { detect } }) }
 }
 
 /** The same engine in a project: its folder has git, with one commit of what stands in it on `main`. */

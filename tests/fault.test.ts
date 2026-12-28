@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { describeFault, refusedCallIn, StepFailed } from '../mod/core/fault.ts'
 import type { Asked, FaultPlace } from '../mod/core/fault.ts'
@@ -10,7 +9,7 @@ import { step } from '../mod/io/work.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { call, faultsIn, makeCaller, planted, shownIn } from './caller.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
 /** The signal of a handler that Claude Code has not given up on. */
@@ -53,10 +52,8 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
   const shown: string[] = []
   const started: string[] = []
   engine.state.set('mode', 'plan')
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
-    session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
+  const $ = standIn(engine.$, {
+    session: { version: () => Promise.resolve({ version: '2.1.352' }) },
     process: {
       run: ([program = '']: readonly string[]) => {
         started.push(program)
@@ -65,12 +62,11 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
     },
     agent: { list: () => Promise.resolve([{ id: 'a1', type: 'general-purpose' }]) },
     ui: {
-      ...engine.$.ui,
       log: (text: string, { to }: { to: string }) => {
         if (to === 'transcript') shown.push(text)
       },
     },
-  } as unknown as EngineInterface
+  })
   const issues = () => [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
   return { ...engine, $, shown, started, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
 }
@@ -92,7 +88,7 @@ test("an agent of orchestra's that Claude Code's list leaves out is told by the 
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
   const engine = makeFaultEngine({ [`${data}/started/a1.json`]: JSON.stringify(noted) })
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve([]) } })
   await expect(guard($, { ...event, agentId: 'a1' }, whole, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
   expect(engine.issue().report.where).toMatchObject({ agent: 'general-purpose' })
 })
@@ -283,7 +279,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
 test('a fault that comes up in several handlers at once is told once', async () => {
   const { $, issue, shown } = makeFaultEngine()
   // Within one pass over its tools Claude Code answers each read of the state as it stood before the pass.
-  const passing = { ...$, state: { ...$.state, get: () => Promise.resolve({ value: undefined }) } } as unknown as EngineInterface
+  const passing = standIn($, { state: { get: () => Promise.resolve({ value: undefined }) } })
   const error = new Error('x')
   const run = (know: (scope: Scope) => void): Promise<never> => {
     know(makeScope())
@@ -333,8 +329,7 @@ test('a handler that Claude Code has given up on records nothing of its own, als
 test('a fault that Claude Code tells nothing of is recorded all the same', async () => {
   const { $, issue } = makeFaultEngine()
   const no = () => Promise.reject(new Error('planted'))
-  const deaf: EngineInterface = { ...$ }
-  Object.assign(deaf, { agent: { list: no }, process: { run: no }, session: { ...$.session, version: no } })
+  const deaf = standIn($, { agent: { list: no }, process: { run: no }, session: { version: no } })
   const told = await recordFault(deaf, makeScope(), new Error('x'), {
     ...event,
     agentId: 'a1',
@@ -354,7 +349,7 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
 
 test('where even the recording fails there is a sentence, and the person hears of it once', async () => {
   const { $ } = makeFaultEngine()
-  const broken = { ...$, clock: { ...$.clock, now: () => Promise.reject(new Error('planted')) } }
+  const broken = standIn($, { clock: { now: () => Promise.reject(new Error('planted')) } })
   const record = () => recordFault(broken, makeScope(), new Error('x'), event)
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: true })
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: false })
@@ -364,7 +359,7 @@ test('on a full disk a call says so and names its step, and it is no fault', asy
   for (const caller of ['person', 'coordinator'] as const) {
     const engine = makeCaller()
     const write = (path: string) => Promise.reject(refusal(`$.fs.write(${path}) failed: ENOSPC`))
-    const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+    const $ = standIn(engine.$, { fs: { write } })
     const breaks = planted(async (scope) => {
       await step('write the plan', () => writeText($, scope, `${data}/shop/plan.json`, '{}'))
       return { kind: 'ran', text: 'done' }
@@ -435,7 +430,7 @@ test('a fault whose file is damaged is logged, and the file stays as it is', asy
 test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
   const logged = async (scope: Scope, conversation: string): Promise<number> => {
     const { $, faults, issues } = makeHeldEngine('this-conversation')
-    const here = { ...$, session: { ...$.session, id: () => Promise.resolve(conversation) } }
+    const here = standIn($, { session: { id: () => Promise.resolve(conversation) } })
     await guard(here, event, whole, (know) => {
       know(scope)
       return Promise.resolve()

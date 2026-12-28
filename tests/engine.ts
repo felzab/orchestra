@@ -1,6 +1,6 @@
 // A made-up `$` for a test that calls a function of mod/io/ itself. The `$` a test is handed acts as Claude Code and is no
 // engine, so this one stands in for it: files in memory, a clock that moves only by `sleep`, the state, and a dialog whose
-// answers are given beforehand. A test that needs one call more spreads `$` and adds it.
+// answers are given beforehand. A test that needs a call more, or another answer, makes it by `standIn`.
 import type { EngineInterface } from 'claude-code'
 
 /**
@@ -8,6 +8,17 @@ import type { EngineInterface } from 'claude-code'
  * mod, and either can take longer on a busy computer, or on GitHub's Windows, than the 5 seconds a test has otherwise.
  */
 export const loadLimit = 30_000
+
+/** Calls a test makes up, by their names in `$`. What they are given and answer stands open, their names do not. */
+export type Calls = {
+  readonly [Group in keyof EngineInterface]?: { readonly [Name in keyof EngineInterface[Group]]?: unknown }
+}
+
+/** The engine `$` with these calls in place of its own. No other place in the tests makes up a part of Claude Code. */
+export function standIn($: Partial<EngineInterface>, calls: Calls): EngineInterface {
+  const groups = Object.entries(calls).map(([group, own]) => [group, { ...$[group as keyof EngineInterface], ...own }])
+  return { ...$, ...(Object.fromEntries(groups) as EngineInterface) }
+}
 
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
@@ -151,7 +162,7 @@ export function makeEngine(given: Given = {}): Engine {
 
   // What throws in `work` rejects, as a call of Claude Code's does.
   const answer = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
-  const engine = {
+  const $ = standIn({}, {
     fs: {
       /** As bytes too, where each sign of a file stands for one. */
       read: (path: string, options: { readonly as?: 'bytes'; readonly offset?: number; readonly length?: number } = {}) =>
@@ -225,6 +236,13 @@ export function makeEngine(given: Given = {}): Engine {
     vcs: {
       detect: () => answer(() => null),
     },
+    process: {
+      run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')),
+    },
+    plugin: { name: 'orchestra', root: '/plugin' },
+    agent: {
+      list: () => answer(() => []),
+    },
     env: {
       get: (name: string) => answer(() => given.env?.[name]),
     },
@@ -235,6 +253,8 @@ export function makeEngine(given: Given = {}): Engine {
       root: () => answer(() => given.root ?? '/shop'),
       // No figure of the week yet, as before the first reply.
       usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
+      // Drawn on nothing, as with nobody there.
+      surfaces: () => answer(() => []),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
     },
@@ -253,9 +273,9 @@ export function makeEngine(given: Given = {}): Engine {
         logged.push({ text, to: options?.to ?? 'transcript' })
       },
     },
-  }
+  })
   return {
-    $: engine as unknown as EngineInterface,
+    $,
     files,
     links,
     changedAt,

@@ -41,7 +41,7 @@ import {
   shownIn,
   worked,
 } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
@@ -72,12 +72,9 @@ function folderOf(
 ) {
   const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
   const stops: string[] = []
-  const $ = {
-    ...engine.$,
-    plugin: { root: '/plugin' },
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(listed) },
     tool: {
-      ...engine.$.tool,
       call: (input: { tool: string; task_id: string }) => {
         stops.push(input.task_id)
         if (refusing[input.task_id] === 'deny') return Promise.resolve({ deny: 'No task of that id.' })
@@ -87,7 +84,7 @@ function folderOf(
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, stops }
 }
 
@@ -477,7 +474,7 @@ test('what waited for a free place or for the week is named as the stop is lifte
     const reset = { id: 'L-3', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-7' }
     folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${JSON.stringify(reset)}\n`)
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
-    const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
+    const $ = standIn(folder.$, { session: { usage } })
     const { text } = await stopWith({ $ }, { goOn: true })
     expect([percentUsed, [...text.matchAll(/^- (L-\d):/gm)].map(([, id]) => id)]).toEqual([percentUsed, named])
     expect([percentUsed, text.includes(stopTexts.lifted)]).toEqual([percentUsed, percentUsed < 95])
@@ -493,7 +490,7 @@ test('a sweep that breaks leaves the rest of the answer of begin standing, and i
   folder.files.set(`${swept}/a.txt`, '')
   // A listing that is none breaks the sweep. A refused call would be no fault of orchestra's.
   const list = (path: string) => (path === swept ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path))
-  const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { fs: { list } })
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)
   expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))

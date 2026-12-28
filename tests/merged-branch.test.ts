@@ -11,6 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
 import { callOf, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 type Run = (...args: string[]) => string
@@ -73,8 +74,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
 
   const calls: string[] = []
   const inGit = withGit(engine, git).$
-  const $ = {
-    ...inGit,
+  const $ = standIn(inGit, {
     process: {
       run: (argv: readonly string[], init?: object) => {
         const command = argv[0] === 'git' ? argv[1] : argv[0]
@@ -88,7 +88,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
         return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: pull, headRefOid: commits.at(-1)?.oid, commits }), stderr: '' })
       },
     },
-  } as unknown as EngineInterface
+  })
   const isThere = (): boolean =>
     remotes.every((remote) => call('ls-remote', '--heads', remote, 'refs/heads/shop-1') !== '')
   /** Where the branch still stands, whether it is remembered of the remote, and what is checked out. */

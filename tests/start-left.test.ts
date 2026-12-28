@@ -33,7 +33,7 @@ test('a start lists what ended works left open in the project, in a linked workt
     }
     const { $, made, files: standing } = inProject(makeCaller({ root: folder, files }), main)
     if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
-    const call = begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)
+    const call = begins($)
     const { text } = await call(input)
     const [, block = ''] = text.split(`${startViewTexts.leftWaits}\n`)
     expect([folder, block.split('\n\n')[0]?.split('\n')]).toEqual([

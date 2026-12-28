@@ -6,6 +6,7 @@ import { holdPrompt } from '../mod/events/away.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const log = `${shop}/log/0001.jsonl`
@@ -31,7 +32,7 @@ function shopWith({ isAway = true, holder = me, sentBy = me } = {}) {
   })
   if (holder === me) engine.state.set('heldWork', 'shop')
   const redact = (text: string) => Promise.resolve(text.replaceAll('the-word', '[REDACTED]'))
-  const $ = { ...engine.$, session: { ...engine.$.session, redact } }
+  const $ = standIn(engine.$, { session: { redact } })
   return {
     ...engine,
     $,

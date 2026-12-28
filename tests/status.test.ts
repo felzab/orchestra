@@ -14,7 +14,7 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { momentOf } from '../mod/text/week-stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const me = 'this-conversation'
 const data = '/home/ada/.local/share/orchestra'
@@ -73,15 +73,12 @@ function makeStatus(files: Files = {}, env: Files = {}, extra: Extra = {}): Engi
     env: { HOME: '/home/ada', ...env },
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': manifest, ...files },
   })
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
-    session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }), ...extra.session },
+  const $ = standIn(engine.$, {
+    session: { version: () => Promise.resolve({ version: '2.1.352' }), ...extra.session },
     settings: { read: () => Promise.resolve(undefined), ...extra.settings },
     tool: { register: () => Promise.resolve({}), ...extra.tool },
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
-    ui: { ...engine.$.ui, log: () => undefined },
-  } as unknown as EngineInterface
+    ui: { log: () => undefined },
+  })
   return { ...engine, $ }
 }
 
@@ -309,7 +306,7 @@ function makeAgents(
       ? Promise.resolve({ value: 'id' in asked ? kept[asked.id] : undefined, version: 0 })
       : engine.$.state.get(asked)
   const list = () => Promise.resolve(listed.map((id) => ({ id, type: 'general-purpose', status })))
-  const $ = { ...engine.$, agent: { list }, state: { ...engine.$.state, get } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list }, state: { get } })
   return { ...engine, $ }
 }
 
@@ -377,7 +374,7 @@ async function typeStatus(
   const list = () => Promise.resolve(listed.map((id) => ({ id: `id-${id}`, type: 'general-purpose', status: 'running' })))
   const usage = () =>
     Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed, resetsAt: '2026-02-04T14:00:00.000Z' }] })
-  const $ = { ...engine.$, agent: { list }, session: { ...engine.$.session, usage }, ...more } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list }, session: { usage }, ...more })
   const log = `${data}/cart/log/0001.jsonl`
   if (said !== null) engine.files.set(log, `${engine.files.get(log) ?? ''}${JSON.stringify({ at: today, kind: 'toldEnd', session: 'cart-1', conversation: me, as: [], ...said })}\n`)
   const before = [...engine.files]
@@ -821,7 +818,7 @@ test('where the week holds new agents back the work says so with the way on, and
     const engine = makeAgents({ ...settings, ...files }, [])
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share, ...reset }] })
     engine.state.set('waitsForPerson', waits)
-    const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
+    const $ = standIn(engine.$, { session: { usage } })
     const text = await printStatus({ ...engine, $ })
     if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(`\n- ${line}\n`)])
     expect([name, /holds the work back|begun anew/.test(text)]).toEqual([name, line !== null])
@@ -1007,7 +1004,7 @@ for (const file of ['my-settings.json', 'cart/work.json', 'cart/log/0001.jsonl']
       asked.push(one)
       return new Promise(() => undefined)
     }
-    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const $ = standIn(engine.$, { fs: { read } })
     const printed: string[] = []
     void printStatus({ ...engine, $ }).then((text) => printed.push(text))
     // The call waits for digests too, which a chain of promises alone would never let through.
@@ -1026,7 +1023,7 @@ for (const file of ['my-settings.json', 'cart/work.json', 'cart/log/0001.jsonl']
 test('a value broken by hand during the conversation is named by the next reply, and once more if it is broken anew', async () => {
   const engine = makeStatus()
   const detect = () => Promise.reject(new Error('git was asked'))
-  const $ = { ...engine.$, vcs: { detect } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { vcs: { detect } })
   const path = `${data}/my-settings.json`
   const replies: string[] = []
   for (const text of [
@@ -1048,7 +1045,7 @@ test('where the settings cannot be looked at, the answer of an operation stands'
   const engine = makeStatus()
   const get = (asked: { plugin: 'orchestra'; key: 'toldSettings' | 'heldWork' }) =>
     asked.key === 'toldSettings' ? Promise.reject(new Error('planted')) : engine.$.state.get(asked)
-  const $ = { ...engine.$, state: { ...engine.$.state, get } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { state: { get } })
   const { text, exitCode } = await call({ ...engine, $ }, 'planted')
   expect(exitCode).toBe(0)
   expect(text).toMatch(/^Orchestra had a fault.*\n\ndone$/)

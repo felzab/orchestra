@@ -38,7 +38,7 @@ test('a new level for the open session is written with its reason and said, and 
   for (const [way, isNew] of [['thorough', true], ['simple', false]] as const) {
     const plugin = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
     const engine = inProject(makeCaller({ files: { ...plugin, ...worked(me, { way: 'simple', wayReason: null, conversations }).files } }))
-    const $ = Object.assign(engine.$, { plugin: { name: 'orchestra', root: '/plugin' } })
+    const { $ } = engine
     const input = { work: 'shop', request: ['Check it well.'], way, wayReason: 'You asked for it.' }
     const { exitCode, text } = await answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)
     const session = (JSON.parse(engine.files.get(`${shop}/work.json`) ?? 'null') as Work).sessions.at(-1)
@@ -72,7 +72,7 @@ test('a session opened without a level gets the one the person set, for this wor
     const settings = { [`${data}/my-settings.json`]: JSON.stringify({ thoroughness: stored }) }
     const plugin = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
     const engine = inProject(makeCaller({ files: { ...plugin, ...settings, ...files } }))
-    const $ = Object.assign(engine.$, { plugin: { name: 'orchestra', root: '/plugin' } })
+    const { $ } = engine
     const { exitCode } = await answerCall($, makeRegistry($), callOf('open', 'person', input), run)
     expect([stored, input, exitCode]).toEqual([stored, input, 0])
     const { sessions } = JSON.parse(engine.files.get(`${shop}/work.json`) ?? 'null') as Work

@@ -1,9 +1,9 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Away, Session } from '../mod/core/records.ts'
 import { readAway, tellWhileAway } from '../mod/io/away.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const at = recorded.createdAt
 const workPath = `${data}/shop/work.json`
@@ -20,7 +20,7 @@ async function shopWith(away: Away | null, change: Partial<Session> = {}, holder
     sent.push(given)
     return answer()
   }
-  const $ = { ...engine.$, tool: { ...engine.$.tool, call } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { tool: { call } })
   return { ...engine, $, sent, scope: await makeScope($, run) }
 }
 

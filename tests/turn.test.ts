@@ -1,4 +1,4 @@
-import type { EngineInterface, PromptOrigin, PromptSubmitInput, TurnCompleteInput } from 'claude-code'
+import type { PromptOrigin, PromptSubmitInput, TurnCompleteInput } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
@@ -6,7 +6,7 @@ import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
 import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -83,7 +83,7 @@ test("where the look at the folder breaks, the person's prompt still lets new wo
   const { $: whole, state, files } = makeCaller(worked(me))
   state.set('heldWork', 'shop')
   state.set('waitsForPerson', 85)
-  const $ = { ...whole, session: { ...whole.session, root: broken } } as unknown as EngineInterface
+  const $ = standIn(whole, { session: { root: broken } })
   const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
   // Where Claude Code has given up on the handler, its calls reject for that alone.
   await expect(takePrompt($, typed, { ...run, signal: AbortSignal.abort() })).rejects.toThrow('find the folder')
@@ -105,11 +105,10 @@ test("a turn's end looks at the work of a live session alone, and begins no turn
     for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
     let reads = 0
     const submitted: string[] = []
-    const $ = {
-      ...engine.$,
-      fs: { ...engine.$.fs, read: (path: string) => ((reads += 1), engine.$.fs.read(path)) },
+    const $ = standIn(engine.$, {
+      fs: { read: (path: string) => ((reads += 1), engine.$.fs.read(path)) },
       prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
-    } as unknown as EngineInterface
+    })
     await noteTurnEnd($, e, run)
     expect([what, reads > 0, submitted]).toEqual([what, looks, []])
   }
@@ -126,18 +125,14 @@ test('what is due is submitted after an answer alone, waits for no answer of its
     submitted.push(text)
     return new Promise((resolve) => answers.push(resolve))
   }
-  const $ = {
-    ...whole,
-    plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
+  const $ = standIn(whole, {
     prompt: { submit },
     // The context is small, so nothing is compacted.
     session: {
-      ...whole.session,
       turns: () => Promise.resolve(1),
       usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
     },
-  } as unknown as EngineInterface
+  })
   const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>
     noteTurnEnd($, { answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 'one', reason }, run)
   const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'CHECK')}`

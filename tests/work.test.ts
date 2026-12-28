@@ -14,7 +14,7 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
-import { type Engine, type Given, makeEngine } from './engine.ts'
+import { type Calls, type Engine, type Given, makeEngine, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
@@ -45,10 +45,7 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files },
   })
   const ran: (readonly string[])[] = []
-  const $ = {
-    ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
+  const $ = standIn(engine.$, {
     process: {
       run: (argv: readonly string[]) => {
         ran.push(argv)
@@ -58,7 +55,7 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
           : Promise.resolve({ stderr: '', ...answer })
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, ran }
 }
 
@@ -69,10 +66,7 @@ const run: Run = {
 }
 
 /** The same folder with some of the calls on files replaced. */
-const withFiles = (folder: Folder, fs: Partial<EngineInterface['fs']>): Folder => ({
-  ...folder,
-  $: { ...folder.$, fs: { ...folder.$.fs, ...fs } },
-})
+const withFiles = (folder: Folder, fs: Calls['fs']): Folder => ({ ...folder, $: standIn(folder.$, { fs }) })
 
 /** A call the person typed, or one with another origin. */
 const call = ({ $ }: Pick<Folder, '$'>, operation: string, input: JsonObject, origin = 'composer'): Promise<Answer> =>
@@ -265,16 +259,13 @@ function killedAfter({ $ }: Folder, count: number): Pick<Folder, '$'> {
   let left = count
   const unlessDead = <T>(work: () => Promise<T>): Promise<T> =>
     left > 0 ? work() : Promise.reject(new Error('the process is gone'))
-  const fs = {
-    ...$.fs,
-    rename: (from: string, to: string) =>
-      unlessDead(async () => {
-        await $.fs.rename(from, to)
-        left -= 1
-      }),
-    remove: (path: string) => unlessDead(() => $.fs.remove(path)),
-  }
-  return { $: { ...$, fs } as unknown as EngineInterface }
+  const rename = (from: string, to: string) =>
+    unlessDead(async () => {
+      await $.fs.rename(from, to)
+      left -= 1
+    })
+  const remove = (path: string) => unlessDead(() => $.fs.remove(path))
+  return { $: standIn($, { fs: { rename, remove } }) }
 }
 
 test('a new work that was cut short at any step is none or a whole one, and a second call completes it', async () => {
@@ -374,7 +365,7 @@ test('a work that another conversation made of this name meanwhile gets no word 
   const plain = folderOf()
   const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
   const folder = withFiles(plain, {
-    rename: async (from, to) => {
+    rename: async (from: string, to: string) => {
       await plain.$.fs.rename(from, to)
       if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
     },
@@ -391,7 +382,7 @@ test('a next stage that another conversation begins meanwhile is not begun a sec
   const plain = folderOf({ [`${shop}/work.json`]: JSON.stringify(work([over], { kind: 'question', end: { at: before, how: 'done' } })) })
   const others = JSON.stringify(work([over, session('shop-2', 'other', { number: 2 })], { kind: 'question' }))
   const folder = withFiles(plain, {
-    rename: async (from, to) => {
+    rename: async (from: string, to: string) => {
       await plain.$.fs.rename(from, to)
       if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
     },
@@ -405,11 +396,11 @@ test('a next stage that another conversation begins meanwhile is not begun a sec
 test('a work that another folder made of this name while this one waited gets no conversation of this one', async () => {
   const plain = folderOf()
   const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
-  const read = ((path: string) => {
+  const read = (path: string) => {
     // The names are read by now, and the folder is not taken yet.
     if (path === '/plugin/.claude-plugin/plugin.json') plain.files.set(`${shop}/work.json`, others)
     return plain.$.fs.read(path)
-  }) as EngineInterface['fs']['read']
+  }
   const folder = withFiles(plain, { read })
   const { text, exitCode } = await call(folder, 'open', newShop)
   expect(exitCode).toBe(1)
@@ -433,11 +424,11 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   const overtaken = (answers: readonly string[]): { folder: Folder; plain: Folder } => {
     const plain = folderOf({}, { answers })
     const manifest = '/plugin/.claude-plugin/plugin.json'
-    const read = ((path: string) => {
+    const read = (path: string) => {
       // The names are read by now, and the folder is not taken yet.
       if (path === manifest) for (const [file, text] of Object.entries(stopped(0))) plain.files.set(file, text)
       return plain.$.fs.read(path)
-    }) as EngineInterface['fs']['read']
+    }
     return { folder: withFiles(plain, { read }), plain }
   }
   const input = { ...newShop, work: 'till' }
@@ -457,7 +448,7 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
 test('where the data folder does not open a new work is refused with its name', async () => {
   const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
   const folder = withFiles(plain, {
-    list: (path) =>
+    list: (path: string) =>
       path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`)) : plain.$.fs.list(path),
   })
   const { text, exitCode } = await call(folder, 'open', newShop)
@@ -474,11 +465,11 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
     [mine, newShop],
   ] as const) {
     const plain = folderOf(given)
-    const stat = ((path: string, options?: { resolve: true }) =>
+    const stat = (path: string, options?: { resolve: true }) =>
       path === shop
         ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
-        : plain.$.fs.stat(path)) as EngineInterface['fs']['stat']
-    const list: EngineInterface['fs']['list'] = async (path = '/shop') =>
+        : plain.$.fs.stat(path)
+    const list = async (path: string) =>
       (await plain.$.fs.list(path)).map((one) => (`${path}/${one.name}` === shop ? { ...one, isLink: true } : one))
     const folder = withFiles(plain, { stat, list })
     const { text, exitCode } = await call(folder, 'open', input)
@@ -548,7 +539,7 @@ test('for new work begin names the browser there is, or none, and nothing where 
     }
     const get = (name: string) =>
       what === 'a look that breaks' && name === 'PATH' ? Promise.reject(new Error('it broke')) : $.env.get(name)
-    const altered = { ...$, env: { ...$.env, get }, fs: { ...$.fs, exists } }
+    const altered = standIn($, { env: { get }, fs: { exists } })
     const { text, exitCode } = await call({ $: altered }, 'begin', input)
     expect([what, exitCode]).toEqual([what, 0])
     expect([what, text.includes(says ?? '`render`')]).toEqual([what, says !== null])
@@ -690,10 +681,7 @@ test('the works are looked for by begin, for the name of its next check and by i
   const plain = folderOf(given)
   const seen: string[] = []
   const folder = withFiles(plain, {
-    read: ((path: string) => {
-      seen.push(path)
-      return plain.$.fs.read(path)
-    }) as EngineInterface['fs']['read'],
+    read: (path: string) => (seen.push(path), plain.$.fs.read(path)),
   })
   await call(folder, 'begin', {})
   await call(folder, 'open', { work: 'shop', request: ['It sells coffee.'] })
@@ -706,11 +694,11 @@ test('a file that does not open is named after 20 seconds', async () => {
   const path = `${shop}/work.json`
   const asked: string[] = []
   const folder = withFiles(plain, {
-    read: ((one: string) => {
+    read: (one: string) => {
       if (one !== path) return plain.$.fs.read(one)
       asked.push(one)
       return new Promise(() => undefined)
-    }) as EngineInterface['fs']['read'],
+    },
   })
   const ended = call(folder, 'begin', {}).then(async (answer) => ({ ...answer, at: await folder.$.clock.now() }))
   // The clock stands still until the file is asked for, and then moves by seconds. A digest is waited for, since the call
@@ -729,16 +717,12 @@ test('a file that does not open is named after 20 seconds', async () => {
 
 test('a data folder that does not open ends begin with its name, and not as if no work waited', async () => {
   const base = folderOf(stopped(6))
-  const listOr =
-    (list: EngineInterface['fs']['list']): EngineInterface['fs']['list'] =>
-    (path) =>
-      path === data ? list(path) : base.$.fs.list(path)
-  const cases: [string, Partial<EngineInterface['fs']>][] = [
-    ['it did not open within 20 seconds', { list: listOr(() => new Promise(() => undefined)) }],
-    ['(EACCES)', { list: listOr(() => Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`))) }],
+  const cases: readonly (readonly [string, () => Promise<unknown>])[] = [
+    ['it did not open within 20 seconds', () => new Promise(() => undefined)],
+    ['(EACCES)', () => Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`))],
   ]
-  for (const [reason, fs] of cases) {
-    const folder = withFiles(base, fs)
+  for (const [reason, open] of cases) {
+    const folder = withFiles(base, { list: (path: string) => (path === data ? open() : base.$.fs.list(path)) })
     const ended = call(folder, 'begin', {})
     const done = { isDone: false }
     void ended.finally(() => {
@@ -761,7 +745,7 @@ test('status and doctor run and name a data folder that cannot be listed', async
   for (const code of ['EACCES', 'ENOTDIR']) {
     const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
     const folder = withFiles(plain, {
-      list: (path) =>
+      list: (path: string) =>
         path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: ${code}`)) : plain.$.fs.list(path),
     })
     for (const [operation, input] of [['status', { full: true }], ['doctor', {}]] as const) {
@@ -815,7 +799,7 @@ test('a helper that still runs in this process is named as at work, and its task
   })
   // A runs on after a clear, B died with an earlier process, and C has reported.
   const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
-  const { text } = await call({ $: { ...folder.$, agent: { list } } as unknown as EngineInterface }, 'begin', {})
+  const { text } = await call({ $: standIn(folder.$, { agent: { list } }) }, 'begin', {})
   expect(text).toContain(workTexts.helpersAtWork('shop', [{ name: 'A' }]))
   expect(text).toContain(workTexts.helpers('shop', [{ name: 'B' }]))
 })
@@ -833,7 +817,7 @@ test('begin names the agents of a work whose conversation is this one as cut off
   // This process lists A as running, and still says nothing of it: the conversation `old` holds its work.
   const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
   const { text, exitCode } = await call(
-    { $: { ...folder.$, agent: { list } } as unknown as EngineInterface },
+    { $: standIn(folder.$, { agent: { list } }) },
     'begin',
     {},
   )
@@ -899,7 +883,7 @@ test("where git refuses to read the folder begin shows git's words, and open mak
 test('where the masking breaks the person hears of it once', async () => {
   const folder = folderOf()
   const redact = () => Promise.reject(new Error('it broke'))
-  const $ = { ...folder.$, session: { ...folder.$.session, redact } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { session: { redact } })
   const { text, exitCode } = await call({ $ }, 'open', newShop)
   expect(exitCode).toBe(0)
   expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)

@@ -4,9 +4,10 @@ import { expect, test } from 'claude-code/testing'
 import { git } from '../mod/io/git.ts'
 import { gitTexts } from '../mod/text/git.ts'
 import { makeCaller } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const running = (run: (...given: unknown[]) => Promise<unknown>): EngineInterface =>
-  ({ ...makeCaller().$, process: { run } }) as unknown as EngineInterface
+  standIn(makeCaller().$, { process: { run } })
 
 test('git runs in the folder given with its own words, and its exit code is an answer', async () => {
   const calls: unknown[] = []

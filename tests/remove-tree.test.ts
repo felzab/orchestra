@@ -1,10 +1,10 @@
 // The one way a tree is removed: all in it goes, somebody's lock and a running agent keep it, and nothing behind a link is touched.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { agentFiles, cutAt, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { type Calls, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 /** On Windows, where Claude Code gives the tree's path in another spelling than git. */
@@ -51,17 +51,16 @@ async function projectOf() {
     const line = args.slice(isLong ? 3 : 1).join(' ')
     calls.push({ line, folder: init.cwd, removed: caller.steps.length, isLong })
     const stdout = beside.ask(line, init.cwd)
-    return stdout === undefined ? engine.process.run([...args], init) : { exitCode: 0, stdout, stderr: '' }
+    return stdout === undefined ? engine.process.run(args, init) : { exitCode: 0, stdout, stderr: '' }
   }
   // The made-up git deletes files alone, and a folder whose last link the program took would stand here for ever.
   const exists = (path: string) =>
     Promise.resolve([...caller.files.keys(), ...caller.links.keys()].some((one) => `${one}/`.startsWith(`${path}/`)))
-  const $ = {
-    ...engine,
-    fs: { ...engine.fs, exists },
+  const $ = standIn(engine, {
+    fs: { exists },
     process: { run: runGit },
     agent: { list: () => Promise.resolve(agents) },
-  } as unknown as EngineInterface
+  })
   const scope = await makeScope(engine, run)
   return {
     ...caller,
@@ -176,11 +175,8 @@ test('a tree that somebody locked, whose agent runs or that git does not list as
     // A message starts the agent while the folders are looked through.
     const { list } = one.$.fs
     Object.assign(one.$.fs, {
-      list: (path: string) => {
-        one.agents.push({ id: 'a7', status })
-        return list(path)
-      },
-    })
+      list: (path: string) => (one.agents.push({ id: 'a7', status }), list(path)),
+    } satisfies Calls['fs'])
   }
   for (const [name, arrange, says] of [
     ['a lock of the person', lock('my notes'), 'for this reason: my notes'],
@@ -238,7 +234,7 @@ test('each link goes as a link before git is called, and one that stays keeps gi
     const { fs: disk } = other.$
     const fail = (path: string): Promise<unknown> =>
       path.endsWith(name) ? Promise.reject(new Error(`${path} failed: ${code}`)) : disk[call](path)
-    Object.assign(other.$, { fs: { ...disk, [call]: fail } })
+    Object.assign(other.$, standIn(other.$, { fs: { [call]: fail } }))
     expect(await other.remove()).toContain(says)
     expect(other.calls.some(({ line }) => line.includes('worktree remove'))).toBe(false)
     expect(other.stands()).toMatchObject({ isListed: true, hasBranch: true })

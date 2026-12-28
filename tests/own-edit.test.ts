@@ -1,5 +1,5 @@
 // A change of a file that the coordinator makes itself, which is refused once another conversation has taken the folder.
-import type { EngineInterface, ToolCallInput } from 'claude-code'
+import type { ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
@@ -17,6 +17,7 @@ import {
   shownIn,
   worked
 } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 
@@ -27,11 +28,9 @@ function holding() {
   one.state.set('heldWork', 'shop')
   const toModel: unknown[] = []
   const append = (given: unknown) => Promise.resolve(toModel.push(given))
-  const $ = {
-    ...one.$,
-    agent: { list: () => Promise.resolve([]) },
-    session: { ...one.$.session, append },
-  } as unknown as EngineInterface
+  const $ = standIn(one.$, {
+    session: { append },
+  })
   const takeOver = () =>
     one.files.set(held, JSON.stringify({ conversation: 'other', title: 'Booking 2', work: 'shop' }))
   return { ...one, $, toModel, takeOver }

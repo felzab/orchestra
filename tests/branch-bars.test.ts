@@ -5,7 +5,7 @@ import { barOf } from '../mod/io/branch-bars.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
-import type { Given } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 /** The folder `/shop` with git, on the session's branch `shop-1`, one commit behind it on `main`. */
@@ -63,8 +63,7 @@ test('where the session has no branch, has ended or was never opened, the way on
 test('a git that is missing or refuses the folder bars the call with its own words', async () => {
   const { $ } = shop()
   const scope = await makeScope($, run)
-  const answering = (answer: () => Promise<unknown>) =>
-    ({ ...$, process: { run: answer } }) as unknown as EngineInterface
+  const answering = (run: () => Promise<unknown>) => standIn($, { process: { run } })
   const missing = answering(() => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')))
   const refusing = answering(() =>
     Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\n' }),

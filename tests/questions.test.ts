@@ -1,4 +1,3 @@
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { matchQuestion } from '../mod/core/questions.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -13,6 +12,7 @@ import {
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const sketch = '\n\n+------+\n| Blue |\n+------+'
@@ -129,7 +129,7 @@ test('while the ledger cannot be read, no second entry is opened for a question 
     isHeld = false
     return Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY'))
   }
-  const shut = { ...$, fs: { ...$.fs, read: readFile } } as EngineInterface
+  const shut = standIn($, { fs: { read: readFile } })
   expect(await holdForPerson(shut, scope, asked('Is it blue?'))).toMatchObject({ kind: 'unreadable' })
   expect([...files]).toEqual(before)
 })

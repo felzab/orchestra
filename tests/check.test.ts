@@ -1,11 +1,11 @@
 // The verdict at `tool.check`: the one rule for every `allow` of orchestra's, the places an agent of orchestra's reads and
 // writes outside its tree, and a fault, which leaves Claude Code's own verdict standing.
-import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
+import type { AgentInfo, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -137,8 +137,7 @@ async function check(
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: {
       list: () => {
         listed += 1
@@ -147,7 +146,6 @@ async function check(
     },
     plugin: { root: isWindows ? onWindows(root) : root },
     fs: {
-      ...engine.$.fs,
       read: (path: string) => {
         looks += 1
         if (path.includes('/started/')) startedRead += 1
@@ -168,7 +166,7 @@ async function check(
         return { ...(await stat(real)), realPath: real }
       },
     },
-  } as unknown as EngineInterface
+  })
   const calls: ToolCheckInput[] = []
   // The coordinator's own call carries no `agentId`.
   const e = agentId === null ? { tool, input } : { tool, input, agentId }

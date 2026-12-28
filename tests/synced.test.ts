@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/io/scope.ts'
 import { isAnswered, syncedOf } from '../mod/io/synced.ts'
 import { data, makeCaller, recorded, run } from './caller.ts'
-import { type Given, makeEngine } from './engine.ts'
+import { type Given, makeEngine, standIn } from './engine.ts'
 
 interface Computer extends Pick<Given, 'platform'> {
   /** Files that stand there. */
@@ -31,7 +31,7 @@ function on({ platform = 'linux', files = [], root, barred }: Computer): EngineI
   }
   const list = (path: string) =>
     path === barred ? Promise.reject(new Error(`$.fs.list(${path}) failed: EACCES`)) : $.fs.list(path)
-  return { ...$, fs: { ...$.fs, list }, process: { run } } as unknown as EngineInterface
+  return standIn($, { fs: { list }, process: { run } })
 }
 
 test('what the system says of a folder or one above it is certain, and iCloud on a Mac is a doubt', async () => {

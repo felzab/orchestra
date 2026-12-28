@@ -1,5 +1,4 @@
 // `config` with `project`: one yes is kept for the project's commands, and they are saved and committed.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
@@ -11,6 +10,7 @@ import { configProjectTexts as texts } from '../mod/text/config-project.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, cutAt, data, logged, makeCaller, me, run, shownIn, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const settings = '/shop/.claude/orchestra/config.json'
@@ -37,11 +37,9 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
   const { $ } = withGit(made, git)
   /** What breaks: a commit that is still running after ten minutes, the file of a yes with this text in it, and a list of all that changed, which is longer than Claude Code hands on. */
   const breaks = { isLate: false, yesTo: null as string | null, isLong: true }
-  const engine = {
-    ...$,
-    session: { ...$.session, redact },
+  const engine = standIn($, {
+    session: { redact },
     fs: {
-      ...$.fs,
       write: (path: string, text: string) =>
         breaks.yesTo !== null && path.includes('/policies/') && text.includes(breaks.yesTo)
           ? Promise.reject(new Error(`$.fs.write(${path}) failed: ENOSPC`))
@@ -52,11 +50,11 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
         if (breaks.isLate && argv.includes('commit')) {
           throw new Error('$.process.run(git) aborted: still running after 600000 ms')
         }
-        const answer = await $.process.run([...argv], init)
+        const answer = await $.process.run(argv, init)
         return breaks.isLong && argv.includes('status') && !argv.includes('--') ? { ...answer, isStdoutTruncated: true } : answer
       },
     },
-  } as unknown as EngineInterface
+  })
   return {
     ...made,
     git,

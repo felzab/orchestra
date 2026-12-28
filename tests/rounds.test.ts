@@ -16,6 +16,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { data, makeCaller, me, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -76,17 +77,16 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }
-  const $: EngineInterface = {
-    ...engine.$,
+  const $: EngineInterface = standIn(engine.$, {
     prompt: { submit: ({ text }: { text: string }) => Promise.resolve({ text }) },
-    tool: { ...engine.$.tool, call: () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent.' }) },
+    tool: { call: () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent.' }) },
     agent: {
       list: () =>
         Promise.resolve([
           { id: agentId, name: 'CHECK', status: agent.status, type: 'general-purpose' } as AgentInfo,
         ]),
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, agent, spawned, restart }
 }
 

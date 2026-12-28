@@ -10,6 +10,7 @@ import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const whose = { work: 'shop', branch: 'shop-1' }
 const goes: Phase = { kind: 'goes', said: [] }
@@ -23,7 +24,7 @@ async function seeTo(
   kind: Work['kind'] = 'build',
 ): Promise<Phase> {
   const work: Work = { ...recorded, kind, sessions: recorded.sessions.map((one) => ({ ...one, ...change })) }
-  const at = { ...$, session: { ...$.session, root: () => Promise.resolve(folder) } }
+  const at = standIn($, { session: { root: () => Promise.resolve(folder) } })
   const call: Call = {
     ...(await makeScope(at, run)),
     input: {},
@@ -113,10 +114,9 @@ test('without git that answers going on stops, and git is asked nothing for a se
   const refusal = 'fatal: detected dubious ownership in repository'
   const { $ } = makeCaller(worked(me))
   const failing = (stderr: string): EngineInterface =>
-    ({
-      ...$,
+    standIn($, {
       process: { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr }) },
-    }) as unknown as EngineInterface
+    })
   const onBranch = cutAt('0a1b2c3')
   for (const [engine, ends] of [
     [$, stops(`${folderTexts.install.linux}\n${ownChangesTexts.goesOnAlone}`)],

@@ -1,10 +1,10 @@
-import type { ContextWindowSource, EngineInterface } from 'claude-code'
+import type { ContextWindowSource } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { noteOwnWindow } from '../mod/events/own-window.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { setWindow } from '../mod/io/window.ts'
-import { faultsIn, makeCaller, run } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { broken, faultsIn, makeCaller, run } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const name = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 const own = '500000'
@@ -16,8 +16,7 @@ function windowOf(variable: string | undefined, [source, rawMaxTokens]: Size = u
   const engine = makeCaller()
   const env = new Map<string, string | undefined>([[name, variable]])
   const breakdown = { autocompactSource: source, rawMaxTokens }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     env: {
       get: (one: string) => (one === name ? Promise.resolve(env.get(name)) : engine.$.env.get(one)),
       set: async (one: string, value: string | undefined) => {
@@ -26,8 +25,8 @@ function windowOf(variable: string | undefined, [source, rawMaxTokens]: Size = u
         return said
       },
     },
-    session: { ...engine.$.session, usage: () => Promise.resolve({ context: { breakdown } }) },
-  } as unknown as EngineInterface
+    session: { usage: () => Promise.resolve({ context: { breakdown } }) },
+  })
   return { ...engine, $, variable: () => env.get(name) }
 }
 
@@ -64,7 +63,8 @@ test('a size the person types wins over the one that is set, and none is set aft
   for (const [args, before, after, later] of rows) {
     const { $, variable } = windowOf(before)
     // A plain chat: it reads no file.
-    await noteOwnWindow({ ...$, fs: {} } as unknown as EngineInterface, args)
+    const shut = Object.fromEntries(Object.keys($.fs).map((name) => [name, broken]))
+    await noteOwnWindow(standIn($, { fs: shut }), args)
     const typed = variable()
     await setWindow($, await makeScope($, run))
     expect([args, before, typed, variable()]).toEqual([args, before, after, later])

@@ -1,11 +1,12 @@
 // The one list of what an agent may change, as both fences and the verdict on a call are handed it.
-import type { AgentInfo, EngineInterface, ToolCheckResult } from 'claude-code'
+import type { AgentInfo, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerCheck } from '../mod/events/check.ts'
 import { placesOf } from '../mod/io/own-places.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { agentFiles, data, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 interface Setting {
   readonly platform?: 'linux' | 'windows'
@@ -40,12 +41,10 @@ async function engineOf({ platform = 'linux', pad, links = {}, root, hasTree = t
   if (root !== undefined) made.run('/shop', ['worktree', 'add', '-b', 'till', root])
   const agents = [{ id: 'a1', type: 'general-purpose' } as AgentInfo]
   const info = { transcriptPath: '', platform, ...(pad === undefined ? {} : { scratchpadDir: pad }) }
-  return {
-    ...$,
+  return standIn($, {
     agent: { list: () => Promise.resolve(agents) },
-    plugin: { root: '/plugins/orchestra' },
-    session: { ...$.session, info: () => Promise.resolve(info), root: () => Promise.resolve(workspace) },
-  } as unknown as EngineInterface
+    session: { info: () => Promise.resolve(info), root: () => Promise.resolve(workspace) },
+  })
 }
 
 test("an agent's list holds its tree, its scratch folder and the scratchpad, however the folders are reached", async () => {
@@ -79,7 +78,7 @@ test('where git cannot read the folder the list throws, and a read is allowed al
   // A folder of its own, since what the case above found out of `/shop` is kept.
   const whole = await engineOf({ root: '/trees/shut' })
   const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership in repository' }
-  const $ = { ...whole, process: { run: () => Promise.resolve(refusal) } } as unknown as EngineInterface
+  const $ = standIn(whole, { process: { run: () => Promise.resolve(refusal) } })
   const places = await placesOf($, await makeScope($, run), 'a1')
   await expect(places?.changes()).rejects.toThrow("list the project's worktrees")
   const e = { tool: 'Read', input: { file_path: `${data}/shop/work.json` }, agentId: 'a1' }

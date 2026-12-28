@@ -1,5 +1,4 @@
 // The one page of a session over its rounds: what is kept of it, its link, and when a question counts as put to the person.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { digestOf } from '../mod/core/time.ts'
@@ -61,7 +60,7 @@ function shop(files: Readonly<Record<string, string>> = {}) {
       ...files,
     },
   })
-  const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const { $ } = engine
   const ask = (input: JsonObject) =>
     answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   /** The file of each page but the earlier session's. */
@@ -216,7 +215,7 @@ test('while the person is away no page takes the place of theirs, and the same c
 
   // A conversation that lost the answer of `show` meanwhile hears of the two that were never put.
   const folder = await leaveAndReturn()
-  const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const { $ } = folder
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
   expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(2))

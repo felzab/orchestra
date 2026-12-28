@@ -5,6 +5,7 @@ import { excludeLines } from '../mod/io/exclude-line.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -26,8 +27,7 @@ function project(text: string | null, files: Readonly<Record<string, string>> = 
   const { $ } = withGit(engine, git)
   /** Each answer of so many calls at once, from a session in this folder. */
   const excludeFrom = async (root: string, times = 1) => {
-    const session = { ...$.session, root: () => Promise.resolve(root) }
-    const here = { ...$, session }
+    const here = standIn($, { session: { root: () => Promise.resolve(root) } })
     const scope = await makeScope(here, run)
     return Promise.all(Array.from({ length: times }, () => excludeLines(here, scope, [line])))
   }

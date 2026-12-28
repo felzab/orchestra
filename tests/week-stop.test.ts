@@ -21,7 +21,7 @@ import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 45)
 const hour = 60 * 60_000
@@ -100,8 +100,7 @@ function folderOf(given: Given = {}) {
   const submitted: string[] = []
   const pushed: string[] = []
   const appended: string[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: {
       list: () =>
         Promise.resolve(
@@ -109,10 +108,8 @@ function folderOf(given: Given = {}) {
         ),
     },
     session: {
-      ...engine.$.session,
       id: () => Promise.resolve(claude.id),
       turns: () => Promise.resolve(1),
-      surfaces: () => Promise.resolve([]),
       append: ({ message }: { message: { content: readonly { text: string }[] } }) => (
         appended.push(...message.content.map(({ text }) => text)), Promise.resolve({ message, uuid: 'one' })
       ),
@@ -128,10 +125,9 @@ function folderOf(given: Given = {}) {
     },
     prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
     tool: {
-      ...engine.$.tool,
       call: ({ message }: { message: string }) => (pushed.push(message), Promise.resolve({ result: null })),
     },
-  } as unknown as EngineInterface
+  })
   const folder = { ...engine, $, claude, submitted, pushed, appended }
   return {
     ...folder,

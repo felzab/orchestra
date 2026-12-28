@@ -4,7 +4,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { maskWords } from '../mod/io/words.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { makeEngine, type Engine } from './engine.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const scope: Scope = {
   place: {
@@ -31,16 +31,13 @@ function withRedact(redact: (text: string) => string): {
 } {
   const engine = makeEngine()
   const handed: string[] = []
-  const session = {
-    ...engine.$.session,
-    redact: (text: string) =>
-      Promise.resolve().then(() => {
-        handed.push(text)
-        if (text.length > 100_000) throw new Error('takes a text of at most 100000 characters')
-        return redact(text)
-      }),
-  }
-  return { engine, $: { ...engine.$, session }, handed }
+  const take = (text: string) =>
+    Promise.resolve().then(() => {
+      handed.push(text)
+      if (text.length > 100_000) throw new Error('takes a text of at most 100000 characters')
+      return redact(text)
+    })
+  return { engine, $: standIn(engine.$, { session: { redact: take } }), handed }
 }
 const maskUnknown = (text: string): string => text.replaceAll(unknown, '[REDACTED]')
 const findNothing = (text: string): string => text

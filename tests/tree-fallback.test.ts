@@ -1,5 +1,4 @@
 // The trees orchestra makes itself.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LogLine, Work } from '../mod/core/records.ts'
 import { beginTurn } from '../mod/events/turn.ts'
@@ -8,6 +7,7 @@ import { makeTree, remakeTree } from '../mod/io/tree-fallback.ts'
 import { gitTexts } from '../mod/text/git.ts'
 import { treeFallbackTexts } from '../mod/text/tree-fallback.ts'
 import { agentFiles, data, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const path = '/shop/.claude/worktrees/agent-a7'
@@ -43,10 +43,8 @@ async function project(
   if (hasCommand) engine.files.set(`${root}/.claude/orchestra/config.json`, '{"tree.setup":"pnpm install"}')
   const { $ } = withGit(engine, git)
   const appended: unknown[] = []
-  const answering = {
-    ...$,
+  const answering = standIn($, {
     session: {
-      ...$.session,
       root: () => Promise.resolve(root),
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
@@ -55,7 +53,7 @@ async function project(
         const [from = '', to = ''] = argv.slice(-2)
         // The copy that keeps the right to be run, which `$.fs.copy` takes from a script on Linux and macOS.
         if (argv[2]?.includes('cp -p') !== true) {
-          return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init)
+          return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run(argv, init)
         }
         const text = engine.files.get(from)
         if (text === undefined) return { exitCode: 1, stdout: '', stderr: `${from} is gone\n` }
@@ -63,7 +61,7 @@ async function project(
         return { exitCode: 0, stdout: '', stderr: '' }
       },
     },
-  } as unknown as EngineInterface
+  })
   const scope = await makeScope(answering, run)
   if (root !== '/shop') {
     // The folder's file and the work name the folder the session runs in.
@@ -123,15 +121,14 @@ test('where git makes none its words are the answer, and nothing is set up or de
   ] as const) {
     const one = await project({}, (args) => (args[1] === 'add' ? answer() : null))
     const { process } = one.$
-    const timed = {
-      ...one.$,
+    const timed = standIn(one.$, {
       process: {
         run: (argv: string[], init: { timeoutMs?: number }) => {
           if (argv.includes('add')) adds.push([argv[2], init.timeoutMs])
           return process.run(argv, init)
         },
       },
-    } as unknown as EngineInterface
+    })
     expect([await makeTree(timed, one.scope, 'a7'), one.files.has(setUp)]).toEqual([{ refusal }, false])
   }
   expect(adds).toEqual(Array(2).fill(['core.longpaths=true', 600_000]))
@@ -276,13 +273,13 @@ test('the ignored files .worktreeinclude names come from the main checkout, also
     await one.told('a7')
     // On Windows Claude Code's own copy does it, which would take the right to be run from a script elsewhere.
     const info = () => Promise.resolve({ transcriptPath: '', platform: 'windows' })
-    const env = { ...one.$.env, get: () => one.$.env.get('HOME') }
+    const get = () => one.$.env.get('HOME')
     const copy = (from: string, to: string) => {
       const text = one.files.get(from)
       if (text === undefined) return Promise.reject(new Error(`${from} is gone`))
       return Promise.resolve(void one.files.set(to, text))
     }
-    const windows = { ...one.$, session: { ...one.$.session, info }, fs: { ...one.$.fs, copy }, env } as EngineInterface
+    const windows = standIn(one.$, { session: { info }, fs: { copy }, env: { get } })
     await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(windows, one.scope, 'a7'))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])

@@ -1,5 +1,4 @@
 // The set-up of git in a folder that has none.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
 import { setUpGit } from '../mod/io/git-setup.ts'
@@ -8,6 +7,7 @@ import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { gitSetUpTexts } from '../mod/text/git-setup.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { type MadeUpGit, makeGit } from './git.ts'
 
 type Files = Readonly<Record<string, string>>
@@ -26,15 +26,13 @@ function plain(files: Files, answers: Answers = () => null) {
   const limits = new Set<unknown>()
   const { $ } = withGit(engine, git)
   const call = $.process.run
-  const planted = {
-    ...$,
+  const planted = standIn($, {
     // A rule of the person's denies one file.
     tool: {
       check: ({ input }: { readonly input: { readonly file_path: string } }) =>
         Promise.resolve({ decision: input.file_path === '/shop/denied.txt' ? 'deny' : 'allow' }),
     },
     fs: {
-      ...$.fs,
       rename: async (from: string, to: string) => {
         await $.fs.rename(from, to)
         if (!to.startsWith(`${data}/written/`)) return
@@ -52,7 +50,7 @@ function plain(files: Files, answers: Answers = () => null) {
         return answers(command, () => void $.clock.sleep(init.timeoutMs ?? 30_000)) ?? call(argv, init)
       },
     },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $: planted, git, steps, limits }
 }
 
@@ -151,15 +149,14 @@ test('a set-up that was cut short at any step ends with one commit and notes not
       left -= 1
       return left < 0 ? Promise.reject(new Error('killed')) : change()
     }
-    const killed = {
-      ...$,
-      fs: { ...$.fs, rename: (from: string, to: string) => counted(() => $.fs.rename(from, to)) },
+    const killed = standIn($, {
+      fs: { rename: (from: string, to: string) => counted(() => $.fs.rename(from, to)) },
       process: {
         run: (argv: readonly string[], init: object) =>
           doesChange(argv) ? counted(() => $.process.run(argv, init)) : $.process.run(argv, init),
       },
-      state: { ...$.state, set: () => counted(() => $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)) },
-    } as unknown as EngineInterface
+      state: { set: () => counted(() => $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)) },
+    })
     isWhole = await setUp({ $: killed }).then(
       () => true,
       () => false,

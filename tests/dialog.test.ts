@@ -13,7 +13,7 @@ import { dialogTexts } from '../mod/text/dialog.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
-import type { Engine, Given } from './engine.ts'
+import { type Engine, type Given, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const minute = 60_000
@@ -36,7 +36,7 @@ function folderOf(given: Given = worked(me)) {
     files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...given.files },
   })
   engine.state.set('heldWork', 'shop')
-  return { ...engine, $: { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' } } }
+  return engine
 }
 
 /** Puts a dialog. `closed` is Escape in a terminal, which aborts the call's signal. */
@@ -318,7 +318,7 @@ test('what cannot be written is said beside the answer, which goes on as it came
   const full = (path: string) => (folder: ReturnType<typeof folderOf>) => {
     const write = (to: string, text: string): Promise<void> =>
       to.startsWith(path) ? Promise.reject(new Error('ENOSPC: no space left on device')) : folder.$.fs.write(to, text)
-    return { ...folder, $: { ...folder.$, fs: { ...folder.$.fs, write } } as EngineInterface }
+    return { ...folder, $: standIn(folder.$, { fs: { write } }) }
   }
   const held = (path: string) => (folder: ReturnType<typeof folderOf>) => {
     folder.holdFile(path, 'EBUSY', Infinity)
@@ -347,7 +347,7 @@ test('what cannot be written is said beside the answer, which goes on as it came
   const shut = (folder: ReturnType<typeof folderOf>) => {
     const read = (path: string): Promise<string> =>
       path.includes('/ledger/') ? Promise.reject(new Error('EBUSY: resource busy, failed: EBUSY')) : folder.$.fs.read(path)
-    return { ...folder, $: { ...folder.$, fs: { ...folder.$.fs, read } } as EngineInterface }
+    return { ...folder, $: standIn(folder.$, { fs: { read } }) }
   }
   for (const spoil of [shut, held(ledgerPath)]) {
     const folder = folderOf()

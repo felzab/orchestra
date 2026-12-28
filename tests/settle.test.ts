@@ -1,5 +1,4 @@
 // The operation `settle`: what it opens, and what an entry closes by.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf, waitingFolder } from '../mod/core/paths.ts'
 import type { LedgerEntry } from '../mod/core/records.ts'
@@ -37,7 +36,7 @@ function shopWith(entries: readonly object[] = [], more: Readonly<Record<string,
       ...more,
     },
   })
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const { $ } = engine
   const call = (operation: string, input: JsonObject = {}) =>
     answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
   return {

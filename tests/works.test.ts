@@ -6,7 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
 
@@ -53,7 +53,7 @@ function holding(files: Readonly<Record<string, string>>, links: Readonly<Record
     const more = Object.keys(links).map((name) => ({ name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }))
     return path === roots.data ? [...entries, ...more] : entries
   }
-  return { $: { ...$, fs: { ...$.fs, stat, list } } as unknown as EngineInterface, files: engine.files }
+  return { $: standIn($, { fs: { stat, list } }), files: engine.files }
 }
 
 const namesOf = (works: readonly Work[]) => works.map((work) => work.name).sort()
@@ -140,14 +140,15 @@ async function after20Seconds<T>(
     <A extends readonly unknown[], R>(read: (path: string, ...rest: A) => Promise<R>) =>
     (path: string, ...rest: A): Promise<R> =>
       lost.includes(path) ? new Promise<R>(() => undefined) : read(path, ...rest)
-  const fs = {
-    ...$.fs,
-    list: unlessLost((path: string) => $.fs.list(path)),
-    stat: unlessLost((path: string) => $.fs.stat(path)),
-    exists: unlessLost((path: string) => $.fs.exists(path)),
-  }
+  const slow = standIn($, {
+    fs: {
+      list: unlessLost((path: string) => $.fs.list(path)),
+      stat: unlessLost((path: string) => $.fs.stat(path)),
+      exists: unlessLost((path: string) => $.fs.exists(path)),
+    },
+  })
   let answer: T | 'waits' = 'waits'
-  void ask({ ...$, fs } as unknown as EngineInterface).then((value) => {
+  void ask(slow).then((value) => {
     answer = value
   })
   // Everything that comes back has done so by then, and the rest is waited for once.
@@ -180,7 +181,7 @@ test('a look for one name waits for no folder of another name', async () => {
     <T>(read: (path: string) => Promise<T>) =>
     (path: string): Promise<T> =>
       path.startsWith(lost) ? new Promise<T>(() => undefined) : read(path)
-  const fs = { ...$.fs, list: unlessLost($.fs.list), exists: unlessLost($.fs.exists) }
-  const names = await findNames({ ...$, fs } as unknown as EngineInterface, roots, 'garden')
+  const slow = standIn($, { fs: { list: unlessLost($.fs.list), exists: unlessLost($.fs.exists) } })
+  const names = await findNames(slow, roots, 'garden')
   expect(names).toEqual({ items: [{ name: 'garden', value: 'other' }], unreadable: [] })
 })

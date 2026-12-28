@@ -1,5 +1,5 @@
 // The operation `gate`: which commands run, what becomes of their results, and what they say of a commit.
-import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
+import type { ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Answer, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { makeScope } from '../mod/io/scope.ts'
@@ -8,6 +8,7 @@ import { gateStand } from '../mod/ops/gate-stand.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { callOf, cutAt, data, held, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const settings = '/shop/.claude/orchestra/config.json'
@@ -86,11 +87,10 @@ function shop({ changes = [], gate, file, lines = () => [], prints, codes = {}, 
     ]
     return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
   }
-  const engine = {
-    ...$,
-    process: { ...$.process, spawn },
+  const engine = standIn($, {
+    process: { spawn },
     settings: { read: () => Promise.resolve({}) },
-  } as unknown as EngineInterface
+  })
   return {
     ...made,
     git,

@@ -7,7 +7,7 @@ import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
 import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
-import type { Given } from './engine.ts'
+import { type Given, standIn } from './engine.ts'
 
 type Session = Work['sessions'][0]
 
@@ -129,7 +129,7 @@ test('a file that is held is named and the date waits, and the next sweep takes 
   const path = `${cache}/shop/shop-1/gate/b.txt`
   const remove = (one: string) =>
     one === path ? Promise.reject(new Error(`$.fs.remove(${one}) failed: EBUSY`)) : $.fs.remove(one)
-  const said = await sweepIn({ ...$, fs: { ...$.fs, remove } } as unknown as EngineInterface)
+  const said = await sweepIn(standIn($, { fs: { remove } }))
   const file = { path, line: null, cause: 'held', reason: storeTexts.heldOrBarred('EBUSY') } as const
   expect(said).toEqual([sweepTexts.stayed('shop-1', [file])])
   expect([[...files.keys()].filter((one) => one.startsWith(cache)), sweptAtIn(files)]).toEqual([[path], [undefined]])
@@ -161,7 +161,7 @@ test('a sweep that has taken long leaves the next session to the next sweep', as
     await $.clock.sleep(6000)
     return $.fs.remove(path)
   }
-  await sweepIn({ ...$, fs: { ...$.fs, remove } } as unknown as EngineInterface)
+  await sweepIn(standIn($, { fs: { remove } }))
   expect(names.filter((name) => standing(files, 'shop', name))).toEqual(['shop-2'])
   await sweepIn($)
   expect(names.filter((name) => standing(files, 'shop', name))).toEqual([])
@@ -176,14 +176,12 @@ test('a server that does not answer is asked for the sessions that ended last an
   shop.made.run('/shop', ['switch', 'main'])
   shop.made.run('/shop', ['remote', 'add', 'origin', '../origin.git'])
   const asked: string[] = []
-  const process = {
-    run: async (...[args, init]: Parameters<typeof shop.$.process.run>) => {
-      if (args[0] !== 'gh') return shop.$.process.run(args, init)
-      asked.push(args[3] ?? '')
-      await shop.$.clock.sleep(5000)
-      throw new Error('$.process.run(gh) timed out')
-    },
+  const run = async (...[args, init]: Parameters<typeof shop.$.process.run>) => {
+    if (args[0] !== 'gh') return shop.$.process.run(args, init)
+    asked.push(args[3] ?? '')
+    await shop.$.clock.sleep(5000)
+    throw new Error('$.process.run(gh) timed out')
   }
-  await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
+  await sweepIn(standIn(shop.$, { process: { run } }))
   expect(asked).toEqual(['shop-5', 'shop-4', 'shop-3'])
 })

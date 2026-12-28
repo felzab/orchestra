@@ -1,10 +1,10 @@
-import type { EngineInterface, SessionRateLimit, SessionUsage } from 'claude-code'
+import type { SessionRateLimit, SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
 import { readUsage, readWeek } from '../mod/io/usage.ts'
-import { makeEngine } from './engine.ts'
+import { makeEngine, standIn } from './engine.ts'
 
 const resetsAt = '2030-01-01T00:00:00.000Z'
 const weekAt = (percentUsed: number): SessionRateLimit => ({ kind: 'seven_day', percentUsed, resetsAt })
@@ -17,7 +17,7 @@ const replied = { promptCache: { isWarm: false, ttl: '5m', recacheTokens: 1 } } 
 
 const read = (given: Partial<SessionUsage>) => {
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [], ...given }
-  return readUsage({ session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
+  return readUsage(standIn({}, { session: { usage: () => Promise.resolve(usage) } }))
 }
 
 test("the week's share and its reset are read, whatever other window stands beside it", async () => {

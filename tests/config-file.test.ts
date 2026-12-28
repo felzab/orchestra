@@ -12,7 +12,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { configProjectTexts } from '../mod/text/config-project.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { type Engine, makeEngine } from './engine.ts'
+import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
 const mine = `${data}/my-settings.json`
@@ -77,7 +77,7 @@ interface Desk {
 function sit(files: Readonly<Record<string, string>> = {}): Desk {
   const engine = makeEngine({ files, conversation: 'me' })
   const copy = { vcs: 'git', root: '/shop', defaultBranch: 'trunk' }
-  const $ = { ...engine.$, vcs: { detect: () => Promise.resolve(copy) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { vcs: { detect: () => Promise.resolve(copy) } })
   const roots = { data, cache: '/home/ada/.cache/orchestra' }
   const call: Call = {
     place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots },
@@ -331,7 +331,7 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
   const run = () => Promise.resolve({ exitCode: 0, stdout: '{"planTier": "max_20x"}', stderr: '' })
   const onUltra = (files: Readonly<Record<string, string>>) => {
     const desk = sit(files)
-    Object.assign(desk.$, { process: { run } })
+    Object.assign(desk.$, standIn(desk.$, { process: { run } }))
     return desk
   }
   const desk = onUltra({})
@@ -348,9 +348,8 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
     )
   } finally {
     // The other tests of this file have no plan.
-    const none = { run: () => Promise.resolve({ exitCode: 1, stdout: '{}', stderr: '' }) }
-    Object.assign(desk.$, { process: none })
-    await readTier(desk.$, true)
+    const none = () => Promise.resolve({ exitCode: 1, stdout: '{}', stderr: '' })
+    await readTier(standIn(desk.$, { process: { run: none } }), true)
   }
 })
 
@@ -469,11 +468,9 @@ async function callBeside(origin: string | null, set: JsonObject, files: Readonl
 }
 
 async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: JsonObject) {
-  const $ = {
-    ...desk.$,
+  const $ = standIn(desk.$, {
     env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
-  } as unknown as EngineInterface
+  })
   const caller = origin === null ? 'coordinator' : 'person'
   const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
   const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
@@ -536,12 +533,10 @@ test('the person is shown what the coordinator changed, and nothing of what they
 })
 
 test('what the coordinator changed is shown though the next file breaks, and so is a value that did not count', async () => {
-  const desk = sit({ '/shop/a.txt': '' })
-  const { write } = desk.$.fs
-  Object.assign(desk.$.fs, {
-    write: (path: string, text: string) =>
-      path.startsWith(mine) ? Promise.reject(new Error('ENOSPC: no space left')) : write(path, text),
-  })
+  const sound = sit({ '/shop/a.txt': '' })
+  const write = (path: string, text: string) =>
+    path.startsWith(mine) ? Promise.reject(new Error('ENOSPC: no space left')) : sound.$.fs.write(path, text)
+  const desk = { ...sound, $: standIn(sound.$, { fs: { write } }) }
   const set = { gate: 'make', publishPages: 'ask' }
   const shownFirst = configFileTexts.byClaude('gate: was none (default), is now make (project)')
   expect((await callIn(desk, null, set)).shown[0]).toBe(shownFirst)

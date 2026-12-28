@@ -1,12 +1,13 @@
 // The fence over the tools that change a file: an agent's change outside its places is refused and one inside goes through,
 // and so is the coordinator's in the main checkout where its session runs in a linked worktree.
-import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
+import type { AgentInfo, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fileCallOf } from '../mod/core/tool-calls.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { fenceEdit } from '../mod/events/edit-fence.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { agentFiles, data, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { type Calls, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
@@ -46,12 +47,10 @@ async function change(
   engine.state.set('heldWork', 'shop')
   const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'general-purpose' }) as AgentInfo)
   const info = { transcriptPath: '', platform: 'linux', ...(hasScratchpad ? { scratchpadDir } : {}) }
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(agents) },
-    plugin: { root: '/plugins/orchestra' },
-    session: { ...engine.$.session, info: () => Promise.resolve(info) },
-  } as unknown as EngineInterface
+    session: { info: () => Promise.resolve(info) },
+  })
   const e = { tool, tool_use_id: 'u1', [tool === 'NotebookEdit' ? 'notebook_path' : 'file_path']: path, agentId }
   const { deny = null } = await answerFileCall($, e as unknown as ToolCallInput, {
     ...run,
@@ -178,9 +177,8 @@ async function edit(root: string, path: string, tool = 'Edit', answer?: keyof ty
           ? Promise.resolve(answers[answer])
           : $.process.run(argv, init),
     },
-  }
-  const session = { ...$.session, root: () => Promise.resolve(root) }
-  const own = { ...$, ...(answer === undefined ? {} : beside), session } as unknown as EngineInterface
+  } satisfies Calls
+  const own = standIn($, { ...(answer === undefined ? {} : beside), session: { root: () => Promise.resolve(root) } })
   const call = fileCallOf(tool, { file_path: path, notebook_path: path })
   if (call === null) throw new Error('no call of a tool for files')
   return fenceEdit(own, await makeScope(own, run), call)

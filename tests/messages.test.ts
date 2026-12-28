@@ -8,6 +8,7 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
@@ -55,7 +56,7 @@ function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: R
       ...files,
     },
   })
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(agents) } } as unknown as EngineInterface
+  const $ = standIn(engine.$, { agent: { list: () => Promise.resolve(agents) } })
   return { ...engine, $ }
 }
 

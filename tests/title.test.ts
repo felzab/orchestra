@@ -7,7 +7,7 @@ import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const fileOf = (work: string): string => `${data}/${work}/work.json`
 
@@ -32,8 +32,7 @@ function openWindow() {
     engine.files.set(transcript(), (rows() === '' ? promptRow : rows()) + titleRow(word))
     engine.files.set(transcript().replace('.jsonl', '/custom-title.json'), JSON.stringify({ customTitle: word, by, at }))
   }
-  const session = { ...engine.$.session, id: () => Promise.resolve(conversation) }
-  const $ = { ...engine.$, session }
+  const $ = standIn(engine.$, { session: { id: () => Promise.resolve(conversation) } })
 
   const take = async (work: string): Promise<void> => {
     await takeFolder($, await makeScope($, run), work)

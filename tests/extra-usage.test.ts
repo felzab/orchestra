@@ -1,6 +1,5 @@
 // Usage credits: whether the person is asked about them once their word sets the week's stop to 100, and what the answer
 // lets through. The report is stubbed in the form Claude Code 2.1.354 gave it on Windows, with nothing of the account.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -9,6 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const workPath = `${data}/shop/work.json`
 const { stop, goOn } = extraUsageTexts
@@ -38,10 +38,7 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
     answers,
   })
   const asked: { readonly argv: readonly string[]; readonly timeoutMs?: number }[] = []
-  const $ = {
-    ...engine.$,
-    agent: { list: () => Promise.resolve([]) },
-    plugin: { name: 'orchestra', root: '/plugin' },
+  const $ = standIn(engine.$, {
     process: {
       run: (argv: readonly string[], init: { readonly timeoutMs?: number }) => {
         if (!argv.includes('/usage')) return Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
@@ -52,11 +49,10 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
       },
     },
     session: {
-      ...engine.$.session,
       usage: () =>
         Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 100, resetsAt: '2026-01-02T20:00:00Z' }] }),
     },
-  } as unknown as EngineInterface
+  })
   const call = async (operation: string, input: JsonObject): Promise<string> =>
     (await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)).text
   return {

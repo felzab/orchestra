@@ -9,7 +9,7 @@ import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -71,10 +71,8 @@ function folderOf({
   engine.state.set(`lastEventAt#${agentId}`, heardAt)
   const submitted: string[] = []
   const called: unknown[] = []
-  const $ = {
-    ...engine.$,
+  const $ = standIn(engine.$, {
     tool: {
-      ...engine.$.tool,
       call: (args: unknown) => {
         called.push(args)
         return push()
@@ -87,7 +85,7 @@ function folderOf({
       },
     },
     agent: { list: () => Promise.resolve(listed) },
-  } as unknown as EngineInterface
+  })
   return { ...engine, $, submitted, called }
 }
 
@@ -190,7 +188,7 @@ test("an end by error whose stored answer cannot be read, or whose record cannot
     path.startsWith(`${shop}/agents/`)
       ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
       : folder.$.fs.write(path, text)
-  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  const $ = standIn(folder.$, { fs: { write } })
   const { result } = await end($, endOf('failed'))
   expect(result).toEqual({ text: `${endTexts.failed('CHECK')}\n${endTexts.lastEnded(stopTexts.steps)}` })
   expect(recordOf(folder.files)).toMatchObject({ state: 'running' })
@@ -243,7 +241,7 @@ test('while the stop stands or the week holds, an end names no waiting dispatch,
   for (const [what, files, percentUsed, isNamed] of cases) {
     const { $ } = folderOf({ files: { ...files, ...waits } })
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
-    const { result } = await end({ ...$, session: { ...$.session, usage } } as unknown as EngineInterface, endOf('failed'))
+    const { result } = await end(standIn($, { session: { usage } }), endOf('failed'))
     expect([what, result.text?.includes('CHECK-2')]).toEqual([what, isNamed])
   }
   const unread = folderOf({ files: { [ledger]: '{\n' } })
