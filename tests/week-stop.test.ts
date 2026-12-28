@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, JsonObject } from '../mod/core/types.ts'
+import type { Call, Caller, JsonObject } from '../mod/core/types.ts'
 import { isHeld, type WeekFacts } from '../mod/core/week-stop.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { takePrompt } from '../mod/events/turn.ts'
@@ -19,7 +19,7 @@ import { startParts } from '../mod/ops/start-parts.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
-import { weekStopTexts } from '../mod/text/week-stop.ts'
+import { onToLimit, weekStopTexts } from '../mod/text/week-stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, inProject, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
@@ -307,7 +307,7 @@ test('the message on the stop says what happens at the reset, once for each rese
   for (const [what, given, follows] of cases) {
     const folder = folderOf(given)
     expect([what, await folder.turn(false)]).toEqual([what, null])
-    expect([what, await folder.turn()]).toEqual([what, follows === null ? null : passOn(`${stopped} ${goOn} ${follows}`)])
+    expect([what, await folder.turn()]).toEqual([what, follows === null ? null : `${passOn(`${stopped} ${goOn} ${follows}`)} ${onToLimit}`])
     expect([what, await folder.turn(), faultsIn(folder)]).toEqual([what, null, []])
     if (what !== 'off, in 23 hours') continue
     // The next week's stop is another one.
@@ -320,6 +320,37 @@ test('the message on the stop says what happens at the reset, once for each rese
   }
 })
 
+test('wherever the person is offered to run to the limit, Claude is told what lifts the stop for this session alone', async () => {
+  const lifts = 'call `rule` with their words, `reach` at "session" and `sets` at {"usageStopPercent": 100}, and never `config`.'
+  const begins = async ({ $ }: { readonly $: EngineInterface }): Promise<string> => {
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, unreadable: [] }
+    const part = startParts($, view).find(({ name }) => name === 'the week')
+    return ((await part?.lines((await makeScope($, run)) as Call)) ?? []).join('\n')
+  }
+  const says = (operation: string, caller: Caller, input: JsonObject = {}) => async ({ $ }: { readonly $: EngineInterface }) =>
+    (await answerCall($, makeRegistry($), callOf(operation, caller, input), run)).text
+  const isStopped = { ...ready, session: { stoppedAt: timeAt(now) } }
+  const cases: readonly (readonly [string, Given, (folder: ReturnType<typeof folderOf>) => Promise<string | null | undefined>])[] = [
+    ['the end of a turn', ready, (folder) => folder.turn()],
+    ['the middle of a turn', ready, async (folder) => (await folder.moves(96)).join('\n')],
+    ['a start that is held', ready, async (folder) => (await folder.ask())?.sentence],
+    ['the start of a conversation', ready, begins],
+    ['status', ready, says('status', 'coordinator')],
+    ['estimate', ready, says('estimate', 'coordinator')],
+    ['the stop is lifted', isStopped, says('stop', 'coordinator', { goOn: true })],
+  ]
+  for (const [what, given, ask] of cases) {
+    const said = (await ask(folderOf(given))) ?? ''
+    expect([what, said.includes('run to the limit'), said.split(lifts).length]).toEqual([what, true, 2])
+  }
+  // Behind a command that the person typed it reaches Claude alone.
+  for (const [operation, given] of [['status', ready], ['estimate', ready], ['stop', isStopped]] as const) {
+    const folder = folderOf(given)
+    const said = await says(operation, 'person', operation === 'stop' ? { goOn: true } : {})(folder)
+    expect([operation, said.includes('run to the limit'), said.includes('`rule`'), folder.appended]).toEqual([operation, true, false, [onToLimit]])
+  }
+})
+
 test('a start refused at the stop leaves the news to the message at the end of that turn, and names a way on only where that came before', async () => {
   const folder = folderOf(ready)
   const begun = `96 % of the week is used and the person's stop is 95 %, so CHECK waits in the ledger; orchestra names it once the week lets new agents start again; it begins anew on ${said(23)}. `
@@ -327,7 +358,7 @@ test('a start refused at the stop leaves the news to the message at the end of t
     'Do not tell the person of this in your reply, nor name them a way on: as this turn ends, orchestra gives you the message for them, which says both. ' +
     'While another agent still runs, let it finish: the message then comes once none runs, and until then you say only that CHECK waits. ' +
     'Where you gave them that message before, it does not come again: say in this reply that the week still holds new agents, and until when'
-  const refused = `${begun}${leaves}, and that "run to the limit" lets them start now all the same.`
+  const refused = `${begun}${leaves}, and that "run to the limit" lets them start now all the same. ${onToLimit}`
   expect([(await folder.ask())?.sentence, await folder.turn()]).toEqual([refused, expect.stringContaining(`${stopped} To go on now all the same, say "run to the limit".`)])
   expect([(await folder.ask())?.sentence, await folder.turn()]).toEqual([refused, null])
   // Nothing can go on past the limit itself.
@@ -479,7 +510,8 @@ test('it hears the message on the stop once for each week and stop, and the end 
     `${endsNow}95 % of your weekly limit is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits. ` +
       `To go on now all the same, say "run to the limit". Once the week has begun anew, on ${said(23)}, write me a message here and I go on, ` +
       'or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ' +
-      'If this conversation is closed by then, type `/orchestra:start` in a new one."',
+      'If this conversation is closed by then, type `/orchestra:start` in a new one." ' +
+      onToLimit,
   ])
   expect([await folder.moves(96), await folder.turn(), faultsIn(folder)]).toEqual([[], null, []])
   // A stop they raise is another one, and to the limit nothing is said below it.

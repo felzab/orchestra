@@ -287,11 +287,12 @@ test("a shell command, another agent's call and a chat's of any other file are l
 })
 
 test('an agent brings its own copy to a commit it was given by that one command alone, and any other is asked about', async () => {
-  const [ordered, sent, own, late] = ['a', 'b', 'c', 'd'].map((sign) => sign.repeat(40)) as [string, string, string, string]
+  const [ordered, sent, own, late, behind] = ['a', 'b', 'c', 'd', 'e'].map((sign) => sign.repeat(40)) as [string, string, string, string, string]
   const copy = '/shop/.claude/worktrees/agent-a1'
   const message = (text: string, isFromAgent: boolean) => `${messageTexts.heading(at, 2, 'CHECK', isFromAgent)}\n\n\`\`\`\n${text}\n\`\`\`\n`
   const files = {
     ...agentFiles('a1', 'CHECK', { reads: ordered }),
+    [`${work}/briefs/CHECK.md`]: `The work to check stands at the commit ${ordered}, as your copy does.\n\nLook at the commit ${behind} too.\n`,
     [`${work}/messages/CHECK.md`]: [message(`It stands at the commit ${sent}.`, false), message(`I saw ${own}.`, true), message(`Or at ${late.slice(0, 12)}.`, false)].join('\n'),
     [`${copy}/.git`]: '',
     [`${copy}/src/a.ts`]: '',
@@ -304,7 +305,9 @@ test('an agent brings its own copy to a commit it was given by that one command 
     ['the commit of its order', `git checkout --detach ${ordered}`, inCopy, allowed],
     ['from a folder of its copy', step, { ...inCopy, cwd: `${copy}/src` }, allowed],
     ['a commit that it named itself', `git checkout --detach ${own}`, inCopy, asked],
-    ['a commit that nobody named whole', `git checkout --detach ${late}`, inCopy, asked],
+    ['one that Claude named behind the prompt', `git checkout --detach ${behind}`, inCopy, allowed],
+    ['a commit named by its short hash', `git checkout --detach ${late.slice(0, 12)}`, inCopy, allowed],
+    ['more of it than was named', `git checkout --detach ${late}`, inCopy, asked],
     ['a commit cut short', `git checkout --detach ${sent.slice(0, 12)}`, inCopy, asked],
     ['a branch', 'git checkout --detach main', inCopy, asked],
     ['without --detach', `git checkout ${sent}`, inCopy, asked],

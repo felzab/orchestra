@@ -48,7 +48,7 @@ function folderOf({
   readonly change?: object
   readonly files?: Readonly<Record<string, string>>
   /** What Claude Code lists of its agents. */
-  readonly listed?: readonly { id: string; status: string; cost?: { usd: number } }[]
+  readonly listed?: readonly { id: string; status: string; tokenCount?: number }[]
   /** What `$.tool.call` answers. */
   readonly push?: () => Promise<unknown>
 } = {}) {
@@ -134,19 +134,11 @@ test('of two answers in one round the longer one counts, and a shorter one stand
   }
 })
 
-test('the record of an ended agent holds what it used, over a new process too, and how long its conversation is', async () => {
-  const cases = [
-    ['the first end', undefined, 3, 3],
-    ['a later end', 3, 3.4, 3.4],
-    ['the first end in a new process', 3, 0.25, 3.25],
-    ['no figure', 3, undefined, 3],
-  ] as const
-  for (const [name, use, usd, holds] of cases) {
-    const listed = [{ id: agentId, status: 'completed', ...(usd === undefined ? {} : { cost: { usd }, tokenCount: usd * 40_000 }) }]
-    const folder = folderOf({ change: { use }, listed })
+test('the record of an ended agent holds how long its conversation is, where Claude Code names a figure', async () => {
+  for (const [tokenCount, tokens] of [[120_000, 120_000], [0, 90_000]] as const) {
+    const folder = folderOf({ change: { tokens: 90_000 }, listed: [{ id: agentId, status: 'completed', tokenCount }] })
     await end(folder.$, endOf('completed'))
-    expect([name, recordOf(folder.files)]).toMatchObject([name, { state: 'reported', use: holds }])
-    expect([name, recordOf(folder.files).tokens]).toEqual([name, usd === undefined ? undefined : usd * 40_000])
+    expect([tokenCount, recordOf(folder.files)]).toMatchObject([tokenCount, { state: 'reported', tokens }])
   }
 })
 

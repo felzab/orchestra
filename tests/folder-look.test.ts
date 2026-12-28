@@ -71,13 +71,22 @@ test('with git begin says in a sentence what is not committed, each file by its 
   project.made.run('/shop', ['add', '-A'])
   await $.fs.write('/shop/a.txt', 'changed\n')
   await $.fs.write('/shop/Für Ada.txt', '')
-  const paths = ['a.txt', 'new.txt', 'Für Ada.txt']
+  const paths = ['a.txt', 'new.txt', 'old.txt', 'Für Ada.txt']
   expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths }])
   const [found, git, said] = await linesIn($)
   expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
-  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". "Shall I build this?" says')
+  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "old.txt", "Für Ada.txt". "Shall I build this?" says')
   expect(said).toContain('Before you change one of them, commit that file alone by its path')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
+})
+
+test('beside a file that was renamed begin names every other one, whatever letters the old name begins with', async () => {
+  const { $, made } = inProject(makeCaller({ files: { '/shop/README.md': 'the shop\n', '/shop/prices.md': 'one\n' } }))
+  await $.fs.write('/shop/guide.md', 'the shop\n')
+  await $.fs.remove('/shop/README.md')
+  made.run('/shop', ['add', '-A'])
+  await $.fs.write('/shop/prices.md', 'two\n')
+  expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths: ['README.md', 'guide.md', 'prices.md'] }])
 })
 
 test('of many files in no commit begin names the first five and how many more git status shows', async () => {
