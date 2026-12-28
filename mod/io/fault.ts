@@ -5,7 +5,7 @@
 // twice, and a handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the
 // failure is Claude Code's own: it is recorded nowhere, and nothing beneath runs again.
 import type { EngineInterface, HookFailure } from 'claude-code'
-import { describeFault, refusedCallIn } from '../core/fault.ts'
+import { describeFault, isDiskFull, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
@@ -73,6 +73,8 @@ export async function recordFault(
   }
   underWay += 1
   try {
+    // Told once in a conversation, as a fault is.
+    if (isDiskFull(error)) return { text: faultTexts.full(place.operation), isFirst: await isNews($, 'ENOSPC') }
     const known = scope ?? (await recallScope($))
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }

@@ -6,7 +6,10 @@ import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
 import { writeText } from '../mod/io/store.ts'
+import { step } from '../mod/io/work.ts'
+import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
+import { call, faultsIn, makeCaller, planted, shownIn } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -210,8 +213,8 @@ test('two steps of one operation that fail alike leave two files, each names its
   const { $, issues, started } = makeFaultEngine()
   const steps = ['write the request', 'write the record of the work']
   for (const step of steps) {
-    const full = refusal('$.fs.write(/a) failed: ENOSPC')
-    await recordFault($, makeScope(), new StepFailed(step, full), { ...event, operation: 'open' })
+    const failed = refusal('$.fs.write(/a) failed: EIO')
+    await recordFault($, makeScope(), new StepFailed(step, failed), { ...event, operation: 'open' })
   }
   const reports = issues().map(([, text]) => (JSON.parse(text) as Issue).report)
   expect(reports.map(({ where }) => [where.operation, where.step])).toEqual(steps.map((step) => ['open', step]))
@@ -358,6 +361,27 @@ test('where even the recording fails there is a sentence, and the person hears o
   const record = () => recordFault(broken, makeScope(), new Error('x'), event)
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: true })
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: false })
+})
+
+test('on a full disk a call says so alone, and any other failed write is a fault with the steps by hand', async () => {
+  for (const code of ['ENOSPC', 'EIO']) {
+    for (const caller of ['person', 'coordinator'] as const) {
+      const engine = makeCaller()
+      const write = (path: string) => Promise.reject(refusal(`$.fs.write(${path}) failed: ${code}`))
+      const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+      const operation = planted(async (scope) => {
+        await step('write the plan', () => writeText($, scope, `${data}/shop/plan.json`, '{}'))
+        return { kind: 'ran', text: 'done' }
+      })
+      const full = faultTexts.full('planted')
+      const byHand = commandStrings.broke('planted', faultTexts.unsaved('planted', caller === 'person'), 'write the plan', operation.byHand)
+      const text = code === 'ENOSPC' ? full : byHand
+      // Twice, since the person who did not type the call is shown the sentence once.
+      for (let round = 0; round < 2; round += 1) expect(await call({ $ }, operation, caller)).toEqual({ text, exitCode: 1 })
+      if (code === 'ENOSPC') expect(shownIn(engine)).toEqual(caller === 'person' ? [] : [full])
+      expect(faultsIn(engine)).toEqual([])
+    }
+  }
 })
 
 // The log of the work
