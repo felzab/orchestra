@@ -175,6 +175,10 @@ case $2 in
     echo One >"$folder/work/notes.txt"
     git -C "$folder/work" add notes.txt
     git -C "$folder/work" commit -q -m 'The first line'
+    # On a runner nothing tells the plan of the account, and orchestra then holds each new agent back once 80 percent of
+    # the week are used. 95 is what it takes by itself for the largest plan.
+    mkdir -p "$folder/data/orchestra"
+    echo '{"usageStopPercent": 95}' >"$folder/data/orchestra/my-settings.json"
     # So small a work gets neither a plan nor an agent by itself, and a plan that is only asked for comes as a message.
     request='Add a second line with the word Two to notes.txt. This message is my yes, and nobody is here to answer a
 question. Small as it is, let an agent build it by a plan, the way of coordinator.md: `open` the work "lines" with the
