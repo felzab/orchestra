@@ -18,6 +18,11 @@ const amount = (isCut: boolean): string => (isCut ? 'at least' : 'about')
 /** Each path in quotes, so that a line break in a name words no line of its own. */
 const listed = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
 
+/** Of files that Claude changed and no commit holds yet. */
+const mayBeTheirs =
+  'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
+  'ask them whose it is before you commit it.'
+
 /** The same, and of many the first few with the number of the rest. */
 function listedInGit(paths: readonly string[]): string {
   const rest = paths.length - namedAtMost
@@ -140,13 +145,13 @@ export const folderTexts = {
   halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
     `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
     (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
-    'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
-    'ask them whose it is before you commit it. Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
+    `${mayBeTheirs} ` +
+    'Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
     'it by guide/own-change.md before anything else goes out for it.',
   /** The same of a work that waits while a new one begins. `branch` is the one of its session, or `null`. */
   halfMadeOf: (work: string, branch: string | null, paths: readonly string[], mixed: readonly string[]): string =>
     `- Claude left these files half made for the work ${JSON.stringify(work)}, and no commit holds them yet: ${listed(paths)}. ` +
-    'They are not changes of the person. ' +
+    `${mayBeTheirs} Look with \`git diff HEAD\`. ` +
     (branch === null
       ? 'Leave them as they are.'
       : 'Before you call `open` for new work, commit them by their paths as unfinished where the folder stands on the Git ' +

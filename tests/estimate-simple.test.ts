@@ -269,7 +269,7 @@ test('a start says for a work without a plan how long it takes and how much of t
     ` A smaller one takes less and a larger one more, in proportion to its size: 50,000 changed lines would take about ${share} % of a week on their plan. ` +
     'Tell them, as a rough guess from two works, what that makes of their week for the size you expect; below 1 % say "less than 1 %".'
   const left = (stop: number): string =>
-    ` 41 % of this week is used, and the work stops at ${String(stop)} %. Where it needs more than is left until then, say so in that question and ask beside it which part comes first, unless they want all of it or nothing.`
+    ` 41 % of this week is used, and the work stops at ${String(stop)} %. Where it needs more than is left until then, say so in that question and ask beside it which part comes first.`
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
   const trials = 'In trials such works took 1 to 23 minutes, mostly under 10, where one agent checks, and 3 to 29 minutes, mostly under 20, where two do. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
   const large =

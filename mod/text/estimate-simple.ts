@@ -99,7 +99,7 @@ export const simpleEndTexts = {
   /** Behind either, where the plan is known. */
   leftOfWeek: (share: number, stop: number): string =>
     `${String(share)} % of this week is used, and the work stops at ${String(stop)} %. Where it needs more than is left until then, ` +
-    'say so in that question and ask beside it which part comes first, unless they want all of it or nothing.',
+    'say so in that question and ask beside it which part comes first.',
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
     const all = points.reduce((sum, one) => sum + one, 0)

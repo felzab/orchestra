@@ -11,7 +11,7 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
-const toAuto = 'Switch to auto mode now, and then type `/orchestra:away` once more: Claude then takes up what was refused meanwhile.'
+const toAuto = 'Switch to auto mode now, and then write "I\'m leaving" once more: Claude then takes up what was refused meanwhile.'
 const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
 
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
