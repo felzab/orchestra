@@ -189,7 +189,7 @@ export const simpleTexts = {
   checkedAt: (at: string, since: Changes | null): string => {
     if (since === null) return `Checked ${moment(at)}.`
     const { paths, changedLines, hasUncounted } = since
-    if (paths.length === 0) return `Checked ${moment(at)}. Nothing changed since.`
+    if (paths.length === 0) return `Checked ${moment(at)}. No commit changed anything since.`
     const what = hasUncounted ? (paths.length === 1 ? '1 file' : `${String(paths.length)} files`) : lines(changedLines)
     return `Checked ${moment(at)}. ${what} changed since, which nobody has looked at.`
   },

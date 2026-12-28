@@ -100,12 +100,11 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     const known = isLaterWish ? knownChecker(whoKnow, session) : null
     return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
   }
-  const first = heirOf(all, (whole[0] ?? last).name)
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
   if (before !== undefined && whole.every(isBeforeWish)) {
     const built = await changesSince($, facts, before.commit)
-    if (built === null || built.paths.length > 0) return askLook(first, before.commit)
+    if (built === null || built.paths.length > 0) return askLook(heirOf(all, before.name), before.commit)
   }
   const isHarmful = session.way === 'thorough' && isByNew
   const large = await harmsBesideLarge($, facts, looks)

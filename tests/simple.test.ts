@@ -587,6 +587,18 @@ test('a small wish behind one that somebody fresh checked for its size goes to t
   expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK-2`, who knows the work')
 })
 
+test('a small wish within a session goes to whoever checked its newest part', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  folder.change('members.ts', lines(3000))
+  await folder.send((await folder.call('end')).text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  await folder.wait()
+  await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })
+  folder.change('cocoa.ts', lines(5))
+  expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
+})
+
 test("whoever checks all of it holds the work against the project's goals, and whoever has one harm does not", async () => {
   const path = '/shop/.claude/orchestra/goals.md'
   for (const hasGoals of [true, false]) {
@@ -1119,7 +1131,7 @@ test('status and a start say how far a work without a plan is, by its commits an
   folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'completed' })
   await folder.answer('CHECK', 'It adds up.')
   const at = moment((JSON.parse(folder.files.get(`${shop}/reports/CHECK.1.json`) ?? '') as { at: string }).at)
-  await stands(`Checked ${at}. Nothing changed since.`)
+  await stands(`Checked ${at}. No commit changed anything since.`)
   folder.change('till.ts', lines(44))
   await stands(`Checked ${at}. 41 lines changed since, which nobody has looked at.`)
 })
