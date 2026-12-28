@@ -166,8 +166,8 @@ Where Claude Code's sandbox is on, these hooks still run outside it, with all th
 ## What every agent is told
 
 A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
-`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
-whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
+`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project reads the
+whole of it, and so does Claude where it builds by itself, so keep it to 5,400 bytes at most, about 2,000 tokens.
 
 ## Checklists of your own
 
