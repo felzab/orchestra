@@ -57,11 +57,11 @@ You can always answer in your own words. Where you have to see something to judg
 a page, which marks the recommended answer too.
 
 Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, but
-not a number that something reckons with, or where your request leaves nothing open. If you want to look before the work goes into your main version, write
-that into your request, unless Claude set up Git in your folder: there the work goes straight into your files,
-and Claude can bring the earlier ones back. Drafts of a look come only if you ask for them; where the whole
-look is new, the question whether to build it offers them too. What you did not ask for, Claude offers and
-does not build.
+not a number that something reckons with, or where your request leaves nothing open. If you want to look before
+the work goes into your main version, write that into your request, unless Claude set up Git in your folder:
+there the work goes straight into your files, and Claude can bring the earlier ones back. Drafts of a look come
+only if you ask for them; where the whole look is new, the question whether to build it offers them too. What you
+did not ask for, Claude offers and does not build.
 
 Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
 your main version. Claude tells you so and offers to open the pull request.
@@ -130,7 +130,8 @@ message when the new week has begun, and the work goes on. To go on at once, say
 
 Write at any time what should be different. To stop, first press the stop button, or `Esc` in a terminal.
 That ends what Claude is doing, and in some places its agents too. Then type `/orchestra:stop`, which ends
-all of them and keeps their work. Nothing new starts until you type `/orchestra:start` or tell Claude to go on.
+all of them. What is built stays as it is, and nothing new starts until you type `/orchestra:start` or tell Claude
+to go on. The check then goes on too.
 
 ## When you leave
 
