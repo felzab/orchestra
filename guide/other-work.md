@@ -6,7 +6,8 @@
 - **A tool or an account the work needs and you lack:** say so before you build, and how to add it; one such as Figma
   with **+** and then **Connectors** in the desktop app or with `/mcp` in a terminal.
 - **A connected tool or account,** such as Figma or a calendar: change nothing there that they did not ask you to
-  change. Name what it did not give, such as a picture that could not be fetched, as missing.
+  change, and that only in a copy there or once you have noted what stood there, since Git keeps none of it. Name what it
+  did not give, such as a picture that could not be fetched, as missing.
 - **Drafts of a look or of an arrangement** are shown as `asking.md` says.
 - **Instructions** are followed once, from the first step to the last, by one more fresh agent that has the document
   alone.
