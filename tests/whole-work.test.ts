@@ -1531,6 +1531,20 @@ test('a long repair is looked at by a fresh agent where the one who checked is d
   }
 })
 
+test('a file that the message to an earlier checker names counts as named to whoever comes in its place', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  await folder.wait()
+  await folder.call('open', { work: 'shop', request: ['And coffee.'] })
+  folder.files.set('/shop/loose.ts', 'new\n')
+  const wished = folder.change('till.ts', lines(60))
+  await folder.rest('CHECK')
+  await folder.send((await folder.wake('CHECK', `The wish stands at ${wished}, and its prices in loose.ts.`)) ?? '', '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).text).toContain(texts.toldOf(['loose.ts']))
+})
+
 test('one that Claude Code lists no longer is judged by its size and its time as it ended', async () => {
   for (const [tokens, minutes, isHeld] of [[120_000, 6, true], [120_000, 4, false], [90_000, 6, false]] as const) {
     const folder = folderOf()
