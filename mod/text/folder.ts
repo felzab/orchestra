@@ -137,12 +137,14 @@ export const folderTexts = {
   mixed: (paths: readonly string[]): string =>
     `- Claude can have changed these too since a work here began: ${listedInGit(paths)}. Look with \`git diff HEAD\`, and ` +
     'into each new file, before you call it theirs.',
-  /** What changed since the work that is gone on with began. Claude writes files by commands too, so nothing tells whose it is. */
-  halfMade: (paths: readonly string[]): string =>
+  /**
+   * What changed since the work that is gone on with began. Claude writes files by commands too, so nothing tells whose it is.
+   * `page` is `guide/own-change.md` by its whole path.
+   */
+  halfMade: (paths: readonly string[], page: string): string =>
     `- These files changed after this work had begun, and no commit holds that yet: ${listedInGit(paths)}. Claude changed ` +
     'them for this work or another that waits here, or the person did since. Look with `git diff HEAD`, and into each new file, at whose it is, and ' +
-    "where that does not show, ask the person before you commit it. Finish what is Claude's by guide/own-change.md before " +
-    'anything else goes out for it.',
+    `where that does not show, ask the person before you commit it. Finish what is Claude's by ${page} before anything else goes out for it.`,
   /** The same of a work that waits while a new one begins. `branch` is the one of its session, or `null`. */
   halfMadeOf: (work: string, branch: string | null, paths: readonly string[]): string =>
     `- These files changed after the work ${JSON.stringify(work)} had begun, and no commit holds that yet: ` +

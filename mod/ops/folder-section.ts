@@ -52,7 +52,7 @@ export function folderSection($: EngineInterface, works: readonly Work[] = [], g
         if (mixed.length > 0) lines.push(folderTexts.mixed(mixed))
         for (const { work, branch, half } of found) {
           if (half.length === 0) continue
-          lines.push(goesOn ? folderTexts.halfMade(half) : folderTexts.halfMadeOf(work, branch, half))
+          lines.push(goesOn ? folderTexts.halfMade(half, `${$.plugin.root}/guide/own-change.md`) : folderTexts.halfMadeOf(work, branch, half))
         }
       }
       if (cutAt !== null) lines.push(folderTexts.cut(cutAt))
