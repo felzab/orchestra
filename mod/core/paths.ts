@@ -100,7 +100,7 @@ export const scratchFolder = (sessionFolder: string, name: string): string => `$
 /** What the set-up of an agent's tree printed and left, in a folder that bears Claude Code's id of the agent. */
 export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
-/** What the project's own commands printed at `gate` and `land`. */
+/** What the project's own commands printed at `gate`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
 /**
  * What the readers of one stage of the review read: `tree/`, `change.diff` and `messages.txt`, for each fix a
@@ -113,9 +113,3 @@ export const reviewFolder = (sessionFolder: string, stage: Stage, number: number
 export const capturesFolder = (sessionFolder: string): string => `${sessionFolder}/captures`
 /** The pages the person decides on. */
 export const pagesFolder = (sessionFolder: string): string => `${sessionFolder}/pages`
-/**
- * The checkout in which `undo` takes this commit back, there only while it runs. Two undos at the same moment have one each,
- * since either would take the other's commit for its own.
- */
-export const undoFolder = (sessionFolder: string, landing: string): string =>
-  `${sessionFolder}/undo/${landing.slice(0, 12)}`

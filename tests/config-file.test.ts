@@ -133,7 +133,6 @@ test('with no file at all the list holds every entry with its default, and nothi
       'keepWorkingFilesDays: 7 (default)',
       'base: trunk (default)',
       'gate: none (default)',
-      'land.steps: [] (default)',
       'tree.setup: none (default)',
     ].join('\n'),
   )
@@ -384,8 +383,8 @@ test('a call for the set-up or a yes to commands is taken for its own touch, and
         'agentModel, faultReports and publishPages; ' +
         '"answers.publishPages" takes always, ask or never',
     ],
-    [{ project: { base: 'main' } }, 'there is no field "project.base"; the fields are gate, land.steps and tree.setup'],
-    [{ project: { 'land.steps': [{ command: 'make' }] } }, '"project.land.steps[0].paths" is missing'],
+    [{ project: { base: 'main' } }, 'there is no field "project.base"; the fields are gate and tree.setup'],
+    [{ project: { gate: [{ command: 'make' }] } }, '"project.gate[0].paths" is missing'],
   ]
   for (const [input, says] of refused) expect(findWrong?.(input)).toContain(says)
 })
@@ -412,7 +411,7 @@ test("a command with a key in it reaches neither the project's file nor the log,
   // Put together as the test runs, so that no scanner takes this file for a leak.
   const command = `NPM_TOKEN=${['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')} npm ci`
   const step = { command, paths: ['**'] }
-  for (const set of [{ gate: command }, { 'tree.setup': command }, { 'land.steps': [step] }] as readonly JsonObject[]) {
+  for (const set of [{ gate: command }, { 'tree.setup': command }, { gate: [step] }] as readonly JsonObject[]) {
     const desk = sit(standing())
     expect(await desk.run({ publishPages: 'ask', ...set })).toEqual({ kind: 'failed', text: configProjectTexts.holdsKey })
     expect(desk.engine.steps).toEqual([])

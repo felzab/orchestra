@@ -240,8 +240,7 @@ export async function tipOf($: EngineInterface, folder: string, branch: string):
 }
 
 /**
- * Whether the branch of the agent's own session holds the commit, or that of the session that is open now, onto which
- * `land` brings work of an earlier one too. An agent that no record names, as one that is not orchestra's, counts to the
+ * Whether the branch of the agent's own session holds the commit, or that of the session that is open now. An agent that no record names, as one that is not orchestra's, counts to the
  * work this conversation holds. Where no branch of theirs stands, as in a session of research or once theirs was merged and
  * went, what is checked out in the session's checkout counts.
  */
@@ -272,21 +271,6 @@ const keptLock = 'you told orchestra to keep it'
 /** Whether the lock is the one of Claude Code's own that a killed agent left: it names the agent. */
 const isLeftBehind = (lock: string, { agentId }: AgentTree): boolean =>
   `${lock} `.startsWith(`claude agent agent-${agentId} `)
-
-/**
- * Locks the tree where it stands, since Claude Code's own clean-up else takes one that git names nothing in after some
- * weeks, with every file git ignores: it passes over a lock whose reason it did not write. A lock of anybody else stays.
- * It throws where the tree was not locked.
- */
-export async function lockTree($: EngineInterface, workspace: string, tree: AgentTree): Promise<void> {
-  const { path, entry } = await findTree($, workspace, tree)
-  if (entry === undefined || !(await $.fs.exists(path))) return
-  if (entry.lock !== null) {
-    if (!isLeftBehind(entry.lock, tree)) return
-    await ask($, workspace, ['worktree', 'unlock', entry.path])
-  }
-  await ask($, workspace, ['worktree', 'lock', '--reason', keptLock, entry.path])
-}
 
 /**
  * Refuses a tree whose commit git would drop without a word, one that stands on a branch nobody would look at, and one that

@@ -22,4 +22,4 @@ uses the change.
 9. Does motion that is not essential stop under the setting for reduced motion? (G1)
 10. Is a status told to a screen reader without moving the focus? (G1)
 
-Not its business: the look (`visual`), how the text is worded (`words`).
+Not its business: how the text is worded (`words`).

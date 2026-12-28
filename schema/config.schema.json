@@ -123,38 +123,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The project's own check, run on the merged result: one command, or several with the paths each is for; where it is not set, none is run.",
-      "x-owner": "project",
-      "x-group": "project"
-    },
-    "land.steps": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "command": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The command, as it is typed in a shell."
-          },
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[^{[]+$",
-              "description": "A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand."
-            },
-            "description": "Path patterns from the root of the repository; the command is run where a changed path matches one."
-          }
-        },
-        "required": [
-          "command",
-          "paths"
-        ],
-        "additionalProperties": false
-      },
-      "default": [],
-      "description": "The commands run on what is about to land, each where that work changed one of its paths: in an agent's own checkout before its work is merged, and in the person's own folder for a small change the coordinator makes itself.",
+      "description": "The project's own check, run on what the work has made: one command, or several with the paths each is for; where it is not set, none is run.",
       "x-owner": "project",
       "x-group": "project"
     },

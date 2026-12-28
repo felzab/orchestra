@@ -8,7 +8,7 @@ import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
 import { spellPath } from './workspace.ts'
 
-/** Without the first a landing and its undo rewrite the line ends of text files where the person's git converts them. */
+/** Without the first a switch or a merge rewrites the line ends of text files where the person's git converts them. */
 const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }

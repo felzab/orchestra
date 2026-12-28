@@ -11,7 +11,7 @@ import type {
   ToolCallResult,
 } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { readFacts, succeedsIn } from '../mod/core/order.ts'
+import { readFacts } from '../mod/core/order.ts'
 import { reportFile } from '../mod/core/paths.ts'
 import type { Helper } from '../mod/core/records.ts'
 import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
@@ -401,21 +401,6 @@ test('a repair before the landing goes to a new writer where the one who built i
   }
 })
 
-test('the order of the new writer is given again until somebody has gone out with it, and a pass takes it back and sends the message', async () => {
-  const made = await foundOnce()
-  await letRest(made)
-  await sendTo(made, 'S1-BUILD', mendIt)
-  const again = await sendTo(made, 'S1-BUILD', 'Mend L-1, and the lamp too.')
-  expect(again).toContain(restedWriterTexts.startWaiting('S1-BUILD'))
-  expect(again).toContain('"name": "S1-FIX"')
-  expect(ordersIn(made)).toHaveLength(1)
-  await made.call('override', { reason: 'Only S1-BUILD knows why.' })
-  expect(await sendTo(made, 'S1-BUILD', mendIt)).toBeNull()
-  // Whoever is to take the work up later can.
-  const [path = ''] = ordersIn(made)
-  expect(succeedsIn(made.files.get(path) ?? '')).toBeNull()
-})
-
 test('once the new writer has gone out, a further finding for the one before does not wake that one, and what held the message closes', async () => {
   const made = await foundOnce()
   await letRest(made)
@@ -436,60 +421,4 @@ test('once the new writer has gone out, a further finding for the one before doe
   expect(await sendTo(made, 'S1-BUILD', further)).toContain(restedWriterTexts.takenUp('S1-BUILD', 'S1-FIX'))
   await made.call('override', { reason: 'Only S1-BUILD knows why.' })
   expect(await sendTo(made, 'S1-BUILD', further)).toBeNull()
-})
-
-test('nobody is ordered to mend a part that was taken back, which is built anew', async () => {
-  const made = await foundOnce()
-  await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'])
-  for (const operation of ['land', 'undo']) {
-    await made.pass()
-    expect([operation, (await made.call(operation, operation === 'land' ? { agent: 'S1-BUILD' } : {})).exitCode]).toEqual([operation, 0])
-  }
-  await made.find('L-2', 'R1')
-  await made.pass()
-  await letRest(made)
-  expect(await sendTo(made, 'S1-BUILD', 'Mend L-2, and the part goes in again.')).toContain(restedWriterTexts.nothingLeft('S1-BUILD', 'S1'))
-  expect(ordersIn(made)).toEqual([])
-  expect(await made.call('brief', { item: 'S1', job: 'build' })).toMatchObject({ exitCode: 0 })
-})
-
-test('the rounds of a part go on under the new writer, which gets the next repair too, and its landing takes in the work of the one before', async () => {
-  const made = await foundOnce()
-  await letRest(made)
-  await sendTo(made, 'S1-BUILD', mendIt)
-  // It mends the part and reports.
-  const tree = goOut(made)
-  const mends = async (round: number): Promise<string> => {
-    await made.pass()
-    const commit = made.commit(tree, 'src/S1.ts', `mended ${String(round)}\n`)
-    const old = JSON.parse(made.files.get(`${shop}/reports/S1-BUILD.1.json`) ?? '{}') as object
-    made.write(`reports/S1-FIX.${String(round)}.json`, { ...old, name: 'S1-FIX', round, at: made.now() })
-    made.log('judged', { agent: 'S1-FIX', round, verdict: 'accepted', reason: null })
-    return commit
-  }
-  const first = await mends(1)
-  const { text } = await made.call('review', { stage: 'slice', fix: 'S1-FIX' })
-  expect(text).toContain('L-1')
-  await made.readAgain('R1', first, ['L-1'], 'open')
-  await made.pass()
-  made.give('L-1', { item: 'S1' })
-
-  // It is cheap to wake, so it gets the next repair by the message.
-  await letRest(made)
-  expect(await sendTo(made, 'S1-FIX', mendIt)).toBeNull()
-  expect(ordersIn(made)).toHaveLength(1)
-  made.write('agents/S1-FIX.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-FIX.json`) ?? '{}') as object), state: 'reported' })
-  const second = await mends(2)
-  await made.readAgain('R1', second, ['L-1'], 'open')
-  await made.pass()
-  made.give('L-1', { item: 'S1' })
-  // Two rounds are the most without a word of the person's, whoever of the two mended.
-  await letRest(made)
-  expect(await sendTo(made, 'S1-FIX', mendIt)).toContain('S1 has had its last round of fixes')
-
-  await made.readAgain('R1', second, ['L-1'])
-  expect(await made.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
-  expect(JSON.parse(made.files.get(`${shop}/plan.json`) ?? '{}')).toMatchObject({ items: [{ id: 'S1', landed: made.git('/shop', 'rev-parse', 'shop-1') }, {}] })
-  expect(made.files.get('/shop/src/S1.ts')).toBe('mended 2\n')
-  for (const gone of [tree, made.treeOf('S1-BUILD')]) expect([gone, made.files.has(`${gone}/.git`)]).toEqual([gone, false])
 })

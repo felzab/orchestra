@@ -1,4 +1,4 @@
-/** What bars a landing, a `gate` and an `undo`. Each says how the session's branch was left and what to do. */
+/** What bars a `gate` and a commit of the project's settings. Each says how the session's branch was left and what to do. */
 import type { Work } from '../core/records.ts'
 import { workTexts } from './work.ts'
 
@@ -17,7 +17,7 @@ export const landingBarTexts = {
     kind === 'build'
       ? `The session "${session}" has no Git branch yet, since setting it up did not finish. Call "open" for this ` +
         'session again, then make the same call.'
-      : `This work is of the kind "${kind}", which has no Git branch, so nothing can land in it. Work that changes the ` +
+      : `This work is of the kind "${kind}", which has no Git branch. Work that changes the ` +
         'project needs a work of its own: open one of the kind "build" with the operation "open".',
   noGit: `Git could not be started, so the branch checked out is not known. ${unchanged}`,
   gitRefusal: (folder: string, words: string): string =>

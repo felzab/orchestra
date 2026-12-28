@@ -1,9 +1,8 @@
 // What the text at a turn's end names. That it is submitted, and after which turns, stands in tests/turn.test.ts.
-import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Gap } from '../mod/core/covered.ts'
 import { type DueFacts, findWaiting, type LandingStand, nameDue } from '../mod/core/due.ts'
-import { keyOf } from '../mod/core/paths.ts'
 import type {
   Helper,
   LedgerEntry,
@@ -12,24 +11,14 @@ import type {
   PlannedItem,
   PlannedRequirement,
 } from '../mod/core/records.ts'
-import { timeAt } from '../mod/core/time.ts'
-import type { JsonObject } from '../mod/core/types.ts'
 import { dueLine } from '../mod/events/due.ts'
-import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
-import { closeFixed } from '../mod/io/ledger.ts'
-import { logLine } from '../mod/io/log.ts'
-import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
-import { dialogTexts } from '../mod/text/dialog.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { savingsTexts, wasteTexts } from '../mod/text/savings.ts'
-import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
-import { reviewed } from './reviewed.ts'
+import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const [session] = recorded.sessions
 if (session === undefined) throw new Error('no session')
@@ -610,85 +599,6 @@ test('what a reader proposed to save is named until each proposal has an answer,
   expect(nameIn({ ...thorough, isShut: true })).toMatchObject({ line: null, savings: null, waste: [] })
 })
 
-test('an important finding holds the landing of its item while it is asked about or its reader names it again', async () => {
-  const shop = `${data}/shop`
-  const tree = '/shop/.claude/worktrees/agent-a1'
-  const recordsOf = (rounds: number) => ({
-    ...agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds }),
-    ...agentFiles('a2', 'S1-REVIEW-CODE', { type: 'orchestra:reviewer', state: 'reported', rounds, tree: null, branch: null }),
-  })
-  const { files = {} } = worked(me, cutAt('-', { way: 'quick' }))
-  const plan = JSON.stringify(planOf(item('S1')))
-  const folder = inProject(
-    makeCaller({ now: Date.parse(at), files: { ...files, ...recordsOf(1), [`${shop}/plan.json`]: plan } }),
-  )
-  folder.made.run('/shop', ['switch', '-c', 'shop-1'])
-  folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree, 'main'])
-  folder.files.set(`${tree}/till.ts`, '')
-  for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
-  folder.state.set('heldWork', 'shop')
-  const $ = {
-    ...folder.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
-  } as unknown as EngineInterface
-  const scope = await makeScope($, run)
-  const call = async (operation: string, input: JsonObject): Promise<void> => {
-    await folder.$.clock.sleep(60_000)
-    const { exitCode, text } = await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
-    expect([operation, exitCode, text]).toEqual([operation, 0, text])
-  }
-  /** Both are in this round, which a message began but for the first, and this one's report on it is judged. `lesser` are minor findings. */
-  const reports = async (agent: string, round: number, titles: readonly string[] = [], lesser: readonly string[] = []): Promise<void> => {
-    await folder.$.clock.sleep(60_000)
-    for (const [path, text] of Object.entries(recordsOf(round))) folder.files.set(path, text)
-    if (round > 1) await logLine($, scope, 'messaged', { agent, round })
-    const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-    const about = { class: 'important', place: { path: 'till.ts', symbol: 'total' }, harm: 'A sale is lost.', likelihood: 'high', repair: 'Mend it.' }
-    const findings = [...titles, ...lesser].map((title) => ({ ...about, title, proof: 'pnpm test', ...(lesser.includes(title) ? { class: 'minor' } : {}) }))
-    const report = { name: agent, round, at, status: 'done', summary: 'Done.', ...lists, findings }
-    folder.files.set(`${shop}/reports/${agent}.${String(round)}.json`, JSON.stringify(report))
-    await call('judge', { agent, verdict: 'accepted' })
-  }
-  /** The line at this end, as if none had been told before. */
-  const end = async (): Promise<string | null> => {
-    const live = await findLiveSession($, scope)
-    if (live === null) throw new Error('no live session')
-    folder.state.set('toldDue', [])
-    return (await dueLine($, scope, live)).line
-  }
-  const lands = said([dueTexts.accepted('S1', 'S1-BUILD')])
-  const kept = (id: string) => said([dueTexts.kept('S1', 'S1-BUILD', [id])])
-  const question = { text: 'It still rounds twice. Another round?', options: ['Another round', 'Leave it'], recommended: 'Another round' }
-  const steps: readonly (readonly [string, () => Promise<unknown>, string | null])[] = [
-    ['built', () => reports('S1-BUILD', 1), lands],
-    ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice'], ['Reads badly']), kept('L-1')],
-    ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    // What is small waits from here on for the one repair before the end.
-    ['repaired', () => reports('S1-BUILD', 2), lands],
-    ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
-    ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    ['asked', () => call('settle', { ask: [{ id: 'L-1', ...question }] }), said([dueTexts.unasked(1)])],
-  ]
-  for (const [what, take, line] of steps) {
-    await take()
-    expect([what, await end()]).toEqual([what, line])
-  }
-  // A landing at this moment closes nothing either.
-  await closeFixed($, scope, 'S1', '0a1b2c3', timeAt(await folder.$.clock.now()))
-  const answers = { [question.text]: 'Another round' }
-  const asked = { tool: 'AskUserQuestion', questions: [{ question: question.text, options: [{ label: 'Another round' }] }] }
-  const goOn = () => Promise.resolve({ result: { answers } } as unknown as ToolCallResult)
-  const { context = [] } = await answerAsk($, asked as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
-  expect(context).toContain(dialogTexts.finding('L-1', 1))
-  // From here on the ruling says what is to be done, until something in the plan cites it.
-  const shown = await answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run)
-  expect(shown.text).toContain('ruling 1')
-  await reports('S1-BUILD', 3)
-  await reports('S1-REVIEW-CODE', 3, ['Rounds twice'])
-  expect(await end()).toBe(kept('L-3'))
-})
-
 test("a turn's end reads the work's files, and closes a dispatch no start closes once its name was taken in", async () => {
   const shop = `${data}/shop`
   const unordered = holdTexts.unordered('orchestra:writer')
@@ -791,38 +701,4 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))
   expect(await end()).toBe(said([savingsTexts.due, wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
   expect(await end()).toBeNull()
-})
-
-test('what is left to be mended together waits for the week like a start, so the person hears of it and it goes on after the reset', async () => {
-  const made = await reviewed({ plan: { items: [item('S1')] }, files: { [`${data}/my-settings.json`]: '{"usageStopPercent":95,"continueAfterReset":true}' } })
-  const built = await made.build('S1-BUILD')
-  await made.read(['R1'], built)
-  expect((await made.call('land', { agent: 'S1-BUILD' })).exitCode).toBe(0)
-  const submitted: string[] = []
-  const resetsAt = new Date((await made.$.clock.now()) + 5 * 60 * 60_000).toISOString()
-  const $ = {
-    ...made.$,
-    session: {
-      ...made.$.session,
-      id: () => Promise.resolve(me),
-      usage: () => Promise.resolve({ context: {}, rateLimits: [{ kind: 'seven_day', percentUsed: 96, resetsAt }], promptCache: {} }),
-    },
-    prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
-  } as unknown as EngineInterface
-  /** What is said of the stop as a turn ends. */
-  const turn = async (): Promise<string | null> => {
-    const scope = await makeScope($, run)
-    const live = await findLiveSession($, scope)
-    return live === null ? null : weekLine($, scope, live, true)
-  }
-  expect(await turn()).toBeNull()
-  await made.find('L-1', 'R1', { class: 'minor' })
-  expect(await turn()).toContain('the rest of the work waits')
-  await made.$.clock.sleep(6 * 60 * 60_000)
-  // The timer waits for a digest too, which no number of settled promises lets through.
-  for (let round = 0; round < 50 && submitted.length === 0; round += 1) {
-    await keyOf('/shop')
-    for (let turns = 0; turns < 200; turns += 1) await Promise.resolve()
-  }
-  expect(submitted).toEqual([expect.stringContaining(coveredTexts.together([{ item: 'S1', ids: ['L-1'], isOwnUnread: true }], true))])
 })

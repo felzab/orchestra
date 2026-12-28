@@ -139,10 +139,6 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   base: { fit: ['next'], misfit: ['', 3] },
   gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step, [braces]] },
-  'land.steps': {
-    fit: [[], [step]],
-    misfit: ['make', [{ paths: ['mod/**'] }], [{ command: 'make', paths: ['app/[id]/**'] }]],
-  },
   'tree.setup': { fit: ['pnpm install'], misfit: [['pnpm install'], ''] },
 }
 

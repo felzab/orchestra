@@ -53,7 +53,7 @@ export function config($: EngineInterface): Operation {
     findMisfit: ({ set, setup, answers, project, words }) => {
       const wrong =
         findWrongIn('answers', answers, askable) ??
-        findWrongIn('project', project, ['gate', 'land.steps', 'tree.setup'])
+        findWrongIn('project', project, ['gate', 'tree.setup'])
       if (wrong !== null) return wrong
       if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
       if (words !== undefined && project === undefined) return configTexts.wordsAlone

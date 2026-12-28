@@ -35,18 +35,17 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with work that was discarded in it | a whole number from 0 to 3650 | `7` | `person` |
+| `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with agents' work that was put aside in it | a whole number from 0 to 3650 | `7` | `person` |
 
 ### This project
 
-These four are needed only where a project has commands of its own or its sessions start from another branch than its
+These three are needed only where a project has commands of its own or its sessions start from another branch than its
 default one.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list that `/orchestra:setup` gives leaves this entry out | a branch's name | the repository's default branch | `project` |
-| `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
-| `land.steps` | The commands run on what is about to land, each where that work changed one of its paths: in an agent's copy of the project before its work is merged, and in your own folder for a small change Claude makes itself | a list of commands with their paths | `[]` | `project` |
+| `gate` | The project's own check, run on what the work has made | a command, or a list of commands with their paths | none | `project` |
 | `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
 
 ## Changing a value of yours
@@ -86,12 +85,11 @@ computer, Claude among them, writes the file. `/orchestra:do config` always prin
 
 Edit `.claude/orchestra/config.json` in the project and commit it. `/orchestra:do config set=...`
 changes it too, but for `reviewFixRounds`, which it writes into your own file. It indents the file by
-two spaces, so a project that formats its JSON may reformat it after a change. The dot in a name such as `land.steps` is a part of the name:
+two spaces, so a project that formats its JSON may reformat it after a change. The dot in the name `tree.setup` is a part of the name:
 
 ```json
 {
   "gate": "npm ci && npm test",
-  "land.steps": [{ "command": "npm ci", "paths": ["package-lock.json"] }],
   "tree.setup": "npm ci"
 }
 ```
@@ -123,44 +121,25 @@ yes for you.
 
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
 The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do
-[the project's Git hooks](#the-projects-git-hooks-in-a-landing-and-an-undo).
+the project's Git hooks, with all the rights you have.
 
 - `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
   it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
   husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
-  command adds to Git's index, as `git add` does, goes into the agent's next commit and lands with its work.
-- `land.steps` run where a change is entered by `land`, so in a work that goes by a plan: in the agent's copy at a
-  landing, each where one of its patterns matches a changed file. What they
-  change lands with the work. Where one ends with another exit code than 0, nothing lands. For a small change that
-  Claude makes itself they run in your own folder, with your uncommitted changes in it, once the change is in a Git
-  commit. That commit stays where one of them fails. Claude is told which files a command changed and commits those that
-  belong to the change. A file in which you had a change of your own before is not named to it, though a command may
-  have changed that file too.
+  command adds to Git's index, as `git add` does, goes into the agent's next commit.
 - `gate` runs in your folder, with the changes in it that were in no Git commit before the work began. While other files
   are in no commit it does not run, unless you agree. One command alone runs at each call. Of a list, each
-  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0. In a
-  work without a plan nothing lands, and the files changed since the session began count in their place.
+  runs where one of its patterns matches a file that changed since the session began, or since that command last ended
+  with 0.
 
-`land.steps` and `gate` have no time limit. For an agent's work, what `tree.setup` and `land.steps` install
-stands in the agent's copy alone. So an install that your check needs belongs in `gate` as well.
+`gate` has no time limit. What `tree.setup` installs stands in the agent's copy alone. So an install that your check
+needs belongs in `gate` as well.
 
 An agent's copy holds what is in Git. A file that Git ignores, such as `.env`, is copied into it only where the file
 `.worktreeinclude` in the project's top folder names it, with patterns as in a `.gitignore`. [Claude Code's
 page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) has an example.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
-
-## The project's Git hooks in a landing and an undo
-
-A landing makes its merge in the agent's copy of the project, with no Git branch checked out there, and your folder
-then follows. So a hook that asks for the branch's name gets none, and `post-merge` runs in the copy and again in your
-folder. Where `core.hooksPath` names a folder that the copy lacks, as husky's `.husky/_`, the one in your folder is
-used. A hook that needs the project's packages may need `tree.setup` to install them in the copy.
-
-An undo makes its commit in a fresh copy of the project, with no Git branch checked out and no packages installed. Git runs
-`prepare-commit-msg` and `post-commit` there, and `post-merge` in your folder.
-
-Where Claude Code's sandbox is on, these hooks still run outside it, with all the rights you have.
 
 ## What every agent is told
 
@@ -226,8 +205,8 @@ Two ways stay open for a rule that names a file by one certain folder, such as `
 read the copy, and a `Grep` over the folder the copy lies in shows its lines. A rule written `//**/<name>`, such as
 `Read(//**/.env)`, holds in every copy, and closes both.
 
-A `Read` rule keeps an agent's `Edit` and `Write` from the file as well. It does not stop a landing that changes the file,
-as after an install that a shell command made. For a file that has to stay untouched, add an `Edit` rule for the same path.
+A `Read` rule keeps an agent's `Edit` and `Write` from the file as well. It stops no
+shell command that changes the file. For a file that has to stay untouched, add an `Edit` rule for the same path.
 
 ## Passing a refusal
 
@@ -247,8 +226,6 @@ These refusals can be passed:
   quotes, that prints every environment variable, or that throws away uncommitted changes or commits, as
   `git reset --hard`, `git restore .`, `git checkout -f`, `git clean` and a forced push do, or that sets them aside with
   `git stash`, whose one list your folder and every agent's copy of the project share;
-- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open, of which
-  nothing is wanted any more, or whose newest report Claude sent back;
 - a message to an agent that built a part, on small findings alone, once it has made its first repair;
 - sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
   read a change that Claude made itself and has not tried out yet;
@@ -263,7 +240,7 @@ computer. Where your project needs the card, as a game does, Claude asks you in 
 work.
 
 Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places or of a file
-that another agent holds, of an agent that publishes, and of a landing over changes of yours that are in no Git commit.
+that another agent holds, and of an agent that publishes.
 
 ## Calling orchestra from a script
 
@@ -311,7 +288,7 @@ Orchestra names both in its next reply.
 
 The virus scanner looks at files as they are written and opened, and at programs as they start. So several agents at
 once, each with its own copy of the project and its packages, make it work hard, and everything gets slower. Orchestra
-takes each copy away as soon as its work has landed, and it never changes a setting of the scanner. What helps is to keep
+takes each copy away as the session ends, and it never changes a setting of the scanner. What helps is to keep
 your projects and the caches of your package managers on a **Dev Drive**: there Microsoft Defender scans a file only after
 it was opened, in its performance mode, which Microsoft calls a secure alternative to folder exclusions. A Dev Drive
 needs Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.

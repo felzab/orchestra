@@ -127,16 +127,6 @@ export const coveredTexts = {
   unwanted: (item: string, agent: string): string =>
     `Nothing that ${item} was to do is wanted any more, so the work of ${agent} is not to be merged: give it up with \`discard\`, ` +
     'which keeps it on its Git branch for some days.',
-  noItem: (agent: string): string =>
-    `${coveredTexts.ofNobody(agent)}belongs to no item of the plan, so nobody can be asked to read it. Order it anew on an item with ` +
-    '`brief`, or land it by `override` where the person agrees to that.',
-  /** `told` names each file. */
-  unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
-  /** `ids` are the entries of the important findings. */
-  open: (item: string, ids: readonly string[]): string =>
-    `${ids.length === 1 ? 'An important finding' : `${String(ids.length)} important findings`} on ${item} ` +
-    `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
-    'it may stay, and record a yes with `settle`.',
 
   /** `ids` are findings the landing would close, though the last report of the agent names each where one goes that it did not mend. */
   unmended: (item: string, agent: string, ids: readonly string[]): string =>
@@ -153,10 +143,6 @@ export const coveredTexts = {
       ? ''
       : `Where ${ids.length === 1 ? '' : 'one of '}${listed(ids)} would add something nobody asked for, give it to nobody before the person's yes: keep it by \`settle\` as an action ` +
         "for the last item's landing, to offer it before the end, and close it as `not a defect` with that as the reason. ",
-  openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} ${coveredTexts.offerFirst(builtOn.optional)}Give ` +
-    `${builtOn.ids.length === 1 ? 'it' : 'each'} with "fix" of \`settle\` to ${builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file'}, ` +
-    `whose order then names it, and call \`land\` again. Where it cannot stand until then, have it mended on ${item} and the repair read. Or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   /** `isHeld` is whether a message to the agent was held back for them. */
   smallWait: ({ item, ids, agent }: SmallLeft, isHeld = false): string => {

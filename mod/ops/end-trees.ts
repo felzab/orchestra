@@ -14,7 +14,7 @@ import { listTrees } from '../io/unlanded.ts'
 import { step } from '../io/work.ts'
 import { listBranches } from '../io/workspace.ts'
 import { endReason, endSteps, endTexts } from '../text/end.ts'
-import { giveUp, treeIn } from './discard.ts'
+import { giveUp } from './give-up.ts'
 import { tellFault } from './sections.ts'
 
 /** The session that ends, by the name of its work and its own, and the work's folder. */
@@ -46,6 +46,10 @@ interface Left {
   readonly tree: AgentTree
   readonly agent: Helper | null
 }
+
+/** The tree the agent's record names, or `null` where it never had one. */
+const treeIn = ({ agentId = null, tree = null, branch = null }: Helper): AgentTree | null =>
+  agentId === null || tree === null || branch === null ? null : { agentId, path: tree, branch, commit: null }
 
 /** What became of the trees: sentences for the front of the answer, and one for each tree that stays. */
 interface ClearedTrees {
@@ -117,7 +121,7 @@ export async function clearTrees(
     const giving = { isThrough: false }
     said.push(
       ...(await tried($, call, endSteps.giveUp, async () => {
-        const outcome = await giveUp($, call, open, agent.name, endReason(open.session))
+        const outcome = await giveUp($, call, open, { agent, tree }, endReason(open.session))
         const text = outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text
         const isLeft = outcome.kind === 'failed' && (await isGivenUp($, call, open, { tree, agent }))
         if (isLeft) stays.push({ agent: agent.name, text })

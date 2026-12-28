@@ -7,7 +7,7 @@ import { asLedgerLine, type GivenReport, type LedgerEntry, type Plan, type Repor
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { closeFixed, readOpen, reopenFixed } from '../mod/io/ledger.ts'
+import { readOpen } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weighing } from '../mod/ops/settle.ts'
@@ -99,61 +99,6 @@ function shopWith(
         .map(({ id, how, evidence }) => [id, how, evidence]),
   }
 }
-
-test('a finding to be fixed ends with the next landing of its item, and one that is asked is a question under its id', async () => {
-  const one = shopWith([
-    { ...finding, class: 'important', text: 'The till is slow.' },
-    { ...finding, text: 'A word is wrong.' },
-    { ...finding, text: 'The till could print.', item: 'S1' },
-  ])
-  const before = Date.parse(at) - minute
-  const question = { text: 'Shall the till print?', options: ['Yes', 'No'], recommended: 'No' }
-  const { text, exitCode } = await one.settle({
-    fix: [
-      { id: 'L-1', item: 'S1' },
-      { id: 'L-2', item: 'S1' },
-    ],
-    ask: [{ id: 'L-3', ...question }],
-  })
-  expect([exitCode, text]).toEqual([0, expect.stringContaining('L-1 to S1, L-2 to S1')])
-  expect(await one.open()).toMatchObject([
-    { id: 'L-1', kind: 'finding', item: 'S1' },
-    { id: 'L-2', kind: 'finding', item: 'S1' },
-    { id: 'L-3', kind: 'question', holder: 'person', ...question },
-  ])
-  expect((await one.open())[2]?.item).toBeUndefined()
-
-  const now = await one.$.clock.now()
-  const ids = async () => (await one.open()).map(({ id }) => id)
-  await closeFixed(one.$, await one.scope(), 'S1', '4d5e6f7', timeAt(before))
-  expect(await ids()).toEqual(['L-1', 'L-2', 'L-3'])
-  await closeFixed(one.$, await one.scope(), 'S1', '4d5e6f7', timeAt(now + minute))
-  expect(one.closes()).toEqual([
-    ['L-1', 'fixed', '4d5e6f7'],
-    ['L-2', 'fixed', '4d5e6f7'],
-  ])
-  await reopenFixed(one.$, await one.scope(), '4d5e6f7')
-  expect((await one.open()).slice(1).map((entry) => [entry.id, entry.text, entry.item])).toEqual([
-    ['L-4', `${workTexts.openAgain('L-1')}The till is slow.`, 'S1'],
-    ['L-5', `${workTexts.openAgain('L-2')}A word is wrong.`, 'S1'],
-  ])
-
-  // What is left to somebody is no work of that item any more, and what gets an item again is no longer theirs to do.
-  expect((await one.settle({ leave: [{ id: 'L-4', holder: 'shop-2' }] })).exitCode).toBe(0)
-  await closeFixed(one.$, await one.scope(), 'S1', '8a9b0c1', timeAt(now + minute))
-  const holders = async () => (await one.open()).map(({ id, holder }) => [id, holder])
-  expect(await holders()).toEqual([
-    ['L-3', 'person'],
-    ['L-4', 'shop-2'],
-  ])
-  await one.settle({ fix: [{ id: 'L-4', item: 'S1', as: 'One line in the readme.' }] })
-  expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
-  const decided = async () => (await one.open()).find(({ id }) => id === 'L-4')?.mendedAs
-  expect(await decided()).toBe('One line in the readme.')
-  // Given once more without the sentence, it is to be mended as whoever found it asks.
-  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
-  expect(await decided()).toBeUndefined()
-})
 
 test('a finding that was made a question closes by the rules of a finding, and any other question by a word', async () => {
   const reader = 'shop-1-REQUIREMENTS-READ-PLAN 1 F1'

@@ -22,10 +22,10 @@ import { goesIntoGit } from '../core/declared.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
-import { isForFinding, isOneOfOnePart, isStage, partsOf } from '../core/readers.ts'
+import { isForFinding, isOneOfOnePart, partsOf } from '../core/readers.ts'
 import { acceptedOf, hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
-import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
+import type { LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countAll, countCommit } from '../io/changed-count.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { givenItems } from '../io/ledger.ts'
@@ -45,45 +45,14 @@ import {
   treesOf,
   withSpan,
 } from '../io/readings.ts'
-import { findLiveSession } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
-import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
-import { landTexts } from '../text/land.ts'
 import { isOfLarge } from '../text/review-orders.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 import { deniedCheck } from './landing-denied.ts'
 import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
-
-/** Refuses work that nobody read as it is now, where the level asks for a reader. */
-export function unreadCheck($: EngineInterface): LandingCheck {
-  return checkOf($, 'whether anybody read this work', async ({ scope, agent, item, branch }, stand) => {
-    if (stand.session.way === 'quick') return null
-    if (item === null) return texts.noItem(agent.name)
-    const gap = await gapOf($, scope, stand, { item, agent, branch })
-    return gap === null ? null : texts.gap(gap, { by: agent.name, isReview: stand.work.kind === 'review' })
-  })
-}
-
-/** Refuses work while a finding on it is open that holds it, and that the person did not let stand. */
-export function openFindingCheck($: EngineInterface): LandingCheck {
-  return checkOf($, 'whether something in it that matters is still open', async ({ scope, agent, item, branch }, before) => {
-    if (item === null) return null
-    const stand = await letStand($, scope, before)
-    const holding = await findHolding($, stand, await leftOpenOn($, scope, stand, { item, agent, branch }))
-    const ids = holding.filter(({ parts }) => parts.length === 0).map(({ entry }) => entry.id)
-    const built = builtOn(holding)
-    const unmended = await sayUnmended($, scope, stand, { item, agent, branch })
-    const why = [
-      ...(ids.length === 0 ? [] : [texts.open(item.id, ids)]),
-      ...(built === null ? [] : [texts.openBelow(item.id, built)]),
-      ...(unmended === null ? [] : [unmended]),
-    ]
-    return why.length === 0 ? null : why.join(' ')
-  })
-}
 
 /** The work of an agent that is to land. */
 interface Work {
@@ -399,28 +368,6 @@ async function otherReason(
   return refusal?.reason ?? null
 }
 
-/** Behind a file that cannot be read nothing lands, since that may say what keeps it. Any other fault passes the check over. */
-function checkOf(
-  $: EngineInterface,
-  name: string,
-  look: (facts: LandingFacts, stand: Stand) => Promise<string | null>,
-): LandingCheck {
-  return {
-    name,
-    isPassable: true,
-    ask: async (facts) => {
-      try {
-        const live = await findLiveSession($, facts.scope)
-        if (live === null) throw new Error('no session is open')
-        return await look(facts, await readStand($, live.folder))
-      } catch (error) {
-        if (error instanceof FileShut) return texts.unreadable(nameFile(error.file))
-        throw error
-      }
-    },
-  }
-}
-
 // What was read of what has landed
 
 /** What is missing, with who made the last change of it. `gap` is `null` where no part of a review was read. */
@@ -456,37 +403,6 @@ export async function landingsAt(
     if (isBranch || isHeld) found.push(one)
   }
   return found
-}
-
-/**
- * What the answer of a landing says where somebody was sent to try the item out before this change was made, or `null`. At
- * the end such a reading counts for the whole session, since nothing here can tell which flow a change touches.
- */
-export async function askToTryAgain($: EngineInterface, scope: Scope, folder: string, id: string, change: string): Promise<string | null> {
-  const stand = await readStand($, folder).catch((error: unknown) => {
-    // The landing stands by now, and the next landing or the end names the file.
-    if (error instanceof FileShut) return null
-    throw error
-  })
-  const items = stand?.plan.items ?? []
-  const hasFlows = (items.find((one) => one.id === id)?.flows ?? []).length > 0
-  if (stand === null || !hasFlows || stand.session.way !== 'thorough' || stand.work.kind !== 'build') return null
-  const { workspace } = scope.place
-  const holds = async (stage: SessionStage, commit: string): Promise<boolean> =>
-    stage.commit !== null && (await isIn($, workspace, commit, stage.commit, 'no'))
-  // A commit whose message alone was changed is another one with the same files.
-  const isAlike = async ({ commit }: SessionStage): Promise<boolean> =>
-    commit !== null && (await treeOf($, scope, commit).catch(() => null)) === (await treeOf($, scope, change))
-  let isTried = false
-  for (const { stage, readers } of stand.ordered) {
-    const isHere = stage.stage === 'exercise' && stand.session.stages?.includes(stage) === true
-    if (!isHere || !readers.some(({ reader }) => stand.helpers.some(({ name }) => name === reader))) continue
-    if ((await holds(stage, change)) || (await isAlike(stage))) return null
-    if (stage.item === id) isTried = true
-    if (items.some((one) => one.id === stage.item && !isStage(one))) continue
-    for (const one of landedHere(stand)) if (one.item === id && (await holds(stage, one.commit))) isTried = true
-  }
-  return isTried ? landTexts.tryAgain(id) : null
 }
 
 /**

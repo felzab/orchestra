@@ -144,7 +144,7 @@ export async function readNames($: EngineInterface, folder: string): Promise<(na
 }
 
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
-export const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
+const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
   report === reportPage(folder, name, rounds)
 
 /**

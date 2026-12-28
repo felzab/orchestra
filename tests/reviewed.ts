@@ -12,7 +12,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { headTexts } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
-export const shop = `${data}/shop`
+const shop = `${data}/shop`
 const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 
 interface Given {

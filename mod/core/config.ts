@@ -127,16 +127,7 @@ const entries = {
     minLength: 1,
     items: steps,
     description:
-      "The project's own check, run on the merged result: one command, or several with the paths each is for; where it is not set, none is run.",
-    'x-owner': 'project',
-    'x-group': 'project',
-  },
-  'land.steps': {
-    type: 'array',
-    items: steps,
-    default: [],
-    description:
-      "The commands run on what is about to land, each where that work changed one of its paths: in an agent's own checkout before its work is merged, and in the person's own folder for a small change the coordinator makes itself.",
+      "The project's own check, run on what the work has made: one command, or several with the paths each is for; where it is not set, none is run.",
     'x-owner': 'project',
     'x-group': 'project',
   },

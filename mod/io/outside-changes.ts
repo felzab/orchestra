@@ -37,49 +37,6 @@ const ran = new Map<string, string>()
 /** The queue of the looks, so that of two ends at once the second knows what the first has named. */
 const looks = 'looks at what changed outside'
 
-/** How the checkout stood before the step of orchestra's own that changes it now, or `null` where none does. */
-let beforeStep: ReadonlyMap<string, Stand | null> | null = null
-
-/**
- * Runs a step of orchestra's own that changes the session's checkout, as the merge of a landing or the revert of an undo.
- * Until git commits it reports what it staged, which nobody can tell from another's change. So a look that falls into the
- * step takes the checkout as it stood right before. No look waits for the step, so an agent may start or end within it.
- * What somebody only committed before leaves the listings first, since the step may change it.
- */
-export async function runBetweenLooks<T>($: EngineInterface, scope: Scope, step: () => Promise<T>): Promise<T> {
-  await inTurn(looks, async () => {
-    // Where git does not say it, the step runs all the same.
-    const checkout = await listCheckout($, scope.place.workspace).catch(() => null)
-    beforeStep = checkout
-    if (checkout !== null) await forgetCommitted($, scope, checkout).catch(() => undefined)
-  })
-  try {
-    return await step()
-  } finally {
-    beforeStep = null
-  }
-}
-
-/**
- * Takes each file of the checkout out of the listings that git reports no more and that stands on the disk as it did: it
- * was committed. One that was changed besides stays, and is named.
- */
-async function forgetCommitted(
-  $: EngineInterface,
-  { place }: Scope,
-  checkout: ReadonlyMap<string, Stand | null>,
-): Promise<void> {
-  for (const { files } of listings.values()) {
-    for (const [path, stand] of files) {
-      // The work's folder is listed too, and may lie in a project that is the person's home folder.
-      if (checkout.has(path) || !path.startsWith(`${place.workspace}/`) || path.startsWith(`${place.roots.data}/`)) {
-        continue
-      }
-      if (isSame(stand, await standOf($, path))) files.delete(path)
-    }
-  }
-}
-
 /** Takes the listing that the end of this agent is compared with: at each start of it, one by a message among them. */
 export function noteListing($: EngineInterface, scope: Scope, agentId: string): Promise<void> {
   return inTurn(looks, async () => {
@@ -211,7 +168,7 @@ async function listFiles(
   hasGit: boolean,
 ): Promise<Map<string, Stand | null>> {
   const record = await listFolder($, folder)
-  return new Map([...record, ...(hasGit ? (beforeStep ?? (await listCheckout($, scope.place.workspace))) : [])])
+  return new Map([...record, ...(hasGit ? await listCheckout($, scope.place.workspace) : [])])
 }
 
 /**

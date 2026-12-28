@@ -300,37 +300,30 @@ test('status names what is left with its age, but for an agent at work, and says
   expect(await ask()).not.toContain('S1-BUILD')
 })
 
-test('status says that Claude merges what an agent of the open session has reported, and asks about what nobody goes on with', async () => {
+test('status names what each agent left, but for what whoever checks the open session has in its copy', async () => {
   const shop = makeShop()
   const reported = (id: string, change: Partial<Helper> = {}): void => {
     shop.add(id, { state: 'reported', report: reportPage(`${data}/shop`, id, 1), job: 'fix', ...change })
     shop.commit(treeOf(id), `${id}.ts`)
   }
   reported('S1-FIX')
-  // Its second round broke off, so the report of the first says nothing of what lies there now.
-  reported('S2-FIX', { state: 'failed', rounds: 2 })
   reported('S3-FIX', { keptAt: heardAt })
   reported('S4-FIX', { session: 'shop-0' })
-  reported('S5-PROOF', { type: 'orchestra:runner', job: 'proof' })
   shop.add('S6-FIX', { state: 'stopped' })
   shop.commit(treeOf('S6-FIX'), 'g.ts')
   // The end of the work clears what this one left, so nobody has to decide on it before.
-  reported('CHECK', { type: 'orchestra:runner', job: 'check' })
-  const listed = async (): Promise<readonly (readonly [string, readonly string[]])[]> => {
+  reported('CHECK', { type: 'general-purpose', job: 'check' })
+  const listed = async (): Promise<readonly string[]> => {
     const blocks = (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', 'coordinator'), run)).text.split('\n\n')
-    const lines = blocks.find((block) => block.includes('S1-FIX: its last Git commit'))?.split('\n') ?? []
-    const headings = [unlandedTexts.heading('shop'), unlandedTexts.goneOnWith('shop')]
-    const at = lines.flatMap((line, index) => (headings.includes(line) ? [index] : []))
-    return at.map((from, index) => [lines[from] ?? '', lines.slice(from + 1, at[index + 1]).map((line) => line.slice(2).split(':')[0] ?? '')])
+    const [heading, ...lines] = blocks.find((block) => block.includes('S1-FIX: its last Git commit'))?.split('\n') ?? []
+    expect(heading).toBe(unlandedTexts.heading('shop'))
+    return lines.map((line) => line.slice(2).split(':')[0] ?? '')
   }
-  expect(await listed()).toEqual([
-    [unlandedTexts.heading('shop'), ['S2-FIX', 'S3-FIX', 'S4-FIX', 'S5-PROOF', 'S6-FIX']],
-    [unlandedTexts.goneOnWith('shop'), ['S1-FIX']],
-  ])
-  // Once the session has ended, nobody goes on with it.
+  const all = ['S1-FIX', 'S3-FIX', 'S4-FIX', 'S6-FIX']
+  expect(await listed()).toEqual(all)
+  // Once the session has ended nobody clears it any more.
   const path = `${data}/shop/work.json`
   const work = JSON.parse(shop.files.get(path) ?? '') as Work
   shop.files.set(path, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, end: heardAt })) }))
-  const over = await listed()
-  expect([over.map(([heading]) => heading), over[0]?.[1].includes('CHECK')]).toEqual([[unlandedTexts.heading('shop')], true])
+  expect((await listed()).toSorted()).toEqual(['CHECK', ...all])
 })

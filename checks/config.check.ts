@@ -33,7 +33,6 @@ const readers: Readonly<Record<string, readonly [string, string?]>> = {
   keepWorkingFilesDays: ['io/sweep.ts'],
   base: ['io/session-cut.ts'],
   gate: ['ops/gate.ts'],
-  'land.steps': ['io/land-steps.ts'],
   'tree.setup': ['io/tree-setup.ts'],
 }
 

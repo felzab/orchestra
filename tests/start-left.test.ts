@@ -7,7 +7,7 @@ import type { Helper } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { type Asked, startLeftTexts } from '../mod/text/start-left.ts'
+import { startLeftTexts } from '../mod/text/start-left.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { noteByHand } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, held, inProject, makeCaller, recorded, run } from './caller.ts'
@@ -128,49 +128,23 @@ function shop() {
   }
 }
 
-test('a start asks once about each tree of an ended session, the oldest first, with the answers there are', async () => {
-  const { call, add, running, asked: questions, files } = shop()
-  const lineOf = (id: string, days: number, commit: string, change: Partial<Asked> = {}): string =>
-    startLeftTexts.asked({
-      agent: 'S1-BUILD',
-      tree: treeOf(id),
-      branch: branchOf(id),
-      commit,
-      age: days * 24 * 60,
-      isUncommitted: false,
-      endedWork: null,
-      mayLand: true,
-      ...change,
-    })
-  const writer = lineOf('a1', 2, add('a1', 'shop', 2, 'S1-BUILD'))
-  const runner = lineOf('a2', 5, add('a2', 'shop', 5, 'S2-PROOF', { type: 'orchestra:runner' }), {
-    agent: 'S2-PROOF',
-    mayLand: false,
-  })
-  const old = lineOf('a3', 3, add('a3', 'old', 3, 'S1-BUILD'), { endedWork: 'old', mayLand: false })
-  add('a4', 'shop', 6, 'S4-BUILD')
+test('a start names each copy that agents of ended works left, the oldest first, and says that it stays until the person speaks', async () => {
+  const { call, add, running, files } = shop()
+  const lineOf = (id: string, days: number, agent: string, work: string, commit: string): string =>
+    startLeftTexts.copy(work, { ...{ agent, tree: treeOf(id), branch: branchOf(id), commit }, age: days * 24 * 60, isUncommitted: false })
+  const young = lineOf('a1', 2, 'S1-BUILD', 'old', add('a1', 'old', 2, 'S1-BUILD'))
+  const old = lineOf('a2', 5, 'CHECK', 'old', add('a2', 'old', 5, 'CHECK', { type: 'general-purpose', job: 'check' }))
+  add('a4', 'old', 6, 'S4-BUILD')
   running.push('a4')
-  add('a5', 'shop', 7, 'S5-BUILD', { keptAt: ago(day) })
-  // A session that has not ended: its agents get successors where it is gone on with, and `status` names them elsewhere.
+  // The person had said to an earlier version that it is kept.
+  add('a5', 'old', 7, 'S5-BUILD', { keptAt: ago(day) })
+  // What agents of a work that has not ended left is named by `status`.
   add('a6', 'till', 8, 'S6-BUILD', { state: 'stopped' })
-  const blocksIn = ({ text }: Answer): readonly string[] =>
-    text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.ask))
-
-  // Two works wait, so none is taken, and the start that takes one asks. So it is where neither has a session open.
-  const till = `${data}/till/work.json`
-  const open = files.get(till) ?? ''
-  for (const record of [open.replace('"end":null,"way"', `"end":"${ago(day)}","way"`), open]) {
-    files.set(till, record)
-    expect(blocksIn(await call())).toEqual([[startLeftTexts.ask, old, startLeftTexts.onceTaken].join('\n')])
-  }
-  expect(blocksIn(await call({ work: 'shop' }))).toEqual([[startLeftTexts.ask, runner, old, writer].join('\n')])
-  // The other conversation's session has ended, so its fresh log asks nothing.
-  expect(questions).toEqual([])
+  const blocksIn = ({ text }: Answer): readonly string[] => text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.copies))
+  expect(blocksIn(await call())).toEqual([[startLeftTexts.copies, old, young].join('\n')])
   expect(blocksIn(await call({ work: 'till' }))).toEqual([])
 
-  expect((await call({ agent: 'S1-BUILD', work: 'old', keep: true }, 'discard')).exitCode).toBe(0)
-  expect(blocksIn(await call({ work: 'shop' }))).toEqual([[startLeftTexts.ask, runner, writer].join('\n')])
-  expect(files.has(`${treeOf('a3')}/a3.ts`)).toBe(true)
+  for (const id of ['a1', 'a2']) expect(files.has(`${treeOf(id)}/${id}.ts`)).toBe(true)
 })
 
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {

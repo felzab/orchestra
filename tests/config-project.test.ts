@@ -83,30 +83,30 @@ test('one yes covers each command that is handed over, which stand in one commit
     { before: null, project: both, after: both, allowed: ['npm ci', 'npm test'], changed: 2, unnamed: [[], []] },
     // One that was struck out leaves the other alone.
     { before: null, project: { gate: 'npm test' }, after: { gate: 'npm test' }, allowed: ['npm test'], changed: 1, unnamed: [[], []] },
-    // Landing steps of the file that had no yes yet. The one that was struck out stays there without one.
+    // Commands of the file that had no yes yet. The one that was struck out stays there without one.
     {
       before: {
         $schema: 'x',
-        'land.steps': [format, codegen, build].map((command) => ({ command, paths: ['src/**'] })),
+        gate: [format, codegen, build].map((command) => ({ command, paths: ['src/**'] })),
       },
       project: {
-        'land.steps': [
+        gate: [
           { paths: ['src/**'], command: format },
           { command: build, paths: ['lib/**'] },
         ],
-        ...both,
+        'tree.setup': 'npm ci',
       },
       after: {
         $schema: 'x',
-        'land.steps': [
+        gate: [
           { command: format, paths: ['src/**'] },
           { command: codegen, paths: ['src/**'] },
           { command: build, paths: ['lib/**'] },
         ],
-        ...both,
+        'tree.setup': 'npm ci',
       },
-      allowed: [format, build, 'npm ci', 'npm test'],
-      changed: 3,
+      allowed: [format, build, 'npm ci'],
+      changed: 2,
       unnamed: [[format, codegen, build], [codegen]],
     },
   ]) {
@@ -155,9 +155,9 @@ test('the steps of a landing are saved in the order that was agreed, and one tha
     ['one not named, at the front', [docs, types], [install, types], [docs, install, types]],
     ['two not named', [types, docs, build], [install, types], [install, types, docs, build]],
   ] as const) {
-    const desk = shop({ [settings]: JSON.stringify({ 'land.steps': before }) })
-    const project = { 'land.steps': agreed } as unknown as JsonObject
-    expect([name, (await desk.call({ project, words: 'Yes.' })).exitCode, desk.held()]).toEqual([name, 0, { 'land.steps': after }])
+    const desk = shop({ [settings]: JSON.stringify({ gate: before }) })
+    const project = { gate: agreed } as unknown as JsonObject
+    expect([name, (await desk.call({ project, words: 'Yes.' })).exitCode, desk.held()]).toEqual([name, 0, { gate: after }])
     expect([name, await desk.call({ project })]).toEqual([name, { text: texts.already, exitCode: 0 }])
   }
 })

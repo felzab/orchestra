@@ -1,4 +1,4 @@
-// What bars a landing, a `gate` and an `undo`, asked before each and once more before the last merge.
+// What bars a `gate` and a commit of the project's settings, asked before each.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
@@ -13,7 +13,7 @@ import { nameFile } from './work.ts'
 
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
 
-/** What a landing, a `gate` or an `undo` works on, as `barOf` read it. */
+/** What a `gate` works on, as `barOf` read it. */
 export interface Unbarred {
   readonly work: string
   /** The work's folder. */

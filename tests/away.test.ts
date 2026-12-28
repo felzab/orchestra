@@ -299,33 +299,18 @@ const question = (id: string, holder: string) => ({
   text: `Question ${id}?`,
   holder,
 })
-const landing = (item: string | null) => ({ agent: null, commit: '0a1b2c3', item, paths: [], steps: [] })
 const prompt = (about: string) => ({ tool: 'Bash', about, agent: null })
 
-test('the person hears what waits, what was refused and what landed while they were away', async () => {
+test('the person hears what waits, and what was refused while they were away', async () => {
   const since = '2026-01-02T05:00:00+00:00'
   const before = '2026-01-02T04:59:59+00:00'
-  const plan = {
-    format: 1,
-    sessions: [],
-    items: [
-      { id: 'S1', title: 'The price list', paths: ['a.txt'], requirements: [], premises: [], landed: '0a1b2c3' },
-      // Its landing was taken back.
-      { id: 'S2', title: 'The till', paths: ['b.txt'], requirements: [], premises: [] },
-    ],
-  }
   const folder = shopWith({
     away: { since },
     files: {
       [ledger]: lines(question('L-1', 'person'), question('L-2', 'person'), question('L-3', 'coordinator')),
-      [`${shop}/plan.json`]: JSON.stringify(plan),
       [log]: lines(
         inLog('heldPrompt', prompt('git tag old'), before),
-        inLog('landed', landing('S9'), before),
         inLog('heldPrompt', prompt('git tag\nnew'), since),
-        inLog('landed', landing('S1'), since),
-        inLog('landed', landing('S2'), since),
-        inLog('landed', landing(null), since),
       ),
     },
   })
@@ -333,7 +318,7 @@ test('the person hears what waits, what was refused and what landed while they w
     context: [
       awayTexts.forClaude(
         'You count as back. 2 questions wait for you. These needed your permission and were not run: Bash (git tag new). ' +
-          "Tell Claude which of them may run. Finished meanwhile: The price list (S1).",
+          'Tell Claude which of them may run.',
       ),
     ],
   })

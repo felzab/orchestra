@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { logFolder, workFile } from '../core/paths.ts'
 import { asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
-import { discardTexts } from '../text/discard.ts'
+import { giveUpTexts } from '../text/give-up.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
 import type { GitResult } from './git.ts'
 import { type BranchStand, isOnlyMissing, runGit, standOf, tipOf } from './remove-tree.ts'
@@ -43,7 +43,7 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
   const kept = await findKept($, scope, tree)
   // As after its landing, or after an earlier call that ended.
   if (kept.stand.tip === null && kept.branches.length === 0 && !(await $.fs.exists(tree.path))) {
-    return { kind: 'stops', text: discardTexts.nothing(owner.name) }
+    return { kind: 'stops', text: giveUpTexts.nothing(owner.name) }
   }
   return { kind: 'goes', said: [], ...kept }
 }

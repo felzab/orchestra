@@ -82,10 +82,10 @@ const refusals: readonly Refusal[] = [true, false].flatMap((isPassable) =>
 test('each refusal names the operation and its reason, and says what its reader can do', () => {
   for (const refusal of refusals) {
     const [toCoordinator = '', toAgent = '', toPerson = ''] = callers.map((caller) =>
-      commandStrings.refused('land', refusal, caller),
+      commandStrings.refused('gate', refusal, caller),
     )
     for (const text of [toCoordinator, toAgent, toPerson])
-      expect(text).toStartWith('Orchestra refused "land". The week')
+      expect(text).toStartWith('Orchestra refused "gate". The week')
     expect(toAgent).toContain('message the coordinator')
     expect(toAgent).not.toContain('override')
     if (refusal.instead !== null) expect(toPerson).toEndWith('Type /orchestra:start instead.')

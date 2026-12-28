@@ -95,7 +95,6 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
   // Without a known branch the folder may have no Git at all, and nothing has explained Git by then.
   base: (value) => (value === null ? null : `Sessions start from the Git branch: ${asOneLine(plain(value))}`),
   gate: ofCommands("The project's own check"),
-  'land.steps': ofCommands("Run before an agent's work is merged"),
   'tree.setup': ofCommands('Prepares a fresh copy of the project'),
 }
 

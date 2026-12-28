@@ -1,4 +1,4 @@
-// What `status` says of the work of agents that is neither merged nor discarded, and of a deletion that waits.
+// What `status` and a start say of the copies of the project that agents left, and `status` of a deletion that waits.
 import { asOneLine } from '../core/one-line.ts'
 
 const ago = (minutes: number): string => {
@@ -20,10 +20,7 @@ export interface Left {
 
 export const unlandedTexts = {
   heading: (work: string): string =>
-    `Work of agents of "${work}" that is neither merged nor discarded. It stays until you tell Claude which of the two to do:`,
-  /** What an agent of the open session reported, whether its readers are at it or go out next. */
-  goneOnWith: (work: string): string =>
-    `Work of agents of "${work}" that is finished and still being checked. After that Claude merges it by itself, without a word from you:`,
+    `Agents of "${work}" left something in their copies of the project that nobody brought in. It stays until you tell Claude to delete it:`,
   line: ({ agent, tree, branch, commit, age, isUncommitted }: Left): string => {
     const when = age === null ? '' : ago(age)
     const changes = 'holds changes that are in no Git commit yet'

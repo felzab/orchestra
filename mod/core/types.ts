@@ -422,33 +422,6 @@ export interface LandingCheck {
   readonly ask: (facts: LandingFacts) => Promise<string | null>
 }
 
-/** A landing that was just taken back. */
-interface Undone {
-  readonly scope: Scope
-  /** The name of the work whose landing it was, which may have ended, and its folder. */
-  readonly work: string
-  readonly folder: string
-  /** The session of that work that is open, or the one that ended last. */
-  readonly session: string
-  /** The commit that was taken back, and the one that takes it back. */
-  readonly landing: string
-  readonly revert: string
-  /** The item whose work it was, or `null` where the plan holds none. */
-  readonly item: PlannedItem | null
-  /** Whether what was taken back is itself an undo, so that the work stands again. */
-  readonly isUndoOfUndo: boolean
-}
-
-/**
- * What an undo takes back beside the files, once the files are taken back. `logLine` finds the work this conversation
- * holds alone, so the line of a work that has ended goes by `lineInto` to the log in the folder given.
- */
-export interface UndoPart {
-  readonly name: string
-  /** Its sentence for the result, or `null`. */
-  readonly run: (undone: Undone) => Promise<string | null>
-}
-
 /** What an end of a session is judged by and told from, as the files stood before this call changed anything. */
 export interface EndFacts {
   readonly call: Call

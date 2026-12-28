@@ -498,7 +498,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
   const ofProject = (gate: string) => [
     '**This project**',
     `- The project's own check: ${gate}`,
-    "- Run before an agent's work is merged: none",
     '- Prepares a fresh copy of the project: none',
   ]
   const unset = [texts.inOwnWords, '', texts.ifFound, ...ofProject('none')]

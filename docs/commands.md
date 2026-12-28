@@ -36,7 +36,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 "By hand" says how the same is done without the operation, as where it broke or where orchestra [does not load](state.md#where-orchestra-does-not-load). [The page on the files](state.md) describes each file it names.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`prove`](#prove), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`stop`](#stop), [`land`](#land), [`gate`](#gate), [`discard`](#discard), [`undo`](#undo), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -121,10 +121,10 @@ Prints the settings in force, or changes some. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `set` | an object, with `usageStopPercent`, `continueAfterReset`, `faultReports`, `publishPages`, `thoroughness`, `reviewFixRounds`, `agentModel`, `keepWorkingFilesDays`, `base`, `gate`, `land.steps`, `tree.setup` | no | The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. [docs/configuration.md](configuration.md) says what each is for. Say in your reply what each value was and what it is now. |
+| `set` | an object, with `usageStopPercent`, `continueAfterReset`, `faultReports`, `publishPages`, `thoroughness`, `reviewFixRounds`, `agentModel`, `keepWorkingFilesDays`, `base`, `gate`, `tree.setup` | no | The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. [docs/configuration.md](configuration.md) says what each is for. Say in your reply what each value was and what it is now. |
 | `setup` | questions or done | no | For the set-up: questions gives what to ask the person, and done saves their answers. |
 | `answers` | an object | no | With setup at done, what the person chose in the dialog just answered, by the names and values of "set"; leave out what they did not answer. |
-| `project` | an object | no | The project's commands the person has said yes to, each as it was named to them, in the entries gate, land.steps and tree.setup as "set" takes them: they are saved and committed in the project's file, and nobody is asked again. Of a list give only the entries they agreed to; the others stay in the file. |
+| `project` | an object | no | The project's commands the person has said yes to, each as it was named to them, in the entries gate and tree.setup as "set" takes them: they are saved and committed in the project's file, and nobody is asked again. Of a list give only the entries they agreed to; the others stay in the file. |
 | `words` | a text that is not empty | no | With project, the yes they gave after each command was named to them, or in the request where they named the command themselves as it stands, in their own words. Any other yes given before that covers no command: write the commands with "set" instead, and orchestra shows each to the person at once, and commits them after a yes. Where the person is away it shows them before the first one runs; once they have said yes there, make this call without "words", which commits them. Leave it out too where they said yes in an earlier session. |
 
 By hand:
@@ -326,23 +326,6 @@ By hand:
 5. For an entry that an ended work left, such as shop-L-7, write its evidence into the byhand.md of that work, and delete the one file of that name below waiting/ in orchestra's data folder.
 6. [Write it down](#writing-down-what-was-done-by-hand).
 
-### prove
-
-Sets the evidence for one requirement or for several. Who may call it: Claude and you.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `entries` | a list of at least 1 entry, each an object, with `requirements`, `kind`, `what`, `exitCode`, `result`, `commit`, `left` | yes | The proofs. Where one is refused none is taken. |
-
-By hand:
-
-1. Write no key, password or other secret into byhand.md, and put "[removed: looked like a secret]" in its place.
-2. Run each proof on the newest commit of the branch of the session, once the work on its item is merged there.
-3. Count a reading only where the report stands in reports/, and a look only where the decision stands in rulings.jsonl.
-4. For each requirement write its id, the kind of the proof, the command or the place, the exit code or what was read, and the commit.
-5. Where the person makes the last step of a requirement themselves, write it as theirs to do.
-6. [Write it down](#writing-down-what-was-done-by-hand).
-
 ### rule
 
 Records what the person decided, in their words, or takes it back. Who may call it: Claude and you.
@@ -430,85 +413,17 @@ By hand:
 1. Stop each of orchestra's agents that runs with Claude Code's own TaskStop, or, before a change of account, let each one end by itself.
 2. Make no Agent call and send no message to an agent that has ended, until the person says to go on.
 
-### land
-
-Lands a writer's work on the session's branch, or records a change you committed yourself. Who may call it: Claude and you.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `agent` | a text that is not empty | no | The writer whose work lands, by its name. |
-| `item` | a text that is not empty | no | For a change you made and committed yourself, in place of "agent": the id of the plan's item it is for. |
-| `commit` | a text | no | Beside item: the commit that holds the change, by the beginning of its name. It lies on the session's branch. |
-
-By hand:
-
-1. Read the writer's tree and branch in its file in agents/, and the session's branch in work.json. Land only where the writer has ended, its tree holds no change of its own that is not committed, and the session's checkout stands on the session's branch. Where git log --oneline \<the session's branch>..\<the writer's branch> names commits of another session, land nothing and ask the person whether that session's work belongs in here. If it does, go on. If it does not, have a new writer take over this writer's own commits alone, by git cherry-pick.
-2. Run git merge-base --is-ancestor \<the writer's branch> \<the session's branch>. Where it ends with 0, merge nothing. Run git log --merges --first-parent --format='%H %P' \<the session's branch> then, and look for the line that ends with the commit git rev-parse \<the writer's branch> prints. The first commit of that line is the landing, which stands already: go on with the step that writes it into plan.json. Where no line ends so, the writer has committed nothing, or its work came in with another landing, and there is nothing to write down.
-3. In the writer's tree run git merge --no-ff --no-edit \<the session's branch>. At a conflict run git merge --abort, land nothing and have the writer settle it.
-4. Of land.steps in .claude/orchestra/config.json, run there each command one of whose patterns matches a path that git -c core.quotePath=false diff --name-only \<the session's branch>...HEAD prints, and commit there what it changed. A command needs the person's yes, which policies/ holds where they gave it for this folder. Where Git prints no path, or a command ends with another exit code than 0, land nothing.
-5. Look through the changed paths. Where the person's rules deny one of them to Edit, land nothing and name the path.
-6. In the writer's tree run git switch --detach \<the session's branch>, then git merge --no-ff --no-edit \<the writer's branch>, note the commit git rev-parse HEAD names, and run git switch \<the writer's branch>.
-7. In the session's checkout run git merge --ff-only --no-overwrite-ignore \<that commit>, and no other merge: one that fails there can throw away the person's changes. Where it ends with another exit code than 0, nothing has landed: tell the person what Git said, and where the branch has moved on, begin again at the second step.
-8. Write that commit into landed of the item in plan.json, and name it in the line below.
-9. For a change you made and committed yourself none of the steps above is needed. Of land.steps in .claude/orchestra/config.json run each command one of whose patterns matches a path of the change in the session's checkout, with the person's yes as above, and commit what it changed there by its path. Write the newest commit of the change into landed of its item in plan.json, and name each of its commits in the line below. For either kind of landing close, with settle, each finding of the item that it repaired.
-10. [Write it down](#writing-down-what-was-done-by-hand).
-
 ### gate
 
-Runs the project's own check on the merged result. Who may call it: Claude and you.
+Runs the project's own check on what the work has made. Who may call it: Claude and you.
 
 It takes no fields.
 
 By hand:
 
-1. Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.
+1. Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that changed in this session since that command last ended with 0; in doubt run them all.
 2. Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. Run them only where git status lists no file of this work, or none but a change that the person wants left as it is.
 3. [Write it down](#writing-down-what-was-done-by-hand).
-
-### discard
-
-Gives up an agent's work and keeps it on its branch for a time, or notes that its tree stays, or takes back an order nobody started on. Who may call it: Claude and you.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `agent` | a text that is not empty | yes | The agent whose work is given up, by its name. Where none has started on the order of that name, the order is taken back. |
-| `reason` | a text that is not empty | no | Why it is given up, in one sentence. |
-| `keep` | true or false | no | True where the person said to keep its tree: nothing is given up, and no start asks about that tree again. |
-| `work` | a text that is not empty | no | The work the agent belongs to, where that one has ended. |
-
-By hand:
-
-1. Where no file of that name stands in agents/, nobody started on its order. Change nothing where the order in briefs/ has a line that opens with Stage: and none that opens with Succeeds:, since a stage of the review waits for that reader, or where the ledger holds an open question to the person on another round of fixes of its item. Otherwise leave the file, since its name stays taken, and put one line and an empty one above its first line: Taken back, and why. Close the start of that name that waits in the ledger, enter each question anew that was closed there with this order as its evidence, and go on with the last step.
-2. Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.
-3. Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "you told orchestra to keep it" \<the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.
-4. Where git branch --show-current in the tree does not print that branch, run git switch -c \<that branch>-detached there.
-5. On Windows delete with rm, and without a slash behind its name, each link that find "\<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.
-6. Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of \<the agent's name>.
-7. Remove the tree from the main folder with git worktree remove \<the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock \<the tree> first.
-8. Open each finding again, with settle, that was closed as fixed with a commit of that branch that never landed.
-9. Name the branch, its last commit and the reason in the line below, which goes into the folder of the work that goes on.
-10. [Write it down](#writing-down-what-was-done-by-hand).
-
-### undo
-
-Takes back the last landing, or the one named. Who may call it: Claude and you.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `landing` | a text that is not empty | no | The landing to take back, by its commit or its agent's name, or the commit of an undo, which gives the work back. Without it, the last landing. An agent's landing goes by itself. Of a change you made yourself every commit recorded for its item in that session goes, whichever of them is named. Where only one of those commits is to go, take it back yourself: in the session's folder run `git worktree add --detach <a new folder outside the project>`, in that new one `git revert --no-edit <commit>`, and then in the session's folder `git merge --ff-only --no-overwrite-ignore <the commit that made>`. Then call this with the commit you took back, which writes it down and takes nothing else back. Remove the new folder with `git worktree remove --force` in any case. Where Git stopped, make no such call: at a conflict ask the person which change to keep, and else tell them what Git said. |
-
-By hand:
-
-1. Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item. A landing that byhand.md, or a line of that log of the kind note with by-hand, names later than that line is the last one. Where its agent is null, it is a change you made yourself, and each other line landed with that item and no agent belongs to it.
-2. Run git log and look for a later commit that says "This reverts commit" and that name: then it is taken back already.
-3. In the checkout of the session run git worktree add --detach \<a new folder outside the project>, and in that folder git revert --no-edit -m 1 \<the landing>, without -m 1 where the commit has one parent, as an undo has. For a change of your own in several commits run git revert --no-commit \<each of them, the newest first> and then git commit --no-verify, whose message holds the line "This reverts commit \<its whole name>." for each. At a conflict of one commit ask the person which change to keep, settle it there and run git -c core.editor=true revert --continue. At one of several commits take that folder away, as below, take nothing back and ask the person which change to keep: there git revert --continue would commit a part alone.
-4. Note the commit git rev-parse HEAD names in that folder. In the session's checkout run git merge --ff-only --no-overwrite-ignore \<that commit>, and no revert: one that fails there can throw away the person's changes.
-5. Run git worktree remove --force \<that folder>.
-6. Where the revert or the merge did not go through, change nothing in plan.json and tell the person that nothing was taken back.
-7. Never run git clean.
-8. In the work's plan.json give the item in its field landed the newest landing of its own that still stands, or take the field out where none does. Say that the item is open again then, and with it its requirements.
-9. Open each finding again, with settle, that was closed as fixed with one of these commits as its evidence, or with one that git rev-list \<the landing>^1..\<the landing> lists. An undo of an undo opens none.
-10. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### end
 
