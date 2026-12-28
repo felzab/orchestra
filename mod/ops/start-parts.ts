@@ -70,7 +70,7 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
     { name: 'way of the start', lines: () => Promise.resolve(isUntyped ? [startViewTexts.nobodyThere] : []) },
     ...works,
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    folderSection($, goesOn ? states[0]?.work : undefined),
+    folderSection($, states.map(({ work }) => work), goesOn),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
     { name: 'permission mode', lines: () => nameMode($) },
   ]
