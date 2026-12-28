@@ -8,14 +8,14 @@ import { noteTold, readTold } from '../io/told.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 
 /**
- * Names what is due in one text, each thing once until its own state changes, or gives `null`. What it notes in `toldDue`
+ * Names what is due in one text, each thing once until its own state changes, or gives `null`. What it notes
  * counts as told only once the text went in: `noteTurnEnd` takes the note back otherwise. A file that cannot be read is named
  * by the health block and not here, since the line would then begin a turn after each turn.
  */
 export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<string | null> {
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
-  const told = await readTold($)
-  const named = nameDue({ ...facts, isWeekHeld: isHeld }, told)
-  await noteTold($, named.told)
+  const { due } = await readTold($)
+  const named = nameDue({ ...facts, isWeekHeld: isHeld }, due)
+  await noteTold($, { due: named.told })
   return named.line
 }

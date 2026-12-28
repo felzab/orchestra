@@ -40,7 +40,7 @@ export async function findRoots($: EngineInterface): Promise<Roots> {
 }
 
 /** The code at the end of Claude Code's own text, as in `$.fs.rename(<path>) failed: EPERM`, or an empty text. */
-function codeOf(error: unknown): string {
+export function codeOf(error: unknown): string {
   return / failed: (E[A-Z]+)/.exec(String(error))?.[1] ?? ''
 }
 

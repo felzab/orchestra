@@ -21,7 +21,7 @@ import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadab
 import { isUnderWay, runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
 import { askShort } from '../io/long-question.ts'
-import { removeFolder } from '../io/remove-folder.ts'
+import { removeAlone, removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
 import { isTemporary, reach, readEntries, readLines } from '../io/store.ts'
@@ -411,8 +411,8 @@ async function takeThing($: EngineInterface, { path, inside }: Thing): Promise<r
   const stayed: Unreadable[] = []
   for (const one of inside) stayed.push(...(await takeThing($, one)))
   if (stayed.length > 0) return stayed
-  const removed = await reach($, path, $.fs.remove(path))
-  if (removed.kind !== 'unreadable') return []
-  const { file } = removed
-  return [file.reason.includes('ENOTEMPTY') ? { ...file, reason: removeTexts.notEmpty } : file]
+  const removed = await removeAlone($, path)
+  if (removed.kind === 'unreadable') return [removed.file]
+  const isFull = removed.kind === 'found' && removed.value === 'full'
+  return isFull ? [{ path, line: null, cause: 'held', reason: removeTexts.notEmpty }] : []
 }

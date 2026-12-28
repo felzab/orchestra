@@ -1,5 +1,6 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
+import type { Told } from '../../types/index.d.ts'
 import type { Run } from '../core/types.ts'
 import { findLiveSession } from '../io/at-hand.ts'
 import { orFault } from '../io/fault.ts'
@@ -72,13 +73,13 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
 
 /**
  * Sends the text in, and throws nothing. One that did not go in, as where the person stopped the turn it waited behind,
- * counts as not told: `toldDue` goes back to `before`, unless something was noted since this turn's end left it at `after`.
+ * counts as not told: what was told goes back to `before`, unless something was noted since this turn's end left it at `after`.
  */
 async function submit(
   $: EngineInterface,
   text: string,
-  before: readonly string[],
-  after: readonly string[],
+  before: Told,
+  after: Told,
 ): Promise<void> {
   // The handler's own signal says nothing of a call that outlives it.
   const { signal } = new AbortController()

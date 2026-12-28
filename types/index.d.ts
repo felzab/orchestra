@@ -30,6 +30,26 @@ export interface KeptAnswer {
   at: string
 }
 
+/** One message on the stop at the person's share of the week that this conversation had. */
+export interface ToldWeek {
+  /** When the week it speaks of ends, or `null` where Claude Code gave no time. */
+  resetsAt: string | null
+  /** The stop it was held to, since a person who raises theirs has to hear of the new one. */
+  stop: number
+  /**
+   * `stopped`: the week holds new agents. `far`: it does, and the reset lies too far ahead to go on by itself after it.
+   * `waits`: the week began anew, and the work waits for the person.
+   */
+  said: 'stopped' | 'far' | 'waits'
+}
+
+/** What this conversation was told as its turns ended, which is said once. */
+export interface Told {
+  /** Each thing that was due, by its key, which holds its state. */
+  due: readonly string[]
+  week: readonly ToldWeek[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -78,10 +98,10 @@ declare module 'claude-code' {
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
       /**
-       * What the text at a turn's end has named, each thing with its state then: once in each run of Claude Code, so that a
-       * new start reminds of what is still due.
+       * What the text at a turn's end has named, once in each run of Claude Code, so that a new start reminds of what is
+       * still due.
        */
-      toldDue: string[]
+      told: Told
       /** Whether the person typed `/autocompact` with a value in this conversation. */
       choseWindow: boolean
       /**

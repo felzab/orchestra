@@ -23,19 +23,16 @@ interface Due {
   readonly sentence: string
 }
 
-/** What `toldDue` holds of this line begins so, since the text on the week's stop notes there too. */
-const mark = 'due '
-
 /**
- * The line, or `null` where nothing is due that `told` does not hold, and what `told` is from then on. A thing that is not
- * due now, or is silent, leaves `told`, so that it is named once it is due again.
+ * The line, or `null` where nothing is due that `told` does not hold, and the keys of all that is due. A thing that is not
+ * due now, or is silent, is not among them, so that it is named once it is due again.
  */
 export function nameDue(facts: DueFacts, told: readonly string[]): { readonly line: string | null; readonly told: readonly string[] } {
   const due = [...findCome(facts), ...findQuestions(facts), ...(facts.isWeekHeld ? [] : findAlone(facts))]
-  const fresh = due.filter(({ key }) => !told.includes(`${mark}${key}`))
+  const fresh = due.filter(({ key }) => !told.includes(key))
   return {
     line: fresh.length === 0 ? null : [dueTexts.opening, ...fresh.map(({ sentence }) => sentence)].join(' '),
-    told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
+    told: due.map(({ key }) => key),
   }
 }
 

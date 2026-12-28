@@ -12,7 +12,7 @@ import { makeScope } from '../io/scope.ts'
 import { tellModel } from '../io/tell-model.ts'
 import { noteTold, readTold } from '../io/told.ts'
 import { noteStand, readStand, untilReset } from '../io/week-held.ts'
-import { findMessage, wasStopped, weekOf } from '../io/week-message.ts'
+import { findMessage, wasStopped } from '../io/week-message.ts'
 import { dueTexts } from '../text/due.ts'
 import { goOnStep, weekStopTexts } from '../text/week-stop.ts'
 
@@ -22,7 +22,7 @@ const margin = 60_000
 /**
  * Run after every turn of the main conversation. It gives the text on the stop, or `null`, and always `null` where the
  * turn did not end with an answer, since nothing is said then: at the limit itself, where every turn fails, a person who
- * is away is notified and no more. What it notes in `toldDue` counts as told only once the text went in: `noteTurnEnd`
+ * is away is notified and no more. What it notes counts as told only once the text went in: `noteTurnEnd`
  * takes the note back otherwise.
  *
  * At or above the stop the message on it comes once no agent runs, once for each reset of the week and each stop, since a
@@ -45,18 +45,17 @@ export async function weekLine(
   const wait = isReached ? await untilReset($, stand.resetsAt) : null
   if (wait !== null) setTimer($, scope.place.conversation, wait)
 
-  const ofWeek = weekOf(stand)
-  const before = await readTold($)
-  // What an earlier week was told says nothing of this one.
-  const told = before.filter((key) => !isReached || !key.startsWith('week ') || key.startsWith(ofWeek))
-  if (told.length < before.length) await noteTold($, told)
+  const { week: before } = await readTold($)
+  // What was said of an earlier week says nothing of this one.
+  const told = before.filter(({ said, resetsAt }) => !isReached || (said !== 'waits' && resetsAt === stand.resetsAt))
+  if (told.length < before.length) await noteTold($, { week: told })
   const isAtLimit = stand.isHeld && stand.share >= 100
   if (!isAnswered && !isAtLimit) return null
   const found = await findMessage($, scope, live, { stand, isNear: wait !== null, told })
   if (found === null) return null
   if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand, stand.continueAfterReset && wait !== null))
   if (!isAnswered) return null
-  await noteTold($, found.told)
+  await noteTold($, { week: found.told })
   return weekStopTexts.passOn(found.message)
 }
 
@@ -71,14 +70,14 @@ export async function stopBuilding($: EngineInterface, scope: Scope): Promise<vo
   if (stand === null || !stand.isHeld || stand.share < stand.stop) return
   const live = await findLiveSession($, scope)
   if (live === null) return
-  const told = await readTold($)
+  const { week: told } = await readTold($)
   const isNear = (await untilReset($, stand.resetsAt)) !== null
   const found = await findMessage($, scope, live, { stand, isNear, told, isTurnRunning: true })
   if (found === null) return
   const text = weekStopTexts.stopBuilding(found.message)
   const { deny } = await tellModel($, text)
   if (deny !== undefined) return
-  await noteTold($, found.told)
+  await noteTold($, { week: found.told })
   await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand, stand.continueAfterReset && isNear))
 }
 

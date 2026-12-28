@@ -70,10 +70,10 @@ test('a work that lies still while the person is away is taken up again, once fo
 
 test('each thing is named once, and again once its own state has changed', () => {
   const facts = { ...base, helpers, entries: [toPerson, lifted] }
-  const first = nameDue(facts, ['of the week'])
+  const first = nameDue(facts, ['question L-99'])
   expect(nameDue(facts, first.told)).toEqual({ line: null, told: first.told })
   // What another text noted there stays.
-  expect(first.told).toContain('of the week')
+  expect(first.told).not.toContain('question L-99')
   const second = nameDue({ ...facts, entries: [toPerson, lifted, { ...toPerson, id: 'L-11' }] }, first.told)
   expect(second.line).toBe(`${dueTexts.opening} ${dueTexts.unasked(2)}`)
   // One that was no longer due in between is named anew.
