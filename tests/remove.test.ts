@@ -42,7 +42,7 @@ const lineAt = (work: string, minutes: number): Files => ({
 /** An entry that was open when this work ended. */
 const leftBy = (work: string): string => {
   const entry = { id: 'L-1', at: recorded.createdAt, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
-  return JSON.stringify({ ...entry, work, movedAt: recorded.createdAt })
+  return JSON.stringify({ ...entry, work })
 }
 
 interface Computer {
@@ -134,7 +134,6 @@ const lineNoted: Files = {
     target: exclude,
     value: line,
     work: 'shop',
-    session: 'shop-1',
     at: recorded.createdAt,
     takenBack: null,
   }),

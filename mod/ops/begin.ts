@@ -81,8 +81,6 @@ export function begin($: EngineInterface): Operation {
 interface Findings {
   /** The works that wait in this folder. */
   readonly here: Gathered<Work>
-  /** Those of this folder that have ended. */
-  readonly ended: readonly Work[]
   readonly isUntyped: boolean
 }
 
@@ -94,7 +92,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   const both = await step(workSteps.findWorks, () => findBothWorks($, call))
   const { items: waiting, unreadable } = both.here
-  const ended = both.all.items.filter((work) => work.workspace === call.place.workspace && work.end !== null)
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
@@ -104,7 +101,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
   const stages = await step(workSteps.findStages, () => nameStages($, call, both.all.items, waiting.length === 0))
-  const found: Findings = { here: both.here, ended, isUntyped }
+  const found: Findings = { here: both.here, isUntyped }
 
   /** The answer where no work is gone on with. `first` stand before the other sections. */
   const show = async (before: readonly (string | null)[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
@@ -113,7 +110,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       Promise.all(waiting.map((work) => readState($, call, work))),
       findUnreadable($, call, both.here),
     ])
-    const view: View = { states, ended, goesOn: false, isUntyped, byHand: null, unreadable: files }
+    const view: View = { states, goesOn: false, isUntyped, byHand: null, unreadable: files }
     const sections = [...first, ...parts($, view), ...startParts($, view)]
     return ran([...before, ...stages, await printSections($, call, 'begin', sections)])
   }
@@ -229,7 +226,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  { here, ended, isUntyped }: Findings,
+  { here, isUntyped }: Findings,
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
@@ -278,7 +275,6 @@ async function goOn(
   const end = call.isTyped ? await endBeside($, call, 'begin') : null
   const view: View = {
     states: [state],
-    ended,
     goesOn: true,
     isUntyped,
     byHand,

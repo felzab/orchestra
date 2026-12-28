@@ -34,7 +34,6 @@ const shop: Work = {
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: start,
-  confirmed: start,
   end: null,
   sessions: [
     {

@@ -650,7 +650,7 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
   const { text } = await folder.call('open', { ...wish, way: 'thorough' })
   folder.change('till.ts', lines(3))
   const second = text.replaceAll('CHECK', 'CHECK-2')
-  const hold: DispatchHold = { name: 'planted', ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+  const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
   expect((await folder.send(second, 'Make this happen: a wrong sum.', { holds: [hold] })).deny).toBe('The week is full.')
   const entry = folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
   const [, type = '', prompt = ''] = /the type `([^`]+)` and the prompt \\"([^"\\]+)\\"/.exec(entry) ?? []

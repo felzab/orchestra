@@ -49,7 +49,6 @@ const at = '2026-01-02T03:04:05+01:00'
 // One value for each file, with every field it can have. An object whose fields are free is empty here.
 
 const policy: Required<Policy> = {
-  id: '20260102T030405Z-0a1b2c3d',
   words: 'Run it',
   question: 'pnpm test',
   work: 'shop',
@@ -62,7 +61,6 @@ const written: Required<WrittenThing> = {
   target: '/shop/.git/config',
   value: 'core.autocrlf=false',
   work: 'shop',
-  session: 'shop-1',
   at,
   takenBack: at,
 }
@@ -83,7 +81,6 @@ const waiting: Required<WaitingEntry> = {
   ...besideEntry,
   askedAt: at,
   work: 'shop',
-  movedAt: at,
 }
 const held: Required<Held> = { conversation: 'c1', title: 'Shop', work: 'shop' }
 const started: Required<Started> = {
@@ -115,7 +112,6 @@ const work: Required<Work> = {
   remote: 'https://example.com/shop.git',
   pluginVersion: '1.0.0',
   createdAt: at,
-  confirmed: at,
   end: { at, how: 'done' },
   sessions: [
     {
@@ -177,19 +173,17 @@ const kindFields = {
   gateRan: {
     commit: '4d5e6f7',
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
-    notRun: ['pnpm e2e'],
   },
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
   ending: { step: 'note', words: 'Go on.' },
 } satisfies { readonly [K in 'treeMade' | 'gateRan' | 'heldPrompt' | 'away' | 'ending']: LogFields<K> }
-/** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
+/** The fields of these lines that read as `null` where a file leaves them empty. */
 const emptyInKind = [
   'commit of treeMade',
   'commands.0.exitCode of gateRan',
   'agent of heldPrompt',
 ]
-const missingInKind = ['notRun of gateRan']
 const ruling: Required<Ruling> = {
   number: 3,
   at,
@@ -296,7 +290,6 @@ const cases: readonly Case[] = [
     form: asLogLine,
     value: { ...logged, kind, ...fields },
     nullable: fieldsIn(emptyInKind, kind),
-    optional: fieldsIn(missingInKind, kind),
   })),
   {
     file: '<work>/rulings.jsonl',

@@ -341,7 +341,6 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `id` | text | The file's name without its ending |
 | `words` | text | Your yes in your own words, or the answer you chose |
 | `question` | text | The command, as it was shown to you |
 | `work` | text | The work in which you said it |
@@ -357,7 +356,6 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | `target` | text | Its path, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
 | `value` | any value or `null` | What was written there, such as `core.longpaths=true` or the line itself, and `null` for a Git repository |
 | `work` | text or `null` | The work it was done for |
-| `session` | text or `null` | The session it was done in |
 | `at` | a time | When |
 | `takenBack` | a time or `null` | When it was taken back |
 
@@ -379,7 +377,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `work` | text | The work that ended |
-| `movedAt` | a time | When the work ended and the entry came here |
 
 ### `held/<workspace>.json`
 
@@ -431,7 +428,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `remote` | text or `null` | The address of the project's remote repository |
 | `pluginVersion` | text | The version of orchestra that made the work |
 | `createdAt` | a time | When the work was made |
-| `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
 | `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
@@ -471,7 +467,6 @@ A work in its first session:
   "remote": null,
   "pluginVersion": "1.0.0",
   "createdAt": "2026-01-02T03:04:05+01:00",
-  "confirmed": "2026-01-02T03:04:05+01:00",
   "end": null,
   "sessions": [
     {
@@ -552,9 +547,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `overridden`: a refusal was passed once, with the reason.
 - `refused`: a call was refused.
 - `fault`: something in orchestra itself broke.
-- `usage`: how much of the weekly limit is used. The line at a session's start and the one at its end hold three
-  fields more: `when`, which is `start` or `end`, `agents`, the number of agents sent out, and `stop`, the share at
-  which no new agent starts.
+- `usage`: how much of the weekly limit is used. The line at a session's start and the one at its end hold
+  one field more: `when`, which is `start` or `end`.
 - `reported`: an agent gave its answer.
 - `ended`: an agent failed or was stopped.
 - `messaged`: a message started an agent again that had ended. `agent` is the agent's name, and `round` the round it
@@ -565,8 +559,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   copy's folder, `branch` its branch, and `commit` the commit it began at, or `null`. `isOurs` is `true` where
   orchestra made the copy and `false` where Claude Code did.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
-  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. `notRun`
-  names each command that was due beside them and that you had not allowed to run. Where none ran there is no line.
+  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. Where
+  none ran there is no line.
 - `swept`: working files of ended sessions were deleted. `sessions` names the sessions. A `begin` that found several
   works and took none deletes them too and writes no line; `sweptAt` in `work.json` holds the date.
 - `heldPrompt`: Claude Code would have asked for your permission while you were away, so the call was refused. `tool`

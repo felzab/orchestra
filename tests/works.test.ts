@@ -28,7 +28,6 @@ function workNamed(name: string, fields: Partial<Work> = {}): string {
     remote: null,
     pluginVersion: '1.0.0',
     createdAt: '2026-01-02T03:04:05+00:00',
-    confirmed: null,
     end: null,
     sessions: [{ number: 1, name: `${name}-1`, branch: null, base: null, conversations: [], start: '2026-01-02T03:04:05+00:00', end: null, way: 'simple', wayReason: null, stoppedAt: null }],
     ...fields,

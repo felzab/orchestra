@@ -323,6 +323,6 @@ test("a session's start and end leave one line each with the share of the week, 
   const lines = (files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n').map((line) => JSON.parse(line) as unknown)
   expect(lines).toMatchObject([
     { kind: 'usage', session: 'shop-1', when: 'start', percent: 10 },
-    { kind: 'usage', session: 'shop-1', when: 'end', percent: 12, agents: 1, stop: 85 },
+    { kind: 'usage', session: 'shop-1', when: 'end', percent: 12 },
   ])
 })

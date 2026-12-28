@@ -17,7 +17,7 @@ const begins =
     answerCall($, makeRegistry($), callOf(operation, 'person', input), { ...run })
 
 test('a start lists what ended works left open in the project, in a linked worktree too, and says nothing of an empty list', async () => {
-  const entry = { id: 'L-1', at: recorded.createdAt, work: 'old', movedAt: recorded.createdAt }
+  const entry = { id: 'L-1', at: recorded.createdAt, work: 'old' }
   const step = { ...entry, kind: 'step', text: 'Ask for the logo', holder: 'person' }
   const fault = { ...entry, id: 'L-2', kind: 'upstream', text: 'It drops a row', holder: 'https://example.com/lib/issues/3' }
   const cases: readonly (readonly [string, string, JsonObject])[] = [

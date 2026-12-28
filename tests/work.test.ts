@@ -112,7 +112,6 @@ const work = (sessions: readonly Session[], over: Partial<Work> = {}): Work => (
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: before,
-  confirmed: before,
   end: null,
   sessions,
   ...over,
@@ -141,7 +140,7 @@ test('a new work is written whole, with the request in the words of the person',
           conversations: [{ id: 'me', title: null, since: at }],
         }),
       ],
-      { kind: 'research', createdAt: at, confirmed: at },
+      { kind: 'research', createdAt: at },
     ),
   )
   expect(folder.files.get(`${shop}/request.md`)).toBe('1. Make a shop.\n2. It sells tea, e.g. green.\n')

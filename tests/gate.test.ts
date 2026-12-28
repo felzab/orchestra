@@ -294,7 +294,8 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   half.files.delete(log)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
-  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }], notRun: [books] })
+  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }] })
+  expect(answer.text).toContain(gateTexts.notRun(books, 'unasked'))
 
   // A no from before opens no dialog, so the person is still asked about the command behind it.
   const refused = shop({ gate: till, changes, answers: ['Do not run it', 'Run it'] })

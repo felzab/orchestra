@@ -15,7 +15,6 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 /** A stored yes to a command of the project's file, which the program itself reads later. */
 export interface Policy {
-  readonly id: string
   /** The person's own words. */
   readonly words: string
   /** The command as it was shown. */
@@ -38,7 +37,6 @@ export interface WrittenThing {
   readonly value: JsonValue
   /** `null` where it was written with no work in the folder, as a project's setting can be. */
   readonly work: string | null
-  readonly session: string | null
   readonly at: string
   readonly takenBack: string | null
 }
@@ -46,7 +44,6 @@ export interface WrittenThing {
 /** An entry that was open when its work ended, as it last stood. */
 export interface WaitingEntry extends LedgerEntry {
   readonly work: string
-  readonly movedAt: string
 }
 
 /** Names the conversation that works in a folder. It bars nobody and never expires. */
@@ -97,8 +94,6 @@ export interface Work {
   readonly remote: string | null
   readonly pluginVersion: string
   readonly createdAt: string
-  /** When the person said yes to "Shall I build this?". */
-  readonly confirmed: string | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
   /** Since when the person is away. Missing where they are not. */
@@ -342,8 +337,6 @@ interface GateRan {
     /** The path of the file its output went into. */
     readonly output: string
   }[]
-  /** Each command that was due beside them and that the person has not allowed to run. */
-  readonly notRun?: readonly string[]
 }
 
 /** A permission prompt that was refused while the person was away. */
@@ -441,7 +434,6 @@ const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
 const policy = object<Policy>({
-  id: text,
   words: text,
   question: text,
   work: text,
@@ -455,7 +447,6 @@ const writtenThing = object<WrittenThing>({
   target: text,
   value: { default: null },
   work: textOrNull,
-  session: textOrNull,
   at: time,
   takenBack: timeOrNull,
 })
@@ -473,7 +464,7 @@ const besideEntry = {
 const namesBeside = Object.keys(besideEntry) as (keyof typeof besideEntry)[]
 const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, ...besideEntry }
 
-const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt: time }, namesBeside)
+const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text }, namesBeside)
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
@@ -506,7 +497,6 @@ const work = object<Work>(
     remote: textOrNull,
     pluginVersion: text,
     createdAt: time,
-    confirmed: timeOrNull,
     end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
     sessions: listOf(
       object<Session>(
@@ -605,21 +595,17 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     commit: textOrNull,
     isOurs: { type: 'boolean' },
   }),
-  gateRan: object<GateRan>(
-    {
-      commit: text,
-      commands: listOf(
-        object<GateRan['commands'][number]>({
-          command: text,
-          exitCode: orNull({ type: 'integer' }),
-          seconds: { type: 'number' },
-          output: text,
-        }),
-      ),
-      notRun: listOf(text),
-    },
-    ['notRun'],
-  ),
+  gateRan: object<GateRan>({
+    commit: text,
+    commands: listOf(
+      object<GateRan['commands'][number]>({
+        command: text,
+        exitCode: orNull({ type: 'integer' }),
+        seconds: { type: 'number' },
+        output: text,
+      }),
+    ),
+  }),
 }
 
 const ruling = object<Ruling>(

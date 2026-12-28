@@ -388,7 +388,6 @@ const work = {
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: at,
-  confirmed: at,
   end: null,
   sessions: [{ ...session, way: 'thorough', wayReason: null }],
 }

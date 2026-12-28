@@ -21,7 +21,6 @@ const left = {
   holder: 'person',
   trigger: null,
   work: 'old',
-  movedAt: recorded.createdAt,
 }
 
 /** A conversation in `folder`, which is made a linked worktree of `main` where it is another one. */

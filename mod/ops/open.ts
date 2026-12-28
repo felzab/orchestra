@@ -186,9 +186,6 @@ async function openWork($: EngineInterface, call: Call, given: Wish): Promise<Ou
   }
   const notFree = refuse(earlier === null ? nameTexts.work(name) : workTexts.madeAlready(name))
   if (!(await isFree())) return notFree
-  // "Shall I build this?" may have ended its turn before this call. Every turn that ends later says nothing of it.
-  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
-  await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
   const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way, wayReason: reason.text })
@@ -197,7 +194,7 @@ async function openWork($: EngineInterface, call: Call, given: Wish): Promise<Ou
     earlier === null
       ? {
           ...{ format: 1, name, kind, workspace: call.place.workspace, remote: null, pluginVersion },
-          ...{ createdAt: at, confirmed: at, end: null, sessions: [added] },
+          ...{ createdAt: at, end: null, sessions: [added] },
         }
       : {
           ...earlier.work,

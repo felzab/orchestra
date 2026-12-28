@@ -25,7 +25,6 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
     target: file,
     value: line,
     work: 'shop',
-    session: 'shop-1',
     at: recorded.createdAt,
     takenBack: null,
     ...change,

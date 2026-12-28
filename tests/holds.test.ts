@@ -18,7 +18,6 @@ const sentence = 'The person has stopped the work: it waits until they go on.'
 function stopping(trigger = 'go-on'): DispatchHold & { readonly asked: string[] } {
   const asked: string[] = []
   return {
-    name: 'planted',
     asked,
     ask: (_scope, agent) => {
       asked.push(agent)

@@ -44,7 +44,6 @@ test('the line is noted and then written on a line of its own, and every other b
     target: file,
     value: line,
     work: 'shop',
-    session: 'shop-1',
     takenBack: null,
   }
   // As a call left it that was killed between the note and the line.

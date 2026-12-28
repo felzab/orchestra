@@ -150,7 +150,7 @@ test('a question that is closed by a ruling older than itself is said to be so, 
 test('what an ended work left closes by its longer name, and its file goes', async () => {
   const path = `${waitingFolder({ data, cache: '' }, await keyOf('/shop'))}/old-L-1.json`
   const one = shopWith([{ kind: 'step', text: 'Pay the domain.', holder: 'person' }], {
-    [path]: JSON.stringify({ kind: 'step', id: 'L-1', at, text: 'Order the till.', holder: 'person', work: 'old', movedAt: at }),
+    [path]: JSON.stringify({ kind: 'step', id: 'L-1', at, text: 'Order the till.', holder: 'person', work: 'old' }),
   })
   const close = (how: string, evidence: string) => ({ close: [{ id: 'old-L-1', how, evidence }] })
   expect((await one.settle(close('ruled', 'They said so.'))).text).toContain(settleTexts.namesNoRuling('old-L-1'))

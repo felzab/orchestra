@@ -509,7 +509,6 @@ const stopSentence = 'The person has stopped the work: it waits until they go on
 function stopAfter(free: number): DispatchHold {
   const asked = { count: 0 }
   return {
-    name: 'planted',
     ask: () => {
       asked.count += 1
       return Promise.resolve(asked.count > free ? { trigger: 'go-on', sentence: stopSentence } : null)
@@ -542,7 +541,7 @@ test('a stop that falls between the call and its spawn refuses the start, holds 
 })
 
 /** A planted entry that breaks, as where the stop's file cannot be read. */
-const broken: DispatchHold = { name: 'planted', ask: () => Promise.reject(new Error('planted')) }
+const broken: DispatchHold = { ask: () => Promise.reject(new Error('planted')) }
 
 test('a hold that breaks before the spawn keeps nothing from being written, and the fault is thrown once it started', async () => {
   const folder = folderOf()

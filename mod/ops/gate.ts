@@ -78,7 +78,6 @@ async function runAll(
   const { roots, workspace } = call.place
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
-  const notRun: string[] = []
   const lines: string[] = []
   const { items: logged } = await step(gateSteps.run, () => readLines($, logFolder(bar.folder), asLogLine))
   // A person who closed the dialog does not get it again at once.
@@ -90,7 +89,6 @@ async function runAll(
     if (run.kind === 'notRun') {
       // A no is noted for each command the dialog showed, so only an open question could come again.
       if (run.why === 'unasked') mayAsk = false
-      notRun.push(command)
       lines.push(gateTexts.notRun(command, run.why))
       continue
     }
@@ -103,7 +101,7 @@ async function runAll(
   }
 
   // It answers `null` where this conversation holds no work any more.
-  const fields = { commit, commands: results, ...(notRun.length === 0 ? {} : { notRun }) }
+  const fields = { commit, commands: results }
   const note = async () =>
     (await logLine($, call, 'gateRan', fields, bar.work)) ?? { kind: 'stopped' as const }
   const unlogged = results.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))

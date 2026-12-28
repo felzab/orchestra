@@ -1,14 +1,13 @@
 // The lines that keep orchestra's folders out of a project's history, in `info/exclude` of its repository.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder, writtenFolder } from '../core/paths.ts'
-import { asWork, asWrittenThing, type WrittenThing } from '../core/records.ts'
+import { writtenFolder } from '../core/paths.ts'
+import { asWrittenThing, type WrittenThing } from '../core/records.ts'
 import { entryId, timeAt } from '../core/time.ts'
 import type { Scope, Written } from '../core/types.ts'
 import { notUtf8 } from '../text/exclude-line.ts'
 import { git } from './git.ts'
 import { readHeld } from './holder.ts'
-import { readEntries, readJson, readText, writeJson } from './store.ts'
+import { readEntries, readText, writeJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /** The end of the last call, for which the next one waits: of three trees at once, one alone finds the line missing. */
@@ -78,7 +77,7 @@ const missingIn = (text: string, lines: readonly string[]): readonly string[] =>
 }
 
 /**
- * Notes in `written/` what is about to be made outside orchestra's folders, with the work and the session it is made in.
+ * Notes in `written/` what is about to be made outside orchestra's folders, with the work it is made for.
  * What was noted and then not made, as by a kill, has its entry already and gets no second one.
  */
 export async function noteWritten(
@@ -95,14 +94,12 @@ export async function noteWritten(
   )
   if (isNoted) return { kind: 'written' }
   const held = await readHeld($, scope)
-  const work = held.kind === 'found' ? await readJson($, workFile(workFolder(roots, held.value.work)), asWork) : held
   const now = await $.clock.now()
   const thing: WrittenThing = {
     kind,
     target,
     value,
     work: held.kind === 'found' ? held.value.work : null,
-    session: work.kind === 'found' ? (findOpenSession(work.value)?.name ?? null) : null,
     at: timeAt(now),
     takenBack: null,
   }

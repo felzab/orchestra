@@ -45,7 +45,6 @@ const work = (name: string, ...sessions: Work['sessions']): string =>
     remote: null,
     pluginVersion: '1.0.0',
     createdAt: longAgo,
-    confirmed: longAgo,
     end: null,
     sessions,
   } satisfies Work)
@@ -140,7 +139,6 @@ const oneOfEach: Files = {
     ...entry('Ask for the logo'),
     note: 'why?',
     work: 'old',
-    movedAt: today,
   }),
   [`${data}/policies/a.json`]: JSON.stringify({
     id: 'a',
@@ -592,7 +590,7 @@ test('the short answer says what is true, what the person has to do, each thing 
   const writeOn = `${nobody} The work goes on with your next message.`
   const page = { format: 1, page: 'ab12', session: 'cart-1', link: 'https://claude.ai/artifact/cart' }
   const asked = [{ question: 'Which colour?', entry: 'L-9' }]
-  const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
+  const left = { ...entry('Ask for the logo'), work: 'old' }
   const question = { kind: 'question', text: 'Do the three pages look right?' }
   const ofWork = (change: Partial<Work['sessions'][0]>) => ({ [`${data}/cart/work.json`]: work('cart', session('cart-1', change)) })
   const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
@@ -887,7 +885,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     '- A message to an agent that checks the work waits, until you go on',
     '- An agent that checks the work was stopped before it answered; another agent takes its work up',
   ])
-  const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
+  const left = { ...entry('Ask for the logo'), work: 'old' }
   const allowed = { id: 'a', words: 'Yes', question: 'make test', work: 'old', at: longAgo, digest: 'd1' }
   const items = [{ question: 'Which colour?' }]
   const beside = await typeStatus({
