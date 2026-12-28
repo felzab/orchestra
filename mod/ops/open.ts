@@ -211,13 +211,19 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
   const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way, wayReason: reason.text })
+  const away = earlier?.work.away
   const made: Work =
     earlier === null
       ? {
           ...{ format: 1, name, kind, workspace: call.place.workspace, remote: null, pluginVersion },
           ...{ createdAt: at, confirmed: at, end: null, sessions: [added] },
         }
-      : { ...earlier.work, kind, end: null, sessions: [...earlier.work.sessions, added] }
+      : {
+          ...earlier.work,
+          // Each session's end is told once, also in one absence.
+          ...(away === undefined ? {} : { away: { ...away, told: away.told?.filter((what) => what !== 'ended') } }),
+          ...{ kind, end: null, sessions: [...earlier.work.sessions, added] },
+        }
   const unsaved =
     taken ??
     ((await isFree()) ? null : notFree) ??

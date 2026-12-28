@@ -37,8 +37,11 @@ interface Updates {
   readonly inList?: boolean
 }
 
-/** A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's permission mode. */
-function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
+/**
+ * A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's
+ * permission mode, and `push` gets each message to the person's phone.
+ */
+function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }, push: (message: string) => void = () => undefined) {
   const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
   const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
@@ -62,6 +65,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
     },
     agent: { list: () => Promise.resolve(listed) },
+    tool: { ...engine.$.tool, call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
     session: { ...engine.$.session, id: () => Promise.resolve(here.conversation), surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
   } as unknown as EngineInterface
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
@@ -884,6 +888,23 @@ test('a stage that was named at the end is begun in another conversation, and ch
   expect([again.exitCode, again.text.includes(texts.stageNamed('shop'))]).toEqual([0, true])
   await folder.moveOn('c-last')
   expect(fieldsIn((await folder.call('begin')).text)).toMatchObject({ work: 'shop', request: ['The loans.'] })
+})
+
+test('a person who is away hears of the end of each stage, and of none twice', async () => {
+  const messages: string[] = []
+  const folder = folderOf('default', [], { inSettings: true }, (message) => messages.push(message))
+  await checked(folder, 'It adds up.')
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), away: { since: folder.work().createdAt, told: ['week'] } }))
+  await folder.call('end', { nextStage: 'The members.' })
+  await folder.call('end', { nextStage: 'The members and their cards.' })
+  const { text } = await folder.call('open', { work: 'shop', request: ['The members.'], way: 'simple' })
+  folder.change('members.ts', lines(3))
+  await folder.send(text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  expect(messages).toEqual([closeTexts.ended('shop-1'), closeTexts.workEnded('shop')].map((ended) => `${ended} ${closeTexts.readReply}`))
+  // What was told of the week holds for the whole absence.
+  expect(folder.work()).toMatchObject({ away: { told: ['week', 'ended'] } })
 })
 
 test('a wish between two stages does not make the next one vanish unsaid', async () => {
