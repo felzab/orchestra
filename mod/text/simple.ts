@@ -222,7 +222,7 @@ export const simpleTexts = {
     return `${over} It took ${whole < 1 ? 'less than a minute' : whole === 1 ? '1 minute' : `${String(whole)} minutes`} from its start to this end.`
   },
   stageNamed: (work: string): string =>
-    `The next stage is written down. Once this one is in their main version, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
+    `The next stage is written down. Once this one is brought in, or left on its branch for a pull request, \`open\` with the name "${work}" begins it, here or in a new conversation, where \`begin\` names it.`,
   stageMayBeOpen: (work: string, stage: string): string =>
     `Before this session the next stage of "${work}" was: ${JSON.stringify(stage)}. Where this session did not build all of it, call \`end\` once more with what is still to be built in "nextStage", or no later start names it.`,
   /** `numbers` are those of the rulings that hold such a list. */
