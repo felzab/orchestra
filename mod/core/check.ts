@@ -215,13 +215,15 @@ export type Due =
 
 /** What of a session's work is still to be checked, or `null` where nothing is. `fresh` is `lastFresh` with the size of what it had to look at. */
 export function dueOf(facts: CheckFacts, fresh: { readonly size: number; readonly harms: number } | null): Due | null {
-  const { session, looks, wishAt, checkers, isByNew, isLaterWish, built } = facts
+  const { session, looks, wishAt, checkers, read, isByNew, isLaterWish, built } = facts
   const whole = wholeLooks(looks)
   const last = whole.at(-1)
   const askWho = (name: string | null, from: string | null): Due => {
     if (name === null || from === null || built === null) return { kind: 'all' }
     return built.size > linesOfOwnSize ? { kind: 'wish' } : { kind: 'asked', name, from }
   }
+  // Whoever read how it is made may have named nothing worth a change, and a check would have nothing to look at.
+  if (last === undefined && read !== null && built?.paths.length === 0) return null
   if (last === undefined) return askWho(isLaterWish ? knownChecker(checkers, session) : null, session.beganAt ?? null)
   if (isBefore(last.askedAt, wishAt) && (built === null || built.paths.length > 0)) return askWho(last.name, last.commit)
 

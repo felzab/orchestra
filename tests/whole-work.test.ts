@@ -1698,6 +1698,24 @@ test('the first answer of whoever read how the work is made is the one that coun
   expect(told).toEqual([true, false, false])
 })
 
+test('a work in which nothing was worth a change ends though nobody checked it, once somebody has read how it is made', async () => {
+  const first = folderOf()
+  const { text } = await first.call('open', { ...wish, request: ['Improve the code.'], way: 'simple' })
+  const later = folderOf()
+  await checked(later, 'It adds up.')
+  await later.call('end')
+  await later.wait()
+  await later.call('open', { work: 'shop', request: ['Make the code as good as you can.'] })
+  for (const [what, folder, given] of [
+    ['a first work', first, text],
+    ['a later wish', later, text.replaceAll('CHECK', 'CHECK-2')],
+  ] as const) {
+    expect([what, (await folder.call('end')).exitCode]).toEqual([what, 1])
+    await folder.read(given.replaceAll('CHECK-2', 'CHECK'))
+    expect([what, await folder.call('end')]).toEqual([what, { exitCode: 0, text: expect.stringContaining(texts.notChecked) }])
+  }
+})
+
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
   for (const isLogged of [true, false]) {
     const folder = folderOf()
