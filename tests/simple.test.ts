@@ -1148,6 +1148,40 @@ test('of two who check all of a first build at once the first by its number look
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
+test('a check of more than about 5,000 lines gets one agent more, for what is missing, and one of fewer gets none', async () => {
+  const theirs = 'Make this happen: a wrong sum.'
+  for (const [way, count, isAsked] of [['simple', 6000, true], ['thorough', 6000, true], ['simple', 4000, false], ['thorough', 4000, false]] as const) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way })
+    const what = [way, count]
+    // Sends all of one check but the one for what is missing, and has the repair looked at, before the end is called at all.
+    const check = async (path: string, first: string, second: string): Promise<void> => {
+      folder.change(path, lines(count))
+      await folder.send(text.replaceAll('CHECK', first), '')
+      if (way === 'thorough') await folder.send(text.replaceAll('CHECK', second), theirs)
+      for (const name of way === 'thorough' ? [first, second] : [first]) await folder.answer(name, 'A sum is 2 cents short.')
+      await folder.wait()
+      await folder.wake(first, `Mended at ${folder.change(path, lines(count + 60))}.`)
+      await folder.answer(first, 'It adds up.')
+      await folder.wait()
+    }
+    const askedFor = async (name: string): Promise<void> => {
+      const early = await folder.call('end')
+      expect([what, early.exitCode, early.text.includes(`"name": "${name}"`), early.text.includes(texts.missingHarm)]).toEqual([what, 1, true, true])
+      const { order } = await folder.send(early.text, '')
+      expect([what, order.includes('make this happen: I am told that everything is finished'), order.includes(checkOrderTexts.all)]).toEqual([what, true, false])
+      await folder.answer(name, 'Nothing is missing.')
+      await folder.wait()
+    }
+    await check('till.ts', 'CHECK', 'CHECK-2')
+    if (isAsked) await askedFor(way === 'thorough' ? 'CHECK-3' : 'CHECK-2')
+    // It counts from the last check of all, and whoever looked beside that one looked at nothing of what came later.
+    await check('more.ts', 'CHECK-5', 'CHECK-6')
+    if (isAsked) await askedFor(way === 'thorough' ? 'CHECK-4' : 'CHECK-3')
+    expect([what, (await folder.call('end')).exitCode]).toEqual([what, 0])
+  }
+})
+
 test('the repair after the check of a later part is looked at once, by the first who checked that part', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')
