@@ -2,10 +2,13 @@ name: gate
 
 # What must hold before a change reaches `next` or `main`. The job `gate` is the one required check: it is green only
 # where every job it waits for ended in success.
+#
+# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`.
 on:
   pull_request:
   push:
     branches: [next, main]
+  workflow_call:
 
 permissions:
   contents: read

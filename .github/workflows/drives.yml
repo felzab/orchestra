@@ -2,6 +2,8 @@ name: drives
 
 # Headless runs of Claude Code on hosted runners, with the plugin of the branch this run checks out.
 #
+# It starts from a push to `drive/**`, by hand, and once a day as a part of `watch.yml`, which skips the jobs `session`.
+#
 # The three jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
 # usage.
 #
@@ -24,6 +26,7 @@ on:
     branches: ["drive/**"]
   # GitHub offers this only for a file that stands on the default branch.
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -57,6 +60,8 @@ jobs:
 
   session:
     name: session (${{ matrix.os }})
+    # Called from `watch.yml`, this reads `watch`, so the daily run asks for no approval.
+    if: github.workflow == 'drives'
     needs: [release, proofs]
     environment: drives
     runs-on: ${{ matrix.os }}
