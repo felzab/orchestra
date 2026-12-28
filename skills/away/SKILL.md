@@ -18,16 +18,15 @@ $ARGUMENTS
    tell the person that in place of step 4. Where what they typed says that they are back, such as `off`,
    call it with `state` at `off` instead, tell them what it answers, and leave out the steps below.
 2. Where their words also ask for something, do it as you would after any message of theirs. Where that
-   opens a work or a session, call `away` again right after `open`, with the same words: what it answers
-   then is what you tell them in step 4.
-3. Judge each report that has come in and send out all work that is ready, so that it goes on without
-   them. An agent that their stop ended goes out again now, as a successor, a checker by the same `Agent`
-   call with the next free number in its name and its path, such as CHECK-2: they pressed it to type this
-   command, and leaving asks for that work.
+   opens a work, call `away` again right after `open`, with the same words: what it answers then is what
+   you tell them in step 4.
+3. An agent that their stop ended goes out again now, by the same `Agent` call with the next free number in
+   its name and its path, such as CHECK-2: they pressed it to type this command, and leaving asks for that
+   work.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak
-   with them. Leave no point of it out: they read it last before they go. Where you build the work
-   yourself, build nothing before it and nothing behind it in this turn: once the reply stands, orchestra
-   wakes you to go on.
+   with them. Leave no point of it out: they read it last before they go. Of the work
+   you are building, build nothing before it and nothing behind it in this turn: once the reply stands,
+   orchestra wakes you to go on.
 
 Open no dialog. Only where a question came up just now, search for `settle`, enter it as an open
 question with the holder `person` and name it in the reply. It waits until they write again. One whose

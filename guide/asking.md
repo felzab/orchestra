@@ -1,10 +1,12 @@
 # Questions and pages
 
-- "Three suggestions would add something new. Build which?" is form 1, several may be picked. On a page each
-  is a `choose` item, yes or no.
-- "Filters above the table or beside it?" is form 2, drawn below.
-- "Fourteen decisions of a review, none with a picture" is form 3, one page, a `heading` for each category,
-  first what others rest on.
+A question takes the smallest form that shows what is judged:
+
+- **The ask tool,** where words tell the options apart. Of "Three suggestions would add something new. Build which?"
+  several may be picked. On a page each is a `choose` item, yes or no.
+- **The ask tool with a quick sketch,** for an arrangement, such as "Filters above the table or beside it?", drawn below.
+- **A page of `show`,** for the real look, texts they may edit, or more than eight items, such as fourteen decisions of a
+  review, none with a picture: a `heading` for each category, first what others rest on.
 
 An answer that decides a second thing names it, or that is its own question.
 

@@ -1,6 +1,12 @@
-# Work beside code
+# Reviews, and work beside code
 
-- **A question, or figures from data:** first read `../jobs/research.md` for the one, `../jobs/measure.md` for the
+- **A review,** of a change or of a whole thing as it stands, such as a manual; a question on one page is none. Call
+  `open` with `kind` at `question`. The agents that section 5 of the start's page names for its size and level go out at
+  once. Behind the prompt of each stands first where the thing is: its file or folder, or the two commits, to the later of
+  which its copy goes by `git checkout --detach`. Try each point yourself. The result is the list, however long, the
+  weightiest first, and what nobody could confirm is marked so. Mend nothing before they say so, and then call `open`
+  again with `kind` at `build`.
+- **A question, or figures from data:** first read `research.md` for the one, `measure.md` for the
   other. The command stands in the file with the answer; without a file, say in words how you counted.
 - **A tool or an account the work needs and you lack:** say so before you build, and how to add it; one such as Figma
   with **+** and then **Connectors** in the desktop app or with `/mcp` in a terminal.
@@ -8,7 +14,7 @@
   in a copy there or once you have noted what stood there, since Git keeps none of it. Name what it did not give, such as
   a picture that could not be fetched, as missing.
 - **Drafts of a look or of an arrangement** are shown as `asking.md` says.
-- **What people look at,** on a screen or on paper: go by `../checklists/visual.md`, measure each contrast by the formula
+- **What people look at,** on a screen or on paper: go by `look.md`, measure each contrast by the formula
   of WCAG 2.2, never by eye, and tell them what you could not see. A Word file or slides you see as a PDF made without a
   window, such as by `soffice --headless --convert-to pdf --outdir <new folder> <file>`.
 - **A text that rests on another,** such as notes, sources or its original: before you commit, hold each statement,

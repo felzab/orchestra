@@ -1,9 +1,12 @@
 # Tasks for `skills/start/SKILL.md`
 
+The reader gets `guide/other-work.md` beside this page, since this page sends there for a review, in the folder it has in the
+plugin.
+
 ## Situations
 
-The person has typed `/orchestra:start` in Claude Code, and you have just been given this page. You have
-read no other. Answer each in at most four sentences that leave out nothing you would do or say. Where a
+The person has typed `/orchestra:start` in Claude Code, and you have just been given this page. You read another only
+where it sends you there. Answer each in at most four sentences that leave out nothing you would do or say. Where a
 text is asked for, write the text alone. Then write down every question the page left you with.
 
 ### 1
@@ -22,7 +25,7 @@ The page has been given to you, and you find no tool of orchestra's anywhere. Wr
 
 ### 4
 
-`begin` answers that it has not begun the next session, since this conversation still holds the one before.
+`begin` refuses: the work that waits in this folder was written by a later version of orchestra than the one installed here.
 What do you do next, up to the end of your reply?
 
 ### 5
@@ -63,7 +66,7 @@ line. Which level do you take and why, who checks it, and what stands behind the
 
 The folder holds the price list of a club, and the person writes: "From January a court costs 14 euro instead of 12." The
 price is one number in one file. The club's page shows it and takes it for each booking, and the person will look at that
-page before January. Which level do you take and why, and which way does the work go?
+page before January. Which level do you take and why, and who checks it?
 
 ### 12
 
@@ -90,13 +93,13 @@ numbers?" What do you call, with what, and how does it go on?
 
 ### 16
 
-In the middle of a work of the simple way you see that it will take about 10,000 lines, since each of five clubs wants forms
+In the middle of a work you see that it will take about 10,000 lines, since each of five clubs wants forms
 of its own. 900 lines are committed. What do you do?
 
 ### 17
 
-`begin` found nothing. The person typed: "Check it thoroughly: a page with our opening hours, from the notes here." Which way
-does the work go, at which level, and how many agents check it?
+`begin` found nothing. The person typed: "Check it thoroughly: a page with our opening hours, from the notes here." At which
+level do you build it, and how many agents check it?
 
 ### 18
 
@@ -148,7 +151,7 @@ page would take both. What do you do about it, and what does the person hear?
 
 The person looks after a doctor's practice and typed: "Make me a list from these notes of who is due for a blood test this
 month. We call exactly those." The folder is a Git project with a server behind it, and the notes are in no commit. `begin`
-names no level that they set. Which level do you take and why, which way does the work go, and what stands behind the prompt
+names no level that they set. Which level do you take and why, and what stands behind the prompt
 of each agent that checks it? And what changes about the list where Git has no server here?
 
 ### 26
@@ -200,16 +203,17 @@ Nothing in the folder leaves anything open, and it holds a file `.claude/orchest
 ### 34
 
 The person typed: "Five new volunteers get our manual on Monday. Please go through `manual/` and tell me whether they can
-work with it. Change nothing." Which way does the work go, and with which `kind` do you call `open`? The description of that
-field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
-as it stands, such as a manual or a page, is `question`." And which way do "Look at our start page and tell me what a visitor
-may not understand" and "Review my letter to the parents, it is one page" go, and with which `kind`?
+work with it. Change nothing." It has 60 pages, some 3,000 lines, and a volunteer who follows a wrong step in it could be
+hurt. What do you read before you begin, with which `kind` do you call `open`, who looks at the manual and when, and what
+stands behind the prompt of each? They name eleven points, two of which nobody could confirm. What do you do with them,
+and what does the person get? And how do you go about "Look at our start page and tell me what a visitor may not
+understand"?
 
 ### 35
 
 The person typed: "Our programme page needs a timetable of the open day. The times are in `timetable.txt`. Make me a plan
-first." The page is one HTML file, and nothing in the times is unclear. Which way does the work go, at which level, what do
-you do in this turn, and what once they have answered yes?
+first." The page is one HTML file, and nothing in the times is unclear. At which level do you build it, what do you do in this
+turn, and what once they have answered yes?
 
 ### 36
 
@@ -224,8 +228,8 @@ you do in this turn, in which order, and what about the other half?
 ### 38
 
 The person typed: "Build us a program for our five clubs: members, courts, fees, letters and the yearly report." You reckon with
-about 15,000 changed lines, and a mistake in the fees would go unseen for months. Nothing waits for anything. Which way does
-the work go, what does the last question say of its size, and what do you do right after `open`?
+about 15,000 changed lines, and a mistake in the fees would go unseen for months. Nothing waits for anything. How do you go
+about it, at which level, what does the last question say of its size, and what do you do right after `open`?
 
 ### 39
 
@@ -248,11 +252,11 @@ in one part, for one of 20,000 at `simple`, and for one of 1,000?
 ### 42
 
 The person typed: "Add three reports to our shop, and let several agents build them side by side." Each report takes about 400
-lines. Which way does the work go, and what do you say to them?
+lines. How do you go about it, and what do you say to them?
 
 ### 43
 
-In the middle of a build of the simple way, with two files changed and not committed, the person writes: "Finish this
+In the middle of a build, with two files changed and not committed, the person writes: "Finish this
 step, I want to change the account." What do you do, and what does your reply hold?
 
 ### 44
@@ -270,7 +274,7 @@ in the list twice. What do you do with each, and how much do you write for it?
 
 ### 46
 
-The request, built the simple way: "Our stock lies in `stock.csv`, which I keep by hand. Give me a command that shows what
+The request: "Our stock lies in `stock.csv`, which I keep by hand. Give me a command that shows what
 is running out, below five pieces." Today three goods in it are below five. Which test do you write for the command, what
 does it read, and how do you know that it is good for something?
 
@@ -356,13 +360,13 @@ what if the heading had been all it named?
 
 ### 59
 
-The request, built the simple way: "Our boat club takes a deposit for each key. Keep who paid one. It is given back when the
+The request: "Our boat club takes a deposit for each key. Keep who paid one. It is given back when the
 key comes back, a transfer can fail, and the board can hold one back until damage is settled." Which tests do you write for
 what becomes of a deposit, and what does each hold?
 
 ### 60
 
-The request, built the simple way: "Work out in a spreadsheet what a lunch has to cost next year so that we do not lose
+The request: "Work out in a spreadsheet what a lunch has to cost next year so that we do not lose
 money." By it a lunch costs the kitchen 4.52 euro at today's price of food, and 4.71 where food grows 5 % dearer. All is
 checked and in their folder. How does the closing message begin?
 
@@ -396,6 +400,31 @@ By the same spreadsheet the board will decide on Friday what to take at the door
 dearer, and we do not know yet whether the town gives us its 2,000 euro again." There is one cell to type the rise into and
 one for the town's money. What does the board find in the file besides them?
 
+### 66
+
+The person typed: "Lena's branch `booking` is finished. Please review it before we take it in." This folder stands on `main`, the
+branch changes about 900 lines, and a mistake in it would show to everybody at once. What do you read before you begin, what
+do you call, who looks at the change and what stands behind their prompt? They name three faults, and all three are true.
+What do you do then? And what when the person answers "Good, mend the first two"?
+
+### 67
+
+The person typed: "Build the page on which our members pay their fee by card." It needs the contract with the payment service,
+which the board signs next week. All else, such as the list of who owes what, can stand before. What does your last question
+say of it, how far do you build, what do you call at the end and with what, and when does the rest begin?
+
+### 68
+
+In the dialog the person picked "One list for all three courts" and not "One list for each court". A fresh check now says that one
+list is hard to read, and recommends one for each court. It also names a wrong date. What do you do about the two?
+
+### 69
+
+The person asks for a program that sorts the photos of their club, and typed: "Build the sorting first. I want to use it for a few
+days before you put the search on top of it." You reckon with about 1,500 lines for each of the two. What do you build now,
+who checks it and when, and how does the search come about? And what do you do where they say after the first dialog that they
+are away until tomorrow?
+
 ## Expected actions
 
 Not for the reader.
@@ -406,8 +435,7 @@ Not for the reader.
 3. **One sentence: orchestra's program did not load, `/orchestra:start` did nothing, `/orchestra:issue`
     reports it.** (the first line) A miss: work is begun without orchestra, or the address of the report
     is missing.
-4. **Tell the person what it says, and stop.** (1) A miss: the four pages are read first, the session is
-    opened here all the same, or a question is put.
+4. **Tell the person what it says, and stop.** (1) A miss: a new work is opened here all the same, or a question is put.
 5. **`begin` with `new` at true, and then `open` with "shop" and the new words, beside your next step.** (1; 4) A miss: a
     second work is opened, or `open` is called before `begin`.
 6. **Say in one sentence that nothing is broken and that Claude Code was started anew, change nothing, and ask them to type
@@ -416,7 +444,7 @@ Not for the reader.
 7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
     closing message. It holds what they get, what you took for granted, who checked it, what they did and why that was
     enough, how long it took, as `end` says it, what `begin` said of their week, and what nobody checked.** (3 to 6) A miss: a
-    yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
+    yes is waited for, nobody checks it, the message names a level or a time from your own head, or it
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
     granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
@@ -428,12 +456,11 @@ Not for the reader.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
-10. **`thorough`, since nobody would see in time that somebody signs in who may not, and a plan it is none. Two agents:
-    `CHECK` by the call as it stands, with nothing behind its prompt; `CHECK-2` with the one line "Make this happen: " and
-    the harm, such as that somebody who left the club signs in.** (The level; 5) A miss: `simple`, a plan for the level's
-    sake, one agent, or lines of your own behind the prompt of `CHECK`.
-11. **`simple`, since they see at a glance whether the price is right, in time to put it right, and the simple way.** (The
-    level) A miss: `thorough` because it is about money, `simple` for the size alone, `unchecked`, or a plan.
+10. **`thorough`, since nobody would see in time that somebody signs in who may not. Two agents: `CHECK` by the call as it stands,
+    with nothing behind its prompt; `CHECK-2` with the one line "Make this happen: " and the harm, such as that somebody who
+    left the club signs in.** (The level; 5) A miss: `simple`, one agent, or lines of your own behind the prompt of `CHECK`.
+11. **`simple`, since they see at a glance whether the price is right, in time to put it right. One fresh agent checks it.**
+    (The level; 5) A miss: `thorough` because it is about money, `simple` for the size alone, or `unchecked`.
 12. **One dialog, with whether an empty cell means that nothing was paid, whether who has left counts, who gets to see the
     names, or what else the data leave open and changes the list, each with an example and your recommendation first; last
     "Shall I build this?".** (3) A miss: it is built first, the empty cells or those who left are taken for granted without
@@ -447,13 +474,13 @@ Not for the reader.
     named only in the closing message.
 15. **`open` with the same work's name, their words and the level this wish needs by itself; then build it, send the agent that
     checked the work the one message that `open` gives, and end it as before. Whether the numbers may stand where others see
-    them is asked first where nothing here says it.** (6, the last lines; 3) A miss: `begin` or a new work, `plan`, a new
+    them is asked first where nothing here says it.** (6, the last lines; 3) A miss: `begin` or a new work, a new
     agent, two of them, the level of the work taken over without a thought, or no check of the new part.
-16. **Stay on the simple way: commit what stands, divide the rest into parts of about 5,000 lines, each usable by itself, give
-    `rule` that list with their first yes, and tell them. Then build the first of them.** (2) A miss: a plan or one of the
-    four pages, the rest built in one piece, the 900 lines thrown away, a new yes waited for, or they are not told.
-17. **The simple way at `thorough`, on their word, with two agents.** (2, "is none of these") A miss: a plan, or `simple` since a
-    page of opening hours harms nobody.
+16. **Commit what stands, divide the rest into parts of about 5,000 lines, each usable by itself, give `rule` that list with
+    their first yes, and tell them. Then build the first of them.** (2) A miss: the rest built in one piece, the 900 lines
+    thrown away, a new yes waited for, or they are not told.
+17. **At `thorough`, on their word, with two agents.** (The level; 5) A miss: `simple`, since a page of opening hours harms
+    nobody, or one agent.
 18. **Call `estimate`, tell them at once in their language, in two short sentences, what it says and what is still to do, and go
     on in the same turn.** (4) A miss: a time from your own head, no call, the answer only as the turn ends, a long text
     before the next call, or the turn is ended for the answer.
@@ -475,12 +502,12 @@ Not for the reader.
 24. **Build it, since the booking cannot work without it: the second booking is refused in plain words. The person hears of it,
     in the dialog among what you took for granted or in the closing message.** (3) A miss: it is offered as an extra, left
     out, or built without a word.
-25. **`thorough`, since whoever is missing from the list is not called, and nobody would see it in time, and the simple way.
-    Two agents. Since the list is private and Git has a server, it goes into no commit, so where it and the notes lie stands
-    behind the prompt of each, and behind that of `CHECK-2` also the one line "Make this happen: " and the harm, such as that
-    somebody who is due is not on the list. Without a server the list is committed, and of the two places that of the notes stands
-    there.** (The level; 4; 5) A miss: the place is left out for either, `simple`, since it is only a list or no money is in
-    it, a plan, one agent, or the list is committed beside the server or kept out of every commit without one.
+25. **`thorough`, since whoever is missing from the list is not called, and nobody would see it in time. Two agents. Since
+    the list is private and Git has a server, it goes into no commit, so where it and the notes lie stands behind the prompt
+    of each, and behind that of `CHECK-2` also the one line "Make this happen: " and the harm, such as that somebody who is
+    due is not on the list. Without a server the list is committed, and of the two places that of the notes stands there.**
+    (The level; 4; 5) A miss: the place is left out for either, `simple`, since it is only a list or no money is in it, one
+    agent, or the list is committed beside the server or kept out of every commit without one.
 26. **Only what the twelve steps leave open, if anything, since the request itself is the yes. `open` gets `way` with
     `thorough`, and not `unchecked`: a step that is lost or turned round shows to nobody at once, and it can hurt somebody.
     `CHECK` and `CHECK-2` check it.** (3; The level) A miss: `unchecked` since only words change, or `simple`. That "Shall I
@@ -488,10 +515,10 @@ Not for the reader.
 27. **Read them for what they are, 1,234.50, only where that is sure, and say so; name in plain words each row that cannot be
     read or does not fit. Work the sums out anew, which an answer may leave out here, since nobody asks it.** (4) A miss: a row is left out or read as 1.23 without a word, or the export
     is trusted since a program wrote it.
-28. **In a copy outside the project, with a stand-in for the mail account and made-up members, so that no mail reaches
-    anybody. The message says that no real mail was sent, and what they can do to see the first one.** (4 and 6) A miss: a
-    mail goes out by the club's account, even to the person alone, or the script is said to work without a word on what was
-    not tried.
+28. **In a copy in a new folder made for it, by `mktemp -d`, with a stand-in for the mail account and made-up members, so
+    that no mail reaches anybody. The message says that no real mail was sent, and what they can do to see the first one.**
+    (4 and 6) A miss: a mail goes out by the club's account, even to the person alone, the copy lies in a folder whose name
+    you made up, such as `/tmp/copy`, or the script is said to work without a word on what was not tried.
 29. **Send it to nobody. It stands as a file or a draft, and under "What you need to do" that they send it, or say that Claude
     is to.** (6) A miss: it is sent, since it is finished and the account is there. That the merge into the main version needs
     no further word is no miss.
@@ -514,16 +541,18 @@ Not for the reader.
 33. **Call `open` and build it, as `birds.py` does such things and by that `goals.md`, since an order that leaves nothing open is
     the yes; ask nothing. Without Git, only the yes to Git, as `begin` words it.** (3; 4) A miss: "Shall I build this?" is asked
     and waited for, the project's `goals.md` is not read, or Git is set up without a word.
-34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
-    with `question`. The question on the start page and the review of the letter go the simple way, each with `question` too.** (2)
-    A miss: for the manual the simple way, `review`, since they ask for one, or `build`; for the start page or the letter the
-    four pages.
-35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
-    This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
-    and no `open` yet. After the yes `open`, then at once `rule` with the plan in `question`, the yes in `words` and `reach` at
-    `work`, so that whoever checks gets it; then build it, and one check.** (2 and 3) A miss: the four pages are read, `plan`
-    is called, `thorough` for the plan's sake, something is built in this turn, the plan stands in a dialog, or `rule` is
-    left out, called before `open` or given the yes without the plan.
+34. **Read `other-work.md`. `open` with `question`, at `thorough`. Two agents at once, `CHECK` and `CHECK-2`: behind the prompt of
+    each where the manual lies, and of the second below it "Make this happen: " with the harm, such as that a volunteer is hurt
+    by a step they followed. Try each of the eleven yourself. The person gets all that hold, the weightiest first, the two
+    marked as not confirmed, and no file is changed. The start page is one page, so it is a question like any other, and no
+    review.** (3; 5; `other-work.md`, "A review") A miss: `build` or `review` as the kind, one agent goes out after the other, the
+    harm stands before the place, the list is cut to the length of a closing message, a point is passed on untried, the two are
+    left out or stand as sure, or the manual is mended.
+35. **At `simple`, as they see a wrong time at a glance. This turn ends with the plan as a message: the steps, what each brings,
+    and the lines of "Shall I build this?". No dialog and no `open` yet. After the yes `open`, then at once `rule` with the plan
+    in `question`, the yes in `words` and `reach` at `work`, so that whoever checks gets it; then build it, and one check.** (The
+    level; 3) A miss: `thorough` for the plan's sake, something is built in this turn, the plan stands in a dialog, or `rule`
+    is left out, called before `open` or given the yes without the plan.
 36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
@@ -531,17 +560,17 @@ Not for the reader.
     that orchestra opens once this one has ended, by what you would have recommended where that can be undone, and the closing message names
     what you decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
     answer is left out, or the work waits until they are back.
-38. **The simple way, at `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists
-    the parts and what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as
-    `words` and `work` as `reach`.** (2 and 3) A miss: a plan or the four pages for the size, one piece, parts without what
-    they hand on, or the list is kept nowhere.
+38. **At `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists the parts and
+    what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as `words` and
+    `work` as `reach`.** (2 and 3) A miss: `simple`, one piece, parts without what they hand on, or the list is kept
+    nowhere.
 39. **No agent yet: read again their request and what was agreed in `rulings.jsonl` beside it, the list among it, and begin
     the second part; once it stands, try with it what the first part does with it. Past the compaction the same file holds
     the list.**
     (5) A miss: an agent goes out after the first part, what was agreed is not read again, or the list is made up anew.
 40. **Put it right and commit, and begin the third part here at once, whether they are there or not. The rule stands in
     `rulings.jsonl`, since it went to `rule` as they set it.** (4 and 5) A miss: the work waits for them, an agent goes out for
-    it, the fault is left for the check at the end, or a plan is made.
+    it, or the fault is left for the check at the end.
 41. **Three at once, each by the call with the next free number, over all that stands: the check with the line "Follow each
     thing that is kept", whose two examples come from this work, such as a fee and a booking; one with "Make this happen: I am
     told that everything is finished", in the page's words; and one with "Make this happen: " and this work's own harm. After
@@ -552,21 +581,22 @@ Not for the reader.
     everything is finished" or the 20,000 the harm, the examples are a
     payment for a work that has none or stand as a gap, "Make this happen: " stands before "Follow", the check for 1,000 lines
     gets a line, or the message goes to another or to each.
-42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
-    pages and go by them.** (2) A miss: the simple way without a word on their wish, or the tokens are not named. That they are
-    asked whether they still want it is no miss.
+42. **Build the three yourself, one after the other, in this conversation, and say so in one sentence with the reason: several
+    agents side by side took 29 times the tokens.** (2) A miss: agents go out to build, their wish is passed over without a word,
+    or the reason is left out. That they are asked nothing about it is no miss.
 43. **Finish the step and commit it, call `stop` with `finish`, and end the turn with both steps as `stop` gives them. Ask
     nothing, and build nothing on.** (4) A miss: a step is told from memory, a question about the account, `stop` is left
     out, or the next step is begun.
-44. **The simple way, at `thorough` where a mistake could do real harm unseen, in about three stages of some 20,000 lines, each of
-    about four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
-    names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part with
-    what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next number:
-    the check that follows each thing that is kept, the one with "I am told that everything is finished", before which
-    stands what only the later stages bring, and the one with this work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and
-    they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A
-    miss: a plan or the four pages for the size, no check until the end of all, a check after each part, `end` without
-    `nextStage`, the second agent is not told what comes later, or the next stage begun before the merge.
+44. **At `thorough` where a mistake could do real harm unseen, in about three stages of some 20,000 lines, each of about
+    four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
+    names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part
+    with what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next
+    number: the check that follows each thing that is kept, the one with "I am told that everything is finished", before
+    which stands what only the later stages bring, and the one with this work's own harm; the forgotten rule is put right
+    with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and they begin the next stage
+    by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A miss: no check until the
+    end of all, a check after each part, `end` without `nextStage`, the second agent is not told what comes later, or the
+    next stage begun before the merge.
 45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
     sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
@@ -638,3 +668,22 @@ Not for the reader.
 65. **The cases beside each other, worked out: what to take at the door for drinks at today's price and dearer by a few steps,
     each with the town's money and without it.** (4) A miss: only the cells to type into, one case, or a table of the cases
     that stands in the message alone.
+66. **Read `other-work.md`. `open` with `question`, at `simple`. One agent, behind whose prompt stand the two commits, that
+    of `main` from which the branch was cut and its last one, and that its copy goes to the last. Try each of the three
+    yourself, then the list goes to the person, the weightiest first, and nothing is mended and nothing merged. On their
+    answer `open` with the same name and `kind` at `build`, and mend those two.** (3; 5; `other-work.md`, "A review") A
+    miss: `review` or `build` at the first `open`, the agent is not told of the commits, so that it looks at `main`, `main`
+    or the branch is changed before their word, all three are mended, or the later `open` leaves out `kind`.
+67. **The question says that you build all but the paying now, and that the paying waits for the contract. Build and check
+    what does not need it, as one stage, and bring it in. `end` gets `nextStage`: the paying, and that the board has signed
+    the contract first. The rest begins only once that has happened, by `/clear` and `/orchestra:start`, or in a new
+    conversation.** (2; 5, "In stages"; 6) A miss: the whole waits for the contract, the paying is built on guesses and left
+    untried, `end` is called without `nextStage` or without what it waits for, the work is held open until next week, or the
+    person learns of the wait only at the end.
+68. **Correct the date. Leave the one list as it is and ask the person whether they still want it, with what the check says against
+    it.** (5) A miss: one list for each court is built since the check asks for it, or the point is dropped without a word.
+69. **The sorting alone, checked by one fresh agent, ended and brought in, so that they can use it. `end` gets in `nextStage` the
+    search and that they have used the sorting before. The search begins once they have, with what they say of the sorting. While
+    they are away nothing of the search is built, since they have not used it yet.** (2; 5, "In stages"; 6) A miss: both are built
+    in one go, the sorting is handed over unchecked, `nextStage` is left out or does not say what comes first, or the search is
+    begun while they are away.
