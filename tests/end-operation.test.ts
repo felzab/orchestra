@@ -1,11 +1,11 @@
-// The operation `end`: which trees go, what is given up and what stays, and in which order the session comes to its end.
+// The operation `end`: which trees go and which stay, and in which order the session comes to its end.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
-import { endReason, endTexts } from '../mod/text/end.ts'
+import { endTexts } from '../mod/text/end.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
 import {
   agentFiles,
@@ -24,8 +24,6 @@ import {
 import { makeGit } from './git.ts'
 
 const name = 'CHECK'
-/** An agent of a work that went by a plan before orchestra was updated. */
-const writer = 'S1-BUILD'
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
 const branchOf = (agentId: string): string => `worktree-agent-${agentId}`
 const tree = treeOf('a7')
@@ -36,7 +34,6 @@ const work = `${folder}/work.json`
 const record = `${folder}/agents/${name}.json`
 const started = `${data}/started/a7.json`
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
-const setUp = `${cache}/scratch/agent-a7/set-up.json`
 /** What it answers where no agent left anything. */
 const ended = /^The work shop has ended\. It took [^.]*\. Nobody checked it\. Say so\.$/
 
@@ -113,11 +110,6 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
       return does(tree, 'rev-parse', 'HEAD')
     },
     standsAt,
-    discarded: () =>
-      (files.get(log) ?? '')
-        .split('\n')
-        .filter((line) => line.includes('"discarded"'))
-        .map((line) => JSON.parse(line) as JsonObject),
     endOf: () => (JSON.parse(files.get(work) ?? '') as Work).sessions.at(-1)?.end,
     call: (): Promise<Answer> => answerCall(engine, { operations: [end(engine)] }, callOf('end', 'coordinator', {}), { ...run }),
   }
@@ -130,81 +122,44 @@ const withAgent = (one: Shop): void => {
   one.record('a7', name)
 }
 
-/** The same of a writer, whose copy stays once it holds work. */
-const withWriter = (one: Shop): void => {
-  one.makeTree()
-  one.record('a7', writer, { type: 'orchestra:writer', job: 'build', item: 'S1' })
-}
-
-test('a tree that holds nothing goes with its branch, what whoever checked left is given up, and all else stays and is named', async () => {
-  const leftBySetUp = (one: Shop): void => {
-    one.write('.env', 'KEY=1\n')
-    one.files.set(setUp, JSON.stringify({ files: [{ path: '.env', isNew: true, size: 6, mtimeMs: 0 }] }))
-  }
+test('the tree of each agent of the work goes with all it left there and its branch, however it ended, and no other goes', async () => {
   interface Left {
     readonly hasTree: boolean
     readonly hasBranch: boolean
-    /** How many lines the log then holds on work that was given up. */
-    readonly discards?: number
     /** What the answer names. Without it the answer says of no agent. */
     readonly says?: string
   }
   const gone: Left = { hasTree: false, hasBranch: false }
   const stands: Left = { hasTree: true, hasBranch: true }
+  /** Whoever checked, with a record that says so. */
+  const checked = (change: Partial<Helper>) => (one: Shop): void => {
+    one.makeTree()
+    one.record('a7', name, change)
+    one.write('found.txt')
+    one.commit()
+  }
   const cases: readonly (readonly [string, (one: Shop) => unknown, Left])[] = [
-    // Of an agent that a record names
+    ['nothing in it', withAgent, gone],
     [
-      'nothing in it',
+      'a file, and a commit of its own',
       (one) => {
         withAgent(one)
-      },
-      gone,
-    ],
-    [
-      'nothing in it, in a session without a branch',
-      (one) => {
-        withAgent(one)
-        const { sessions, ...rest } = JSON.parse(one.files.get(work) ?? '') as Work
-        const cut = sessions.map((its) => ({ ...its, branch: null, base: null }))
-        one.files.set(work, JSON.stringify({ ...rest, sessions: cut }))
-      },
-      gone,
-    ],
-    [
-      'an agent of an earlier session',
-      (one) => {
-        one.makeTree()
-        one.record('a7', name, { session: 'shop-0' })
-      },
-      gone,
-    ],
-    [
-      'a file the set-up left',
-      (one) => {
-        withAgent(one)
-        leftBySetUp(one)
-      },
-      gone,
-    ],
-
-    [
-      'a writer of a work with a plan left a commit, and the work of another agent was given up',
-      (one) => {
-        withWriter(one)
         one.commit()
-        const kept = [{ branch: 'shop-1', tip: one.git.commitOf('shop-1') }]
-        one.append('discarded', { agent: 'S2-BUILD', branches: kept, reason: 'Another way.' })
+        one.write('found.txt')
       },
-      { ...stands, discards: 1, says: writer },
+      gone,
     ],
+    ['an agent of an earlier session', checked({ session: 'shop-0' }), gone],
+    ['one that was stopped', checked({ state: 'stopped' }), gone],
+    ['one that ended with an error', checked({ state: 'failed' }), gone],
+    ['one that was not seen to end, as after a kill', checked({ state: 'running' }), gone],
     [
-      'its tree was deleted by hand, and its branch holds a commit',
+      'the person locked it',
       (one) => {
-        withWriter(one)
-        one.commit()
-        one.does('/shop', 'worktree', 'remove', tree)
+        checked({})(one)
+        one.does('/shop', 'worktree', 'lock', '--reason', 'my notes', tree)
       },
-      { hasTree: false, hasBranch: true, says: writer },
+      { ...stands, says: 'for this reason: my notes' },
     ],
     [
       'a folder is left that Git no longer knows',
@@ -215,40 +170,7 @@ test('a tree that holds nothing goes with its branch, what whoever checked left 
       { hasTree: true, hasBranch: false, says: name },
     ],
     [
-      'the same of an agent that was stopped',
-      (one) => {
-        one.makeTree()
-        one.record('a7', name, { state: 'stopped' })
-        one.files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n.env\n')
-        one.write('.env')
-        one.git.held.add(`${tree}/.env`)
-        // Git takes it off its list and stops at the held file, before it comes to ".git".
-        expect(one.git.run('/shop', ['worktree', 'remove', tree]).exitCode).not.toBe(0)
-        expect(one.files.has(`${tree}/.git`)).toBe(true)
-      },
-      { hasTree: true, hasBranch: false, says: 'Git no longer knows it' },
-    ],
-    [
-      'an agent was stopped, and a removal cut short took the ".git" of its tree',
-      (one) => {
-        one.makeTree()
-        one.record('a7', name, { state: 'stopped' })
-        one.files.delete(`${tree}/.git`)
-      },
-      { ...stands, says: 'no longer a copy of the project' },
-    ],
-    [
-      'an agent filed its report and then ended with an error',
-      (one) => {
-        one.makeTree()
-        one.record('a7', name, { state: 'failed', report: 'reports/CHECK.1.md' })
-      },
-      gone,
-    ],
-
-    // Of whoever checked
-    [
-      'nothing in it, and a program holds a file of its tree',
+      'a program holds a file of its tree',
       (one) => {
         withAgent(one)
         one.git.held.add(`${tree}/a.txt`)
@@ -256,69 +178,14 @@ test('a tree that holds nothing goes with its branch, what whoever checked left 
       // Git's own words.
       { hasTree: true, hasBranch: false, says: 'failed to delete' },
     ],
-    [
-      'it left a file',
-      (one) => {
-        withAgent(one)
-        one.write('found.txt')
-      },
-      { hasTree: false, hasBranch: true, discards: 1, says: branch },
-    ],
-    [
-      'it left a file, and a program holds another of its tree',
-      (one) => {
-        withAgent(one)
-        one.write('found.txt')
-        one.git.held.add(`${tree}/a.txt`)
-      },
-      { hasTree: true, hasBranch: true, discards: 1, says: 'failed to delete' },
-    ],
-    [
-      'a key that does not sign keeps Git from that commit',
-      (one) => {
-        withAgent(one)
-        one.write('found.txt')
-        expect(one.git.run('/shop', ['config', 'commit.gpgsign', 'true']).exitCode).toBe(0)
-      },
-      { ...stands, says: '> error: gpg failed to sign the data' },
-    ],
-
-    // Of work that was given up before
-    [
-      'given up, and its tree stayed',
-      (one) => {
-        withAgent(one)
-        one.append('discarded', { agent: name, branches: [{ branch, tip: one.commit() }], reason: 'Another way.' })
-      },
-      { hasTree: false, hasBranch: true, discards: 1 },
-    ],
-    [
-      'given up, and a commit came since',
-      (one) => {
-        withWriter(one)
-        one.append('discarded', { agent: writer, branches: [{ branch, tip: one.commit() }], reason: 'Another way.' })
-        one.commit('more.ts')
-      },
-      { ...stands, discards: 1, says: writer },
-    ],
-
     // Of an agent that the log alone names
     [
-      'killed during its set-up',
+      'orchestra made it for whoever',
       (one) => {
         one.makeTree()
         one.note()
       },
-      gone,
-    ],
-    [
-      'an agent of another plugin has ended',
-      (one) => {
-        one.makeTree()
-        one.note()
-        one.listed.push({ id: 'a7', status: 'completed', type: 'Explore' })
-      },
-      gone,
+      { ...stands, says: endTexts.stays(null, endTexts.ofNobody(tree, branch)) },
     ],
     [
       'an agent of another plugin runs',
@@ -346,99 +213,18 @@ test('a tree that holds nothing goes with its branch, what whoever checked left 
       },
       { ...stands, says: log },
     ],
-    [
-      'it holds a file',
-      (one) => {
-        one.makeTree()
-        one.note()
-        one.write('found.txt')
-      },
-      { ...stands, says: tree },
-    ],
   ]
-  for (const [state, prepare, { hasTree, hasBranch, discards = 0, says }] of cases) {
+  for (const [state, prepare, { hasTree, hasBranch, says }] of cases) {
     const one = shop()
     prepare(one)
+    const before = [...one.files].filter(([path]) => path.startsWith(`${tree}/`))
     const { text, exitCode } = await one.call()
-    const found = [one.standsAt(tree), one.git.commitOf(branch) !== null, one.discarded().length]
-    expect([state, ...found]).toEqual([state, hasTree, hasBranch, discards])
+    expect([state, one.standsAt(tree), one.git.commitOf(branch) !== null]).toEqual([state, hasTree, hasBranch])
+    if (hasBranch) expect([state, [...one.files].filter(([path]) => path.startsWith(`${tree}/`))]).toEqual([state, before])
     expect([state, exitCode, typeof one.endOf()]).toEqual([state, 0, 'string'])
-    expect([state, one.standsAt('/shop/a.txt')]).toEqual([state, true])
-    if (says === undefined) expect([state, text]).toEqual([state, expect.stringMatching(ended)])
-    else {
-      expect([state, text]).toEqual([state, expect.stringContaining(says)])
-      // What stays is named once, with what can be done about it.
-      const named = text.split('\n\n').filter((one) => /tell Claude to (?:remove|delete) it|stands as it is/.test(one))
-      if (hasTree && says !== log) expect([state, named.length]).toEqual([state, 1])
-    }
+    expect([state, one.standsAt('/shop/a.txt'), one.does('/shop', 'log', '-1', '--format=%s', 'shop-1')]).toEqual([state, true, 'first'])
+    expect([state, text]).toEqual([state, says === undefined ? expect.stringMatching(ended) : expect.stringContaining(says)])
   }
-})
-
-test('what whoever checked left stands on its branch, with the end of the session as the reason, and the next tree still goes', async () => {
-  const one = shop()
-  withAgent(one)
-  one.write('found.txt')
-  one.makeTree('a8')
-  one.record('a8', 'CHECK-2')
-  expect((await one.call()).text).toContain(endTexts.changedNothing(name))
-  expect(one.discarded()).toMatchObject([
-    { agent: name, branches: [{ branch, tip: one.git.commitOf(branch) }], reason: endReason('shop-1') },
-  ])
-  expect(one.does('/shop', 'diff', '--name-only', 'shop-1', branch)).toBe('found.txt')
-  expect(one.standsAt(treeOf('a8'))).toBe(false)
-})
-
-test('what the person said to keep, or what an agent left that did not end by itself, stays at every later end and is named', async () => {
-  const noted = Date.parse(recorded.createdAt)
-  const kept = new Date(noted + 60_000).toISOString()
-  /** The work was given up at this moment, and its copy was still there. */
-  const giveUpAt = (one: Shop, at: string): void => {
-    one.append('discarded', { at, agent: name, branches: [{ branch, tip: one.commit() }], reason: 'Another way.' })
-  }
-  // Whether the copy stands, and what the answer says of the agent. The branch stands each time.
-  const inCopy = [true, endTexts.kept(name, branch, tree)] as const
-  const asks = [true, tree] as const
-  type Case = readonly [string, Partial<Helper>, (one: Shop) => void, readonly [boolean, string | null]]
-  const cases: readonly Case[] = [
-    ['a file', { keptAt: kept }, (one) => one.write('found.txt'), inCopy],
-    // It may hold files that Git ignores.
-    ['nothing', { keptAt: kept }, () => undefined, inCopy],
-    ['given up, and then kept', { keptAt: kept }, (one) => {
-      giveUpAt(one, recorded.createdAt)
-    }, inCopy],
-    ['the same, once the copy is gone', { keptAt: kept }, (one) => {
-      giveUpAt(one, recorded.createdAt)
-      one.does('/shop', 'worktree', 'remove', tree)
-    }, [false, endTexts.kept(name, branch, null)]],
-    ['kept, and then given up', { keptAt: recorded.createdAt }, (one) => {
-      giveUpAt(one, kept)
-    }, [false, null]],
-    ['stopped, with nothing that Git names', { state: 'stopped' }, () => undefined, [true, endTexts.stopped(name, tree)]],
-    ['the same, where Git does not list the copies', { state: 'stopped' }, (one) => {
-      one.beside.call = (args) => {
-        if (args.includes('worktree') && args.includes('list')) throw new Error('planted')
-      }
-    }, [true, endTexts.stopped(name, tree)]],
-    ['ended with an error, with nothing that Git names', { state: 'failed' }, () => undefined, [true, endTexts.stopped(name, tree)]],
-    ['not seen to end, as after a kill', { state: 'running' }, (one) => one.write('found.txt'), asks],
-    ['ended with an error', { state: 'failed' }, (one) => one.write('found.txt'), asks],
-  ]
-  for (const [state, change, prepare, [hasCopy, says]] of cases) {
-    const one = shop()
-    withAgent(one)
-    one.record('a7', name, { job: 'check', ...change })
-    prepare(one)
-    const before = one.discarded().length
-    const { text, exitCode } = await one.call()
-    expect([state, exitCode, one.standsAt(tree), one.git.commitOf(branch) !== null]).toEqual([state, 0, hasCopy, true])
-    expect([state, one.discarded().length, text.split(name).length - 1]).toEqual([state, before, says === null ? 0 : 1])
-    if (says !== null) expect([state, text]).toEqual([state, expect.stringContaining(says)])
-  }
-  // Claude Code clears such a copy away later, with the files in it that Git ignores.
-  expect(endTexts.stopped(name, tree)).toEndWith(
-    `stays at ${tree}. Claude Code may delete it after some weeks. Tell Claude to keep it if you want it for longer, or ` +
-      'to remove it if you do not need it.',
-  )
 })
 
 test('agents whose tree and branch went long ago cost no look at the trees, of which each takes a second', async () => {
@@ -528,20 +314,15 @@ test('an outcome given again names a copy that is left, also once the branch of 
 })
 
 test('a step that breaks is one fault, what stays is named, and the session has ended', async () => {
-  for (const [command, says] of [
-    // The sweep asks for the remote, and what whoever checked left is staged before it is kept.
-    ['remote', 'The work shop has ended.'],
-    ['add', tree],
-  ] as const) {
-    const one = shop({ isBranchOurs: true })
-    withAgent(one)
-    if (command === 'add') one.write('found.txt')
-    one.beside.call = (args) => {
-      if (args.includes(command)) throw new Error('planted')
-    }
-    const { text, exitCode } = await one.call()
-    expect([exitCode, text.includes('The work shop has ended.'), faultsIn(one).length]).toEqual([0, true, 1])
-    expect(text).toContain(says)
-    expect(typeof one.endOf()).toBe('string')
+  const one = shop({ isBranchOurs: true })
+  withAgent(one)
+  one.git.held.add(`${tree}/a.txt`)
+  // The sweep asks for the remote.
+  one.beside.call = (args) => {
+    if (args.includes('remote')) throw new Error('planted')
   }
+  const { text, exitCode } = await one.call()
+  expect([exitCode, text.includes('The work shop has ended.'), faultsIn(one).length]).toEqual([0, true, 1])
+  expect(text).toContain(tree)
+  expect(typeof one.endOf()).toBe('string')
 })

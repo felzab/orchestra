@@ -1,9 +1,8 @@
 // The works of a folder, and all there are. No list of them is kept, so they are read anew.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
-import { findOpenSession } from '../core/holder.ts'
 import type { NamedFolder } from '../core/names.ts'
-import { planFile, workFile, workFolder } from '../core/paths.ts'
+import { workFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
 import type { Found, Gathered, Roots, Scope, Unreadable } from '../core/types.ts'
@@ -29,23 +28,14 @@ export async function findAllWorks($: EngineInterface, roots: Roots): Promise<Ga
   return withoutCopies(roots, await readWorks($, roots))
 }
 
-/**
- * What `findWorks` and `findAllWorks` give, from one reading of the data root, for whoever needs the two. `planned` are the
- * works of this folder that an earlier orchestra built by a written plan and that have no end. Nothing goes on with them, so
- * they do not wait here: `begin` ends them. Such a one has a plan, or stands between two sessions.
- */
+/** What `findWorks` and `findAllWorks` give, from one reading of the data root, for whoever needs the two. */
 export async function findBothWorks(
   $: EngineInterface,
   { place: { roots, workspace } }: Scope,
-): Promise<{ readonly here: Gathered<Work>; readonly all: Gathered<Work>; readonly planned: readonly Work[] }> {
+): Promise<{ readonly here: Gathered<Work>; readonly all: Gathered<Work> }> {
   const read = await readWorks($, roots)
-  const open = read.items.filter(({ value: work }) => work.workspace === workspace && work.end === null)
-  const looked = await Promise.all(
-    open.map(async (one) => ({ one, isPlanned: findOpenSession(one.value) === null || (await $.fs.exists(planFile(workFolder(roots, one.name)))) })),
-  )
-  const these = (isPlanned: boolean): Gathered<Work> =>
-    withoutCopies(roots, { ...read, items: looked.filter((look) => look.isPlanned === isPlanned).map(({ one }) => one) })
-  return { here: these(false), all: withoutCopies(roots, read), planned: these(true).items }
+  const items = read.items.filter(({ value: work }) => work.workspace === workspace && work.end === null)
+  return { here: withoutCopies(roots, { ...read, items }), all: withoutCopies(roots, read) }
 }
 
 interface NamedWork {

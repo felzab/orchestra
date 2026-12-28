@@ -13,7 +13,6 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'add', '-b', 'agent', 'tree'),
   write(tree, 'till.txt', till('the agent')),
   write(tree, 'new.txt', 'new\n'),
-  call(shop, 'worktree', 'remove', 'tree'),
   call(tree, 'add', '-A'),
   call(tree, 'commit', '-m', 'agent'),
   // The session's branch goes on beside the agent's, and takes its work in.
@@ -28,10 +27,8 @@ const steps: readonly Step[] = [
   read(shop, 'ls-files'),
   call(shop, 'commit', '-m', 'mine\n\nWith a body.'),
   write(shop, 'more.txt', 'more\n'),
-  feed(shop, ['more.txt', ':(exclude,top,literal)my.key'], 'add', '-A', '--ignore-errors'),
+  feed(shop, ['more.txt', ':(exclude,top,literal)my.key'], 'add', '-A'),
   feed(shop, ['none.txt'], 'add', '-A'),
-  call(shop, 'read-tree', '--empty'),
-  call(shop, 'reset'),
   // What a program reads of the changes and of the commits.
   write(shop, 'till.txt', 'zero\none\nthree\nfour\n'),
   write(shop, 'mine.txt', 'a\0b\n'),
@@ -39,7 +36,7 @@ const steps: readonly Step[] = [
   read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~2', 'HEAD'),
   read(shop, 'diff', '--name-only', 'HEAD~1', 'HEAD'),
   call(shop, 'diff', '--numstat', 'nowhere'),
-  read(shop, 'log', '--format=%H %P%n%s', 'HEAD~2..HEAD'),
+  read(shop, 'log', '--format=%H %s', 'HEAD~2..HEAD'),
   call(shop, 'log', '--format=%H', 'nowhere'),
   // Settings of two scopes.
   read(shop, 'config', '--show-scope', '--get-all', 'core.hooksPath'),
@@ -71,7 +68,6 @@ const steps: readonly Step[] = [
   read(shop, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'),
   read(shop, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'),
   read(shop, 'symbolic-ref', '--short', 'HEAD'),
-  read(shop, 'rev-parse', '--abbrev-ref', 'origin/HEAD'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'origin/shop-1'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'refs/heads/main'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'),
@@ -84,7 +80,6 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'unlock', 'tree'),
   call(shop, 'worktree', 'lock', '--reason', 'an agent', 'tree'),
   call(shop, 'worktree', 'lock', 'tree'),
-  call(shop, 'worktree', 'remove', 'tree'),
   call(shop, 'worktree', 'remove', '--force', 'tree'),
   // One whose folder is gone, locked and not.
   lose('tree'),
@@ -97,9 +92,9 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
   call(shop, 'worktree', 'add', 'second', 'agent'),
   call(shop, 'worktree', 'add', '--force', 'second', 'agent'),
-  call(shop, 'worktree', 'remove', 'second'),
+  call(shop, 'worktree', 'remove', '--force', 'second'),
   lose('tree'),
-  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'worktree', 'remove', '--force', 'tree'),
   call(shop, 'worktree', 'add', 'tree', 'agent'),
   // Git's own folder, from the main checkout, from a folder in it and from a worktree.
   read(shop, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
@@ -109,8 +104,8 @@ const steps: readonly Step[] = [
   read('src', 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
   read(tree, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'agent^{commit}'),
-  read(shop, 'rev-parse', '--abbrev-ref', 'HEAD', 'agent'),
-  call(shop, 'worktree', 'remove', 'tree'),
+  read(shop, 'rev-parse', 'HEAD', 'agent'),
+  call(shop, 'worktree', 'remove', '--force', 'tree'),
   call(shop, 'init', '-b', 'other'),
   read(shop, 'branch', '--show-current'),
   // A file under another name, and names that git writes in quotes without `-z`.
@@ -130,7 +125,6 @@ const steps: readonly Step[] = [
   call(shop, 'add', '-A'),
   // What is ignored: no tracked file, and a folder by its own rule only where it is one.
   write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
-  read(shop, 'check-ignore', 'new.txt'),
   read(shop, 'check-ignore', '-q', 'new.txt'),
   call(shop, 'check-ignore', '-q', 'till.txt'),
   call(shop, 'check-ignore', '-q', 'made'),
@@ -145,7 +139,7 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'add', '-b', 'made', 'made/tree'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
   read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
-  call(shop, 'worktree', 'remove', 'made/tree'),
+  call(shop, 'worktree', 'remove', '--force', 'made/tree'),
   write(shop, '.git/info/exclude', ''),
   call(shop, 'add', 'made/b.js'),
   write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
@@ -157,6 +151,8 @@ const steps: readonly Step[] = [
   read(shop, 'log', '-1', '--format=%cI'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/main'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/mai'),
+  // Every file as new again.
+  call(shop, 'read-tree', '--empty'),
 ]
 
 testSteps({ steps })

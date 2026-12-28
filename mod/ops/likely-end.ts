@@ -13,7 +13,7 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { isChecker, type Level, levelOf, linesOfOwnSize } from '../core/check.ts'
+import { type Level, levelOf, linesOfOwnSize } from '../core/check.ts'
 import type { Place, Roots, Scope, Section, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { readHeld } from '../io/holder.ts'
@@ -63,7 +63,7 @@ const minutesFrom = (from: string, to: string): number => (Date.parse(to) - Date
 
 /** When the first of those who check it was sent out, or `null` before that. */
 function firstCheck(helpers: readonly Helper[], { name }: Session): string | null {
-  const sent = helpers.flatMap((one) => (isChecker(one) && one.session === name ? (one.dispatchedAt ?? []) : []))
+  const sent = helpers.flatMap((one) => (one.session === name ? (one.dispatchedAt ?? []) : []))
   return sent.sort((one, other) => Date.parse(one) - Date.parse(other))[0] ?? null
 }
 
@@ -148,8 +148,7 @@ function checkSentAt({ helpers, lines }: Records, session: Session): string | nu
   const ofSession = lines.filter((line) => line.session === session.name)
   const wishAt = ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? session.start
   const isSince = (at = ''): boolean => Date.parse(at) >= Date.parse(wishAt)
-  const isAsked = (line: LogLine): boolean =>
-    line.kind === 'messaged' && isSince(line.at) && helpers.some((one) => isChecker(one) && one.name === line.agent)
+  const isAsked = (line: LogLine): boolean => line.kind === 'messaged' && isSince(line.at)
   return firstCheck(helpers.filter((one) => isSince(one.dispatchedAt)), session) ?? ofSession.find(isAsked)?.at ?? null
 }
 

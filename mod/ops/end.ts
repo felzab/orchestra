@@ -31,7 +31,7 @@ import { noteByHand, workSteps } from '../text/work.ts'
 import { stagesOf } from './begin.ts'
 import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-check.ts'
 import { askAboutAgents } from './end-agents.ts'
-import { clearTrees, type Open, tried } from './end-trees.ts'
+import { clearTrees, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 import { checkSteps } from '../text/check.ts'
 import { askAgentsStep } from '../text/end-agents.ts'
@@ -97,7 +97,6 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const work = record.kind === 'found' ? record.value : null
   const session = work === null ? undefined : (findOpenSession(work) ?? work.sessions.at(-1))
   if (work === null || session === undefined) return failed(endTexts.noSession)
-  const open: Open = { work: name, session: session.name, folder }
 
   const [lines, agents, running] = await Promise.all([
     readLines($, logFolder(folder), asLogLine),
@@ -123,11 +122,11 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const said: (string | null)[] = [isMasked ? secretStrings.notKept : null, words?.fault ?? stage?.fault ?? null]
   const unlogged: string[] = []
   /** Writes down what the person said. */
-  const note = async (name: string, words: string): Promise<void> => {
+  const note = async (step: string, words: string): Promise<void> => {
     // A file that another program holds is waited for, so it is not tried for each answer.
     if (unlogged.length > 0) return
     const told = await tried($, call, endSteps.note, async () => [
-      endUnwritten(await logLine($, call, 'ending', { step: name, words }, open.work))?.text ?? null,
+      endUnwritten(await logLine($, call, 'ending', { step, words }, name))?.text ?? null,
     ])
     unlogged.push(...told.filter((one) => one !== null))
   }
@@ -154,12 +153,10 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   ])
   // A tree that such a file names may stand unseen.
   said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
-  const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
-  const { stays } = cleared
+  const stays = await clearTrees($, call, { records: records.items.map(({ value }) => value), lines: told })
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
-  said.push(...cleared.said)
 
   // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
   const list = { isWhole: false }

@@ -21,8 +21,6 @@ const ruling = (number: number, given: object = {}) => ({
   ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes.' },
   ...{ reach: 'work', source: 'chat', withdraws: null, sets: null, note: null, replaces: null, ...given },
 })
-/** What an agent found in a work that an earlier version of orchestra ran. */
-const finding = { kind: 'finding', holder: 'coordinator', class: 'minor', harm: 'A sale is lost.', item: 'S1', from: 'S1-BUILD 1 F1' }
 const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 
 /** The work `shop` in its first session, with these entries open as L-1, L-2 and so on, and an order for `CHECK`. */
@@ -61,7 +59,7 @@ test('each kind is opened with its holder, listed by status and closed, and what
     { kind: 'dispatch', text: 'Start CHECK-2.', holder: 'coordinator', trigger: 'slot', agent: 'CHECK-2' },
     { kind: 'message', text: 'Go on.', holder: 'coordinator', trigger: 'go-on', agent: 'CHECK' },
     { kind: 'question', text: 'Which port?', holder: 'coordinator', agent: 'CHECK' },
-    { ...finding, text: 'The till is slow.' },
+    { kind: 'action', text: 'Look at the till.', holder: 'coordinator', trigger: 'slot' },
   ])
   const triggers = ['reported:CHECK', 'slot', 'reset', 'go-on']
   const opened: readonly (JsonObject & { kind: string; text: string; holder: string })[] = [
@@ -98,7 +96,7 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
   const one = shopWith([
     { kind: 'step', text: 'Pay the domain.', holder: 'person' },
     { kind: 'dispatch', text: 'Start CHECK.', holder: 'coordinator', trigger: 'slot', agent: 'CHECK' },
-    { kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' },
+    { kind: 'claim', text: 'src/till.ts', holder: 'CHECK' },
   ])
   const before = one.files.get(ledger)
   const seen = { id: 'L-1', how: 'fixed', evidence: 'Seen.' }
@@ -111,7 +109,7 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
     [settleTexts.notAnOption('open[0].recommended'), { open: [{ ...question, recommended: 'Green' }] }],
     [settleTexts.apart, { close: [seen, { ...seen, id: 'old-L-1' }] }],
     [settleTexts.apart, { open: [step], close: [{ ...seen, id: 'old-L-1' }] }],
-    ['"open[0].kind" takes action, step, upstream or question', { open: [{ kind: 'finding', text: 'The till is slow.', holder: 'coordinator' }] }],
+    ['"open[0].kind" takes action, step, upstream or question', { open: [{ kind: 'claim', text: 'The till is slow.', holder: 'coordinator' }] }],
     ['trigger', { open: [{ kind: 'action', text: 'Look.', holder: 'coordinator', trigger: 'landed:S1' }] }],
   ]
   for (const [says, input] of malformed) expect([input, await one.settle(input)]).toEqual([input, { exitCode: 2, text: expect.stringContaining(says) }])
@@ -152,7 +150,7 @@ test('a question that is closed by a ruling older than itself is said to be so, 
 test('what an ended work left closes by its longer name, and its file goes', async () => {
   const path = `${waitingFolder({ data, cache: '' }, await keyOf('/shop'))}/old-L-1.json`
   const one = shopWith([{ kind: 'step', text: 'Pay the domain.', holder: 'person' }], {
-    [path]: JSON.stringify({ ...finding, id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }),
+    [path]: JSON.stringify({ kind: 'step', id: 'L-1', at, text: 'Order the till.', holder: 'person', work: 'old' }),
   })
   const close = (how: string, evidence: string) => ({ close: [{ id: 'old-L-1', how, evidence }] })
   expect((await one.settle(close('ruled', 'They said so.'))).text).toContain(settleTexts.namesNoRuling('old-L-1'))
@@ -163,15 +161,14 @@ test('what an ended work left closes by its longer name, and its file goes', asy
   expect(await one.open()).toMatchObject([{ id: 'L-1', kind: 'step' }])
 })
 
-test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {
-  const between = { ...recorded, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }
-  const one = shopWith([], { [`${shop}/work.json`]: JSON.stringify(between) })
+test('a secret in an entry is taken out first, and a work that has ended takes none', async () => {
+  const one = shopWith()
   const key = `ghp_${'a1B2'.repeat(9)}`
   const { exitCode, text } = await one.settle({ open: [{ kind: 'step', text: `Renew ${key}.`, holder: 'person' }] })
   expect([exitCode, text]).toEqual([0, expect.stringContaining('"open[0].text"')])
   expect(await one.open()).toMatchObject([{ text: `Renew ${secretStrings.removed}.` }])
 
-  one.files.set(`${shop}/work.json`, JSON.stringify({ ...between, end: { at, how: 'done' } }))
+  one.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, end: { at, how: 'done' }, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }))
   const late = await one.settle({ close: [{ id: 'L-1', how: 'moot', evidence: 'Seen.' }] })
   expect(late).toEqual({ exitCode: 1, text: expect.stringContaining(settleTexts.workEnded('shop')) })
 })

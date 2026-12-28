@@ -34,7 +34,6 @@ const shop: Work = {
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: start,
-  confirmed: start,
   end: null,
   sessions: [
     {
@@ -193,11 +192,8 @@ const agentFiles = (state = 'running'): [string, string][] =>
   [1, 2].flatMap((number) => {
     const [agentId, name] = [`a${String(number)}`, number === 1 ? 'CHECK' : `CHECK-${String(number)}`]
     const index = {
-      agentId,
-      workspace: '/shop',
       work: 'shop',
       name,
-      type: 'general-purpose',
       session: 'shop-1',
       conversation: 'old',
       dispatchedAt: start,

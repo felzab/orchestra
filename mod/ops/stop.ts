@@ -276,7 +276,6 @@ async function lift(
 /** The person's stop, as an entry of the list the dispatch asks. */
 export function stopHold($: EngineInterface): DispatchHold {
   return {
-    name: "the person's stop",
     ask: async (scope, agent) => {
       const stoppedAt = await step(stopSteps.work, () => readStoppedAt($, scope))
       return stoppedAt === null ? null : { trigger: 'go-on', sentence: stopTexts.held(agent) }

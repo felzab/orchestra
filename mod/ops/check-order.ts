@@ -7,7 +7,7 @@ import { checkCallOf } from '../core/model.ts'
 import { commitIn, lineOf, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, messagesFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asReport, asRuling, type Session } from '../core/records.ts'
-import { isChecker, type Look, lookOf } from '../core/check.ts'
+import { type Look, lookOf } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
@@ -102,8 +102,7 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
     readEntries($, reportsFolder(folder), asReport),
     readLines($, logFolder(folder), asLogLine),
   ])
-  const all = helpers.items.map(({ value }) => value)
-  const checkers = all.filter(isChecker)
+  const checkers = helpers.items.map(({ value }) => value)
   const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
   const names = checkers.map(({ name }) => name)
   const inPlace = checkers.filter(({ succeeds = null }) => succeeds !== null).map(({ name }) => name)
@@ -126,7 +125,6 @@ export async function readLooks($: EngineInterface, { folder, session }: Pick<Li
     lines: log.items,
     /** Whether somebody went out in this session, and not a message alone, also where that one went to somebody in their place. */
     isByNew: own.some((name) => !inPlace.includes(name)),
-    all,
     unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
   }
 }
@@ -172,7 +170,7 @@ export async function withoutHarm<T extends { readonly name: string }>($: Engine
  */
 async function seenBefore($: EngineInterface, folder: string, isOneHarm: boolean): Promise<string | null> {
   const [helpers, reports] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readEntries($, reportsFolder(folder), asReport)])
-  const checkers = helpers.items.map(({ value }) => value).filter(isChecker)
+  const checkers = helpers.items.map(({ value }) => value)
   const whole = (await withoutHarm($, folder, checkers)).map(({ name }) => name)
   const names = checkers.map(({ name }) => name).filter((name) => whole.includes(name) !== isOneHarm)
   const looks = reports.items.flatMap(({ value }) => (names.includes(value.name) ? [lookOf(value)] : []))
@@ -330,7 +328,7 @@ export async function spanOf(
   const counting = ['diff', '--numstat', base, commit]
   const [changed, counts] = await Promise.all([
     changedPaths($, folder, base, commit),
-    ask($, folder, counting, 'throws'),
+    ask($, folder, counting, { whereCut: 'throws' }),
   ])
   return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
 }

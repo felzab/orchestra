@@ -14,7 +14,7 @@ const event = {
   isDiscard: false,
   reason: 'the subagent ended',
 } as const
-const own = agentFiles('a7', 'S1-BUILD')
+const own = agentFiles('a7', 'CHECK')
 
 /** What is answered, and how often Claude Code was let go on, which deletes the tree. */
 async function release(
@@ -38,33 +38,22 @@ async function release(
 }
 
 const kept = [{ kept: releaseTexts.kept }, 0]
-const reported = agentFiles('a7', 'S1-BUILD', { state: 'reported' })
+const reported = agentFiles('a7', 'CHECK', { state: 'reported' })
 const over = worked(me, { end: recorded.createdAt }).files
 
 test("the unused tree of an agent of orchestra's stays while a session is live", async () => {
   expect(await release(reported)).toEqual(kept)
 })
 
-test('the tree of an agent that was stopped or is under way stays after the end too, and so does one nobody can read about', async () => {
-  for (const [what, files] of [
-    ['stopped', agentFiles('a7', 'S1-BUILD', { state: 'stopped' })],
-    ['failed', agentFiles('a7', 'S1-BUILD', { state: 'failed' })],
-    ['under way', own],
-    ['no record to read', { [`${data}/shop/agents/S1-BUILD.json`]: 'torn' }],
-    ['no entry to read', { [`${data}/started/a7.json`]: 'torn' }],
-  ] as const) {
-    expect([what, await release({ ...over, ...files })]).toEqual([what, kept])
-  }
+test('so it does where nobody can read whether one is live, and where the entry of the agent cannot be read', async () => {
   expect(await release({ ...reported, [`${data}/shop/work.json`]: 'torn' })).toEqual(kept)
-  // After a clear the conversation holds no work.
-  expect(await release(agentFiles('a7', 'S1-BUILD', { state: 'stopped' }), { isHeld: false })).toEqual(kept)
-  // Another conversation took the folder, which stopped the agent.
-  expect(await release(worked('another').files, { isReplaced: true })).toEqual(kept)
+  expect(await release({ ...reported, [`${data}/started/a7.json`]: 'torn' })).toEqual(kept)
 })
 
-test('every other tree is given back as Claude Code would, and so is that of an agent that reported once no session is live', async () => {
+test("every other tree is given back as Claude Code would, and so is that of an agent of orchestra's once no session is live", async () => {
   const passed = [{ isReleased: true }, 1]
   expect(await release({}, { e: { agentId: 'a8', name: 'agent-a8' } })).toEqual(passed)
   expect(await release({ ...over, ...reported })).toEqual(passed)
+  expect(await release({ ...over, ...agentFiles('a7', 'CHECK', { state: 'stopped' }) })).toEqual(passed)
   expect(await release({ ...worked('another').files, ...reported })).toEqual(passed)
 })

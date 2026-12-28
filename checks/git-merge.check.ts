@@ -13,11 +13,16 @@ import {
   write,
 } from './git-steps.ts'
 
-/** What a merge and a revert leave open, what follows it, and the commits that are refused. */
-const opening: readonly Step[] = [
+/** As `forked`, with a change on `main` that meets the one on `side`. */
+const crossed: readonly Step[] = [
   ...forked,
   write(shop, 'till.txt', till('main')),
   call(shop, 'commit', '-am', 'main'),
+]
+
+/** What a merge leaves open, and what follows it. */
+const merging: readonly Step[] = [
+  ...crossed,
   write(shop, 'kept.txt', 'carried\n'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
   call(shop, ...mergeSide),
@@ -30,24 +35,26 @@ const opening: readonly Step[] = [
   write(shop, 'till.txt', till('both')),
   call(shop, 'add', 'till.txt'),
   call(shop, ...mergeSide),
-  call(shop, 'reset'),
-  read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
-  call(shop, 'add', '-A'),
-  call(shop, 'commit', '-m', 'later'),
+]
+
+/** What a revert leaves open, and what follows it. */
+const reverting: readonly Step[] = [
+  ...crossed,
+  write(shop, 'till.txt', till('later')),
+  call(shop, 'commit', '-am', 'later'),
   call(shop, 'revert', '--no-edit', 'HEAD~1'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
   call(shop, 'switch', 'side'),
   call(shop, ...mergeSide),
-  write(shop, 'till.txt', till('both')),
-  call(shop, 'add', 'till.txt'),
-  call(shop, 'reset'),
-  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
-  // The hook refuses a commit, but where it is told not to look, and then no key signs.
+]
+
+/** The commits that are refused: by the hook, and then since no key signs. */
+const refusing: readonly Step[] = [
+  ...forked,
   refuse('not clean'),
   write(shop, 'till.txt', till('no')),
   call(shop, 'commit', '-am', 'no'),
   call(shop, 'commit', '-m', 'no', '--allow-empty'),
-  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'unseen'),
   refuse(null),
   call(shop, 'config', 'gpg.program', 'no-such-program'),
   call(shop, 'config', 'commit.gpgsign', 'true'),
@@ -75,11 +82,12 @@ const comparing: readonly Step[] = [
   call(shop, 'add', '-A'),
   call(shop, 'commit', '-m', 'beside'),
   call(shop, ...mergeSide),
-  read(shop, 'log', '-1', '--format=%P %s'),
+  read(shop, 'log', '-1', '--format=%s'),
+  read(shop, 'rev-parse', 'HEAD^1', 'HEAD^2'),
   call(shop, ...mergeSide),
   read(shop, 'log', '--first-parent', '--format=%s', 'main..HEAD'),
   read(shop, 'merge-base', 'both', 'agent'),
   read(shop, 'merge-base', 'both', 'main'),
 ]
 
-testSteps({ opening, comparing })
+testSteps({ merging, reverting, refusing, comparing })

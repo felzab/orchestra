@@ -65,6 +65,11 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
   const commits = [git.commitOf('shop-1'), ...(isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
   after?.(call, files, git)
   for (const [path, text] of Object.entries(worked(me, cutAt(began, session)).files ?? {})) files.set(path, text)
+  // A session ends with its work.
+  if (session?.end) {
+    const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
+    files.set(`${data}/shop/work.json`, JSON.stringify({ ...work, end: { at: session.end, how: 'done' } }))
+  }
 
   const calls: string[] = []
   const inGit = withGit(engine, git).$

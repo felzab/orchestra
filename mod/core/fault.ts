@@ -1,4 +1,5 @@
 // What orchestra says of a fault of its own: structured values and never free text.
+import { checkType } from './model.ts'
 import { toHex } from './time.ts'
 import type { JsonObject } from './types.ts'
 
@@ -86,7 +87,7 @@ export async function describeFault(
       ...(operation === null ? {} : { operation }),
       ...(steps.length === 0 ? {} : { step: steps.join(', ') }),
       ...(tool === null ? {} : { tool: ownTool.test(tool) ? tool : 'another tool' }),
-      ...(agentId === null ? {} : { agent: asked.agentType === ownAgent ? ownAgent : 'another agent' }),
+      ...(agentId === null ? {} : { agent: asked.agentType === checkType ? checkType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
@@ -181,8 +182,5 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
   const text = plain.map((form) => form.exec(message)?.[0]).find((found) => found !== undefined)
   return text === undefined ? null : { text, call: null }
 }
-
-/** The type of agent that orchestra sends out, which is Claude Code's own. */
-const ownAgent = 'general-purpose'
 
 const ownTool = /^mcp__orchestra__[a-z-]+$/

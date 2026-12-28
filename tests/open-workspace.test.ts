@@ -195,7 +195,6 @@ test("a repository of the person's without a commit is left to them, and one tha
     target: '/shop/.git',
     value: null,
     work: 'shop',
-    session: 'shop-1',
     at: recorded.createdAt,
   }
   shop.files.delete('/shop/n\uFFFD.key')

@@ -92,11 +92,6 @@ export const workTexts = {
     `Read that before you ask or build. Where the person wants this stage, begin it by \`open\` with these fields, and where they said more than yes, with their own words behind the text in "request":\n${call}\n` +
     'Where they want something else, that is a new work with a name of its own, and where they no longer want this stage, `end` with their words in "endsWork" takes it away' +
     `${isAlone ? '' : ', but only once no other work waits here, since until then it may end that one'}.`,
-  /** Of a work that an earlier orchestra built by a written plan. `branch` is that of its last session, or `null`. */
-  wentByPlan: (work: string, folder: string, branch: string | null): string =>
-    `The work "${work}" went by a written plan, which this version of orchestra no longer works by, so it has ended here. Tell the ` +
-    `person so in one sentence, and that nothing of it is lost: its files stand in ${folder}${branch === null ? '' : ` and what was built stays on the Git branch "${branch}"`}, ` +
-    'and with /orchestra:start they can begin what is left of it as new work.',
   /** For the model: agents that were cut off, as by the end of Claude Code. */
   helpers: (work: string, agents: readonly Sent[]): string =>
     `These agents of "${work}" were cut off before they answered: ${sentOut(agents)}. Whatever they were to check nobody has checked yet.`,
@@ -192,7 +187,6 @@ export const workSteps = {
   findWorks: 'look for the works of this folder',
   findNames: 'look for the names that are taken',
   findStages: 'look for works that go on with a further stage',
-  endPlanned: 'end what an earlier version built by a plan',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',

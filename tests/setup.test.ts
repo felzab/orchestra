@@ -491,7 +491,7 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
     '- Agents use: Opus',
     '',
     '**What is kept**',
-    '- Working files, and Git branches with discarded work, are kept for: 7 days',
+    '- Working files of ended sessions are kept for: 7 days',
     '',
   ]
   const ofProject = (gate: string) => [

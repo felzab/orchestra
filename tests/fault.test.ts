@@ -83,13 +83,10 @@ function makeScope(signal = new AbortController().signal): Scope {
 
 // What a fault holds
 
-test("an agent of orchestra's that Claude Code's list leaves out is named by the type its spawn noted", async () => {
+test("an agent of orchestra's that Claude Code's list leaves out is told by the note of its spawn", async () => {
   const noted = {
-    agentId: 'a1',
-    workspace: '/shop',
     work: 'shop',
     name: 'CHECK',
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: 'c1',
     dispatchedAt: '2026-01-02T03:04:05+00:00',
@@ -391,7 +388,6 @@ const work = {
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: at,
-  confirmed: at,
   end: null,
   sessions: [{ ...session, way: 'thorough', wayReason: null }],
 }

@@ -68,12 +68,12 @@ async function harmsBesideLarge($: EngineInterface, { call, session }: Where, lo
 
 async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, session } = facts
-  const { looks, wishAt, all, isByNew, unreadable } = await readLooks($, facts)
+  const { looks, wishAt, checkers, isByNew, unreadable } = await readLooks($, facts)
   const [shut] = unreadable
   if (shut !== undefined) return nameFile(shut)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
   const last = whole.at(-1)
-  const names = all.map(({ name }) => name)
+  const names = checkers.map(({ name }) => name)
   /** The message on a wish built on `base` for whoever knows the work, or the call of somebody fresh. */
   const askLook = async (known: string | null, base: string | null): Promise<string> => {
     const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
@@ -85,7 +85,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   // A stage is as large as a work, so it is checked as the first build of one is.
   const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
   if (last === undefined) {
-    const whoKnow = await withoutHarm($, folder, all)
+    const whoKnow = await withoutHarm($, folder, checkers)
     return askLook(isLaterWish ? knownChecker(whoKnow, session) : null, session.beganAt ?? null)
   }
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
@@ -128,10 +128,10 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
  */
 export async function sayNextCheck($: EngineInterface, scope: Scope, { folder, session }: Pick<Live, 'folder' | 'session'>): Promise<string | null> {
   if (session.way === 'quick') return null
-  const { looks, checkers, all } = await readLooks($, { folder, session })
+  const { looks, checkers } = await readLooks($, { folder, session })
   const own = await withoutHarm($, folder, checkers.filter((one) => one.session === session.name))
   const running = await Promise.all(own.map((one) => runs($, one)))
-  const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, all.map(({ name }) => name)))
+  const call = await callOfCheck($, scope, { folder, session }, await nextCheckName($, folder, checkers.map(({ name }) => name)))
   if (!looks.some(({ isOneHarm }) => !isOneHarm) && !running.includes(true)) return texts.makeCall(call)
   return texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
 }
@@ -148,7 +148,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
   if (built === null) return null
   const last = looks.findLast(({ isOneHarm }) => !isOneHarm)
   const [listed, running, since] = await Promise.all([
-    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
+    ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], { whereCut: 'throws' }),
     Promise.all(checkers.map((one) => runs($, one))),
     changesSince($, { call: { place }, session }, last?.commit ?? null),
   ])

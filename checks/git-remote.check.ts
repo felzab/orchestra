@@ -107,7 +107,7 @@ const reading: readonly Step[] = [
   read(shop, 'config', '--get', 'branch.free.remote'),
   call(shop, 'worktree', 'add', '-b', 'agent', 'tree', 'origin/main'),
   read(shop, 'config', '--get', 'branch.agent.merge'),
-  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'worktree', 'remove', '--force', 'tree'),
   // An id nobody knows.
   read(shop, 'rev-parse', '--verify', '--quiet', '1234567890'.repeat(4)),
   read(shop, 'rev-parse', '--verify', '--quiet', `${'1234567890'.repeat(4)}^{commit}`),

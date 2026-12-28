@@ -9,7 +9,7 @@ export async function changedPaths(
   from: string,
   to: string,
 ): Promise<readonly string[]> {
-  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to], 'throws')
+  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to], { whereCut: 'throws' })
   return listed.split('\0').filter((path) => path !== '')
 }
 
@@ -18,7 +18,7 @@ export async function changedPaths(
  * file stands under its new name alone.
  */
 export async function countByPath($: EngineInterface, folder: string, from: string, to: string): Promise<ReadonlyMap<string, number>> {
-  const numbers = await ask($, folder, ['diff', '--numstat', '-z', from, to], 'throws')
+  const numbers = await ask($, folder, ['diff', '--numstat', '-z', from, to], { whereCut: 'throws' })
   // Behind the numbers of a moved file stand an empty name, the old one and the new one: https://git-scm.com/docs/git-diff, "Other diff formats".
   const entries = numbers.matchAll(/(\d+|-)\t(\d+|-)\t(?:\0[^\0]+\0)?([^\0]+)\0/gy)
   return new Map([...entries].map(([, added, deleted, path = '']) => [path, added === '-' ? 0 : Number(added) + Number(deleted)]))

@@ -30,7 +30,7 @@ async function project(
   { session = {}, root = '/shop', agent, hasCommand = true }: Case = {},
   asked: Asked = () => null,
 ) {
-  const own = agent === undefined ? {} : agentFiles('a7', 'S1-BUILD', agent)
+  const own = agent === undefined ? {} : agentFiles('a7', 'CHECK', agent)
   const engine = makeCaller({ files: { ...worked(me, session).files, ...own } })
   const git = makeGit(engine.files)
   git.run('/shop', ['init', '-b', 'main'])
@@ -71,7 +71,7 @@ async function project(
       if (file.endsWith('/work.json')) engine.files.set(file, text.replace('"/shop"', `"${root}"`))
     }
   }
-  const recordNow = () => JSON.parse(engine.files.get(`${data}/shop/agents/S1-BUILD.json`) ?? '') as Helper
+  const recordNow = () => JSON.parse(engine.files.get(`${data}/shop/agents/CHECK.json`) ?? '') as Helper
   /** What the agent of this id is told as its next turn begins. */
   const told = async (agentId: string) => {
     appended.length = 0
@@ -186,7 +186,7 @@ test('a lost tree that stood on another branch, or on a commit no branch holds, 
     one.lose()
     expect(await remakeTree(one.$, one.scope, one.recordNow())).toEqual({ refusal: refusal(commit) })
     // Claude Code tells the coordinator nothing of a refusal's reason, so orchestra does.
-    const text = treeFallbackTexts.notContinued('S1-BUILD', refusal(commit))
+    const text = treeFallbackTexts.notContinued('CHECK', refusal(commit))
     expect(one.appended).toEqual([{ message: { type: 'user', content: [{ type: 'text', text }] } }])
     expect(one.git.run('/shop', ['worktree', 'list', '--porcelain']).stdout).toContain(commit)
   }
@@ -214,7 +214,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
       'fatal: dubious',
     ],
     ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
-    ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'fatal: damaged'],
+    ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'git worktree list --porcelain: fatal: damaged'],
     ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
   ] as const) {
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
@@ -225,7 +225,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
   }
 })
 
-test('once the folder has a newer commit the tree is new at that one, and the log and the record name that', async () => {
+test('once the folder has a newer commit the tree is new at that one, and the log names that', async () => {
   const one = await lostTree()
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
   one.git.run('/shop', ['branch', '-D', branch])
@@ -235,18 +235,14 @@ test('once the folder has a newer commit the tree is new at that one, and the lo
   expect(await remakeTree(one.$, one.scope, one.recordNow())).toMatchObject({ path, branch, commit })
   expect([one.files.get(`${path}/a.txt`), one.git.commitOf(branch)]).toEqual(['later', commit])
   expect(lineIn(one)).toMatchObject({ kind: 'treeMade', agentId: 'a7', commit })
-  expect(one.recordNow().created).toEqual([
-    { kind: 'branch', name: branch },
-    { kind: 'tree', path, commit },
-  ])
 })
 
-test('an agent whose record cannot be written is told of its new tree all the same', async () => {
+test('an agent is told of its new tree where the log cannot be written', async () => {
   const one = await lostTree()
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
   one.git.run('/shop', ['branch', '-D', branch])
   await one.told('a7')
-  one.holdFile(`${data}/shop/agents/S1-BUILD.json`, 'EPERM', Infinity)
+  one.holdFile(`${data}/shop/log/0001.jsonl`, 'EPERM', Infinity)
   const broke = await remakeTree(one.$, one.scope, one.recordNow()).then(
     () => false,
     () => true,
@@ -304,7 +300,7 @@ test("the agent's next turn begins once with a note on its new tree and its set-
     await one.told('a7')
     one.lose()
     if (hasLanded) {
-      one.git.run('/shop', ['worktree', 'remove', path])
+      one.git.run('/shop', ['worktree', 'remove', '--force', path])
       one.git.run('/shop', ['branch', '-D', branch])
     }
     await remakeTree(one.$, one.scope, one.recordNow())

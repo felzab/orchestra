@@ -1,4 +1,4 @@
-/** So many findings or statements stand one by one in what the person reads. Of more, the first few and their number do. */
+/** So many things stand one by one in what the person reads. Of more, the first few and their number do. */
 export const namedAtMost = 5
 
 /** What `end` says of the entries a work leaves for the project. */

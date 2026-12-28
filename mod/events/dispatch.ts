@@ -7,11 +7,11 @@ import type {
   TurnStepInput
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { checkCallOf, checkType, modelOf } from '../core/model.ts'
+import { checkCallOf, modelOf } from '../core/model.ts'
 import { briefFile, briefsFolder, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
+import type { DispatchHold, GoingOn, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
 import { findStarted, hasStarted, mayBeCheck, recordFile } from '../io/agents.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
@@ -336,9 +336,6 @@ async function claimRecord(
     state: 'dispatched',
     report: null,
     agentId: null,
-    type: checkType,
-    job: 'check',
-    item: session,
     tree: null,
     branch: null,
     rounds: 1,
@@ -350,7 +347,7 @@ async function claimRecord(
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
   // The order names it, and a shell's `>` into a folder that does not stand fails.
   if (claimed.kind === 'written') await makeFolder($, scratch)
-  const started = { work: live.work, name, session, conversation, type: checkType }
+  const started = { work: live.work, name, session, conversation }
   return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit }, path }
 }
 
@@ -586,10 +583,8 @@ async function noteSpawn(
   const own = asked?.tree ?? null
   const tree = own?.path ?? null
   const branch = own?.branch ?? null
-  const made: JsonValue[] =
-    own === null ? [] : [{ kind: 'tree', path: own.path, ...(own.commit === null ? {} : { commit: own.commit }) }]
   const record = await changeJson($, scope, recordFile(folder, started.name), asHelper, (old) =>
-    old === null ? null : { agentId, model, tree, branch, lastEventAt: now, created: made },
+    old === null ? null : { agentId, model, tree, branch, lastEventAt: now },
   )
   await hear($, agentId, now, true)
   failOn([index, record])

@@ -135,7 +135,6 @@ export const recorded: Work = {
   remote: null,
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
-  confirmed: '2026-01-02T03:04:05+00:00',
   end: null,
   sessions: [
     {
@@ -190,25 +189,15 @@ export function agentFiles(
     state: 'running',
     report: null,
     agentId,
-    type: 'general-purpose',
-    job: 'check',
-    item: 'shop-1',
     tree,
     branch,
     rounds: 1,
     dispatchedAt: recorded.createdAt,
-    created: [
-      { kind: 'tree', path: tree, commit: '0a1b2c3' },
-      { kind: 'branch', name: branch },
-    ],
     ...change,
   }
   const index = {
-    agentId,
-    workspace: '/shop',
     work: 'shop',
     name,
-    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: recorded.createdAt,

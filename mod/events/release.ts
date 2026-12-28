@@ -1,18 +1,14 @@
 // The end of a tree as Claude Code sees it: whether it takes the tree away once the agent in it has ended.
 import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-code'
-import { workFolder } from '../core/paths.ts'
-import { asHelper, isCutShort, type Started } from '../core/records.ts'
-import type { GoingOn, Scope } from '../core/types.ts'
-import { findStarted, recordFile } from '../io/agents.ts'
+import type { GoingOn } from '../core/types.ts'
+import { findStarted } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { readJson } from '../io/store.ts'
 import { releaseTexts } from '../text/release.ts'
 import { makeScope } from './session.ts'
 
 /**
  * Keeps the unused tree of an agent of orchestra's while a session is live, since a message to an agent whose tree is
- * gone sets it to work in the session's checkout. The tree of an agent that was cut short stays after that too, since
- * Git names no file that it ignores. Every other tree is Claude Code's to take away.
+ * gone sets it to work in the session's checkout. Every other tree is Claude Code's to take away.
  */
 export async function answerRelease(
   $: EngineInterface,
@@ -23,17 +19,9 @@ export async function answerRelease(
   if (agentId === undefined) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
-  const started = await findStarted($, agentId)
-  if (started.kind === 'missing') return run.goOn(e)
   // An entry that cannot be read is there all the same, so its agent is orchestra's.
-  const mayBeCutShort = started.kind === 'unreadable' || (await wasCutShort($, scope, started.value))
+  if ((await findStarted($, agentId)).kind === 'missing') return run.goOn(e)
   // A session nobody can read about may be live.
-  const isKept = mayBeCutShort || (await findLiveSession($, scope).catch(() => true)) !== null
+  const isKept = (await findLiveSession($, scope).catch(() => true)) !== null
   return isKept ? { kept: releaseTexts.kept } : run.goOn(e)
-}
-
-/** Whether the agent was cut short. One whose record cannot be read may have been. */
-async function wasCutShort($: EngineInterface, scope: Scope, { work, name }: Started): Promise<boolean> {
-  const record = await readJson($, recordFile(workFolder(scope.place.roots, work), name), asHelper)
-  return record.kind === 'found' ? isCutShort(record.value) : record.kind === 'unreadable'
 }
