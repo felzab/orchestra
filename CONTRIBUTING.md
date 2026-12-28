@@ -280,10 +280,58 @@ tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request un
 
 ## Releasing
 
-1.0.0 is the first release, and its steps are written with it. One step is settled and
-belongs to every release: move the development tools that Dependabot leaves alone. These are pnpm in
-`packageManager` of `package.json`, Node in `.node-version`, and with a new major release of Node
-`@types/node`.
+The maintainer makes a release. Steps 1 to 5 go into `main` by a pull request, in this order, and step 6
+follows its merge. Whoever updates gets the new version from that merge on, so everything is proven before it.
+
+1. **Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
+   Node in `.node-version`, and with a new major release of Node `@types/node`. `pnpm install` then brings the
+   lockfile in line.
+2. **Look whether the fields of Claude Code's own tools still have their names,** such as `file_path` of
+   `Edit`. No published file holds them, but Claude Code writes them down when it starts in a terminal with a
+   plugin's folder. Start its latest release so in your clone, on Windows in Git Bash, and leave it with `/exit`:
+
+   ```sh
+   CLAUDE_CODE_USE_POWERSHELL_TOOL=1 claude --plugin-dir .
+   pnpm run types
+   ```
+
+   The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. On macOS and Linux
+   it needs PowerShell 7 too, since the type check fails where that file lacks the tool `PowerShell`. An error
+   names a test that still gives a tool the old field. The program reads that field by its name, mostly in
+   `mod/core/tool-calls.ts`: change it there as well. The type check cannot see each field, so compare with the
+   file by eye what `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what
+   `mod/events/search-limit.ts` reads of `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
+3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
+   which this lists:
+
+   ```sh
+   git diff --stat orchestra--v<last version> -- skills guide checklists jobs agents mod
+   ```
+
+   Run all of them where `opus`, which the definitions in `agents/` name, has come to mean a new model since
+   then, and put that model into the commands there.
+4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
+   it and the date. With the old version nobody gets the release.
+5. **Raise the range under `engines`** in the same manifest, and the figure in `README.md`, only where the
+   plugin uses something that Claude Code has had since a later release. Take a release that the desktop app
+   brings too: in a shell that Claude started in the app, `"$CLAUDE_CODE_EXECPATH" --version` prints the app's.
+   No code is kept for an older one.
+6. **Tag it** once the job `gate` is green on the newest commit of `main`, on all three systems:
+
+   ```sh
+   gh run list --workflow gate --branch main --limit 1
+   ```
+
+   Where GitHub had no Mac free, start that job again with **Re-run failed jobs** on the run's page. Tag nothing
+   without the Mac. Then, in a clean checkout of `main`, look at what the first command would tag before you run
+   the second:
+
+   ```sh
+   claude plugin tag --dry-run
+   claude plugin tag --push
+   ```
+
+   The tag reads `orchestra--v<version>`. By it `/orchestra:issue` tells a person that a newer release is out.
 
 ## Settings outside the tree
 
@@ -295,8 +343,8 @@ Run each command in your clone, signed in to the [GitHub CLI](https://cli.github
 line gives to the maintainer answers only to an account that administers the repository.
 
 - **The rules on `main`.** A change arrives only through a pull request, which needs no approval, and
-  with the checks the rule names green. Nobody may force a push or delete the branch, and nobody can
-  bypass the rules.
+  with the check `gate` green. Nobody may force a push or delete the branch, and nobody can bypass the
+  rules.
 
   ```sh
   gh ruleset view 29412380
@@ -312,8 +360,8 @@ line gives to the maintainer answers only to an account that administers the rep
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
   branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
   which GitHub asks for only once the jobs `proofs` are green. It holds the secret
-  `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last command is for the
-  maintainer and prints the secret's name and the day it was stored.
+  `CLAUDE_CODE_OAUTH_TOKEN`. The last command is for the maintainer and prints the secret's name and the day
+  it was stored: the token ends a year after that day. Make a new one only when such a run is next wanted.
 
   ```sh
   gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules[] | .type, .reviewers[]?.reviewer.login"
@@ -350,7 +398,9 @@ line gives to the maintainer answers only to an account that administers the rep
 - **Automatic updates from orchestra's marketplace.** Each person has this switch in their own Claude
   Code: type `/plugin` in a terminal session and open orchestra's entry under **Marketplaces**. It is off
   by default, so a release reaches a person by itself only once they switch it on.
-- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which comes with 1.0.0 and
-  runs the checks with the newest release of Claude Code. GitHub switches it off after 60 days without
-  activity in the repository. One click switches it on again: open the repository's **Actions** tab,
-  choose `watch` in the left sidebar and click **Enable workflow**.
+- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs the checks, and the
+  proofs that need no model, with the newest release of Claude Code. GitHub mails a failed run to whoever last
+  changed the schedule. A run in which only a Mac is red, with no step run, found no free machine: start it
+  again with **Re-run failed jobs**. GitHub switches the schedule off after 60 days without activity in the
+  repository. One click switches it on again: open the repository's **Actions** tab, choose `watch` in the left
+  sidebar and click **Enable workflow**.
