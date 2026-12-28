@@ -58,8 +58,9 @@ a page, which marks the recommended answer too.
 
 Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, or
 where your request leaves nothing open. If you want to look before the work goes into your main version, write
-that into your request. Drafts of a look come only if you ask for them; where the whole look is new, the question
-whether to build it offers them too. What you did not ask for, Claude offers and does not build.
+that into your request. Where Claude set up Git in your folder, the work goes straight into your files; Claude can
+bring the earlier ones back. Drafts of a look come only if you ask for them; where the whole look is new, the
+question whether to build it offers them too. What you did not ask for, Claude offers and does not build.
 
 Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
 your main version. Claude tells you so and offers to open the pull request.
@@ -92,7 +93,7 @@ yes. In all else it stays a work without a plan.
 
 In a large work, above about 5,000 lines, one more agent joins. The first then follows each thing the result keeps,
 such as a payment, to every place that uses it. At `simple` the second looks for the mistake that would do the most
-harm or, above about 20,000 lines, for something you asked for that is missing. At `thorough` there is one agent for
+harm or, from about 20,000 lines on, for something you asked for that is missing. At `thorough` there is one agent for
 each of the two.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
@@ -135,7 +136,8 @@ all of them and keeps their work. Nothing new starts until you type `/orchestra:
 
 ## When you leave
 
-Type `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
+Choose auto mode first, since in the other modes much of the work waits for your permission. Type
+`/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
 conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
 answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
 be undone, Claude builds on by what it recommends and names that to you afterwards. Requests for permission
@@ -145,7 +147,9 @@ night. Orchestra starts nothing at a set hour; Claude Code's own
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
-permissions. In the desktop app the first answer to `/orchestra:away` says what to do.
+permissions. Outside the desktop app Claude Code does not go on by itself after your five-hour limit while
+`/remote-control` is on: a message of yours after the reset lets it go on. In the desktop app the first
+answer to `/orchestra:away` says what to do.
 
 ## After the closing message
 
@@ -161,7 +165,8 @@ takes back the part that was finished last, as long as no other work came behind
 with what waits there. Where several works wait, type the name of one behind it. For something new, type your
 wish there. One conversation works in a folder at a time: the one in which you last typed `/orchestra:start`.
 For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app,
-or start `claude --worktree <name>` in a terminal.
+or start `claude --worktree <name>` in a terminal. Where that work cannot go into your main version from
+there, Claude gives you the one sentence to write in the first folder.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If

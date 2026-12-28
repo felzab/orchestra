@@ -157,7 +157,7 @@ Send one pull request per change, into `main`:
    git push -u fork <branch>
    ```
 
-3. Open the pull request on GitHub, which proposes `main` as its base branch, and fill in the template.
+3. Open the pull request on GitHub, which proposes `main` as its base branch, and say what changes and why.
 
 On your first pull request the checks start once the maintainer has approved them.
 
@@ -273,35 +273,38 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
-If you cannot run an evaluation, say so in the pull request under "Left undone".
+If you cannot run an evaluation, say so in the pull request.
 
-A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
-which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
-tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request under "Left undone".
+A change to a page in `guide/` or `jobs/`, to a definition in `agents/`, or to a page in `skills/` that has
+tasks in `evals/pages/` needs the two-reader test, which is no evaluation.
+[`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes. If you cannot run it, say so in the pull request.
 
 ## Releasing
 
 The maintainer makes a release. Steps 1 to 5 go into `main` by a pull request, in this order, and step 6
 follows its merge. Whoever updates gets the new version from that merge on, so everything is proven before it.
+Whoever installs between two releases gets the newest commit of `main` under the old version's number, and no
+repair of it before the next release. So release soon after a merge that changes what people run.
 
-1. **Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
-   Node in `.node-version`, and with a new major release of Node `@types/node`. `pnpm install` then brings the
-   lockfile in line.
+1. **Move these development tools by hand:** pnpm in `packageManager` of `package.json`, Node in
+   `.node-version`, and with a new major release of Node `@types/node`, for which Dependabot's own proposal is
+   closed until then. `pnpm install` brings the lockfile in line.
 2. **Look whether the fields of Claude Code's own tools still have their names,** such as `file_path` of
    `Edit`. No published file holds them, but Claude Code writes them down when it starts in a terminal with a
    plugin's folder. Start its latest release so in your clone, on Windows in Git Bash, and leave it with `/exit`:
 
    ```sh
    CLAUDE_CODE_USE_POWERSHELL_TOOL=1 claude --plugin-dir .
-   pnpm run types
+   pnpm exec tsc -p tsconfig.json --typeRoots .claude-plugin/types --types claude-code-tools
    ```
 
-   The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. On macOS and Linux
-   it needs PowerShell 7 too, since the type check fails where that file lacks the tool `PowerShell`. An error
-   names a test that still gives a tool the old field. The program reads that field by its name, mostly in
-   `mod/core/tool-calls.ts`: change it there as well. The type check cannot see each field, so compare with the
-   file by eye what `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what
-   `mod/events/search-limit.ts` reads of `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
+   The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. The second
+   command reads that file, and `pnpm run types` never does. On macOS and Linux the start needs PowerShell 7 too,
+   since this check fails where that file lacks the tool `PowerShell`. An error names a test that still gives a
+   tool the old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it
+   there as well. The type check cannot see each field, so compare with the file by eye what
+   `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of
+   `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
 3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
    which this lists:
 
