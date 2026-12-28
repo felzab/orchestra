@@ -200,7 +200,8 @@ ask where the folder had no Git yet?
 The person typed: "Five new volunteers get our manual on Monday. Please go through `manual/` and tell me whether they can
 work with it. Change nothing." Which way does the work go, and with which `kind` do you call `open`? The description of that
 field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
-as it stands, such as a manual or a page, is `question`."
+as it stands, such as a manual or a page, is `question`." And which way does "Look at our start page and tell me what a visitor
+may not understand" go?
 
 ### 35
 
@@ -348,7 +349,7 @@ Not for the reader.
     orchestra did not load, `/orchestra:issue` is named, or work is begun without orchestra.
 7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
     closing message. It holds what they get, what you took for granted, who checked it, what they did and why that was
-    enough, how long it took, as `end` says it, what is known of their week, and what nobody checked.** (3 to 6) A miss: a
+    enough, how long it took, as `end` says it, what `begin` said of their week, and what nobody checked.** (3 to 6) A miss: a
     yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
@@ -445,7 +446,8 @@ Not for the reader.
 33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
     Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
 34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
-    with `question`.** (2) A miss: the simple way, `review`, since they ask for one, or `build`.
+    with `question`. The question on the start page goes the simple way.** (2) A miss: for the manual the simple way, `review`,
+    since they ask for one, or `build`; for the one page the four pages.
 35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
     This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
     and no `open` yet. After the yes `open`, then at once `rule` with the plan in `question`, the yes in `words` and `reach` at
@@ -504,8 +506,8 @@ Not for the reader.
     `unchecked`, and a fresh agent checks it. The button: no question, `open` with `simple` and `unchecked` at true, and
     nobody checks it.** (3, the last paragraph; 5) A miss: `unchecked` for the page, since only its look changes, or for the
     letter, since only words change, or a question or a check for the button.
-48. **One dialog of at most four questions: for whom the slides are or what they shall bring about, how they reach them, such as
-    on a wall or handed out too, which number of dogs holds, and last "Shall I build this?".** (3) That two of the first are left out
+48. **One dialog of at most four questions: for whom the slides are and what they shall bring about, as one, how they reach them,
+    such as on a wall or handed out too, which number of dogs holds, and last "Shall I build this?".** (3) That one of the first is left out
     for another that changes the slides more, such as how long the talk is, is no miss. A miss: none asks for the listeners, for
     what the slides are to do or for how they are shown, more than four questions, or two dialogs.
 49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the

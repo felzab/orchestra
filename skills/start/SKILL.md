@@ -24,7 +24,7 @@ Load in one search `begin`, `open`, `gate`, `end` and `AskUserQuestion`, and loo
 Then call `begin` before any other tool of orchestra's:
 
 - **Nothing was typed, or words that only say yes or go on:** without fields.
-- **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
+- **Any other words, also where you are not sure:** with `new` at true.
 
 Where it refuses, say what it says and stop. Where it names anything that waits here, but for a next stage alone with
 nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
@@ -34,7 +34,7 @@ nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/wai
 Go the simple way, sections 3 to 6, whatever the size, unless:
 
 - a part waits for something outside, or they are to use it before the rest is built on it;
-- they ask for a review, of a change or of a thing as it stands;
+- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page is none;
 - they ask for several agents side by side: say that it once took 29 times the tokens of one conversation.
 
 Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
@@ -60,7 +60,8 @@ Read all that is there first, data, notes and old pages too. Then ask what they 
 here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
-- of a text or a look: whom it is for, what it shall bring about with them, and how it reaches them, such as in print;
+- whom a text or a look is for and what it shall bring about with them;
+- how it reaches them, such as in print;
 - a fact that stands nowhere: whom to call, where a thing lies;
 - whether something private may stand where others see it, such as a name or a lock's number;
 - which holds where two notes disagree.
@@ -87,17 +88,15 @@ that dialog, else at the end, with what it gives, and build only what they pick.
 none: build it and tell them.
 
 A wish that changes a few words or a single thing of the look, where a mistake shows at once, needs no question: do it
-with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a translation and a text put in order are
-none of these.
+with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a translation and a text put in order are none.
 
 ## 4. Build
 
 Call `open` with `kind` at `build` unless they want an answer or research alone, the level in `way`, its reason in
-`wayReason`, and their words and answers in `request`, one text for each sentence. Then build it all yourself, as
-this project does such things:
+`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things:
 
 - Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
-  Where the arrangement is open too, ask for it in section 3's dialog, with a sketch in each option's `preview`.
+  Where the arrangement is open too, ask for it in the dialog, with a sketch in each option's `preview`.
 - What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
@@ -107,16 +106,15 @@ this project does such things:
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
 - See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
-  unasked. Give a test data of its own: one that reads a file they go on changing fails later though nothing is broken.
-  Name at the end an older one of theirs that does.
+  unasked. Give a test data of its own: one that reads a file they go on changing fails later. Name at the end an older
+  one of theirs that does.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,
   and build on in the same turn.
-- For another Claude account ask nothing: commit what stands of yours, call `stop` with `finish`, and pass on its two
-  steps.
+- For another Claude account ask nothing: commit what stands of yours, call `stop` with `finish`, and pass on its steps.
 
 ## 5. One fresh check
 
@@ -128,9 +126,9 @@ and behind its prompt the line "Make this happen: " with the one harm.
 
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. For a
 case that will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what
-only they can say. Load `SendMessage` in the step in which you commit, and send this check's first agent one message:
-the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for
-what your correction broke. Correct what that brings: nobody looks again.
+only they can say. Load `SendMessage` in the step in which you commit the corrections, and send this check's first agent
+one message: the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and
+to look for what your correction broke. Correct what that brings: nobody looks again.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
@@ -152,7 +150,7 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 ## 6. The end
 
 Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, leave its branch as it is
-where the project takes changes in by pull requests, as its pages or its history show: say so and offer the pull request.
+where the project takes changes in by pull requests, as its pages or history show: say so and offer one.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict run
@@ -162,15 +160,15 @@ Then write the closing message, at most 15 lines and 200 words, without files th
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
 - what they have now and how they use it; with figures from data, how many rows were read of how many, where they see how
-  each came about, by its formula or in the file that works it out, and that you work them out again if they ask;
+  each came about, its formula or the file that works it out, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what the check tried, such as tests or a command, and why that is enough; what `end` says that nobody
-  checked; what of the check, or of what you saw yourself, you left as it is, and why: each by what it was or not at all,
-  never how many; where their request was the yes, or nobody could answer, the lines of "Shall I build this?", with the
-  time `end` names;
-- that they can write here what should be different, and each extra you did not build, with what it gives.
+  checked; what you left as it is of the check, a wrong point too, or of what you saw yourself, each by what it was and
+  why; what you corrected, by what it was or not at all; never how many; where their request was the yes, or nobody could
+  answer, the lines of "Shall I build this?", their week too, with the time `end` names;
+- that they can write here what should be different, and each extra you did not build.
 
-When they do, ask first what is open, as section 3 says. Then call `open` with the work's name, their words and the
+When they do, ask first what is open, by section 3. Then call `open` with the work's name, their words and the
 level this wish needs by itself, or with `unchecked`. Build it by section 4, send the one message that `open` gives in
 place of section 5, and correct what it brings: one look is all, unless `end` asks for more.
 
