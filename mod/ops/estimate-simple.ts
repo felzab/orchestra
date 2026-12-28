@@ -224,7 +224,7 @@ export async function sayEnd(
     if (isPart) return soFar
     // One that another conversation took up lay idle since its start.
     const building = texts.building(session.conversations.length > 1 ? null : began, past, now)
-    return namedBy === 'claude' && lines === 0 ? `${building} ${texts.toldBefore}` : building
+    return namedBy === 'claude' ? `${building} ${texts.toldBefore}` : building
   }
   const check = [Date.parse(sentAt), past.count, past.rest, now] as const
   return isPart ? (texts.endsSoFar(...check) ?? soFar) : texts.ends(...check)
