@@ -1,5 +1,5 @@
 // Records what the person answered on a page. The handler of a prompt calls `recordAnswers` by itself, and the coordinator
-// calls the operation where that handler failed, so the same block may come twice.
+// calls the operation where that handler failed or the answers came as a notice, so the same block may come twice.
 //
 // The order of the writes is: all rulings at once, then the open questions, then the page's round. A block that comes again
 // adds no ruling, and closes what a break between them left open.
