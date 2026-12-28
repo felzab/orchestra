@@ -16,6 +16,9 @@ const keptOpening = 'Two things kept here:'
 /** The line behind the prompt that has an agent read how the work is made and check nothing. */
 export const howMadeLine = 'How is it made?'
 
+/** How the call of a check becomes the one that has somebody read how the work is made. */
+const asReader = `alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt`
+
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
  * and one harm to look for, and named the most of the faults that were known, though from few readings. So nothing is added
@@ -210,7 +213,7 @@ export const checkTexts = {
   /** Why a large check waits, where nobody has answered yet on how the work is made. `reader` is who reads it now, or `null`. */
   unread: (reader: string | null): string =>
     reader === null
-      ? `More than about ${grouped(linesOfLargeCheck)} lines are to be checked, and nobody has read how they are made. First make this call once, alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt. ` +
+      ? `More than about ${grouped(linesOfLargeCheck)} lines are to be checked, and nobody has read how they are made. First make this call once, ${asReader}. ` +
         'Correct what its answer names, and then make this one again. Where most of these lines are data or were written by a program, that reading can be left out.'
       : `\`${reader}\` is still reading how it is made. Wait for its answer, correct what it names, and then make this call again.`,
 
@@ -220,6 +223,9 @@ export const checkTexts = {
   /** The same for whoever goes on with the work later, in front of the call. `page` holds that answer. */
   correctFirst: (page: string): string =>
     `Somebody has read how the work is made, and what they named stands in \`${page}\`. Work off what of it is still open before you make the call below. ${checkTexts.correct}`,
+  /** In its place where `reader` broke off before it answered, as where its conversation ended. */
+  readerLost: (reader: string): string =>
+    `\`${reader}\` was to read how the work is made and broke off before it answered. Make the call below once before, ${asReader}, and wait for its answer.`,
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',

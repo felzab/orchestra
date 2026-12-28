@@ -74,6 +74,8 @@ export interface Checked {
   readonly read: Look | null
   /** The same as long as nobody was asked since to check the work, and else `null`. */
   readonly toCorrect: Look | null
+  /** Whoever went out last in this session to read it, as long as nobody was asked since to check the work and no answer is there, or `null`. */
+  readonly unanswered: Helper | null
   /** Whether somebody went out in this session, and not a message alone, also where that one went to somebody in their place. */
   readonly isByNew: boolean
 }
@@ -103,11 +105,11 @@ export function checkedIn(session: Session, agents: readonly Helper[], reports: 
     return [{ ...lookOf(report), askedAt, isOneHarm: hasOneHarm(checker), isAgain: round > 1 || isInPlace(checker) }]
   })
   const askedAt = [...checkers.map(sentAt), ...ofSession.flatMap((line) => (line.kind === 'messaged' && checkers.some(({ name }) => name === line.agent) ? [Date.parse(line.at)] : []))]
-  const read = readers
-    .filter((one) => one.session === session.name)
-    .toSorted((one, other) => sentAt(one) - sentAt(other))
-    .flatMap(({ name }) => answerOfReader(name, reports) ?? [])
-    .at(-1)
+  const isLast = (at: number): boolean => askedAt.every((one) => one <= at)
+  const own = readers.filter((one) => one.session === session.name).toSorted((one, other) => sentAt(one) - sentAt(other))
+  const reader = own.at(-1)
+  const read = own.flatMap(({ name }) => answerOfReader(name, reports) ?? []).at(-1)
+  const toCorrect = read !== undefined && isLast(Date.parse(read.at)) ? lookOf(read) : null
   // Two calls of one message go out within a second, and whoever of them answers first is not the first for that.
   const byName = (one: AskedLook, other: AskedLook): number => one.name.localeCompare(other.name, 'en', { numeric: true })
   return {
@@ -116,7 +118,8 @@ export function checkedIn(session: Session, agents: readonly Helper[], reports: 
     checkers,
     readers,
     read: read === undefined ? null : lookOf(read),
-    toCorrect: read === undefined || askedAt.some((at) => at > Date.parse(read.at)) ? null : lookOf(read),
+    toCorrect,
+    unanswered: toCorrect === null && reader !== undefined && isLast(sentAt(reader)) ? reader : null,
     isByNew: checkers.some((one) => one.session === session.name && !isInPlace(one)),
   }
 }

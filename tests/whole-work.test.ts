@@ -1716,6 +1716,20 @@ test('a work in which nothing was worth a change ends though nobody checked it, 
   }
 })
 
+test('a reader that was cut off is named with the call that sends another, until somebody was sent to check', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(120))
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  const isNamed = async (): Promise<boolean> => (await folder.call('begin')).text.includes('`CHECK-2` was to read how the work is made')
+  for (const one of folder.listed) one.status = 'running'
+  expect(await isNamed()).toBe(false)
+  await folder.moveOn('c-later')
+  expect(await isNamed()).toBe(true)
+  await folder.send(text, '')
+  expect(await isNamed()).toBe(false)
+})
+
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
   for (const isLogged of [true, false]) {
     const folder = folderOf()
