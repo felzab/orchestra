@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { isMatched } from '../core/globs.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, workFile } from '../core/paths.ts'
-import { asLogLine, asWork, isOfKind, type Session, type Work } from '../core/records.ts'
+import { asLogLine, asWork, isOfKind, type LogLine, type Session, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { mayRun } from '../io/command-approval.ts'
@@ -68,6 +68,12 @@ export async function gateStand(
   return red === undefined ? { kind: 'passed' } : { kind: 'failed', command: red.command, exitCode: red.exitCode }
 }
 
+/** The newest run in which this very command passed: the commit it ran on, and how long it took. */
+export const lastPassOf = (lines: readonly LogLine[], command: string): { readonly commit: string; readonly seconds: number } | undefined =>
+  lines
+    .flatMap((line) => (isOfKind(line, 'gateRan') ? line.commands.map((ran) => ({ ...ran, commit: line.commit })) : []))
+    .findLast((ran) => ran.command === command && ran.exitCode === 0)
+
 /** What is due of these commands. `gate` runs none the person said no to in this conversation, so nothing waits for one. */
 async function dueOf($: EngineInterface, scope: Scope, commands: readonly string[]): Promise<GateStand> {
   const answers = await Promise.all(commands.map((command) => mayRun($, scope, command, false)))
@@ -93,11 +99,9 @@ export async function findDue($: EngineInterface, at: At, checks: readonly Check
   const session = work.kind === 'found' ? (findOpenSession(work.value) ?? work.value.sessions.at(-1)) : undefined
   const began = session?.beganAt === undefined ? null : await commitAt($, workspace, session.beganAt)
   if (unreadable.length > 0 || began === null) return checks.map(({ command }) => command)
-  const runs = items.filter((line) => isOfKind(line, 'gateRan'))
   const due: string[] = []
   for (const { command, paths } of checks) {
-    const passed = runs.findLast(({ commands }) => commands.some((one) => one.command === command && one.exitCode === 0))
-    if (isMatched(paths, await changedSince($, at, began, passed?.commit ?? null))) due.push(command)
+    if (isMatched(paths, await changedSince($, at, began, lastPassOf(items, command)?.commit ?? null))) due.push(command)
   }
   return due
 }

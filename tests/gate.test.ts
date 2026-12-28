@@ -251,6 +251,26 @@ test('a command that fails keeps none behind it from running, and the answer nam
   expect(text).not.toContain('> output of make books')
 })
 
+test('a command that passed is called slower from a minute on, where it took twice as long as the last time it passed', async () => {
+  const ranFor = (seconds: number, exitCode = 0): string =>
+    lineOf('gateRan', { commit: 'c0', commands: [{ command: till, exitCode, seconds, output: 'o' }] })
+  for (const [lines, seconds, code, said] of [
+    [[ranFor(30)], 60, 0, 'after 60 seconds, 30 when it last passed. '],
+    [[ranFor(29)], 59, 0, 'after 59 seconds. '],
+    [[ranFor(150)], 300, 0, 'after 300 seconds, 150 when it last passed. '],
+    [[ranFor(150)], 299, 0, 'after 299 seconds. '],
+    // A run that failed may have ended early, so it is neither compared nor compared with.
+    [[ranFor(150), ranFor(1, 1)], 299, 0, 'after 299 seconds. '],
+    [[ranFor(150), ranFor(400, 1)], 300, 0, 'after 300 seconds, 150 when it last passed. '],
+    [[ranFor(30)], 60, 1, 'after 60 seconds. '],
+    [[], 60, 0, 'after 60 seconds. '],
+  ] as const) {
+    const made = shop({ gate: till, changes: ['till/a.ts'], lines: () => lines, codes: { [till]: code }, answers: ['Run it'] })
+    made.during.do = () => made.$.clock.sleep(seconds * 1000)
+    expect((await made.call()).text).toContain(`with exit code ${String(code)} ${said}`)
+  }
+})
+
 test('a line of minified code reaches the answer by its first 300 characters alone, and the file holds it whole', async () => {
   const prints = `short\n${'\u{1F9FE}'.repeat(5000)}\n`
   const made = shop({ gate: till, prints, codes: { [till]: 1 }, answers: ['Run it'] })
