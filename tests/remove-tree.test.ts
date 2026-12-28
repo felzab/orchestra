@@ -148,13 +148,13 @@ test('a tree goes with all that was left in it and with its branch, and no commi
       'the tree is gone and its branch is not',
       (one) => {
         one.commit()
-        one.inMain('worktree', 'remove', inTree)
+        one.inMain('worktree', 'remove', '--force', inTree)
       },
     ],
     [
       'both are gone',
       (one) => {
-        one.inMain('worktree', 'remove', inTree)
+        one.inMain('worktree', 'remove', '--force', inTree)
         one.inMain('branch', '-D', branch)
       },
     ],
@@ -191,7 +191,7 @@ test('a tree that somebody locked, whose agent runs or that git does not list as
       (one) => {
         one.links.delete(`${inTree}/ignored/link`)
         one.files.delete(`${inTree}/found.txt`)
-        one.inMain('worktree', 'remove', inTree)
+        one.inMain('worktree', 'remove', '--force', inTree)
         one.inMain('branch', '-D', branch)
         one.links.set(inTree, 'C:/mine')
       },

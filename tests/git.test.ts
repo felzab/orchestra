@@ -17,7 +17,8 @@ test('a call the made-up git does not know, or would have to guess at, throws an
     [['commit', '--allow-empty', '-m', 'one', '-m', 'two'], 'does not know'],
     [['branch', '-D', 'main', 'till'], 'does not know'],
     [['checkout', '--', 'app/[id].txt'], '--literal-pathspecs'],
-    [['restore', 'a.txt'], '--staged --worktree'],
+    [['reset'], 'does not know'],
+    [['worktree', 'remove', 'till'], '"--force" alone'],
     [['ls-files'], 'from the top', '/shop/sub'],
     [['rev-parse', '--git-path', 'MERGE_HEAD'], '--verify --quiet'],
     [['status', '--porcelain'], 'missing', '/shop/nowhere'],
@@ -76,14 +77,14 @@ test('where a file cannot be read or replaced each command ends, and leaves the 
     [0, '?? new.txt\n'],
   ])
   await $.fs.write('/shop/held.txt', 'mine')
-  expect(await after('restore', '--source=HEAD', '--staged', '--worktree', '--', 'held.txt')).toEqual([
+  expect(await after('checkout', '--', 'held.txt')).toEqual([
     [255, ''],
     [0, ' M held.txt\n?? new.txt\n'],
   ])
   made.held.clear()
   made.unreadable.add('/shop/held.txt')
-  expect(await after('add', '-A', '--ignore-errors')).toEqual([
-    [1, ''],
-    [0, ' M held.txt\nA  new.txt\n'],
+  expect(await after('add', '-A')).toEqual([
+    [128, ''],
+    [0, ' M held.txt\n?? new.txt\n'],
   ])
 })

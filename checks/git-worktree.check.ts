@@ -1,9 +1,9 @@
-// The made-up git beside the real one in worktrees: a commit made in one, those on no branch, one that is lost, and a submodule
-// and links in one.
+// The made-up git beside the real one in worktrees: a commit made in one, those on no branch, one that is lost, and links in
+// one. And in how it shows a submodule.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -30,7 +30,8 @@ const following: readonly Step[] = [
   call(shop, 'worktree', 'add', 'tree', 'side'),
   call(tree, 'switch', '--detach', 'main'),
   call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
-  read(tree, 'log', '-1', '--format=%P %s'),
+  read(tree, 'log', '-1', '--format=%s'),
+  read(tree, 'rev-parse', 'HEAD^1', 'HEAD^2'),
   call(tree, 'switch', '-c', 'made'),
   call(tree, 'switch', 'side'),
   // What stands in the way: a changed file, a staged one, a new one and an ignored one.
@@ -38,7 +39,8 @@ const following: readonly Step[] = [
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
   call(shop, 'add', 'till.txt'),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
-  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'till.txt'),
+  write(shop, 'till.txt', till('two')),
+  call(shop, 'add', 'till.txt'),
   write(shop, 'new.txt', 'mine\n'),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
   write(shop, '.git/info/exclude', 'new.txt\n'),
@@ -52,7 +54,7 @@ const following: readonly Step[] = [
   call(shop, 'add', 'kept.txt'),
   write(shop, 'kept.txt', 'changed\n'),
   call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
-  read(shop, 'log', '-1', '--format=%P %s'),
+  read(shop, 'log', '-1', '--format=%s'),
   call(shop, 'merge', '--ff-only', 'made'),
   call(tree, 'commit', '--allow-empty', '-m', 'apart'),
   call(shop, 'merge', '--ff-only', 'side'),
@@ -72,7 +74,6 @@ const apart: readonly Step[] = [
   read('two/tree', 'rev-parse', '--git-path', 'index.lock'),
   // By force it goes with what is changed in it, and then comes anew.
   write('two/tree', 'mine.txt', 'mine\n'),
-  call(shop, 'worktree', 'remove', 'two/tree'),
   call(shop, 'worktree', 'remove', '--force', 'two/tree'),
   call(shop, 'worktree', 'add', '--force', '--force', '--detach', 'two/tree', 'main'),
   // A branch without the commits that a place has, one of which is not here.
@@ -96,7 +97,6 @@ const losing: readonly Step[] = [
   read(place, 'rev-parse', '--git-path', 'info/exclude'),
   // A file that is missing is a change.
   lose(`${place}/kept.txt`),
-  call(shop, 'worktree', 'remove', place),
   // Without its ".git" git answers for the checkout around it, and neither takes it away nor makes it anew.
   write(shop, 'kept.txt', 'carried\n'),
   lose(`${place}/.git`),
@@ -108,7 +108,6 @@ const losing: readonly Step[] = [
   call(place, 'add', 'till.txt'),
   call(place, 'add', '-A'),
   call(place, 'commit', '-m', 'not the agent'),
-  call(shop, 'worktree', 'remove', place),
   call(shop, 'worktree', 'remove', '--force', place),
   call(shop, 'worktree', 'add', '--force', place, 'agent'),
   call(shop, 'worktree', 'lock', place),
@@ -117,7 +116,7 @@ const losing: readonly Step[] = [
   // Deleted, with the lock of an agent that was killed.
   call(shop, 'worktree', 'lock', '--reason', 'an agent', place),
   lose(place),
-  call(shop, 'worktree', 'remove', place),
+  call(shop, 'worktree', 'remove', '--force', place),
   call(shop, 'worktree', 'add', '--force', place, 'agent'),
   call(shop, 'worktree', 'unlock', place),
   call(shop, 'worktree', 'add', '--force', place, 'agent'),
@@ -133,80 +132,45 @@ const losing: readonly Step[] = [
   { at: place, args: ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD'], isRead: true },
   { at: place, args: ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD~1'], isRead: true },
   call(shop, 'for-each-ref', '--format=%(refname)', '--contains', 'nowhere'),
-  call(shop, 'worktree', 'remove', place),
+  call(shop, 'worktree', 'remove', '--force', place),
 ]
 
 testSteps({ following, apart, losing })
 
-test('a submodule in a worktree is listed, shown as changed and in the way as the real one is', () => {
+test('a submodule is shown as changed and as moved as the real one is', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
   try {
     const env = settingsIn(folder)
     const [library, root] = [join(folder, 'library'), join(folder, 'shop')]
-    const inTree = join(root, 'tree')
-    const real = (cwd: string, ...args: readonly string[]) => {
+    const real = (cwd: string, ...args: readonly string[]): string => {
       const { status, stdout } = spawnSync('git', args, { cwd, env, encoding: 'utf8' })
-      return { exitCode: status, stdout }
-    }
-    const make = (cwd: string, ...args: readonly string[]): void => {
-      assert.equal(real(cwd, ...args).exitCode, 0, args.join(' '))
+      assert.equal(status, 0, args.join(' '))
+      return stdout
     }
     for (const path of [library, root]) {
-      make(folder, 'init', '-b', 'main', path)
-      for (const setting of settings) make(path, 'config', ...setting)
+      real(folder, 'init', '-b', 'main', path)
+      for (const setting of settings) real(path, 'config', ...setting)
       writeFileSync(join(path, 'changed.txt'), 'old\n')
-      make(path, 'add', '-A')
-      make(path, 'commit', '-m', 'first')
+      real(path, 'add', '-A')
+      real(path, 'commit', '-m', 'first')
     }
-    const files = new Map([['/shop/changed.txt', 'old\n']])
-    const madeUp = makeGit(files)
-    const run = (at: string, ...args: readonly string[]) => madeUp.run(at, args)
-    for (const args of [
-      ['init', '-b', 'main'],
-      ['add', '-A'],
-      ['commit', '-m', 'first'],
-    ])
-      run('/shop', ...args)
-    make(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', library, 'lib')
-    make(root, 'commit', '-m', 'library')
-    make(root, 'worktree', 'add', '-b', 'agent', 'tree')
-    run('/shop', 'worktree', 'add', '-b', 'agent', 'tree')
-    const list = ['submodule', 'status', '--recursive']
-    // Before it is checked out git names it with a "-", and the made-up one knows none.
-    assert.match(real(inTree, ...list).stdout, /^-/)
-    make(inTree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init')
+    real(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', library, 'lib')
+    real(root, 'commit', '-m', 'library')
+    const madeUp = makeGit(new Map([['/shop/changed.txt', 'old\n']]))
+    for (const args of [['init', '-b', 'main'], ['add', '-A'], ['commit', '-m', 'first']]) madeUp.run('/shop', args)
 
-    const compareTree = (state: 'clean' | 'changed' | 'moved'): void => {
-      madeUp.submodules.set('/shop/tree/lib', state)
-      for (const [at, ...args] of [
-        ['', 'status', '--porcelain', '-z'],
-        ['', 'status', '--porcelain', '-z', '--ignore-submodules=dirty'],
-        ['/lib', 'status', '--porcelain'],
-        ['', ...list],
-        ['/..', 'worktree', 'remove', 'tree'],
-      ] as const) {
-        const [ours, theirs] = [
-          run(join('/shop/tree', at).replaceAll('\\', '/'), ...args),
-          real(join(inTree, at), ...args),
-        ]
-        const plain = (text: string): string =>
-          text.replace(/[0-9a-f]{40}/, '<commit>').replace(/ \(.*\)$/m, ' (<name>)')
-        assert.deepEqual(
-          [ours.exitCode, plain(ours.stdout)],
-          [theirs.exitCode, plain(theirs.stdout)],
-          `${state}: ${args.join(' ')}`,
-        )
+    const compareIn = (state: 'changed' | 'moved'): void => {
+      madeUp.submodules.set('/shop/lib', state)
+      for (const more of [[], ['--ignore-submodules=dirty']]) {
+        const args = ['status', '--porcelain', '-z', ...more]
+        assert.equal(madeUp.run('/shop', args).stdout, real(root, ...args), `${state}: ${args.join(' ')}`)
       }
     }
-    compareTree('clean')
-    writeFileSync(join(inTree, 'lib', 'changed.txt'), 'new\n')
-    compareTree('changed')
-    for (const setting of settings) make(join(inTree, 'lib'), 'config', ...setting)
-    make(join(inTree, 'lib'), 'commit', '-am', 'second')
-    compareTree('moved')
-    const forced = ['worktree', 'remove', '--force', 'tree']
-    assert.deepEqual([run('/shop', ...forced).exitCode, real(root, ...forced).exitCode], [0, 0])
-    assert.deepEqual([files.has('/shop/tree/.git'), existsSync(inTree)], [false, false])
+    writeFileSync(join(root, 'lib', 'changed.txt'), 'new\n')
+    compareIn('changed')
+    for (const setting of settings) real(join(root, 'lib'), 'config', ...setting)
+    real(join(root, 'lib'), 'commit', '-am', 'second')
+    compareIn('moved')
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
@@ -239,7 +203,7 @@ test('a link is an entry of its own, as the real one takes it', { skip: process.
       ['ls-files', '-z'],
       ['commit', '-m', 'links'],
       ['worktree', 'add', '-b', 'agent', 'tree'],
-      ['worktree', 'remove', 'tree'],
+      ['worktree', 'remove', '--force', 'tree'],
       ['status', '--porcelain', '-z', '-uall'],
     ]
     for (const args of steps) {

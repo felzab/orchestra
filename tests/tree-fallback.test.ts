@@ -300,7 +300,7 @@ test("the agent's next turn begins once with a note on its new tree and its set-
     await one.told('a7')
     one.lose()
     if (hasLanded) {
-      one.git.run('/shop', ['worktree', 'remove', path])
+      one.git.run('/shop', ['worktree', 'remove', '--force', path])
       one.git.run('/shop', ['branch', '-D', branch])
     }
     await remakeTree(one.$, one.scope, one.recordNow())
