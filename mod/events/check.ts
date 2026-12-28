@@ -102,12 +102,12 @@ const liesInOne = (path: string, folders: readonly (string | null)[]): boolean =
   folders.some((folder) => folder !== null && liesIn(path, folder))
 
 /** The whole of the command by which orders and messages have an agent bring its tree to a commit. */
-const stepToCommit = /^git checkout --detach ([0-9a-f]{40})$/
+const stepToCommit = /^git checkout --detach ([0-9a-f]{7,40})$/
 
 /**
- * Whether the command does nothing but bring the agent's own tree to a commit that its order or a message to it names. Without
- * `--force` git keeps what the agent changed there. Another form of it, or a hash the agent found itself, is left to Claude
- * Code.
+ * Whether the command does nothing but bring the agent's own tree to a commit that its order or a message to it names, by the
+ * hash that stands there, a short one too. Without `--force` git keeps what the agent changed there. Another form of it, or a
+ * hash the agent found or cut itself, is left to Claude Code.
  */
 async function isStepToCommit($: EngineInterface, scope: Scope, { command, agentId, leavesSandbox }: ShellCall): Promise<boolean> {
   const [, commit] = stepToCommit.exec(command) ?? []
