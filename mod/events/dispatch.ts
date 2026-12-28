@@ -19,6 +19,7 @@ import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
 import { findStarted, hasStarted, isName, isOwnType, mayBeCheck, recordFile } from '../io/agents.ts'
+import type { Noting } from '../io/command-approval.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live, look } from '../io/holder.ts'
@@ -240,7 +241,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     } as unknown as E
   }
 
-  if (treeRoot !== null) await askSetUp(steps, scope, settings)
+  const answered = treeRoot === null ? [] : await askSetUp(steps, scope, settings)
   const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
@@ -269,7 +270,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     // One that ran in the foreground has reported by now, so nothing waits for it.
     const helper = grown === null ? null : await readJson($, record, asHelper)
     const isBack = helper?.kind === 'found' && helper.value.report !== null
-    return withContext(result, [...taken, ...(grown === null || isBack ? [] : [grown])])
+    return withContext(result, [...answered, ...taken, ...(grown === null || isBack ? [] : [grown])])
   }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
@@ -291,12 +292,12 @@ async function goOnUnordered<E extends ToolCallInput>(
   { scope, steps, unsaved }: { readonly scope: Scope; readonly steps: StartSteps; readonly unsaved: readonly string[] },
 ): Promise<ToolCallResult> {
   const { isolation } = e as unknown as Readonly<Record<string, unknown>>
-  if (isolation === 'worktree') await askSetUp(steps, scope, await readSettings($, scope))
+  const answered = isolation === 'worktree' ? await askSetUp(steps, scope, await readSettings($, scope)) : []
   const id = e.tool_use_id
   unordered.set(id, scope)
   try {
     const result = await run.goOn(e)
-    return withContext(result, [...unsaved, ...((await takeSpawned(id)) ?? [])])
+    return withContext(result, [...unsaved, ...answered, ...((await takeSpawned(id)) ?? [])])
   } finally {
     unordered.delete(id)
     spawned.delete(id)
@@ -329,11 +330,15 @@ async function closeWaiting(
 
 /**
  * Puts the command of the tree's set-up to the person at the `Agent` call, where the project has one. The dispatch goes on
- * whatever comes of it: the set-up asks again, by then without a dialog, and says itself what did not run.
+ * whatever comes of it: the set-up asks again, by then without a dialog, and says itself what did not run. It gives what
+ * the person answered in words of their own.
  */
-async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings): Promise<void> {
+async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings): Promise<readonly string[]> {
   const { value } = inForce['tree.setup']
-  if (typeof value === 'string') await steps.mayRun(scope, value)
+  const notes: string[] = []
+  const noting: Noting = { ...scope, notes }
+  if (typeof value === 'string') await steps.mayRun(noting, value)
+  return notes
 }
 
 /**

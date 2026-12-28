@@ -3,13 +3,16 @@ import type { EngineInterface } from 'claude-code'
 import { policiesFolder } from '../core/paths.ts'
 import { asPolicy, type Policy } from '../core/records.ts'
 import { entryId, timeAt, toHex } from '../core/time.ts'
-import type { Approval, JsonValue, Scope } from '../core/types.ts'
+import type { Approval, Call, JsonValue, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
 import { look } from './holder.ts'
 import { askInParts } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
 import { maskWords } from './words.ts'
+
+/** A scope that can take a sentence for whoever made the call. */
+export type Noting = Scope & Partial<Pick<Call, 'notes'>>
 
 /** The longest a call waits for another call's dialog, in milliseconds: Claude Code ends a handler after 20 minutes. */
 const waitLimit = 15 * 60_000
@@ -25,7 +28,7 @@ let asking: Scope | null = null
  * and calls that come while the dialog stands wait for its answer. With `mayAsk` false no dialog is shown, and a command the
  * person has not judged is `unasked`: so the set-up of a tree asks, since the `Agent` call before it has put the question.
  */
-export async function mayRun($: EngineInterface, scope: Scope, command: string, mayAsk = true): Promise<Approval> {
+export async function mayRun($: EngineInterface, scope: Noting, command: string, mayAsk = true): Promise<Approval> {
   const known = await answerTo($, scope, command)
   if (known !== 'unasked' || !mayAsk) return known
   if (asking !== null && !asking.signal.aborted) {
@@ -61,8 +64,11 @@ async function waitFor($: EngineInterface, scope: Scope, other: Scope): Promise<
   }
 }
 
-/** Shows every command of the project's file that has no answer yet, this one among them, and keeps a yes or a no. */
-async function ask($: EngineInterface, scope: Scope, command: string): Promise<void> {
+/**
+ * Shows every command of the project's file that has no answer yet, this one among them, and keeps a yes or a no. Other
+ * words go to whoever called, by `notes`.
+ */
+async function ask($: EngineInterface, scope: Noting, command: string): Promise<void> {
   const { inForce } = await readSettings($, scope)
   const answers = await answersTo($, scope, [...commandsOf(inForce), command])
   // Another call may have had its answer since this one looked.
@@ -71,9 +77,12 @@ async function ask($: EngineInterface, scope: Scope, command: string): Promise<v
   const [yes, no] = [approvalTexts.yes(shown.length), approvalTexts.no(shown.length)]
   const asked = await askInParts($, { ...approvalTexts.question(shown), options: [yes, no], no })
   if (asked.kind === 'notOpened') $.ui.log(approvalTexts.notAsked(shown.length, asked.reason))
-  if (asked.kind !== 'answered') return
+  if (asked.kind === 'closed' || asked.kind === 'notOpened') return
   const { words } = asked
-  if (words !== yes && words !== no) return
+  if (words !== yes && words !== no) {
+    if (words.trim() !== '') scope.notes?.push(approvalTexts.ownWords((await maskWords($, scope, words)).text))
+    return
+  }
   if (words === yes) {
     await keepYes($, scope, shown, words)
     return
