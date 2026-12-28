@@ -90,13 +90,17 @@ value() {
   sed -n "s/^ *\"$1\": \"\([^\"]*\)\",*\$/\1/p" "$2" | head -n 1
 }
 
-# told: of the output of a run on its way through, each tool as it is called and how each turn ended. So a log holds them
-# too where the run is stopped from outside. The rest of a result says when the sign-in ends, and a log can be public.
+# told: of the output of a run on its way through, each tool as it is called, why one was refused and how each turn ended.
+# So a log holds them too where the run is stopped from outside. The rest of a result says when the sign-in ends, and a log
+# can be public.
 told() {
-  { grep --line-buffered -E '"type":"(result|tool_use)"' || true; } | while IFS= read -r line; do
+  { grep --line-buffered -E '"type":"(result|tool_use)"|"is_error":true' || true; } | while IFS= read -r line; do
     case $line in
       *'"type":"result"'*)
         grep -oE '"(subtype|is_error|num_turns|total_cost_usd|duration_ms)":[^,}]*|"result":"([^"\\]|\\.)*"' <<<"$line" || true
+        ;;
+      *'"type":"tool_result"'*)
+        grep -oE '"content":"([^"\\]|\\.)*"' <<<"$line" || true
         ;;
       *)
         who='the session'
@@ -110,7 +114,7 @@ told() {
 # offered <who> <list>: each built-in tool in the list is one that `session` names, and none of orchestra's is one that it
 # leaves out. Claude Code can add EndConversation.
 offered() {
-  [ -n "$2" ] || fail "$1 was offered tools that no file names"
+  [ -n "$2" ] || fail "nothing says which tools $1 was offered"
   echo "$1 was offered $2"
   local other
   other=$(grep -o '"[^"]*"' <<<"$2" | grep -vxE '"(tools|offered|Agent|Task|Read|Edit|Write|EndConversation|mcp__orchestra__[a-z-]+)"' || true)
@@ -207,18 +211,19 @@ the agent has answered, call `end` and end your turn with one line.'
     [ "$code" -eq 0 ] || fail "the session ended with $code"
     ;;
   ended)
+    # Orchestra goes on past most faults of its own, so a work can end in spite of one. It stands first, since a fault can be
+    # why something below is missing.
+    if [ -e "$folder/data/orchestra/issues" ]; then fail "orchestra recorded $(cat "$folder"/data/orchestra/issues/*)"; fi
     offered 'The session' "$(grep -o '"tools":\[[^]]*\]' "$folder/session.jsonl" | sort -u)"
     [ -s "$state/agents/$checker.json" ] || fail "the session sent out nobody to check, since orchestra has no record of $checker"
-    # The run's output names the tools of the session alone, and Claude Code keeps those of an agent in its transcript.
-    agent=$(value agentId "$state/agents/$checker.json")
-    offered 'The agent' "$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -name "agent-$agent.jsonl" \
+    # The run's output names the tools of the session alone, and Claude Code keeps those of each agent in its transcript.
+    conversation=$(grep -o '"session_id":"[^"]*"' "$folder/session.jsonl" | sort -u | cut -d '"' -f 4)
+    offered 'An agent' "$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -path "*/$conversation/*" -name 'agent-*.jsonl' \
       -exec grep -oh '"offered":\[[^]]*\]' {} + | sort -u)"
     # An agent that is cut off leaves a record and no answer.
     grep -q '"unstructured": "[^"]' "$state/reports/$checker.1.json" || fail "$state holds no answer of $checker"
     [ "$(value how "$state/work.json")" = 'done' ] || fail "$state/work.json does not say that the work has ended"
     [ "$(cat "$folder/work/notes.txt")" = $'One\nTwo' ] || fail "notes.txt lacks the second line"
-    # Orchestra goes on past most faults of its own, so a work can end in spite of one.
-    if [ -e "$folder/data/orchestra/issues" ]; then fail "orchestra recorded $(cat "$folder"/data/orchestra/issues/*)"; fi
     echo "$checker checked the work, and it has ended"
     ;;
 esac

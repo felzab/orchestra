@@ -57,8 +57,7 @@ jobs:
           echo "npm's tag latest names $latest"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
-  # One small work from the request to its end, checked by a fresh agent, on the system no maintainer has at hand. It
-  # replaced a single turn of Haiku on each of the three systems, so on Linux and Windows no hosted run calls a model.
+  # One small work from the request to its end, checked by a fresh agent, on the system no maintainer has at hand.
   session:
     name: session (macos-latest)
     # Called from `watch.yml`, this reads `watch`, so the daily run asks for no approval.
