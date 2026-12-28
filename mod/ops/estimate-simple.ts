@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { readingsIn } from '../core/forecast.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session } from '../core/records.ts'
-import { isChecker, isNextStage, isSimple, type Level, levelOf, linesOfOwnSize } from '../core/simple.ts'
+import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session, type Work } from '../core/records.ts'
+import { isChecker, isSimple, type Level, levelOf, linesOfOwnSize } from '../core/simple.ts'
 import type { Place, Roots, Scope, Section } from '../core/types.ts'
 import { middle } from '../core/waste.ts'
 import { runs } from '../io/agents.ts'
@@ -175,9 +175,12 @@ export interface CheckStand {
   readonly isLarge: boolean
   /** How many changed lines the session has committed in all, and 0 where it has no Git. */
   readonly lines: number
-  /** Whether an earlier stage of the work has ended, so that these lines are not all of the work's. */
-  readonly isStage: boolean
+  /** Whether a session of the work has ended before, so that these lines are not all of the work's. */
+  readonly isPartOfWork: boolean
 }
+
+/** Whether this session is not the first of its work, as of a later wish or a next stage. */
+const isLater = ({ sessions }: Pick<Work, 'sessions'>, { name }: Session): boolean => sessions[0]?.name !== name
 
 /**
  * Where the check of the session's work stands, by its commits and by what was checked of them. No record says which part of
@@ -186,8 +189,8 @@ export interface CheckStand {
 export async function findCheckStand($: EngineInterface, { roots, workspace }: Place, records: Records, session: Session): Promise<CheckStand> {
   const firstAt = checkSentAt(records, session)
   const tip = await tipOfSession($, workspace, session)
-  const isStage = isNextStage(records.work, session)
-  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false, lines: 0, isStage }
+  const isPartOfWork = isLater(records.work, session)
+  if (tip === null) return { sentAt: firstAt, isPart: false, isLarge: false, lines: 0, isPartOfWork }
   const { looks, checkers } = await readLooks($, { folder: workFolder(roots, records.work.name), session })
   const isSince = (at: string): boolean => firstAt !== null && Date.parse(at) >= Date.parse(firstAt)
   const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
@@ -198,11 +201,11 @@ export async function findCheckStand($: EngineInterface, { roots, workspace }: P
   const isLarge = (before === null ? lines : await linesFrom(before)) >= fewestInPart
   const [first] = since
   // More than a repair is a part of its own, as for `end`.
-  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge, lines, isStage }
+  if (first === undefined || (await linesFrom(first.commit)) <= linesOfOwnSize) return { sentAt: firstAt, isPart: false, isLarge, lines, isPartOfWork }
   const isOut = (await Promise.all(checkers.map((one) => runs($, one)))).includes(true)
-  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge, lines, isStage }
+  if (!isOut && (await linesFrom(since.at(-1)?.commit ?? null)) > linesOfOwnSize) return { sentAt: null, isPart: true, isLarge, lines, isPartOfWork }
   const sent = checkers.flatMap(({ session: name, dispatchedAt = '' }) => (name === session.name && isSince(dispatchedAt) ? [dispatchedAt] : []))
-  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge, lines, isStage }
+  return { sentAt: sent.sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? firstAt, isPart: true, isLarge, lines, isPartOfWork }
 }
 
 /** Whether nobody is still to go out who checks the session's work, so that the week's stop holds nothing of it back. */
@@ -214,12 +217,12 @@ export async function sayEnd(
   $: EngineInterface,
   roots: Roots,
   session: Session,
-  { sentAt, isPart, isLarge, lines, isStage }: CheckStand,
+  { sentAt, isPart, isLarge, lines, isPartOfWork }: CheckStand,
   namedBy: keyof typeof texts.namesEnd,
 ): Promise<string> {
   if (session.way === 'quick') return texts.quick
   const [began, now] = [Date.parse(session.start), await $.clock.now()]
-  const soFar = `${texts.soFar(began, lines, now, isStage)} ${texts.namesEnd[namedBy]}`
+  const soFar = `${texts.soFar(began, lines, now, isPartOfWork)} ${texts.namesEnd[namedBy]}`
   if (isLarge) return soFar
   const past = (await readPast($, roots)) ?? { count: 0, ...trials[levelOf(session.way)] }
   if (sentAt === null) {
@@ -237,7 +240,7 @@ export async function sayWeekAtEnd($: EngineInterface, { work, lines }: Pick<Rec
   const week = session.end === null ? await readUsage($) : null
   if (week !== null && week.kind !== 'read') return null
   const points = week === null ? pointsOf(lines, session) : pointsOf(lines, session, { at: '', agents: 0, ...week })
-  return points === null ? null : texts.ofWeek(points, isNextStage(work, session))
+  return points === null ? null : texts.ofWeek(points, isLater(work, session))
 }
 
 /** What the session took of the week so far and the last ones in all, or `null` where the account gives no week. */
@@ -246,6 +249,6 @@ export async function sayWeek($: EngineInterface, roots: Roots, { work, lines }:
   if (week.kind !== 'read') return null
   const soFar = pointsOf(lines, session, { at: '', agents: 0, ...week })
   const points = (await readPast($, roots))?.points ?? []
-  const said = [...(soFar === null ? [] : [texts.ofWeek(soFar, isNextStage(work, session))]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
+  const said = [...(soFar === null ? [] : [texts.ofWeek(soFar, isLater(work, session))]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
   return said.length === 0 ? null : said.join(' ')
 }

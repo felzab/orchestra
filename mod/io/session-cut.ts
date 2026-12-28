@@ -121,7 +121,7 @@ async function isHeldBy($: EngineInterface, folder: string, branch: string, base
  * default branch: the work on it may not be merged.
  */
 export const baseBelow = (sessions: readonly Session[], standing: string | null): string | null =>
-  sessions.find(({ branch, isBranchOurs }) => isBranchOurs === true && branch === standing)?.base ?? standing
+  sessions.find(({ branch, base }) => base !== null && branch === standing)?.base ?? standing
 
 /** What became of a switch, with git's words where it did not do all of it. */
 type Switched =

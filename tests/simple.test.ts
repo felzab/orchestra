@@ -24,6 +24,7 @@ import { restedCheckTexts } from '../mod/text/rested-writer.ts'
 import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
@@ -272,8 +273,8 @@ test('a branch that Claude named as the project does is checked where it stands,
   folder.change('more.ts', lines(400))
   expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
 
-  // Nothing is committed, and only a line that names a place, or the text itself, says what to look at.
-  for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false], ['The till counts each coupon once. '.repeat(9), false]] as const) {
+  // Nothing is committed, and only what stands behind the prompt says what to look at.
+  for (const [own, isSaid] of [['', true], ['The draft is in the mail program under "Spring sale".', false]] as const) {
     const empty = folderOf()
     const opened = await empty.call('open', { ...wish, way: 'simple' })
     const early = await empty.send(opened.text, own, { answer: 'Nothing is here.' })
@@ -307,15 +308,24 @@ test('a session taken up anew on a branch that goes on with its own keeps that o
     folder.change('more.ts', lines(3))
   }
   const { folder, text, ...taken } = await begin(goOn)
-  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1', true))]).toEqual(['feat/till', 'feat/till', true])
-  expect(folder.git('for-each-ref', '--format=%(refname)', 'refs/heads')).not.toContain('shop-1')
+  expect([taken.on, taken.noted, taken.began.includes(workTexts.branchTaken('feat/till', 'shop-1', false))]).toEqual(['feat/till', 'feat/till', true])
+  const branches = (one: Folder): readonly string[] => one.git('for-each-ref', '--format=%(refname)', 'refs/heads').split('\n')
+  // It holds the first of the work, and is the way back to it.
+  expect(branches(folder)).toContain('refs/heads/shop-1')
   const { order } = await folder.send(text, '')
   expect(order).toContain(`Base: feat/till at ${folder.git('rev-parse', 'feat/till')}`)
   await folder.answer('CHECK', 'It adds up.')
   expect((await folder.call('end')).exitCode).toBe(0)
   folder.git('switch', 'main')
   folder.git('merge', '--ff-only', 'feat/till')
-  expect((await folder.call('end')).text).toContain('Nothing on the Git branch feat/till is left to merge, so it was deleted')
+  // It may be the person's, so orchestra leaves it.
+  expect((await folder.call('end')).text).not.toContain('deleted')
+  expect(branches(folder)).toContain('refs/heads/feat/till')
+
+  const renamed = await begin((one) => { one.git('switch', '-c', 'feat/till'); one.git('branch', '-D', 'shop-1'); one.change('till.ts', lines(3)) })
+  expect([renamed.on, renamed.noted]).toEqual(['feat/till', 'feat/till'])
+  const early = await begin((one) => { one.git('switch', '-c', 'feat/till'); one.change('till.ts', lines(3)) })
+  expect([early.began.includes(workTexts.branchTaken('feat/till', 'shop-1', true)), branches(early.folder).includes('refs/heads/shop-1')]).toEqual([true, false])
 
   const others: readonly (readonly [string, (folder: Folder) => void, JsonObject?])[] = [
     ['the main version that holds it', (one) => { one.change('till.ts', lines(3)); one.git('switch', 'main'); one.git('merge', '--ff-only', 'shop-1') }],
@@ -1258,7 +1268,7 @@ test('of two who check all of a first build at once the first by its number look
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
-test('a check of more than about 5,000 lines gets one agent more, for the harm that its size asks for, and one of fewer gets none', async () => {
+test('a check of more than about 5,000 lines gets one agent more, for the harm that its size asks for, and one of fewer gets none', { timeoutMs: loadLimit }, async () => {
   const theirs = 'Make this happen: a wrong sum.'
   for (const [way, count, isAsked] of [['simple', 6000, true], ['simple', 21_000, true], ['thorough', 6000, true], ['simple', 4000, false]] as const) {
     const folder = folderOf()

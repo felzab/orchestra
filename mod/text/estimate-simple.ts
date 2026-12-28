@@ -99,10 +99,10 @@ export const simpleEndTexts = {
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
     const all = points.reduce((sum, one) => sum + one, 0)
-    return `The last ${String(points.length)} took ${all === 0 ? 'less than 1 % of the week each' : `about ${String(all)} % of the week together`}.`
+    return `The last ${String(points.length)} such works took ${all === 0 ? 'less than 1 % of the week each' : `about ${String(all)} % of the week together`}.`
   },
-  ofWeek: (points: number, isStage: boolean): string =>
-    `Since this ${isStage ? 'stage of the work' : 'work'} began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
+  ofWeek: (points: number, isPart: boolean): string =>
+    `Since this ${isPart ? 'part of the work' : 'work'} began, ${points === 0 ? 'less than 1' : `about ${String(points)}`} % of your week was used, with all else you used Claude for.`,
 
   quick: 'Only words or a look change here, so it is done once it is built. Above about 300 changed lines somebody checks it first.',
   /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
@@ -128,11 +128,11 @@ export const simpleEndTexts = {
   },
   /**
    * Of a large work, and of one of which a part was checked and more is being built. No record says how much is still to
-   * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it. `isStage` is whether an
-   * earlier stage of the work has ended, whose time and lines are not in it.
+   * come, which Claude knows, so what is measured stands here and one of `namesEnd` behind it. `isPart` is whether a
+   * session of the work has ended before, whose time and lines are not in it.
    */
-  soFar: (start: number, lines: number, now: number, isStage: boolean): string =>
-    `${isStage ? 'This stage of the work' : 'The work'} began ${sameDay(timeAt(start), now)}, ${lasting((now - start) / 60_000)} ago, and ${grouped(lines)} changed lines are committed so far. ` +
+  soFar: (start: number, lines: number, now: number, isPart: boolean): string =>
+    `${isPart ? 'This part of the work' : 'The work'} began ${sameDay(timeAt(start), now)}, ${lasting((now - start) / 60_000)} ago, and ${grouped(lines)} changed lines, not counting lock files, are committed so far. ` +
     'The time since includes every pause, as while the computer slept, a question waited, the work was stopped or the week was used up.',
   /** Who names the end then, by who reads it: Claude, a person whose command Claude goes on from, or one who has to ask, here or elsewhere. */
   namesEnd: {

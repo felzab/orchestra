@@ -87,7 +87,7 @@ export const workTexts = {
     `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${levelOf(way)}.`,
   /** `own` is the session's branch so far. */
   branchTaken: (branch: string, own: string, isDeleted: boolean): string =>
-    `The work went on on the Git branch "${branch}", which is the session's branch from now on, also at the end. It holds all of "${own}"${isDeleted ? ', so that one was deleted' : ''}.`,
+    `The work went on on the Git branch "${branch}", which is the session's branch from now on in place of "${own}", also at the end.${isDeleted ? ` "${own}" held none of the work and was deleted.` : ''}`,
   request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
   /** Beside it, in a work without a plan. */
   rulings: (path: string): string => `What they decided on the way, with the list of its parts where it has one, stands in ${path}.`,

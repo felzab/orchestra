@@ -93,7 +93,8 @@ export async function findUnmerged(
   fetched: Fetched | null,
 ): Promise<Unmerged | null> {
   const before = sessions.findLast(({ branch }) => branch !== null)
-  if (before?.isBranchOurs !== true || before.branch === null) return null
+  // The one branch of a project has nothing to be merged into.
+  if (before === undefined || before.branch === null || before.base === null) return null
   const { workspace } = call.place
   const { name: session, branch } = before
   const remote = await remoteName($, workspace)
@@ -101,8 +102,6 @@ export async function findUnmerged(
   const tip = await commitOf($, workspace, `refs/heads/${branch}`)
   const standing = await checkedOut($, workspace)
   const base = (await findBase($, call, null, baseBelow(sessions, standing)))?.name ?? before.base
-  // A project without any other branch has nothing to merge it into.
-  if (base === null) return null
   if (pull === null || pull.state === 'MERGED') {
     if (tip === null || (pull !== null && isOf(pull, tip))) return null
     if (await isInBase($, workspace, tip, base, remote)) return null

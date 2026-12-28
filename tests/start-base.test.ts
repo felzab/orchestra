@@ -369,7 +369,7 @@ test('the work of the session before is asked about where it is not merged, and 
       },
       'is only on its own Git branch shop-1 and not yet in work',
     ],
-    ['the one branch of the folder', { before: { isBranchOurs: false }, pull: 'OPEN', after: branch }, null],
+    ['the one branch of the folder', { before: { base: null, isBranchOurs: false }, pull: 'OPEN', after: branch }, null],
     ['no session before', { before: null }, null],
   ]
   for (const [name, given, said] of cases) {

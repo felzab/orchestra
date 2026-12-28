@@ -42,9 +42,9 @@ export async function callOfCheck($: EngineInterface, scope: Scope, { folder, se
  * stands on a commit that holds that branch, the work goes on there, as on a branch that Claude named as the project does.
  * `null` where the session has no Git.
  */
-export async function tipOfSession($: EngineInterface, workspace: string, { branch, isBranchOurs }: Pick<Session, 'branch' | 'isBranchOurs'>): Promise<string | null> {
+export async function tipOfSession($: EngineInterface, workspace: string, { branch, base }: Pick<Session, 'branch' | 'base'>): Promise<string | null> {
   if (branch === null) return null
-  const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
+  const own = base !== null ? await commitAt($, workspace, `refs/heads/${branch}`) : null
   const head = await commitAt($, workspace, 'HEAD')
   return own === null || (head !== null && (await isIn($, workspace, own, head))) ? head : own
 }
@@ -212,8 +212,8 @@ async function leftBy($: EngineInterface, folder: string, name: string) {
 
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
- * says besides. A first check that covers no change and names no place gets none, and the answer is `null`. Only for an agent
- * that has not started.
+ * says besides. A first check that covers no change, with nothing behind its prompt, gets none, and the answer is `null`.
+ * Only for an agent that has not started.
  */
 export function writeCheckOrder(
   $: EngineInterface,
@@ -257,7 +257,7 @@ export function writeCheckOrder(
     const seen = last === commit ? null : last
     const checked = (await readLooks($, { folder, session })).looks.findLast(({ isOneHarm }) => !isOneHarm)?.commit ?? null
     const size = isInCommit ? await sizeOf($, workspace, checked ?? base, commit) : 0
-    if (checked === null && left === null && span?.paths.length === 0 && !texts.namesPlace.test(where)) return null
+    if (checked === null && left === null && span?.paths.length === 0 && where === '') return null
     const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
