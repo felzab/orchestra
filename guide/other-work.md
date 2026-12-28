@@ -14,7 +14,7 @@
   of WCAG 2.2, never by eye, and tell them what you could not see. A Word file or slides you see as a PDF made without a
   window, such as by `soffice --headless --convert-to pdf --outdir <new folder> <file>`.
 - **A text that rests on another,** such as notes, sources or its original: before you commit, hold each statement,
-  number, condition and "not" against it, and take out or name what does not stand there.
+  number, condition and "not" against it, of a translation both ways, and take out, add or name what differs.
 - **A file Git cannot merge,** such as an office file, a design file or a notebook's stored output: open or convert the
   changed one, compare what should have stayed the same, and tell them what you compared. Whether a program is
   installed for that, they decide.
