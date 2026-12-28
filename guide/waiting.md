@@ -46,9 +46,7 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   then `begin` again.
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
 - **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
-  answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
-  one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
-  most, the others by name in the question. A yes is `begin` with that work in `work`.
+  answers.
 - **New work.** Name in one sentence each work that goes on waiting here, settle what stands below, and go on with
   the start's own page. Where a session is open in this very conversation and the words change what it makes, hand
   them to `open` with that work's name instead.

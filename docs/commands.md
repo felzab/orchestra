@@ -44,24 +44,23 @@ Finds the work that waits in this folder and goes on with it. Who may call it: C
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `work` | a text | no | The work to go on with, where several wait or its folder was moved here. |
+| `work` | a text | no | The work to go on with, where several wait. |
 | `new` | true or false | no | True for a new work. |
 
 By hand:
 
 1. Find the work whose work.json in the data root names this folder and has no end. [docs/state.md](state.md) says at its top where the data root lies.
-2. Where none names it and the project's folder was moved or renamed, do first what [docs/state.md](state.md#the-projects-folder-was-moved-or-renamed) says.
-3. Read the folder's file in held/, named by the first 16 digits that printf %s '\<workspace of work.json>' \| sha256sum prints, on a Mac shasum -a 256, and .json. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.
-4. Write this conversation into that file: its id as conversation, which the Bash tool holds in CLAUDE_CODE_SESSION_ID, null as title, and the name of the work as work. In agents/ set state to stopped for each agent that is recorded as running and runs no more.
-5. Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess \<branch>. Where Git refuses, change nothing and tell the person what it said.
-6. Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and, where the week lets new agents start, name each open entry of the ledger whose trigger is go-on, slot or reset.
-7. Where the person typed /orchestra:start and work.json has the field away, take that field out.
-8. Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.
-9. Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.
-10. Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.
-11. Run the precondition commands of the next session and say what was found.
-12. Where no session of the work is open and the project has a remote, run git fetch origin \<base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.
-13. [Write it down](#writing-down-what-was-done-by-hand).
+2. Read the folder's file in held/, named by the first 16 digits that printf %s '\<workspace of work.json>' \| sha256sum prints, on a Mac shasum -a 256, and .json. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.
+3. Write this conversation into that file: its id as conversation, which the Bash tool holds in CLAUDE_CODE_SESSION_ID, null as title, and the name of the work as work. In agents/ set state to stopped for each agent that is recorded as running and runs no more.
+4. Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess \<branch>. Where Git refuses, change nothing and tell the person what it said.
+5. Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and, where the week lets new agents start, name each open entry of the ledger whose trigger is go-on, slot or reset.
+6. Where the person typed /orchestra:start and work.json has the field away, take that field out.
+7. Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.
+8. Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.
+9. Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.
+10. Run the precondition commands of the next session and say what was found.
+11. Where no session of the work is open and the project has a remote, run git fetch origin \<base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.
+12. [Write it down](#writing-down-what-was-done-by-hand).
 
 ### open
 

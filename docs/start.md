@@ -173,8 +173,8 @@ conversation.
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If
 you use Git with a server, you need not copy the project's folder: push the work's branch and run
-`git switch <branch>` there. Then type `/orchestra:start`. If the project now lies in another place, Claude
-asks once which work belongs to it.
+`git switch <branch>` there. If the project now lies in another place, write that place into the work's files, as
+[the page on the files](state.md#the-projects-folder-was-moved-or-renamed) says. Then type `/orchestra:start`.
 
 **With another account,** the work stays yours. Type `/orchestra:stop finish`: what runs is finished, nothing
 new begins, and you are told when to change the account. While Claude builds the work itself, write "finish

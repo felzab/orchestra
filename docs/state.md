@@ -162,8 +162,8 @@ anew from [the example](#workworkjson):
 
 ### The project's folder was moved or renamed
 
-Where no other work waits in the new folder, open it and type `/orchestra:start`: it asks whether this folder is the
-one of an unfinished work whose folder is gone, and your yes changes all that follows. Otherwise, by hand:
+Orchestra finds a work by the path of its folder, so it does not know the work in the new place until you write that
+path into its files.
 
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its
