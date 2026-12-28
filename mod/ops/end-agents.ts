@@ -1,5 +1,6 @@
 // What becomes of the agents that still run where a session is to end.
 import type { EngineInterface } from 'claude-code'
+import { isReader } from '../core/check.ts'
 import { stopRunning } from '../io/agents.ts'
 import { nameFile, ran } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -18,9 +19,9 @@ export async function askAboutAgents($: EngineInterface, facts: EndFacts, agents
   if (agents.length === 0) return { why: null }
   const names = agents.map(({ name }) => name)
   // Without what one of them is to say of this session, or with something else still due, it would not end once they are
-  // stopped. Where the person ends the whole work, neither keeps it open.
+  // stopped. No end waits for whoever reads how the work is made. Where the person ends the whole work, nothing keeps it open.
   const { items: helpers } = await facts.files.agents()
-  const isNeeded = helpers.some(({ value: one }) => names.includes(one.name) && one.session === session.name)
+  const isNeeded = helpers.some(({ value: one }) => names.includes(one.name) && one.session === session.name && !isReader(one))
   const hold = endsWork !== null ? null : isNeeded ? 'needed' : (await askCheck($, facts)) !== null ? 'anyway' : null
   const { question, wait, stop, stay } = endAgentTexts
   const words = await $.ui

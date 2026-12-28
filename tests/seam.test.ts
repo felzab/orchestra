@@ -193,7 +193,7 @@ test('after a compaction a work that is to be checked has the call for its check
     one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
     await one.endAt(301_000)
     expect([what, one.said.rows, one.said.text.includes('Once all is built and committed, make this call'), one.said.text.includes('briefs/CHECK.md')]).toEqual([what, 1, isGiven, isGiven])
-    expect([what, one.said.text.includes(checkTexts.correctFirst(`${shop}/reports/CHECK-2.1.md`))]).toEqual([what, isCorrected])
+    expect([what, one.said.text.includes(checkTexts.correctFirst(`${shop}/reports/CHECK-2.1.md`, 'build'))]).toEqual([what, isCorrected])
     expect(faultsIn(one)).toEqual([])
   }
 })

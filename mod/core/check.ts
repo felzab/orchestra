@@ -70,18 +70,22 @@ export interface Checked {
   readonly checkers: readonly Helper[]
   /** All that went out to read how it is made. */
   readonly readers: readonly Helper[]
-  /** The answer of whoever read it last in this session, as long as nobody was asked since to check the work, or `null`. */
+  /** The answer of whoever read it last in this session, or `null` where nobody has answered. */
+  readonly read: Look | null
+  /** The same as long as nobody was asked since to check the work, and else `null`. */
   readonly toCorrect: Look | null
+  /** Whoever went out last in this session to read it, as long as nobody was asked since to check the work and no answer is there, or `null`. */
+  readonly unanswered: Helper | null
   /** Whether somebody went out in this session, and not a message alone, also where that one went to somebody in their place. */
   readonly isByNew: boolean
 }
 
-/** The first answer of the last of these readers who gave one. What one answers later is on a question and names no points. */
-const lastRead = (readers: readonly Helper[], reports: readonly Report[]): Report | undefined =>
-  readers
-    .toSorted((one, other) => sentAt(one) - sentAt(other))
-    .flatMap(({ name }) => reports.filter((one) => one.name === name).toSorted((one, other) => one.round - other.round).slice(0, 1))
-    .at(-1)
+/**
+ * The answer of whoever went out by this name to read how the work is made: the first that was filed, in whichever round.
+ * What they answer later is on a question and names no points.
+ */
+export const answerOfReader = (name: string, reports: readonly Report[]): Report | undefined =>
+  reports.filter((one) => one.name === name).toSorted((one, other) => one.round - other.round)[0]
 
 /**
  * Whoever checked the work before may have answered a message on a later wish, so each round that a message of this session
@@ -101,7 +105,11 @@ export function checkedIn(session: Session, agents: readonly Helper[], reports: 
     return [{ ...lookOf(report), askedAt, isOneHarm: hasOneHarm(checker), isAgain: round > 1 || isInPlace(checker) }]
   })
   const askedAt = [...checkers.map(sentAt), ...ofSession.flatMap((line) => (line.kind === 'messaged' && checkers.some(({ name }) => name === line.agent) ? [Date.parse(line.at)] : []))]
-  const read = lastRead(readers.filter((one) => one.session === session.name), reports)
+  const isLast = (at: number): boolean => askedAt.every((one) => one <= at)
+  const own = readers.filter((one) => one.session === session.name).toSorted((one, other) => sentAt(one) - sentAt(other))
+  const reader = own.at(-1)
+  const read = own.flatMap(({ name }) => answerOfReader(name, reports) ?? []).at(-1)
+  const toCorrect = read !== undefined && isLast(Date.parse(read.at)) ? lookOf(read) : null
   // Two calls of one message go out within a second, and whoever of them answers first is not the first for that.
   const byName = (one: AskedLook, other: AskedLook): number => one.name.localeCompare(other.name, 'en', { numeric: true })
   return {
@@ -109,7 +117,9 @@ export function checkedIn(session: Session, agents: readonly Helper[], reports: 
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
     readers,
-    toCorrect: read === undefined || askedAt.some((at) => at > Date.parse(read.at)) ? null : lookOf(read),
+    read: read === undefined ? null : lookOf(read),
+    toCorrect,
+    unanswered: toCorrect === null && reader !== undefined && isLast(sentAt(reader)) ? reader : null,
     isByNew: checkers.some((one) => one.session === session.name && !isInPlace(one)),
   }
 }
@@ -208,13 +218,15 @@ export type Due =
 
 /** What of a session's work is still to be checked, or `null` where nothing is. `fresh` is `lastFresh` with the size of what it had to look at. */
 export function dueOf(facts: CheckFacts, fresh: { readonly size: number; readonly harms: number } | null): Due | null {
-  const { session, looks, wishAt, checkers, isByNew, isLaterWish, built } = facts
+  const { session, looks, wishAt, checkers, read, isByNew, isLaterWish, built } = facts
   const whole = wholeLooks(looks)
   const last = whole.at(-1)
   const askWho = (name: string | null, from: string | null): Due => {
     if (name === null || from === null || built === null) return { kind: 'all' }
     return built.size > linesOfOwnSize ? { kind: 'wish' } : { kind: 'asked', name, from }
   }
+  // Whoever read how it is made may have named nothing worth a change, and a check would have nothing to look at.
+  if (last === undefined && read !== null && built?.paths.length === 0) return null
   if (last === undefined) return askWho(isLaterWish ? knownChecker(checkers, session) : null, session.beganAt ?? null)
   if (isBefore(last.askedAt, wishAt) && (built === null || built.paths.length > 0)) return askWho(last.name, last.commit)
 

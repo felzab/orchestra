@@ -5,7 +5,7 @@ import { listed } from './stop.ts'
 export const endAgentTexts = {
   /**
    * `work` is its name where the person ends the whole of it, and otherwise `null`. `hold` is why the session would stay
-   * open without them too, so that `stop` is no answer: it needs what one of them does, or something else is still due.
+   * open without them too, so that `stop` is no answer: it needs the check that one of them makes, or something else is still due.
    */
   question: (session: string, work: string | null, agents: readonly string[], hold: 'needed' | 'anyway' | null = null): string =>
     `${work === null ? `The session ${session}` : `The work ${work}`} is to end, and ` +
@@ -14,7 +14,7 @@ export const endAgentTexts = {
     (hold === null
       ? `If you stop ${agents.length === 1 ? 'it' : 'them'}, no answer comes any more, and what was tried goes with ${agents.length === 1 ? 'its copy' : 'their copies'} of the project.`
       : (hold === 'needed'
-          ? 'The session cannot end before that is done. '
+          ? 'The session cannot end before its check is done. '
           : 'Without them too the session cannot end yet, since something is still to be checked or mended. ') +
         `If you want ${agents.length === 1 ? 'it' : 'them'} to stop all the same, type /orchestra:stop: the session then stays open, and you ` +
         'go on whenever you like.'),

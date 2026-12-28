@@ -182,8 +182,6 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const orderLine = dispatchTexts.orderLine(path)
   const order = await writeCheckOrder($, scope, live, { name, behind: linesBehind(given, orderLine) })
   if (order === null) return deny(standing(checkTexts.nothingToCheck))
-  const unread = order.unread === null ? null : await denyOnce(order.unread)
-  if (unread !== null) return unread
 
   const held = await findHold(holds, scope, name)
   if (held !== null) return { deny: await holdBack($, scope, dispatchEntry(name, held.trigger, order.errand), { ...held, who: name }) }
@@ -207,6 +205,10 @@ export async function answerAgentCall<E extends ToolCallInput>(
       ...(treeRoot === null ? {} : { isolation: 'worktree' }),
     } as unknown as E
   }
+
+  // Behind all else that holds the call back or refuses it, since the person's yes past it counts for one call.
+  const unread = order.unread === null ? null : await denyOnce(order.unread)
+  if (unread !== null) return unread
 
   const answered = treeRoot === null ? [] : await askSetUp($, scope, settings)
   const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, order, treeRoot })

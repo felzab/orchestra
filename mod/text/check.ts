@@ -2,7 +2,7 @@
 import type { Changes } from '../core/changed-lines.ts'
 import { fenceOf } from '../core/report.ts'
 import { type Level, linesOfLargeCheck, linesOfOwnSize } from '../core/check.ts'
-import type { Errand } from '../core/records.ts'
+import type { Errand, Work } from '../core/records.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { grouped } from './estimate.ts'
 import { moment } from './holder.ts'
@@ -15,6 +15,9 @@ const harmOpening = 'Make this happen:'
 const keptOpening = 'Two things kept here:'
 /** The line behind the prompt that has an agent read how the work is made and check nothing. */
 export const howMadeLine = 'How is it made?'
+
+/** How the call of a check becomes the one that has somebody read how the work is made. */
+const asReader = `alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt`
 
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
@@ -210,16 +213,24 @@ export const checkTexts = {
   /** Why a large check waits, where nobody has answered yet on how the work is made. `reader` is who reads it now, or `null`. */
   unread: (reader: string | null): string =>
     reader === null
-      ? `More than about ${grouped(linesOfLargeCheck)} lines are to be checked, and nobody has read how they are made. First make this call once, alone, with the next free number in its name and path and the line "${howMadeLine}" in place of whatever stands behind its prompt. ` +
+      ? `More than about ${grouped(linesOfLargeCheck)} lines are to be checked, and nobody has read how they are made. First make this call once, ${asReader}. ` +
         'Correct what its answer names, and then make this one again. Where most of these lines are data or were written by a program, that reading can be left out.'
       : `\`${reader}\` is still reading how it is made. Wait for its answer, correct what it names, and then make this call again.`,
 
-  /** Behind the answer of whoever read how the work is made. Its bound on tests was tried, the one on growing work was not. */
-  correct:
-    'Of each point above decide: change it in all its places, or leave it, and say in one line of the closing message what you left and why. Points with one cause get one change. Nothing changes for whoever uses it: no page, sum, mail or permission, and data stored before is still read, so a stored field stays where the program may be in use. What they would notice the person decides: ask all of that in one dialog before the check goes out, and build none of it before. No change may add work that grows with the data: one query stays one. Run the tests that touch a point, then commit it by itself. After the last run all tests once, and compare once with the state before the first of these commits: every page, sum, mail and file, also over data that the old version wrote. Change a test that a point names, and any other only where it checked how something is done and not what comes out. Leave a point whose change would need a special case of its own. Then send out the check.',
+  /**
+   * Behind the answer of whoever read how the work is made. A work that builds nothing, such as a review, changes nothing. The
+   * bound on tests was tried, the one on growing work was not.
+   */
+  correct: (kind: Work['kind']): string =>
+    kind !== 'build'
+      ? 'Change nothing: what of these points is true belongs in what you tell the person.'
+      : 'Of each point above decide: change it in all its places, or leave it, and say in one line of the closing message what you left and why. Points with one cause get one change. Nothing changes for whoever uses it: no page, sum, mail or permission, and data stored before is still read, so a stored field stays where the program may be in use. What they would notice the person decides: ask all of that in one dialog before the check goes out, and build none of it before. No change may add work that grows with the data: one query stays one. Run the tests that touch a point, then commit it by itself. After the last run all tests once, and compare once with the state before the first of these commits: every page, sum, mail and file, also over data that the old version wrote. Change a test that a point names, and any other only where it checked how something is done and not what comes out. Leave a point whose change would need a special case of its own. Then send out the check.',
   /** The same for whoever goes on with the work later, in front of the call. `page` holds that answer. */
-  correctFirst: (page: string): string =>
-    `Somebody has read how the work is made, and what they named stands in \`${page}\`. Work off what of it is still open before you make the call below. ${checkTexts.correct}`,
+  correctFirst: (page: string, kind: Work['kind']): string =>
+    `Somebody has read how the work is made, and what they named stands in \`${page}\`. ${kind === 'build' ? 'Work off what of it is still open before you make the call below. ' : ''}${checkTexts.correct(kind)}`,
+  /** In its place where `reader` broke off before it answered, as where its conversation ended. */
+  readerLost: (reader: string): string =>
+    `\`${reader}\` was to read how the work is made and broke off before it answered. Make the call below once before, ${asReader}, and wait for its answer.`,
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
