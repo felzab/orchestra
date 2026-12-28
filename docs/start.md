@@ -22,7 +22,7 @@ each question with a recommended answer. Your very first start asks a few questi
 > 2. I take for granted that nobody has paid anything back yet.
 > 3. An agent that made none of it works out every sum once more. That is enough, as the sums are few and
 >    you see them all on one page.
-> 4. At the end it goes into your main version on this computer, and nothing goes online.
+> 4. The finished page then lies in your folder on this computer, and nothing goes online.
 
 A last point says how long such works took, at first in trials of orchestra itself.
 

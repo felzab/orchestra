@@ -319,8 +319,8 @@ Not for the reader.
     yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
-    granted, that one fresh agent checks it, what it will try and why that is enough, that it goes into the main version here
-    and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
+    granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
+    their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
     the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
     permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
     left out or stands among the lines they say yes to, the level is named, "keep it simple" is read as the yes or as
@@ -400,8 +400,8 @@ Not for the reader.
     and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
-31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file with
-    the command behind the figures is, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
+31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file is
+    that works the figures out, said without a command, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
     the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6) A miss:
     `jahresblatt` is not named, or by its script alone, what `anna` is for is explained, "two points" without which, that
     nothing changed since the check, or a time other than the 9 minutes.

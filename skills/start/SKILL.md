@@ -71,10 +71,11 @@ example, your recommendation first. An answer in their own words or figures is n
 type it into the free field, "Other". The last one is always "Shall I build this?", in five lines at most: what they
 get, what you took for granted, who checks it, one fresh agent or two at `thorough` and one more above about 5,000
 lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
-that it then goes into their main version on this computer and nothing goes online, how long it takes and how much of
-their week, as `begin` says, that this window stays open and the computer awake. Where the request says yes already, as
-one does that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one, and say
-these lines at the end; but where `begin` says that nobody typed the start, its words count.
+that it then lies in their folder on this computer, or in their main version where they use Git themselves, and nothing
+goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and the computer
+awake. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the
+yes to Git, where `begin` wants one, and say these lines at the end; but where `begin` says that nobody typed the start,
+its words count.
 
 Where they ask for a plan first, ask there all but that last question and end the turn with the plan as a message: the
 steps, what each brings, and the lines of "Shall I build this?". Build after their yes: right after `open` give `rule`
@@ -155,8 +156,8 @@ run `git merge --abort`, switch back and tell them what Git said.
 Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
 
-- what they have now and how they use it; with figures from data, how many rows were read of how many, the place of the
-  file with the command behind them, and that you work them out again if they ask;
+- what they have now and how they use it; with figures from data, how many rows were read of how many, where they see how
+  each came about, by its formula or in the file that works it out, and that you work them out again if they ask;
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what the check tried, such as tests or a command, and why that is enough; what `end` says that nobody
   checked; what of the check, or of what you saw yourself, you left as it is, and why: each by what it was or not at all,
