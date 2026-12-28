@@ -131,6 +131,9 @@ function files(paths: readonly string[]): string {
   return [...named, ...(rest === 0 ? [] : [`${String(rest)} more`])].join(', ')
 }
 
+const changedIn = (count: number | null, paths: readonly string[]): string =>
+  count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`
+
 interface Changes {
   readonly paths: readonly string[]
   readonly changedLines: number
@@ -228,7 +231,10 @@ export const simpleTexts = {
     'then call `end` once more with what comes next in "nextStage", so that a new conversation finds it too.',
   /** For Claude, with what the week's figure says. */
   ifAsked: (week: string): string => `Only where they ask what it took of their week: ${week}`,
-  onlyWords: 'Nobody checked it, since only words or a look changed.',
+  /** Of a session opened as one that changes only words or a look. The program does not know whether that held. */
+  onlyWords: 'Nobody checked it.',
+  /** Behind it. `count` is as in `since`. */
+  sinceStart: (count: number | null, paths: readonly string[]): string => `Since the start ${changedIn(count, paths)}.`,
   notChecked: 'Nobody who did not build it has checked it.',
   /** Behind either of the two, for Claude. */
   saySo: 'Say so.',
@@ -243,7 +249,7 @@ export const simpleTexts = {
   nothingSince: 'Nothing changed since then.',
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>
-    `Since then ${count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`}, which nobody has looked at.`,
+    `Since then ${changedIn(count, paths)}, which nobody has looked at.`,
   /** Of files that nobody was told of. */
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */

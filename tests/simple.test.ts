@@ -563,7 +563,17 @@ test('where a mistake does harm a second agent is asked for, and where only word
   const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })
   expect(opened.text).not.toContain('CHECK')
   words.change('a.txt', 'new\n')
-  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop', 0), texts.onlyWords].join(' ')) })
+  expect(await words.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining([texts.ended('shop', 0), texts.onlyWords, 'Since the start 2 lines changed in `a.txt`.', texts.saySo].join(' ')) })
+
+  // Of 400 lines nobody can say that they are only words.
+  const much = folderOf()
+  await much.call('open', { ...wish, way: 'simple', unchecked: true })
+  much.change('till.ts', lines(400))
+  const early = await much.call('end')
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining('Nobody who did not build it has checked it yet.')])
+  await much.send(early.text, '')
+  await much.answer('CHECK', 'It adds up.')
+  expect((await much.call('end')).exitCode).toBe(0)
 
   // A later wish is checked, unless the call says of it too that only words change.
   const more = folderOf()

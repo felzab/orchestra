@@ -54,7 +54,9 @@ async function changesSince($: EngineInterface, { call, session }: Where, commit
 export async function askCheck($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, session } = facts
   if (session.end !== null) return null
-  const why = session.way === 'quick' ? null : await whyUnchecked($, facts)
+  // What was to change only words or a look is asked about once it is as large as a wish of its own size.
+  const isUnasked = session.way === 'quick' && ((await changesSince($, facts, session.beganAt ?? null))?.size ?? 0) <= linesOfOwnSize
+  const why = isUnasked ? null : await whyUnchecked($, facts)
   // A repair makes a commit of its own, so the project's own check is asked for once all else is done.
   return why ?? ((await whysOfGate($, call, { folder, work, session })).join('\n\n') || null)
 }
@@ -220,7 +222,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const last = whole.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
   const [since, listed, gate] = await Promise.all([
-    changesSince($, ending, last?.commit ?? null),
+    changesSince($, ending, last === undefined ? (session.beganAt ?? null) : last.commit),
     session.branch === null ? null : listStatus($, call.place.workspace),
     tip === null ? null : gateStand($, call, { folder, kind: work.kind, commit: tip }),
   ])
@@ -234,12 +236,13 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const isPerson = call.caller === 'person'
   const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
   const week = isPerson ? null : await sayWeekAtEnd($, lines, session)
+  const changed = since === null || since.paths.length === 0 ? null : ([since.hasUncounted ? null : since.changedLines, since.paths] as const)
   const said =
     last === undefined
-      ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
+      ? [...(session.way === 'quick' ? [texts.onlyWords, changed === null ? null : texts.sinceStart(...changed)] : [texts.notChecked]), isPerson ? null : texts.saySo]
       : [
           texts.checked(names.length, from, to, laterOf(looks, last.commit)),
-          since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
+          since === null ? null : changed === null ? texts.nothingSince : texts.since(...changed),
         ]
   // The record the call was made with has no end yet at the first one.
   const endedAt = session.end === null ? await $.clock.now() : Date.parse(session.end)
