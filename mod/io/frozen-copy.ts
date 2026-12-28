@@ -37,7 +37,7 @@ export async function spanOf(
     changedPaths($, folder, base, commit, paths),
     ask($, folder, counting, 'throws'),
   ])
-  return { paths: changed, changedLines: countLines(counts, []), hasUncounted: /^-\t-\t/m.test(counts) }
+  return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
 }
 
 /** What is said of a stage: its kind with its number, as its folder is named. */
