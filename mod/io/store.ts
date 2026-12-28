@@ -146,15 +146,6 @@ export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T>
   }
 }
 
-/** What a listing tells of a file, by which one change of it is told from another. */
-interface Stand {
-  readonly size: number
-  readonly mtimeMs: number
-}
-
-/** How each file stood when this process last wrote it, and `null` where this process took it away. */
-const lastLeft = new Map<string, Stand | null>()
-
 /** Whether this is the name or the path of what a write that was cut short leaves beside its file. */
 export const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
 
@@ -162,11 +153,7 @@ async function replace($: EngineInterface, path: string, text: string): Promise<
   const unfinished = `${path}.tmp-${randomHex()}`
   try {
     await $.fs.write(unfinished, text)
-    // Before the rename, which keeps both values, so that no other program's change is taken for this one.
-    const left = await $.fs.stat(unfinished).catch(() => null)
     await $.fs.rename(unfinished, path)
-    if (left === null) lastLeft.delete(path)
-    else lastLeft.set(path, { size: left.size, mtimeMs: left.mtimeMs })
     return written
   } catch (error) {
     // Where it cannot be removed either, it stays, and every reader passes it over.
@@ -179,7 +166,6 @@ async function replace($: EngineInterface, path: string, text: string): Promise<
 async function remove($: EngineInterface, path: string): Promise<Written> {
   try {
     await $.fs.remove(path)
-    lastLeft.set(path, null)
   } catch (error) {
     if (isRefusal(codeOf(error))) return { kind: 'held', path }
     if (codeOf(error) !== 'ENOENT') throw error
