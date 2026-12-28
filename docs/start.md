@@ -93,7 +93,7 @@ yes. In all else it stays a work without a plan.
 
 In a large work, above about 5,000 lines, one more agent joins. The first then follows each thing the result keeps,
 such as a payment, to every place that uses it. At `simple` the second looks for the mistake that would do the most
-harm or, above about 20,000 lines, for something you asked for that is missing. At `thorough` there is one agent for
+harm or, from about 20,000 lines on, for something you asked for that is missing. At `thorough` there is one agent for
 each of the two.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
