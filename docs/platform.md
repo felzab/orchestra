@@ -1898,7 +1898,7 @@ outside every checkout. The program is given by its full path where `claude` is 
 with the desktop app alone:
 
 ```text
-python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5
+python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5 --open
 ```
 
 1. Each run gets a new git repository with one committed file, `notes.txt`, of 100 lines from `line 00.` to
@@ -1913,10 +1913,17 @@ python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --
    result. So it holds the tool, its hooks and Claude Code's own work.
 5. The runs go on, off, on, off. The first pair fills the caches and is not counted.
 
-Each run also leaves a folder named after its session in the system's temporary folder, under `claude/`.
+With `--open` the figures are those of a conversation that has a work open, which is the state people work in. Before
+each timed run another run opens a work by the typed `/orchestra:do open`, and the timed run goes on with that
+conversation by `--resume`. The opening has the plugin on both sides, so that the timed runs differ by the plugin alone,
+and its time is in no figure. Without `--open` no work is open, and orchestra does nearly nothing.
+
+Each run also leaves a folder named after its session in the system's temporary folder, one level down in a folder
+under `claude/`.
 
 The script exits 1 where a call failed, where a request was missing, or where Claude Code's own list of loaded
-plugins does not name `orchestra` in a run with the plugin on, or names it in one with the plugin off.
+plugins does not name `orchestra` in a run with the plugin on, or names it in one with the plugin off. With `--open` it
+also exits 1 where the timed conversation had no session open.
 
 ### The cost of 1.0's fences
 
