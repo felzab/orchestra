@@ -15,7 +15,7 @@ words to a finished result, checked by a second Claude.
 
 ## What it does for you
 
-Claude Code is Claude at work in a folder of yours. Give orchestra a whole task: a report, plan, design,
+Claude Code is Claude at work in your folder. Give orchestra a whole task: a report, plan, design,
 program or review, research, data to analyse or files to sort.
 [Install orchestra](#install), then open the folder in Claude Code and type:
 
@@ -25,7 +25,7 @@ program or review, research, data to analyse or files to sort.
 
 Claude asks what your words leave open and, after your yes, does the work. A second Claude that did none
 of it looks for mistakes, which the first corrects, unless only a few words or one visual detail change.
-The last message says what you have, what is left to do and what nobody checked.
+The last message says what you have, what remains to do and what nobody checked.
 
 For one small thing you can check at a glance,
 [Claude Code alone](docs/start.md#when-claude-code-alone-is-the-better-choice) is quicker.
@@ -41,7 +41,7 @@ built for and tested with the latest. In a terminal `claude update` updates it; 
 
 ### In a terminal
 
-Start `claude` and type line by line:
+Start `claude` and type each line:
 
 ```text
 /plugin marketplace add felzab/orchestra
@@ -74,7 +74,7 @@ If asked where to install, choose **Install for you (user scope)**. For
 ## Where it runs
 
 Orchestra runs on Windows, macOS and Linux, in a terminal and the desktop app's **Code** tab. It does not
-run in a cloud session, in Cowork or a Projects thread, in the app's
+run in a cloud session, Cowork, a Projects thread or the app's
 [WSL sessions](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run), or over SSH to a
 computer without orchestra.
 
@@ -94,15 +94,15 @@ files, your tasks' Git branches, published pages, anything on GitHub and an unus
 
 Orchestra guards against mistakes, not people who mean harm. Only the newest release is mended.
 
-Orchestra's refusals of commands and your deny rules are reminders, no boundary: a command written
-differently can pass. Claude Code's
+Orchestra's refusals and your deny rules are reminders, no boundary: a command written differently can
+pass. Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) goes further; Windows itself
+has none.
 [`permissions.blockWritesOutsideWorkingDirectories`](https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories)
-and [sandbox](https://code.claude.com/docs/en/sandboxing) go further, but the first keeps orchestra from
-some working files.
+limits only Claude's file tools and keeps orchestra from saving drafts.
 
 Before Claude publishes with Git, orchestra looks for secret keys. It misses pushes made in a script, put
-together while running or sent by `gh api`, and passwords, keys with no known beginning, private
-names and pictures. What was public cannot be taken back.
+together while running or sent by `gh api`, and passwords, keys with no known beginning, private names and
+pictures. What was public stays public: change that password or key.
 
 ## Documentation
 

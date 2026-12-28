@@ -18,11 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PowerShell in place of Git Bash; installing and updating with the desktop app's buttons; letting orchestra
   install Git.
 - With `permissions.blockWritesOutsideWorkingDirectories` on, orchestra's agents cannot save drafts until you
-  add [its cache folder](docs/state.md#where-the-files-are) with `/add-dir`.
+  add [its cache folder](docs/state.md#where-the-files-are) with `/add-dir` in each conversation.
 - Accept-edits mode may ask you more often than you expect.
 - In the desktop app several conversations may be called "Orchestra start", and after the stop button an
   agent may go on. `/orchestra:stop` ends them all.
-- Cloud sessions, Cowork and the app's WSL and SSH sessions may lack orchestra's commands.
+- Orchestra does not run in a cloud session, Cowork, a Projects thread or the app's WSL sessions, or over
+  SSH to a computer without orchestra.
 
 **Your account and payment**
 
