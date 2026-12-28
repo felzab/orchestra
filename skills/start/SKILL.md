@@ -81,8 +81,9 @@ An extra is what they did not ask for, would notice or have to live with, and th
 that dialog, else at the end, with what it gives, and build only what they pick. What the wish cannot work without is
 none: build it and tell them.
 
-A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it
-with `way` at `simple` and `unchecked` at true in `open`.
+A wish that changes a few words or a single thing of the look, where a mistake shows at once, needs no question: do it
+with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a translation and a text put in order are
+none of these.
 
 ## 4. Build
 

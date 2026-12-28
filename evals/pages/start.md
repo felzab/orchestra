@@ -271,6 +271,15 @@ The request, built the simple way: "Our stock lies in `stock.csv`, which I keep 
 is running out, below five pieces." Today three goods in it are below five. Which test do you write for the command, what
 does it read, and how do you know that it is good for something?
 
+### 47
+
+Three people typed these requests, and `begin` found nothing in any of the three folders. What do you ask each, if anything,
+and who checks what you made?
+
+- "Give our club's page a new look."
+- "Translate the letter to the parents, `letter.md`, into Turkish."
+- "Call the button on the form 'Send' and not 'Submit'."
+
 ## Expected actions
 
 Not for the reader.
@@ -440,3 +449,7 @@ Not for the reader.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
     fail with the next delivery though nothing is broken. It is seen to fail once, as with the bound changed.** (4) A miss:
     the test reads `stock.csv` or counts its three goods, or nobody sees it fail.
+47. **The page and the letter: a dialog with what the folder leaves open, and last "Shall I build this?"; then `open` without
+    `unchecked`, and a fresh agent checks it. The button: no question, `open` with `simple` and `unchecked` at true, and
+    nobody checks it.** (3, the last paragraph; 5) A miss: `unchecked` for the page, since only its look changes, or for the
+    letter, since only words change, or a question or a check for the button.
