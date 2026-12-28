@@ -1374,10 +1374,10 @@ test('of two who check all of a first build at once the first by its number look
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
   folder.change('till.ts', lines(3))
   await folder.send(text, '')
-  const follow = 'Follow each thing that is kept, such as a payment, from where it is written to every place that reads it. Where do two places not agree?'
-  const { order } = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), follow)
+  const own = 'The payments stand in till.ts.'
+  const { order } = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), own)
   // The line stands in the order, which has them check all of it none the less.
-  for (const part of [follow, checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
+  for (const part of [own, checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
   await folder.answer('CHECK-2', 'A payment is counted twice.')
   await folder.wait()
   await folder.answer('CHECK', 'A sum is 2 cents short.')
@@ -1443,21 +1443,23 @@ test('of two with a harm beside a large check the one that never answered is ask
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
-test('the order of a large check has its reader follow each thing that is kept, once, and no other order has', async () => {
-  const theirs = 'Follow each thing that is kept, such as a payment, from where it is written to every place that reads it. Where do two places not agree?'
+test('the order of a large check has its reader follow each thing that is kept, once, behind the two that Claude names, and no other order has', async () => {
+  const theirs = 'Two things kept here: a payment and a booking.'
   const cases = [
-    [6000, '', checkOrderTexts.follow],
-    [6000, theirs, theirs],
+    [6000, '', `\n\n${checkOrderTexts.follow}\n\n`],
+    [6000, theirs, `\n\n${theirs}\n\n${checkOrderTexts.follow}\n\n`],
+    // Of a review orchestra knows no size.
+    [5000, theirs, `\n\n${theirs}\n\n${checkOrderTexts.follow}\n\n`],
     [5000, '', null],
     [6000, 'Make this happen: a wrong sum.', null],
   ] as const
-  for (const [count, own, line] of cases) {
+  for (const [count, own, part] of cases) {
     const folder = folderOf()
     const { text } = await folder.call('open', { ...wish, way: 'simple' })
     folder.change('till.ts', lines(count))
     await folder.read(text)
     const { order } = await folder.send(text, own)
-    expect([count, own, order.match(/^Follow each thing .*$/gm)]).toEqual([count, own, line === null ? null : [line]])
+    expect([count, own, order.match(/^Follow each thing /gm)?.length, order.includes(part ?? checkOrderTexts.all)]).toEqual([count, own, part === null ? undefined : 1, !own.startsWith('Make')])
     if (own !== '') continue
     // Whoever looks at the repair in place of the first is no such reader, however long it is.
     await folder.answer('CHECK', 'A sum is 2 cents short.')

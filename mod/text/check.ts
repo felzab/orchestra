@@ -10,10 +10,10 @@ const block = (text: string): string => `---\n${text.trim()}\n---`
 
 /** How a line behind the prompt opens that gives an agent one harm alone. */
 const harmOpening = 'Make this happen:'
+/** How the line behind the prompt opens that names two things the work keeps, each of which whoever checks is to follow. */
+const keptOpening = 'Two things kept here:'
 /** The line behind the prompt that has an agent read how the work is made and check nothing. */
 export const howMadeLine = 'How is it made?'
-/** How a line opens by which whoever checks a large work follows each thing. The start page has Claude write one of its own. */
-const followOpening = 'Follow each thing that is kept'
 
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
@@ -30,11 +30,12 @@ export const checkOrderTexts = {
     `The work to check stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   /**
-   * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
-   * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
+   * For whoever checks more than `linesOfLargeCheck`, behind two examples of the work that Claude names, and behind these in a
+   * review too, of whose size orchestra knows nothing. Readers with it named 16 and 13 of 25 known faults, and the general
+   * order alone none of those 16.
    */
   follow:
-    `${followOpening}, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?`,
+    'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of the project's own goals. Whoever has one harm alone gets none, since its order says to leave all else. */
@@ -140,8 +141,8 @@ export function errandIn(behind: string): Errand {
   return { where: where.trim(), harm: harm?.replace(/\s+/g, ' ') ?? null, asks: own === rest ? null : 'howMade', further, succeeds }
 }
 
-/** Whether Claude wrote with two examples of the work what to follow, so that the general sentence is not needed. */
-export const isFollowing = (where: string): boolean => where.toLowerCase().includes(followOpening.toLowerCase())
+/** Whether Claude named two things the work keeps, as section 5 of the start page has it do for a large check. */
+export const namesKept = (where: string): boolean => where.includes(keptOpening)
 
 /** What is said of a later wish. */
 export const wishTexts = {

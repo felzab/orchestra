@@ -17,7 +17,7 @@ import { historyOf } from '../io/history.ts'
 import { messagesTo } from '../io/messages.ts'
 import { readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
-import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, isFollowing } from '../text/check.ts'
+import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, namesKept } from '../text/check.ts'
 import { type Progress, progressOf } from './progress.ts'
 import { lookForBrowser } from './render.ts'
 
@@ -209,7 +209,7 @@ export function writeCheckOrder(
     // What a check has to look at.
     const size = isInCommit && !isToRead ? (await progress.changes(checked ?? base, commit)).size : 0
     if (!isToRead && checked === null && left === null && span?.paths.length === 0 && where === '') return null
-    const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !isFollowing(where)
+    const isToFollow = (size > linesOfLargeCheck || namesKept(where)) && harm === null && left === null
     const browserPath = browser?.kind === 'found' ? browser.browser.path : null
     const parts = [
       // Where nothing was committed since the start, that commit does not hold the result.
