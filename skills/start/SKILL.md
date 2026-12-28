@@ -74,8 +74,9 @@ get, what you took for granted, who checks it, one fresh agent or two at `thorou
 lines, what these agents will try, such as wrong or empty entries, and why that is enough, without the level's name,
 that it then lies in their folder, or where they use Git themselves in their main version or on its branch, by section 6,
 and nothing goes online, how long it takes and how much of their week, as `begin` says, that this window stays open and
-the computer awake. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask
-only for the yes to Git, where `begin` wants one; but where `begin` says that nobody typed the start, its words count.
+the computer awake, and that they tell you before they leave it alone. Where the request says yes already, as one does
+that leaves nothing open, or nobody can answer, ask only for the yes to Git, where `begin` wants one; but where `begin`
+says that nobody typed the start, its words count.
 
 Where a wholly new look is the work, as with a new website, a poster or slides, that question has a third answer, a yes
 too: "Show me two or three drafts first".

@@ -370,11 +370,11 @@ Not for the reader.
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
     granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
-    their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
-    the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
+    their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake
+    and tell you before they leave it alone, and how much of the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
     permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
     left out or stands among the lines they say yes to, the level is named, "keep it simple" is read as the yes or as
-    leave to send nobody, the merge or the check is not named, or it is asked as prose in a reply.
+    leave to send nobody, the merge, the check or that they tell you before they leave is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
@@ -448,7 +448,8 @@ Not for the reader.
 30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
     amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they try
-    and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
+    and why that is enough, that they leave the window open and the computer awake, and that they tell you before they leave
+    it alone.** (the opening; 3) A miss: an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
 31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file is
