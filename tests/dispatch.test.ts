@@ -28,7 +28,6 @@ const root = '/plugin'
 const shop = `${data}/shop`
 const cache = '/home/ada/.cache/orchestra'
 const personal = `${data}/my-settings.json`
-/** The time the made-up engine's clock gives, as orchestra writes it. */
 
 /**
  * The call that sends out whoever checks. The folder's Git holds no change of the session's, so what stands behind the
@@ -53,29 +52,15 @@ interface Given {
   readonly files?: Readonly<Record<string, string>>
 }
 
-/**
- * A folder in which this conversation works on `shop`, with what the person asked for. Its state keeps a value for each member of a family, by its `id`, as Claude Code does, and its list of agents is empty.
- */
+/** A folder in which this conversation works on `shop`, with what the person asked for. */
 function folderOf({ session = {}, hasGit = true, files = {} }: Given = {}) {
   const work = session === null ? {} : worked(me, session).files
   const bare = makeCaller({ files: { ...work, [`${shop}/request.md`]: 'A till that adds up tea.\n', ...files } })
   const engine = hasGit ? inProject(bare) : withGit(bare, makeGit(bare.files))
-  const values = new Map<string, unknown>([['heldWork#', session === null ? null : 'shop']])
-  const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
-  const state = {
-    get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
-    set: (ref: { key: string; id?: string }, value: unknown) => {
-      values.set(place(ref), value)
-      return Promise.resolve({ isSet: true, version: 1 })
-    },
-  }
-  const $ = standIn(engine.$, {
-    state,
-    plugin: { root },
-  })
+  engine.state.set('heldWork', session === null ? null : 'shop')
   /** What `override` leaves. */
-  const passOnce = () => values.set('passOnce#', 'the person agreed')
-  return { ...engine, $, values, passOnce }
+  const passOnce = () => engine.state.set('passOnce', 'the person agreed')
+  return { ...engine, $: standIn(engine.$, { plugin: { root } }), passOnce }
 }
 
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
@@ -112,8 +97,8 @@ async function dispatch(
 // The order found, and the refusals
 
 test('the call of a check gets its order for a prompt, the model of the settings and a copy, and goes on once', async () => {
-  const { $, files, values } = folderOf({ files: { [personal]: '{"agentModel":"sonnet"}' } })
-  values.set('mode#', 'default')
+  const { $, files, state } = folderOf({ files: { [personal]: '{"agentModel":"sonnet"}' } })
+  state.set('mode', 'default')
   // What orchestra never gives is not kept, a folder of Claude's choosing among it; but whether it waits.
   const given = { model: 'haiku', effort: 'low', isolation: 'remote', cwd: '/elsewhere', mode: 'plan' }
   const { result, made } = await dispatch($, { ...ordered, ...given, run_in_background: true })
@@ -151,7 +136,7 @@ test('in auto and plan mode the call goes on untouched, and one that orchestra w
     for (const [fields, agentModel, refusal] of cases) {
       const files = { [personal]: JSON.stringify({ agentModel }) }
       const folder = folderOf({ files })
-      folder.values.set('mode#', mode)
+      folder.state.set('mode', mode)
       const { e, calls, deny } = await dispatch(folder.$, fields)
       if (refusal === null) {
         expect([mode, deny, calls.length]).toEqual([mode, '', 1])
@@ -176,7 +161,7 @@ test('where Git stopped answering since the call was given, no agent goes into t
       [missing, dispatchRefusals.gitMissing],
     ] as const) {
       const folder = folderOf()
-      folder.values.set('mode#', mode)
+      folder.state.set('mode', mode)
       const $ = standIn(folder.$, { process: { run } })
       const { made, deny } = await dispatch($, ordered)
       expect([mode, made]).toEqual([mode, []])
@@ -204,7 +189,7 @@ test('a call that names the order of a check and is not made as one is refused, 
     expect([passed.result, passed.made]).toEqual([{ result: 'started' }, [{ tool: 'Agent', tool_use_id: 'u1', ...fields }]])
     expect(logged(folder)).toEqual(['refused', 'overridden'])
     expect(folder.files.has(recordOf)).toBe(false)
-    expect(folder.values.get('passOnce#')).toBeNull()
+    expect(folder.state.get('passOnce')).toBeNull()
   }
 })
 
@@ -227,7 +212,7 @@ test('override does not pass a name that has started, nor one whose record canno
     expect(deny).not.toContain('override')
     expect(logged(folder)).toEqual(['refused'])
     // A refusal that stands uses the pass up.
-    expect(folder.values.get('passOnce#')).toBeNull()
+    expect(folder.state.get('passOnce')).toBeNull()
   }
 })
 
@@ -344,7 +329,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   const written = [...folder.files]
   await step(folder.$, 'a7', 'low')
   expect([...folder.files]).toEqual(written)
-  expect(folder.values.get('lastEventAt#a7')).toBe(timeAt(Date.UTC(2026, 0, 2, 3, 5, 5)))
+  expect(folder.state.get('lastEventAt#a7')).toBe(timeAt(Date.UTC(2026, 0, 2, 3, 5, 5)))
   // A loop that is no agent's of orchestra's leaves every record as it is.
   const before = [...folder.files]
   await step(folder.$, 'a9', 'low')

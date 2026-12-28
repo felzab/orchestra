@@ -46,8 +46,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
   const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
   const engine = inProject(makeCaller({ answers, env: { HOME: '/home/ada', PATH: '/usr/bin' }, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
-  const values = new Map<string, unknown>([['mode#', mode]])
-  const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
+  engine.state.set('mode', mode)
   const here = { conversation: me }
   const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
   const spawn = () => {
@@ -58,10 +57,6 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     process: { spawn },
     plugin: { name: 'orchestra', root: plugin },
     settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
-    state: {
-      get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
-      set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
-    },
     agent: { list: () => Promise.resolve(listed) },
     tool: { call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
     session: { id: () => Promise.resolve(here.conversation), usage: () => Promise.resolve({ rateLimits: [] }) },
@@ -104,9 +99,9 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     async moveOn(conversation: string): Promise<void> {
       await wait(6)
       here.conversation = conversation
-      values.clear()
-      values.set('mode#', mode)
-      values.set('typedStart#', { page: 'start', turnId: 'one' })
+      engine.state.clear()
+      engine.state.set('mode', mode)
+      engine.state.set('typedStart', { page: 'start', turnId: 'one' })
       listed.splice(0)
     },
     /**
