@@ -14,7 +14,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
-import { broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { agentFiles, broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
@@ -51,7 +51,7 @@ function shop(setting: Setting = {}) {
   const { answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
   const { temp } = setting
   const windows = temp === undefined ? {} : ({ platform: 'windows', env: { USERPROFILE: 'C:/Users/ada', TEMP: temp } } as const)
-  const engine = inProject(makeCaller({ files, ...windows, ...(answers === undefined ? {} : { answers }) }))
+  const engine = inProject(makeCaller({ files: { ...worked(me).files, ...agentFiles('a1', 'CHECK'), ...files }, ...windows, ...(answers === undefined ? {} : { answers }) }))
   const { made } = engine
   for (const args of [
     ['remote', 'add', 'origin', 'https://example.com/shop.git'],
@@ -103,7 +103,7 @@ function shop(setting: Setting = {}) {
     if (deny !== undefined) throw new Error(`orchestra: $.ui.ask: ${deny}`)
     return result
   }
-  const agent = { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) }
+  const agent = { list: () => Promise.resolve([{ id: 'a1', type: 'general-purpose' }]) }
   const $: EngineInterface = { ...engine.$, agent, process, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
   const call = async (command: string, tool = usual, agentId?: string) => {
     looks.length = 0

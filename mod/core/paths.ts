@@ -1,7 +1,6 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
-import type { Stage } from './records.ts'
 import { toHex } from './time.ts'
 
 /** What decides the two roots, each `null` where it is not set. */
@@ -64,11 +63,11 @@ export function isInWork(roots: Roots, path: string): boolean {
 /** Where `doctor` tries the data root. What it tries first, it tries in `doctorFolder` as well. */
 export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
+/** What the way of working by a plan, which orchestra had once, wrote first. Only its being there says something. */
 export const planFile = (folder: string): string => `${folder}/plan.json`
 export const requestFile = (folder: string): string => `${folder}/request.md`
 export const byHandFile = (folder: string): string => `${folder}/byhand.md`
 export const rulingsFile = (folder: string): string => `${folder}/rulings.jsonl`
-export const amendmentsFile = (folder: string): string => `${folder}/amendments.jsonl`
 export const logFolder = (folder: string): string => `${folder}/log`
 export const ledgerFolder = (folder: string): string => `${folder}/ledger`
 export const agentsFolder = (folder: string): string => `${folder}/agents`
@@ -83,10 +82,6 @@ export const reportFile = (folder: string, name: string, round: number): string 
 export const reportPage = (folder: string, name: string, round: number): string =>
   `${reportsFolder(folder)}/${name}.${String(round)}.md`
 export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
-/** What a session leaves for the next one. */
-export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
-/** The closing message of a session with nothing left out, as it stood when the session ended. */
-export const handbackFile = (folder: string, session: string): string => `${folder}/handbacks/${session}.md`
 export const askedFolder = (folder: string): string => `${folder}/asked`
 /** What a page put to the person, in each of its rounds. */
 export const askedFile = (folder: string, page: string): string => `${askedFolder(folder)}/${page}.json`
@@ -102,22 +97,9 @@ export const scratchFolder = (sessionFolder: string, name: string): string => `$
 /** What the set-up of an agent's tree printed and left, in a folder that bears Claude Code's id of the agent. */
 export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
-/** What the project's own commands printed at `gate` and `land`. */
+/** What the project's own commands printed at `gate`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
-/**
- * What the readers of one stage of the review read: `tree/`, `change.diff` and `messages.txt`, for each fix a
- * `fix-<n>.diff` and a `fix-<n>.md` with what its reader is asked, and for each reader a `so-far-<NAME>.md` with what was
- * found and decided.
- */
-export const reviewFolder = (sessionFolder: string, stage: Stage, number: number): string =>
-  `${sessionFolder}/review/${stage}-${String(number)}`
 /** Pictures of what is built. */
 export const capturesFolder = (sessionFolder: string): string => `${sessionFolder}/captures`
 /** The pages the person decides on. */
 export const pagesFolder = (sessionFolder: string): string => `${sessionFolder}/pages`
-/**
- * The checkout in which `undo` takes this commit back, there only while it runs. Two undos at the same moment have one each,
- * since either would take the other's commit for its own.
- */
-export const undoFolder = (sessionFolder: string, landing: string): string =>
-  `${sessionFolder}/undo/${landing.slice(0, 12)}`

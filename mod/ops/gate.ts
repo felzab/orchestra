@@ -1,4 +1,4 @@
-// Runs the project's own check on what has landed.
+// Runs the project's own check on what the session's branch holds.
 import type { EngineInterface } from 'claude-code'
 import { gateFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
@@ -7,7 +7,7 @@ import type { Call, Operation, Outcome, Passable } from '../core/types.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { readSettings } from '../io/config.ts'
 import { ask } from '../io/git.ts'
-import { barOf, type Unbarred } from '../io/landing-bars.ts'
+import { barOf, type Unbarred } from '../io/branch-bars.ts'
 import { logLine } from '../io/log.ts'
 import { runProject } from '../io/project-command.ts'
 import { readJson } from '../io/store.ts'
@@ -19,7 +19,7 @@ import { type Check, findDue } from './gate-stand.ts'
 export function gate($: EngineInterface): Operation {
   return {
     name: 'gate',
-    summary: "Runs the project's own check on the merged result",
+    summary: "Runs the project's own check on what the work has made",
     input: {
       type: 'object',
       properties: {},
@@ -29,7 +29,7 @@ export function gate($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runGate($, call),
     byHand: [
-      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.",
+      "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that changed in this session since that command last ended with 0; in doubt run them all.",
       'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. Run them only where git status lists no file of this work, or none but a change that the person wants left as it is.',
       noteByHand,
     ],
@@ -62,7 +62,7 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome | Passab
   if (loose.length === 0) return goOn()
   // The commit lacks what the folder holds besides, so a pass would say nothing of it.
   const refusal = { reason: gateTexts.uncommitted(loose), instead: null, isPassable: true } as const
-  return { kind: 'refused', refusal, others: [], work: bar.work, goOn }
+  return { kind: 'refused', refusal, work: bar.work, goOn }
 }
 
 /** Runs these commands on what stands in the folder, and records what each ended with for this commit. */
@@ -73,7 +73,6 @@ async function runAll(
   { commit, commands }: { readonly commit: string; readonly commands: readonly string[] },
 ): Promise<Outcome> {
   const { roots, workspace } = call.place
-
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
   const notRun: string[] = []

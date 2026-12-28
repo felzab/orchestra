@@ -13,7 +13,6 @@ const pixels = ({ width, height }: Size): string => `${String(width)} by ${Strin
 export const renderTexts = {
   viewForm:
     '"view" takes the absolute path of a local file, or an address that begins with http:// or https:// and needs no sign-in',
-  notForAgent: 'Only the coordinator, a writer or a runner can have a picture of a page taken.',
   noSession:
     'This conversation has no work open, so there is no folder for a picture and none was taken. ' +
     'Type /orchestra:start to begin a work or go on with one.',

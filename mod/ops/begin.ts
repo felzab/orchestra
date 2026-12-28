@@ -1,10 +1,10 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, logFolder, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { isUnwanted } from '../core/ready.ts'
-import { asLogLine, asPlan, asWork, readByHand, type Session, type Work } from '../core/records.ts'
-import { isSimple, levelOf } from '../core/simple.ts'
+import { byHandFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { asWork, readByHand, type Session, type Work } from '../core/records.ts'
+import { levelOf } from '../core/check.ts'
+import { timeAt } from '../core/time.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
 import { readSettings } from '../io/config.ts'
@@ -12,7 +12,7 @@ import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch, takeBranch } from '../io/own-changes.ts'
-import { readJson, readLines, readText } from '../io/store.ts'
+import { changeJson, readJson, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   endUnreadable,
@@ -24,25 +24,23 @@ import {
   readState,
   refuse,
   step,
-  type WorkState,
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
-import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
+import { findBothWorks, findShut } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
-import { estimateSteps } from '../text/estimate.ts'
 import { startViewTexts } from '../text/start-view.ts'
-import { simpleSteps } from '../text/simple.ts'
+import { checkSteps } from '../text/check.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
-import { sayNextCheck, sayStand } from './end-simple.ts'
-import { pastSection } from './estimate-simple.ts'
-import { endInOneLine } from './estimate.ts'
+import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
+import { sayNextCheck, sayStand } from './end-check.ts'
+import { leaveForProject } from './end-waiting.ts'
+import { pastSection } from './likely-end.ts'
+import { endBeside } from './estimate.ts'
 import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
 import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
 import { tookWork } from './taken.ts'
-import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 /** Which file in `held/` is the folder's, for the recipes. */
 export const heldByHand =
@@ -74,11 +72,9 @@ export function begin($: EngineInterface): Operation {
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
       'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and, where the week lets new agents start, name each open entry of the ledger whose trigger is go-on, slot or reset.',
       'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
-      "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
-      'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
+      "Read work.json and the open entries in ledger/ in the work's folder, and say what waits for the person.",
       'Where no work waits here, look for one of this folder that has ended and whose last session in work.json has a nextStage: that is what comes next in it. Tell the person, and read its request.md and rulings.jsonl before you build it.',
-      'Run the precondition commands of the next session and say what was found.',
-      'Where no session of the work is open and the project has a remote, run git fetch origin <base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.',
+      "Where a work of this folder has no end and its folder holds a plan.json, an earlier orchestra built it by that plan, and nothing goes on with it: write the time into work.json as its end, with how at stopped, tell the person that its files and its Git branch stay, and begin what is left of it as new work.",
       noteByHand,
     ],
   }
@@ -88,7 +84,6 @@ export function begin($: EngineInterface): Operation {
 interface Findings {
   /** The works that wait in this folder. */
   readonly here: Gathered<Work>
-  readonly all: Gathered<Work>
   /** Those of this folder that have ended. */
   readonly ended: readonly Work[]
   readonly isUntyped: boolean
@@ -108,11 +103,20 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
   if (shut !== undefined) return endUnreadable(shut)
 
+  if (both.planned.length > 0) {
+    // Another conversation may still build the one that stands here, by the orchestra it was started with.
+    const held = await readHeld($, call)
+    const isStanding = held.kind === 'found' && both.planned.some((work) => work.name === held.value.work)
+    const settled = isStanding ? await settleFolder($, call, { kind: 'new' }) : null
+    if (settled !== null && settled.kind !== 'free') return endUnsettled(settled)
+    call.notes.push(...(await step(workSteps.endPlanned, () => endPlanned($, call, both.planned))))
+  }
+
   const standing = await look($, call)
   const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
   const stages = await step(workSteps.findStages, () => nameStages($, call, both.all.items, waiting.length === 0))
-  const found: Findings = { ...both, ended, isUntyped }
+  const found: Findings = { here: both.here, ended, isUntyped }
 
   /** The answer where no work is gone on with. `first` stand before the other sections. */
   const show = async (before: readonly (string | null)[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
@@ -176,7 +180,7 @@ export interface NextStage {
 export const stagesOf = (works: readonly Work[], workspace: string): readonly NextStage[] =>
   works.flatMap((work) => {
     const last = work.sessions.at(-1)
-    const isMeant = work.workspace === workspace && work.end !== null && isSimple(work, null)
+    const isMeant = work.workspace === workspace && work.end !== null
     return isMeant && last?.nextStage !== undefined ? [{ name: work.name, last, stage: last.nextStage }] : []
   })
 
@@ -192,7 +196,7 @@ async function nameStages($: EngineInterface, call: Call, works: readonly Work[]
   )
 }
 
-/** Where the person's words on a work without a plan stand, in sentences. */
+/** Where the person's words on a work stand, in sentences. */
 async function namePages($: EngineInterface, folder: string): Promise<readonly string[]> {
   const path = rulingsFile(folder)
   return [workTexts.request(requestFile(folder)), ...((await $.fs.exists(path)) ? [workTexts.rulings(path)] : [])]
@@ -237,24 +241,10 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  { here, all, ended, isUntyped }: Findings,
+  { here, ended, isUntyped }: Findings,
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
-  // Looked at first, so that nobody is asked about a folder that is not taken then.
-  const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return endUnreadable(plan.file)
-  const known = here.items.find((work) => work.name === name)
-  const isFull = hasEndedHere(all.items, call.place.conversation)
-  if (known !== undefined && findOpenSession(known) === null && isFull) {
-    const { next } = await readState($, call, known)
-    if (next !== null) {
-      // The start is used up, as where the folder is taken: one that still counted would take it back unasked from the
-      // conversation that begins the session.
-      await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
-      return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
-    }
-  }
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
 
@@ -272,7 +262,8 @@ async function goOn(
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)
-  if (work.value.end !== null) return refuse(workTexts.workEnded(name))
+  const open = findOpenSession(work.value)
+  if (open === null) return refuse(workTexts.workEnded(name))
 
   const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, here)])
   const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
@@ -292,19 +283,11 @@ async function goOn(
     return { kind: 'failed', text: ran([branch.text, ...after]).text }
   }
 
-  const open = findOpenSession(work.value)
-  const prepared =
-    open === null
-      ? []
-      : await follow($, call, workSteps.takeWork, async () => {
-          await tookWork($, call)
-          return []
-        })
-  // Whoever comes back reads whether the end they were told still holds, before the first agent's end would say it.
-  const end =
-    open === null || !call.isTyped
-      ? []
-      : await follow($, call, estimateSteps.nameEnd, async () => [(await endInOneLine($, call)) ?? ''].filter((text) => text !== ''))
+  const prepared = await follow($, call, workSteps.takeWork, async () => {
+    await tookWork($, call)
+    return []
+  })
+  const end = call.isTyped ? await endBeside($, call, 'begin') : null
   const view: View = {
     states: [state],
     ended,
@@ -313,27 +296,19 @@ async function goOn(
     byHand,
     unreadable: [...files, ...byHand.unreadable],
   }
-  const takenBack = open === null ? await follow($, call, workSteps.findTakenBack, () => listTakenBack($, call, state)) : []
   const unlogged = endUnwritten(logged)
   const stand = await sayStand($, call.place, work.value).catch(() => null)
-  const isBySelf = open !== null && isSimple(work.value, state.plan)
-  const nextCheck = isBySelf
-    ? await follow($, call, simpleSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, kind: work.value.kind, session: open })) ?? ''])
-    : []
+  const nextCheck = await follow($, call, checkSteps.nextCheck, async () => [(await sayNextCheck($, call, { folder, session: open })) ?? ''])
   const said = ran([
     [
-      open === null
-        ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
-        : workTexts.goesOnInSession(name, open.name, open.way),
+      workTexts.goesOnInSession(name, open.name, open.way),
       ...(stand === null ? [] : [stand]),
-      ...(isBySelf ? await namePages($, folder) : [workTexts.request(requestFile(folder))]),
+      ...(await namePages($, folder)),
     ].join('\n'),
-    ...takenBack,
     await printSections($, call, 'begin', [
       ...parts($, view),
       ...startParts($, view),
-      ...(open === null ? [browserSection($)] : []),
-      ...(isSimple(work.value, state.plan) ? [levelSection($, name)] : []),
+      levelSection($, name),
     ]),
     ...nextCheck.filter((text) => text !== ''),
     others.length === 0
@@ -344,7 +319,7 @@ async function goOn(
         ].join('\n'),
     byHand.fault,
     lifted?.text ?? null,
-    ...end,
+    end,
     ...prepared,
     ...branch.said,
     ...(await sweepUp($, call)),
@@ -354,27 +329,26 @@ async function goOn(
 }
 
 /**
- * Asks about the work the person had taken back since the last session ended. The plan still holds it, so that the next
- * session would build it anew unasked.
+ * Ends each of these works, which an earlier orchestra built by a written plan, and names it. Nothing of it goes: what is
+ * open waits in the project's list, and what its agents left is named with that of the other ended works.
  */
-async function listTakenBack($: EngineInterface, call: Call, { work, plan }: WorkState): Promise<readonly string[]> {
-  const ended = work.sessions.at(-1)?.end ?? null
-  if (ended === null || plan === null) return []
-  const items = (plan.items ?? []).filter((item) => item.landed === undefined && item.dropped === undefined && !isUnwanted(item, plan))
-  if (items.length === 0) return []
-  const { items: lines } = await readLines($, logFolder(workFolder(call.place.roots, work.name)), asLogLine)
-  const landings = landingsIn(lines)
-  const undos = undosIn(lines)
-  const since = undosIn(lines.filter(({ at }) => Date.parse(at) >= Date.parse(ended)))
-  const ids = since.map(({ landing }) => leadOf(landings, undos, landing)?.landed.item)
-  const taken = items.filter(({ id }) => ids.includes(id))
-  return taken.length === 0 ? [] : [workTexts.takenBack(taken)]
-}
-
-/** The planned session that comes next by its name, that none is planned, or `null` where the plan cannot be read. */
-function findNext({ next, unreadable }: WorkState, planPath: string, isFull: boolean): string | Unplanned | null {
-  if (next !== null) return next.name
-  return unreadable.some(({ path }) => path === planPath) ? null : { isFull }
+function endPlanned($: EngineInterface, call: Call, works: readonly Work[]): Promise<readonly string[]> {
+  return Promise.all(
+    works.map(async (work) => {
+      const { name, sessions } = work
+      const { text, isWhole } = await leaveForProject($, { call, work })
+      if (!isWhole && text !== null) return text
+      const at = timeAt(await $.clock.now())
+      const folder = workFolder(call.place.roots, name)
+      const written = await changeJson($, call, workFile(folder), asWork, (old) =>
+        old === null || old.end !== null
+          ? null
+          : { end: { at, how: 'stopped' as const }, sessions: old.sessions.map((one) => ({ ...one, end: one.end ?? at })) },
+      )
+      const branch = sessions.findLast((one) => one.branch !== null)?.branch ?? null
+      return endUnwritten(written)?.text ?? workTexts.wentByPlan(name, folder, branch)
+    }),
+  )
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

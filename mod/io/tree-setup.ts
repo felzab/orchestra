@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { sessionCacheFolder, setUpFolder } from '../core/paths.ts'
 import { asLeftBySetUp, type LeftBySetUp } from '../core/records.ts'
-import type { AgentTree, Scope, Written } from '../core/types.ts'
+import type { AgentTree, Scope } from '../core/types.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
 import { readSettings } from './config.ts'
@@ -100,21 +100,6 @@ export async function changedBeyondSetUp(
 }
 
 /**
- * Writes down how the files the set-up left stand now, and lists no other. `land` calls it behind the project's steps, before
- * which it found nothing changed beyond the set-up: so a change of such a file is a step's, and is not taken for the agent's
- * at the next look. `null` where there was nothing to write.
- */
-export async function keepStands($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Written | null> {
-  const { files } = await leftBySetUp($, scope, tree.agentId)
-  const folder = files.length === 0 ? null : await folderOf($, scope, tree.agentId)
-  if (folder === null) return null
-  const stands = await readStands($, tree.path, await readChanges($, tree.path))
-  return writeJson($, scope, listFile(folder), {
-    files: files.map((file) => ({ ...file, ...stands.get(file.path) })),
-  })
-}
-
-/**
  * The sentence for the reply to a dispatch whose agent's tree was not set up as it should be, or `null`. It is given once,
  * in the process that set the tree up.
  */
@@ -168,7 +153,7 @@ export async function readChanges($: EngineInterface, tree: string): Promise<rea
  * the link leads to. One that git says is deleted has 0 and 0 too. Any other that the listing does not tell is left out,
  * and so is a folder, as git names a repository within the tree: its own time says nothing of a change inside.
  */
-export async function readStands(
+async function readStands(
   $: EngineInterface,
   tree: string,
   changes: readonly Changed[],

@@ -101,7 +101,7 @@ test("the person's words stand with their reach, and a ruling gets another one b
 test('a call that is no ruling is refused, and nothing is written', async () => {
   const days = { keepWorkingFilesDays: 30 }
   const words = 'Keep files for 30 days.'
-  const valued: Ruling = { ...inDialog, number: 2, reach: 'session', sets: { reviewFixRounds: 3 } }
+  const valued: Ruling = { ...inDialog, number: 2, reach: 'session', sets: { agentModel: 'haiku' } }
   const byScript = { says: configFileTexts.notByScript, exitCode: 1, caller: 'script' } as const
   const cases: readonly { input: JsonObject; says: string; exitCode: number; caller?: Caller | 'script' }[] = [
     { input: { number: 1, reach: 'person' }, says: 'question, session or work', exitCode: 2 },
@@ -115,7 +115,7 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
     // A value the program reads, meant from now on or for no session and no work.
     { input: { words, sets: days }, says: '"keepWorkingFilesDays" is changed with "set" of config', exitCode: 2 },
     { input: { words, sets: days, reach: 'question' }, says: '"keepWorkingFilesDays" is changed', exitCode: 2 },
-    { input: { number: 2, reach: 'question' }, says: '"reviewFixRounds" is changed', exitCode: 1 },
+    { input: { number: 2, reach: 'question' }, says: '"agentModel" is changed', exitCode: 1 },
     { input: { words, sets: { keepWorkingFilesDays: -1 }, reach: 'work' }, says: 'sets.keepWorkingFilesDays', exitCode: 2 },
     { input: { words, sets: { colour: 'red' }, reach: 'work' }, says: 'there is no field "sets.colour"', exitCode: 2 },
     { input: { number: 7, reach: 'work' }, says: ruleTexts.notStanding(7), exitCode: 1 },
@@ -139,22 +139,22 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
 })
 
 test('a value for this session or this work is in force for as long, and no file of settings changes', async () => {
-  const settings = '{"reviewFixRounds": 4}'
-  const old = 'reviewFixRounds: 4 (person)'
-  const words = 'Three rounds of fixes.'
-  const given = { words, reach: 'session', sets: { reviewFixRounds: 3 } }
-  const five = { ...given, reach: 'work', sets: { reviewFixRounds: 5 } }
+  const settings = '{"agentModel": "fable"}'
+  const old = 'agentModel: fable (person)'
+  const words = 'Take haiku.'
+  const given = { words, reach: 'session', sets: { agentModel: 'haiku' } }
+  const later = { ...given, reach: 'work', sets: { agentModel: 'sonnet' } }
   const cases: readonly { calls: readonly JsonObject[]; now: string; next: string; says?: string }[] = [
-    { calls: [given], now: 'reviewFixRounds: 3 (session)', next: old },
+    { calls: [given], now: 'agentModel: haiku (session)', next: old },
     // The later word does not count yet.
     {
-      calls: [given, five],
-      now: 'reviewFixRounds: 3 (session)',
-      next: 'reviewFixRounds: 5 (work)',
-      says: ruleTexts.outranked('reviewFixRounds'),
+      calls: [given, later],
+      now: 'agentModel: haiku (session)',
+      next: 'agentModel: sonnet (work)',
+      says: ruleTexts.outranked('agentModel'),
     },
-    { calls: [{ ...given, reach: 'work' }], now: 'reviewFixRounds: 3 (work)', next: 'reviewFixRounds: 3 (work)' },
-    { calls: [{ ...given, reach: 'work' }, { number: 1, reach: 'session' }], now: 'reviewFixRounds: 3 (session)', next: old },
+    { calls: [{ ...given, reach: 'work' }], now: 'agentModel: haiku (work)', next: 'agentModel: haiku (work)' },
+    { calls: [{ ...given, reach: 'work' }, { number: 1, reach: 'session' }], now: 'agentModel: haiku (session)', next: old },
     // The number given is that of the first line, which another has replaced.
     { calls: [given, { number: 1, reach: 'work' }, { words: 'No, as before.', withdraw: 1 }], now: old, next: old },
   ]
@@ -162,9 +162,9 @@ test('a value for this session or this work is in force for as long, and no file
     const desk = deskOf([], { [mine]: settings })
     let last = ''
     for (const input of calls) last = (await desk.rule(input)).text
-    expect(await desk.lineFor('reviewFixRounds')).toBe(now)
-    expect(last).toContain(`is now ${now.slice('reviewFixRounds: '.length)}`)
-    expect(last.includes(ruleTexts.outranked('reviewFixRounds'))).toBe(says !== undefined)
+    expect(await desk.lineFor('agentModel')).toBe(now)
+    expect(last).toContain(`is now ${now.slice('agentModel: '.length)}`)
+    expect(last.includes(ruleTexts.outranked('agentModel'))).toBe(says !== undefined)
     // The person sees each change, since the model need not tell of it, and that it does not last.
     const shown = shownIn(desk)
     expect(shown.length).toBe(says === undefined ? calls.length : 1)
@@ -173,7 +173,7 @@ test('a value for this session or this work is in force for as long, and no file
       expect(text).toStartWith(reach === undefined ? ruleTexts.takenBack('') : ruleTexts.noted(reach, ''))
     }
     desk.goOn()
-    expect(await desk.lineFor('reviewFixRounds')).toBe(next)
+    expect(await desk.lineFor('agentModel')).toBe(next)
     expect(desk.files.get(mine)).toBe(settings)
   }
 })
@@ -242,7 +242,7 @@ test('the level the person names is a ruling, and the answer says how the sessio
 })
 
 test('before a session or a work is open the answer says when the call will be taken', async () => {
-  const forSession = { words: 'Three rounds.', reach: 'session', sets: { reviewFixRounds: 3 } }
+  const forSession = { words: 'Take haiku.', reach: 'session', sets: { agentModel: 'haiku' } }
   const between = deskOf([inDialog])
   between.goOn(false)
   for (const input of [forSession, { number: 1, reach: 'session' }]) {

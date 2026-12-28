@@ -1,7 +1,7 @@
 // The branch of a session.
 import type { EngineInterface } from 'claude-code'
-import { planFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, type Session } from '../core/records.ts'
+import { workFile, workFolder } from '../core/paths.ts'
+import { asWork, type Session } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
@@ -70,9 +70,7 @@ export async function cutBranch(
     }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
     if (unwritten !== undefined) return stops(unwritten)
-    // In a linked worktree it lands on a branch beside the main version.
-    const isMain = mainCheckout === null && (await readJson($, planFile(workFolder(roots, name)), asPlan)).kind !== 'missing'
-    return { kind: 'goes', said: [sessionCutTexts.stays(standing, isMain)] }
+    return { kind: 'goes', said: [sessionCutTexts.stays(standing)] }
   }
 
   // After a kill the record alone may still hold the base that call was given.

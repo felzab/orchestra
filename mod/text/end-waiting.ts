@@ -3,7 +3,7 @@ export const namedAtMost = 5
 
 /** What `end` says of the entries a work leaves for the project. */
 export const endWaitingTexts = {
-  /** Of what is still to be done alone, in a work without a plan, which has no handback to hold the `lines`. */
+  /** Each of the `lines` names something that is still to be done. */
   left: (lines: readonly string[]): string =>
     `${lines.length === 1 ? 'One thing is' : `${String(lines.length)} things are`} still open:\n${lines.join('\n')}\n\nEvery /orchestra:start shows that list. ` +
     endWaitingTexts.once(lines.length),
@@ -14,7 +14,7 @@ export const endWaitingTexts = {
   /** In front of the sentence on each file that could not be written. */
   notLeft: (names: readonly string[]): string =>
     `Still open too, and not in this project's list yet: ${names.join(', ')}.`,
-  /** Behind the text of an entry, in the handback. */
+  /** Behind the text of an entry. */
   named: (name: string): string => `It is in this project's list as \`${name}\`.`,
   /** Between a question to the person and its name. */
   answer: 'Tell Claude your answer here, or in a new conversation type `/orchestra:start` and say it.',

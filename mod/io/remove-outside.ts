@@ -11,7 +11,7 @@ import { changeExclude } from './exclude-line.ts'
 import { git } from './git.ts'
 import { untrackedLinks } from './remove-tree.ts'
 import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
-import { askGit, listTrees } from './unlanded.ts'
+import { askGit, listTrees } from './left-work.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -253,7 +253,7 @@ function byProject(going: readonly Going[]): readonly Going[] {
   return [...projects.values()]
 }
 
-/** The trees and branches that still stand of the agents of a project's works, landed or not, and of their sessions. */
+/** The trees and branches that still stand of the agents of a project's works and of their sessions. */
 async function listLeft($: EngineInterface, going: Going): Promise<readonly Outside[]> {
   const { work, folder } = going
   if (going.trees.size + going.branches.size === 0) return []

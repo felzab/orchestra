@@ -30,12 +30,12 @@ export async function syncedOf($: EngineInterface, path: string): Promise<Synced
 
 /**
  * Whether the person has said that orchestra may build in this folder although it may be synced: `open` asks before it
- * writes a work that builds or plans, and asks nothing for any other. A work from before a service left its trace
+ * writes a work that builds, and asks nothing for any other. A work from before a service left its trace
  * counts as the answer too, though nobody was asked then.
  */
 export async function isAnswered($: EngineInterface, { place }: Scope): Promise<boolean> {
   const { items } = await findAllWorks($, place.roots)
-  return items.some(({ workspace, kind }) => workspace === place.workspace && (kind === 'build' || kind === 'plan'))
+  return items.some(({ workspace, kind }) => workspace === place.workspace && kind === 'build')
 }
 
 /** The person's home folder in the spelling of a folder's path. */

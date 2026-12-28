@@ -1,10 +1,8 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
 import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Landing } from '../mod/core/landing.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
@@ -95,7 +93,7 @@ export const planted = (handler: Operation['handler'], changes: Operation['chang
   name: 'planted',
   summary: 'Does what the test says',
   input: { type: 'object', properties: {}, additionalProperties: false },
-  callers: ['coordinator', 'agent'],
+  callers: ['coordinator'],
   changes,
   handler,
   byHand: ['Do the first thing.', 'Then do the second.'],
@@ -192,9 +190,9 @@ export function agentFiles(
     state: 'running',
     report: null,
     agentId,
-    type: 'orchestra:writer',
-    job: 'build',
-    item: 'S1',
+    type: 'general-purpose',
+    job: 'check',
+    item: 'shop-1',
     tree,
     branch,
     rounds: 1,
@@ -210,7 +208,7 @@ export function agentFiles(
     workspace: '/shop',
     work: 'shop',
     name,
-    type: 'orchestra:writer',
+    type: 'general-purpose',
     session: 'shop-1',
     conversation: me,
     dispatchedAt: recorded.createdAt,
@@ -218,29 +216,6 @@ export function agentFiles(
   return {
     [`${data}/started/${agentId}.json`]: JSON.stringify(index),
     [`${data}/shop/agents/${name}.json`]: JSON.stringify(record),
-  }
-}
-
-/** The landing of S1-BUILD's work, one commit on one path, as `land` hands it to its phases. */
-export async function landingOf($: EngineInterface, change: Partial<Landing> = {}): Promise<Landing> {
-  return {
-    scope: await makeScope($, run),
-    work: 'shop',
-    folder: `${data}/shop`,
-    agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
-    item: { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] },
-    tree: {
-      agentId: 'a7',
-      path: '/shop/.claude/worktrees/agent-a7',
-      branch: 'worktree-agent-a7',
-      commit: '0a1b2c3',
-    },
-    sessionBranch: 'shop-1',
-    sessionTip: '0a1b2c3',
-    paths: ['src/till.ts'],
-    ownCommits: ['4d5e6f7'],
-    leftBySetUp: { files: [] },
-    ...change,
   }
 }
 

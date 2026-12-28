@@ -79,7 +79,7 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
   const goOn = (): Promise<Outcome> => build($, call, live, content, pictures, masked)
   if (needsPage(items)) return goOn()
   const refusal = { reason: showTexts.noPageNeeded, instead: null, isPassable: true } as const
-  return { kind: 'refused', refusal, others: [], work: live.work, goOn }
+  return { kind: 'refused', refusal, work: live.work, goOn }
 }
 
 /** The pictures of the items by their paths, each file read once, and what is wrong with them. */

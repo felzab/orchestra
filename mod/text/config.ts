@@ -10,7 +10,7 @@ export const configTexts = {
     'With setup at done, what the person chose in the dialog just answered, by the names and values of "set"; leave out what they did ' +
     'not answer.',
   project:
-    "The project's commands the person has said yes to, each as it was named to them, in the entries gate, land.steps and " +
+    "The project's commands the person has said yes to, each as it was named to them, in the entries gate and " +
     "tree.setup as \"set\" takes them: they are saved and committed in the project's file, and nobody is asked again. " +
     'Of a list give only the entries they agreed to; the others stay in the file.',
   words:

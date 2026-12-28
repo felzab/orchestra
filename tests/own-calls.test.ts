@@ -11,7 +11,8 @@ import { agentFiles, broken, data, faultsIn, makeCaller, me, recorded, run, work
 
 const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
 const started = {
-  ...agentFiles('a1', 'S1-BUILD'),
+  ...agentFiles('a1', 'CHECK'),
+  ...agentFiles('a2', 'CHECK-2'),
   ...Object.fromEntries(['a1', 'a2'].map((id) => [`${treeOf(id)}/.git`, ''])),
 }
 
@@ -50,7 +51,7 @@ async function make(
   engine.state.set('mode', mode)
   const list = () =>
     Promise.resolve([
-      { id: 'a2', type: 'orchestra:runner' },
+      { id: 'a2', type: 'general-purpose' },
       { id: 'a3', type: 'Explore' },
     ])
   let startedRead = 0
@@ -117,7 +118,7 @@ test("in a plain chat nothing is judged but the calls of orchestra's own agents,
   for (const fields of [bash, edit, { ...bash, agentId: 'a3' }, { ...edit, agentId: 'a3' }]) {
     expect([fields, await call(fields, plain)]).toEqual([fields, false])
   }
-  // One that an index names, and one that Claude Code lists with a type of orchestra's.
+  // One that Claude Code lists no more, and one that it lists.
   for (const agentId of ['a1', 'a2']) {
     const own = { ...edit, file_path: `${treeOf(agentId)}/a.txt` }
     for (const fields of [bash, own, read]) expect(await call({ ...fields, agentId }, plain)).toBe(true)
@@ -127,7 +128,7 @@ test("in a plain chat nothing is judged but the calls of orchestra's own agents,
 test("an agent of orchestra's waits two minutes at most for one command, and nobody else's call gets that limit", async () => {
   const long = { ...bash, timeout: 600_000 }
   for (const tool of ['Bash', 'PowerShell']) {
-    // One that an index names, and one that Claude Code lists with a type of orchestra's.
+    // One that Claude Code lists no more, and one that it lists.
     for (const agentId of ['a1', 'a2']) await make({ ...long, tool, agentId }, { timeout: 120_000 })
     // The conversation itself, and an agent of another plugin's.
     for (const whose of [{}, { agentId: 'a3' }]) await make({ ...long, tool, ...whose })
@@ -160,17 +161,16 @@ test('a question that breaks before a change of a file is one fault and no refus
   const engine = makeCaller(worked(me))
   const place = { event: 'tool.call', operation: null, tool: 'Edit', agentId: 'a1' }
   const none = () => Promise.resolve(null)
-  const claimed = () => Promise.resolve('S2-BUILD holds this file')
+  const refused = () => Promise.resolve('This file is held')
   const ask = async (last: () => Promise<string | null>) =>
     askEach(engine.$, await makeScope(engine.$, run), place, [broken, none, last])
-  expect(await ask(claimed)).toBe('S2-BUILD holds this file')
+  expect(await ask(refused)).toBe('This file is held')
   expect(faultsIn(engine)).toHaveLength(1)
   expect(await ask(none)).toBeNull()
 })
 
-test("no file is read at a call in a chat without a work, or of a listed agent of orchestra's, nor on whose a call of another plugin's agent is", async () => {
+test("no file is read at a call in a chat without a work, nor to see whose a call of another plugin's agent is", async () => {
   for (const fields of [bash, edit]) expect((await make(fields, { heldWork: null })).filesRead).toBe(0)
-  expect((await make({ ...bash, agentId: 'a2' })).filesRead).toBe(0)
   for (const isOffered of [true, false]) {
     for (const fields of [bash, edit, read]) {
       expect((await make({ ...fields, agentId: 'a3' }, { isOffered })).startedRead).toBe(0)

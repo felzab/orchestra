@@ -7,7 +7,6 @@ import type { JsonObject, Operation, Outcome, Refusal, Touch } from '../mod/core
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry, type Registry } from '../mod/ops/registry.ts'
 import { printSections } from '../mod/ops/sections.ts'
-import { claimTexts } from '../mod/text/claims.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { storeTexts } from '../mod/text/store.ts'
@@ -43,23 +42,24 @@ const onFullDisk = (engine: ReturnType<typeof makeCaller>, part: string): Return
 const usedUp = { reason: 'The week is used up.', instead: null, isPassable: true } as const
 const forGood = { kind: 'refused', refusal: { reason: 'The folder is shut.', instead: null, isPassable: false } } as const
 
-/** An operation that refuses a call of the work `shop` for `usedUp` and for these, and ends so where a pass lets it go on. */
-const refusing = (others: readonly Refusal[] = [], outcome: Outcome = { kind: 'ran', text: 'done' }): Operation =>
-  planted(() => Promise.resolve({ kind: 'refused', refusal: usedUp, others, work: 'shop', goOn: () => Promise.resolve(outcome) }))
+/** An operation that refuses a call of the work `shop` for `usedUp`, and ends so where a pass lets it go on. */
+const refusing = (outcome: Outcome = { kind: 'ran', text: 'done' }): Operation =>
+  planted(() => Promise.resolve({ kind: 'refused', refusal: usedUp, work: 'shop', goOn: () => Promise.resolve(outcome) }))
 
 // Who calls
 
-test('a handler learns who called and what was given', async () => {
+test('a handler learns who called and what was given, and no call of an agent reaches one', async () => {
   const seen: unknown[] = []
-  const operation = planted(({ caller, agentId, origin, isTyped }) => {
-    seen.push([caller, agentId, origin, isTyped])
+  const operation = planted(({ caller, origin, isTyped }) => {
+    seen.push([caller, origin, isTyped])
     return Promise.resolve({ kind: 'ran', text: '' })
   })
-  for (const caller of callers) await call(makeCaller(), operation, caller)
+  const codes: unknown[] = []
+  for (const caller of callers) codes.push([caller, (await call(makeCaller(), operation, caller)).exitCode])
+  expect(codes).toEqual([['coordinator', 0], ['agent', 1], ['person', 0]])
   expect(seen).toEqual([
-    ['coordinator', null, null, false],
-    ['agent', 'a0000000000000001', null, false],
-    ['person', null, 'composer', true],
+    ['coordinator', null, false],
+    ['person', 'composer', true],
   ])
 })
 
@@ -82,11 +82,11 @@ const refusals: readonly Refusal[] = [true, false].flatMap((isPassable) =>
 test('each refusal names the operation and its reason, and says what its reader can do', () => {
   for (const refusal of refusals) {
     const [toCoordinator = '', toAgent = '', toPerson = ''] = callers.map((caller) =>
-      commandStrings.refused('land', refusal, caller),
+      commandStrings.refused('gate', refusal, caller),
     )
     for (const text of [toCoordinator, toAgent, toPerson])
-      expect(text).toStartWith('Orchestra refused "land". The week')
-    expect(toAgent).toContain('message the coordinator')
+      expect(text).toStartWith('Orchestra refused "gate". The week')
+    expect(toAgent).toContain('say so in your answer')
     expect(toAgent).not.toContain('override')
     if (refusal.instead !== null) expect(toPerson).toEndWith('Type /orchestra:start instead.')
     if (!refusal.isPassable) expect(toCoordinator + toPerson).not.toContain('override')
@@ -94,20 +94,16 @@ test('each refusal names the operation and its reason, and says what its reader 
     if (refusal.isPassable) expect(toCoordinator).toContain('call "override"')
     if (refusal.isPassable && refusal.instead === null) expect(toPerson).toContain('type /orchestra:do override')
   }
-  // A claim's own sentence sends the agent to the coordinator, so nothing says it once more.
-  const claimed = { reason: claimTexts.held('a.txt', 'S2-BUILD'), instead: null, isPassable: false }
-  expect(commandStrings.refused('Edit', claimed, 'agent').match(/message the coordinator/g)).toHaveLength(1)
 })
 
 // The fields
 
 test('a call with a wrong field changes nothing and ends with 2', async () => {
   const { operations } = makeRegistry(makeCaller().$)
-  for (const { name, input } of operations.filter(({ namesMisfits }) => namesMisfits !== true)) {
+  for (const { name, input } of operations) {
     const rights: Readonly<Record<string, JsonObject>> = {
       open: { work: 'shop' },
       override: { reason: 'why' },
-      brief: { item: 'S1', job: 'build' },
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
@@ -207,7 +203,7 @@ test('a long answer of a typed command ends behind a whole line with "and more",
   ] as const
   for (const [name, text, shown] of cases) {
     const engine = makeCaller()
-    const operation = { ...answering({ kind: 'ran', text }), callers: callers }
+    const operation = { ...answering({ kind: 'ran', text }), callers: ['coordinator'] as const }
     const before = [...engine.files.keys()]
     expect((await call(engine, operation, 'person')).text === shown, name).toBe(true)
     expect((await call(engine, operation)).text === text, name).toBe(true)
@@ -241,7 +237,7 @@ test('what breaks before the operation begins names its step too', async () => {
 })
 
 test('the person hears once of a fault in a call whose answer goes to a model', async () => {
-  for (const caller of callers) {
+  for (const caller of ['coordinator', 'person'] as const) {
     const engine = makeCaller()
     const breaks = planted(broken)
     for (let round = 0; round < 2; round += 1) await call(engine, breaks, caller)
@@ -282,7 +278,6 @@ test('each way a call can stay refused prints no recipe, is no fault and uses up
     [{}, { ...ran, callers: ['person'] }],
     [worked('other'), changing('the work')],
     [worked(me), answering(forGood)],
-    [worked(me), refusing([forGood.refusal])],
   ]
   for (const [given, operation] of cases) {
     const engine = makeCaller(given)
@@ -303,19 +298,11 @@ test('a log that cannot be written takes nothing from a call, and the person is 
   expect([shownIn(engine), faultsIn(engine)]).toEqual([[faultTexts.full(null)], []])
 })
 
-test('on a full disk the agents can still be stopped by hand, and an agent still gives its report', async () => {
+test('on a full disk the agents can still be stopped by hand', async () => {
   const engine = onFullDisk(makeCaller(worked(me)), '/')
   const { operations } = makeRegistry(engine.$)
   const stopped = await answerCall(engine.$, { operations }, callOf('stop', 'coordinator'), run)
-  const { byHand = [] } = findOperation({ operations }, 'report') ?? {}
-  const unfiled = planted(() => engine.$.fs.write('/a', '').then(() => ({ kind: 'ran', text: '' })))
-  const filed = await call(engine, { ...unfiled, byHand }, 'agent')
-  for (const [{ text }, says] of [
-    [stopped, "with Claude Code's own TaskStop"],
-    [filed, 'End your turn with your report as your final text'],
-  ] as const) {
-    expect([text.includes(faultTexts.full(null)), text.includes(says)], text).toEqual([true, true])
-  }
+  for (const says of [faultTexts.full(null), "with Claude Code's own TaskStop"]) expect(stopped.text).toContain(says)
 })
 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
@@ -343,9 +330,9 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
   const cases: [string, Given, [string, unknown][], Operation][] = [
     ['done', worked('other', ended), [], changing('the work')],
     ['Orchestra refused', worked(me), [], answering(forGood)],
-    ['done', worked(me), [agreed], refusing([usedUp])],
+    ['done', worked(me), [agreed], refusing()],
     // An operation that names the file for a line of its own.
-    [storeTexts.held(log), worked(me), [agreed], refusing([], { kind: 'failed', text: storeTexts.held(log) })],
+    [storeTexts.held(log), worked(me), [agreed], refusing({ kind: 'failed', text: storeTexts.held(log) })],
   ]
   for (const [said, given, state, operation] of cases) {
     const engine = makeCaller(given)
@@ -356,17 +343,6 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
     expect(text).toContain(said)
     expect(text.split(storeTexts.held(log))).toHaveLength(2)
   }
-})
-
-// The refusals of a handler
-
-test('one override passes no refusal of a call that one of them refuses for good, and is used up by it', async () => {
-  const engine = makeCaller(worked(me))
-  engine.state.set('passOnce', 'the person agreed')
-  const { text } = await call(engine, refusing([forGood.refusal]))
-  expect(text).toContain('The folder is shut.')
-  expect(engine.state.get('passOnce')).toBeNull()
-  expect(logged(engine)).toEqual(['refused'])
 })
 
 // What is typed
@@ -381,9 +357,6 @@ test('the operations and the fields of one are listed', async () => {
   expect(fields.text).toContain('- reason (required): a text')
   const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
   expect(text).toContain('- set: an object, typed as JSON in single quotes, with \\n for a line break. ')
-  // A list that may be null is no list whose entries may be.
-  const report = await answerTyped($, makeRegistry($), 'report ?', 'composer', run)
-  expect(report.text).toContain('- notTested: a list, each a text, or null, typed as JSON')
   // A text with a form says what it takes in its description's words, once.
   const show = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
   expect(show.text.match(/the id of a page/gi)).toHaveLength(1)

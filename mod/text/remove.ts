@@ -51,7 +51,7 @@ function going({ works, goes, roots }: Listed): string | null {
     ...works.map((work) => `- the work **${work}** (${sizeOf(sum(ofWork(work)))})`),
     ...(notes.length === 0 ? [] : [`- orchestra's own notes (${sizeOf(sum(notes))}): ${[...new Set(notes.map(({ name }) => name))].join(', ')}`]),
     ...named.filter(({ name }) => name === null).map(({ path }) => `- ${path}`),
-    ...(works.length === 0 ? [] : ['\nA work goes with its request, plan, designs and reports.']),
+    ...(works.length === 0 ? [] : ['\nA work goes with its request, your answers and its reports.']),
     ...(places.length === 0 ? [] : [`\nThe files lie in ${listed(places.map((one) => `\`${one}\``))}.`]),
   ].join('\n')
 }
@@ -127,8 +127,8 @@ const othersNamed = 3
 const ofWorks = (works: readonly string[]): string => {
   const names = works.length > worksNamed ? [...works.slice(0, worksNamed), `${String(works.length - worksNamed)} more`] : works
   return works.length === 1
-    ? `- the work ${listed(names)}, with its request, plan, designs and reports`
-    : `- ${String(works.length)} works, ${listed(names)}, with their requests, plans, designs and reports`
+    ? `- the work ${listed(names)}, with its request, your answers and its reports`
+    : `- ${String(works.length)} works, ${listed(names)}, with their requests, your answers and their reports`
 }
 
 export const removeTexts = {
@@ -160,7 +160,7 @@ export const removeTexts = {
         ...(works.length > 0 ? [ofWorks(works)] : goes.length > 0 ? ["- orchestra's own notes"] : []),
         ...(own === null || own.length === 0 ? [] : ['- your settings for orchestra, with your yeses to project commands']),
         `Together ${sizeOf(size)}${isAll ? ', from all your projects' : ''}.`,
-        ...(works.length === 0 ? [] : ['The plans and reports lie nowhere else, so first copy what you want to keep.']),
+        ...(works.length === 0 ? [] : ['Your answers and the reports lie nowhere else, so first copy what you want to keep.']),
       ].join('\n'),
       [
         'This stays:',

@@ -225,15 +225,15 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
   }
 })
 
-test('after a landing the tree is new at the commit the session stands on, and the log and the record name that', async () => {
+test('once the folder has a newer commit the tree is new at that one, and the log and the record name that', async () => {
   const one = await lostTree()
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
   one.git.run('/shop', ['branch', '-D', branch])
-  one.files.set('/shop/a.txt', 'landed')
-  one.git.run('/shop', ['commit', '-am', 'landed'])
+  one.files.set('/shop/a.txt', 'later')
+  one.git.run('/shop', ['commit', '-am', 'later'])
   const commit = one.git.commitOf('main')
   expect(await remakeTree(one.$, one.scope, one.recordNow())).toMatchObject({ path, branch, commit })
-  expect([one.files.get(`${path}/a.txt`), one.git.commitOf(branch)]).toEqual(['landed', commit])
+  expect([one.files.get(`${path}/a.txt`), one.git.commitOf(branch)]).toEqual(['later', commit])
   expect(lineIn(one)).toMatchObject({ kind: 'treeMade', agentId: 'a7', commit })
   expect(one.recordNow().created).toEqual([
     { kind: 'branch', name: branch },

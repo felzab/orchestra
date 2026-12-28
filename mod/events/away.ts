@@ -1,8 +1,8 @@
 // What the program does by itself while the person is away, and as they are back.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asLogLine, asPlan, asWork, isOfKind, type LogLine, type Started } from '../core/records.ts'
+import { logFolder, workFile, workFolder } from '../core/paths.ts'
+import { asLogLine, asWork, isOfKind, type LogLine, type Started } from '../core/records.ts'
 import type { JsonValue, Scope } from '../core/types.ts'
 import { findStarted, hasEnded, lookFor } from '../io/agents.ts'
 import { readAway, tellWhileAway } from '../io/away.ts'
@@ -82,18 +82,8 @@ export async function endAway($: EngineInterface, scope: Scope, asksLater = fals
   if (record.kind === 'unreadable') throw new Error(nameFile(record.file))
   const away = record.kind === 'found' ? record.value.away : undefined
   if (away === undefined) return null
-  const [asked, log, plan] = await Promise.all([
-    readForPerson($, scope),
-    readLines($, logFolder(folder), asLogLine),
-    readJson($, planFile(folder), asPlan),
-  ])
+  const [asked, log] = await Promise.all([readForPerson($, scope), readLines($, logFolder(folder), asLogLine)])
   const since = log.items.filter(({ at }) => Date.parse(at) >= Date.parse(away.since))
-  const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
-  // `undo` takes the landing out of the plan's item.
-  const isUndone = (id: string): boolean => items.some((item) => item.id === id && item.landed === undefined)
-  const landed = since
-    .flatMap((line) => (isOfKind(line, 'landed') && line.item !== null ? [line.item] : []))
-    .filter((id) => !isUndone(id))
   const prompts = countPrompts(since)
 
   const written = await changeJson($, scope, workFile(folder), asWork, (old) =>
@@ -108,10 +98,6 @@ export async function endAway($: EngineInterface, scope: Scope, asksLater = fals
     asksLater,
     prompts: prompts.slice(0, named),
     morePrompts: prompts.slice(named).length,
-    landed: [...new Set(landed)].map((id) => {
-      const title = items.find((item) => item.id === id)?.title
-      return title === undefined ? id : `${title} (${id})`
-    }),
     isCut: asked.unreadable.length + log.unreadable.length > 0,
   })
 }

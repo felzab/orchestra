@@ -1,4 +1,4 @@
-// The made-up git beside the real one, in one long run: branches, a worktree, a landing, a commit by paths and a remote.
+// The made-up git beside the real one, in one long run: branches, a worktree, a merge, a commit by paths and a remote.
 
 import { call, feed, lose, read, shop, type Step, testSteps, till, tree, wait, write } from './git-steps.ts'
 
@@ -16,25 +16,14 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'remove', 'tree'),
   call(tree, 'add', '-A'),
   call(tree, 'commit', '-m', 'agent'),
-  // A merge that meets a conflict, in the worktree as a landing makes it, and its end.
-  write(shop, 'till.txt', till('the session')),
-  call(shop, 'commit', '-am', 'session'),
-  call(tree, 'merge', '--no-ff', '--no-edit', 'shop-1'),
-  call(tree, 'merge', '--abort'),
-  call(tree, 'merge', '--no-ff', '--no-edit', 'shop-1'),
-  write(tree, 'till.txt', till('both')),
-  call(tree, 'add', 'till.txt'),
-  call(tree, 'commit', '--no-edit'),
+  // The session's branch goes on beside the agent's, and takes its work in.
+  write(shop, 'session.txt', 'session\n'),
+  call(shop, 'add', 'session.txt'),
+  call(shop, 'commit', '-m', 'session'),
   call(shop, 'merge', '--no-ff', '--no-edit', 'agent'),
-  // A revert of it, which needs the parent it goes back to.
-  call(shop, 'revert', '--no-edit', 'HEAD'),
-  call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
-  read(shop, 'log', '-z', '--grep=This reverts commit', '--format=%H%n%B', 'main..HEAD'),
-  read(shop, 'log', '--grep=no such words', '--format=%H', 'main..HEAD'),
   // A commit by a list of paths, without what is left out.
   write(shop, 'mine.txt', 'mine\n'),
   write(shop, 'my.key', 'key\n'),
-  read(shop, 'ls-files', '--others', '--exclude-standard'),
   feed(shop, [':/', ':(exclude,top,literal)my.key', ':(exclude,top,literal)tree'], 'add', '-A'),
   read(shop, 'ls-files'),
   call(shop, 'commit', '-m', 'mine\n\nWith a body.'),
@@ -46,15 +35,11 @@ const steps: readonly Step[] = [
   // What a program reads of the changes and of the commits.
   write(shop, 'till.txt', 'zero\none\nthree\nfour\n'),
   write(shop, 'mine.txt', 'a\0b\n'),
-  read(shop, 'ls-files', '--others', '--exclude-standard'),
-  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
   read(shop, 'diff', '--numstat', 'HEAD'),
   read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~2', 'HEAD'),
   read(shop, 'diff', '--name-only', 'HEAD~1', 'HEAD'),
   call(shop, 'diff', '--numstat', 'nowhere'),
-  read(shop, 'log', '-1', '--format=%s%x00%B%x00'),
   read(shop, 'log', '--format=%H %P%n%s', 'HEAD~2..HEAD'),
-  read(shop, 'log', '-z', '--format=%B', 'HEAD~2..HEAD'),
   call(shop, 'log', '--format=%H', 'nowhere'),
   // Settings of two scopes.
   read(shop, 'config', '--show-scope', '--get-all', 'core.hooksPath'),
@@ -139,10 +124,8 @@ const steps: readonly Step[] = [
   call(shop, 'commit', '-m', 'renamed'),
   read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~1', 'HEAD'),
   write(shop, 'a b.txt', 'a\n'),
-  read(shop, 'ls-files', '--others', '--exclude-standard'),
   write(shop, 'ä.txt', 'a\n'),
   write(shop, "it's #1.txt", 'a\n'),
-  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
   read(shop, 'status', '--porcelain', '-z', '-uall'),
   call(shop, 'add', '-A'),
   // What is ignored: no tracked file, and a folder by its own rule only where it is one.
@@ -171,7 +154,7 @@ const steps: readonly Step[] = [
   // The time of a commit.
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '-m', 'later'),
-  read(shop, 'log', '-2', '--format=%cI %ct'),
+  read(shop, 'log', '-1', '--format=%cI'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/main'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/mai'),
 ]

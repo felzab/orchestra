@@ -1,12 +1,11 @@
 // Renders a page to pictures at given widths, so that whoever builds or judges it sees it as a person would.
 import type { EngineInterface } from 'claude-code'
 import type { Scheme } from '../core/browser.ts'
+import { isOffice, isPdf } from '../core/file-kinds.ts'
 import { isFromPerson } from '../core/holder.ts'
-import { capturesFolder, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
-import { isOffice, isPdf } from '../core/readers.ts'
+import { capturesFolder, sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
 import { judgeFile } from '../events/file-rules.ts'
-import { findStarted, ownTypeOf } from '../io/agents.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { addressOf, type Browser, type BrowserFound, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
@@ -15,7 +14,6 @@ import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { renderSteps, renderTexts } from '../text/render.ts'
 import { noteByHand } from '../text/work.ts'
-import { isAbsolute } from './plan.ts'
 
 export function render($: EngineInterface): Operation {
   return {
@@ -57,16 +55,16 @@ export function render($: EngineInterface): Operation {
       if (!isView(view)) return renderTexts.viewForm
       return height * scale > mostPixels ? renderTexts.tooHigh(mostPixels) : null
     },
-    callers: ['coordinator', 'agent'],
+    callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runRender($, call),
     byHand: [
       "Take the first of these browsers that is there. On Windows: Edge, then the newest msedge.exe under Microsoft\\EdgeCore\\<version> in the program folders, then Chrome. On macOS and Linux: Chrome, then Chromium, then Edge. Where there is none, say that the page was not rendered. Never open the desktop app's own browser pane for this.",
       'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --disable-gpu --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --virtual-time-budget=5000 --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off. Ask for no picture of a PDF or of a file of Word, Excel or a slide program: open the PDF itself, or one made from the file.',
       'Where the light or the dark look is asked for, add --blink-settings=preferredColorScheme=1 for light or --blink-settings=preferredColorScheme=0 for dark. Run it first with --dump-dom in place of --screenshot, on a page of your own whose script writes whether (prefers-color-scheme: dark) matches, and call no picture light or dark where that page says otherwise.',
-      'Write each picture under a name that is still free, into your scratch folder, or as the coordinator into captures/ in the folder of the session under the cache root. Render no file and no address that a permission rule keeps Claude from.',
+      'Write each picture under a name that is still free, into captures/ in the folder of the session under the cache root. Render no file and no address that a permission rule keeps Claude from.',
       'Delete the new folder after each run, also after one that failed. Look at the width and height of each picture, delete one of another size than you asked for, and name the paths of the others.',
-      `As an agent, name what you did in your report and leave out the rest of this step. As the coordinator: ${noteByHand}`,
+      noteByHand,
     ],
   }
 }
@@ -92,7 +90,7 @@ export function lookForBrowser($: EngineInterface): Promise<BrowserFound | null>
   })
 }
 
-/** Which browser `render` will take, for the start of new work, so that nobody looks for one by hand and the playback names what is missing. */
+/** Which browser `render` will take, for the start of new work, so that nobody looks for one by hand and "Shall I build this?" names what is missing. */
 export function browserSection($: EngineInterface): Section {
   return {
     name: 'browser',
@@ -148,21 +146,11 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   }
 }
 
-/** The folder the caller's pictures go into, or the outcome that ends the call. */
+/** The folder the pictures go into, or the outcome that ends the call. */
 async function findFolder($: EngineInterface, call: Call): Promise<string | Outcome> {
-  const { roots } = call.place
-  if (call.agentId === null) {
-    const live = await findLiveSession($, call)
-    if (live === null) return { kind: 'failed', text: renderTexts.noSession }
-    return capturesFolder(sessionCacheFolder(roots, live.work, live.session.name))
-  }
-  const started = await findStarted($, call.agentId)
-  if (started.kind === 'unreadable') return endUnreadable(started.file)
-  const type = started.kind === 'found' ? ownTypeOf(started.value.type) : null
-  // The rule on callers knows agents and not their types, and a reviewer changes no file.
-  if (started.kind === 'missing' || (type !== 'writer' && type !== 'runner')) return refuse(renderTexts.notForAgent)
-  const { work, session, name } = started.value
-  return scratchFolder(sessionCacheFolder(roots, work, session), name)
+  const live = await findLiveSession($, call)
+  if (live === null) return { kind: 'failed', text: renderTexts.noSession }
+  return capturesFolder(sessionCacheFolder(call.place.roots, live.work, live.session.name))
 }
 
 /**
@@ -234,3 +222,6 @@ function tell(picture: Picture, { name, system }: Browser, scheme: Scheme | unde
       return renderTexts.broke(picture.width, name, picture.reason)
   }
 }
+
+/** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
+const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)

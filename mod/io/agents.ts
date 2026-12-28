@@ -1,53 +1,20 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
-import { isUnderWay } from '../core/forecast.ts'
-import { jobs, plainTypes, typeOf, type AgentType, type Job } from '../core/jobs.ts'
-import { readFacts, succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile, workFolder } from '../core/paths.ts'
-import {
-  asHelper,
-  asLedgerLine,
-  asLogLine,
-  asStarted,
-  type Helper,
-  isOfKind,
-  openEntries,
-  type Started,
-  type Work,
-} from '../core/records.ts'
-import { freeCheckName, isCheckName } from '../core/simple.ts'
+import { checkType } from '../core/model.ts'
+import { succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
+import { asHelper, asStarted, type Helper, type Started, type Work } from '../core/records.ts'
+import { freeCheckName, isCheckName } from '../core/check.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
+import { findRoots, reach, readJson, readText } from './store.ts'
 import { findAllWorks } from './works.ts'
 
-/** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
-export type NameFound =
-  { readonly kind: 'name'; readonly name: string } | { readonly kind: 'unreadable'; readonly file: Unreadable }
-
 /**
- * The name of the next agent of an item and a job: `<item>-<JOB>`, as `S7-REVIEW-CODE`, then `-2`, `-3` and on. The
- * orders in `briefs/` decide it, since one that was never dispatched has no record and still holds its name. Those of the
- * other works of this conversation count too: Claude Code refuses a message to a name that two of its agents had. `folder`
- * is the work's. The name is free when it is read and is not kept for the caller: whoever writes the order with it takes it,
- * and asks again where another order has taken it meanwhile.
+ * The name of the next agent that checks the work of `folder`. `names` are those the work has. Those of the other works of
+ * this conversation count too: Claude Code refuses a message to a name that two of its agents had.
  */
-export async function nextName($: EngineInterface, folder: string, item: string, job: Job): Promise<NameFound> {
-  const base = `${item}-${job.toUpperCase()}`
-  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-  if (listed.kind === 'unreadable') return listed
-  const own = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
-  const numbers = [...own, ...(await namesBeside($, folder)).map((name) => `${name}.md`)].flatMap((name) => {
-    if (name === `${base}.md`) return [1]
-    const number = name.startsWith(`${base}-`) ? /^([1-9]\d*)\.md$/.exec(name.slice(base.length + 1))?.[1] : undefined
-    return number === undefined ? [] : [Number(number)]
-  })
-  const last = Math.max(0, ...numbers)
-  return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
-}
-
-/** The name of the next agent that checks a work without a plan. `names` are those the work has, and `folder` is as above. */
 export async function nextCheckName($: EngineInterface, folder: string, names: readonly string[]): Promise<string> {
   return freeCheckName([...names, ...(await namesBeside($, folder))])
 }
@@ -61,17 +28,16 @@ async function namesBeside($: EngineInterface, folder: string): Promise<readonly
   return listed.flatMap((one) => (one.kind === 'found' ? one.value.flatMap(({ name }) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])) : []))
 }
 
-/** An order in a work's `briefs/`: its agent's name, its path, its text, and the agent whose work it takes up, or `null`. */
+/** An order in a work's `briefs/`: its agent's name, its text, and the agent whose work it takes up, or `null`. */
 export interface Filed {
   readonly name: string
-  readonly path: string
   readonly text: string
   readonly succeeds: string | null
 }
 
 /**
- * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`S1-BUILD-10` after
- * `S1-BUILD-2`), with each file that could not be read, the folder itself among them. The first block of an order names
+ * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`CHECK-10` after
+ * `CHECK-2`), with each file that could not be read, the folder itself among them. The first block of an order names
  * the agent whose work it takes up, by its line `Succeeds:`. Whoever asks which order takes up whose work asks here.
  */
 export async function readOrders($: EngineInterface, folder: string): Promise<Gathered<Filed>> {
@@ -88,62 +54,14 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
   return {
     items: read.flatMap(({ name, text }) =>
       text.kind === 'found'
-        ? [{ name, path: briefFile(folder, name), text: text.value, succeeds: succeedsIn(text.value) }]
+        ? [{ name, text: text.value, succeeds: succeedsIn(text.value) }]
         : [],
     ),
     unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
   }
 }
 
-/**
- * The names of the agents whose order holds one of these ids of requirements, or is for one of these items, and who may
- * still work by it: each that is under way, each whose start is held back, since the order goes out as it stands, and each
- * writer whose work has neither landed nor was given up, nor taken up by an agent that has started. A message continues a
- * writer that was stopped or failed too. A writer whose order holds no requirement, as for a document of a session that
- * plans, counts only until it has ended, since nothing of it lands. `folder` is the work's. A file that cannot be read
- * names nobody.
- */
-export async function findOrdered(
-  $: EngineInterface,
-  folder: string,
-  ids: readonly string[],
-  items: readonly string[] = [],
-): Promise<readonly string[]> {
-  const { items: orders } = await readOrders($, folder)
-  const ordered = orders.flatMap(({ name, text }) => {
-    const facts = readFacts(text, name)
-    if (facts === null) return []
-    const { item, job, requirements } = facts
-    const isOld = requirements.some((id) => ids.includes(id)) || (item !== null && items.includes(item))
-    return isOld ? [{ name, lands: typeOf(job) === 'writer' && requirements.length > 0 }] : []
-  })
-  if (ordered.length === 0) return []
-  const [agents, log, ledger] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-    readLines($, ledgerFolder(folder), asLedgerLine),
-  ])
-  const records = new Map(agents.items.map(({ id, value }) => [id, value]))
-  const held = new Set(openEntries(ledger.items).flatMap(({ kind, agent }) => (kind === 'dispatch' ? [agent] : [])))
-  const takenUp = new Set(orders.flatMap(({ name, succeeds }) => (records.has(name) ? [succeeds] : [])))
-  const settled = new Set<string | null>()
-  for (const line of log.items) {
-    if (isOfKind(line, 'landed') || isOfKind(line, 'discarded')) settled.add(line.agent)
-    // A later round of the same agent has ended, with a report or without one.
-    else if ((line.kind === 'reported' || line.kind === 'ended') && typeof line.agent === 'string') {
-      settled.delete(line.agent)
-    }
-  }
-  const isMeant = ({ name, lands }: (typeof ordered)[number]): boolean => {
-    const record = records.get(name)
-    if (held.has(name)) return true
-    if (record === undefined) return false
-    return isUnderWay(record) || (lands && !settled.has(name) && !takenUp.has(name))
-  }
-  return ordered.filter(isMeant).map(({ name }) => name)
-}
-
-/** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */
+/** A name an agent can have, which names a file in `briefs/` and in `agents/` and no other. */
 export const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
 
 /** The file of an agent's record in its work's folder. */
@@ -205,31 +123,20 @@ export async function runs($: EngineInterface, { agentId = null }: Helper): Prom
   return listed !== undefined && !hasEnded(listed.status)
 }
 
-/** Orchestra's type that Claude Code's name of an agent's type gives, as `writer` for `orchestra:writer`, or `null`. */
-export function ownTypeOf(type: unknown): AgentType | null {
-  return jobs.map(typeOf).find((one) => type === `orchestra:${one}`) ?? null
-}
+/** Whether an agent that Claude Code names by this type, or by none, can be one that checks, as an entry of `started/` then says. */
+export const canBeOwn = (type: unknown): boolean => type === checkType || type === undefined || type === ''
 
-/** Whether Claude Code's name of an agent's type is one of orchestra's three. */
-export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
+/** Whether a call may be one that sends somebody out to check the work. */
+export const mayBeCheck = (type: unknown, name: unknown): boolean => canBeOwn(type) && typeof name === 'string' && isCheckName(name)
 
-/** Whether a call may be one that sends somebody out to check a work without a plan, who bears no type of orchestra's. */
-export const mayBeCheck = (type: unknown, name: unknown): boolean => plainTypes.includes(type) && typeof name === 'string' && isCheckName(name)
-
-/** Whether an agent that Claude Code lists by this type can be orchestra's, as the entry of `started/` then says. */
-export const canBeOwn = (type: unknown): boolean => isOwnType(type) || plainTypes.includes(type)
-
-/**
- * Whether the agent of this id is orchestra's. The type decides where Claude Code lists the agent, so that a call of most
- * other agents reads no file, and an entry of `started/` where it does not or where the type is Claude Code's general one.
- */
+/** Whether the agent of this id is orchestra's. By the type Claude Code lists, a call of most other agents reads no file. */
 export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined && !plainTypes.includes(listed.type)) return isOwnType(listed.type)
+  if (listed !== undefined && !canBeOwn(listed.type)) return false
   return (await findStarted($, agentId)).kind !== 'missing'
 }
 
-/** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
+/** An agent of orchestra's that runs: Claude Code's id of it, and its name. */
 interface Running {
   readonly agentId: string
   readonly name: string
@@ -237,8 +144,7 @@ interface Running {
 
 /**
  * Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record, with
- * every file among them that could not be read. One of orchestra's types that no index names, as one a pass let out
- * without an order, is taken by its listed type and named by its id. `folder` is the work's.
+ * every file among them that could not be read. `folder` is the work's.
  */
 export async function findRunning(
   $: EngineInterface,
@@ -247,11 +153,10 @@ export async function findRunning(
 ): Promise<{ readonly agents: readonly Running[]; readonly unreadable: readonly Unreadable[] }> {
   const agents: Running[] = []
   const unreadable: Unreadable[] = []
-  for (const { id, type, status } of await $.agent.list()) {
+  for (const { id, status } of await $.agent.list()) {
     if (hasEnded(status)) continue
     const started = await findStarted($, id)
     if (started.kind === 'unreadable') unreadable.push(started.file)
-    if (started.kind === 'missing' && isOwnType(type)) agents.push({ agentId: id, name: id })
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)
     if (record.kind === 'unreadable') unreadable.push(record.file)
@@ -297,3 +202,6 @@ export async function stopOne($: EngineInterface, taskId: string): Promise<strin
     return error instanceof Error ? error.message : String(error)
   }
 }
+
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'

@@ -6,7 +6,7 @@ import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { exitCodes, findOperation, makeRegistry } from '../ops/registry.ts'
 import { awaySteps } from '../text/away.ts'
-import { savingsSteps } from '../text/savings.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { stopTexts } from '../text/stop.ts'
 import { endAway } from './away.ts'
 import { workToLose } from './holder.ts'
@@ -53,8 +53,8 @@ export function operationTyped($: EngineInterface, { command, args }: CommandRun
 /**
  * The program's answer, or `null` for a page that goes on to a model, which then finds orchestra's tools. A person who
  * was away is back by a command they typed, but for `away` itself. Claude Code raises no `prompt.submit` for one that is
- * answered here (docs/platform.md, "A line beside a prompt"), so being away ends here, before the command can put a dialog. A page for a model
- * raises it next.
+ * answered here (docs/platform.md, "A line beside a prompt"), so being away ends here, before the command can put a dialog.
+ * A page for a model raises it next.
  */
 export async function answerCommand($: EngineInterface, e: CommandRunInput, run: Run): Promise<Answer | null> {
   const page = findPage(e.command)
@@ -66,7 +66,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     const answer = await answerTyped($, makeRegistry($), short[e.args.trim()] ?? e.args, e.origin.kind, run, { command, words })
     const isLooked = answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate'
     const look = isLooked
-      ? await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
+      ? await askPart($, { event: 'command.run', signal: run.signal }, estimateSteps.look, () => noteEstimateTyped($, run))
       : null
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
     const said = look === null ? answer.text : `${answer.text}\n\n${look}`

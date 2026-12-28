@@ -16,7 +16,7 @@ import type { Given } from './engine.ts'
 const install = 'pnpm install'
 /** The SHA-256 of `install`, by another program. */
 const digest = '005d0b7e5c261dcc5e2f8568e69a0b30e889a3275b55b18ec20a7deef0081e90'
-const all = { 'tree.setup': install, gate: 'pnpm test', 'land.steps': [{ command: 'pnpm build', paths: ['src/**'] }] }
+const all = { 'tree.setup': install, gate: ['pnpm test', 'pnpm build'].map((command) => ({ command, paths: ['src/**'] })) }
 const them = ['Run them', 'Do not run them']
 const it = ['Run it', 'Do not run it']
 const failing = (reason: string) => (): Promise<string> => Promise.reject(new Error(reason))
@@ -96,7 +96,7 @@ test('one dialog shows every command of the file that has no yes, whichever of t
     { settings: all, given: {}, first: 'pnpm build', shown: `- ${install}\n- pnpm test\n- pnpm build`, options: them },
     { settings: all, given: { files: yes }, first: 'pnpm test', shown: '- pnpm test\n- pnpm build', options: them },
     {
-      settings: { ...all, gate: install, 'land.steps': [] },
+      settings: { ...all, gate: install },
       given: {},
       first: install,
       shown: `- ${install}`,
@@ -114,7 +114,7 @@ test('a yes is stored for each command as it stands, and a later conversation is
   const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   // The signs a dialog may hide or obey are shown as their escapes, and the digest is that of the command itself.
   const lines = 'echo "Grüße"\nls\t\u001b[8m\u202e'
-  const settings = { 'tree.setup': install, gate: lines, 'land.steps': [{ command: `push ${token}`, paths: ['a'] }] }
+  const settings = { 'tree.setup': install, gate: [lines, `push ${token}`].map((command) => ({ command, paths: ['a'] })) }
   const folder = folderOf(settings, saying('Run them'))
   expect(await folder.ask(install)).toEqual('allowed')
   expect(commandsIn(folder.shown[0] as Shown)).toEqual(
@@ -209,7 +209,7 @@ test('commands too long for one question stand whole in several, of which the la
   ] as const) {
     const [yes, no] = options
     const answers = [...Array.from({ length: parts - 1 }, () => next), yes]
-    const folder = folderOf({ 'land.steps': commands.map((command) => ({ command, paths: ['a'] })) }, () => Promise.resolve(answers.shift() ?? ''))
+    const folder = folderOf({ gate: commands.map((command) => ({ command, paths: ['a'] })) }, () => Promise.resolve(answers.shift() ?? ''))
     for (const command of commands) expect(await folder.ask(command)).toEqual('allowed')
     expect(folder.shown.map((dialog) => dialog.options)).toEqual([...Array.from({ length: parts - 1 }, () => [next, no]), [no, yes]])
     // Put together, the parts are every command with each of its signs, and nothing stands beside the dialogs.

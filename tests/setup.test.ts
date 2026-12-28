@@ -147,7 +147,7 @@ test('the set-up holds six questions in these words, and the call says what each
         {
           label: 'Thorough',
           description:
-            'A second agent also looks for the one mistake that would do the most harm. In work that goes by a plan several agents read each part and the whole. It takes the longest and uses the most of your weekly limit.',
+            'A second agent also looks for the one mistake that would do the most harm. It takes longer and uses more of your weekly limit.',
         },
         {
           label: 'Simple',
@@ -159,7 +159,7 @@ test('the set-up holds six questions in these words, and the call says what each
     {
       header: 'Model',
       question:
-        'The model of the agents. Orchestra hands parts of the work to agents, the further copies of Claude that work in the background. Claude comes in several models, and some are better at hard work than others. For example, one agent makes a page while another looks for mistakes in it, and both use the model you choose here. The model of this conversation stays as it is. Which one should the agents use?',
+        'The model of the agents. Orchestra has the work checked by agents, the further copies of Claude that work in the background. Claude comes in several models, and some are better at hard work than others. For example, Claude makes a page in this conversation, and an agent looks for mistakes in it with the model you choose here. The model of this conversation stays as it is. Which one should the agents use?',
       multiSelect: false,
       options: [
         {
@@ -488,7 +488,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
     '',
     '**How the work is done**',
     '- How thoroughly work is checked: Claude chooses for each piece of work',
-    '- Rounds of fixes before I ask you: 2',
     '- Agents use: Opus',
     '',
     '**What is kept**',
@@ -498,7 +497,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
   const ofProject = (gate: string) => [
     '**This project**',
     `- The project's own check: ${gate}`,
-    "- Run before an agent's work is merged: none",
     '- Prepares a fresh copy of the project: none',
   ]
   const unset = [texts.inOwnWords, '', texts.ifFound, ...ofProject('none')]
@@ -512,9 +510,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
 
   // What the set-up asks about is left out of the list, and the heading of a group with nothing left goes with it.
   const rest = [
-    '**How the work is done**',
-    '- Rounds of fixes before I ask you: 2',
-    '',
     ...everything.slice(-3),
   ]
   expect(listIn(await save(sit())).split('\n')).toEqual([...rest, ...unset])
@@ -562,7 +557,7 @@ test('a start the person typed says that the set-up is due while their file is m
     expect([name, text.includes(texts.due)]).toEqual([name, isDue])
     // Each call that changes the work takes the folder once more, and the window may come behind one.
     if (has.files !== undefined) {
-      expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
+      expect((await call(desk, 'rule', { question: 'Is the till old?', words: 'Yes.', reach: 'question' })).exitCode).toBe(0)
     }
     const given = await ask(desk)
     expect([name, dialogIn(given).length, listsIn(given)]).toEqual([name, has.isUntyped === true ? 0 : 4, has.isUntyped === true])

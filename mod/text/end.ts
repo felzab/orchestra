@@ -15,8 +15,6 @@ export const endTexts = {
   notEnded: (session: string, told: string): string =>
     `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
 
-  /** Where `nextStage` was given for a work that goes by a plan. */
-  stageOfPlan: `This work goes by a plan, which holds its further sessions: \`plan\` takes the next one, and \`nextStage\` is not for it. ${unchanged} Call \`end\` again without that field.`,
   /** `told` is the sentence on why `work.json` was not written, once the session had ended. */
   stageNotKept: (told: string): string => `${told} So the next stage is not written down. Make the same call again.`,
 
@@ -58,13 +56,9 @@ export const endTexts = {
     `What the agent ${agent} left stays, as you said, ` +
     `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}. ` +
     'Once you no longer need it, tell Claude to remove it.',
-  /** In front of what became of the files of a runner whose order names no path. */
+  /** In front of what became of the files that whoever checked left. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
-  /** `told` is the sentence on why `plan.json` was not written. */
-  notInPlan: (told: string): string =>
-    `${told} The session has ended all the same; only the plan does not say so yet. To put that right, type ` +
-    '`/orchestra:do end`.',
   /** Behind the sentences on what did not reach the project's list. */
   listNotWhole: (session: string): string =>
     `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +
@@ -84,5 +78,5 @@ export const endSteps = {
   unsetWindow: 'unset the window',
 }
 
-/** Why a runner's work is given up, as the log then holds it. */
+/** Why what whoever checked left is given up, as the log then holds it. */
 export const endReason = (session: string): string => `The session ${session} ended.`

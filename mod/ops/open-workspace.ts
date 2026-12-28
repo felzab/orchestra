@@ -18,17 +18,14 @@ import { isAnswered, syncedOf } from '../io/synced.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { below, spellPath } from '../io/workspace.ts'
 import { describeRaised } from '../text/base-level.ts'
-import { briefGitTexts } from '../text/brief-git.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
-import { isGitNew, isTreeForeign } from './brief-git.ts'
 import { tellFault } from './sections.ts'
 
 /** What the call says of the workspace, beside the work it names. */
 export interface Wanted {
   readonly work: string
-  /** `null` for a planned session, whose call gives none and which counts as `build`. */
-  readonly kind: Work['kind'] | null
+  readonly kind: Work['kind']
 }
 
 /** What was judged of the folder, as `makeWorkspace` takes it. */
@@ -51,8 +48,7 @@ export async function judgeWorkspace(
   call: Call,
   { work, kind }: Wanted,
 ): Promise<Outcome | Judged> {
-  const isPlan = kind === 'plan'
-  if (!isPlan && kind !== 'build' && kind !== null) return { kind: 'judged', found: null }
+  if (kind !== 'build') return { kind: 'judged', found: null }
   const { workspace } = call.place
   const synced = await syncedOf($, workspace)
   if (synced?.isCertain === true) return no(openWorkspaceTexts.synced(synced.service))
@@ -60,7 +56,6 @@ export async function judgeWorkspace(
   if (synced !== null && call.input.place === undefined && !(await isAnswered($, call))) {
     return no(openWorkspaceTexts.placeNeeded(synced.service))
   }
-  if (isPlan) return { kind: 'judged', found: null }
 
   const place = await refusedPlaceOf($, workspace)
   if (place !== null) {
@@ -72,7 +67,7 @@ export async function judgeWorkspace(
         : openWorkspaceTexts.insideRefused(place, below(workspace, '.git')),
     )
   }
-  const holds = await whatHolds($, workspace, 'person')
+  const holds = await whatHolds($, workspace)
   if (holds !== null) return no(holds)
   const history = await historyOf($, workspace)
   switch (history.git) {
@@ -138,7 +133,8 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 
 /**
  * Brings the project's own base up to the remote's as last fetched, before the session's branch is cut from it or, in a
- * folder orchestra set up, the session begins on it, and says what came of it. A base the call names stays as it is: that is how the person says no, or builds on another branch.
+ * folder orchestra set up, the session begins on it, and says what came of it. A base the call names stays as it is: that is
+ * how the person says no, or builds on another branch.
  */
 async function bringBaseUp(
   $: EngineInterface,
@@ -177,8 +173,8 @@ async function cutAndRecord(
     const unfit = [...denied, ...secret, ...shut].sort()
     if (unfit.length > 0) said.push(openWorkspaceTexts.keptOut(unfit))
   }
-  if (await isGitNew($)) said.push(briefGitTexts.gitSince)
-  if (await isTreeForeign($, call.place.workspace)) said.push(briefGitTexts.newSessionNeeded)
+  if (await isGitNew($)) said.push(openWorkspaceTexts.gitSince)
+  if (await isTreeForeign($, call.place.workspace)) said.push(openWorkspaceTexts.newSessionNeeded)
   // A second call finds both fields and leaves them, since commits of the session may stand on its branch by then.
   const isBegun = session.beganAt !== undefined
   const began = isBegun ? {} : { beganAt: await findBegin($, call, session), carried: carried.map(({ path }) => path) }
@@ -231,4 +227,17 @@ async function listChanges($: EngineInterface, { place }: Scope): ReturnType<typ
   if (listed.kind === 'failed') return listed
   const { length } = new TextEncoder().encode(listed.changes.map(({ path }) => path).join('\0'))
   return length > mostListed ? { kind: 'failed', text: openWorkspaceTexts.tooMany } : listed
+}
+
+/** Whether git was set up in this conversation, below a repository that ignores the folder. */
+async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
+  if (!(await isGitNew($))) return false
+  // The folder has a git of its own by now, so the one further up is asked from the folder above.
+  const answer = await git($, workspace, ['-C', '..', 'check-ignore', '-q', workspace])
+  return answer !== 'missing' && answer.exitCode === 0
+}
+
+/** Whether git was set up in this conversation, also before a compaction. A new one begins with an empty state. */
+async function isGitNew($: EngineInterface): Promise<boolean> {
+  return (await $.state.get({ plugin: 'orchestra', key: 'gitSetUp' })).value === true
 }

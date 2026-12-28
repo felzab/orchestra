@@ -30,7 +30,7 @@ const inChat: NewRuling = {
   answer: 'Use "Grün" & no red,\nfor this session.',
   reach: 'session',
   source: 'chat',
-  sets: { reviewFixRounds: 3 },
+  sets: { agentModel: 'haiku' },
 }
 const onPage: NewRuling = { ...inDialog, source: 'page', page: 'colours', round: 1, item: 2, marked: true, note: 'Dark.' }
 

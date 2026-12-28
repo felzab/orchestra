@@ -13,7 +13,7 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
@@ -128,7 +128,7 @@ test('the reply says what goes on and what is held, and more where it is the fir
   expect((await typed.call(words, 'person')).text).toContain(awayTexts.heldQuestions)
   typed.state.set('hearsClassic', true)
   expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
-  // A session that plans or researches has no Git branch.
+  // A session that only reads has no Git branch.
   expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
   // "Stop everything, good night": nothing goes on then.
   const stopped = await reply(shopWith({ away: null, session: { stoppedAt: at } }))
@@ -299,33 +299,18 @@ const question = (id: string, holder: string) => ({
   text: `Question ${id}?`,
   holder,
 })
-const landing = (item: string | null) => ({ agent: null, commit: '0a1b2c3', item, paths: [], steps: [] })
 const prompt = (about: string) => ({ tool: 'Bash', about, agent: null })
 
-test('the person hears what waits, what was refused and what landed while they were away', async () => {
+test('the person hears what waits, and what was refused while they were away', async () => {
   const since = '2026-01-02T05:00:00+00:00'
   const before = '2026-01-02T04:59:59+00:00'
-  const plan = {
-    format: 1,
-    sessions: [],
-    items: [
-      { id: 'S1', title: 'The price list', paths: ['a.txt'], requirements: [], premises: [], landed: '0a1b2c3' },
-      // Its landing was taken back.
-      { id: 'S2', title: 'The till', paths: ['b.txt'], requirements: [], premises: [] },
-    ],
-  }
   const folder = shopWith({
     away: { since },
     files: {
       [ledger]: lines(question('L-1', 'person'), question('L-2', 'person'), question('L-3', 'coordinator')),
-      [`${shop}/plan.json`]: JSON.stringify(plan),
       [log]: lines(
         inLog('heldPrompt', prompt('git tag old'), before),
-        inLog('landed', landing('S9'), before),
         inLog('heldPrompt', prompt('git tag\nnew'), since),
-        inLog('landed', landing('S1'), since),
-        inLog('landed', landing('S2'), since),
-        inLog('landed', landing(null), since),
       ),
     },
   })
@@ -333,7 +318,7 @@ test('the person hears what waits, what was refused and what landed while they w
     context: [
       awayTexts.forClaude(
         'You count as back. 2 questions wait for you. These needed your permission and were not run: Bash (git tag new). ' +
-          "Tell Claude which of them may run. Finished meanwhile: The price list (S1).",
+          'Tell Claude which of them may run.',
       ),
     ],
   })
@@ -387,14 +372,15 @@ test('a start the person types in a second conversation ends being away, and its
 test('a person who is away is told that nothing goes on without them once Claude was woken to go on, and once alone', async () => {
   const end = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
   const waiting = { [ledger]: lines(question('L-1', 'person')) }
-  const running = { id: 'a1', type: 'orchestra:writer', status: 'running' } as const
+  const sentOut = agentFiles('a1', 'CHECK')
+  const running = { id: 'a1', type: 'general-purpose', status: 'running' } as const
   const explores = { id: 'a2', type: 'Explore', status: 'running' } as const
-  const idle = { id: 'a1', type: 'orchestra:writer', status: 'idle' } as const
+  const idle = { id: 'a1', type: 'general-purpose', status: 'idle' } as const
   const cases: readonly (readonly [string, Setting, readonly string[]])[] = [
     ['a question waits', { files: waiting }, [awayTexts.waits('shop', 1)]],
-    ['nothing is left, and an agent has ended', { agents: [idle] }, [awayTexts.waits('shop', 0)]],
+    ['nothing is left, and an agent has ended', { files: sentOut, agents: [idle] }, [awayTexts.waits('shop', 0)]],
     ['an agent of another type at work', { files: waiting, agents: [explores] }, []],
-    ["a wave's end, with an agent still at work", { files: waiting, agents: [running] }, []],
+    ['an agent still at work', { files: { ...waiting, ...sentOut }, agents: [running] }, []],
   ]
   for (const [what, setting, sent] of cases) {
     const folder = shopWith(setting)
@@ -402,7 +388,7 @@ test('a person who is away is told that nothing goes on without them once Claude
     expect([what, folder.sent]).toEqual([what, []])
     await noteTurnEnd(folder.$, end, run)
     await noteTurnEnd(folder.$, end, run)
-    expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what.startsWith("a wave's") ? 0 : 1, []])
+    expect([what, folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([what, sent, what === 'an agent still at work' ? 0 : 1, []])
   }
 })
 

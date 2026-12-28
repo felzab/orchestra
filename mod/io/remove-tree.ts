@@ -1,36 +1,25 @@
-// The one way a tree is removed, which no handler of an event takes: that of an agent, and that of a stage of the review.
+// The one way the tree of an agent is removed, which no handler of an event takes.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { takeInGroups } from '../core/groups.ts'
-import { readFacts } from '../core/order.ts'
-import { briefFile, workFile, workFolder } from '../core/paths.ts'
+import { workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
-import { stageTreeTexts, treeReasons, treeTexts } from '../text/remove-tree.ts'
+import { treeReasons, treeTexts } from '../text/remove-tree.ts'
 import { treeSetupTexts } from '../text/tree-setup.ts'
 import { findStarted, hasEnded, recordFile, runs } from './agents.ts'
 import { git, type GitResult, isIn } from './git.ts'
 import { look } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
 import { mainCheckoutOf } from './own-places.ts'
-import { removeFolder } from './remove-folder.ts'
-import { reach, readJson, readText } from './store.ts'
+import { reach, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
-import { listTrees } from './unlanded.ts'
-import { nameFile } from './work.ts'
+import { commitToRead, listTrees } from './left-work.ts'
 import { spellPath } from './workspace.ts'
 
 /** Why a tree may go, which decides what is looked at before it does. */
-type Reason = 'landed' | 'discarded' | 'unused'
-
-/**
- * The tree in which the readers of a stage of the review read one commit, at the place the program gave it. It has no
- * branch and no agent of its own: whatever in it is not from the commit is nobody's work.
- */
-interface StageTree {
-  readonly path: string
-}
+type Reason = 'discarded' | 'unused'
 
 type Removed =
   | { readonly kind: 'removed' }
@@ -44,8 +33,6 @@ type Removed =
        * `unused` in which files are only missing counts as begun, since an earlier call that was cut short leaves it so.
        */
       readonly isBegun: boolean
-      /** Whether git has no such tree any more, so that its folder or its branch alone is left. */
-      readonly isOffList: boolean
     }
 
 /** The most `$.process.run` takes, in milliseconds: a tree with its packages holds tens of thousands of files. */
@@ -56,15 +43,12 @@ const pathsAtOnce = 50
 /** Why the tree stays, in a sentence of the program's own. Any other error holds the words of git or of Claude Code. */
 class Stays extends Error {}
 
-/** The reason of the lock git itself puts on a tree while it makes it, which a kill leaves there. */
-export const halfMadeLock = 'initializing'
-
 /** Where the branch of an agent's tree stands. */
 export interface BranchStand {
   /** Its last commit, or `null` where there is no such branch. */
   readonly tip: string | null
   /** Whether a session's branch holds that commit. */
-  readonly isLanded: boolean
+  readonly isMerged: boolean
 }
 
 /**
@@ -72,22 +56,12 @@ export interface BranchStand {
  * where the session's branch holds its last commit. Otherwise the branch of discarded work stays, and for any other
  * reason the tree does. A tree or a branch that is gone already is no fault, so that a call cut short is finished by the
  * next. It throws nothing: each error is a tree that stays. `stand` is given by a caller that has just asked git for it.
- *
- * The tree of a stage goes, once it was `read`, with whatever stands in it, but for one that somebody locked.
  */
-export function removeTree($: EngineInterface, scope: Scope, tree: StageTree, reason: 'read'): Promise<Removed>
-export function removeTree(
+export async function removeTree(
   $: EngineInterface,
   scope: Scope,
   tree: AgentTree,
   reason: Reason,
-  stand?: BranchStand | null,
-): Promise<Removed>
-export async function removeTree(
-  $: EngineInterface,
-  scope: Scope,
-  tree: AgentTree | StageTree,
-  reason: Reason | 'read',
   stand: BranchStand | null = null,
 ): Promise<Removed> {
   let isBegun = false
@@ -95,16 +69,12 @@ export async function removeTree(
     isBegun = true
   }
   try {
-    const left =
-      reason === 'read' || !('agentId' in tree)
-        ? await takeStageTree($, scope, tree.path, noteBegin)
-        : await takeAway($, scope, { tree, reason, stand, noteBegin })
-    return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n'), isBegun, isOffList: true }
+    const left = await takeAway($, scope, { tree, reason, stand, noteBegin })
+    return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n'), isBegun }
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
     const why = error instanceof Stays ? words : treeReasons.failed(words)
-    const { stays } = reason === 'read' ? stageTreeTexts : treeTexts
-    return { kind: 'kept', why: stays(tree.path, why), isBegun, isOffList: false }
+    return { kind: 'kept', why: treeTexts.stays(tree.path, why), isBegun }
   }
 }
 
@@ -125,13 +95,13 @@ async function takeAway(
   // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
   const { workspace } = scope.place
   // First, since it says so where there is no git or no repository here, of which `listTrees` gives an empty list.
-  const { tip, isLanded } = stand ?? (await standOf($, scope, tree))
+  const { tip, isMerged } = stand ?? (await standOf($, scope, tree))
   const { path, main, entry } = await findTree($, workspace, tree)
   if (entry !== undefined) await judgeEntry($, scope, entry, { tree, reason })
   const isThere = await $.fs.exists(path)
-  if (tip !== null && !isLanded && reason !== 'discarded') {
-    if (entry === undefined && !isThere) return [treeTexts.branchNotLanded(tree.branch)]
-    throw new Stays(treeReasons.notLanded(tree.branch))
+  if (tip !== null && !isMerged && reason !== 'discarded') {
+    if (entry === undefined && !isThere) return [treeTexts.branchNotMerged(tree.branch)]
+    throw new Stays(treeReasons.notMerged(tree.branch))
   }
   const isWhole = entry !== undefined && isThere
   const isUnchanged = isWhole && (await judgeChanges($, scope, { ...tree, path }, { reason, noteBegin }))
@@ -154,51 +124,10 @@ async function takeAway(
   if (changed.length > 0) throw new Stays(treeReasons.changed(changed))
   const words = entry === undefined ? null : await removeListed($, workspace, entry, hasSubmodules ? ['--force'] : [])
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
-  if (tip === null || !isLanded) return left
+  if (tip === null || !isMerged) return left
   if ((await tipOf($, workspace, tree.branch)) !== tip) return [...left, treeTexts.branchMoved(tree.branch)]
   const refusal = refusalIn(await runGit($, workspace, ['branch', '-D', tree.branch]))
   return refusal === null ? left : [...left, treeTexts.branchLeft(tree.branch, refusal)]
-}
-
-/**
- * Takes away the tree of a stage, by force, since nothing in it is anybody's work, and its links first all the same. It
- * gives a text where the folder stays although the tree is off git's list. One that git never listed is not touched. Git
- * refuses a folder without its `.git`, as a removal that was cut short leaves it, and lets go of one that is gone.
- */
-async function takeStageTree(
-  $: EngineInterface,
-  { place, signal }: Scope,
-  path: string,
-  noteBegin: () => void,
-): Promise<readonly string[]> {
-  const { workspace } = place
-  const entry = await findStageTree($, workspace, path)
-  if (entry === undefined) return (await $.fs.exists(path)) ? [stageTreeTexts.notListed(path)] : []
-  if (entry.lock !== null && entry.lock !== halfMadeLock) throw new Stays(treeReasons.locked(entry.lock))
-  signal.throwIfAborted()
-  noteBegin()
-  if (await $.fs.exists(`${path}/.git`)) {
-    await takeInGroups(await linksIn($, path), (link) => $.fs.remove(`${path}/${link}`))
-  } else {
-    const [stayed] = await removeFolder($, path)
-    if (stayed !== undefined) throw new Stays(nameFile(stayed))
-  }
-  // Given twice, it takes one that is locked too: https://git-scm.com/docs/git-worktree, "remove".
-  const words = await removeListed($, workspace, entry, ['--force', '--force'])
-  // Git stops at the first file another program holds.
-  if (words !== null) await removeFolder($, path)
-  return (await $.fs.exists(path)) ? [stageTreeTexts.folderLeft(path, words)] : []
-}
-
-/** The tree of a stage as git lists it, or `undefined`. */
-export async function findStageTree($: EngineInterface, workspace: string, path: string): Promise<Listed | undefined> {
-  const own = await spellPath($, path)
-  // The folders of the stages have the same names in each session of each work.
-  const end = `/${path.split('/').slice(-3).join('/')}`
-  for (const entry of (await listTrees($, workspace)).filter((one) => one.path.endsWith(end))) {
-    if ((await spellPath($, entry.path)) === own) return entry
-  }
-  return undefined
 }
 
 type Listed = Awaited<ReturnType<typeof listTrees>>[number]
@@ -229,7 +158,7 @@ async function findTree(
 /** Asks git where the branch of an agent's tree stands. */
 export async function standOf($: EngineInterface, scope: Scope, { agentId, branch }: AgentTree): Promise<BranchStand> {
   const tip = await tipOf($, scope.place.workspace, branch)
-  return { tip, isLanded: tip !== null && (await isInSession($, scope, agentId, tip)) }
+  return { tip, isMerged: tip !== null && (await isInSession($, scope, agentId, tip)) }
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */
@@ -240,10 +169,10 @@ export async function tipOf($: EngineInterface, folder: string, branch: string):
 }
 
 /**
- * Whether the branch of the agent's own session holds the commit, or that of the session that is open now, onto which
- * `land` brings work of an earlier one too. An agent that no record names, as one that is not orchestra's, counts to the
- * work this conversation holds. Where no branch of theirs stands, as in a session of research or once theirs was merged and
- * went, what is checked out in the session's checkout counts.
+ * Whether the branch of the agent's own session holds the commit, or that of the session that is open now. An agent that no
+ * record names, as one that is not orchestra's, counts to the work this conversation holds. Where no branch of theirs
+ * stands, as in a session of research or once theirs was merged and went, what is checked out in the session's checkout
+ * counts.
  */
 async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
   const { workspace, roots } = scope.place
@@ -274,21 +203,6 @@ const isLeftBehind = (lock: string, { agentId }: AgentTree): boolean =>
   `${lock} `.startsWith(`claude agent agent-${agentId} `)
 
 /**
- * Locks the tree where it stands, since Claude Code's own clean-up else takes one that git names nothing in after some
- * weeks, with every file git ignores: it passes over a lock whose reason it did not write. A lock of anybody else stays.
- * It throws where the tree was not locked.
- */
-export async function lockTree($: EngineInterface, workspace: string, tree: AgentTree): Promise<void> {
-  const { path, entry } = await findTree($, workspace, tree)
-  if (entry === undefined || !(await $.fs.exists(path))) return
-  if (entry.lock !== null) {
-    if (!isLeftBehind(entry.lock, tree)) return
-    await ask($, workspace, ['worktree', 'unlock', entry.path])
-  }
-  await ask($, workspace, ['worktree', 'lock', '--reason', keptLock, entry.path])
-}
-
-/**
  * Refuses a tree whose commit git would drop without a word, one that stands on a branch nobody would look at, and one that
  * somebody locked, but for the lock a killed agent left and, where the work is given up, that of a tree that was kept. A
  * commit that the agent's order told it to read is no work of its own.
@@ -304,24 +218,23 @@ async function judgeEntry(
   if (branch === null) {
     const holders = ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']
     const isHeld = (await ask($, scope.place.workspace, holders)) !== ''
-    if (!isHeld && (await commitToRead($, scope, tree.agentId)) !== head) throw new Stays(treeReasons.onNoBranch(head))
+    if (!isHeld && (await commitOfAgent($, scope, tree.agentId)) !== head) throw new Stays(treeReasons.onNoBranch(head))
   } else if (branch !== tree.branch && reason !== 'discarded') {
     throw new Stays(treeReasons.otherBranch(branch))
   }
 }
 
 /** The commit that the order of the agent of this id tells it to read, or `null`. */
-async function commitToRead($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
+async function commitOfAgent($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
   const started = await findStarted($, agentId)
   if (started.kind !== 'found') return null
   const { work, name } = started.value
-  const order = await readText($, briefFile(workFolder(scope.place.roots, work), name))
-  return order.kind === 'found' ? (readFacts(order.value, name)?.commit ?? null) : null
+  return commitToRead($, workFolder(scope.place.roots, work), name)
 }
 
 /**
  * Refuses a tree with a change in no commit. What the set-up left is none. Nor is a file that is only missing once the
- * work has landed or was given up: a commit holds each deletion of the agent's by then, so a removal cut short took it. An
+ * work was given up: a commit holds each deletion of the agent's by then, so a removal cut short took it. An
  * unused tree may lack it by the agent's own doing, so that one stays. It answers whether git named nothing beyond what
  * the set-up left.
  */
@@ -471,7 +384,7 @@ async function removeListed(
   entry: Listed,
   force: readonly string[],
 ): Promise<string | null> {
-  if (entry.lock !== null && force.length < 2) await ask($, workspace, ['worktree', 'unlock', entry.path])
+  if (entry.lock !== null) await ask($, workspace, ['worktree', 'unlock', entry.path])
   const args = ['worktree', 'remove', ...force, entry.path]
   const refusal = refusalIn(await runGit($, workspace, args))
   if (refusal === null) return null
@@ -511,7 +424,7 @@ function printedBy(answer: GitResult | 'missing'): string {
 }
 
 /** What git said where it refused, or `null` where it did as it was told. */
-export function refusalIn(answer: GitResult | 'missing'): string | null {
+function refusalIn(answer: GitResult | 'missing'): string | null {
   if (answer === 'missing') return treeSetupTexts.gitMissing
   const { exitCode, stdout, stderr } = answer
   return exitCode === 0 ? null : `${stdout}\n${stderr}`.trim()

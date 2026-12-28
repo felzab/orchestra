@@ -48,66 +48,63 @@ test('each entry says what it decides and what it takes, and its default is one 
 })
 
 test('a value is taken from the first place that holds one', () => {
-  const sets = (reviewFixRounds: number) => ({ reviewFixRounds })
+  const sets = (agentModel: string) => ({ agentModel })
   const layers = {
     ...nothingSet,
-    rulings: [ruling(1, { reach: 'session', sets: sets(7) }), ruling(2, { reach: 'work', sets: sets(6) })],
-    project: sets(3),
-    person: sets(4),
+    rulings: [ruling(1, { reach: 'session', sets: sets('haiku') }), ruling(2, { reach: 'work', sets: sets('sonnet') })],
+    person: sets('fable'),
   }
-  const inForce = (given: Layers) => settingOf('reviewFixRounds', given)
-  expect(inForce(layers)).toEqual({ value: 7, source: 'session' })
-  expect(inForce({ ...layers, rulings: layers.rulings.slice(1) })).toEqual({ value: 6, source: 'work' })
-  expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 3, source: 'project' })
-  expect(inForce({ ...nothingSet, person: sets(4) })).toEqual({ value: 4, source: 'person' })
-  expect(inForce(nothingSet)).toEqual({ value: 2, source: 'default' })
+  const inForce = (given: Layers) => settingOf('agentModel', given)
+  expect(inForce(layers)).toEqual({ value: 'haiku', source: 'session' })
+  expect(inForce({ ...layers, rulings: layers.rulings.slice(1) })).toEqual({ value: 'sonnet', source: 'work' })
+  expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 'fable', source: 'person' })
+  expect(inForce(nothingSet)).toEqual({ value: 'opus', source: 'default' })
 })
 
 test('a ruling gives the value it sets and none its answer names', () => {
   const inForce = (sets: JsonObject | null) =>
-    settingOf('reviewFixRounds', { ...nothingSet, rulings: [ruling(1, { reach: 'session', sets })] })
-  expect(inForce({ reviewFixRounds: 3 })).toEqual({ value: 3, source: 'session' })
-  expect(inForce(null)).toEqual({ value: 2, source: 'default' })
-  expect(inForce({ thoroughness: 'quick' })).toEqual({ value: 2, source: 'default' })
+    settingOf('agentModel', { ...nothingSet, rulings: [ruling(1, { reach: 'session', sets })] })
+  expect(inForce({ agentModel: 'haiku' })).toEqual({ value: 'haiku', source: 'session' })
+  expect(inForce(null)).toEqual({ value: 'opus', source: 'default' })
+  expect(inForce({ thoroughness: 'quick' })).toEqual({ value: 'opus', source: 'default' })
 })
 
 test('of two rulings the later one counts, until it is taken back', () => {
-  const first = ruling(1, { reach: 'work', sets: { reviewFixRounds: 3 } })
-  const second = ruling(2, { reach: 'work', sets: { reviewFixRounds: 5 } })
+  const first = ruling(1, { reach: 'work', sets: { agentModel: 'haiku' } })
+  const second = ruling(2, { reach: 'work', sets: { agentModel: 'sonnet' } })
   const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
-  const inForce = (rulings: Layers['rulings']) => settingOf('reviewFixRounds', { ...nothingSet, rulings }).value
-  expect(inForce([first, second])).toBe(5)
-  expect(inForce([first, second, takenBack])).toBe(3)
+  const inForce = (rulings: Layers['rulings']) => settingOf('agentModel', { ...nothingSet, rulings }).value
+  expect(inForce([first, second])).toBe('sonnet')
+  expect(inForce([first, second, takenBack])).toBe('haiku')
 })
 
 test('a value ruled for the session, widened to the work and then taken back is in force no more', () => {
-  const sets = { reviewFixRounds: 3 }
+  const sets = { agentModel: 'haiku' }
   const first = ruling(1, { reach: 'session', sets })
   const widened = { ...ruling(2, { reach: 'work', sets }), replaces: 1 }
   const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
   const inForce = (rulings: Layers['rulings']) =>
-    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-1', rulings }).source
+    settingOf('agentModel', { ...nothingSet, session: 'shop-1', rulings }).source
   expect(inForce([first])).toBe('session')
   expect(inForce([first, widened])).toBe('work')
   expect(inForce([first, widened, takenBack])).toBe('default')
 })
 
 test('a ruling for one session ends with it, and one for a question gives no value', () => {
-  const sets = { reviewFixRounds: 5 }
+  const sets = { agentModel: 'haiku' }
   const inForce = (reach: Ruling['reach']) =>
-    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
+    settingOf('agentModel', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
   expect(inForce('work')).toBe('work')
   expect(inForce('session')).toBe('default')
   expect(inForce('question')).toBe('default')
 })
 
-test("a project's file changes none of the person's entries but the one it may set", () => {
-  const project = { keepWorkingFilesDays: 0, usageStopPercent: 100, publishPages: 'always', reviewFixRounds: 3 }
+test("a project's file changes none of the person's entries", () => {
+  const project = { keepWorkingFilesDays: 0, usageStopPercent: 100, publishPages: 'always' }
   const sourceOf = (name: EntryName) => settingOf(name, { ...nothingSet, project }).source
   expect(sourceOf('keepWorkingFilesDays')).toBe('default')
   expect(sourceOf('usageStopPercent')).toBe('default')
   expect(sourceOf('publishPages')).toBe('default')
-  expect(sourceOf('reviewFixRounds')).toBe('project')
   expect(names.filter((name) => !countsIn('project', name))).toEqual(owned('person'))
 })
 
@@ -119,7 +116,7 @@ test("the person's file gives no value of the project's", () => {
 })
 
 test("a change touches the work as soon as one name is the project's or unknown", () => {
-  expect(touchOf(['keepWorkingFilesDays', 'usageStopPercent', 'reviewFixRounds'])).toBe("the person's values")
+  expect(touchOf(['keepWorkingFilesDays', 'usageStopPercent'])).toBe("the person's values")
   expect(touchOf(['keepWorkingFilesDays', 'gate'])).toBe('the work')
   expect(touchOf(['no-such-entry'])).toBe('the work')
   expect(touchOf(['constructor'])).toBe('the work')
@@ -135,14 +132,9 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   faultReports: { fit: ['show-first', 'never'], misfit: ['ask', 'automatic'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
   thoroughness: { fit: ['auto', 'simple', 'thorough'], misfit: ['quick', 'normal'] },
-  reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   base: { fit: ['next'], misfit: ['', 3] },
   gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step, [braces]] },
-  'land.steps': {
-    fit: [[], [step]],
-    misfit: ['make', [{ paths: ['mod/**'] }], [{ command: 'make', paths: ['app/[id]/**'] }]],
-  },
   'tree.setup': { fit: ['pnpm install'], misfit: [['pnpm install'], ''] },
 }
 

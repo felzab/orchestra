@@ -1,4 +1,4 @@
-// The tools of orchestra's operations, called by the coordinator or by an agent.
+// The tools of orchestra's operations.
 //
 // They are answered at `tool.call`, ahead of the permission check: answered at `tool.run`, Claude Code would ask the
 // person about each call in most modes (docs/platform.md, D14).

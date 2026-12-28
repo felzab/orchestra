@@ -4,7 +4,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { settleRefusal, withContext } from '../mod/ops/do.ts'
 import { logged, makeCaller, me, run, worked } from './caller.ts'
 
-const refusal = { reason: 'S2-BUILD holds this file', instead: null, isPassable: true }
+const refusal = { reason: 'The file is locked', instead: null, isPassable: true }
 
 test("an override passes the coordinator's refusal once, and an agent's never", async () => {
   const engine = makeCaller(worked(me))
@@ -14,14 +14,14 @@ test("an override passes the coordinator's refusal once, and an agent's never", 
   engine.state.set('passOnce', 'the person agreed')
   const agents = await settle('a1')
   expect(agents.deny).toBe(
-    'Orchestra refused "Edit". S2-BUILD holds this file. Where this says how to do it right, do that. Otherwise message the coordinator, and look for no way round it.',
+    'Orchestra refused "Edit". The file is locked. Where this says how to do it right, do that. Otherwise leave it out, say so in your answer, and look for no way round it.',
   )
   expect((await settle(null)).deny).toBeNull()
-  expect((await settle(null)).deny).toContain('S2-BUILD holds this file.')
+  expect((await settle(null)).deny).toContain('The file is locked.')
   expect(logged(engine)).toEqual(['refused', 'overridden', 'refused'])
   // One that nothing passes stands under an override too.
   engine.state.set('passOnce', 'the person agreed')
-  expect((await settle(null, false)).deny).toContain('S2-BUILD holds this file.')
+  expect((await settle(null, false)).deny).toContain('The file is locked.')
 })
 
 test("a sentence stands beside the call's result once, and beside a refusal none does", () => {

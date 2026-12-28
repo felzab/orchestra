@@ -78,14 +78,13 @@ test('the whole name of a trace, in the folder or above one nobody may list, is 
   }
 })
 
-test('the person has answered for a folder where a work that builds or plans names it, ended or not', async () => {
+test('the person has answered for a folder where a work that builds names it, ended or not', async () => {
   const end = { at: recorded.createdAt, how: 'done' } as const
   for (const [work, answer] of [
     [{ kind: 'build' }, true],
-    [{ kind: 'plan', end }, true],
+    [{ kind: 'build', end }, true],
     [{ kind: 'research' }, false],
     [{ kind: 'question' }, false],
-    [{ kind: 'review' }, false],
     [{ kind: 'build', workspace: '/till' }, false],
     [null, false],
   ] as const) {

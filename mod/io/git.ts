@@ -60,11 +60,7 @@ export async function ask(
 }
 
 /** Why nothing may begin in this checkout while git's own lock stands there, or `null`, also where git does not answer. */
-export async function whatHolds(
-  $: EngineInterface,
-  folder: string,
-  whose: 'person' | 'agent',
-): Promise<string | null> {
+export async function whatHolds($: EngineInterface, folder: string): Promise<string | null> {
   const answer = await git($, folder, ['rev-parse', '--git-path', 'index.lock'])
   if (answer === 'missing' || answer.exitCode !== 0) return null
   const named = answer.stdout.trim()
@@ -74,7 +70,7 @@ export async function whatHolds(
   // Not whether a commit stands at HEAD: on a new branch without one Git may have been writing another branch's files.
   return (await ask($, folder, ['for-each-ref', '--format=%(refname)'])) === ''
     ? workTexts.firstCutOff(folder, lock)
-    : workTexts.gitCutOff(folder, lock, whose)
+    : workTexts.gitCutOff(folder, lock)
 }
 
 /** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */

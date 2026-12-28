@@ -1,20 +1,19 @@
 // What becomes of the agents' trees as a session ends: which go, which are given up, and which stay and are named.
 import type { EngineInterface } from 'claude-code'
-import { typeOf } from '../core/jobs.ts'
-import { readFacts } from '../core/order.ts'
-import { briefFile, logFolder } from '../core/paths.ts'
+import { isChecker } from '../core/check.ts'
+import { logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isCutShort, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Call, EndFacts } from '../core/types.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
-import { readLines, readText } from '../io/store.ts'
+import { readLines } from '../io/store.ts'
 import { isKeptSince } from '../io/sweep.ts'
-import { listTrees } from '../io/unlanded.ts'
+import { listTrees } from '../io/left-work.ts'
 import { step } from '../io/work.ts'
 import { listBranches } from '../io/workspace.ts'
 import { endReason, endSteps, endTexts } from '../text/end.ts'
-import { giveUp, treeIn } from './discard.ts'
+import { giveUp } from './give-up.ts'
 import { tellFault } from './sections.ts'
 
 /** The session that ends, by the name of its work and its own, and the work's folder. */
@@ -47,6 +46,10 @@ interface Left {
   readonly agent: Helper | null
 }
 
+/** The tree the agent's record names, or `null` where it never had one. */
+const treeIn = ({ agentId = null, tree = null, branch = null }: Helper): AgentTree | null =>
+  agentId === null || tree === null || branch === null ? null : { agentId, path: tree, branch, commit: null }
+
 /** What became of the trees: sentences for the front of the answer, and one for each tree that stays. */
 interface ClearedTrees {
   readonly said: readonly (string | null)[]
@@ -54,7 +57,7 @@ interface ClearedTrees {
 }
 
 /**
- * Removes each tree that holds nothing, gives up what a runner left that was to change nothing, and says what stays. An
+ * Removes each tree that holds nothing, gives up what an agent left that only checked, and says what stays. An
  * agent whose record names no tree, as after a kill during its set-up, has it by the log. What the person said to keep
  * stays as it is, also with nothing in it, since Git names no file that it ignores, and so does the tree of an agent that
  * was stopped, that ended with an error before it had reported, or whose record names no end, as one written only after
@@ -98,7 +101,7 @@ export async function clearTrees(
       continue
     }
     const hasEndedItself = agent !== null && (agent.state === 'reported' || agent.state === 'ended')
-    // A removal that had begun, as behind a landing, took its `.git` or the entry in Git's list, and is gone on with.
+    // A removal that had begun in an earlier call took its `.git` or the entry in Git's list, and is gone on with.
     if (agent !== null && isCutShort(agent) && givenUp === null && (await isWhole($, call.place.workspace, tree))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
@@ -109,20 +112,23 @@ export async function clearTrees(
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
     // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
-    const mayGiveUp = hasEndedItself && !removed.isBegun
-    if (!mayGiveUp || !(await changesNothing($, open.folder, agent.name))) {
+    const mayGiveUp = hasEndedItself && !removed.isBegun && isChecker(agent)
+    if (!mayGiveUp) {
       stays.push({ agent: agent?.name ?? null, text: endTexts.stays(agent?.name ?? null, removed.why) })
       continue
     }
+    const giving = { isThrough: false }
     said.push(
       ...(await tried($, call, endSteps.giveUp, async () => {
-        const outcome = await giveUp($, call, open, agent.name, endReason(open.session))
+        const outcome = await giveUp($, call, open, { agent, tree }, endReason(open.session))
         const text = outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text
         const isLeft = outcome.kind === 'failed' && (await isGivenUp($, call, open, { tree, agent }))
         if (isLeft) stays.push({ agent: agent.name, text })
+        giving.isThrough = true
         return [endTexts.changedNothing(agent.name), isLeft ? null : text]
       })),
     )
+    if (!giving.isThrough) stays.push({ agent: agent.name, text: endTexts.stays(agent.name, removed.why) })
   }
   return { said, stays }
 }
@@ -159,11 +165,4 @@ async function findStanding($: EngineInterface, workspace: string, left: readonl
     if (!isKnown || listed.branches.includes(branch) || (await $.fs.exists(path))) standing.push(one)
   }
   return standing
-}
-
-/** Whether the agent is a runner whose order names no path to change. One whose order cannot be read may have one. */
-async function changesNothing($: EngineInterface, folder: string, name: string): Promise<boolean> {
-  const order = await readText($, briefFile(folder, name))
-  const facts = order.kind === 'found' ? readFacts(order.value, name) : null
-  return facts !== null && typeOf(facts.job) === 'runner' && facts.paths.length === 0
 }

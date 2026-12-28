@@ -6,7 +6,7 @@
 //
 // An empty field may stand in a file as `null` or be missing. A reader gets it in one way alone: as `null` where the
 // interface has the field always, and as missing where it has it with a `?`.
-import { recordSentences } from '../text/records.ts'
+import { newerRecord } from '../text/records.ts'
 import type { FaultReport } from './fault.ts'
 import { findMisfit, typesOf } from './json-schema.ts'
 import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
@@ -65,7 +65,7 @@ export interface Started {
   readonly work: string
   /** Its name, by which its record and its order stand in the work. */
   readonly name: string
-  /** As the `Agent` call named it, such as `orchestra:writer`. */
+  /** As the `Agent` call named it, such as `general-purpose`. */
   readonly type: string
   /** The session that sent it out. */
   readonly session: string
@@ -94,12 +94,12 @@ export interface Issue {
 export interface Work {
   readonly format: 1
   readonly name: string
-  readonly kind: 'build' | 'research' | 'question' | 'review' | 'plan'
+  readonly kind: 'build' | 'research' | 'question'
   readonly workspace: string
   readonly remote: string | null
   readonly pluginVersion: string
   readonly createdAt: string
-  /** When the person said yes to the playback. */
+  /** When the person said yes to "Shall I build this?". */
   readonly confirmed: string | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
@@ -141,39 +141,11 @@ export interface Session {
   readonly sweptAt?: string
   /** Whether the person said yes to usage credits for this session, so that a stop of 100 holds nothing. */
   readonly mayUseCredits?: boolean
-  /** Each call of `review` that ordered readers, in their order. */
-  readonly stages?: readonly SessionStage[]
   /**
-   * What the next stage of a work without a plan builds, as it was written down at this session's end. The next session of
+   * What the next stage of the work builds, as it was written down at this session's end. The next session of
    * the work builds it, whichever conversation opens it.
    */
   readonly nextStage?: string
-}
-
-export const stages = ['slice', 'whole', 'exercise', 'final'] as const
-/** A stage of the review. */
-export type Stage = (typeof stages)[number]
-
-/** One call of `review`. Its files lie in `reviewFolder` of `mod/core/paths.ts`. */
-export interface SessionStage {
-  readonly stage: Stage
-  /** Counted over the session and the stage, from 1. */
-  readonly number: number
-  /** The item its orders are rendered on: the plan's own for a `slice`, else the item of the stage. */
-  readonly item: string
-  /** What is read, and where the span begins. `null` where the result is in no commit. */
-  readonly commit: string | null
-  readonly base: string | null
-  /** What lies in `tree/`: a worktree, a copy of the result's files, or nothing, as for a slice in its writer's tree. */
-  readonly tree: 'worktree' | 'copy' | null
-  /** The names of the agents its orders are for. */
-  readonly readers: readonly string[]
-  /** Those of them that got what another one had named as unread, each with the name of that one. */
-  readonly further?: readonly { readonly name: string; readonly of: string }[]
-  /** How many readings of a fix were prepared. */
-  readonly fixes?: number
-  /** When it was closed. */
-  readonly endedAt?: string
 }
 
 export interface Conversation {
@@ -181,110 +153,6 @@ export interface Conversation {
   /** The title orchestra last set there, `null` too once the person has given the conversation another. */
   readonly title: string | null
   readonly since: string
-}
-
-export interface Plan {
-  readonly format: 1
-  readonly sessions: readonly PlannedSession[]
-  /** Each requirement once. Missing in a plan that has none yet. */
-  readonly requirements?: readonly PlannedRequirement[]
-  /** Missing in a plan that has none yet. */
-  readonly items?: readonly PlannedItem[]
-  /** Each sentence of the request by its number, and each ruling as `ruling <n>`, that is context and asks for nothing. */
-  readonly context?: readonly (number | string)[]
-}
-
-export const proofKinds = ['test', 'command', 'driven', 'evaluation', 'reading', 'look'] as const
-export type ProofKind = (typeof proofKinds)[number]
-
-export interface PlannedRequirement {
-  /** `REQ-<n>`. */
-  readonly id: string
-  readonly statement: string
-  /** `sentence <n>` or `ruling <n>`, several set apart by commas, and `derived: <part>` last or alone. */
-  readonly source: string
-  readonly proof: string
-  readonly kind: ProofKind
-  /** The ids of the requirements it needs. */
-  readonly needs?: readonly string[]
-  /** The name of the session that owns it. */
-  readonly session?: string
-  readonly carried?: {
-    readonly holder: string
-    readonly ruling: number | null
-    /** What `landed` of its item held as it was handed on though it was known not to be met. */
-    readonly unmet?: string
-  }
-  readonly dropped?: { readonly ruling: number }
-  /** The id of the amendment that says it is not built. */
-  readonly notBuilt?: string
-  readonly evidence?: readonly Evidence[]
-}
-
-/** What showed once that a requirement holds. */
-interface Evidence {
-  readonly at: string
-  readonly kind: ProofKind
-  /** The command or the place. */
-  readonly what: string
-  /** The exit code or what was read. */
-  readonly result: string
-  readonly commit: string | null
-  /** The item's `landed` as the evidence was taken, `null` where it had none. It counts for that landing alone. */
-  readonly landing: string | null
-}
-
-/** One piece of work an agent is briefed for. */
-export interface PlannedItem {
-  /** `S<n>`, by one counter for the work. */
-  readonly id: string
-  readonly title: string
-  /** `brief` refuses an order that changes one outside the workspace and the work's own `design/` and `specs/`. */
-  readonly paths: readonly string[]
-  /** The ids of its requirements. */
-  readonly requirements: readonly string[]
-  readonly premises: readonly Premise[]
-  /** The commit by which its work landed. Missing until then, and again once that landing was undone. */
-  readonly landed?: string
-  /** The ids of the items that have to land before it begins. */
-  readonly after?: readonly string[]
-  /** Why it was given up. */
-  readonly dropped?: string
-  /** A stage of the review reads through this item, so it is no work of its own. */
-  readonly stage?: Stage
-  /** A mistake in it could do real harm that nobody would see in time or that could not be undone. `false` says that none could, and missing that nobody said. */
-  readonly tier?: 'high' | false
-  /** Whether a person sees what it changes. Missing where nobody said. */
-  readonly face?: boolean
-  /** The names of the flows that run through it. */
-  readonly flows?: readonly string[]
-}
-
-interface Premise {
-  readonly claim: string
-  readonly source: string
-}
-
-export interface PlannedSession {
-  readonly number: number
-  readonly name: string
-  readonly state: 'planned' | 'running' | 'ended' | 'dropped'
-  /** A path in the work's folder. */
-  readonly specification: string | null
-  readonly preconditions: readonly Precondition[]
-  /** What it builds, what that buys the person and what it costs, one sentence each. */
-  readonly builds?: string
-  readonly buys?: string
-  readonly costs?: string
-}
-
-/** What has to hold before a session begins. It has a `command` or a `requirement`. */
-export interface Precondition {
-  readonly text: string
-  /** The program and its arguments. Exit code 0 says that it holds. */
-  readonly command?: readonly string[]
-  /** The id of a requirement. */
-  readonly requirement?: string
 }
 
 /**
@@ -313,14 +181,6 @@ export interface Helper {
   readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
-  /** Whether the program sent it back to call `report` in this round. */
-  readonly isSentBack?: boolean
-  /** Whether Claude Code compacted its conversation. */
-  readonly isCompacted?: boolean
-  /** When a landing of its work began the project's steps in its tree. It goes once their files are committed or put back. */
-  readonly stepsBegan?: string
-  /** The commits `land` made on its branch, by which they are told from the agent's own. */
-  readonly landCommits?: readonly string[]
   /** When the person said to keep its tree. */
   readonly keptAt?: string
   /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
@@ -356,15 +216,11 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `leaves`, `class`, `item`, `mendedAs` and `ruling`, which `null` takes off.
+ * for `askedAt`, `class` and `ruling`, which `null` takes off.
  */
-export interface LedgerChange
-  extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'class' | 'item' | 'mendedAs' | 'ruling'>> {
-  readonly class?: LedgerEntry['class'] | null
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'class' | 'ruling'>> {
   readonly askedAt?: string | null
-  readonly leaves?: string | null
-  readonly item?: string | null
-  readonly mendedAs?: string | null
+  readonly class?: LedgerEntry['class'] | null
   readonly ruling?: number | null
   readonly id: string
   readonly at: string
@@ -385,18 +241,16 @@ export interface LedgerEntry {
   /** When it was opened. */
   readonly at: string
   /**
-   * `finding`, `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message
-   * held back, `claim` for a path an agent writes, or one this release does not know.
+   * `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message held back,
+   * `finding` from an earlier version, or one this release does not know.
    */
   readonly kind: string
-  /** With `claim`: the path, from the repository's root. */
   readonly text: string
-  /** `coordinator`, `person`, an agent's name or the outside party's. With `claim`: the agent that holds the path. */
+  /** `coordinator`, `person`, an agent's name or the outside party's. */
   readonly holder: string
   /**
-   * What an action waits for: `landed:S<n>` for an item of the plan, `reported:<NAME>`, `slot` for a free place among the
-   * agents that run at once, `go-on` for the person to lift a stop, `reset`, `rounds` for their word on another round of
-   * fixes, or one this release does not know. With `landed:<NAME>`, an agent's name, `landHold` alone holds a start back.
+   * What an action waits for: `reported:<NAME>`, `slot` for a free place among the agents that run at once, `go-on` for the
+   * person to lift a stop, `reset`, or one this release does not know.
    */
   readonly trigger?: string
   /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */
@@ -404,41 +258,13 @@ export interface LedgerEntry {
   // For a question to the person
   readonly options?: readonly string[]
   readonly recommended?: string
-  /** With a finding that was asked: the option by which it stays as it is. */
-  readonly leaves?: string
-  /** With a question on another round of fixes: the ids of the findings it is about. */
-  readonly about?: readonly string[]
-  /** With such a question: the calls that were held back for it, each once. */
-  readonly calls?: readonly string[]
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
-  // For a finding
-  readonly class?: Finding['class']
-  /**
-   * Who changed the class: a check with its round, as `S1-CHECK 1`, whoever found it with the place in its later report, as
-   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher.
-   */
-  readonly classBy?: string
-  readonly harm?: string
-  readonly likelihood?: string
-  readonly proof?: string
-  /** The stage of the review that found it. Missing where no order of `review` did. */
-  readonly stage?: Stage
-  /** The number of the ruling by which the person lets it stay open. */
+  // For a finding of an earlier version
+  readonly class?: 'important' | 'minor' | 'optional'
+  /** The number of the ruling by which the person let it stay open. */
   readonly ruling?: number
-  readonly requirement?: string
-  /** With one that is not important: in which of the repairs before the end it is mended, from 1 to `lastRepair`. */
-  readonly repair?: number
-  /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
-  readonly item?: string
-  /** What the coordinator decided is made there in place of what the finding asks for. */
-  readonly mendedAs?: string
-  /**
-   * Where it came from, as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2`: the agent, the round, and the finding,
-   * the id or the place in `besides`.
-   */
-  readonly from?: string
 }
 
 /** One question and its answer. */
@@ -487,113 +313,15 @@ interface AskedRound {
   readonly items: readonly JsonObject[]
 }
 
-/**
- * One deviation from the plan, for every requirement the same reason changes. It belongs to the session whose `start` and
- * `end` enclose its `at`.
- */
-export interface Amendment {
-  readonly id: string
-  readonly at: string
-  readonly changes: readonly AmendedRequirement[]
-  readonly reason: string
-  readonly evidence: string
-  readonly decidedBy: string
-  /** The number of the ruling, where the person was asked. */
-  readonly ruling: number | null
-  readonly specificationLines: readonly string[]
-  readonly costOfReversal: string
-}
-
-interface AmendedRequirement {
-  /** Its id. */
-  readonly requirement: string
-  /** `null` for one that was added. */
-  readonly planned: Promised | null
-  /** `null` for one that is not built or was dropped. */
-  readonly built: Promised | null
-  readonly added?: boolean
-  readonly notBuilt?: boolean
-  readonly dropped?: boolean
-}
-
-interface Promised {
-  readonly statement: string
-  readonly proof: string
-}
-
-/** What an agent filed in one round: its `report` call, or the text it ended with where it made none. */
-export type Report = GivenReport | UnstructuredReport
-
-interface Filed {
+/** What an agent answered in one round. */
+export interface Report {
   readonly name: string
   readonly round: number
   readonly at: string
-  // The program writes these two from the order or from the message that began the round. No call gives them.
-  readonly stage?: Stage
-  /** The commit that was read. */
+  /** The commit it looked at, which the program takes from the order or from the message that began the round. */
   readonly commit?: string
-}
-
-/** The fields of a `report` call, as the agent gave them. A list it left out stands as an empty one. */
-interface ReportFields {
-  readonly status: 'done' | 'done-with-concerns' | 'needs-answer'
-  /** At most 1,500 bytes. */
-  readonly summary: string
-  readonly done: readonly { readonly what: string; readonly evidence: string }[]
-  /** One verdict for each requirement id of the order. */
-  readonly requirements: readonly Verdict[]
-  readonly findings: readonly Finding[]
-  readonly questions: readonly string[]
-  readonly notVerified: readonly string[]
-  readonly wrongInBrief: readonly string[]
-  /** What it met beside its task. */
-  readonly besides: readonly string[]
-  /** A writer's alone. */
-  readonly notTested?: readonly string[]
-  /** A writer's alone. */
-  readonly riskiestLine?: string
-  /** At the stage `slice`: whether the named evidence of each requirement would fail without the change. */
-  readonly evidenceHolds?: readonly { readonly id: string; readonly holds: boolean; readonly reason: string }[]
-  /** On the job `check-finding`: a verdict on each entry of the ledger the order names. */
-  readonly verdicts?: readonly {
-    readonly entry: string
-    readonly verdict: 'confirmed' | 'corrected' | 'refuted' | 'not-judged'
-    /** The class it should have, where the verdict corrects that. */
-    readonly class?: Finding['class']
-    readonly proof: string
-  }[]
-  /** In a round that reads a fix: whether each entry the message names is closed. */
-  readonly reread?: readonly { readonly entry: string; readonly state: 'closed' | 'open'; readonly evidence: string }[]
-  /** A writer's: the exit code of each check of its item, from the last run on the branch's tip. */
-  readonly checks?: readonly { readonly check: string; readonly exitCode: number }[]
-  /** At the stages `whole` and `final`: what the order asks to be read and was not, with what is left of it. */
-  readonly unread?: readonly { readonly what: string; readonly left: string }[]
-}
-
-export interface GivenReport extends Filed, ReportFields {}
-
-/** The text of an agent that ended a second time without the call, filed as it stands. */
-export interface UnstructuredReport extends Filed {
-  readonly unstructured: string
-}
-
-interface Verdict {
-  readonly id: string
-  readonly verdict: 'met' | 'met-in-part' | 'not-met' | 'built-differently' | 'not-seen'
-  readonly evidence: string
-}
-
-interface Finding {
-  readonly title: string
-  readonly class: 'important' | 'minor' | 'optional'
-  readonly place: { readonly path: string; readonly symbol: string }
-  readonly harm: string
-  readonly likelihood: string
-  /** The smallest repair. */
-  readonly repair: string
-  /** A command or a quoted passage, and `null` where it is marked `unproven`. */
-  readonly proof: string | null
-  readonly unproven?: boolean
+  /** Its last message, as it stands. Missing in a report that an earlier version filed in fields. */
+  readonly unstructured?: string
 }
 
 /**
@@ -610,30 +338,17 @@ export const logKinds = [
   'fault',
   'usage',
   'reported',
-  'sentBack',
   'ended',
   'messaged',
   'stopped',
   'stopLifted',
   'treeMade',
-  'landed',
-  'notLanded',
-  'undone',
   'discarded',
   'gateRan',
-  'changedOutside',
   'swept',
-  'ownEdit',
   'heldPrompt',
   'away',
-  'judged',
-  'noted',
   'ending',
-  'counted',
-  'toldEnd',
-  'weekFull',
-  'savings',
-  'waste',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -647,28 +362,6 @@ interface TreeMade {
   readonly commit: string | null
   /** Whether orchestra made it, and not Claude Code. Only such a one is removed though no agent's record names it. */
   readonly isOurs: boolean
-}
-
-interface Landed {
-  /** The name of the agent whose work it is, `null` for a change the coordinator made itself. */
-  readonly agent: string | null
-  /** The landing's own commit, by which `undone` names it. */
-  readonly commit: string
-  /** The id of the plan's item, `null` where the plan has none. */
-  readonly item: string | null
-  /** Each path it changed, from the repository's root, those the project's steps changed among them. */
-  readonly paths: readonly string[]
-  readonly steps: readonly { readonly command: string; readonly exitCode: number }[]
-}
-
-interface TakenBack {
-  /**
-   * The commit that was taken back: the `commit` of a line `landed` or, where an undo was undone, the `revert` of an
-   * earlier line `undone`. The paths, the agent and the item stand on the line `landed` this leads to.
-   */
-  readonly landing: string
-  /** The commit that takes it back. */
-  readonly revert: string
 }
 
 interface Discarded {
@@ -695,18 +388,6 @@ interface GateRan {
   readonly notRun?: readonly string[]
 }
 
-interface ChangedOutside {
-  /** Each file that changed, by its whole path. */
-  readonly paths: readonly string[]
-  /** The names of the agents that worked meanwhile. None of them need have changed anything. */
-  readonly agents: readonly string[]
-}
-
-interface OwnEdit {
-  /** The file the coordinator is about to change itself, by its whole path. */
-  readonly path: string
-}
-
 /** A permission prompt that was refused while the person was away. */
 interface HeldPrompt {
   readonly tool: string
@@ -721,112 +402,20 @@ interface AwaySet {
   readonly isOn: boolean
 }
 
-interface Judged {
-  readonly agent: string
-  readonly round: number
-  readonly verdict: 'accepted' | 'sent-back'
-  readonly reason: string | null
-}
-
-type Noted = JsonObject & {
-  /** Counted over the work. */
-  readonly number: number
-  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked'
-  readonly text: string
-  /** The job a mishap came with, whose later orders of the session then hold its rule. */
-  readonly job?: string
-  /** The number of the earlier entry it takes the place of. */
-  readonly replaces?: number
-}
-
 /** What the person said at an end, and the step that asked for it. */
 interface EndStepDone {
   readonly step: string
   readonly words: string
 }
 
-/**
- * What `estimate` first counted once the plan held work of the session, whether or not it told an end. What the session then
- * really took, divided by it, corrects the next session's count.
- */
-interface Counted {
-  readonly minutes: number
-  /** The agents the level called for, and the items that were still open. */
-  readonly agents: number
-  readonly parts: number
-}
-
-/**
- * What was told beside an end: it no longer holds, it is the least the work can take, it is due any moment, the work pauses at
- * the weekly stop before it, what the work takes of the week was named by then. `noneLeft` is no end: no further agent is planned.
- */
-const waysTold = ['gone', 'least', 'anyMoment', 'paused', 'week', 'noneLeft'] as const
-type WayTold = (typeof waysTold)[number]
-
-/** What somebody was told of the end, one line for all that was new. The first time told in a session is held against its real end. */
-interface ToldEnd {
-  /** The moment as it was named. */
-  readonly end: string
-  /** The parts the plan had then. */
-  readonly parts: number
-  /** How many agents the plan called for in all, with `noneLeft`. */
-  readonly agents?: number
-  readonly as: readonly WayTold[]
-}
-
-/**
- * Why a reading of the plan for savings became due, with the agents that were planned then. `firstWriter` makes none due:
- * it is what a later growth is counted from.
- */
-interface SavingsNoted {
-  readonly why: 'plan' | 'grown' | 'typed' | 'firstWriter'
-  readonly agents: number
-}
-
-/**
- * That the coordinator was told that the work will not fit into the week, with what held then: the person's stop, and whether
- * extra usage was on. It is told again only where one of them has changed.
- */
-interface WeekFull {
-  readonly stop: number
-  readonly hasExtra: boolean
-}
-
-/**
- * A sign of waste that was named, so that it is named once: a `job` that takes twice what it took in the session before, or a
- * plan that has `grown`, with the parts it had then. `firstLook` names none: it is what a later growth is counted from.
- */
-interface WasteNamed {
-  readonly sign: 'dear' | 'grown' | 'firstLook'
-  readonly job: string | null
-  readonly parts: number
-}
-
-/** A landing that was begun and stopped, as at a conflict, so that the agent may be sent a message about it. */
-interface NotLanded {
-  readonly agent: string
-}
-
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly heldPrompt: HeldPrompt
   readonly away: AwaySet
-  readonly judged: Judged
-  readonly noted: Noted
   readonly ending: EndStepDone
-  readonly counted: Counted
-  readonly toldEnd: ToldEnd
-  readonly weekFull: WeekFull
-  readonly savings: SavingsNoted
-  readonly waste: WasteNamed
   readonly treeMade: TreeMade
-  readonly landed: Landed
-  readonly notLanded: NotLanded
-  readonly undone: TakenBack
   readonly discarded: Discarded
   readonly gateRan: GateRan
-  readonly changedOutside: ChangedOutside
-  readonly ownEdit: OwnEdit
 }
 
 /** What a line of this kind is given beside the fields every line has. */
@@ -914,42 +503,17 @@ const writtenThing = object<WrittenThing>({
   takenBack: timeOrNull,
 })
 
-const requirementId: Schema = { type: 'string', pattern: '^REQ-[1-9]\\d*$', description: 'an id such as REQ-7' }
-const itemId: Schema = { type: 'string', pattern: '^S[1-9]\\d*$', description: 'an id such as S7' }
-const amendmentId: Schema = { type: 'string', pattern: '^AM-[1-9]\\d*$', description: 'an id such as AM-7' }
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
-/** An entry's id, or its name in the list of what ended works left. */
-const entryName: Schema = {
-  type: 'string',
-  pattern: '^(?:[a-z0-9-]+-)?L-[1-9]\\d*$',
-  description: 'an id such as L-7, or shop-L-7 for one that the ended work shop left',
-}
-const findingClass: Schema = { enum: ['important', 'minor', 'optional'] }
-const stageName: Schema = { enum: stages }
-
 /** The fields an entry may have beside the ones it always has. */
 const besideEntry = {
   trigger: text,
   agent: text,
   options: listOf(text),
   recommended: text,
-  leaves: text,
-  about: listOf(text),
-  calls: listOf(text),
   note: text,
   askedAt: time,
-  class: findingClass,
-  classBy: text,
-  harm: text,
-  likelihood: text,
-  proof: text,
-  stage: stageName,
+  class: { enum: ['important', 'minor', 'optional'] },
   ruling: ordinal,
-  requirement: requirementId,
-  repair: ordinal,
-  item: itemId,
-  mendedAs: text,
-  from: text,
 }
 const namesBeside = Object.keys(besideEntry) as (keyof typeof besideEntry)[]
 const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, ...besideEntry }
@@ -978,11 +542,14 @@ const issue = object<Issue>(
   ['isShown', 'newer'],
 )
 
+/** Kinds that an earlier version wrote. Each ran as a question does. */
+const formerKinds = ['review', 'plan']
+
 const work = object<Work>(
   {
     format: { enum: [1] },
     name: text,
-    kind: { enum: ['build', 'research', 'question', 'review', 'plan'] },
+    kind: { enum: ['build', 'research', 'question', ...formerKinds] },
     workspace: text,
     remote: textOrNull,
     pluginVersion: text,
@@ -1008,26 +575,9 @@ const work = object<Work>(
           carried: listOf(text),
           sweptAt: time,
           mayUseCredits: { type: 'boolean' },
-          stages: listOf(
-            object<SessionStage>(
-              {
-                stage: stageName,
-                number: ordinal,
-                item: itemId,
-                commit: textOrNull,
-                base: textOrNull,
-                tree: orNull({ enum: ['worktree', 'copy'] }),
-                readers: listOf(text),
-                further: listOf(object<{ readonly name: string; readonly of: string }>({ name: text, of: text })),
-                fixes: { type: 'integer', minimum: 0 },
-                endedAt: time,
-              },
-              ['further', 'fixes', 'endedAt'],
-            ),
-          ),
           nextStage: text,
         },
-        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages', 'nextStage'],
+        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'],
       ),
     ),
     away: object<Away>(
@@ -1036,83 +586,6 @@ const work = object<Work>(
     ),
   },
   ['away'],
-)
-
-const proofKind: Schema = { enum: proofKinds }
-const rulingName: Schema = { type: 'string', pattern: '^ruling [1-9]\\d*$', description: 'a ruling such as ruling 7' }
-
-const plan = object<Plan>(
-  {
-    format: { enum: [1] },
-    sessions: listOf(
-      object<PlannedSession>(
-        {
-          number: ordinal,
-          name: text,
-          state: { enum: ['planned', 'running', 'ended', 'dropped'] },
-          specification: textOrNull,
-          preconditions: listOf(
-            object<Precondition>({ text, command: { ...listOf(text), minItems: 1 }, requirement: text }, [
-              'command',
-              'requirement',
-            ]),
-          ),
-          builds: text,
-          buys: text,
-          costs: text,
-        },
-        ['builds', 'buys', 'costs'],
-      ),
-    ),
-    requirements: listOf(
-      object<PlannedRequirement>(
-        {
-          id: requirementId,
-          statement: text,
-          source: text,
-          proof: text,
-          kind: proofKind,
-          needs: listOf(requirementId),
-          session: text,
-          carried: object<NonNullable<PlannedRequirement['carried']>>({ holder: text, ruling: orNull(ordinal), unmet: text }, ['unmet']),
-          dropped: object<NonNullable<PlannedRequirement['dropped']>>({ ruling: ordinal }),
-          notBuilt: amendmentId,
-          evidence: listOf(
-            object<Evidence>({
-              at: time,
-              kind: proofKind,
-              what: text,
-              result: text,
-              commit: textOrNull,
-              landing: textOrNull,
-            }),
-          ),
-        },
-        ['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
-      ),
-    ),
-    items: listOf(
-      object<PlannedItem>(
-        {
-          id: itemId,
-          title: text,
-          paths: listOf(text),
-          requirements: listOf(requirementId),
-          premises: listOf(object<Premise>({ claim: text, source: text })),
-          landed: text,
-          after: listOf(itemId),
-          dropped: text,
-          stage: stageName,
-          tier: { enum: ['high', false] },
-          face: { type: 'boolean' },
-          flows: listOf(text),
-        },
-        ['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'],
-      ),
-    ),
-    context: listOf({ anyOf: [ordinal, rulingName] }),
-  },
-  ['requirements', 'items', 'context'],
 )
 
 const helper = object<Helper>(
@@ -1134,10 +607,6 @@ const helper = object<Helper>(
     lastEventAt: time,
     created: { type: 'array' },
     succeeds: text,
-    isSentBack: { type: 'boolean' },
-    isCompacted: { type: 'boolean' },
-    stepsBegan: time,
-    landCommits: listOf(text),
     keptAt: time,
     use: { type: 'number', minimum: 0 },
     tokens: { type: 'number', minimum: 0 },
@@ -1156,10 +625,6 @@ const helper = object<Helper>(
     'lastEventAt',
     'created',
     'succeeds',
-    'isSentBack',
-    'isCompacted',
-    'stepsBegan',
-    'landCommits',
     'keptAt',
     'use',
     'tokens',
@@ -1196,48 +661,7 @@ const logLine = object<LogLine>({ at: time, kind: text, session: text, conversat
 const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> } = {
   heldPrompt: object<HeldPrompt>({ tool: text, about: text, agent: textOrNull }),
   away: object<AwaySet>({ isOn: { type: 'boolean' } }),
-  judged: object<Judged>({
-    agent: text,
-    round: ordinal,
-    verdict: { enum: ['accepted', 'sent-back'] },
-    reason: textOrNull,
-  }),
-  noted: object<Noted>(
-    {
-      number: ordinal,
-      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked'] },
-      text,
-      job: text,
-      replaces: ordinal,
-    },
-    ['job', 'replaces'],
-  ),
   ending: object<EndStepDone>({ step: text, words: text }),
-  counted: object<Counted>({
-    minutes: { type: 'integer', minimum: 0 },
-    agents: { type: 'integer', minimum: 0 },
-    parts: { type: 'integer', minimum: 0 },
-  }),
-  toldEnd: object<ToldEnd>(
-    {
-      ...{ end: time, parts: { type: 'integer', minimum: 0 }, agents: { type: 'integer', minimum: 0 } },
-      as: listOf({ enum: waysTold }),
-    },
-    ['agents'],
-  ),
-  weekFull: object<WeekFull>({
-    stop: { type: 'integer', minimum: 0 },
-    hasExtra: { type: 'boolean' },
-  }),
-  savings: object<SavingsNoted>({
-    why: { enum: ['plan', 'grown', 'typed', 'firstWriter'] },
-    agents: { type: 'integer', minimum: 0 },
-  }),
-  waste: object<WasteNamed>({
-    sign: { enum: ['dear', 'grown', 'firstLook'] },
-    job: textOrNull,
-    parts: { type: 'integer', minimum: 0 },
-  }),
   treeMade: object<TreeMade>({
     agentId: text,
     path: text,
@@ -1245,15 +669,6 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     commit: textOrNull,
     isOurs: { type: 'boolean' },
   }),
-  notLanded: object<NotLanded>({ agent: text }),
-  landed: object<Landed>({
-    agent: textOrNull,
-    commit: text,
-    item: textOrNull,
-    paths: listOf(text),
-    steps: listOf(object<Landed['steps'][number]>({ command: text, exitCode: { type: 'integer' } })),
-  }),
-  undone: object<TakenBack>({ landing: text, revert: text }),
   discarded: object<Discarded>({
     agent: text,
     branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
@@ -1274,8 +689,6 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     },
     ['notRun'],
   ),
-  changedOutside: object<ChangedOutside>({ paths: listOf(text), agents: listOf(text) }),
-  ownEdit: object<OwnEdit>({ path: text }),
 }
 
 const ruling = object<Ruling>(
@@ -1317,109 +730,7 @@ const asked = object<Asked>({
   ),
 })
 
-const promised = orNull(object<Promised>({ statement: text, proof: text }))
-const amendment = object<Amendment>({
-  id: amendmentId,
-  at: time,
-  changes: listOf(
-    object<AmendedRequirement>(
-      {
-        requirement: requirementId,
-        planned: promised,
-        built: promised,
-        added: { type: 'boolean' },
-        notBuilt: { type: 'boolean' },
-        dropped: { type: 'boolean' },
-      },
-      ['added', 'notBuilt', 'dropped'],
-    ),
-  ),
-  reason: text,
-  evidence: text,
-  decidedBy: text,
-  ruling: orNull(ordinal),
-  specificationLines: listOf(text),
-  costOfReversal: text,
-})
-
-const filed = { name: text, round: ordinal, at: time, stage: stageName, commit: text }
-
-/** One list of the fields of a `report` call, from which the tool's schema is built too. */
-export const reportFields = {
-  status: { enum: ['done', 'done-with-concerns', 'needs-answer'] },
-  summary: text,
-  done: listOf(object<ReportFields['done'][number]>({ what: text, evidence: text })),
-  requirements: listOf(
-    object<Verdict>({
-      id: requirementId,
-      verdict: { enum: ['met', 'met-in-part', 'not-met', 'built-differently', 'not-seen'] },
-      evidence: text,
-    }),
-  ),
-  findings: listOf(
-    object<Finding>(
-      {
-        title: text,
-        class: findingClass,
-        place: object<Finding['place']>({ path: text, symbol: text }),
-        harm: text,
-        likelihood: text,
-        repair: text,
-        proof: textOrNull,
-        unproven: { type: 'boolean' },
-      },
-      ['unproven'],
-    ),
-  ),
-  questions: listOf(text),
-  notVerified: listOf(text),
-  wrongInBrief: listOf(text),
-  besides: listOf(text),
-  notTested: listOf(text),
-  riskiestLine: text,
-  evidenceHolds: listOf(
-    object<NonNullable<ReportFields['evidenceHolds']>[number]>({
-      id: requirementId,
-      holds: { type: 'boolean' },
-      reason: text,
-    }),
-  ),
-  verdicts: listOf(
-    object<NonNullable<ReportFields['verdicts']>[number]>(
-      {
-        entry: entryName,
-        verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
-        class: findingClass,
-        proof: text,
-      },
-      ['class'],
-    ),
-  ),
-  reread: listOf(
-    object<NonNullable<ReportFields['reread']>[number]>({
-      entry: ledgerId,
-      state: { enum: ['closed', 'open'] },
-      evidence: text,
-    }),
-  ),
-  checks: listOf(
-    object<NonNullable<ReportFields['checks']>[number]>({ check: text, exitCode: { type: 'integer' } }),
-  ),
-  unread: listOf(object<NonNullable<ReportFields['unread']>[number]>({ what: text, left: text })),
-} satisfies Readonly<Record<keyof ReportFields, Schema>>
-
-const givenReport = object<GivenReport>({ ...filed, ...reportFields }, [
-  'stage',
-  'commit',
-  'notTested',
-  'riskiestLine',
-  'evidenceHolds',
-  'verdicts',
-  'reread',
-  'checks',
-  'unread',
-])
-const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text }, ['stage', 'commit'])
+const report = object<Report>({ name: text, round: ordinal, at: time, commit: text, unstructured: text }, ['commit', 'unstructured'])
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {
@@ -1430,14 +741,12 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   'started/<agentId>.json': started,
   'issues/<signature>.json': issue,
   '<work>/work.json': work,
-  '<work>/plan.json': plan,
   '<work>/rulings.jsonl': ruling,
-  '<work>/amendments.jsonl': amendment,
   '<work>/asked/<page>.json': asked,
   '<work>/log/<k>.jsonl': logLine,
   '<work>/ledger/<k>.jsonl': { anyOf: [ledgerOpen, ledgerChange, ledgerClose] },
   '<work>/agents/<NAME>.json': helper,
-  '<work>/reports/<NAME>.<round>.json': { anyOf: [givenReport, unstructuredReport] },
+  '<work>/reports/<NAME>.<round>.json': report,
   '<work>/<session>/scratch/agent-<id>/set-up.json': leftBySetUp,
 }
 
@@ -1480,19 +789,8 @@ function versioned<T>(form: Form<T>): Form<T> {
   return (value) => {
     if (!isObject(value) || typeof value.format !== 'number' || value.format <= 1) return form(value)
     const version = typeof value.pluginVersion === 'string' ? value.pluginVersion : null
-    return { kind: 'misfit', cause: 'newer', reason: recordSentences.newer(version) }
+    return { kind: 'misfit', cause: 'newer', reason: newerRecord(version) }
   }
-}
-
-const asFilledPlan = formOf(plan)
-
-/** The place of the first precondition with neither a command nor a requirement. */
-function findBare({ sessions }: Plan): string | null {
-  for (const [number, { preconditions }] of sessions.entries()) {
-    const index = preconditions.findIndex((one) => one.command === undefined && one.requirement === undefined)
-    if (index >= 0) return `sessions[${String(number)}].preconditions[${String(index)}]`
-  }
-  return null
 }
 
 export const asPolicy: Form<Policy> = formOf(policy)
@@ -1501,17 +799,17 @@ export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
 export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
-export const asWork: Form<Work> = versioned(formOf(work))
-export const asPlan: Form<Plan> = versioned((value) => {
-  const read = asFilledPlan(value)
-  const bare = read.kind === 'fits' ? findBare(read.value) : null
-  return bare === null ? read : broken(recordSentences.bare(bare))
-})
+const asAnyWork: Form<Work> = versioned(formOf(work))
+/** A work of a kind that is no more reads as a question. */
+export const asWork: Form<Work> = (value) => {
+  const read = asAnyWork(value)
+  return read.kind === 'fits' && formerKinds.includes(read.value.kind) ? { ...read, value: { ...read.value, kind: 'question' } } : read
+}
 export const asHelper: Form<Helper> = formOf(helper)
 export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
-export const asAmendment: Form<Amendment> = formOf(amendment)
 export const asAsked: Form<Asked> = versioned(formOf(asked))
+export const asReport: Form<Report> = formOf(report)
 
 const asAnyLine: Form<LogLine> = formOf(logLine)
 const schemaOfKind: ReadonlyMap<string, Schema> = new Map(Object.entries(kindSchemas))
@@ -1527,7 +825,7 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-const emptied = ['askedAt', 'leaves', 'class', 'item', 'mendedAs', 'ruling'] as const
+const emptied = ['askedAt', 'class', 'ruling'] as const
 /** Leaves a `null` of the fields in `emptied` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
@@ -1545,15 +843,6 @@ export const asLedgerLine: Form<LedgerLine> = (value) => {
   if (event === 'change') return asLedgerChange(value)
   if (event === 'close') return asLedgerClose(value)
   return asLedgerOpen(value)
-}
-
-const asGivenReport = formOf(givenReport)
-const asUnstructuredReport = formOf(unstructuredReport)
-
-/** Looks for `unstructured` first, so that what else does not fit is named for that form alone. */
-export const asReport: Form<Report> = (value) => {
-  const isUnstructured = isObject(value) && value.unstructured !== undefined && value.unstructured !== null
-  return isUnstructured ? asUnstructuredReport(value) : asGivenReport(value)
 }
 
 /**

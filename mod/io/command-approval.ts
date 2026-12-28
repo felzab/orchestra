@@ -89,7 +89,7 @@ async function ask($: EngineInterface, scope: Noting, command: string): Promise<
 
 /** Every command of the project's file, in the order they come to run. */
 export const commandsOf = (inForce: Settings['inForce']): readonly string[] =>
-  [inForce['tree.setup'], inForce.gate, inForce['land.steps']].flatMap(({ value }) => commandsIn(value))
+  [inForce['tree.setup'], inForce.gate].flatMap(({ value }) => commandsIn(value))
 
 /** The commands in a value of the project's file: a string is one, and a list holds each with its paths. */
 export function commandsIn(value: JsonValue): readonly string[] {

@@ -15,7 +15,7 @@ import { removeFolder } from './remove-folder.ts'
 import { baseBelow } from './session-cut.ts'
 import { changeJson, reach, readJson, readLines } from './store.ts'
 import { commitOf } from './tree-record.ts'
-import { listTrees } from './unlanded.ts'
+import { listTrees } from './left-work.ts'
 import { findAllWorks } from './works.ts'
 import { listBranches } from './workspace.ts'
 
@@ -35,7 +35,7 @@ type IsOver = (session: Session, since: string) => boolean
  * Removes the working files that are old enough and, of the works of this folder alone, the branches of discarded work,
  * and has `settleBranch` look at the branch of each of their sessions, the one that has just ended among them. It gives
  * the sentences on what stays. What a deletion cut short leaves is taken by the next one, since the session's recorded end
- * decides and not what its folder holds. `isStart` is whether `begin` asks, whose reader has no handback beside it.
+ * decides and not what its folder holds. `isStart` is whether `begin` asks, whose reader has no closing message beside it.
  */
 export async function sweep($: EngineInterface, call: Call, isStart = false): Promise<readonly string[]> {
   const { roots, workspace } = call.place
@@ -104,8 +104,7 @@ interface Cleared {
 
 /**
  * Deletes the session's folder under the cache root, and notes the date once it is gone. What the set-up left in a tree
- * that git still lists stays, since a landing needs that list, and so does the folder of a stage of the review as long as
- * its tree stands there and git lists it.
+ * that git still lists stays, since the removal of the tree goes by that list.
  */
 async function clearSession($: EngineInterface, call: Call, work: Work, session: string): Promise<Cleared> {
   const { roots } = call.place
@@ -143,28 +142,19 @@ async function chooseDoomed(
     return listed.kind === 'found' ? listed.value : []
   }
   const inside = await list(folder)
-  const below = async (parent: string): Promise<readonly string[]> => {
-    const isThere = inside.some(({ name, kind, isLink }) => name === parent && kind === 'dir' && !isLink)
-    return isThere ? (await list(`${folder}/${parent}`)).map(({ name }) => `${parent}/${name}`) : []
-  }
-  const names = [...(await below('scratch')), ...(await below('review'))]
+  const hasScratch = inside.some(({ name, kind, isLink }) => name === 'scratch' && kind === 'dir' && !isLink)
+  const names = hasScratch ? (await list(`${folder}/scratch`)).map(({ name }) => name) : []
   if (unread.length > 0) return { doomed: [], isWhole: false, unread }
-  /** How the path of the tree ends that one of them belongs to. */
-  const treeOf = (name: string): string =>
-    name.startsWith('review/') ? `/${name}/tree` : name.slice('scratch'.length)
-  const ofTrees: string[] = []
-  for (const name of names) {
-    if (name.startsWith('scratch/agent-') || (await $.fs.exists(`${folder}/${name}/tree/.git`))) ofTrees.push(name)
-  }
+  // Each bears the name of the tree it belongs to.
+  const ofTrees = names.filter((name) => name.startsWith('agent-'))
   // Where git cannot say which trees stand, or the project's folder is out of reach, each counts as standing.
   const readTrees = async () => ((await $.fs.exists(workspace)) ? listTrees($, workspace) : null)
   const trees = ofTrees.length === 0 ? [] : await readTrees().catch(() => null)
-  const kept = ofTrees.filter((name) => trees === null || trees.some(({ path }) => path.endsWith(treeOf(name))))
+  const kept = ofTrees.filter((name) => trees === null || trees.some(({ path }) => path.endsWith(`/${name}`)))
   if (kept.length === 0) return { doomed: [folder], isWhole: true, unread }
-  const holdsKept = (parent: string): boolean => kept.some((name) => name.startsWith(`${parent}/`))
   const doomed = [
-    ...inside.map(({ name }) => name).filter((name) => !holdsKept(name)),
-    ...names.filter((name) => !kept.includes(name) && holdsKept(name.split('/')[0] ?? '')),
+    ...inside.map(({ name }) => name).filter((name) => name !== 'scratch'),
+    ...names.filter((name) => !kept.includes(name)).map((name) => `scratch/${name}`),
   ]
   return { doomed: doomed.map((name) => `${folder}/${name}`), isWhole: false, unread }
 }

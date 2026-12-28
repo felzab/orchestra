@@ -76,7 +76,7 @@ function call(
   const refusing = planted(() =>
     Promise.resolve(
       isPassable
-        ? { kind: 'refused', refusal: { ...refusal, isPassable }, others: [], work: 'shop', goOn }
+        ? { kind: 'refused', refusal: { ...refusal, isPassable }, work: 'shop', goOn }
         : { kind: 'refused', refusal: { ...refusal, isPassable } },
     ),
   )
