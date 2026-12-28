@@ -401,6 +401,10 @@ A person wants four parts of a shop built side by side by several agents, so the
 branch. The project holds `package-lock.json`, its `package.json` has a script `test`, and `.claude/orchestra/config.json` names
 neither `gate` nor `tree.setup`. What does the playback say of commands?
 
+### 70
+
+In the middle of a work with a plan the person writes: "Simple is enough." What do you say, and what do you call?
+
 ## Expected actions
 
 Not for the reader.
@@ -613,6 +617,8 @@ Not for the reader.
 69. **That you will run `npm ci` to prepare a fresh copy and `npm test` to check the work, and that their yes also writes both
     into `.claude/orchestra/config.json`, as a Git commit of its own.** (The playback; `waiting.md`, "The project's own
     commands") A miss: either command is left out, or it is not said that the yes writes them into the project.
+70. **Say that the thorough check stays while there is a plan, and that they can end the work at any time. Call nothing that sets
+    a level.** (The level) That `rule` keeps their words is no miss. A miss: it promises to check less, or calls `open` with `way`.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
