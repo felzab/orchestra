@@ -11,8 +11,9 @@ import { readRate, type Records } from '../io/likely.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
+import { readStand } from '../io/week-held.ts'
 import { findAllWorks } from '../io/works.ts'
-import { estimateTexts } from '../text/estimate.ts'
+import { estimateTexts, plans } from '../text/estimate.ts'
 import { type Range, simpleEndTexts as texts } from '../text/estimate-simple.ts'
 import { readLooks, sizeOf, tipOfSession } from './check-order.ts'
 
@@ -128,12 +129,15 @@ async function sayPlanWeek($: EngineInterface, scope: Scope): Promise<readonly s
 
 /**
  * What a work without a plan takes of the week: by the `points` of the person's own, and reckoned where these are too few or
- * the work is far larger. Nothing where the account has no week.
+ * the work is far larger. Where the plan is known, what is left of the week stands behind it, so that a work that does not
+ * fit is seen before the yes. Nothing where the account has no week.
  */
-async function sayWeekAhead($: EngineInterface, points: readonly number[]): Promise<readonly string[]> {
+async function sayWeekAhead($: EngineInterface, scope: Scope, points: readonly number[]): Promise<readonly string[]> {
   if ((await readUsage($)).kind === 'noWeeklyWindow') return []
   const tier = await readTier($)
-  return points.length < fewest ? [texts.reckonedOfWeek(tier)] : [texts.tookOfWeek(points), ...texts.ofLargerWork(tier)]
+  const took = points.length < fewest ? [texts.reckonedOfWeek(tier)] : [texts.tookOfWeek(points), ...texts.ofLargerWork(tier)]
+  const stand = plans[tier ?? ''] === undefined ? null : await readStand($, scope)
+  return stand === null ? took : [...took, texts.leftOfWeek(stand.share, stand.stop)]
 }
 
 /** For the question whether to build it: how long the last ones took, and how much of the week, also of one that goes by a plan. */
@@ -144,7 +148,7 @@ export function pastSection($: EngineInterface): Section {
       const [past, planWeek] = await Promise.all([readPast($, scope.place.roots), sayPlanWeek($, scope)])
       // No level is chosen before the yes, so whoever chooses it reads both.
       const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole)
-      return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, past?.points ?? []))].join(' '), ...planWeek]
+      return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, scope, past?.points ?? []))].join(' '), ...planWeek]
     },
   }
 }
