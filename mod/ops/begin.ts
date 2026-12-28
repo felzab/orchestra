@@ -301,7 +301,7 @@ async function goOn(
     const said = back.filter((text) => text !== '')
     if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
   }
-  const branchTaken = await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder), all.items))
+  await step(workSteps.seeToBranch, () => takeBranch($, call, workFile(folder)))
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)
@@ -379,7 +379,6 @@ async function goOn(
     lifted?.text ?? null,
     ...end,
     ...prepared,
-    branchTaken,
     ...branch.said,
     ...(await sweepUp($, call)),
     unlogged?.text ?? null,

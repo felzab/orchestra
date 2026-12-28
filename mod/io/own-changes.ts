@@ -3,48 +3,55 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { asWork, type Work } from '../core/records.ts'
-import type { Call, Phase } from '../core/types.ts'
+import type { Call, Phase, Scope } from '../core/types.ts'
 import { folderTexts } from '../text/folder.ts'
 import { ownChangesTexts } from '../text/own-changes.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
-import { ask, isIn } from './git.ts'
+import { git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
+import { checkedOut } from './merged-branch.ts'
 import { findBase, isReachable, switchTo } from './session-cut.ts'
 import { changeJson, readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
 import { endUnwritten } from './work.ts'
+import { findAllWorks } from './works.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
 
 /**
  * Has the open session in this record take the branch that is checked out where its work went on there, as under a name the
- * project's rules ask for, and says so, or gives `null`. That branch holds the session's own, and its commits since the start
- * are all younger than the session. An older one is of a branch that was there before, which would count as orchestra's own
- * from here on and be deleted once it is merged. `all` are the works there are, whose sessions keep their branches.
+ * project's rules ask for, notes that for the answer and gives its name, or else `null`. That branch holds the session's own,
+ * and its commits since the start are all younger than the session. An older one is of a branch that was there before, which
+ * would count as orchestra's own from here on and be deleted once it is merged. While that one is checked out Git is asked for the branch alone.
  */
-export async function takeBranch($: EngineInterface, call: Call, file: string, all: readonly Work[]): Promise<string | null> {
-  const { workspace } = call.place
+export async function takeBranch($: EngineInterface, scope: Scope & Partial<Pick<Call, 'notes'>>, file: string): Promise<string | null> {
+  const { roots, workspace } = scope.place
   const work = await readJson($, file, asWork)
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session?.isBranchOurs !== true || session.branch === null || session.beganAt === undefined) return null
   const own = session.branch
+  const branch = await checkedOut($, workspace)
+  if (branch === null || branch === own) return null
   const history = await historyOf($, workspace)
-  if (history.git !== 'yes' || history.mainCheckout !== null || history.branch === null || history.branch === own) return null
-  const { branch } = history
-  if (branch === session.base || branch === (await findBase($, call, null, null))?.name) return null
+  if (history.git !== 'yes' || history.mainCheckout !== null) return null
+  if (branch === session.base || branch === (await findBase($, scope, null, null))?.name) return null
   if (!(await isIn($, workspace, `refs/heads/${own}`, 'HEAD', 'no'))) return null
   // What a merge of the main version brought along may be older.
-  const since = (await ask($, workspace, ['log', '--first-parent', '--format=%cI', `${session.beganAt}..HEAD`])).split('\n').filter((at) => at !== '')
+  const listed = await git($, workspace, ['log', '--first-parent', '--format=%cI', `${session.beganAt}..HEAD`])
+  if (listed === 'missing' || listed.exitCode !== 0) return null
+  const since = listed.stdout.split('\n').filter((at) => at !== '')
   if (since.length === 0 || since.some((at) => Date.parse(at) < Date.parse(session.start))) return null
-  if (all.some((one) => one.workspace === workspace && one.sessions.some((other) => other.branch === branch))) return null
-  const written = await changeJson($, call, file, asWork, (old) =>
+  const { items } = await findAllWorks($, roots)
+  if (items.some((one) => one.workspace === workspace && one.sessions.some((other) => other.branch === branch))) return null
+  const written = await changeJson($, scope, file, asWork, (old) =>
     old === null ? null : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, branch } : one)) },
   )
   const unwritten = endUnwritten(written)
   if (unwritten !== null) throw new Error(unwritten.text)
-  return workTexts.branchTaken(branch, own)
+  scope.notes?.push(workTexts.branchTaken(branch, own))
+  return branch
 }
 
 /**

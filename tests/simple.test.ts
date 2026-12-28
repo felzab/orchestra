@@ -334,6 +334,25 @@ test('a session taken up anew on a branch that goes on with its own keeps that o
   }
 })
 
+test("the project's own check runs on the branch that Claude named in the same conversation, whether end or gate comes first", async () => {
+  for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
+    for (const isEndFirst of [true, false]) {
+      const folder = folderOf('default', ['Run it'])
+      folder.change('.claude/orchestra/config.json', JSON.stringify({ gate }))
+      const { text } = await folder.call('open', { ...wish, way: 'simple' })
+      folder.git('switch', '-c', 'feat/till')
+      folder.change('till.ts', lines(40))
+      await folder.send(text, '')
+      await folder.answer('CHECK', 'It adds up.')
+      const what = [gate, isEndFirst]
+      if (isEndFirst) expect([what, await folder.call('end')]).toEqual([what, { exitCode: 1, text: expect.stringContaining(coveredTexts.gateDue(['make till'])) }])
+      const ran = await folder.call('gate')
+      expect([what, ran.exitCode, ran.text.includes(gateTexts.ranOn(folder.git('rev-parse', 'feat/till')))]).toEqual([what, 0, true])
+      expect([what, (await folder.call('end')).exitCode, folder.work().sessions[0]?.branch]).toEqual([what, 0, 'feat/till'])
+    }
+  }
+})
+
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
   for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
     const folder = folderOf('default', ['Do not run it'])

@@ -3,10 +3,11 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
-import type { Phase, Scope } from '../core/types.ts'
+import type { Call, Phase, Scope } from '../core/types.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
 import { git, whatHolds } from './git.ts'
 import { look } from './holder.ts'
+import { takeBranch } from './own-changes.ts'
 import { readJson } from './store.ts'
 import { nameFile } from './work.ts'
 
@@ -22,8 +23,11 @@ export interface Unbarred {
   readonly branch: string
 }
 
-/** Stops where another conversation holds the folder or another branch than the session's is checked out. */
-export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unbarred>> {
+/**
+ * Stops where another conversation holds the folder or another branch than the session's is checked out, unless the session
+ * takes that one for its own.
+ */
+export async function barOf($: EngineInterface, scope: Scope & Partial<Pick<Call, 'notes'>>): Promise<Phase<Unbarred>> {
   const standing = await look($, scope)
   if (standing.kind === 'replaced') return stops(landingBarTexts.replaced)
   if (standing.kind === 'unknown') return stops(landingBarTexts.holderUnknown(nameFile(standing.file)))
@@ -40,8 +44,9 @@ export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unb
   if (holds !== null) return stops(holds)
   const at = await branchAt($, scope.place.workspace)
   if (at.kind === 'stops') return at
-  if (at.branch !== session.branch) return stops(landingBarTexts.otherBranch(at.branch, session.branch))
-  return { kind: 'goes', said: [], work: standing.held.work, folder, session: session.name, branch: session.branch }
+  const branch = at.branch === session.branch ? session.branch : await takeBranch($, scope, workFile(folder))
+  if (branch === null) return stops(landingBarTexts.otherBranch(at.branch, session.branch))
+  return { kind: 'goes', said: [], work: standing.held.work, folder, session: session.name, branch }
 }
 
 /** The branch a checkout stands on, `null` where it stands on none, or git's words where it does not say. */
