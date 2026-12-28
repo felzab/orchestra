@@ -19,6 +19,7 @@ import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { pieceTexts, readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
 /** The part of the end on its own, so that no other one answers before it. The way out for a person who has had enough is tried in final.test.ts. */
@@ -520,7 +521,7 @@ test("a turn's end names the one repair once all has landed and was read, and th
   expect((await answerCall(made.$, own, callOf('end', 'coordinator', { endsWork: 'Stop here.' }), run)).exitCode).toBe(0)
 })
 
-test('what is small is mended together, and what its reading brings a last time by the tests alone', async () => {
+test('what is small is mended together, and what its reading brings a last time by the tests alone', { timeoutMs: loadLimit }, async () => {
   const landFix = async (made: Reviewed, name: string): Promise<void> => {
     expect(await made.call('land', { agent: name })).toMatchObject({ exitCode: 0 })
   }

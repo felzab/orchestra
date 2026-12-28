@@ -13,7 +13,7 @@ import { secretStrings } from '../mod/text/secrets.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
-import type { Engine } from './engine.ts'
+import { type Engine, loadLimit } from './engine.ts'
 import { planned as itemOf, reviewed } from './reviewed.ts'
 
 const shop = `${data}/shop`
@@ -173,7 +173,7 @@ test('the marks the review is divided by stand with the item, and one that is wr
   expect(folder.files.get(planPath)).toBe(before)
 })
 
-test('a change of the items is answered with the number of agents still to come, the one `estimate` gives', async () => {
+test('a change of the items is answered with the number of agents still to come, the one `estimate` gives', { timeoutMs: loadLimit }, async () => {
   // At this level nobody reads, so each part is one agent.
   const made = await reviewed({ session: { way: 'quick' } })
   const add = async (title: string): Promise<string> => (await made.call('plan', { items: [item({ title, paths: [`src/${title}.ts`], requirements: [] })] })).text

@@ -4,8 +4,8 @@
 import type { EngineInterface } from 'claude-code'
 
 /**
- * The time of a test that calls the `$` it is handed. The first such call loads the whole mod, which on a busy computer
- * can take longer than the 5 seconds a test has otherwise.
+ * The time of a test that calls the `$` it is handed, or that goes through many works. The first such call loads the whole
+ * mod, and either can take longer on a busy computer, or on GitHub's Windows, than the 5 seconds a test has otherwise.
  */
 export const loadLimit = 30_000
 
