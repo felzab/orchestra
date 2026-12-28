@@ -7,7 +7,7 @@ name: gate
 # and the proofs in scripts/drive.sh. None of it gets a token of the Claude account, calls a model or costs usage.
 #
 # It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`. `drives.yml`
-# calls it for the proofs, and for the release they ran with.
+# calls it too, and reads the release it ran with.
 on:
   pull_request:
   push:
@@ -60,17 +60,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A Mac with Intel, since GitHub is short of those with Apple's own chip and cancels a job that gets none within
-        # some 15 minutes: https://github.com/orgs/community/discussions/211885. It means to have more of them from January
-        # 2027 on. Take `macos-latest` again then, since most people have such a Mac.
+        # GitHub is short of Macs and cancels a job that gets none within some 15 minutes:
+        # https://github.com/orgs/community/discussions/211885. So one Mac does both parts, and it is one with Intel, since
+        # those with Apple's own chip are the scarcer. GitHub means to have more from January 2027 on. Take `macos-latest`
+        # again then, since most people have such a Mac.
         # A pull request into `next` waits for no Mac: the push that its merge makes runs there too, and so does each pull
         # request into `main`.
         os: >-
           ${{ fromJSON(github.base_ref == 'next'
           && '["ubuntu-latest", "windows-latest"]'
           || '["ubuntu-latest", "windows-latest", "macos-15-intel"]') }}
-        # Called from `drives.yml`, this reads `drives`: there the proofs run and the tests do not.
-        part: ${{ fromJSON(github.workflow == 'drives' && '["proofs"]' || '["system", "proofs"]') }}
+        part: [system, proofs]
+        exclude:
+          - os: macos-15-intel
+            part: proofs
         include:
           # It gives the same answer on every system.
           - os: ubuntu-latest
@@ -100,7 +103,7 @@ jobs:
           PART: ${{ matrix.part }}
       # The runners bring Chrome or Edge. The two proofs that need a browser end with an error where none is found.
       - name: proofs
-        if: matrix.part == 'proofs'
+        if: matrix.part == 'proofs' || runner.os == 'macOS'
         run: bash scripts/drive.sh "$RUNNER_TEMP/proofs" all
 
   zizmor:

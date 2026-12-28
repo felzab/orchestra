@@ -4,9 +4,8 @@ name: drives
 #
 # It starts from a push to `drive/**` and by hand.
 #
-# The proofs of `gate.yml` start without an approval, on the three systems: they get no token of the Claude account, call
-# no model and cost no usage. To run them alone, on a Mac above all, push a branch `drive/<name>` and leave the approval
-# out.
+# The jobs of `gate.yml` start without an approval, on the three systems: they get no token of the Claude account, call no
+# model and cost no usage. To run them on a Mac before a merge, push a branch `drive/<name>` and leave the approval out.
 #
 # The job `session` waits until they are green, and then for an approval. A run takes this file from its own
 # branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
@@ -42,7 +41,6 @@ defaults:
     shell: bash
 
 jobs:
-  # On a run of this workflow it leaves the tests out: the proofs on the three systems, and what needs no Mac.
   gate:
     uses: $/.github/workflows/gate.yml
 
