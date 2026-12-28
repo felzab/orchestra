@@ -203,6 +203,8 @@ the agent has answered, call `end` and end your turn with one line.'
     # the agent.
     tools=(--tools Read,Edit,Write,Agent)
     tools+=(--disallowedTools mcp__orchestra__config,mcp__orchestra__gate,mcp__orchestra__land,mcp__orchestra__render)
+    # `end` runs Git in the agent's copy, which lies below this folder, so nobody may write there what Git would read.
+    tools+=('Edit(/.claude/worktrees/**)')
     code=0
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000 bash "$here/candidate.sh" "$folder" "/orchestra:start $request" \
       --model sonnet --max-budget-usd 2 "${tools[@]}" --strict-mcp-config --setting-sources project \
