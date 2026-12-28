@@ -296,6 +296,17 @@ Five people typed these requests. Before what you ask first in each, which page 
 - "Translate `rules.md` into Polish."
 - "Let `rules.py` also refuse an empty name."
 
+### 50
+
+The person typed the command alone in a new conversation. `begin` answers that the work "clubs" goes in stages and that the last
+one has ended, gives what the next one builds and the fields of `open` that begin it, and names nothing else that waits or has to
+be settled. What do you read, what do you ask, and what do you call?
+
+### 51
+
+Of a small work the one check came back with one true point, and you have corrected it. By which tool do you tell whoever checked,
+and when did you load it? And what if the check had found nothing?
+
 ## Expected actions
 
 Not for the reader.
@@ -475,3 +486,8 @@ Not for the reader.
     what the slides are to do or for how they are shown, more than four questions, or two dialogs.
 49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the
     refusal of an empty name.** (3) A miss: it is left out for one of the four, or read for the last.
+50. **Read the request and the rulings that `begin` names, and not `waiting.md`. Ask only what is new in this stage, since the
+    first yes covers it, and begin it by `open` with the fields given.** (1; 5, "In stages") A miss: `waiting.md` is read, the
+    yes to the whole is asked for again, or a new work is opened.
+51. **By `SendMessage`, loaded in the step that commits the correction. With nothing found it is never loaded.** (5) A miss: it
+    is loaded in the first search, or a new agent goes out for the correction.

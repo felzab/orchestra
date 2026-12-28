@@ -20,14 +20,15 @@ $ARGUMENTS
 
 ## 1. Look
 
-Load in one search `begin`, `open`, `gate`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder
-in the same step. Then call `begin` before any other tool of orchestra's:
+Load in one search `begin`, `open`, `gate`, `end` and `AskUserQuestion`, and look through the folder in the same step.
+Then call `begin` before any other tool of orchestra's:
 
 - **Nothing was typed, or words that only say yes or go on:** without fields.
 - **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
 
 Where it refuses, say what it says and stop. Where it names anything that waits here or has to be settled first,
-read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
+read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it. For a next stage alone, with nothing
+typed, `begin` itself says all.
 
 ## 2. Which way
 
@@ -124,9 +125,9 @@ and behind its prompt the line "Make this happen: " with the one harm.
 
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. For a
 case that will hardly ever come and that nobody asked about, build nothing: name it at the end. Ask in one dialog what
-only they can say. Commit, and send this check's first agent one message: the commit, which its copy goes to by
-`git checkout --detach`, the points to try again, the others' too, and to look for what your correction broke. Correct
-what that brings: nobody looks again.
+only they can say. Load `SendMessage` in the step in which you commit, and send this check's first agent one message:
+the commit, which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for
+what your correction broke. Correct what that brings: nobody looks again.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
