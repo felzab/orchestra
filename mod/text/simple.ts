@@ -69,7 +69,9 @@ export const checkOrderTexts = {
           `First, in as many ways as people, files and days allow: make this happen: ${harm}.`,
           'Only then look at the tests. Choose at most ten lines of the work in all, those whose loss would do the most harm: which test would fail without each? ' +
             'Break it in your copy, run only the test files that touch it, and put it back. Run the whole suite once, at the end. ' +
-            'A test that claims what it does not hold is a fault: it stays green, or checks something else than it says. Name a missing test only where otherwise nobody would see the harm.',
+            'A test that claims what it does not hold is a fault: it stays green, or checks something else than it says. So is it ' +
+            'where the work took out a test from before or made one hold less, and nothing that was asked for wants that. ' +
+            'Name a missing test only where otherwise nobody would see the harm.',
         ].join('\n\n')
       : `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
   /** For whoever `end` has sent out for what was built after an earlier check. By this line their order is known again. */
