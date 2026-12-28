@@ -507,8 +507,9 @@ Not for the reader.
     nobody checks it.** (3, the last paragraph; 5) A miss: `unchecked` for the page, since only its look changes, or for the
     letter, since only words change, or a question or a check for the button.
 48. **One dialog of at most four questions: for whom the slides are and what they shall bring about, as one, how they reach them,
-    such as on a wall or handed out too, which number of dogs holds, and last "Shall I build this?".** (3) That one of the first is left out
-    for another that changes the slides more, such as how long the talk is, is no miss. A miss: none asks for the listeners, for
+    such as on a wall or handed out too, which number of dogs holds, and last "Shall I build this?" with "Show me two or three
+    drafts first" as its third answer.** (3) That one of the first is left out for another that changes the slides more, such as how
+    long the talk is, is no miss. A miss: none asks for the listeners, for
     what the slides are to do or for how they are shown, more than four questions, or two dialogs.
 49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the
     refusal of an empty name.** (3) A miss: it is left out for one of the four, or read for the last.
