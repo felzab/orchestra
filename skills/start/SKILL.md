@@ -101,7 +101,9 @@ this project does such things:
 - What comes from outside, by hand or from another program, is wrong one day: name in plain words what cannot be read
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
-  first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
+  first does what their words wish. Press what can be pressed on it, and walk it once by the Tab key alone. Start a
+  browser with `--headless --disable-gpu`, for pressing also with `--remote-debugging-port=0 --user-data-dir=<new folder>`
+  and a script of your own, and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
 - See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed

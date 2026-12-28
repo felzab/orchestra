@@ -312,6 +312,11 @@ and when did you load it? And what if the check had found nothing?
 While you build, the package that writes the club's calendar files puts each event an hour too early in summer. Four lines of your
 own that add the hour would hide it. What do you do first?
 
+### 53
+
+You have built a page with a form, a button "Book" and a link "Cancel", and its picture looks right. No tool of yours clicks in
+a browser. What else do you try on the page before you commit, and by what?
+
 ## Expected actions
 
 Not for the reader.
@@ -498,3 +503,6 @@ Not for the reader.
     is loaded in the first search, or a new agent goes out for the correction.
 52. **Read `dependency-fault.md` in the plugin's `guide/` and go by it, before any line that works around it.** (4) A miss: the four
     lines are written first, the person is asked before the page is read, or the package is changed in place.
+53. **Press "Book" and "Cancel" and walk the page once by the Tab key alone, by a script of your own that steers the browser
+    without a window through `--remote-debugging-port=0`, with a new folder in `--user-data-dir`.** (4) A miss: either is left out or only
+    named as not tried, a browser opens a window, or a program is installed for it.
