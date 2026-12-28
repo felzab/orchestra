@@ -32,7 +32,7 @@ const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedA
 
 /**
  * The last who went out to check the work before this session, whom a later wish goes to, or `null` where nobody did. The
- * number in a name does not say who it is, since each conversation begins with `CHECK` again. One that was cut off has no report.
+ * number in a name does not say who it is, since a further conversation can begin with `CHECK` again. One that was cut off has no report.
  */
 export const knownChecker = (helpers: readonly Helper[], session: Session): string | null =>
   helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).toSorted((one, other) => sentAt(one) - sentAt(other)).at(-1)?.name ?? null

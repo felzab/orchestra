@@ -322,6 +322,7 @@ test('what changed after the work began is told apart from what the person had c
   // Without `HEAD` it would hide what the person has staged, which a commit by the file's path takes along.
   expect(text).toContain('Look with `git diff HEAD`, ')
   expect(text).toContain('no Git commit yet: "sign.ts". The playback says')
+  expect(text).toContain(folderTexts.mixed(['sign.ts']))
   expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
   // New work would carry them to its own branch, where they counted as the person's.
   const beside = (await begin(project, { new: true })).text

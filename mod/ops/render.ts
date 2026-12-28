@@ -74,7 +74,7 @@ export function render($: EngineInterface): Operation {
 /** Edge 159 draws no picture higher than this, whatever is asked: it ends with 0 and cuts what is below. */
 const mostPixels = 16_384
 
-/** How long `begin` waits for the look, in milliseconds. It takes a few of them. */
+/** How long the look may take, in milliseconds. It takes a few of them. */
 const longestLook = 3000
 
 /** The browser that stands on this computer. Nothing hangs on it: where the look breaks or takes long, it is `null`. */

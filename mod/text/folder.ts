@@ -136,16 +136,20 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
 }
 
 export const folderTexts = {
+  /** Behind the note on what is the person's. */
+  mixed: (paths: readonly string[]): string =>
+    `- Claude can have changed these too since a work here began: ${listedInGit(paths)}. Look with \`git diff HEAD\`, and ` +
+    'into each new file, before you call it theirs.',
   /** What changed since the work that is gone on with began. Claude writes files by commands too, so nothing tells whose it is. */
   halfMade: (paths: readonly string[]): string =>
     `- These files changed after this work had begun, and no commit holds that yet: ${listedInGit(paths)}. Claude changed ` +
-    'them for the work, or the person did since. Look with `git diff HEAD`, and into each new file, at whose it is, and ' +
+    'them for this work or another that waits here, or the person did since. Look with `git diff HEAD`, and into each new file, at whose it is, and ' +
     "where that does not show, ask the person before you commit it. Finish what is Claude's by guide/own-change.md before " +
     'anything else goes out for it.',
   /** The same of a work that waits while a new one begins. `branch` is the one of its session, or `null`. */
   halfMadeOf: (work: string, branch: string | null, paths: readonly string[]): string =>
     `- These files changed after the work ${JSON.stringify(work)} had begun, and no commit holds that yet: ` +
-    `${listedInGit(paths)}. Claude changed them for that work, or the person did since. ` +
+    `${listedInGit(paths)}. Claude changed them for that work or a later one, or the person did since. ` +
     (branch === null
       ? 'Leave them as they are.'
       : 'Look with `git diff HEAD`, and into each new file, at whose it is, and where that does not show, ask the person. ' +

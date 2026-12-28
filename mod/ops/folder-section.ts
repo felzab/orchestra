@@ -47,6 +47,8 @@ export function folderSection($: EngineInterface, works: readonly Work[] = [], g
         const found = works.map((work) => findHalfMade(work, note.paths))
         const paths = note.paths.filter((path) => !found.some(({ half }) => half.includes(path)))
         if (paths.length > 0) lines.push(folderTexts.note({ ...note, paths }, whole, isRefused))
+        const mixed = paths.filter((path) => found.some(({ before }) => before.includes(path)))
+        if (mixed.length > 0) lines.push(folderTexts.mixed(mixed))
         for (const { work, branch, half } of found) {
           if (half.length === 0) continue
           lines.push(goesOn ? folderTexts.halfMade(half) : folderTexts.halfMadeOf(work, branch, half))
@@ -72,13 +74,17 @@ export function folderSection($: EngineInterface, works: readonly Work[] = [], g
 }
 
 /**
- * Which of these uncommitted files changed after the open session of this work began. Those that were changed before are the
- * person's. `work` is the work's name, and `branch` the session's.
+ * Which of these uncommitted files changed after the open session of this work began, in `half`. Those in `before` the person
+ * had changed by then, and Claude can have changed them since. `work` is the work's name, and `branch` the session's.
  */
-function findHalfMade(work: Work, paths: readonly string[]): { readonly work: string; readonly branch: string | null; readonly half: readonly string[] } {
+function findHalfMade(
+  work: Work,
+  paths: readonly string[],
+): { readonly work: string; readonly branch: string | null; readonly half: readonly string[]; readonly before: readonly string[] } {
   const session = findOpenSession(work)
-  const before = session?.carried
+  const carried = session?.carried
+  if (carried === undefined) return { work: work.name, branch: null, half: [], before: [] }
   // Git names a new folder in place of the files in it.
-  const isBefore = (path: string): boolean => before === undefined || before.some((file) => file === path || (path.endsWith('/') && file.startsWith(path)))
-  return { work: work.name, branch: session?.branch ?? null, half: paths.filter((path) => !isBefore(path)) }
+  const isBefore = (path: string): boolean => carried.some((file) => file === path || (path.endsWith('/') && file.startsWith(path)))
+  return { work: work.name, branch: session?.branch ?? null, half: paths.filter((path) => !isBefore(path)), before: paths.filter(isBefore) }
 }
