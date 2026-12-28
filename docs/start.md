@@ -58,8 +58,9 @@ a page, which marks the recommended answer too.
 
 Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, or
 where your request leaves nothing open. If you want to look before the work goes into your main version, write
-that into your request. Drafts of a look come only if you ask for them; where the whole look is new, the question
-whether to build it offers them too. What you did not ask for, Claude offers and does not build.
+that into your request. Where Claude set up Git in your folder, the work goes straight into your files; Claude can
+bring the earlier ones back. Drafts of a look come only if you ask for them; where the whole look is new, the
+question whether to build it offers them too. What you did not ask for, Claude offers and does not build.
 
 Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
 your main version. Claude tells you so and offers to open the pull request.
