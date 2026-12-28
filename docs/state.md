@@ -673,7 +673,6 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `configured`: a setting was changed, or the level at which the session's work is checked. Then `way` is the level from
   there on, and `wayReason` the reason.
 - `overridden`: a refusal was passed once, with the reason.
-- `unchecked`: you switched the refusals off or on again, or a call went on past one while they were off.
 - `refused`: a call was refused.
 - `fault`: something in orchestra itself broke.
 - `usage`: how much of the weekly limit is used. The line at a session's start and the one at its end hold three

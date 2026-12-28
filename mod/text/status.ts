@@ -197,7 +197,6 @@ const shortTexts = {
   /** Whether the sentence on the end says no more than that nobody knows it. One behind a time told before does, since that time holds no more. */
   isUnknown: (said: string): boolean => said.startsWith('When this is done is not known yet'),
 
-  unchecked: "Orchestra's rules are switched off in this session and refuse nothing. To switch them on again, type `/orchestra:do unchecked state=off`.",
   ownFault: 'Orchestra itself had a fault: `/orchestra:issue` writes a report of it, which you send.',
   unsound: "Something is wrong with orchestra's files or settings, or with the version of Claude Code: the details say what.",
 }
@@ -330,8 +329,6 @@ export const statusTexts = {
     return `New agents wait: ${String(share)} % of your weekly limit is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
-  holdsUnchecked:
-    '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
 
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
@@ -409,16 +406,6 @@ export const statusTexts = {
   passesNext: (isLogged: boolean): string =>
     `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. ` +
     'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until you clear or leave it, or close Claude Code.',
-  /** What `unchecked` answers, by its field `state`. */
-  unchecked: {
-    on: (session: string): string =>
-      `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. ` +
-      'That counts in this conversation until you clear or leave it, or close Claude Code, and a refusal that cannot be ' +
-      'passed still stands. ' +
-      'Type /orchestra:do unchecked state=off to let the rules refuse again.',
-    off: (session: string): string => `In the session ${session} the rules refuse again.`,
-  },
-  noSession: 'No session is open in this folder, so there is nothing to turn on or off.',
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
   testedIn: (folder: string, data: string): string =>

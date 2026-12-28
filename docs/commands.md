@@ -36,7 +36,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 "By hand" says how the same is done without the operation, as where it broke or where orchestra [does not load](state.md#where-orchestra-does-not-load). [The page on the files](state.md) describes each file it names.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`unchecked`](#unchecked), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`prove`](#prove), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`note`](#note), [`away`](#away), [`stop`](#stop), [`land`](#land), [`gate`](#gate), [`discard`](#discard), [`undo`](#undo), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`plan`](#plan), [`plan-show`](#plan-show), [`estimate`](#estimate), [`amend`](#amend), [`brief`](#brief), [`report`](#report), [`review`](#review), [`judge`](#judge), [`settle`](#settle), [`prove`](#prove), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`note`](#note), [`away`](#away), [`stop`](#stop), [`land`](#land), [`gate`](#gate), [`discard`](#discard), [`undo`](#undo), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -144,16 +144,6 @@ Passes the next refusal by rule, once. Who may call it: Claude and you.
 | `reason` | a text that is not empty | yes | Why the refusal is passed. It goes into the log. |
 
 By hand: A refusal by rule stays a refusal: ask the person.
-
-### unchecked
-
-Turns refusals by rule into log lines for this session, or lets the rules refuse again. Who may call it: you alone, and no script.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `state` | on or off | no | With on a refusal by rule is only a line in the log; with off the rules refuse again. Without it, on. |
-
-By hand: There is no way by hand, since the setting stands in no file. /orchestra:do override passes one refusal.
 
 ### plan
 

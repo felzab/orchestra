@@ -76,13 +76,6 @@ const withFs = (engine: Engine, fs: object): Engine => ({
   $: { ...engine.$, fs: { ...engine.$.fs, ...fs } },
 })
 
-/** Both passes at once: the person's one, as after `override`, and a session that is unchecked. */
-function passBoth({ state }: Pick<Engine, 'state'>): void {
-  state.set('passOnce', 'the person agreed')
-  state.set('heldWork', 'shop')
-  state.set('uncheckedSession', 'shop-1')
-}
-
 /**
  * Calls `brief` as the coordinator does, with the parts, the refusals and the rules given, or with the registry's where
  * none are.
@@ -209,7 +202,7 @@ test('an order holds the requirements somebody still has to build here, and an i
   const order = some.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
   expect(readFacts(order, 'S1-BUILD')?.requirements).toEqual(['REQ-7', 'REQ-4'])
   const none = folderWith(gone)
-  passBoth(none)
+  none.state.set('passOnce', 'the person agreed')
   const { exitCode, text } = await callBrief(none, { item: 'S1', job: 'build' })
   expect([exitCode, briefed(none)]).toEqual([1, []])
   expect(text).toContain('/orchestra:do plan')
@@ -259,7 +252,7 @@ test('an order that changes files is refused where a path of its item lies outsi
   expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain(`## Paths\n\n${listed}\n\n`)
 })
 
-test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {
+test('a refused path is briefed once after override, and the refusal says so', async () => {
   const outside = { item: 'S1', job: 'build', paths: ['../outside.md'] }
   const refused = await callBrief(folderOf(), outside)
   expect(refused.exitCode).toBe(1)
@@ -269,11 +262,6 @@ test('a refused path is briefed once after override, and in an unchecked session
   expect((await callBrief(agreed, outside)).exitCode).toBe(0)
   expect(agreed.files.get(briefFile(shop, 'S1-BUILD'))).toContain('- `../outside.md`')
   expect((await callBrief(agreed, outside)).exitCode).toBe(1)
-  const unchecked = folderOf()
-  unchecked.state.set('heldWork', 'shop')
-  unchecked.state.set('uncheckedSession', 'shop-1')
-  expect((await callBrief(unchecked, outside)).exitCode).toBe(0)
-  expect(briefed(unchecked)).toEqual([briefFile(shop, 'S1-BUILD')])
 })
 
 test('where the paths cannot be judged, the call stays refused, and only override passes it', async () => {
@@ -848,7 +836,7 @@ function earlierOf(state: string, files: Readonly<Record<string, string>> = {}, 
 
 const successorOrder = ({ files }: Pick<Engine, 'files'>): string => files.get(briefFile(shop, 'S1-BUILD-2')) ?? ''
 
-test('after that names no agent of the work, or one that runs, is refused, and neither override nor unchecked passes', async () => {
+test('after that names no agent of the work, or one that runs, is refused, and override does not pass it', async () => {
   const unknown = earlierOf('ended')
   const nobody = await callBrief(unknown, { item: 'S1', job: 'build', after: 'S1-FIX' })
   expect([nobody.exitCode, nobody.text]).toEqual([1, expect.stringContaining('"S1-FIX"')])
@@ -858,7 +846,7 @@ test('after that names no agent of the work, or one that runs, is refused, and n
   // A name that is no agent's name is not read as a path.
   expect((await callBrief(unknown, { item: 'S1', job: 'build', after: '../held/x' })).exitCode).not.toBe(0)
   const running = earlierOf('running', {}, [{ id: 'a1', type: 'orchestra:writer', status: 'running' }])
-  passBoth(running)
+  running.state.set('passOnce', 'the person agreed')
   const { text, exitCode } = await callBrief(running, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(exitCode).toBe(1)
   expect(text).toContain('TaskStop')
@@ -1042,7 +1030,7 @@ test("the earlier agent's open questions close as its successor's order stands",
 test('a further successor of one agent is refused, naming the newest order as the numbers count, and nothing passes it', async () => {
   const order = (name: string) => ({ [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: S1-BUILD\n` })
   const folder = earlierOf('ended', { ...order('S1-BUILD-10'), ...order('S1-BUILD-2') })
-  passBoth(folder)
+  folder.state.set('passOnce', 'the person agreed')
   const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(exitCode).toBe(1)
   expect(text).toContain(briefCallTexts.succeeded('S1-BUILD', briefFile(shop, 'S1-BUILD-10'), 'S1-BUILD-10'))

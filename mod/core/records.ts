@@ -606,7 +606,6 @@ export const logKinds = [
   'wentOn',
   'configured',
   'overridden',
-  'unchecked',
   'refused',
   'fault',
   'usage',

@@ -195,21 +195,15 @@ test('a call without an order that override passes still waits where an entry ho
   }
 })
 
-test("the person's stop holds an ordered dispatch after override and under unchecked, which pass no hold", async () => {
-  for (const pass of ['override', 'unchecked'] as const) {
-    const folder = await folderOf(worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' }).files)
-    if (pass === 'override') folder.state.set('passOnce', 'the person agreed')
-    else {
-      folder.state.set('heldWork', 'shop')
-      folder.state.set('uncheckedSession', 'shop-1')
-    }
-    const { result, made } = await dispatch(folder.$, makeRegistry(folder.$).dispatchHolds)
-    const held =
-      'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then. ' +
-      'Where they have told you to go on, call `stop` with "goOn" at true, which lifts the stop, and then make the same call again.'
-    expect([pass, made, result]).toEqual([pass, [], { deny: held }])
-    expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'dispatch', agent: 'S1-BUILD' })])
-  }
+test("the person's stop holds an ordered dispatch after override, which passes no hold", async () => {
+  const folder = await folderOf(worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' }).files)
+  folder.state.set('passOnce', 'the person agreed')
+  const { result, made } = await dispatch(folder.$, makeRegistry(folder.$).dispatchHolds)
+  const held =
+    'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then. ' +
+    'Where they have told you to go on, call `stop` with "goOn" at true, which lifts the stop, and then make the same call again.'
+  expect([made, result]).toEqual([[], { deny: held }])
+  expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'dispatch', agent: 'S1-BUILD' })])
 })
 
 test('a call without an order held twice at its call and once at its spawn has one entry, in the words of its call', async () => {

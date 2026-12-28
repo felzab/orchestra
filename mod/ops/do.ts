@@ -6,14 +6,11 @@ import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
 import { isDiskFull, StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { readJson } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
@@ -23,7 +20,6 @@ import { noteByHand } from '../text/work.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
-import { isUnchecked } from './unchecked.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -106,8 +102,8 @@ export async function answerCall(
     if (ended !== null) return finish(ended)
 
     /**
-     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one the handler judged, which
-     * decides the pass and holds its line.
+     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one the handler judged, whose
+     * log holds the line.
      */
     const standing = async (found: readonly Refusal[], work: string): Promise<Answer | null> => {
       const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
@@ -300,9 +296,9 @@ async function writeLine(
 export type Asking = Scope & Pick<Call, 'caller' | 'agentId'>
 
 /**
- * Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`.
- * `name` is the operation's, or the tool's, as for `refuse`. `work` is the one a handler judged, whose session decides
- * `unchecked` and whose log holds the lines; `null` reads the work held now, as for a refusal that names none.
+ * Whether refusals that may all be passed are, once together after `override`. `name` is the operation's, or the tool's,
+ * as for `refuse`. `work` is the one a handler judged, whose log holds the lines; `null` reads the work held now, as for a
+ * refusal that names none.
  */
 export async function passes(
   $: EngineInterface,
@@ -314,10 +310,6 @@ export async function passes(
 ): Promise<boolean> {
   const line = (kind: LogKind, fields: JsonObject): Promise<void> =>
     writeLine($, name, call, kind, fields, unsaved, work)
-  if (await isSwitchedOff($, call, work)) {
-    for (const { reason } of refusals) await line('unchecked', { refusal: await masked($, call, reason) })
-    return true
-  }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
   const { value: given = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
@@ -360,17 +352,6 @@ export async function settleRefusal(
 export function withContext(result: ToolCallResult, sentences: readonly string[]): ToolCallResult {
   if (sentences.length === 0 || result.deny !== undefined) return result
   return { ...result, context: [...(result.context ?? []), ...new Set(sentences)] }
-}
-
-/**
- * Whether `unchecked` counts here: in the folder whose work this conversation holds, and in no other it has gone to since,
- * where neither the log nor `status` would say so. `work`, where given, is the one that counts, and only while held.
- */
-async function isSwitchedOff($: EngineInterface, scope: Scope, work: string | null): Promise<boolean> {
-  const standing = await look($, scope)
-  if (standing.kind !== 'holds' || (work !== null && standing.held.work !== work)) return false
-  const read = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
-  return read.kind === 'found' && isUnchecked($, read.value)
 }
 
 /** Whether this conversation holds the work of this name. */

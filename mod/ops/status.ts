@@ -64,7 +64,6 @@ import { sayStand } from './end-simple.ts'
 import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
-import { isUnchecked } from './unchecked.ts'
 import { findToDecide, findUndecided, type Unfinished, unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
@@ -174,8 +173,6 @@ async function describeHere(
     statusTexts.worksHere(title, isThisOne),
     ...(isPlain ? [] : [await stand, holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
     ...kept,
-    // In a conversation that lost the folder the rules refuse again.
-    ...(isThisOne && (await isUnchecked($, work)) ? [statusTexts.holdsUnchecked] : []),
   ]
 }
 
@@ -389,7 +386,6 @@ function shortSections($: EngineInterface, call: Call): readonly Section[] {
     stagesSection(both),
     { name: 'waiting', lines: async () => sayNeeds(await facts, await needs) },
     { name: 'agents', lines: async () => sayNext(await facts, await needs.catch(() => null), await naming) },
-    { name: 'unchecked', lines: async () => sayUnchecked($, await facts) },
     { name: 'health', lines: () => sayFaults(call, health($, works, settings)) },
   ]
 }
@@ -544,11 +540,6 @@ function sayNext({ here, plan, isReportOpen, later, agents, week, isStopped }: S
   if (week?.isByItself === true && week.stand.resetsAt !== null) said.push(short.weekByItself(week.stand.share, week.stand.stop, week.stand.resetsAt))
   if (end !== null && !isReportOpen && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
   return [short.next, said.join(' ')]
-}
-
-/** That the rules refuse nothing. In a conversation that lost the folder they refuse again. */
-async function sayUnchecked($: EngineInterface, { here }: Short): Promise<readonly string[]> {
-  return here.kind === 'open' && here.isThisOne && (await isUnchecked($, here.work)) ? [statusTexts.short.unchecked] : []
 }
 
 /** That orchestra had a fault, and that something of its own cannot be used, a sentence each. What is only set stands in the full version. */

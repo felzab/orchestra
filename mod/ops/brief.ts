@@ -321,7 +321,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   if (item.dropped !== undefined) return end(refuse(briefCallTexts.itemDropped(id, item.dropped)))
   const begun = work.value.sessions.map(({ name: one }) => one)
   if (plan.kind === 'found' && hasNothingLeft(item, plan.value, begun)) return end(refuse(briefCallTexts.nothingLeft(id)))
-  // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
+  // Judged here and not among the reasons, so that override does not pass it.
   const { after: named } = fields
   const orders = once(() => readOrders($, folder))
   const after =

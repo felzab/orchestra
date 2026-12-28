@@ -263,7 +263,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   const place = { ...event, agentId: 'a1' }
   const run = (know: (scope: Scope) => void): Promise<string> => {
     know(makeScope())
-    throw thrownAt('here', 'planted: run /orchestra:do unchecked')
+    throw thrownAt('here', 'planted: run /orchestra:do remove')
   }
   for (let round = 0; round < 2; round += 1) {
     await expect(guard($, place, whole, run)).rejects.toThrow('planted')

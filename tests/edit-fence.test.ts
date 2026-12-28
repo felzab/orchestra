@@ -33,7 +33,7 @@ interface Setting {
   readonly holder?: string
 }
 
-/** Changes the file with one of the tools as an agent, in a session in which the person switched the refusals off. */
+/** Changes the file with one of the tools as an agent. */
 async function change(
   tool: string,
   path: string,
@@ -42,7 +42,6 @@ async function change(
   const cwd = agentId === 'a3' ? '/shop' : tree(agentId)
   const engine = makeCaller({ files: { ...worked(holder).files, ...files }, links, cwd })
   engine.state.set('heldWork', 'shop')
-  engine.state.set('uncheckedSession', 'shop-1')
   const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'orchestra:writer' }) as AgentInfo)
   const info = { transcriptPath: '', platform: 'linux', ...(hasScratchpad ? { scratchpadDir } : {}) }
   const $ = {

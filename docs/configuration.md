@@ -231,13 +231,10 @@ as after an install that a shell command made. For a file that has to stay untou
 
 ## Passing a refusal
 
-Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once, there are two ways past it,
-and each pass is a line in the work's log:
-
-- `/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once. Claude can
-  call it too, and the conversation then shows you the refusal and the reason. It passes none of an agent's.
-- `/orchestra:do unchecked` passes each of them in this session, an agent's too, until you type
-  `/orchestra:do unchecked state=off`, clear or leave the conversation, or close Claude Code. Claude cannot call it.
+Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once,
+`/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once, and the pass
+is a line in the work's log. Claude can call it too, and the conversation then shows you the refusal and the reason. It
+passes none of an agent's.
 
 These refusals can be passed:
 
@@ -258,16 +255,15 @@ These refusals can be passed:
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
 - a push of the work's Git branch while the project's own check has not passed on its newest commit;
-- a page for questions that could be asked in the dialog;
-- an agent's change of a file that another agent holds, by `unchecked` alone.
+- a page for questions that could be asked in the dialog.
 
-One refusal is passed by neither of the two: that of a command, or of a script Claude writes, that has a browser compute on
-the graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
+`override` does not pass the refusal of a command, or of a script Claude writes, that has a browser compute on the
+graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
 computer. Where your project needs the card, as a game does, Claude asks you in a dialog, and your yes there holds for this
 work.
 
-Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
-that publishes, and of a landing over changes of yours that are in no Git commit.
+Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places or of a file
+that another agent holds, of an agent that publishes, and of a landing over changes of yours that are in no Git commit.
 
 ## Calling orchestra from a script
 

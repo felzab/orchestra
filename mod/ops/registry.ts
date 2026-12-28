@@ -65,7 +65,6 @@ import { settle } from './settle.ts'
 import { show } from './show.ts'
 import { status } from './status.ts'
 import { stop, stopHold, type StopWords } from './stop.ts'
-import { unchecked } from './unchecked.ts'
 import { fixedPart } from './undo-findings.ts'
 import { itemPart } from './undo-parts.ts'
 import { undo } from './undo.ts'
@@ -79,7 +78,6 @@ function operations($: EngineInterface): readonly Operation[] {
     doctor($),
     config($),
     override($),
-    unchecked($),
     plan($),
     planShow($),
     estimate($),

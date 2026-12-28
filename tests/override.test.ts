@@ -1,4 +1,4 @@
-import type { EngineInterface, PromptOrigin } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -149,11 +149,9 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
     // `override` takes a secret out itself, so the reason is set past it.
     engine.state.set('passOnce', because)
     answers.push(await call(engine, 'planted', { because, caller: 'coordinator' }))
-    await call(engine, 'unchecked')
-    answers.push(await call(engine, 'planted', { because }))
     // Where Claude Code's look breaks, each time it does is a line of its own.
     const kinds = logged(engine).map((line) => (line as { kind: string }).kind)
-    expect(kinds.filter((kind) => kind !== 'fault')).toEqual(['refused', 'overridden', 'unchecked', 'unchecked'])
+    expect(kinds.filter((kind) => kind !== 'fault')).toEqual(['refused', 'overridden'])
     const all = [
       engine.files.get(`${data}/shop/log/0001.jsonl`) ?? '',
       ...answers.map(({ text }) => text),
@@ -162,96 +160,10 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
     for (const value of hidden) expect(all).not.toContain(value)
     expect(all).toContain('The week is used up by [a secret]')
     // Each refusal still answers as a refusal, and a look that breaks at every call is told to the person once.
-    expect(answers.map(({ exitCode }) => exitCode)).toEqual([2, 1, 0, 0])
+    expect(answers.map(({ exitCode }) => exitCode)).toEqual([2, 1, 0])
     const told = engine.logged.filter(({ text, to }) => to === 'transcript' && !text.startsWith('Claude called'))
     expect(told).toHaveLength(redact === breaks ? 1 : 0)
   }
-})
-
-test('unchecked makes a log line of each refusal in the open session, and with off the rules refuse again', async () => {
-  const engine = await makeWork(at, null)
-  const record = engine.files.get(workPath)
-  expect(await call(engine, 'unchecked')).toEqual({ text: statusTexts.unchecked.on('shop-2'), exitCode: 0 })
-  expect((await call(engine, 'planted')).exitCode).toBe(0)
-  expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(0)
-  expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
-
-  const off = await call(engine, 'unchecked', { input: { state: 'off' } })
-  expect(off).toEqual({ text: statusTexts.unchecked.off('shop-2'), exitCode: 0 })
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-  const refused = { kind: 'refused', operation: 'planted', reason: 'The week is used up.' }
-  const passed = { kind: 'unchecked', ...refusal }
-  const switched = (state: string) => ({ kind: 'unchecked', state })
-  expect(logged(engine)).toEqual([switched('on'), passed, passed, refused, switched('off'), refused])
-  expect(engine.files.get(workPath)).toBe(record)
-})
-
-test('the switch counts for the session it was typed in, and not for the next one', async () => {
-  const engine = await makeWork(null)
-  expect((await call(engine, 'unchecked', { input: { state: 'on' } })).exitCode).toBe(0)
-  const next = await makeWork(at, null)
-  engine.files.set(workPath, next.files.get(workPath) ?? '')
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-})
-
-test('no origin but the prompt and the phone switches the rules off or on, whatever a script is named for', async () => {
-  const isPersons: Record<PromptOrigin['kind'], boolean> = {
-    composer: true,
-    bridge: true,
-    sdk: false,
-    'task-notification': false,
-    'scheduled-trigger': false,
-    peer: false,
-    'peer-send-message': false,
-    'projects-relay': false,
-    channel: false,
-    coordinator: false,
-    observer: false,
-    'observer-activity': false,
-    'auto-continuation': false,
-    unclassified: false,
-    'slack-ping': false,
-    plugin: false,
-  }
-  for (const state of ['on', 'off']) {
-    for (const [origin, isTheirs] of Object.entries(isPersons)) {
-      const engine = await makeWork(null)
-      if (state === 'off') await call(engine, 'unchecked')
-      const before = [...engine.files]
-      const { text, exitCode } = await call(engine, 'unchecked', { input: { state }, origin })
-      expect([origin, exitCode]).toEqual([origin, isTheirs ? 0 : 1])
-      expect((await call(engine, 'planted')).exitCode).toBe((state === 'on') === isTheirs ? 0 : 1)
-      if (isTheirs) continue
-      expect(text).toBe('Orchestra refused "unchecked". Only the person may call it.')
-      // What the planted call was passed or refused by stands in the log alone.
-      expect([...engine.files].filter(([path]) => !path.includes('/log/'))).toEqual(
-        before.filter(([path]) => !path.includes('/log/')),
-      )
-    }
-  }
-})
-
-test('where no session is open, unchecked says so, switches nothing and ends with 1', async () => {
-  for (const engine of [makeFolder(), await makeWork(at)]) {
-    const before = [...engine.files]
-    for (const state of ['on', 'off']) {
-      const answer = await call(engine, 'unchecked', { input: { state } })
-      expect(answer).toEqual({ text: statusTexts.noSession, exitCode: 1 })
-    }
-    expect([...engine.files]).toEqual(before)
-    expect(engine.state.has('uncheckedSession')).toBe(false)
-  }
-})
-
-test('a switch whose line in the log cannot be written ends with 1 and names the file', async () => {
-  const engine = await makeWork(null)
-  const log = `${data}/shop/log/0001.jsonl`
-  engine.holdFile(log, 'EPERM', 1000)
-  const { text, exitCode } = await call(engine, 'unchecked')
-  expect(exitCode).toBe(1)
-  expect(text).toStartWith(statusTexts.unchecked.on('shop-1'))
-  expect(text).toContain(log)
-  expect((await call(engine, 'status', { input: { full: true } })).text).toContain(statusTexts.holdsUnchecked)
 })
 
 test('where no work stands in the folder override promises no line in the log', async () => {
