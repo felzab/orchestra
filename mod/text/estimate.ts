@@ -96,7 +96,7 @@ const largeWorks = [
 /** The changed lines of a far larger one, whose figures Claude can pass on. Nobody has built one that large. */
 const farLarger = 50_000
 
-const grouped = (count: number): string => count.toLocaleString('en-US')
+export const grouped = (count: number): string => count.toLocaleString('en-US')
 const fromTo = (figures: readonly number[], nameOf: (figure: number) => string): string =>
   `${nameOf(Math.min(...figures))} to ${nameOf(Math.max(...figures))}`
 const linesOfLarge = fromTo(largeWorks.map(({ lines }) => Math.round(lines / 100) * 100), grouped)
