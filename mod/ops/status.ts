@@ -15,6 +15,7 @@ import { isHolder } from '../io/holder.ts'
 import { readEntries } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { goesOnByItself, readStand } from '../io/week-held.ts'
+import { offer } from '../io/week-message.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { type WorkFiles, workFiles } from '../io/work-files.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
@@ -165,7 +166,8 @@ async function findHold($: EngineInterface, call: Call, { work, isThisOne }: Ope
   const { share, stop, resetsAt } = week
   if (share < stop) return { text: statusTexts.weekAnew, isByItself: false }
   const isByItself = await goesOnByItself($, week)
-  return { text: statusTexts.weekHolds(share, stop, resetsAt, isByItself), isByItself }
+  const text = statusTexts.weekHolds(share, stop, resetsAt, isByItself)
+  return { text: share < 100 ? await offer($, call, text) : text, isByItself }
 }
 
 /** The stages still to be built in this folder, for whoever looks between two of them. */

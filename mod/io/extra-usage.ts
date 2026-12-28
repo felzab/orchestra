@@ -9,6 +9,7 @@ import { findLiveSession, type Live } from './at-hand.ts'
 import { readAway } from './away.ts'
 import { findClaude } from './plan-tier.ts'
 import { readUsage } from './usage.ts'
+import { offer } from './week-message.ts'
 import { changeSession } from './work-record.ts'
 import { endUnwritten } from './work.ts'
 
@@ -28,14 +29,14 @@ export async function askCredits($: EngineInterface, call: Call): Promise<string
   const isOn = await areCreditsOn($)
   if (isOn === null) return extraUsageTexts.unread
   if (!isOn) return null
-  if ((await readAway($, call)) !== null) return extraUsageTexts.away
+  if ((await readAway($, call)) !== null) return offer($, call, extraUsageTexts.away)
   const week = await readUsage($)
   const question = extraUsageTexts.question(week.kind === 'read' ? week.resetsAt : null)
   // A closed dialog and a run in which nobody can answer arrive as a rejection. No words but the option's are a yes.
   const words = await $.ui.ask(question, [extraUsageTexts.stop, extraUsageTexts.goOn]).catch(() => null)
   if (words !== extraUsageTexts.goOn) {
     const own = words?.trim() ?? ''
-    return own === '' || own === extraUsageTexts.stop ? extraUsageTexts.stops : extraUsageTexts.ownWords(asOneLine(own))
+    return own === '' || own === extraUsageTexts.stop ? extraUsageTexts.stops : offer($, call, extraUsageTexts.ownWords(asOneLine(own)))
   }
   return (await keep($, call, live, true)) ?? extraUsageTexts.goesOn
 }

@@ -1,11 +1,13 @@
 // The message on the stop at the person's share of the week: whether it is due, and that it was told.
 import type { EngineInterface } from 'claude-code'
 import { heldStarts } from '../core/due.ts'
-import type { Scope } from '../core/types.ts'
-import { weekStopTexts } from '../text/week-stop.ts'
+import type { Call, Scope } from '../core/types.ts'
+import { onToLimit, weekStopTexts } from '../text/week-stop.ts'
 import type { ToldWeek } from '../../types/index.d.ts'
 import { findLiveSession, type Live } from './at-hand.ts'
 import { readDue } from './due.ts'
+import { orFault } from './fault.ts'
+import { tellModel } from './tell-model.ts'
 import { noteTold, readTold } from './told.ts'
 import { untilReset, type WeekStand } from './week-held.ts'
 
@@ -56,6 +58,16 @@ export async function findMessage(
   }
   const message = isReached ? weekStopTexts.stopped(stand, isNear) : weekStopTexts.waits
   return { told: [...told.filter((one) => !isOfStop(one)), due], message }
+}
+
+/**
+ * An answer that offers the person to run to the limit, with what Claude does once they say so. In front of a person who
+ * typed the command the answer stands alone, and Claude reads the rest in the conversation.
+ */
+export async function offer($: EngineInterface, call: Call, answer: string): Promise<string> {
+  if (call.caller !== 'person') return `${answer} ${onToLimit}`
+  await orFault($, { event: 'command.run', signal: call.signal, scope: call }, null, () => tellModel($, onToLimit))
+  return answer
 }
 
 /** Whether the conversation had the message on the stop, and not that the reset lies too far ahead to go on by itself. */

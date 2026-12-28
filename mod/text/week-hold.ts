@@ -1,5 +1,5 @@
 // What the coordinator reads where the week holds an agent back.
-import { momentOf } from './week-stop.ts'
+import { momentOf, onToLimit } from './week-stop.ts'
 
 export const weekHoldTexts = {
   /**
@@ -13,6 +13,7 @@ export const weekHoldTexts = {
       'Do not tell the person of this in your reply, nor name them a way on: as this turn ends, orchestra gives you the message for them, which says both.',
       `While another agent still runs, let it finish: the message then comes once none runs, and until then you say only that ${agent} waits.`,
       `Where you gave them that message before, it does not come again: say in this reply that the week still holds new agents, and until when${share < 100 ? ', and that "run to the limit" lets them start now all the same' : ''}.`,
+      ...(share < 100 ? [onToLimit] : []),
     ].join(' '),
   /** Below the stop, once the week has begun anew. */
   waits: (agent: string): string =>
