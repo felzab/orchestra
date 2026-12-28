@@ -198,7 +198,7 @@ async function leftBy($: EngineInterface, folder: string, name: string) {
 export interface CheckOrder {
   /** What the agent reads. The lines the program reads stand in the order's file alone. */
   readonly text: string
-  /** The commit to look at, or `null` where no commit holds the work. */
+  /** The commit at which the work stands as the order goes out, or `null` for a work without one. */
   readonly commit: string | null
   /** The agent in whose place this one goes out, or `null`. */
   readonly succeeds: string | null
@@ -264,7 +264,8 @@ export function writeCheckOrder(
       ...(left === null ? [] : [headTexts.succeeds(left.name)]),
     ]
     const parts = [
-      texts.opening(isInCommit ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
+      // Where nothing was committed since the start, that commit does not hold the result.
+      texts.opening(isInCommit && commit !== base ? texts.commit(commit, base) : texts.noCommit(workspace, where !== ''), scratch),
       ...(where === '' ? [] : [where]),
       ...(isToFollow ? [texts.follow] : []),
       ...(left === null ? [] : [texts.left(left.name, left.pages, left.message)]),

@@ -282,7 +282,15 @@ test('a branch that Claude named as the project does is checked where it stands,
     const opened = await empty.call('open', { ...wish, way: 'simple' })
     const early = await empty.send(opened.text, own, { answer: 'Nothing is here.' })
     expect([own, early.deny, empty.files.has(`${shop}/agents/CHECK.json`)]).toEqual([own, isSaid ? expect.stringContaining(texts.nothingToCheck) : null, !isSaid])
-    if (!isSaid) continue
+    if (!isSaid) {
+      expect(early.order).toContain(checkOrderTexts.opening(checkOrderTexts.noCommit('/shop', true), null))
+      // What is committed only then is looked at all the same, and a file that the order does not name is named at the end.
+      const late = empty.change('till.ts', lines(400))
+      expect((await empty.call('end')).text).toContain(texts.lookAgain('CHECK', 400, late))
+      empty.files.set('/shop/loose.ts', 'new\n')
+      expect((await empty.call('end', { endsWork: 'Good enough.' })).text).toContain(texts.inNoCommit(['loose.ts']))
+      continue
+    }
     // The same call goes out once there is something, as the first check.
     empty.change('till.ts', lines(400))
     const later = await empty.send(opened.text, own)

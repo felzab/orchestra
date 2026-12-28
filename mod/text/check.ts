@@ -28,16 +28,16 @@ export const checkOrderTexts = {
   opening: (where: string, scratch: string | null): string =>
     `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Try things out in ${scratch === null ? 'your copy' : `\`${scratch}\``}. Temporary files go there too, none into \`/tmp\`, and you delete them before you answer. Let no trial change a file or an account of the person's or reach a real person, as a mail would.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
-  /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
+  /** Of a result that no commit since the start holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
   noCommit: (folder: string, hasPlace: boolean): string =>
     `The work to check stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `${asked}\n\n${block(words)}`,
   /**
-   * Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. An opening that
-   * speaks of a commit names no file, and its words, such as "copy" and "mail", are left out.
+   * Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. The opening
+   * names no file, and its words, such as "copy" and "mail", are left out.
    */
   whereIn: (order: string): string =>
-    order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
+    order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands [^\n]*/, ''),
   /**
    * For whoever checks more than `linesOfLargeCheck`, where Claude did not write it with two examples of the work, as section 5
    * of the start page says. Readers with it named 16 and 13 of 25 known faults, and the general order alone none of those 16.
