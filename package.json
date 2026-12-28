@@ -4,11 +4,15 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
+    "gate": "pnpm --reporter=append-only --aggregate-output --no-bail run \"/^(static|system)$/\"",
+    "static": "node scripts/declarations.ts && pnpm --reporter=append-only --aggregate-output --no-bail run \"/^(types|lint|unused)$/\"",
+    "system": "pnpm --reporter=append-only --aggregate-output --no-bail run \"/^(checks|plugin|test)$/\"",
     "types": "node scripts/declarations.ts && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "lint": "node scripts/declarations.ts && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --max-warnings 0 .",
     "unused": "knip --treat-config-hints-as-errors",
     "checks": "node --test \"checks/**/*.check.ts\"",
-    "gate": "node scripts/declarations.ts && pnpm --reporter=append-only --aggregate-output --no-bail run \"/^(types|lint|unused|checks)$/\""
+    "plugin": "node scripts/claude.ts plugin validate --strict .",
+    "test": "node scripts/claude.ts plugin test ."
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

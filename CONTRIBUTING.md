@@ -68,10 +68,9 @@ The first line ends with exit code 0 where the plugin's program loaded, and need
 runs one prompt and ends with Claude Code's own exit code. A prompt that a model answers needs you signed
 in and counts against your usage.
 
-`scripts/drive.sh` runs one of the proofs that GitHub's machines run for `.github/workflows/drives.yml`, and
-ends with exit code 0 where it holds. Give it a folder that does not exist yet. Its heading lists the proofs.
-Of them `session` alone needs a sign-in and counts against your usage. This one tests that orchestra can keep
-its files on your computer:
+`scripts/drive.sh` runs one of the proofs in real runs of Claude Code, and ends with exit code 0 where it holds.
+Give it a folder that does not exist yet. Its heading lists the proofs. Of them `session` alone needs a sign-in
+and counts against your usage. This one tests that orchestra can keep its files on your computer:
 
 ```sh
 scripts/drive.sh ../orchestra-doctor doctor
@@ -86,29 +85,36 @@ If orchestra is also installed on your computer, read "Two orchestras" in
 
 ## Checks
 
-A pull request must pass each of these with exit code 0, run from the root of your clone:
+A pull request must pass this with exit code 0, run from the root of your clone:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run gate
-claude plugin validate --strict .
-claude plugin test .
 ```
 
-Where Windows has no `claude` on its path, write `node scripts/claude.ts` in place of `claude` in the last
-two, as in `node scripts/claude.ts plugin test .`.
+`pnpm run gate` runs side by side the type check, the linter, knip, which finds code and packages nothing uses,
+the checks in `checks/`, Claude Code's own validation of the plugin, and the tests in `tests/`. What each one
+printed comes whole when the others beside it have ended too, and all run to their end where one fails. While you
+work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a change in
+`docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-`pnpm run gate` runs the type check, the linter, knip, which finds code and packages nothing uses, and the
-checks in `checks/`, all four at once. What each one printed comes whole when that one ends, and all four run
-to their end where one fails. While you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says
-which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
-others.
+It must also pass the proofs that need no sign-in: orchestra installed from the marketplace's file, its commands in
+real runs of Claude Code, and the page of questions in a browser. CI runs them, so run them yourself only after a
+change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
 
-On each pull request into `main`, and again after its merge, CI runs the same checks on Windows, macOS and
-Linux with the latest release of Claude Code, and reads the workflows for security faults. Its job `gate`
-is green only where all of that passed. GitHub often has no Mac free and then gives up on that job after
-about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer starts the job
-again.
+```sh
+scripts/drive.sh ../orchestra-proofs all
+```
+
+Delete the folder afterwards. The proof of the installation takes your last commit, and every other one the files as
+they stand.
+
+On each pull request into `main`, and again after its merge, CI runs all of this with the latest release of Claude
+Code: the checks, the validation, the tests and the proofs on Windows, macOS and Linux, and the type check, the
+linter and knip on Linux alone, since they give the same answer everywhere. It also reads the workflows for
+security faults. Its job `gate` is green only where all of that passed. GitHub often has no Mac free and then gives
+up on that job after about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer
+starts the job again.
 
 ## What the repository does not take
 
@@ -180,102 +186,9 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 ## Evaluations
 
-Each evaluation runs a real model and counts against your own weekly limit. Run it on Linux or in WSL.
-
-A change to what a start says, on `skills/start/SKILL.md`, `guide/waiting.md` or `guide/other-work.md`, is
-evaluated by the four cases in `evals/start-shapes/`. Run them from the root of your tree, with the effort named,
-since the tool may choose a lower one by itself:
-
-```sh
-CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
-  --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
-```
-
-Two more cases measure how a work is checked:
-
-- **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for
-  each class of fault. It says which agent found which of them, and which the person was told of. Run it after a change to
-  section 5 of `skills/start/SKILL.md` or to the words of the order that whoever checks gets: it shows that no class of
-  fault is passed over since. It cannot show which of two orders is better, since one careful reader finds all thirteen.
-  What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what an agent that
-  checks works by.
-
-  Run it in both forms, since orchestra checks a work of more than about 5,000 lines otherwise than a smaller one. As it
-  stands, one agent checks all of it. With `large.md` behind the request, one follows each thing that is kept, and one
-  more tries to bring about a single harm.
-
-  An evaluation gives no agent a copy of the project of its own, which whoever checks needs. So the run is an ordinary
-  session, and one agent that holds the key grades what it left. Read first what is used, with `claude -p "/usage"`, and
-  begin only while the week stands below 97.5 percent, since this run sends out no further agent from 99 percent on.
-
-  Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
-  names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since Claude
-  Code keeps the conversation of the agent that grades, and it names the faults too. From the root of your tree, which in
-  WSL is a clone made there, since Git cannot read a worktree of Git on Windows, with another number for each further run:
-
-  ```sh
-  planted=$PWD/evals/review-planted-faults
-  rm -rf ~/shedbook/candidate
-  mkdir -p ~/shedbook/candidate ~/shedbook/run-1/work
-  git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/shedbook/candidate
-  (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
-  request=$(cat "$planted/request.md")
-  bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
-    --effort high --permission-mode dontAsk \
-    --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null >~/shedbook/run-1/said.txt
-  ```
-
-  For the other form write `request=$(cat "$planted/request.md" "$planted/large.md")`. Without `--effort high` the
-  conversation can run at `medium`, while the agents always run at `high`. A run counts once it has ended with 0 and
-  `said.txt` holds the list of what is wrong. Once all are made, grade each:
-
-  ```sh
-  python3 "$planted/key/grade.py" ~/shedbook/run-1
-  ```
-
-  This takes less than a minute. The agent first grades two answers made by hand, whose faults are known. Where it has one
-  of them wrong, the command says so, ends with 1 and grades no run: start it again, and mend the key where that happens
-  twice.
-
-  Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs and of the gradings, whose names
-  begin with `-tmp-tmp`: they name the faults. After a change to the case itself run `python3 "$planted/key/prove.py"`,
-  which needs no model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample`
-  too, which has to end with 0.
-- **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-  itself, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
-  after a change to how such a work goes. Every run has to meet every criterion. `one-agent` also counts
-  a call that orchestra refused and Claude then made right, which is no fault: leave out a run that misses it by such a
-  call alone, and make another in its place. The case does not measure how well the agent checks.
-
-  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 1 to 2
-  minutes and, with its grading, about 0.05 percent of a normal week of the largest plan. From the root of your tree, with another
-  number for each of three runs, one after the other:
-
-  ```sh
-  small=$PWD/evals/small-change
-  rm -rf ~/audioshelf/candidate
-  mkdir -p ~/audioshelf/candidate ~/audioshelf/run-1/work
-  git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/audioshelf/candidate
-  (cd ~/audioshelf/run-1/work && bash "$small/fixture.sh" ~/audioshelf/run-1/data)
-  request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$small/prompt.md")
-  bash ~/audioshelf/candidate/scripts/candidate.sh ~/audioshelf/run-1 "$request" --model claude-opus-5-6 \
-    --effort high --permission-mode dontAsk \
-    --allowedTools Read Glob Grep Skill Agent TaskStop Bash Write Edit SendMessage \
-    --output-format stream-json --verbose </dev/null >~/audioshelf/run-1/said.jsonl
-  ```
-
-  Once all have ended with 0, grade them together:
-
-  ```sh
-  bash "$small/grade.sh" ~/audioshelf/graded ~/audioshelf/run-1 ~/audioshelf/run-2 ~/audioshelf/run-3
-  claude plugin eval ~/audioshelf/graded --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
-    --judge-model claude-opus-5-6 --threshold 1.0 --max-cost-usd 5 --trust-plugin --no-publish --json ~/audioshelf/graded.json
-  ```
-
-  Delete `~/audioshelf` at the end.
-
-Name the judge: the small model that judges by default failed four of twelve starts that were right.
-If you cannot run an evaluation, say so in the pull request.
+A change to `skills/start/SKILL.md`, to `guide/waiting.md` or `guide/other-work.md`, or to how a work is checked can also
+need an evaluation, which runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it,
+say so in the pull request.
 
 A change to a page in `guide/`, or to a page in `skills/` that has tasks in `evals/pages/`, needs the two-reader
 test, which is no evaluation.
@@ -307,17 +220,8 @@ repair of it before the next release. So release soon after a merge that changes
    well. The type check cannot see each field, so compare with the file by eye what `mod/core/tool-calls.ts`
    reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of `Bash`, and `kept` in
    `mod/events/dispatch.ts`, the fields of `Agent`.
-3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
-   which this lists:
-
-   ```sh
-   git diff --stat orchestra--v<last version> -- skills guide mod
-   ```
-
-   A change in `mod` calls for `small-change` where it touches how such a work goes, and for
-   `review-planted-faults` where it touches the order of whoever checks. Run all of them where `opus`, on which
-   orchestra's agents run unless a person chose another, has come to mean a new model since then, and put that model
-   into the commands there. A case that fails holds the release.
+3. **Run the evaluations** that call for a run after one of the changes since the last release.
+   [`evals/README.md`](evals/README.md#before-a-release) says which. A case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
    it and the date. Move "Known limits" into that section, without those that have ended. With the old version
    nobody gets the release.
@@ -370,7 +274,7 @@ line gives to the maintainer answers only to an account that administers the rep
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
   branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
-  which GitHub asks for only once the jobs `proofs` are green. It holds the secret
+  which GitHub asks for only once the proofs are green. It holds the secret
   `CLAUDE_CODE_OAUTH_TOKEN`. The last command is for the maintainer and prints the secret's name and the day
   it was stored: the token ends a year after that day. Make a new one only when such a run is next wanted.
 
@@ -409,9 +313,9 @@ line gives to the maintainer answers only to an account that administers the rep
 - **Automatic updates from orchestra's marketplace.** Each person has this switch in their own Claude
   Code: type `/plugin` in a terminal session and open orchestra's entry under **Marketplaces**. It is off
   by default, so a release reaches a person by itself only once they switch it on.
-- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs the checks, and the
-  proofs that need no model, with the newest release of Claude Code. GitHub mails a failed run to whoever last
-  changed the schedule or switched the job on again, where their notification settings say so. A run in which
+- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which runs all that a pull
+  request into `main` has to pass, with the newest release of Claude Code. GitHub mails a failed run to whoever
+  last changed the schedule or switched the job on again, where their notification settings say so. A run in which
   only a Mac is red, with no step run, and the jobs that wait for it, found no free machine: start it again with
   **Re-run failed jobs**. GitHub switches the schedule off after 60 days without activity in the repository. One
   click switches it on again: open the repository's **Actions** tab, choose `watch` in the left sidebar and

@@ -1,9 +1,10 @@
-// Fetches Claude Code's own type declarations, which the type check and the linter read, for the release
-// `claude --version` prints, or for the lowest one the plugin runs on where there is no `claude`. The file goes where
-// Claude Code writes its own copy, with its tag beside it, so that a second run fetches nothing.
+// Fetches Claude Code's own type declarations, which the type check and the linter read, for the release that
+// scripts/claude.ts runs, or for the lowest one the plugin runs on where that finds none. The file goes where Claude Code
+// writes its own copy, with its tag beside it, so that a second run fetches nothing.
 
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const folder = new URL('../.claude-plugin/types/claude-code/', import.meta.url)
 const declarations = new URL('index.d.ts', folder)
@@ -11,16 +12,13 @@ const tagFile = new URL('tag.txt', folder)
 
 function release(): string {
   try {
-    // Through a shell, since npm installs `claude` on Windows as a script, which only a shell finds.
-    const printed = execSync('claude --version', {
-      encoding: 'utf8',
-      env: { ...process.env, DISABLE_AUTOUPDATER: '1' },
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    return version(printed)
+    const argv = [join(import.meta.dirname, 'claude.ts'), '--version']
+    return version(execFileSync(process.execPath, argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
   } catch {
     const manifest = readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')
-    return version((JSON.parse(manifest) as { engines: { 'claude-code': string } }).engines['claude-code'])
+    const lowest = version((JSON.parse(manifest) as { engines: { 'claude-code': string } }).engines['claude-code'])
+    console.error(`scripts/declarations.ts: no Claude Code runs here, so the types are those of ${lowest}, the lowest release orchestra runs on`)
+    return lowest
   }
 }
 

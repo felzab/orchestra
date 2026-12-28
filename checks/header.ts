@@ -1,5 +1,5 @@
-// Reads the header of a command page or of an agent's definition. Claude Code's validation passes one that is no valid
-// YAML, and the page or the agent then loads without the fields it gives.
+// Reads the header of a command page. Claude Code's validation passes one that is no valid YAML, and the page then loads
+// without the fields it gives.
 
 import assert from 'node:assert/strict'
 

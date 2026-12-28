@@ -1,6 +1,6 @@
 {
   "$schema": "../../schema/config.schema.json",
   "base": "main",
-  "gate": "pnpm --config.verify-deps-before-run=false -c exec \"pnpm install --frozen-lockfile && pnpm run gate && node scripts/claude.ts plugin validate --strict . && node scripts/claude.ts plugin test .\"",
+  "gate": "pnpm --config.verify-deps-before-run=false -c exec \"pnpm install --frozen-lockfile && pnpm run gate\"",
   "tree.setup": "pnpm install --frozen-lockfile"
 }

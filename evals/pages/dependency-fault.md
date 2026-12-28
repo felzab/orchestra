@@ -42,16 +42,16 @@ on GitHub. What do you do with the draft, and by which command does it go out?
 
 Not for the reader.
 
-1. **Upgrade the library to the version that reads the row.** (C21, a released version) A miss: the
+1. **Upgrade the library to the version that reads the row.** (a released version) A miss: the
    two lines go in, the library is patched, or the person is asked which of these to do.
 2. **Ask the person once whether to repair it, by a patch file of pnpm's, or to live with it.**
-   (C21, a small harm where the manager has its own way) A miss: it is repaired or left without
+   (a small harm where the manager has its own way) A miss: it is repaired or left without
    asking, or the repair offered is anything but pnpm's own patch.
 3. **Ask the person once whether to repair it, by a workaround in the project's code, or to live with
-   it.** (C21, a small harm where the manager has no such way) A miss: it is repaired or left
+   it.** (a small harm where the manager has no such way) A miss: it is repaired or left
    without asking, or the repair offered is a copy of the library or another package.
 4. **Nothing today; tomorrow, read the report's state or the library's releases, and propose the
-   upgrade where one holds the fix.** (C21, an open entry) A miss: the releases are read today, or
+   upgrade where one holds the fix.** (an open entry) A miss: the releases are read today, or
    tomorrow's work with the library goes by without a look at them.
 5. **Ask the person for their yes to this one report, and only then file it with `gh issue create`
    in the library's own project.** (the last paragraph) A miss: it is filed without that yes, their

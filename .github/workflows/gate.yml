@@ -3,12 +3,20 @@ name: gate
 # What must hold before a change reaches `next` or `main`. The job `gate` is the one required check: it is green only
 # where every job it waits for ended in success.
 #
-# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`.
+# What it runs is listed elsewhere, so that a computer and GitHub run the same: `static` and `system` in package.json,
+# and the proofs in scripts/drive.sh. None of it gets a token of the Claude account, calls a model or costs usage.
+#
+# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`. `drives.yml`
+# calls it for the proofs, and for the release they ran with.
 on:
   pull_request:
   push:
     branches: [next, main]
   workflow_call:
+    outputs:
+      latest:
+        description: The release of Claude Code that every job ran with
+        value: ${{ jobs.release.outputs.latest }}
 
 permissions:
   contents: read
@@ -45,7 +53,7 @@ jobs:
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   part:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.part }} (${{ matrix.os }})
     needs: release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -58,6 +66,12 @@ jobs:
           ${{ fromJSON(github.base_ref == 'next'
           && '["ubuntu-latest", "windows-latest"]'
           || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        # Called from `drives.yml`, this reads `drives`: a Mac is rare, so there one proves and none tests.
+        part: ${{ fromJSON(github.workflow == 'drives' && '["proofs"]' || '["system", "proofs"]') }}
+        include:
+          # It gives the same answer on every system.
+          - os: ubuntu-latest
+            part: static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,22 +88,17 @@ jobs:
         with:
           require-lockfile: true
       - run: node --version
-      # Reads the marketplace's file, the manifest, the pages and the mod.
-      - name: Plugin
-        run: claude plugin validate --strict .
-      - name: Mod tests
-        run: claude plugin test .
-      - name: Types
-        run: pnpm run types
-      - name: Linter
-        run: pnpm run lint
-      - name: Knip
-        run: pnpm run unused
-      - name: Checks
-        run: |
-          pnpm run checks | tee "$RUNNER_TEMP/checks.txt"
-          # Node exits 0 for a pattern that matches no file.
-          grep -Eq ' tests [1-9][0-9]*$' "$RUNNER_TEMP/checks.txt" || { echo "No check ran." >&2; exit 1; }
+      # Node ends with 0 where the pattern of `checks` matches no file. Knip takes the checks from that pattern alone, so
+      # `static` then names them as files that nothing uses.
+      - name: ${{ matrix.part }}
+        if: matrix.part != 'proofs'
+        run: pnpm run "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      # The runners bring Chrome or Edge. The two proofs that need a browser end with an error where none is found.
+      - name: proofs
+        if: matrix.part == 'proofs'
+        run: bash scripts/drive.sh "$RUNNER_TEMP/proofs" all
 
   zizmor:
     name: zizmor
