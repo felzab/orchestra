@@ -5,7 +5,7 @@
 // After a change of the schema: node --test --test-update-snapshots checks/config.check.ts
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { configSchema } from '../mod/core/config.ts'
@@ -17,30 +17,20 @@ test("the editor's copy of the schema is the one the mod reads", (t) => {
   t.assert.fileSnapshot(copy, path, { serializers: [(text: string) => text] })
 })
 
-/**
- * A module that takes each value in force to decide something, with how it does where that is no look into the settings.
- * What stores and shows every entry, as `config` and the set-up do, counts as none.
- */
-const readers: Readonly<Record<string, readonly [string, string?]>> = {
-  usageStopPercent: ['io/week-held.ts'],
-  continueAfterReset: ['events/week-stop.ts'],
-  // It is read apart from the others, which can be what broke.
-  faultReports: ['io/fault.ts', 'await readFaultReports('],
-  publishPages: ['ops/show-publish.ts'],
-  thoroughness: ['ops/open.ts'],
-  agentModel: ['core/model.ts'],
-  keepWorkingFilesDays: ['io/sweep.ts'],
-  base: ['io/session-cut.ts'],
-  gate: ['ops/gate.ts'],
-  'tree.setup': ['io/tree-setup.ts'],
-}
+/** What stores and shows every entry decides nothing by one, so a reading there counts as none. */
+const storesOrShows = /^mod\/(text\/|core\/config\.ts|io\/config\.ts|ops\/(config|rule))/
 
 test('something acts on each entry of the schema', () => {
+  const root = join(import.meta.dirname, '..')
+  const program = globSync('mod/**/*.ts', { cwd: root })
+    .filter((path) => !storesOrShows.test(path.replaceAll('\\', '/')))
+    .map((path) => readFileSync(join(root, path), 'utf8'))
+    .join('\n')
+  // It is read apart from the others, which can be what broke.
+  const ownWay: Readonly<Record<string, string>> = { faultReports: 'await readFaultReports(' }
   const unread = Object.keys(configSchema.properties).filter((key) => {
-    const [file, call] = readers[key] ?? []
-    if (file === undefined) return true
-    const text = readFileSync(join(import.meta.dirname, '../mod', file), 'utf8')
-    return ![call ?? `inForce.${key}`, `inForce['${key}']`, `settingOf('${key}'`].some((read) => text.includes(read))
+    const readings = [ownWay[key] ?? `inForce.${key}`, `inForce['${key}']`, `settingOf('${key}'`]
+    return !readings.some((reading) => program.includes(reading))
   })
   assert.deepEqual(unread, [])
 })
