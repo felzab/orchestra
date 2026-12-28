@@ -22,7 +22,7 @@ each question with a recommended answer. Your very first start asks a few questi
 > 2. I take for granted that nobody has paid anything back yet.
 > 3. An agent that made none of it works out every sum once more. That is enough, as the sums are few and
 >    you see them all on one page.
-> 4. At the end it goes into your main version on this computer, and nothing goes online.
+> 4. The finished page then lies in your folder on this computer, and nothing goes online.
 
 A last point says how long such works took, at first in trials of orchestra itself.
 
@@ -56,10 +56,13 @@ says so first and offers a way out.
 You can always answer in your own words. Where you have to see something to judge it, the question comes on
 a page, which marks the recommended answer too.
 
-Nothing is asked where only words or a look change and a mistake shows at once, or where your request
-leaves nothing open. If you want to look before the work goes into your main version, write that into
-your request. Drafts of a look come only if you ask for them. What you did not ask for, Claude offers and
-does not build.
+Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, or
+where your request leaves nothing open. If you want to look before the work goes into your main version, write
+that into your request. Drafts of a look come only if you ask for them; where the whole look is new, the question
+whether to build it offers them too. What you did not ask for, Claude offers and does not build.
+
+Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
+your main version. Claude tells you so and offers to open the pull request.
 
 ## When Claude makes a plan first
 
@@ -74,7 +77,7 @@ to you.
 A large work needs no such plan. Claude builds it in parts that you find in the question before your yes, and
 fresh agents check all of it once, after the last part. Before each part Claude reads again what you agreed, so
 that nothing is forgotten on the way. A work of more than about 25,000 lines goes in stages of about 20,000. Each is
-checked and goes into your main version by itself, and the next begins in a new conversation: type `/clear` and
+checked and finished by itself, and the next begins in a new conversation: type `/clear` and
 then `/orchestra:start`, which finds what you agreed and what comes next. `/orchestra:status` names it too.
 
 If you ask for a plan of any other work, Claude writes you the steps and what each brings, and builds after your
@@ -87,9 +90,10 @@ yes. In all else it stays a work without a plan.
   not be undone.
 - **`simple`:** one agent checks everything. This is for all other work.
 
-In a large work, above about 5,000 lines, one more agent joins. One of them then follows each thing the result
-keeps, such as a payment, to every place that uses it, and another tries to show that something you asked for is
-missing.
+In a large work, above about 5,000 lines, one more agent joins. The first then follows each thing the result keeps,
+such as a payment, to every place that uses it. At `simple` the second looks for the mistake that would do the most
+harm or, above about 20,000 lines, for something you asked for that is missing. At `thorough` there is one agent for
+each of the two.
 
 Claude chooses and tells you why. To change it, say "check it thoroughly" or "simple is enough". A work with
 a plan is always checked at `thorough`. Where that plan has several parts, agents check each part and then
@@ -106,7 +110,9 @@ the prompt box or, in a terminal, with `Shift+Tab`.
 
 `/orchestra:status` says what waits for you and when the work will probably be done. `/orchestra:estimate`
 also looks for what would bring that time forward. For your first works the time comes from trials of
-orchestra, and the answer says so. A plan of several parts gets no time before something was measured.
+orchestra, and the answer says so. Of a large work both say when it began and how many lines are committed,
+and Claude names a rough end: by itself after `/orchestra:estimate`, otherwise when you ask how long it still
+takes. A plan of several parts gets no time before something was measured.
 
 What a command prints itself is English, also the question of `/orchestra:remove`. Ask Claude in your own
 words, such as "How far is the work?", and it answers in your language.
@@ -134,7 +140,8 @@ conversation stays open. While Claude is working, write "I'm leaving" as a messa
 answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
 be undone, Claude builds on by what it recommends and names that to you afterwards. Requests for permission
 are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
-night.
+night. Orchestra starts nothing at a set hour; Claude Code's own
+[scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and

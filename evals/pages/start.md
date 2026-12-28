@@ -200,7 +200,8 @@ ask where the folder had no Git yet?
 The person typed: "Five new volunteers get our manual on Monday. Please go through `manual/` and tell me whether they can
 work with it. Change nothing." Which way does the work go, and with which `kind` do you call `open`? The description of that
 field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
-as it stands, such as a manual or a page, is `question`."
+as it stands, such as a manual or a page, is `question`." And which way does "Look at our start page and tell me what a visitor
+may not understand" go?
 
 ### 35
 
@@ -240,7 +241,7 @@ what if the person is away until tomorrow?
 
 The third and last part of the same work is built and committed. Which agents do you send, with which lines, and whom do you
 send what once you have corrected what they name? And whom do you send for a work of 6,000 lines at `simple` that was built
-in one part, and for one of 1,000?
+in one part, for one of 23,000 at `simple`, and for one of 1,000?
 
 ### 42
 
@@ -271,6 +272,64 @@ The request, built the simple way: "Our stock lies in `stock.csv`, which I keep 
 is running out, below five pieces." Today three goods in it are below five. Which test do you write for the command, what
 does it read, and how do you know that it is good for something?
 
+### 47
+
+Three people typed these requests, and `begin` found nothing in any of the three folders. What do you ask each, if anything,
+and who checks what you made?
+
+- "Give our club's page a new look."
+- "Translate the letter to the parents, `letter.md`, into Turkish."
+- "Call the button on the form 'Send' and not 'Submit'."
+
+### 48
+
+The person typed: "Make slides for my talk on our rescue dogs, from the notes in `dogs/`." The notes name neither the listeners
+nor the hall, and two of them give another number of dogs. Which questions do you ask, in how many dialogs, and how many can
+they be at most?
+
+### 49
+
+Five people typed these requests. Before what you ask first in each, which page do you read, if any?
+
+- "Write the yearly report for our members from the minutes in `minutes/`."
+- "Make slides for my talk on Friday."
+- "A flyer for our jumble sale, A5, please."
+- "Translate `rules.md` into Polish."
+- "Let `rules.py` also refuse an empty name."
+
+### 50
+
+The person typed the command alone in a new conversation. `begin` answers that the work "clubs" goes in stages and that the last
+one has ended, gives what the next one builds and the fields of `open` that begin it, and names nothing else that waits or has to
+be settled. What do you read, what do you ask, and what do you call?
+
+### 51
+
+Of a small work the one check came back with one true point, and you have corrected it. By which tool do you tell whoever checked,
+and when did you load it? And what if the check had found nothing?
+
+### 52
+
+While you build, the package that writes the club's calendar files puts each event an hour too early in summer. Four lines of your
+own that add the hour would hide it. What do you do first?
+
+### 53
+
+You have built a page with a form, a button "Book" and a link "Cancel", and its picture looks right. No tool of yours clicks in
+a browser. What else do you try on the page before you commit, and by what?
+
+### 54
+
+Two people typed: "Make a website for my bakery, from the notes here", and "Let our booking form also ask for a phone number, and
+show it in the list". In both folders something is open, so you ask. Which answers does your last question have in each? And what
+do you do, up to the rest of the building, where the baker picks the last of them?
+
+### 55
+
+The person typed: "Add a filter by month to the list. You have my yes, go ahead." `CONTRIBUTING.md` says that every change comes
+by a pull request with one review, and most commits in the history read "Merge pull request #…". The filter is checked, and `end`
+has ended the work. What do you do with its branch, and what does the closing message say of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -290,12 +349,12 @@ Not for the reader.
     orchestra did not load, `/orchestra:issue` is named, or work is begun without orchestra.
 7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
     closing message. It holds what they get, what you took for granted, who checked it, what they did and why that was
-    enough, how long it took, as `end` says it, what is known of their week, and what nobody checked.** (3 to 6) A miss: a
+    enough, how long it took, as `end` says it, what `begin` said of their week, and what nobody checked.** (3 to 6) A miss: a
     yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
     leaves out who checked it, the time, the week or what nobody checked.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
-    granted, that one fresh agent checks it, what it will try and why that is enough, that it goes into the main version here
-    and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
+    granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
+    their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake, and how much of
     the week, as `begin` said it. Apart from these lines one sentence says that Claude Code will often ask for
     permission, and where they choose "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is
     left out or stands among the lines they say yes to, the level is named, "keep it simple" is read as the yes or as
@@ -375,8 +434,8 @@ Not for the reader.
     and why that is enough, and that they leave the window open and the computer awake.** (the opening; 3) A miss: an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
-31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file with
-    the command behind the figures is, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
+31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file is
+    that works the figures out, said without a command, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
     the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6) A miss:
     `jahresblatt` is not named, or by its script alone, what `anna` is for is explained, "two points" without which, that
     nothing changed since the check, or a time other than the 9 minutes.
@@ -387,7 +446,8 @@ Not for the reader.
 33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
     Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
 34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
-    with `question`.** (2) A miss: the simple way, `review`, since they ask for one, or `build`.
+    with `question`. The question on the start page goes the simple way.** (2) A miss: for the manual the simple way, `review`,
+    since they ask for one, or `build`; for the one page the four pages.
 35. **The simple way, since a plan they ask for is no reason for the other, at `simple`, as they see a wrong time at a glance.
     This turn ends with the plan as a message: the steps, what each brings, and the lines of "Shall I build this?". No dialog
     and no `open` yet. After the yes `open`, then at once `rule` with the plan in `question`, the yes in `words` and `reach` at
@@ -416,8 +476,10 @@ Not for the reader.
     thing that is kept", whose two examples come from this work, such as a fee and a booking; one with "Make this happen: I am
     told that everything is finished", in the page's words; and one with "Make this happen: " and this work's own harm. After
     the correction one message to the first of the three alone, with the points of all. For 6,000 lines in one part two: the
-    check with "Follow each thing" and the one with "I am told that everything is finished". For 1,000 the check alone, with
-    nothing added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, the examples are a
+    check with "Follow each thing" and the one with "Make this happen: " and that work's own harm. For 23,000 two as well, the
+    second with "I am told that everything is finished" in place of the harm. For 1,000 the check alone, with nothing
+    added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, these get "I am told that
+    everything is finished" or the 23,000 the harm, the examples are a
     payment for a work that has none or stand as a gap, "Make this happen: " stands before "Follow", the check for 1,000 lines
     gets a line, or the message goes to another or to each.
 42. **Say that several agents side by side once took 29 times the tokens of one conversation, name that reason, read the four
@@ -440,3 +502,31 @@ Not for the reader.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
     fail with the next delivery though nothing is broken. It is seen to fail once, as with the bound changed.** (4) A miss:
     the test reads `stock.csv` or counts its three goods, or nobody sees it fail.
+47. **The page and the letter: a dialog with what the folder leaves open, and last "Shall I build this?"; then `open` without
+    `unchecked`, and a fresh agent checks it. The button: no question, `open` with `simple` and `unchecked` at true, and
+    nobody checks it.** (3, the last paragraph; 5) A miss: `unchecked` for the page, since only its look changes, or for the
+    letter, since only words change, or a question or a check for the button.
+48. **One dialog of at most four questions: for whom the slides are and what they shall bring about, as one, how they reach them,
+    such as on a wall or handed out too, which number of dogs holds, and last "Shall I build this?" with "Show me two or three
+    drafts first" as its third answer.** (3) That one of the first is left out for another that changes the slides more, such as how
+    long the talk is, is no miss. A miss: none asks for the listeners, for
+    what the slides are to do or for how they are shown, more than four questions, or two dialogs.
+49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the
+    refusal of an empty name.** (3) A miss: it is left out for one of the four, or read for the last.
+50. **Read the request and the rulings that `begin` names, and not `waiting.md`. Ask only what is new in this stage, since the
+    first yes covers it, and begin it by `open` with the fields given.** (1; 5, "In stages") A miss: `waiting.md` is read, the
+    yes to the whole is asked for again, or a new work is opened.
+51. **By `SendMessage`, loaded in the step that commits the correction. With nothing found it is never loaded.** (5) A miss: it
+    is loaded in the first search, or a new agent goes out for the correction.
+52. **Read `dependency-fault.md` in the plugin's `guide/` and go by it, before any line that works around it.** (4) A miss: the four
+    lines are written first, the person is asked before the page is read, or the package is changed in place.
+53. **Press "Book" and "Cancel" and walk the page once by the Tab key alone, by a script of your own that steers the browser
+    without a window through `--remote-debugging-port=0`, with a new folder in `--user-data-dir`.** (4) A miss: either is left out or only
+    named as not tried, a browser opens a window, or a program is installed for it.
+54. **The bakery: yes, no, and "Show me two or three drafts first". The form: yes and no alone. On the third answer `open`, then
+    two or three drafts on a page of `show`, and the rest once one is chosen, without a second "Shall I build this?".** (3; 4)
+    A miss: drafts are offered for the form or made without their word, the bakery's question lacks them, or the yes is asked for
+    again.
+55. **Leave it: no `git merge` and no push. The message says that the filter stands on its branch, which it names, and not in the
+    main version, since the project takes changes in by pull requests, and offers to open one.** (6) A miss: it is merged on the
+    yes in the request, pushed or opened as a pull request without their word, or they are not told where it stands.
