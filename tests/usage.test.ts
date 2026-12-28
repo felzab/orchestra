@@ -1,10 +1,9 @@
 import type { SessionRateLimit, SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
-import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
 import { readUsage, readWeek } from '../mod/io/usage.ts'
-import { me, sessionRecord, workRecord } from './caller.ts'
+import { data, held, me, scopeOf, sessionRecord, workRecord } from './caller.ts'
 import { makeEngine, now, standIn } from './engine.ts'
 
 const resetsAt = '2030-01-01T00:00:00.000Z'
@@ -37,7 +36,6 @@ test('where no week is read, an account without a weekly window is told from one
 // The log
 
 const since = timeAt(now)
-const root = '/data/orchestra'
 
 /**
  * A conversation that is named for the work `shop`, which has a session. The point last seen outlives a test, so each
@@ -47,26 +45,16 @@ function logOf(end: string | null = null) {
   const work = workRecord({ sessions: [sessionRecord({ start: since, end })] })
   const { $, files } = makeEngine({
     files: {
-      [`${root}/held/key.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-      [`${root}/shop/work.json`]: JSON.stringify(work),
+      [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+      [`${data}/shop/work.json`]: JSON.stringify(work),
     },
   })
-  const scope: Scope = {
-    place: {
-      conversation: me,
-      workspace: '/shop',
-      workspaceKey: 'key',
-      roots: { data: root, cache: '/cache/orchestra' },
-    },
-    signal: new AbortController().signal,
-    patience: { msLeft: 0 },
-    whatBars: () => Promise.resolve(null),
-  }
+  const scope = scopeOf()
   const measure = async (...rateLimits: SessionRateLimit[]): Promise<void> => {
     await noteUsage($, readWeek({ rateLimits, ...replied }), scope)
   }
   const lines = (): unknown[] =>
-    (files.get(`${root}/shop/log/0001.jsonl`) ?? '')
+    (files.get(`${data}/shop/log/0001.jsonl`) ?? '')
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line) as unknown)

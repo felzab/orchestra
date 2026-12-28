@@ -3,7 +3,7 @@ import { type Engine, expect, test } from 'claude-code/testing'
 import { isOffered, setOffered } from '../mod/io/offered.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { findHeldWork } from '../mod/events/session.ts'
-import { at, me, worked } from './caller.ts'
+import { at, me, run, worked } from './caller.ts'
 import { loadLimit, makeEngine } from './engine.ts'
 
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
@@ -76,7 +76,7 @@ function folderOf(conversation: string, sessionEnd: string | null) {
 }
 
 const start = async ($: EngineInterface): Promise<void> => {
-  await findHeldWork($, await makeScope($, { signal: new AbortController().signal, budget: { remainingMs: 40_000 } }))
+  await findHeldWork($, await makeScope($, run))
 }
 
 test('a chat that typed setup and holds no session keeps the tools when the mod is loaded again', async () => {

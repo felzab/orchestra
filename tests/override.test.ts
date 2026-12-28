@@ -5,7 +5,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { data, held, me, planted, sessionRecord, workRecord } from './caller.ts'
+import { data, held, me, planted, run, sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const workPath = `${data}/shop/work.json`
@@ -48,7 +48,7 @@ function call(
     $,
     { operations: [...makeRegistry($).operations, refusing] },
     { operation, input, caller, agentId: null, origin },
-    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+    run,
   )
 }
 

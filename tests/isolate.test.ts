@@ -212,14 +212,13 @@ test('each of several agents that start at once is set up at the commit its own 
   }
   // The clock of these tests is over a wait at once, and here each turn comes in time.
   const $ = standIn(one.$, { clock: { sleep: () => new Promise(() => undefined) }, fs: { write } })
-  const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
   const isolate = (id: string, beneath?: VcsIsolateResult) => {
     const goOn = () => {
       const made = { path: folderOf(id), vcs: 'git', branch: `worktree-agent-${id}` }
       if (beneath === undefined) one.git.run('/shop', ['worktree', 'add', '-b', made.branch, made.path])
       return Promise.resolve(beneath ?? made)
     }
-    return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, going(goOn))
+    return answerIsolate($, { ...event, name: `agent-${id}`, agentId: id }, { ...run, goOn })
   }
   const calls = [
     ['a1', 'CHECK'],
@@ -247,10 +246,10 @@ test('each of several agents that start at once is set up at the commit its own 
       arrived += 1
       if (arrived === calls.length) begin()
       await together
-      const { agentId } = await answerSpawn($, spawn, going(spawned), [])
+      const { agentId } = await answerSpawn($, spawn, { ...run, goOn: spawned }, [])
       return { result: agentId ?? 'none' }
     }
-    return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [])
+    return answerAgentCall($, call as unknown as ToolCallInput, { ...run, goOn }, [])
   }
   const started = await Promise.all(calls.map(start))
   expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))

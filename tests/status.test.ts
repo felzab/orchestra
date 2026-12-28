@@ -14,7 +14,7 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { momentOf } from '../mod/text/week-stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { at, data, held, me, sessionRecord, workRecord } from './caller.ts'
+import { at, data, held, me, run, sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const key = await keyOf('/shop')
@@ -72,7 +72,7 @@ function call({ $ }: Engine, operation: string, caller: Caller = 'person', input
     $,
     { operations: [...makeRegistry($).operations, planted] },
     { operation, input, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
-    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+    run,
   )
 }
 

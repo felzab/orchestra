@@ -15,21 +15,18 @@ import {
   writeText,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { data } from './caller.ts'
+import { data, run, scopeOf } from './caller.ts'
 import { makeEngine } from './engine.ts'
 import { type Engine, standIn } from './engine.ts'
 
-const cache = '/home/ada/.cache/orchestra'
 
 /** What a handler hands down. `bars` gives what stops a write into a work, asked anew each time. */
 function makeScope(
   bars: () => Written | null = () => null,
   msLeft = 30_000,
-  signal = new AbortController().signal,
+  signal = run.signal,
 ): Scope {
-  const roots = { data, cache }
-  const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
-  return { place, signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
+  return { ...scopeOf(), signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
 }
 
 interface Note extends JsonObject {

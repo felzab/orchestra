@@ -2,36 +2,24 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Scope } from '../mod/core/types.ts'
 import { logLine } from '../mod/io/log.ts'
-import { sessionRecord, workRecord } from './caller.ts'
+import { data, held, me, scopeOf, sessionRecord, workRecord } from './caller.ts'
 import { type Engine, makeEngine, now } from './engine.ts'
 
-const root = '/data/orchestra'
-const logPath = `${root}/shop/log/0001.jsonl`
+const logPath = `${data}/shop/log/0001.jsonl`
 const start = timeAt(now - 3_600_000)
 
 const session = (name: string, end: string | null) => sessionRecord({ name, start, end })
 const work = (sessions: readonly Session[]): string => JSON.stringify(workRecord({ sessions }))
 
-const scope: Scope = {
-  place: {
-    conversation: 'me',
-    workspace: '/shop',
-    workspaceKey: 'key',
-    roots: { data: root, cache: '/cache/orchestra' },
-  },
-  signal: new AbortController().signal,
-  patience: { msLeft: 0 },
-  whatBars: () => Promise.resolve(null),
-}
+const scope = scopeOf()
 
 /** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
 function folderOf(conversation: string, record: string | null): Engine {
   return makeEngine({
     files: {
-      [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
-      ...(record === null ? {} : { [`${root}/shop/work.json`]: record }),
+      [held]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+      ...(record === null ? {} : { [`${data}/shop/work.json`]: record }),
     },
   })
 }
@@ -50,12 +38,12 @@ test('a line holds the time, its kind, the conversation, what was given, and the
     ['wentOn', between],
     ['usage', live],
   ] as const) {
-    const engine = folderOf('me', work(sessions))
+    const engine = folderOf(me, work(sessions))
     expect(await logLine(engine.$, scope, kind, { percent: 24 })).toEqual({ kind: 'written' })
-    expect(linesIn(engine)).toEqual([{ at: timeAt(now), kind, session: 'shop-2', conversation: 'me', percent: 24 }])
+    expect(linesIn(engine)).toEqual([{ at: timeAt(now), kind, session: 'shop-2', conversation: me, percent: 24 }])
   }
   // What is used between two sessions was not used by the last.
-  const none = folderOf('me', work(between))
+  const none = folderOf(me, work(between))
   expect(await logLine(none.$, scope, 'usage', { percent: 24 })).toBe(null)
   expect(none.steps).toEqual([])
 })
@@ -66,15 +54,15 @@ test('nothing is written by a conversation that is not named, nor for a work wit
     expect(engine.steps).toEqual([])
   }
   await none(folderOf('old', work([session('shop-1', null)])))
-  await none(folderOf('me', null))
-  await none(folderOf('me', work([session('shop-1', null)]).replace('"/shop"', '"/elsewhere"')))
+  await none(folderOf(me, null))
+  await none(folderOf(me, work([session('shop-1', null)]).replace('"/shop"', '"/elsewhere"')))
   await none(makeEngine())
 })
 
 test('a line that could not be logged since a file does not open is told to the caller', async () => {
-  const engine = folderOf('me', '{')
+  const engine = folderOf(me, '{')
   engine.state.set('heldWork', 'shop')
   expect(await logLine(engine.$, scope, 'configured', {})).toMatchObject({ kind: 'unreadable' })
-  engine.files.set(`${root}/held/key.json`, '{')
+  engine.files.set(held, '{')
   expect(await logLine(engine.$, scope, 'configured', {})).toMatchObject({ kind: 'unreadable' })
 })

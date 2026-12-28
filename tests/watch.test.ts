@@ -61,8 +61,6 @@ function folderOf() {
 }
 type Folder = ReturnType<typeof folderOf>
 
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
-
 /** A message starts the agent again, which is a sign of it. */
 const resume = ({ $ }: Folder, agentId: string) =>
   answerSpawn(
@@ -73,7 +71,7 @@ const resume = ({ $ }: Folder, agentId: string) =>
       subagentType: 'general-purpose',
       resume: { agentId },
     } as unknown as AgentSpawnInput,
-    going(() => Promise.resolve({ model: 'opus', agentId })),
+    { ...run, goOn: () => Promise.resolve({ model: 'opus', agentId }) },
     [],
   )
 
@@ -310,13 +308,13 @@ const moved = (id: string): ToolCallResult => ({ result: { stdout: '', timedOutA
 const shell = ({ $, tasks }: Folder, agentId: string | undefined, id: string, result = moved(id)) => {
   tasks.add(id)
   const e = { tool: 'Bash', tool_use_id: 'u1', command: 'pnpm test', agentId } as unknown as ToolCallInput
-  return answerShellCall($, e, going(() => Promise.resolve(result)))
+  return answerShellCall($, e, { ...run, goOn: () => Promise.resolve(result) })
 }
 
 const end = async ({ $ }: Folder, status: AgentReportInput['status']): Promise<string> => {
   const e = { agentId: 'a1', subagentType: 'general-purpose', status, text: 'Ended.' } as unknown as AgentReportInput
   const goOn = ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const })
-  return (await answerReport($, e, going(goOn))).text ?? ''
+  return (await answerReport($, e, { ...run, goOn })).text ?? ''
 }
 
 test("what Claude Code moved to the background of an agent's commands ends where the agent broke or was stopped, and no other command", async () => {

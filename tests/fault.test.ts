@@ -8,7 +8,7 @@ import { writeText } from '../mod/io/store.ts'
 import { step } from '../mod/io/work.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
-import { call, data, faultsIn, makeCaller, planted, shownIn, workRecord } from './caller.ts'
+import { call, data, faultsIn, held, makeCaller, me, planted, scopeOf, shownIn, workRecord } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 /** The signal of a handler that Claude Code has not given up on. */
@@ -68,12 +68,6 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
   })
   const issues = () => [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
   return { ...engine, $, shown, started, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
-}
-
-function makeScope(signal = new AbortController().signal): Scope {
-  const roots = { data, cache: '/home/ada/.cache/orchestra' }
-  const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
-  return { place, signal, patience: { msLeft: 30_000 }, whatBars: () => Promise.resolve(null) }
 }
 
 // What a fault holds
@@ -206,7 +200,7 @@ test('two steps of one operation that fail alike leave two files, each names its
   const steps = ['write the request', 'write the record of the work']
   for (const step of steps) {
     const failed = refusal('$.fs.write(/a) failed: EIO')
-    await recordFault($, makeScope(), new StepFailed(step, failed), { ...event, operation: 'open' })
+    await recordFault($, scopeOf(), new StepFailed(step, failed), { ...event, operation: 'open' })
   }
   const reports = issues().map(([, text]) => (JSON.parse(text) as Issue).report)
   expect(reports.map(({ where }) => [where.operation, where.step])).toEqual(steps.map((step) => ['open', step]))
@@ -220,7 +214,7 @@ test('a write of a file that another program holds throws nothing and leaves no 
     const { $, holdFile, issues, shown } = makeFaultEngine()
     const path = `${data}/my-settings.json`
     holdFile(path, code, 1000)
-    const written = await guard($, event, whole, () => writeText($, makeScope(), path, '{}'))
+    const written = await guard($, event, whole, () => writeText($, scopeOf(), path, '{}'))
     expect([written, issues(), shown]).toEqual([{ kind: 'held', path }, [], []])
   }
 })
@@ -254,7 +248,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   const { $, issue, issues, shown, files } = makeFaultEngine()
   const place = { ...event, agentId: 'a1' }
   const run = (know: (scope: Scope) => void): Promise<string> => {
-    know(makeScope())
+    know(scopeOf())
     throw thrownAt('here', 'planted: run /orchestra:do remove')
   }
   for (let round = 0; round < 2; round += 1) {
@@ -281,7 +275,7 @@ test('a fault that comes up in several handlers at once is told once', async () 
   const passing = standIn($, { state: { get: () => Promise.resolve({ value: undefined }) } })
   const error = new Error('x')
   const run = (know: (scope: Scope) => void): Promise<never> => {
-    know(makeScope())
+    know(scopeOf())
     return Promise.reject(error)
   }
   await Promise.allSettled([1, 2, 3].map(() => guard(passing, event, whole, run)))
@@ -329,7 +323,7 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
   const { $, issue } = makeFaultEngine()
   const no = () => Promise.reject(new Error('planted'))
   const deaf = standIn($, { agent: { list: no }, process: { run: no }, session: { version: no } })
-  const told = await recordFault(deaf, makeScope(), new Error('x'), {
+  const told = await recordFault(deaf, scopeOf(), new Error('x'), {
     ...event,
     agentId: 'a1',
     operation: 'open',
@@ -349,7 +343,7 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
 test('where even the recording fails there is a sentence, and the person hears of it once', async () => {
   const { $ } = makeFaultEngine()
   const broken = standIn($, { clock: { now: () => Promise.reject(new Error('planted')) } })
-  const record = () => recordFault(broken, makeScope(), new Error('x'), event)
+  const record = () => recordFault(broken, scopeOf(), new Error('x'), event)
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: true })
   expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: false })
 })
@@ -376,7 +370,7 @@ test('on a full disk a call says so and names its step, and it is no fault', asy
 function makeHeldEngine(conversation: string) {
   const log = `${data}/shop/log/0001.jsonl`
   const engine = makeFaultEngine({
-    [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+    [held]: JSON.stringify({ conversation, title: null, work: 'shop' }),
     [`${data}/shop/work.json`]: JSON.stringify(workRecord()),
   })
   const faults = () => {
@@ -387,24 +381,24 @@ function makeHeldEngine(conversation: string) {
 }
 
 test('the conversation that holds the folder logs a fault', async () => {
-  const { $, faults, issue } = makeHeldEngine('this-conversation')
-  await recordFault($, makeScope(), new Error('x'), event)
+  const { $, faults, issue } = makeHeldEngine(me)
+  await recordFault($, scopeOf(), new Error('x'), event)
   expect(faults()).toEqual([expect.objectContaining({ ...issue().report, session: 'shop-1' })])
 })
 
 test('a conversation that does not hold the folder, or is barred from it, writes the file alone', async () => {
   const other = makeHeldEngine('another-conversation')
-  await recordFault(other.$, makeScope(), new Error('x'), event)
+  await recordFault(other.$, scopeOf(), new Error('x'), event)
   expect(other.faults()).toEqual([])
-  const barred = makeHeldEngine('this-conversation')
-  const scope: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  const barred = makeHeldEngine(me)
+  const scope: Scope = { ...scopeOf(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
   await recordFault(barred.$, scope, new Error('x'), event)
   expect([barred.issues().length, barred.faults()]).toEqual([1, []])
 })
 
 test('a fault whose file is damaged is logged, and the file stays as it is', async () => {
-  const { $, faults, files, issues } = makeHeldEngine('this-conversation')
-  const record = () => recordFault($, makeScope(), thrownAt('here'), event)
+  const { $, faults, files, issues } = makeHeldEngine(me)
+  const record = () => recordFault($, scopeOf(), thrownAt('here'), event)
   await record()
   const [path = ''] = issues()[0] ?? []
   files.set(path, '{"signature":')
@@ -414,7 +408,7 @@ test('a fault whose file is damaged is logged, and the file stays as it is', asy
 
 test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
   const logged = async (scope: Scope, conversation: string): Promise<number> => {
-    const { $, faults, issues } = makeHeldEngine('this-conversation')
+    const { $, faults, issues } = makeHeldEngine(me)
     const here = standIn($, { session: { id: () => Promise.resolve(conversation) } })
     await guard(here, event, whole, (know) => {
       know(scope)
@@ -424,8 +418,8 @@ test('a handler out of time is logged by the scope it had, where that is still t
     expect(issues().length).toBe(1)
     return faults().length
   }
-  expect(await logged(makeScope(AbortSignal.abort()), 'this-conversation')).toBe(1)
-  expect(await logged(makeScope(), 'after-a-clear')).toBe(0)
-  const barred: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
-  expect(await logged(barred, 'this-conversation')).toBe(0)
+  expect(await logged({ ...scopeOf(), signal: AbortSignal.abort() }, me)).toBe(1)
+  expect(await logged(scopeOf(), 'after-a-clear')).toBe(0)
+  const barred: Scope = { ...scopeOf(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  expect(await logged(barred, me)).toBe(0)
 })

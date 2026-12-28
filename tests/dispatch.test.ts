@@ -20,13 +20,12 @@ import { answerReport } from '../mod/events/end.ts'
 import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
-import { answerFrom, at, data, faultsIn, held, inProject, logged, makeCaller, me, shownIn, started, withGit, worked } from './caller.ts'
+import { answerFrom, at, cache, data, faultsIn, held, inProject, logged, makeCaller, me, run, shownIn, started, withGit, worked } from './caller.ts'
 import { loadLimit, now, standIn } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
-const cache = '/home/ada/.cache/orchestra'
 const personal = `${data}/my-settings.json`
 
 /**
@@ -88,8 +87,7 @@ async function dispatch(
       call.abort()
     })
   }
-  const run = { signal: call.signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  const result = await answerAgentCall($, e, run, holds)
+  const result = await answerAgentCall($, e, { ...run, signal: call.signal, goOn }, holds)
   const made: Record<string, unknown>[] = calls.map((call) => ({ ...call }))
   return { e, result, calls, made, deny: result.deny ?? '' }
 }
@@ -254,8 +252,7 @@ async function spawn(
     starts.push(input)
     return fails ? Promise.reject(new Error('did not start')) : Promise.resolve({ model: 'claude-opus-5-5', agentId })
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  return { result: await answerSpawn($, e, run, holds), starts }
+  return { result: await answerSpawn($, e, { ...run, goOn }, holds), starts }
 }
 
 /** One request of the agent's loop through the handler. */
@@ -263,7 +260,7 @@ const step = ($: EngineInterface, agentId: string, effort?: TurnStepInput['effor
   noteStep(
     $,
     { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId, ...(effort ? { effort } : {}) },
-    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+    run,
   )
 
 const readRecord = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
@@ -619,7 +616,6 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     text: '',
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
   await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
   expect(submitted).toEqual([])

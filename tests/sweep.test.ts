@@ -6,7 +6,7 @@ import { makeScope } from '../mod/io/scope.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { at, callOf, data, held, inProject, logged, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
+import { at, cache, callOf, data, held, inProject, logged, makeCaller, me, run, sessionRecord, workRecord } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 20, 3, 4, 5)
@@ -14,7 +14,6 @@ const day = 24 * 60 * 60 * 1000
 /** A moment so many days before the sweep. */
 const ago = (days: number, seconds = 0): string => new Date(now - days * day + seconds * 1000).toISOString()
 
-const cache = '/home/ada/.cache/orchestra'
 const settings = `${data}/my-settings.json`
 const sessionOf = (name: string, change: Partial<Session> = {}): Session => sessionRecord({ name, end: ago(8), ...change })
 const workOf = (name: string, sessions: readonly Session[], change: Partial<Work> = {}) => ({

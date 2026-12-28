@@ -15,7 +15,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { at, data, makeCaller, me, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -24,13 +24,6 @@ const recordPath = `${shop}/agents/CHECK.json`
 const messages = `${shop}/messages/CHECK.md`
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
-
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
 
 /**
  * The work `shop`, held by this conversation, in which CHECK has run its first round as `agentId`, with the record's
@@ -73,7 +66,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    const result = await answerSpawn($, e, going(goOn), makeRegistry($).dispatchHolds)
+    const result = await answerSpawn($, e, { ...run, goOn }, makeRegistry($).dispatchHolds)
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }
@@ -99,7 +92,7 @@ async function message(folder: Folder, text: string): Promise<void> {
     await folder.restart(text)
     return { result: { success: true } }
   }
-  await answerMessage(folder.$, e as unknown as ToolCallInput, going(goOn))
+  await answerMessage(folder.$, e as unknown as ToolCallInput, { ...run, goOn })
 }
 
 /** The agent's end through the handler, which Claude Code lists as completed from then on, or with the status given. */
@@ -107,7 +100,7 @@ async function end(folder: Folder, status: AgentInfo['status'] = 'completed') {
   folder.agent.status = status
   const e = { agentId, subagentType: 'general-purpose', status: 'completed', provider, text: 'Done.' }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
-  return answerReport(folder.$, e as unknown as AgentReportInput, going(goOn))
+  return answerReport(folder.$, e as unknown as AgentReportInput, { ...run, goOn })
 }
 
 const recordOf = (folder: Folder): Record<string, unknown> =>

@@ -64,7 +64,6 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
   const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
   const typed = (operation: string) => answerCall($, makeRegistry($), callOf(operation, 'person'), run)
-  const going = <T>(goOn: T) => ({ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn })
   const change = (path: string, text: string): string => {
     engine.files.set(`/shop/${path}`, text)
     git('add', path)
@@ -75,13 +74,13 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const start = async (name: string, more: object = {}): Promise<void> => {
     const e = { tool_use_id: 'u1', prompt: 'Go on.', subagentType: 'general-purpose', provider: { plugin: 'orchestra', tier: 'user' }, name, ...more } as unknown as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
-    await answerSpawn($, e, going(goOn), [])
+    await answerSpawn($, e, { ...run, goOn }, [])
   }
   /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
   const answer = async (name: string, text: string): Promise<string> => {
     const e = { agentId: `a-${name}`, subagentType: 'general-purpose', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
     const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
-    return (await answerReport($, e, going(goOn))).text ?? ''
+    return (await answerReport($, e, { ...run, goOn })).text ?? ''
   }
   /** Lets a minute or more go by, for orchestra and for Git. */
   const wait = async (minutes = 1): Promise<void> => {
@@ -119,7 +118,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
         if (more.answer !== undefined) await answer(name, more.answer)
         return { result: 'started' }
       }
-      const result = await answerAgentCall($, e, going(goOn), more.holds ?? [])
+      const result = await answerAgentCall($, e, { ...run, goOn }, more.holds ?? [])
       listed.push({ id: `a-${name}`, name, status: 'completed' })
       return {
         ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
@@ -134,7 +133,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     /** Sends an agent that has ended a message, which begins a round of its own, or gives what it is held back with. */
     async wake(name: string, message: string): Promise<string | null> {
       const e = { tool: 'SendMessage', tool_use_id: 'u2', to: name, message } as unknown as ToolCallInput
-      const { deny } = await answerMessage($, e, going(() => Promise.resolve({ result: { success: true } })))
+      const { deny } = await answerMessage($, e, { ...run, goOn: () => Promise.resolve({ result: { success: true } }) })
       if (deny !== undefined) return deny
       await start(name, { resume: { agentId: `a-${name}` } })
       return null

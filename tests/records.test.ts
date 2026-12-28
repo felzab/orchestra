@@ -39,8 +39,9 @@ import type {
   Work,
   WrittenThing,
 } from '../mod/core/records.ts'
-import type { Form, JsonObject, JsonValue, Read, Scope } from '../mod/core/types.ts'
+import type { Form, JsonObject, JsonValue, Read } from '../mod/core/types.ts'
 import { changeJson } from '../mod/io/store.ts'
+import { scopeOf } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 const at = '2026-01-02T03:04:05+01:00'
@@ -464,20 +465,14 @@ test('an entry stays open over the sessions of a work until a line closes it', (
 
 // Written and read back by the store
 
-const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
-const makeScope = (): Scope => ({
-  place: { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots },
-  signal: new AbortController().signal,
-  patience: { msLeft: 30_000 },
-  whatBars: () => Promise.resolve(null),
-})
-const shop = workFolder(roots, 'shop')
+const scope = scopeOf()
+const shop = workFolder(scope.place.roots, 'shop')
 
 test('a change of a work keeps what a later orchestra added, in the record of a session too', async () => {
   const [session] = work.sessions
   const later = { ...work, addedLater: 1, sessions: [{ ...session, addedLater: 2 }] }
   const { $, files } = makeEngine({ files: { [workFile(shop)]: JSON.stringify(later) } })
-  const answer = await changeJson($, makeScope(), workFile(shop), asWork, (old) =>
+  const answer = await changeJson($, scope, workFile(shop), asWork, (old) =>
     old === null ? null : { sessions: old.sessions.map((one) => ({ ...one, branch: 'shop-1b' })) },
   )
   expect(answer).toEqual({ kind: 'written' })

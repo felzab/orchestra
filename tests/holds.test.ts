@@ -8,7 +8,7 @@ import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { at, data, makeCaller, me, worked } from './caller.ts'
+import { at, data, makeCaller, me, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
@@ -33,13 +33,6 @@ function folderOf(files: Readonly<Record<string, string>> = {}) {
   return engine
 }
 
-const run = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
-
 /** The `Agent` call that sends out CHECK, through the handler with the holds given. */
 async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
   const e = {
@@ -55,7 +48,7 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
     made.push(call)
     return Promise.resolve({ result: 'started' })
   }
-  return { result: await answerAgentCall($, e, run(goOn), holds), made }
+  return { result: await answerAgentCall($, e, { ...run, goOn }, holds), made }
 }
 
 /** A spawn that starts the ended agent `a1` again by a message. */
@@ -79,7 +72,7 @@ async function resume($: EngineInterface, holds: readonly DispatchHold[], { prom
     starts.push(input)
     return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
   }
-  return { result: await answerSpawn($, e, run(goOn), holds), starts }
+  return { result: await answerSpawn($, e, { ...run, goOn }, holds), starts }
 }
 
 /** A message as `SendMessage` records it in the messages file, below its heading of `at`. */

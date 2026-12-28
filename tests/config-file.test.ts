@@ -11,7 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { configProjectTexts } from '../mod/text/config-project.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { data, held, workRecord } from './caller.ts'
+import { data, held, me, run, scopeOf, workRecord } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
 const mine = `${data}/my-settings.json`
@@ -20,7 +20,7 @@ const start = '2026-01-02T02:00:00+00:00'
 
 /** A work that this conversation holds in the folder, with the rulings given. */
 const standing = (rulings: readonly JsonObject[] = []): Record<string, string> => ({
-  [`${data}/held/key.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'shop' }),
+  [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
   [`${data}/shop/work.json`]: JSON.stringify(workRecord()),
   ...(rulings.length === 0
     ? {}
@@ -51,15 +51,11 @@ interface Desk {
 }
 
 function sit(files: Readonly<Record<string, string>> = {}): Desk {
-  const engine = makeEngine({ files, conversation: 'me' })
+  const engine = makeEngine({ files, conversation: me })
   const copy = { vcs: 'git', root: '/shop', defaultBranch: 'trunk' }
   const $ = standIn(engine.$, { vcs: { detect: () => Promise.resolve(copy) } })
-  const roots = { data, cache: '/home/ada/.cache/orchestra' }
   const call: Call = {
-    place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots },
-    signal: new AbortController().signal,
-    patience: { msLeft: 30_000 },
-    whatBars: () => Promise.resolve(null),
+    ...scopeOf(),
     input: {},
     caller: 'person',
     agentId: null,
@@ -253,11 +249,10 @@ test('no working file is deleted while what its entry says may stand in what cou
   // A ruling comes before both files.
   expect(await may(standing([ruling({ agentModel: 99 })]))).toBe(true)
   expect(await may(standing([ruling({ keepWorkingFilesDays: 'all' })]))).toBe(false)
-  for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
+  for (const path of [`${data}/shop/rulings.jsonl`, `${data}/shop/work.json`, held]) {
     const files = standing([ruling({ keepWorkingFilesDays: 30 })])
-    const path = `${data}/${file}`
     const whole = files[path] ?? ''
-    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, false])
+    expect([path, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([path, false])
   }
 })
 
@@ -422,10 +417,10 @@ test('a change is a line of the log where this conversation holds the folder, an
   expect(parsed(holding, log)).toMatchObject({ kind: 'configured', session: 'shop-1', set: { publishPages: 'ask' } })
 
   const beside = { conversation: 'another', title: null, work: 'shop' }
-  const desk = sit({ ...standing(), [`${data}/held/key.json`]: JSON.stringify(beside) })
+  const desk = sit({ ...standing(), [held]: JSON.stringify(beside) })
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
   expect(desk.engine.files.has(log)).toBe(false)
-  expect(parsed(desk, `${data}/held/key.json`)).toEqual(beside)
+  expect(parsed(desk, held)).toEqual(beside)
 })
 
 // Who may change a value
@@ -447,8 +442,7 @@ async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: 
   })
   const caller = origin === null ? 'coordinator' : 'person'
   const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
-  const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
-  const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, run)
+  const { text, exitCode } = await answerCall($, { operations: [config($)] }, incoming, { ...run, signal: desk.call.signal })
   const holder = (parsed(desk, held) as JsonObject | null)?.conversation
   const { steps, logged } = desk.engine
   const shown = logged.map((line) => line.text)
@@ -535,7 +529,7 @@ test("beside another conversation the person's typed change of a value runs and 
 
 test("a typed change of the project's value takes the folder, and a refused one does not", async () => {
   const changed = await callBeside('composer', { gate: 'make' })
-  expect(changed).toMatchObject({ exitCode: 0, holder: 'me', project: { gate: 'make' } })
+  expect(changed).toMatchObject({ exitCode: 0, holder: me, project: { gate: 'make' } })
   const refused = await callBeside('composer', { gate: 3 })
   expect(refused).toMatchObject({ exitCode: 2, holder: 'another', steps: [] })
 })

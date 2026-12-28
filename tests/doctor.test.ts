@@ -4,10 +4,9 @@ import type { Answer } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { data } from './caller.ts'
+import { cache, data, run } from './caller.ts'
 import { type Engine, makeEngine, standIn } from './engine.ts'
 
-const cache = '/home/ada/.cache/orchestra'
 
 /** Resolves `.`, `..` and a separator at the end, as a system does. */
 function plain(path: string): string {
@@ -51,7 +50,7 @@ const runDoctor = ({ $ }: Pick<Engine, '$'>): Promise<Answer> =>
     $,
     makeRegistry($),
     { operation: 'doctor', input: {}, caller: 'person', agentId: null, origin: 'composer' },
-    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+    run,
   )
 
 /** The lines of the self-test without its heading. */

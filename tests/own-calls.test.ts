@@ -77,8 +77,7 @@ async function make(
   const beneath: ToolCallResult = { result: 'done' }
   const answer = fields.tool === 'Bash' || fields.tool === 'PowerShell' ? answerShellCall : answerFileCall
   const result = await answer($, e, {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
+    ...run,
     know: (scope: Scope) => known.push(scope),
     goOn: (given: ToolCallInput) => {
       made.push(given)

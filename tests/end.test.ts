@@ -8,7 +8,7 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { answerFrom, at, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, at, data, faultsIn, held, makeCaller, me, run, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -96,8 +96,7 @@ async function end($: EngineInterface, e: AgentReportInput) {
     beneath.push(input)
     return Promise.resolve({ text: input.text, review: 'off' })
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  return { result: await answerReport($, e, run), beneath }
+  return { result: await answerReport($, e, { ...run, goOn }), beneath }
 }
 
 const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>

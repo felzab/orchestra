@@ -2,45 +2,36 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { refuseTaken } from '../mod/core/names.ts'
 import type { Work } from '../mod/core/records.ts'
-import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { sessionRecord, workRecord } from './caller.ts'
+import { data, scopeOf, sessionRecord, workRecord } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
-const roots = { data: '/data/orchestra', cache: '/cache/orchestra' }
-
-function scopeOf(workspace: string): Scope {
-  return {
-    place: { conversation: 'this-conversation', workspace, workspaceKey: '0123456789abcdef', roots },
-    signal: new AbortController().signal,
-    patience: { msLeft: 0 },
-    whatBars: () => Promise.resolve(null),
-  }
-}
+const scope = scopeOf()
+const { roots } = scope.place
 
 function workNamed(name: string, fields: Partial<Work> = {}): string {
-  return JSON.stringify(workRecord({ name, workspace: '/home/me/shop', sessions: [sessionRecord({ name: `${name}-1` })], ...fields }))
+  return JSON.stringify(workRecord({ name, sessions: [sessionRecord({ name: `${name}-1` })], ...fields }))
 }
 
 /** The files under the data root by their path there, and the links there with where each leads, `null` for nowhere. */
 function holding(files: Readonly<Record<string, string>>, links: Readonly<Record<string, string | null>> = {}) {
   const placed = Object.entries(files).map(([path, text]) => [
-    path.startsWith('/') ? path : `${roots.data}/${path}`,
+    path.startsWith('/') ? path : `${data}/${path}`,
     text,
   ])
   const engine = makeEngine({ files: Object.fromEntries(placed) as Record<string, string> })
   const { $ } = engine
   const stat = async (path: string) => {
-    const link = links[path.slice(roots.data.length + 1)]
+    const link = links[path.slice(data.length + 1)]
     if (link === null) return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
     return { ...(await $.fs.stat(link ?? path)), isLink: link !== undefined }
   }
   const list = async (path: string) => {
     const entries = await $.fs.list(path)
     const more = Object.keys(links).map((name) => ({ name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }))
-    return path === roots.data ? [...entries, ...more] : entries
+    return path === data ? [...entries, ...more] : entries
   }
   return { $: standIn($, { fs: { stat, list } }), files: engine.files }
 }
@@ -52,9 +43,9 @@ test('the works of this folder that have not ended are found, an older one and a
     'older/work.json': workNamed('older'),
     'newer/work.json': workNamed('newer', { createdAt: '2026-05-06T07:08:09+00:00' }),
     'ended/work.json': workNamed('ended', { end: { at: '2026-01-03T03:04:05+00:00', how: 'done' } }),
-    'elsewhere/work.json': workNamed('elsewhere', { workspace: '/home/me/Shop' }),
+    'elsewhere/work.json': workNamed('elsewhere', { workspace: '/Shop' }),
   })
-  const found = await findWorks($, scopeOf('/home/me/shop'))
+  const found = await findWorks($, scope)
   expect(namesOf(found.items)).toEqual(['newer', 'older'])
   expect(found.unreadable).toEqual([])
 })
@@ -62,9 +53,9 @@ test('the works of this folder that have not ended are found, an older one and a
 test('a folder that is a link to a place outside is passed over and named', async () => {
   const files = { 'shop/work.json': workNamed('shop'), '/outside/work.json': workNamed('foreign') }
   const { $ } = holding(files, { foreign: '/outside', gone: null })
-  const found = await findWorks($, scopeOf('/home/me/shop'))
+  const found = await findWorks($, scope)
   expect(namesOf(found.items)).toEqual(['shop'])
-  expect(found.unreadable.map((file) => file.path)).toEqual([`${roots.data}/foreign`, `${roots.data}/gone`])
+  expect(found.unreadable.map((file) => file.path)).toEqual([`${data}/foreign`, `${data}/gone`])
   const reasons = found.unreadable.map((file) => file.reason)
   expect(reasons).toEqual([nameTexts.linkOutside('/outside'), nameTexts.linkNowhere])
 })
@@ -77,15 +68,15 @@ test("a folder without a record, orchestra's own and a link to a file are no wor
     '/home/me/mine.json': '{}',
   }
   const { $ } = holding(files, { 'my-settings.json': '/home/me/mine.json' })
-  expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
+  expect(await findWorks($, scope)).toEqual({ items: [], unreadable: [] })
 })
 
 test('a copy of a work is named and does not stand beside the work', async () => {
   const copies = { 'shop/work.json': workNamed('shop'), 'shop-old/work.json': workNamed('shop') }
-  const { $ } = holding({ ...copies, 'till-old/work.json': workNamed('till', { workspace: '/home/me/till' }) })
-  const found = await findWorks($, scopeOf('/home/me/shop'))
+  const { $ } = holding({ ...copies, 'till-old/work.json': workNamed('till', { workspace: '/till' }) })
+  const found = await findWorks($, scope)
   expect(namesOf(found.items)).toEqual(['shop'])
-  const path = `${roots.data}/shop-old/work.json`
+  const path = `${data}/shop-old/work.json`
   expect(found.unreadable).toEqual([{ path, line: null, cause: 'broken', reason: nameTexts.copy('shop') }])
 })
 
@@ -151,9 +142,9 @@ const slowAt = (path: string) => ({ path, line: null, cause: 'slow', reason: sto
 
 test('a folder that does not come back is named after 20 seconds and hides no work', async () => {
   const files = { 'shop/work.json': workNamed('shop'), 'deep/below/a.txt': '', '/outside/a.txt': '' }
-  const [deep, linked] = [`${roots.data}/deep`, `${roots.data}/linked`]
+  const [deep, linked] = [`${data}/deep`, `${data}/linked`]
 
-  const works = await after20Seconds(files, [linked], ($) => findWorks($, scopeOf('/home/me/shop')))
+  const works = await after20Seconds(files, [linked], ($) => findWorks($, scope))
   if (works === 'waits') throw new Error('the works are still waited for')
   expect(namesOf(works.items)).toEqual(['shop'])
   expect(works.unreadable).toEqual([slowAt(linked)])
@@ -165,7 +156,7 @@ test('a folder that does not come back is named after 20 seconds and hides no wo
 
 test('a look for one name waits for no folder of another name', async () => {
   const { $ } = holding({ 'old/a.txt': '', 'garden/a.txt': '' })
-  const lost = `${roots.data}/old`
+  const lost = `${data}/old`
   const unlessLost =
     <T>(read: (path: string) => Promise<T>) =>
     (path: string): Promise<T> =>

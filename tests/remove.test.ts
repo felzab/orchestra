@@ -10,13 +10,12 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { at, callOf, cutAt, data, held, inProject, makeCaller, me, run, sessionRecord, shownIn, workRecord } from './caller.ts'
+import { at, cache, callOf, cutAt, data, held, inProject, makeCaller, me, run, sessionRecord, shownIn, workRecord } from './caller.ts'
 import { now, standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
 
 const { answers } = removeTexts
-const cache = '/home/ada/.cache/orchestra'
 const minutesAgo = (minutes: number): string =>
   new Date(now - minutes * 60_000).toISOString().replace('.000Z', '+00:00')
 

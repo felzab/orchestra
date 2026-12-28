@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 import { mock } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Session, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, JsonObject, Operation, Outcome, Run } from '../mod/core/types.ts'
+import type { Answer, Caller, JsonObject, Operation, Outcome, Run, Scope } from '../mod/core/types.ts'
 import { answerCall, type Incoming } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
@@ -12,7 +12,9 @@ import { makeGit, type MadeUpGit } from './git.ts'
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
 export const me = 'this-conversation'
 export const data = '/home/ada/.local/share/orchestra'
-export const held = `${data}/held/${await keyOf('/shop')}.json`
+export const cache = '/home/ada/.cache/orchestra'
+const workspaceKey = await keyOf('/shop')
+export const held = `${data}/held/${workspaceKey}.json`
 
 /** The made-up engine with the calls the operations make beside files, clock and state. */
 export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, string>> = {}) {
@@ -85,6 +87,14 @@ export const run: Run = {
   budget: { remainingMs: 40_000 },
   know: () => undefined,
 }
+
+/** What is known of a call in `/shop` below its handler, where nothing bars a write. */
+export const scopeOf = (conversation = me): Scope => ({
+  place: { conversation, workspace: '/shop', workspaceKey, roots: { data, cache } },
+  signal: run.signal,
+  patience: { msLeft: 30_000 },
+  whatBars: () => Promise.resolve(null),
+})
 
 export const planted = (handler: Operation['handler'], changes: Operation['changes'] = 'nothing'): Operation => ({
   name: 'planted',

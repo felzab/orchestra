@@ -1,14 +1,6 @@
 // The person's stop: the operation and its command, the hold it registers, and the two places where a fault refuses while
 // it stands.
-import type {
-  AgentReportInput,
-  AgentReportResult,
-  AgentSpawnResult,
-  EngineInterface,
-  On,
-  ToolCallInput,
-  ToolCallResult,
-} from 'claude-code'
+import type { EngineInterface, On, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -302,7 +294,7 @@ test('of a stop with finish and a plain one typed one after the other the last c
   const told = await answerReport(
     folder.$,
     { ...ended, provider: { plugin: 'orchestra@inline', tier: 'user' } },
-    going((e: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: e.text })),
+    { ...run, goOn: (e) => Promise.resolve({ text: e.text }) },
   )
   expect(told.text).toBe(`${endTexts.failed('CHECK')}\n${endTexts.lastEnded(stopTexts.steps)}`)
   await stopWith(folder, { goOn: true })
@@ -324,22 +316,18 @@ function ordered(session: Partial<Session> = {}) {
   return folder
 }
 
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
-
 /** A message that starts the ended agent of this id again, through the registry's own holds. */
 const resume = ($: EngineInterface, agentId: string, started: () => void = () => undefined) =>
   answerSpawn(
     $,
     { ...resumed, resume: { agentId } },
-    going((): Promise<AgentSpawnResult> => {
-      started()
-      return Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    }),
+    {
+      ...run,
+      goOn: () => {
+        started()
+        return Promise.resolve({ model: 'claude-opus-5-5', agentId })
+      },
+    },
     makeRegistry($).dispatchHolds)
 
 test('the stop of the session holds a message where another conversation holds the folder', async () => {
@@ -370,19 +358,25 @@ test('while the stop stands a check and a message wait in the ledger, and once t
     answerSpawn(
       folder.$,
       { ...resumed, tool_use_id: e.tool_use_id, name: 'CHECK-5', resume: undefined },
-      going((): Promise<AgentSpawnResult> => {
-        starts.push('CHECK-5')
-        return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
-      }),
+      {
+        ...run,
+        goOn: () => {
+          starts.push('CHECK-5')
+          return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
+        },
+      },
       holds)
   const call = () =>
     answerAgentCall(
       folder.$,
       { tool: 'Agent', tool_use_id: 'u1', ...callOfCheck },
-      going(async (e: ToolCallInput): Promise<ToolCallResult> => {
-        await spawnOf(e)
-        return { result: 'started' }
-      }),
+      {
+        ...run,
+        goOn: async (e) => {
+          await spawnOf(e)
+          return { result: 'started' }
+        },
+      },
       holds)
   const startAll = async () => {
     return [(await call()).deny, (await resume(folder.$, 'a1', () => starts.push('a1'))).deny]

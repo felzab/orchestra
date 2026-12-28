@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { answerCheck } from '../mod/events/check.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, worked, workRecord } from './caller.ts'
+import { agentFiles, answerFrom, at, cache, data, faultsIn, makeCaller, me, run, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const work = `${data}/shop`
@@ -172,9 +172,7 @@ async function check(
   // The coordinator's own call carries no `agentId`.
   const e = agentId === null ? { tool, input } : { tool, input, agentId }
   const verdict = await answerCheck($, e, {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
-    know: () => undefined,
+    ...run,
     goOn: (call) => {
       calls.push(call)
       return Promise.resolve(beneath)
@@ -337,7 +335,6 @@ const workOf = (name: string, workspace: string, end: Work['end'] = null): Reado
 const ended = { at, how: 'done' } as const
 const kiosk = workOf('kiosk', '/shop', ended)
 const others = workOf('other', '/bakery')
-const cache = '/home/ada/.cache/orchestra'
 
 test("in every conversation the plugin, the person's settings and each work of this project are read unasked", async () => {
   const files = [

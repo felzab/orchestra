@@ -3,11 +3,10 @@
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
-import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, faultsIn, makeCaller, me, shownIn, worked, workRecord } from './caller.ts'
+import { data, faultsIn, makeCaller, me, run, shownIn, worked, workRecord } from './caller.ts'
 import { now, standIn } from './engine.ts'
 
 const at = timeAt(now)
@@ -64,17 +63,12 @@ function shop(agents: readonly object[] = [listed('a1'), listed('a2')], files: R
  */
 function beneath(answer: ToolCallResult = { result: 'queued' }, seen: () => void = () => undefined) {
   const passed: ToolCallInput[] = []
-  const run: GoingOn<ToolCallInput, ToolCallResult> = {
-    signal: new AbortController().signal,
-    budget: { remainingMs: 40_000 },
-    know: () => undefined,
-    goOn: (e) => {
-      passed.push(e)
-      seen()
-      return Promise.resolve(answer)
-    },
+  const goOn = (e: ToolCallInput): Promise<ToolCallResult> => {
+    passed.push(e)
+    seen()
+    return Promise.resolve(answer)
   }
-  return { passed, run }
+  return { passed, run: { ...run, goOn } }
 }
 
 const send = (to: string, message: string, agentId?: string): ToolCallInput => ({
