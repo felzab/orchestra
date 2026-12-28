@@ -34,7 +34,7 @@ merge that changes `pnpm-lock.yaml`.
 | `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
 | `.claude-plugin/`, `hooks/`, `mod/`, `tests/`, `types/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .` |
 | `pages/`, `scripts/page/` or `scripts/page-test.ts` | also `node scripts/page-test.ts`, in Git Bash on Windows, which needs Claude Code and Edge or Chrome |
-| a page in `guide/` or `jobs/`, or a definition in `agents/` | also the two-reader test in `.claude/rules/pages.md` |
+| a page in `guide/` or `jobs/`, a definition in `agents/`, or a page in `skills/` that has tasks in `evals/pages/` | also the two-reader test in `.claude/rules/pages.md` |
 
 ## Seeing a change work
 
