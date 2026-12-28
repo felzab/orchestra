@@ -12,7 +12,7 @@
   alone.
 - **What people look at,** on a screen or on paper: go by `../checklists/visual.md`, measure each contrast by the formula
   of WCAG 2.2, never by eye, and tell them what you could not see. A Word file or slides you see as a PDF made without a
-  window, such as by `soffice --headless --convert-to pdf <file>`.
+  window, such as by `soffice --headless --convert-to pdf --outdir <new folder> <file>`.
 - **A text that rests on another,** such as notes, sources or its original: before you commit, hold each statement,
   number, condition and "not" against it, and take out or name what does not stand there.
 - **A file Git cannot merge,** such as an office file, a design file or a notebook's stored output: open or convert the
