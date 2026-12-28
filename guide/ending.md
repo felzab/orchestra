@@ -54,8 +54,7 @@ on a branch of its own with no pull request open or due, merge before you give i
 no; where that worked, call `end` again, whose handback then knows it. Say in its first sentences what is in
 the main version now, or why not. Where a pull request of this work is open, put its link there: marking it
 ready and merging it are theirs. Give the handback as the reply that ends the turn, with all it names and in
-its order: what is true now, what they need to do, what is good to know. Add no question and no offer, and
-begin nothing: the person opens the next session.
+its order. Add no question and no offer, and begin nothing: the person opens the next session.
 Where they answer an open question after it, record the answer with `rule`, close the question with `settle`
 and begin nothing else. Where the work has ended, use `settle` alone, and say that `/orchestra:start` with
 their words begins what they want.
@@ -63,10 +62,10 @@ their words begins what they want.
 To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
 `git merge <branch>`. Where one refuses, run no other but
-`git switch --no-overwrite-ignore <the branch you came from>`, which takes the folder back, and tell them
-what Git said. Where the merge stops at a conflict, run `git merge --abort` before that, and tell them which
-files met. A merge alone silently overwrites a file that Git ignores, such as a `.env` with their
-own values; the first switch refuses there.
+`git switch --no-overwrite-ignore <the branch you came from>`, and tell them what Git said. Where the merge
+stops at a conflict, run `git merge --abort` before that, and tell them which files met. Where another folder
+has `<base>`, have them write in a conversation there: "Merge the Git branch <branch>." A merge alone
+silently overwrites a file that Git ignores, such as a `.env`; the first switch refuses there.
 
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
 
