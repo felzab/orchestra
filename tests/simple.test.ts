@@ -274,8 +274,11 @@ test('a branch that Claude named as the project does is checked where it stands,
   const sent = await folder.send(text, '')
   expect([sent.order.includes(checkOrderTexts.commit(built, began)), sent.deny]).toEqual([true, null])
   await folder.answer('CHECK', 'It adds up.')
-  folder.change('more.ts', lines(400))
-  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
+  const more = folder.change('more.ts', lines(400))
+  const due = { exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK', 400, more)) }
+  expect(await folder.call('end')).toEqual(due)
+  folder.git('switch', 'main')
+  expect(await folder.call('end')).toEqual(due)
 
   // Nothing is committed, and only what stands behind the prompt says what to look at.
   for (const [own, isSaid] of [['', true], ['The draft is in the mail program under "Spring sale".', false]] as const) {
