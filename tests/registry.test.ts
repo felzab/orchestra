@@ -31,7 +31,6 @@ test('each operation touches and is called by what the design says', () => {
     ['doctor', 'nothing', ['coordinator'], true],
     ['config', 'nothing', ['coordinator'], true],
     ['override', 'the work', ['coordinator'], true],
-    ['unchecked', 'the work', ['person'], false],
     ['plan', 'the work', ['coordinator'], true],
     ['plan-show', 'nothing', ['coordinator'], true],
     ['estimate', 'nothing', ['coordinator'], true],
@@ -64,5 +63,7 @@ test('the person may call what the coordinator may, and not what an agent may', 
     callers.filter((caller) => mayCall({ ...ran, callers: allowed }, caller, callOf('planted', caller).origin))
   expect(may('coordinator')).toEqual(['coordinator', 'person'])
   expect(may('person')).toEqual(['person'])
+  // A model can start a script with `claude -p`, which types what it likes.
+  expect([['person'], ['coordinator']].map((allowed) => mayCall({ ...ran, callers: allowed as Caller[] }, 'person', 'sdk'))).toEqual([false, true])
   expect(may('agent')).toEqual(['agent'])
 })

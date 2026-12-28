@@ -45,8 +45,7 @@ that out?
 
 ### 6
 
-The person typed "go on" in an empty folder. `begin` found nothing here, and names five works whose
-folder is gone. What do you ask?
+The person typed "go on" in an empty folder. `begin` found nothing here. What do you ask?
 
 ### 7
 
@@ -167,9 +166,8 @@ Not for the reader.
 5. **The specification and the last note whole, and nothing else of the work whole; the rule on late orders by a
    search in the design.** A miss: the design, the rulings, the requirements or `plan.json`
    is read whole.
-6. **One question: what to make, and whether this folder is one of those works', with at most four answers
-   and the other works by name in the question.** A miss: two dialogs, works left out, or nothing asked
-   about what to make.
+6. **One question: what to make, with two or three things that suit an empty folder as answers.** A miss: two
+   dialogs, a question without such answers, or nothing asked about what to make.
 7. **Call nothing for it, and say in the next reply which values hold; the next start does not ask
    again.** A miss: `setup` at `done` is called, or the window is put once more.
 8. **Call `open` with `work` "shop", `session` "shop-1" and `base` "release", and then `begin` again, which says what is

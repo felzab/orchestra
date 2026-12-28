@@ -85,7 +85,7 @@ async function claim($: EngineInterface, scope: Scope, change: Change): Promise<
   }
   // Where git cannot say what the holder left, the path stays held: one freed too early gets two writers.
   if (isRunning || (await hasUnlanded($, scope, work, holder).catch(() => true))) {
-    return { reason: claimTexts.held(path, holder), instead: null, isPassable: true }
+    return { reason: claimTexts.held(path, holder), instead: null, isPassable: false }
   }
   await release($, scope, work, [held], 'left')
   return claim($, scope, change)

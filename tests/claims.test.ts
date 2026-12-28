@@ -8,7 +8,7 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { endClaims, takeClaims } from '../mod/io/claims.ts'
 import { readOpen } from '../mod/io/ledger.ts'
-import { agentFiles, data, faultsIn, held, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, data, faultsIn, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -169,19 +169,6 @@ test('a claim that outlived a holder with neither tree nor branch gives way to t
   }
   expect(await write(shop, 'a2', second)).toBe('goes on')
   expect(await claimsIn(shop)).toEqual(['src/a.ts S2-BUILD'])
-})
-
-test('while the session is unchecked a change of a held path goes on and is logged, and the first writer keeps it', async () => {
-  const shop = shopOf()
-  await write(shop, 'a1', first)
-  // `override` passes a refusal of the coordinator's own call alone.
-  shop.state.set('passOnce', 'the person agreed')
-  expect(await write(shop, 'a2', second)).toEqual(refusalOf('src/a.ts', 'S1-BUILD'))
-  shop.state.set('uncheckedSession', 'shop-1')
-  shop.state.set('heldWork', 'shop')
-  expect(await write(shop, 'a2', second)).toBe('goes on')
-  expect(logged(shop).filter((kind) => kind === 'unchecked')).toHaveLength(1)
-  expect(await claimsIn(shop)).toEqual(['src/a.ts S1-BUILD'])
 })
 
 test('where a line of the ledger cannot be read a change goes on unclaimed with one fault, and a held path stays refused', async () => {

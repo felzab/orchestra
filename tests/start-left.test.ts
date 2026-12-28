@@ -175,7 +175,7 @@ test('a start asks once about each tree of an ended session, the oldest first, w
 
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {
   // They enter no ruling, no entry of the ledger and no note.
-  const others = ['override', 'unchecked']
+  const others = ['override']
   const without = makeRegistry(makeCaller().$)
     .operations.filter(({ name, changes }) => changes === 'the work' && !others.includes(name))
     .filter(({ byHand }) => byHand.at(-1) !== noteByHand)

@@ -87,7 +87,7 @@ test('each refusal names the operation and its reason, and says what its reader 
     for (const text of [toCoordinator, toAgent, toPerson])
       expect(text).toStartWith('Orchestra refused "land". The week')
     expect(toAgent).toContain('message the coordinator')
-    expect(toAgent).not.toMatch(/override|unchecked/)
+    expect(toAgent).not.toContain('override')
     if (refusal.instead !== null) expect(toPerson).toEndWith('Type /orchestra:start instead.')
     if (!refusal.isPassable) expect(toCoordinator + toPerson).not.toContain('override')
     if (refusal.instead !== null) expect(toCoordinator).toContain('The person can type /orchestra:start.')
@@ -95,7 +95,7 @@ test('each refusal names the operation and its reason, and says what its reader 
     if (refusal.isPassable && refusal.instead === null) expect(toPerson).toContain('type /orchestra:do override')
   }
   // A claim's own sentence sends the agent to the coordinator, so nothing says it once more.
-  const claimed = { reason: claimTexts.held('a.txt', 'S2-BUILD'), instead: null, isPassable: true }
+  const claimed = { reason: claimTexts.held('a.txt', 'S2-BUILD'), instead: null, isPassable: false }
   expect(commandStrings.refused('Edit', claimed, 'agent').match(/message the coordinator/g)).toHaveLength(1)
 })
 
@@ -344,7 +344,6 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
     ['done', worked('other', ended), [], changing('the work')],
     ['Orchestra refused', worked(me), [], answering(forGood)],
     ['done', worked(me), [agreed], refusing([usedUp])],
-    ['done', worked(me), switchedOff, refusing()],
     // An operation that names the file for a line of its own.
     [storeTexts.held(log), worked(me), [agreed], refusing([], { kind: 'failed', text: storeTexts.held(log) })],
   ]
@@ -359,12 +358,6 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
   }
 })
 
-/** What stands in the state once `unchecked` was typed. */
-const switchedOff: [string, unknown][] = [
-  ['heldWork', 'shop'],
-  ['uncheckedSession', 'shop-1'],
-]
-
 // The refusals of a handler
 
 test('one override passes no refusal of a call that one of them refuses for good, and is used up by it', async () => {
@@ -374,13 +367,6 @@ test('one override passes no refusal of a call that one of them refuses for good
   expect(text).toContain('The folder is shut.')
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused'])
-})
-
-test('an unchecked session passes and logs each refusal of a call at once, also of an agent', async () => {
-  const engine = makeCaller(worked(me))
-  for (const [key, value] of switchedOff) engine.state.set(key, value)
-  expect((await call(engine, refusing([usedUp]), 'agent')).exitCode).toBe(0)
-  expect(logged(engine)).toEqual(['unchecked', 'unchecked'])
 })
 
 // What is typed

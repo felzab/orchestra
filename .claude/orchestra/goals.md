@@ -13,10 +13,8 @@ again after its first showing, are not built.
 **P5 · One grammar, held by a test (adds to G3).** Every page of one kind has one shape, and a test
 holds the shape where no schema already holds it: a checklist's fields.
 
-**P6 · What a load costs is counted.** One figure is compared between versions: the
-time the plugin adds per tool call, taken by the same command before and after, in one sitting each.
-Three more are recorded at each release, each by one named command: the tokens each agent type
-loads before its first action, the test suite's seconds, and the evaluation's score and cost.
+**P6 · What a load costs is counted.** One figure is compared between versions: the time the plugin
+adds per tool call, taken by `checks/baseline/speed.py` before and after, in one sitting each.
 
 **P7 · Nothing only for agents, in its narrowed form (adds to G9).** The product exists for
 agents, so G9 applies here to the repository's own upkeep: a check that exists only because

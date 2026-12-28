@@ -55,8 +55,6 @@ async function make(
     cwd: agentId === 'a1' || agentId === 'a2' ? tree(agentId) : '/shop',
   })
   engine.state.set('heldWork', 'shop')
-  // The person switched orchestra's own refusals off, which ends no rule of theirs.
-  engine.state.set('uncheckedSession', 'shop-1')
   const asked: string[] = []
   const $ = {
     ...engine.$,

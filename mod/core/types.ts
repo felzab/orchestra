@@ -155,7 +155,7 @@ export type Outcome =
   | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
 
 /**
- * A refusal of the handler's own that `override` or `unchecked` may pass, given once it has read the call's state and
+ * A refusal of the handler's own that `override` may pass, given once it has read the call's state and
  * judged it, with nothing written yet. Where the dispatch passes it, `goOn` does the rest of the work from that same read,
  * so what was judged is what is written.
  */
@@ -164,7 +164,7 @@ export interface Passable {
   readonly refusal: Refusal & { readonly isPassable: true }
   /** The other refusals of the same read, which a pass passes with it. One that nobody can pass counts before them all. */
   readonly others: readonly Refusal[]
-  /** The name of the work whose state was judged, which decides the pass and holds its line. */
+  /** The name of the work whose state was judged, whose log holds the line of the pass. */
   readonly work: string
   readonly goOn: () => Promise<Outcome>
 }
@@ -175,7 +175,7 @@ export interface Refusal {
   readonly reason: string
   /** What the person types in place of the call, or `null`. */
   readonly instead: string | null
-  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  /** Whether `override` passes it once. */
   readonly isPassable: boolean
 }
 
@@ -301,7 +301,7 @@ export interface BriefPart {
  */
 export interface BriefRefusal {
   readonly name: string
-  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  /** Whether `override` passes it once. */
   readonly isPassable: boolean
   /** One sentence, or `null`. */
   readonly ask: (facts: RefusalFacts) => Promise<string | null>
@@ -416,7 +416,7 @@ export interface LandingFacts {
 /** A reason for which a landing is refused before it merges anything. */
 export interface LandingCheck {
   readonly name: string
-  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  /** Whether `override` passes it once. */
   readonly isPassable: boolean
   /** One sentence, or `null`. */
   readonly ask: (facts: LandingFacts) => Promise<string | null>

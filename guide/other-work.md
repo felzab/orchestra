@@ -8,8 +8,6 @@
   in a copy there or once you have noted what stood there, since Git keeps none of it. Name what it did not give, such as
   a picture that could not be fetched, as missing.
 - **Drafts of a look or of an arrangement** are shown as `asking.md` says.
-- **Instructions** are followed once, from the first step to the last, by one more fresh agent that has the document
-  alone.
 - **What people look at,** on a screen or on paper: go by `../checklists/visual.md`, measure each contrast by the formula
   of WCAG 2.2, never by eye, and tell them what you could not see. A Word file or slides you see as a PDF made without a
   window, such as by `soffice --headless --convert-to pdf --outdir <new folder> <file>`.

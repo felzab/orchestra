@@ -185,9 +185,9 @@ export async function answerAgentCall<E extends ToolCallInput>(
     deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved, live.work)).text,
   })
   const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
-  // Two agents would write one record, so neither `override` nor `unchecked` passes this.
+  // Two agents would write one record, so `override` does not pass this.
   if (name !== null && (await hasStarted($, live.folder, name))) return deny(standing(dispatchRefusals.started(name)))
-  /** A call with no order of its own, or of another type than its order's, which `override` and `unchecked` pass. */
+  /** A call with no order of its own, or of another type than its order's, which `override` passes. */
   const refuseUnordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
     if (!(await passes($, tool, call, [refusal], unsaved, live.work))) return deny(refusal)
@@ -403,7 +403,7 @@ async function claimRecord(
   return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit }, path }
 }
 
-/** A refusal that neither `override` nor `unchecked` passes. */
+/** A refusal that nothing passes. */
 const standing = (reason: string): Refusal => ({ reason, instead: null, isPassable: false })
 
 /**

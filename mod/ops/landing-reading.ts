@@ -851,7 +851,7 @@ export function isPassed(log: readonly LogLine[], commit: string, opening: strin
     .slice(since.findLastIndex((line) => line.kind === 'landed') + 1)
     .some(
       ({ kind, refusal }: LogLine & { readonly refusal?: unknown }) =>
-        (kind === 'overridden' || kind === 'unchecked') && typeof refusal === 'string' && refusal.startsWith(opening),
+        kind === 'overridden' && typeof refusal === 'string' && refusal.startsWith(opening),
     )
 }
 

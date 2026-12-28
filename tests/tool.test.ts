@@ -16,9 +16,9 @@ test('an agent is refused what the coordinator may call', async () => {
 })
 
 test('the coordinator is refused what the person alone may call', async () => {
-  const unchecked = { ...fromCoordinator, tool: toolOf('unchecked') } as ToolCallInput
-  const { deny = '' } = (await answerTool(makeCaller().$, unchecked, run)) ?? {}
-  expect(deny).toContain('The person can type /orchestra:do unchecked.')
+  const remove = { ...fromCoordinator, tool: toolOf('remove') } as ToolCallInput
+  const { deny = '' } = (await answerTool(makeCaller().$, remove, run)) ?? {}
+  expect(deny).toContain('The person can type /orchestra:do remove.')
 })
 
 test('a tool answers with the text, also where another plugin gives the words that consent to it', async () => {

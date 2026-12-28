@@ -30,7 +30,6 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 | `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen. In a work above about 5,000 lines one more agent joins at either level. A work that goes by a plan is always checked thoroughly | `auto`, `simple`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
-| `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own. In auto and plan mode it is always 120 seconds | a whole number from 10 to 600 | `120` | `person` |
 
 ### What is kept
 
@@ -232,13 +231,10 @@ as after an install that a shell command made. For a file that has to stay untou
 
 ## Passing a refusal
 
-Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once, there are two ways past it,
-and each pass is a line in the work's log:
-
-- `/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once. Claude can
-  call it too, and the conversation then shows you the refusal and the reason. It passes none of an agent's.
-- `/orchestra:do unchecked` passes each of them in this session, an agent's too, until you type
-  `/orchestra:do unchecked state=off`, clear or leave the conversation, or close Claude Code. Claude cannot call it.
+Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once,
+`/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once, and the pass
+is a line in the work's log. Claude can call it too, and the conversation then shows you the refusal and the reason. It
+passes none of an agent's.
 
 These refusals can be passed:
 
@@ -259,16 +255,15 @@ These refusals can be passed:
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
 - a push of the work's Git branch while the project's own check has not passed on its newest commit;
-- a page for questions that could be asked in the dialog;
-- an agent's change of a file that another agent holds, by `unchecked` alone.
+- a page for questions that could be asked in the dialog.
 
-One refusal is passed by neither of the two: that of a command, or of a script Claude writes, that has a browser compute on
-the graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
+`override` does not pass the refusal of a command, or of a script Claude writes, that has a browser compute on the
+graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
 computer. Where your project needs the card, as a game does, Claude asks you in a dialog, and your yes there holds for this
 work.
 
-Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
-that publishes, and of a landing over changes of yours that are in no Git commit.
+Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places or of a file
+that another agent holds, of an agent that publishes, and of a landing over changes of yours that are in no Git commit.
 
 ## Calling orchestra from a script
 

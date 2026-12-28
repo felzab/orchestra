@@ -1,8 +1,8 @@
-// Which refusals `override` and `unchecked` pass, each met by the call that meets it in a session and passed by the
+// Which refusals `override` passes, each met by the call that meets it in a session and passed by the
 // operation itself. Held elsewhere: the dispatch by dispatch.test.ts, an order by brief.test.ts and brief-claims.test.ts, a
-// path another writer holds by claims.test.ts, a planted reason of a landing by land.test.ts, the person's rules on an
-// agent's copy by file-rules.test.ts, an agent's change outside its places by edit-fence.test.ts, and a folder another
-// conversation took by do.test.ts and takeover.test.ts.
+// planted reason of a landing by land.test.ts, the person's rules on an agent's copy by file-rules.test.ts, an agent's
+// change outside its places by edit-fence.test.ts, and a folder another conversation took by do.test.ts and
+// takeover.test.ts.
 import type { AgentInfo, EngineInterface, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
@@ -92,9 +92,9 @@ async function shop({ root = '/shop', isWindows = false, runs = false, denied }:
 }
 type Shop = Awaited<ReturnType<typeof shop>>
 
-/** Lets the next refusal pass, or every one, as Claude and the person do it. */
-async function pass({ $ }: Shop, by: 'override' | 'unchecked'): Promise<void> {
-  const call = by === 'override' ? callOf(by, 'coordinator', { reason: 'The person agreed.' }) : callOf(by, 'person')
+/** Lets the next refusal pass, as Claude does it. */
+async function pass({ $ }: Shop): Promise<void> {
+  const call = callOf('override', 'coordinator', { reason: 'The person agreed.' })
   expect((await answerCall($, makeRegistry($), call, run)).exitCode).toBe(0)
 }
 
@@ -131,25 +131,23 @@ test("override passes the coordinator's change of the main checkout and each gua
     const refused = await call(made)
     expect(refused).toContain(words)
     expect(refused).toContain('call "override"')
-    await pass(made, 'override')
+    await pass(made)
     expect([words, await call(made)]).toEqual([words, null])
     expect(await call(made)).toContain(words)
   }
 })
 
-test("override leaves an agent's guarded command refused and passes the coordinator's next one, and unchecked passes both", async () => {
+test("override leaves an agent's guarded command refused and passes the coordinator's next one", async () => {
   const made = await shop()
   const command = 'git clean -fd'
-  await pass(made, 'override')
+  await pass(made)
   const refused = await shell(made, command, 'a7')
   expect(refused).toContain('git clean')
   expect(refused).not.toContain('override')
   expect(await shell(made, command)).toBeNull()
-  await pass(made, 'unchecked')
-  expect([await shell(made, command, 'a7'), await shell(made, command)]).toEqual([null, null])
 })
 
-test('neither override nor unchecked passes a denied path, another branch, a running agent, a refused place or a publishing agent', async () => {
+test('override passes no denied path, another branch, a running agent, a refused place or a publishing agent', async () => {
   const land = (shop: Shop) => operate(shop, 'land', { agent: 'S1-BUILD' })
   const cases: readonly (readonly [string, (shop: Shop) => Promise<string | null>, Setting?])[] = [
     ['forbid Claude to change "src/till.ts"', land, { denied: '/shop/src/till.ts' }],
@@ -180,14 +178,12 @@ test('neither override nor unchecked passes a denied path, another branch, a run
     ],
   ]
   for (const [words, call, setting] of cases) {
-    for (const by of ['override', 'unchecked'] as const) {
-      const made = await shop(setting)
-      await pass(made, by)
-      const refused = await call(made)
-      expect([by, refused]).toEqual([by, expect.stringContaining(words)])
-      expect(refused).not.toContain('override')
-      expect(logged(made)).not.toContain('landed')
-    }
+    const made = await shop(setting)
+    await pass(made)
+    const refused = await call(made)
+    expect(refused).toContain(words)
+    expect(refused).not.toContain('override')
+    expect(logged(made)).not.toContain('landed')
   }
   // Nothing but the reason keeps the work from landing.
   expect(await land(await shop())).toBeNull()

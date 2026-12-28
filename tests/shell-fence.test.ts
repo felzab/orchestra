@@ -489,7 +489,7 @@ test('what only holds the words of publishing passes, and PowerShell is read for
 interface CardSetting {
   readonly agentId?: string
   readonly rulings?: readonly Partial<Ruling>[]
-  /** What `override` and `unchecked` leave in the state. */
+  /** What `override` leaves in the state. */
   readonly state?: Readonly<Record<string, string>>
 }
 
@@ -595,7 +595,6 @@ test("only the person's own yes in the dialog allows the card, to the coordinato
     ['a yes that Claude wrote down', { rulings: [{ ...allowed, source: 'chat' }] }, false],
     ['a yes to another question', { rulings: [{ ...allowed, question: 'Which tea?' }] }, false],
     ['override', { state: { passOnce: 'the person agreed' } }, false],
-    ['unchecked', { state: { uncheckedSession: 'shop-1' } }, false],
   ]
   for (const [label, setting, isRun] of cases) {
     for (const agentId of [undefined, 'a1']) {

@@ -112,13 +112,9 @@ async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }
     plugin: { root },
     agent: { list: () => Promise.resolve([]) },
   } as unknown as EngineInterface
-  /** What `override` leaves, and what `unchecked` leaves. */
+  /** What `override` leaves. */
   const passOnce = () => values.set('passOnce#', 'the person agreed')
-  const switchOff = () => {
-    values.set('heldWork#', 'shop')
-    values.set('uncheckedSession#', 'shop-1')
-  }
-  return { ...engine, $, values, passOnce, switchOff }
+  return { ...engine, $, values, passOnce }
 }
 
 /** The call `brief` gives for an order. */
@@ -390,31 +386,28 @@ test("a plan session's build gets the goals, an order's own paths choose its pag
   expect((await dispatch(plain.$, callFor(build))).made[0]).not.toHaveProperty('isolation')
 })
 
-// What override and unchecked pass
+// What override passes
 
-test('override and unchecked pass a call without an order and one of another type, which go on as made', async () => {
+test('override passes a call without an order and one of another type, which go on as made', async () => {
   const cases = [
     { ...callFor(build), name: 'S9-BUILD' },
     { ...callFor(build), subagent_type: 'orchestra:runner' },
   ]
   for (const fields of cases) {
-    for (const pass of ['override', 'unchecked'] as const) {
-      const folder = await folderOf({ orders: [build] })
-      if (pass === 'override') folder.passOnce()
-      else folder.switchOff()
-      const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
-      // With nothing noted of it.
-      const same = { tool: 'Agent', tool_use_id: 'u1', ...fields, model: 'fable', effort: 'low' }
-      expect([pass, made]).toEqual([pass, [same]])
-      expect(result).toEqual({ result: 'started' })
-      expect(logged(folder)).toEqual([pass === 'override' ? 'overridden' : 'unchecked'])
-      expect(folder.files.has(recordOf)).toBe(false)
-      if (pass === 'override') expect(folder.values.get('passOnce#')).toBeNull()
-    }
+    const folder = await folderOf({ orders: [build] })
+    folder.passOnce()
+    const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
+    // With nothing noted of it.
+    const same = { tool: 'Agent', tool_use_id: 'u1', ...fields, model: 'fable', effort: 'low' }
+    expect(made).toEqual([same])
+    expect(result).toEqual({ result: 'started' })
+    expect(logged(folder)).toEqual(['overridden'])
+    expect(folder.files.has(recordOf)).toBe(false)
+    expect(folder.values.get('passOnce#')).toBeNull()
   }
 })
 
-test('neither override nor unchecked passes a name that has started', async () => {
+test('override does not pass a name that has started', async () => {
   const refusals = {
     started: (folder: Awaited<ReturnType<typeof folderOf>>) => {
       folder.files.set(recordOf, ended)
@@ -432,20 +425,17 @@ test('neither override nor unchecked passes a name that has started', async () =
     },
   }
   for (const [what, prepare] of Object.entries(refusals)) {
-    for (const pass of ['override', 'unchecked'] as const) {
-      const folder = await folderOf({ orders: [build] })
-      const fields = await prepare(folder)
-      if (pass === 'override') folder.passOnce()
-      else folder.switchOff()
-      const { made, deny } = await dispatch(folder.$, fields)
-      expect([what, pass, made]).toEqual([what, pass, []])
-      expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
-      expect(deny).toContain('call brief with after="S1-BUILD"')
-      expect(deny).not.toContain('override')
-      expect(logged(folder)).toEqual(['refused'])
-      // A refusal that stands uses the pass up.
-      if (pass === 'override') expect(folder.values.get('passOnce#')).toBeNull()
-    }
+    const folder = await folderOf({ orders: [build] })
+    const fields = await prepare(folder)
+    folder.passOnce()
+    const { made, deny } = await dispatch(folder.$, fields)
+    expect([what, made]).toEqual([what, []])
+    expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
+    expect(deny).toContain('call brief with after="S1-BUILD"')
+    expect(deny).not.toContain('override')
+    expect(logged(folder)).toEqual(['refused'])
+    // A refusal that stands uses the pass up.
+    expect(folder.values.get('passOnce#')).toBeNull()
   }
 })
 
