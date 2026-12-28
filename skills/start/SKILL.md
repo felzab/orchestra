@@ -103,8 +103,9 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
   or does not fit, and count nothing of it without that word.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Press what can be pressed on it, and walk it once by the Tab key alone. Start a
-  browser with `--headless --disable-gpu`, for pressing also with `--remote-debugging-port=0 --user-data-dir=<new folder>`
-  and a script of your own, and nothing that opens a window.
+  browser with `--headless --disable-gpu`, for pressing also with
+  `--remote-debugging-port=0 --user-data-dir=<new folder> --disable-features=msImplicitSignin` and a script of your own,
+  and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
 - Write no test for what another test or check already catches. See each test of what matters fail once, at most three
