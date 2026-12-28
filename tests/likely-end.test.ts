@@ -60,11 +60,12 @@ const own: readonly Made[] = [
   { start: -300, check: -262, end: -253 },
 ]
 
-function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {} }: { readonly share?: number | 'none'; readonly holder?: string; readonly files?: Record<string, string> } = {}) {
+function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {}, waits }: { readonly share?: number | 'none'; readonly holder?: string; readonly files?: Record<string, string>; readonly waits?: number } = {}) {
   const works = past.map((one, index) => filesOf(`old-${String(index)}`, one))
   const standing = open === null ? {} : { ...filesOf('shop', open), [held]: JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }) }
   const engine = inProject(makeCaller({ now, files: Object.assign({ '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }, ...works, standing, files) as Record<string, string> }))
   if (open !== null) engine.state.set('heldWork', 'shop')
+  if (waits !== undefined) engine.state.set('waitsForPerson', waits)
   const submitted: string[] = []
   const running: string[] = []
   const $ = {
@@ -211,6 +212,10 @@ test('the weekly stop holds back the end of a work whose check is still to go ou
     expect([name, await folder.call('estimate')]).toEqual([name, expect.stringContaining(says)])
     expect([name, (await folder.call('status')).includes('Probably done around')]).toEqual([name, name.endsWith('check is out')])
   }
+  // Once the week has begun anew it waits for the person, and from elsewhere nobody can tell what holds.
+  const asks = { [`${data}/my-settings.json`]: JSON.stringify({ continueAfterReset: false }) }
+  expect(await folderOf(own, { start: -10 }, { share: 2, files: asks, waits: 95 }).call('estimate')).toContain(texts.noEndNow({ kind: 'anew' }))
+  expect(await folderOf(own, { start: -10 }, { share: 94, holder: 'other' }).type()).toContain(texts.noEndNow({ kind: 'elsewhere' }))
 })
 
 test('it says what the work and the last ones took of the week, in the whole points that the account gives', async () => {

@@ -10,8 +10,9 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { fewestInPart } from '../mod/ops/likely-end.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
-import { dispatchRefusals } from '../mod/text/dispatch.ts'
+import { dispatchRefusals, holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts as closeTexts } from '../mod/text/end.ts'
+import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
@@ -1546,6 +1547,52 @@ test('a later wish is checked by a fresh agent where the one who knows the work 
   expect(text).toContain('send `CHECK-2`, who knows the work')
   folder.change('cocoa.ts', lines(3))
   expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
+})
+
+test('a message that a hold kept back closes once a fresh agent has it, and another one waits on', async () => {
+  const folder = folderOf()
+  await checked(folder, 'A sum is 2 cents short.')
+  const message = `Mended at ${folder.change('till.ts', lines(60))}.`
+  const file = `${shop}/messages/CHECK.md`
+  const [earlier, other] = ['2026-01-02T03:04:05+00:00', '2026-01-02T03:05:05+00:00']
+  folder.files.set(file, [[earlier, message], [other, 'Is it dear?']].map(([at = '', text = '']) => `## ${at} · round 2 · coordinator\n\n\`\`\`\n${text}\n\`\`\`\n`).join(''))
+  const entry = (id: string, at: string): string =>
+    `${JSON.stringify({ id, at, event: 'open', kind: 'message', text: holdTexts.message('CHECK', file, at), holder: 'coordinator', trigger: 'go-on', agent: 'CHECK' })}\n`
+  folder.files.set(`${shop}/ledger/0001.jsonl`, entry('L-1', earlier) + entry('L-2', other))
+  await folder.rest('CHECK')
+  expect(await folder.wake('CHECK', message)).toContain(freshCheckTexts.rests('CHECK'))
+  const closes = [...folder.files].flatMap(([path, text]) => (path.startsWith(`${shop}/ledger/`) ? text.trim().split('\n') : [])).map((line) => JSON.parse(line) as JsonObject)
+  expect(closes.filter(({ event }) => event === 'close')).toEqual([expect.objectContaining({ id: 'L-1', how: 'moot' })])
+})
+
+test('a page that still waits is named with each question that stands in no list, and one that was answered is not', async () => {
+  const at = '2026-01-02T03:04:05+00:00'
+  const round = (state: 'waiting' | 'answered' | 'replaced', number = 1) => ({
+    ...{ round: number, at, state, ruling: null },
+    items: [{ number: 1, kind: 'approve', question: `Is header ${String(number)} right?` }, { number: 2, kind: 'choose', question: 'Blue or red?', entry: 'L-1' }],
+  })
+  const askedOn = (link: string | null, ...rounds: readonly ReturnType<typeof round>[]) => ({
+    [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-1', link, rounds }),
+  })
+  const link = 'https://claude.ai/header'
+  const file = '/home/ada/.cache/orchestra/shop/shop-1/pages/aaaa-2.html'
+  const unless = 'unless you have already answered it in the chat'
+  for (const [name, files, waits] of [
+    ['published', askedOn(link, round('waiting')), `- 1 question waits for you on this page, ${unless}: ${link}`],
+    ['a file alone', { ...askedOn(null, round('replaced'), round('waiting', 2)), [file]: 'A page' }, `- 1 question waits for you on this page, ${unless}: ${file}`],
+    ['a file that is gone', askedOn(null, round('waiting')), `- 1 question waits for you on a page, ${unless}. If you no longer find it, ask Claude for it.`],
+    ['answered', askedOn(link, round('answered')), null],
+  ] as const) {
+    const folder = folderOf()
+    await checked(folder, 'It adds up.')
+    const question = { id: 'L-1', at, event: 'open', kind: 'question', text: 'Blue or red?', holder: 'person' }
+    for (const [path, text] of Object.entries({ [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(question)}\n`, ...files })) folder.files.set(path, text)
+    const { text, exitCode } = await folder.call('end')
+    expect([name, exitCode, text.split('Blue or red?').length]).toEqual([name, 0, 2])
+    const own = `  - Is header ${name === 'a file alone' ? '2' : '1'} right?`
+    if (waits === null) expect([name, text.includes('right?')]).toEqual([name, false])
+    else expect([name, text]).toEqual([name, expect.stringContaining(`${waits}\n  ${endWaitingTexts.answer}\n${own}`)])
+  }
 })
 
 test('a fresh agent in place of one with a harm alone has that harm, and one in place of a further check sends out nobody fresh', async () => {

@@ -79,6 +79,41 @@ test('what a work left as it is stands apart from what waits, for Claude alone, 
   expect(await blocksWith(6)).toEqual([waits, [startLeftTexts.manyLetStand(6)]])
 })
 
+test('of many findings that an earlier version left the first important ones are named, and what is about orchestra is a number', async () => {
+  const list = `${data}/waiting/${await keyOf('/left')}`
+  const entry = (id: number, more: object) => ({ id: `L-${String(id)}`, at: recorded.createdAt, work: 'old', movedAt: recorded.createdAt, ...more })
+  const found = (id: number, holder: string, weight?: string) =>
+    entry(id, { kind: 'finding', text: `Fault ${String(id)} (src/a.ts :: total)`, holder, ...(weight === undefined ? {} : { class: weight }) })
+  const said = async (...entries: readonly object[]): Promise<readonly string[]> => {
+    const files = Object.fromEntries(entries.map((one, index) => [`${list}/old-L-${String(index)}.json`, JSON.stringify(one)]))
+    const { $ } = inProject(makeCaller({ root: '/left', files: { '/left/a.txt': '', ...files } }), '/left')
+    const { text } = await begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)()
+    return text.split(`${startLeftTexts.waits}\n`)[1]?.split(`\n${statusTexts.isShort}`)[0]?.split('\n') ?? []
+  }
+  const many = 'findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some repaired, type `/orchestra:start` and say which.'
+  const step = entry(1, { kind: 'step', text: 'Ask for the logo', holder: 'person' })
+  const theirs = Array.from({ length: 9 }, (_, index) => found(index + 2, 'person', index < 2 ? 'minor' : 'important'))
+  expect(await said(step, ...theirs)).toEqual([
+    '- old-L-1: "Ask for the logo" (step, waits for you, left by the work old)',
+    `- 9 ${many} 7 of them are rated important, and all of these matter equally. Here are the 5 that were found first:`,
+    ...[4, 5, 6, 7, 8].map((id) => `  - Fault ${String(id)}.`),
+    '  The remaining 2 are not rated important.',
+  ])
+  // What nobody has weighed may matter, so it stands by itself, and it does not make five others many.
+  const claudes = Array.from({ length: 5 }, (_, index) => found(index + 2, 'coordinator', 'minor'))
+  expect(await said(...claudes, found(7, 'coordinator'))).toHaveLength(6)
+  expect(await said(...claudes, found(7, 'coordinator'), found(8, 'coordinator', 'minor'))).toEqual([
+    expect.stringContaining('- old-L-7: "Fault 7'),
+    `- 6 ${many} None of them is rated important.`,
+  ])
+  // The one that says so names what else is about orchestra, but for one that matters.
+  const report = entry(9, { kind: 'finding', text: "One to report, faults of orchestra's own: the picture is grey (L-2), as beside (L-3)", holder: 'coordinator' })
+  expect(await said(found(2, 'coordinator', 'minor'), found(3, 'coordinator', 'important'), report)).toEqual([
+    expect.stringContaining('- old-L-3: "Fault 3'),
+    expect.stringMatching(/^- 2 notes are about orchestra itself and not about your project\. Nothing of that was sent/),
+  ])
+})
+
 const [first] = recorded.sessions
 const branchOf = (id: string): string => `worktree-agent-${id}`
 const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`

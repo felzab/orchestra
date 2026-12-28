@@ -416,6 +416,8 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     readonly records?: Readonly<Record<string, string>>
     /** Whether the base here has a commit of its own. */
     readonly isApart?: true
+    /** Whether the person has changed a file that the newer commits change too, so that nothing is switched either. */
+    readonly isInWay?: true
     readonly folder?: string
     readonly moves?: true
     readonly said: string | null
@@ -424,6 +426,7 @@ test('open brings the base up to what was fetched before it cuts the branch, and
   }[] = [
     { name: 'new work', moves: true, said: 'was 2 commits behind origin/main', at: 'origin/main' },
     { name: 'a commit of its own', isApart: true, said: 'does not have those 2 commits', at: 'main' },
+    { name: 'a change of the person in the way', isInWay: true, said: 'origin/main, and could not be brought up to it. Git stopped with these words' },
     { name: 'the person said no', input: { ...asked('build'), base: 'main' }, said: null, at: 'origin/main' },
     { name: 'a session that has its branch in the record', records: { [`${data}/shop/work.json`]: begun }, said: null },
     { name: 'it only reads', input: asked('research'), said: null },
@@ -441,7 +444,7 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     },
     { name: 'a linked worktree', folder: '/till', said: null },
   ]
-  for (const { name, input = asked('build'), records, isApart, folder = '/shop', moves, said, at } of cases) {
+  for (const { name, input = asked('build'), records, isApart, isInWay, folder = '/shop', moves, said, at } of cases) {
     const shop = placeOf({ git: 'has', records })
     const git = (...args: readonly string[]) => {
       expect([args, shop.made.run('/shop', args).exitCode]).toEqual([args, 0])
@@ -455,6 +458,7 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     git('push', 'origin', 'main')
     for (const words of ['switch --detach main~2', 'branch -D main', 'switch -c main']) git(...words.split(' '))
     if (isApart) commit('mine\n')
+    if (isInWay) shop.files.set('/shop/a.txt', 'mine\n')
     if (folder !== '/shop') git('worktree', 'add', '-b', 'till', folder)
     const before = shop.made.commitOf('refs/heads/main')
     const calls: string[] = []
@@ -465,13 +469,14 @@ test('open brings the base up to what was fetched before it cuts the branch, and
     const root = () => Promise.resolve(folder)
     const $ = { ...shop.$, session: { ...shop.$.session, root }, process: { ...shop.$.process, run } }
     const { text, exitCode } = await open({ $ }, input)
-    expect([name, exitCode, text.includes('origin/main')]).toEqual([name, 0, said !== null])
+    expect([name, exitCode, text.includes('origin/main')]).toEqual([name, isInWay ? 1 : 0, said !== null])
     expect(text).toContain(said ?? '')
     expect([name, shop.made.commitOf('refs/heads/main')]).toEqual([
       name,
       moves ? shop.made.commitOf('refs/remotes/origin/main') : before,
     ])
     if (at !== undefined) expect([name, shop.made.commitOf('shop-1')]).toEqual([name, shop.made.commitOf(at)])
+    if (isInWay) expect(shop.files.get('/shop/a.txt')).toBe('mine\n')
     expect(calls.filter((words) => words.startsWith('git fetch'))).toEqual([])
   }
 })
