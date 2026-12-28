@@ -18,11 +18,6 @@ const amount = (isCut: boolean): string => (isCut ? 'at least' : 'about')
 /** Each path in quotes, so that a line break in a name words no line of its own. */
 const listed = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
 
-/** Of files that Claude changed and no commit holds yet. */
-const mayBeTheirs =
-  'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
-  'ask them whose it is before you commit it.'
-
 /** The same, and of many the first few with the number of the rest. */
 function listedInGit(paths: readonly string[]): string {
   const rest = paths.length - namedAtMost
@@ -141,22 +136,21 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
 }
 
 export const folderTexts = {
-  /** What the coordinator left half made. `mixed` are those of them that held a change of the person's before. */
-  halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
-    `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
-    (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
-    `${mayBeTheirs} ` +
-    'Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
-    'it by guide/own-change.md before anything else goes out for it.',
+  /** What changed since the work that is gone on with began. Claude writes files by commands too, so nothing tells whose it is. */
+  halfMade: (paths: readonly string[]): string =>
+    `- These files changed after this work had begun, and no commit holds that yet: ${listedInGit(paths)}. Claude changed ` +
+    'them for the work, or the person did since. Look with `git diff HEAD`, and into each new file, at whose it is, and ' +
+    "where that does not show, ask the person before you commit it. Finish what is Claude's by guide/own-change.md before " +
+    'anything else goes out for it.',
   /** The same of a work that waits while a new one begins. `branch` is the one of its session, or `null`. */
-  halfMadeOf: (work: string, branch: string | null, paths: readonly string[], mixed: readonly string[]): string =>
-    `- Claude left these files half made for the work ${JSON.stringify(work)}, and no commit holds them yet: ${listed(paths)}. ` +
-    `${mayBeTheirs} Look with \`git diff HEAD\`. ` +
+  halfMadeOf: (work: string, branch: string | null, paths: readonly string[]): string =>
+    `- These files changed after the work ${JSON.stringify(work)} had begun, and no commit holds that yet: ` +
+    `${listedInGit(paths)}. Claude changed them for that work, or the person did since. ` +
     (branch === null
       ? 'Leave them as they are.'
-      : 'Before you call `open` for new work, commit them by their paths as unfinished where the folder stands on the Git ' +
-        `branch ${branch}, and on any other branch leave them as they are.`) +
-    (mixed.length === 0 ? '' : ` The person had changed ${listed(mixed)} before, so ask them first what of it is theirs.`),
+      : 'Look with `git diff HEAD`, and into each new file, at whose it is, and where that does not show, ask the person. ' +
+        `Before you call \`open\` for new work, commit what is Claude's by its paths as unfinished where the folder stands on ` +
+        `the Git branch ${branch}. On any other branch, and what is the person's, leave as it is.`),
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +

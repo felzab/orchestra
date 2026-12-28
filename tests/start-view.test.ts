@@ -297,7 +297,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
   expect((await begin(project)).text, 'however long the lines of the person are').toContain(left)
 })
 
-test('what Claude left half made is named as its own, and what the person changed as theirs', async () => {
+test('what changed after the work began is told apart from what the person had changed before', async () => {
   const project = inProject(engineOf({ '/shop/till.ts': 'one\n', '/shop/sign.ts': 'one\n', '/shop/a.ts': 'one\n' }))
   const { made, files } = project
   const git = (...args: readonly string[]): string => made.run('/shop', args).stdout.trim()
@@ -314,29 +314,19 @@ test('what Claude left half made is named as its own, and what the person change
   const landed = commit('/shop/a.ts', 'two\n')
   const line = (kind: string, fields: object, of = 'shop-1'): string =>
     `${JSON.stringify({ at, kind, session: of, conversation: me, ...fields })}\n`
-  const edit = (name: string, of?: string): string => line('ownEdit', { path: `/shop/${name}` }, of)
-  files.set(
-    `${shop}/log/0001.jsonl`,
-    [
-      edit('a.ts'),
-      line('landed', { agent: null, commit: landed, item: 'S1', paths: ['a.ts'], steps: [] }),
-      ...['till.ts', 'sign.ts', 'new/one.ts'].map((name) => edit(name)),
-      edit('old.ts', 'shop-0'),
-    ].join(''),
-  )
+  files.set(`${shop}/log/0001.jsonl`, line('landed', { agent: null, commit: landed, item: 'S1', paths: ['a.ts'], steps: [] }))
   const unrecorded = commit('/shop/b.ts', 'two\n')
-  // The person changed `a.ts` once Claude's change of it had landed, and `old.ts` is an earlier session's.
   for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
   const { text } = await begin(project)
-  expect(text).toContain(folderTexts.halfMade(['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
+  expect(text).toContain(folderTexts.halfMade(['a.ts', 'till.ts', 'new/', 'old.ts']))
   // Without `HEAD` it would hide what the person has staged, which a commit by the file's path takes along.
   expect(text).toContain('Look with `git diff HEAD`, ')
-  expect(text).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
+  expect(text).toContain('no Git commit yet: "sign.ts". The playback says')
   expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
   // New work would carry them to its own branch, where they counted as the person's.
   const beside = (await begin(project, { new: true })).text
-  expect(beside).toContain(folderTexts.halfMadeOf('shop', 'shop-1', ['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
-  expect(beside).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
+  expect(beside).toContain(folderTexts.halfMadeOf('shop', 'shop-1', ['a.ts', 'till.ts', 'new/', 'old.ts']))
+  expect(beside).toContain('no Git commit yet: "sign.ts". The playback says')
 
   files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
   expect((await begin(project)).text).not.toContain('the log holds none of them')
