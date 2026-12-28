@@ -272,8 +272,8 @@ test('a branch that Claude named as the project does is checked where it stands,
   folder.change('more.ts', lines(400))
   expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
 
-  // Nothing is committed, and only a line that names a place says where to look.
-  for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false]] as const) {
+  // Nothing is committed, and only a line that names a place, or the text itself, says what to look at.
+  for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false], ['The till counts each coupon once. '.repeat(9), false]] as const) {
     const empty = folderOf()
     const opened = await empty.call('open', { ...wish, way: 'simple' })
     const early = await empty.send(opened.text, own, { answer: 'Nothing is here.' })

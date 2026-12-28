@@ -37,8 +37,8 @@ export const checkOrderTexts = {
   follow:
     'Follow each thing that is kept, from where it is written to every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?',
   isFollowing: /\bFollow each thing that is kept\b/i,
-  /** Whether what Claude wrote behind the prompt can name a file, a folder or an address. */
-  namesPlace: /[\\/]|\w\.\w/,
+  /** Whether what Claude wrote behind the prompt can name a file, a folder or an address, or is long enough to be the text itself. */
+  namesPlace: /[\\/]|\w\.\w|[^]{300}/,
   answers: (given: readonly { readonly question: string | null; readonly answer: string; readonly note: string | null }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer, note }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}${note === null ? '' : `\nTheir note: ${note}`}`).join('\n\n'))}`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
@@ -178,7 +178,7 @@ export const simpleTexts = {
 
   /** Why a first check that covers no change does not go out, as where the work stands on another branch or in no commit. */
   nothingToCheck:
-    'This check has nothing to look at: the commit it would get holds no change since the start, and no line behind the prompt names a file, so commit the result where this folder stands, or write behind the prompt where it is, and make the same call again.',
+    'This check has nothing to look at: the commit it would get holds no change since the start, and what stands behind the prompt names no file, so commit the result where this folder stands, or write behind the prompt where it is, or the text itself, and make the same call again.',
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
