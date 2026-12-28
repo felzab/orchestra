@@ -146,9 +146,9 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 
 1. The first call gets the line "Follow each thing that is kept, such as <two of this work>, from where it is written to
    every place that reads it, also where it is told late or put right afterwards. Where do two places not agree?"
-2. One more gets "Make this happen: " with this work's harm; above about 20,000 "Make this happen: I am told that everything
-   is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say before it
-   what only a later one brings.
+2. One more gets "Make this happen: " with this work's harm; from about 20,000 on "Make this happen: I am told that
+   everything is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say
+   before it what only a later one brings.
 3. At `thorough` both of 2 go out, so three in all.
 
 ## 6. The end
