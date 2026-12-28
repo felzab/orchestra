@@ -154,8 +154,10 @@ Call `gate` where the project has a check of its own, then `end`. Once that has 
 where the project takes changes in by pull requests, as its pages or history show: say so and offer one.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
 does a wish that needed no question. Where the check left something serious open, ask them first. Run
-`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. On a refusal or a conflict run
-`git merge --abort`, switch back and tell them what Git said.
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`, and in a Git worktree switch back, since
+no other folder can take the main version meanwhile. Where Git says that another folder has it already, run nothing in
+that folder, but ask them to write in a conversation there: "Merge the Git branch <branch>." On any other refusal or a
+conflict run `git merge --abort`, switch back and tell them what Git said.
 
 Then write the closing message, at most 15 lines and 200 words, without files they never open; but of each folder or
 file new in theirs that they did not name, say in half a sentence what it is for and whether they may delete it:
