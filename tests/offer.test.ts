@@ -5,7 +5,7 @@ import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { loadLimit, makeEngine } from './engine.ts'
 
-/** Who provides a tool or an agent, in the form of checks/payloads/windows/tool.offer.list.mod-tool.json. */
+/** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
 const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
@@ -152,7 +152,7 @@ function listCalls(on: On): string[] {
   return asked
 }
 
-/** checks/payloads/windows/session.measure.with-rate-limits.json */
+/** A measure of the session, as recorded with Claude Code 2.1.352. */
 const measured = (changed: UsageUnit[]): SessionMeasureInput => ({
   context: { tokens: 35465, window: 1_000_000, percent: 4 },
   rateLimits: [{ kind: 'seven_day', percentUsed: 50, resetsAt: '2030-01-01T00:00:00.000Z' }],

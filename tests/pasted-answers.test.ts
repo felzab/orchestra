@@ -1,5 +1,5 @@
 // A page's answers in a prompt: which prompts are recorded without a call, and the text that goes on in the block's place.
-// The events are those of checks/payloads/: a test can import no JSON (docs/platform.md), so what counts of them stands here.
+// The events are as Claude Code gave them in recorded runs.
 import type { EngineInterface, PromptOrigin, PromptSubmitInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Ruling } from '../mod/core/records.ts'

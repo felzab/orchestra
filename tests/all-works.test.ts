@@ -18,7 +18,7 @@ test('an ended work and one of another folder are found, and what is no work to 
     '/mine/work.json': record('linked'),
   }
   const { $ } = makeEngine({ files, links: { [`${data}/linked`]: '/mine' } })
-  const { items, unreadable } = await findAllWorks($, { data, cache: '/cache/orchestra', passedOver: [] })
+  const { items, unreadable } = await findAllWorks($, { data, cache: '/cache/orchestra' })
   expect(items.map(({ name }) => name).sort()).toEqual(['ended', 'shop', 'till'])
   expect(unreadable.map(({ path }) => path.slice(data.length)).sort()).toEqual([
     '/linked',

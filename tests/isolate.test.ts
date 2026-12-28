@@ -22,7 +22,7 @@ import { agentFiles, data, faultsIn, logged, makeCaller, me, recorded, run, with
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
-/** As checks/payloads/windows/vcs.isolate.json holds it, with the id of these tests and the base a live session gives. */
+/** As recorded with Claude Code 2.1.352, with the id of these tests and the base a live session gives. */
 const event = { name: 'agent-a7', from: '/shop', for: 'agent', agentId: 'a7', base: 'head' } as const
 const path = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'

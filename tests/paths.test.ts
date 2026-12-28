@@ -12,17 +12,14 @@ test('without the variables the roots are the usual folders of each system', () 
   expect(paths.rootsOf(linux)).toEqual({
     data: '/home/ada/.local/share/orchestra',
     cache: '/home/ada/.cache/orchestra',
-    passedOver: [],
   })
   expect(paths.rootsOf(macos)).toEqual({
     data: '/Users/ada/Library/Application Support/orchestra',
     cache: '/Users/ada/Library/Caches/orchestra',
-    passedOver: [],
   })
   expect(paths.rootsOf(windows)).toEqual({
     data: 'C:/Users/ada/.local/share/orchestra',
     cache: 'C:/Users/ada/.cache/orchestra',
-    passedOver: [],
   })
 })
 
@@ -32,25 +29,23 @@ test('a variable with an absolute path decides its root on each system', () => {
     expect(paths.rootsOf({ ...system, ...set })).toEqual({
       data: '/srv/data/orchestra',
       cache: '/srv/cache/orchestra',
-      passedOver: [],
     })
   }
   expect(paths.rootsOf({ ...windows, dataHome: 'D:\\data', cacheHome: 'd:/cache/' })).toEqual({
     data: 'D:/data/orchestra',
     cache: 'd:/cache/orchestra',
-    passedOver: [],
   })
 })
 
-test('a variable without an absolute path is named and counts as not set, and an empty one only counts so', () => {
+test('a variable that is empty or holds no absolute path counts as not set', () => {
   for (const dataHome of ['data', './data', '~/data', 'C:\\data']) {
     const roots = paths.rootsOf({ ...linux, dataHome, cacheHome: '' })
-    expect(roots).toEqual({ ...paths.rootsOf(linux), passedOver: ['XDG_DATA_HOME'] })
+    expect(roots).toEqual(paths.rootsOf(linux))
   }
   // Windows takes the second for a folder of whichever drive it stands on, and Claude Code refuses the third.
   for (const cacheHome of ['C:cache', '/c/cache', '\\\\server\\cache']) {
     const roots = paths.rootsOf({ ...windows, dataHome: '', cacheHome })
-    expect(roots).toEqual({ ...paths.rootsOf(windows), passedOver: ['XDG_CACHE_HOME'] })
+    expect(roots).toEqual(paths.rootsOf(windows))
   }
 })
 
@@ -63,7 +58,7 @@ test('a path of any length and any letters becomes a name of 16 characters', asy
   expect(await paths.keyOf(others)).toBe('6a4f356316b82216')
 })
 
-const roots: Roots = { data: '<data>', cache: '<cache>', passedOver: [] }
+const roots: Roots = { data: '<data>', cache: '<cache>' }
 const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', roots }
 const work = '<data>/<work>'
 

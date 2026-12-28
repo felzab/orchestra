@@ -28,7 +28,7 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
 
 const data = '/home/ada/.local/share/orchestra'
 const scope: Scope = {
-  place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots: { data, cache: '', passedOver: [] } },
+  place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots: { data, cache: '' } },
   signal: new AbortController().signal,
   patience: { msLeft: 30_000 },
   whatBars: () => Promise.resolve(null),

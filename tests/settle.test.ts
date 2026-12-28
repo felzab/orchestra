@@ -586,7 +586,7 @@ test('what the coordinator raised holds against the same said again, until whoev
 
 test('what an ended work left closes by the same evidence, and as no defect by a verdict of either work', async () => {
   const left = { ...finding, class: 'important', id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
-  const list = waitingFolder({ data, cache: '', passedOver: [] }, await keyOf('/shop'))
+  const list = waitingFolder({ data, cache: '' }, await keyOf('/shop'))
   const old = { ...recorded, name: 'old', sessions: recorded.sessions.map((each) => ({ ...each, branch: 'old-1' })) }
   const leftBy = (reports: Readonly<Record<string, string>>) =>
     shopWith([], { [`${list}/old-L-1.json`]: JSON.stringify(left), [`${data}/old/work.json`]: JSON.stringify(old), ...reports })

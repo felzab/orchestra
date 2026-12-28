@@ -64,8 +64,7 @@ const dialogOf = (given: Readonly<Record<string, string | null>>, labels?: reado
   result: { result: { answers: Object.fromEntries(Object.entries(given).filter(([, words]) => words !== null)) } },
 })
 
-// What the ask tool gave in the runs that checks/payloads/ holds, by the name each file ends with, as
-// checks/payloads/windows/tool.call.AskUserQuestion.main.words.json. A test can import no JSON (docs/platform.md).
+// What the ask tool gave in runs recorded with Claude Code 2.1.354.
 const [colour, size] = ['Which colour?', 'Which size?']
 const own = 'None of these: "7f3" — grün & 日, please'
 const both = call([colour, size])

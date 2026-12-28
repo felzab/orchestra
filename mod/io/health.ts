@@ -33,7 +33,6 @@ import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.t
 import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
-import { storeTexts } from '../text/store.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
@@ -53,11 +52,8 @@ async function describeHealth(
   works?: Promise<Gathered<Work>>,
   settings?: Promise<Settings>,
 ): Promise<readonly string[]> {
-  const { data, cache, passedOver } = scope.place.roots
-  const folders = [
-    ...statusTexts.folders(data, cache),
-    ...passedOver.map((variable) => `- ${storeTexts.passedOver(variable)}`),
-  ]
+  const { data, cache } = scope.place.roots
+  const folders = statusTexts.folders(data, cache)
   const tools = refusedTools().map(({ operation, reason }) => statusTexts.toolRefused(operation, reason))
   const [versions, refusals, faults, files, values, own] = await Promise.all([
     partOf(statusTexts.partVersions, () => describeVersions($)),

@@ -4,7 +4,7 @@ import { answerTool } from '../mod/events/tool.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { makeCaller, run } from './caller.ts'
 
-/** checks/payloads/windows/tool.call.Read.main.json and tool.call.Read.agent.json, with a tool of orchestra's. */
+/** A call as recorded with Claude Code 2.1.352, with a tool of orchestra's. */
 const fromCoordinator = { tool: toolOf('status'), tool_use_id: 'toolu_example0005' } as ToolCallInput
 const fromAgent = { ...fromCoordinator, tool_use_id: 'toolu_example0017', agentId: 'a0000000000000003' }
 

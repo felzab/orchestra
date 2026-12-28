@@ -79,7 +79,7 @@ function sit(files: Readonly<Record<string, string>> = {}): Desk {
   const engine = makeEngine({ files, conversation: 'me' })
   const copy = { vcs: 'git', root: '/shop', defaultBranch: 'trunk' }
   const $ = { ...engine.$, vcs: { detect: () => Promise.resolve(copy) } } as unknown as EngineInterface
-  const roots = { data, cache: '/home/ada/.cache/orchestra', passedOver: [] }
+  const roots = { data, cache: '/home/ada/.cache/orchestra' }
   const call: Call = {
     place: { conversation: 'me', workspace: '/shop', workspaceKey: 'key', roots },
     signal: new AbortController().signal,

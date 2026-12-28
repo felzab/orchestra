@@ -19,7 +19,7 @@ const wanted = blockCases.map(({ mark = {} }) => {
   return { answer: mark.text ?? words ?? mark.pick ?? null, note: mark.note ?? null }
 })
 
-/** A comment as Claude Code hands it on: checks/payloads/windows/prompt.submit.artifact-comment.json, cut short. */
+/** A comment as Claude Code hands it on, recorded with 2.1.352 and cut short. */
 const commented = (comment: string): string =>
   [
     '[Artifact comment sent to Claude]',
@@ -32,7 +32,7 @@ const commented = (comment: string): string =>
     'First read the artifact.',
   ].join('\n')
 
-/** A paste as a terminal hands it on: checks/payloads/windows/prompt.submit.composer-pasted.json. */
+/** A paste as a terminal hands it on, recorded with Claude Code 2.1.354. */
 const pasted = (text: string, id = '0001'): string =>
   `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`
 
