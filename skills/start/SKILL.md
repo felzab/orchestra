@@ -105,9 +105,9 @@ Call `open` with `kind` at `build` unless they want an answer or research alone,
   and a script of your own, and nothing that opens a window.
 - Try things out in a copy outside their project, deleted afterwards, that touches no file or account of theirs and
   reaches no person.
-- See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
-  unasked. Give a test data of its own: one that reads a file they go on changing fails later. Name at the end an older
-  one of theirs that does.
+- Write no test for what another test or check already catches. See each test of what matters fail once, at most three
+  for a wish, also one for what must not be lost or changed unasked. Give a test data of its own: one that reads a file
+  they go on changing fails later. Name at the end an older one of theirs that does.
 - Work out anew each value that follows from others.
 - Before you repair or work around what seems a library's fault, read `${CLAUDE_PLUGIN_ROOT}/guide/dependency-fault.md`.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
