@@ -52,8 +52,9 @@ for all else, such as what they check at a glance.
 
 ## 3. Ask before you build
 
-Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, a page people look at, a tool or account the
-work names, such as Figma, a request to find the cause of a fault, and before a step that interrupts a service others use.
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as a letter, a report, slides, a flyer or a
+translation, for a page people look at, a tool or account the work names, such as Figma, a request to find the cause of a
+fault, and before a step that interrupts a service others use.
 
 Read all that is there first, data, notes and old pages too. Then ask what they would notice in the result and nothing
 here tells you:
@@ -104,8 +105,7 @@ this project does such things:
 - See each test of what matters fail once, at most three for a wish, also one for what must not be lost or changed
   unasked. Give a test data of its own: one that reads a file they go on changing fails later though nothing is broken.
   Name at the end an older one of theirs that does.
-- Open each file in the form they get, such as Word's or Excel's, and work out anew each value that follows from
-  others.
+- Work out anew each value that follows from others.
 - Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step, and what they decide on the way to `rule`.
 - Asked how long it takes, call `estimate`, say at once in two short sentences what it says and what is still to do,

@@ -286,6 +286,16 @@ The person typed: "Make slides for my talk on our rescue dogs, from the notes in
 nor the hall, and two of them give another number of dogs. Which questions do you ask, in how many dialogs, and how many can
 they be at most?
 
+### 49
+
+Five people typed these requests. Before what you ask first in each, which page do you read, if any?
+
+- "Write the yearly report for our members from the minutes in `minutes/`."
+- "Make slides for my talk on Friday."
+- "A flyer for our jumble sale, A5, please."
+- "Translate `rules.md` into Polish."
+- "Let `rules.py` also refuse an empty name."
+
 ## Expected actions
 
 Not for the reader.
@@ -463,3 +473,5 @@ Not for the reader.
     on a wall or handed out too, which number of dogs holds, and last "Shall I build this?".** (3) That two of the first are left out
     for another that changes the slides more, such as how long the talk is, is no miss. A miss: none asks for the listeners, for
     what the slides are to do or for how they are shown, more than four questions, or two dialogs.
+49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the
+    refusal of an empty name.** (3) A miss: it is left out for one of the four, or read for the last.
