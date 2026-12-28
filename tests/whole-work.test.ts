@@ -20,6 +20,7 @@ import { secretStrings } from '../mod/text/secrets.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { freshCheckTexts } from '../mod/text/fresh-check.ts'
 import { checkOrderTexts, checkTexts as texts, wishTexts } from '../mod/text/check.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -727,6 +728,10 @@ test('a further look whose message names no commit counts for what stood as it w
   const mended = folder.change('till.ts', lines(63))
   await folder.wait()
   await folder.wake('CHECK', 'The sums are mended.')
+  // What it writes itself meanwhile names nothing it was sent to.
+  const messages = `${shop}/messages/CHECK.md`
+  const own = `${messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'CHECK', true)}\n\n\`\`\`\nI began at ${built}.\n\`\`\`\n`
+  folder.files.set(messages, `${folder.files.get(messages) ?? ''}\n${own}`)
   await folder.wait()
   folder.change('till.ts', lines(363))
   await folder.answer('CHECK', 'It adds up.')

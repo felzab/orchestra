@@ -6,11 +6,11 @@ import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
 import { asHelper, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
-import { messageTexts } from '../text/messages.ts'
+import { messageTexts, senderOf } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
 import { readAtHand } from './at-hand.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
-import { changeText, readJson } from './store.ts'
+import { changeText, readJson, readText } from './store.ts'
 import { readRecord } from './work-record.ts'
 
 /** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
@@ -108,15 +108,25 @@ function entryOf({ at, text, isFromAgent }: { readonly at: string; readonly text
   return [messageTexts.heading(at, round, name, isFromAgent), '', fence, text, fence, ''].join('\n')
 }
 
+/** A message as its file holds it. `sender` is who wrote it, as `senderOf` names them. */
+interface Message {
+  readonly at: string
+  readonly sender: string
+  readonly text: string
+}
+
 /**
  * Each message a messages file holds, in its order, with the time its heading opens with, as `recordMessage` writes it:
  * below its heading, between two fences of the same run of backticks, longer than any run in the text.
  */
-export function messagesOf(file: string): readonly { readonly at: string; readonly text: string }[] {
-  return [...file.matchAll(/^## (\S+) · [^\n]*\n\n(`{3,})\n([\s\S]*?)\n\2$/gm)].map(([, at = '', , text = '']) => ({
-    at,
-    text,
-  }))
+export function messagesOf(file: string): readonly Message[] {
+  return [...file.matchAll(/^## (\S+) · round \d+ · ([^\n]*)\n\n(`{3,})\n([\s\S]*?)\n\3$/gm)].map(([, at = '', sender = '', , text = '']) => ({ at, sender, text }))
+}
+
+/** The messages an agent got, in their order, and none that it wrote itself. */
+export async function messagesTo($: EngineInterface, folder: string, name: string): Promise<readonly Message[]> {
+  const file = await readText($, messagesFile(folder, name))
+  return file.kind === 'found' ? messagesOf(file.value).filter(({ sender }) => sender === senderOf(name, false)) : []
 }
 
 /** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */

@@ -1,13 +1,13 @@
 // The words of the messages between the coordinator and its agents.
 
 /** Who wrote a message of `messages/<NAME>.md`, as its heading names it. */
-const sender = (name: string, isFromAgent: boolean): string =>
+export const senderOf = (name: string, isFromAgent: boolean): string =>
   isFromAgent ? `${name} to the coordinator` : `the coordinator to ${name}`
 
 export const messageTexts = {
   /** The line above each message in `messages/<NAME>.md`. The message follows below it, as it was sent. */
   heading: (at: string, round: number, name: string, isFromAgent: boolean): string =>
-    `## ${at} · round ${String(round)} · ${sender(name, isFromAgent)}`,
+    `## ${at} · round ${String(round)} · ${senderOf(name, isFromAgent)}`,
   /**
    * The line in `messages/<NAME>.md` on a message that Claude Code did not deliver, with its reason on one line. It names
    * the message's time, since another message may stand between the two.

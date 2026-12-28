@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isTest } from '../core/file-kinds.ts'
 import { checkCallOf } from '../core/model.ts'
-import { briefFile, messagesFile, reportPage, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { briefFile, reportPage, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { asHelper, asRuling, type Errand, type Helper, openEntries } from '../core/records.ts'
 import { hasOneHarm, linesOfLargeCheck, lookOf, mostLines, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
@@ -14,7 +14,7 @@ import { readSettings, settingsPath } from '../io/config.ts'
 import { eachFile, listStatus } from '../io/commit-own.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
-import { messagesOf } from '../io/messages.ts'
+import { messagesTo } from '../io/messages.ts'
 import { readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, isFollowing } from '../text/check.ts'
@@ -41,12 +41,6 @@ export async function reportedBy({ folder, files }: Progress, name: string): Pro
   return { pages: looks.map(({ round }) => reportPage(folder, name, round)), seen: looks.at(-1)?.commit ?? null }
 }
 
-/** The messages an agent got, in their order. */
-async function messagesTo($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
-  const file = await readText($, messagesFile(folder, name))
-  return file.kind === 'found' ? messagesOf(file.value).map(({ text }) => text) : []
-}
-
 /**
  * Which of these paths, seen from the folder, one of these agents was told of, by name or by a folder it lies in: in what
  * Claude wrote on where the result is, or in a message, the last one to whoever it took the place of among them. The
@@ -58,7 +52,7 @@ export async function findTold($: EngineInterface, { place: { workspace } }: Pic
     checkers.map(async ({ name, errand }) => {
       const succeeds = errand?.succeeds ?? null
       const [own, left] = await Promise.all([messagesTo($, folder, name), succeeds === null ? [] : messagesTo($, folder, succeeds)])
-      return [errand?.where ?? '', ...own, ...left.slice(-1)]
+      return [errand?.where ?? '', ...[...own, ...left.slice(-1)].map(({ text }) => text)]
     }),
   )
   const said = told.flat().join('\n').replaceAll('\\', '/')
@@ -98,7 +92,7 @@ async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise
 /** What whoever goes out in the place of this agent takes up: its reports, the commit it saw last and the last message to it. */
 async function leftBy($: EngineInterface, progress: Progress, name: string) {
   const [{ pages, seen }, messages] = await Promise.all([reportedBy(progress, name), messagesTo($, progress.folder, name)])
-  const message = messages.at(-1)
+  const message = messages.at(-1)?.text
   // Without them they would check a part and take it for all.
   if (seen === null || message === undefined) throw new Error(`the report of ${name} or the message to it is gone`)
   return { name, pages, seen, message }
@@ -221,8 +215,7 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   const record = await readJson($, recordFile(folder, name), asHelper)
   const ordered = record.kind === 'found' ? (record.value.reads ?? null) : null
   if (round === 1 || ordered === null) return ordered
-  const messages = await readText($, messagesFile(folder, name))
-  const last = messages.kind === 'found' ? messagesOf(messages.value).at(-1) : undefined
+  const last = (await messagesTo($, folder, name)).at(-1)
   const [head, ...named] = await Promise.all(['HEAD', ...(last?.text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
   const known = named.filter((commit) => commit !== null)
   if (known.length > 0 || last === undefined) return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
