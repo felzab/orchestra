@@ -293,15 +293,16 @@ follows its merge. Whoever updates gets the new version from that merge on, so e
 
    ```sh
    CLAUDE_CODE_USE_POWERSHELL_TOOL=1 claude --plugin-dir .
-   pnpm run types
+   pnpm exec tsc -p tsconfig.json --typeRoots .claude-plugin/types --types claude-code-tools
    ```
 
-   The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. On macOS and Linux
-   it needs PowerShell 7 too, since the type check fails where that file lacks the tool `PowerShell`. An error
-   names a test that still gives a tool the old field. The program reads that field by its name, mostly in
-   `mod/core/tool-calls.ts`: change it there as well. The type check cannot see each field, so compare with the
-   file by eye what `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what
-   `mod/events/search-limit.ts` reads of `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
+   The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. The second
+   command reads that file, and `pnpm run types` never does. On macOS and Linux the start needs PowerShell 7 too,
+   since this check fails where that file lacks the tool `PowerShell`. An error names a test that still gives a
+   tool the old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it
+   there as well. The type check cannot see each field, so compare with the file by eye what
+   `mod/core/tool-calls.ts` reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of
+   `Bash`, and `kept` in `mod/events/dispatch.ts`, the fields of `Agent`.
 3. **Run the [evaluations](#evaluations)** that call for a run after one of the changes since the last release,
    which this lists:
 
