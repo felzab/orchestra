@@ -9,11 +9,11 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { briefTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { setUpTexts } from '../mod/text/setup.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -232,9 +232,9 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'finding', text: 'The sign is crooked', holder: 'coordinator' },
       ]),
       [`${shop}/briefs/S7-BUILD.md`]: [
-        briefTexts.agent('S7-BUILD'),
-        briefTexts.job('build'),
-        briefTexts.item('S7', 'the S7'),
+        headTexts.agent('S7-BUILD'),
+        headTexts.job('build'),
+        headTexts.item('S7', 'the S7'),
       ].join('\n'),
       [`${shop}/log/0001.jsonl`]: logOf(me),
     }),
@@ -351,9 +351,9 @@ test('a session that stopped with nothing to send out says why', async () => {
       { kind, text: 'Send it', holder: 'coordinator', agent: 'S1-BUILD', trigger },
     ]),
     [`${shop}/briefs/S1-BUILD.md`]: [
-      briefTexts.agent('S1-BUILD'),
-      briefTexts.job('build'),
-      briefTexts.item('S1', 'the S1'),
+      headTexts.agent('S1-BUILD'),
+      headTexts.job('build'),
+      headTexts.item('S1', 'the S1'),
     ].join('\n'),
   })
   const isHeld = startViewTexts.held([{ name: 'S1-BUILD', item: 'S1' }])

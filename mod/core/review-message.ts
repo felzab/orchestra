@@ -1,8 +1,8 @@
 // The message that asks a reader to read a fix, and what the program reads back from it.
+import { asOneLine } from './one-line.ts'
 import { briefTexts } from '../text/brief.ts'
 import { fixMessageTexts as texts } from '../text/review-message.ts'
 import { soFarTexts } from '../text/review-orders.ts'
-import { asOneLine } from './order.ts'
 import type { LedgerEntry, PlannedRequirement } from './records.ts'
 
 export interface FixReading {

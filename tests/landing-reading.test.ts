@@ -31,6 +31,7 @@ import { newestFixReading } from '../mod/io/messages.ts'
 import { closeByRuling, holdForPerson, leaveUnanswered } from '../mod/io/questions.ts'
 import { recordRulings } from '../mod/io/rulings.ts'
 import { dueTexts } from '../mod/text/due.ts'
+import { headTexts } from '../mod/text/simple.ts'
 
 /** The tip of the session's branch. */
 const tipOf = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
@@ -637,7 +638,7 @@ test('a new agent on the job of the finder reads a repair in place of one whose 
     const own = made.files.get(`${shop}/briefs/${heir}.md`) ?? ''
     const reading = newestFixReading(made.files.get(`${shop}/messages/${heir}.md`) ?? '', null)
     expect(reading).toMatchObject({ commit: fix, entries: ['L-1'] })
-    expect([own.includes(briefTexts.succeeds('R1')), own.includes(briefTexts.readFor('R1')), own.includes(`Diff: ${reading?.diff ?? ''}`)]).toEqual([true, true, true])
+    expect([own.includes(headTexts.succeeds('R1')), own.includes(briefTexts.readFor('R1')), own.includes(`Diff: ${reading?.diff ?? ''}`)]).toEqual([true, true, true])
     const page = made.files.get(/`([^`]+fix-\d+\.md)`/.exec(own)?.[1] ?? '')
     expect(page).toContain(fixMessageTexts.shownBy('A sale is lost.', 'node till.js prints 0.'))
 
@@ -1015,7 +1016,7 @@ test('a repair whose own reader calls the finding open does not land, and one of
   await heir.readAgain('W1', await heir.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] }), ['L-1', 'L-2'], 'open')
   const taken = await heir.build('S1-FIX-2', { job: 'fix', findings: ['L-2'] })
   const order = `${shop}/briefs/S1-FIX-2.md`
-  heir.files.set(order, (heir.files.get(order) ?? '').replace('\n\n', `\n${briefTexts.succeeds('S1-FIX')}\n\n`))
+  heir.files.set(order, (heir.files.get(order) ?? '').replace('\n\n', `\n${headTexts.succeeds('S1-FIX')}\n\n`))
   await heir.readAgain('W1', taken, ['L-2'])
   await expectLanding(heir, 'a repair taken up', 'S1-FIX-2', texts.open('S1', ['L-1']))
 

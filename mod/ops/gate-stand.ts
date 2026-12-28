@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { isMatched } from '../core/globs.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, planFile, workFile } from '../core/paths.ts'
-import { asLogLine, asPlan, asWork, isOfKind, type LogLine, type Work } from '../core/records.ts'
+import { asLogLine, asPlan, asWork, isOfKind, type LogLine, type Session, type Work } from '../core/records.ts'
 import { isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
@@ -13,6 +13,7 @@ import { commitAt, isIn } from '../io/git.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
+import { gateTexts } from '../text/gate.ts'
 
 export type GateStand =
   /** The work builds nothing, the project names no check, or the person said no to these, which are all that is due. */
@@ -129,4 +130,25 @@ function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] 
   if (isOfKind(line, 'landed')) return line.paths
   if (!isOfKind(line, 'undone')) return []
   return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.all.flatMap(({ paths }) => paths) ?? null
+}
+
+/** Why the project's own check keeps the session open, in a sentence each. */
+export async function whysOfGate(
+  $: EngineInterface,
+  scope: Scope,
+  { folder, work, session }: { readonly folder: string; readonly work: Work; readonly session: Session },
+): Promise<readonly string[]> {
+  if (work.kind !== 'build' || session.branch === null) return []
+  const commit = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
+  const stand = commit === null ? null : await gateStand($, scope, { folder, kind: work.kind, commit })
+  switch (stand?.kind) {
+    case 'failed':
+      return [gateTexts.failed(stand.command, stand.exitCode)]
+    case 'due':
+      return [gateTexts.due(stand.commands)]
+    case 'unsure':
+      return [gateTexts.unknown(stand.told)]
+    default:
+      return []
+  }
 }

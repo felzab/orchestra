@@ -12,8 +12,8 @@
 // file that bears its id is matched no more, so the amendments come before the file.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { lineBreaks } from '../core/order.ts'
 import { isPlanning, isPrepared } from '../core/names.ts'
+import { lineBreaks } from '../core/one-line.ts'
 import { agentsFolder, amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
 import { type Amendment, asAmendment, asHelper, asPlan, asRuling, asWork, proofKinds, stages, type Work } from '../core/records.ts'
@@ -38,6 +38,7 @@ import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
 import { awaitedBy } from './judge.ts'
 import { owedOf } from './landing-reading.ts'
+import { isAbsolute } from './render.ts'
 import { tellFault } from './sections.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
@@ -562,9 +563,6 @@ async function readRulings($: EngineInterface, folder: string): Promise<Numbers>
 }
 
 // The paths of an item, which `brief` judges as it writes the order
-
-/** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
-export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
 
 /**
  * Whether a path is one relative to the project's folder, by what it is: its first segment a plain name, of letters,

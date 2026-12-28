@@ -20,8 +20,11 @@ import { plainText, statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
+import { entryTexts } from '../mod/text/entries.ts'
+import { simpleTexts } from '../mod/text/simple.ts'
 
-const { headings, short, updates } = handbackTexts
+const { headings, short } = handbackTexts
+const { updates } = simpleTexts
 const five = [headings.outcome, headings.done, headings.checked, headings.yours, headings.left]
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -794,7 +797,7 @@ test('of a long list the person gets what is theirs to do, the first important f
   const stays = engineOf([...stand(2), ...own], { log: [] })
   const quiet = shortOf((await stays.end()).text)
   expect(quiet.get(short.needs)).toBe(short.nothing)
-  expect(quiet.get(short.know)?.split('\n')).toEqual([`- Still open: ${named(2).slice(4)}`, '- By what you said, these stay as they are:', named(10), named(11), handbackTexts.ownFaults(2, [])])
+  expect(quiet.get(short.know)?.split('\n')).toEqual([`- Still open: ${named(2).slice(4)}`, '- By what you said, these stay as they are:', named(10), named(11), entryTexts.ownFaults(2, [])])
   const kept = partsOf(fullOf(stays))
   expect(kept.get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(kept.get(headings.left)?.split('\n').slice(0, 4)).toEqual([

@@ -1,5 +1,5 @@
 // What the coordinator reads of a ruling, for its reply to the person.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { LedgerEntry, Ruling } from '../core/records.ts'
 import { noteByHand } from './work.ts'
 import { secretStrings } from './secrets.ts'

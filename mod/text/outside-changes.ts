@@ -1,5 +1,5 @@
 /** What is said of files that changed while agents worked. It never says that one agent changed them. */
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 
 /** How many paths the coordinator is told, whose conversation holds every one of them from then on. */
 const mostTold = 20

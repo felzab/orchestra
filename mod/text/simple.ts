@@ -9,6 +9,18 @@ const block = (text: string): string => `---\n${text.trim()}\n---`
 /** What stands before it in an order says where the result is. */
 const asked = 'What the person asked for, in their words:'
 
+/** The lines the program reads at the head of an order, which the agent's prompt leaves out. */
+export const headTexts = {
+  agent: (name: string) => `Agent: ${name}`,
+  job: (job: string) => `Job: ${job}`,
+  item: (id: string, title: string) => `Item: ${id} · ${title}`,
+  /** The agent in whose place this one goes out. */
+  succeeds: (name: string) => `Succeeds: ${name}`,
+  base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
+  /** The commit that is looked at. */
+  reads: (commit: string) => `Reads: ${commit}`,
+}
+
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
  * and one harm to look for, and named the most of the faults that were known, though from few readings. So nothing is added
@@ -274,6 +286,21 @@ export const simpleTexts = {
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
   /** `line` is the one the handback of a work with a plan has. */
   howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
+  /** How to switch them on. */
+  updates: {
+    terminal:
+      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
+    app:
+      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
+      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
+      'your Claude Code settings.',
+    /** Where Claude Code does not say which of the two it is. */
+    either:
+      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
+      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
+      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
+      'your Claude Code settings.',
+  },
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
@@ -288,3 +315,6 @@ export const simpleSteps = {
   nameStage: 'name the next stage of the work',
   giveFresh: 'order a fresh agent in place of one that rests',
 }
+
+/** How many changed lines a change of the coordinator's holds at most before it asks itself whether one conversation can still hold it. */
+export const mostLines = 7000

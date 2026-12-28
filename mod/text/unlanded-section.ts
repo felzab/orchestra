@@ -1,5 +1,5 @@
 // What `status` says of the work of agents that is neither merged nor discarded, and of a deletion that waits.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 
 const ago = (minutes: number): string => {
   const hours = Math.floor(minutes / 60)

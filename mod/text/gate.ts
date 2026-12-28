@@ -45,6 +45,16 @@ export const gateTexts = {
   /** In the closing message of a work without a plan, for the person. */
   saidNo: (commands: readonly string[]): string =>
     `Not run, since you said no to it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
+  // Why `end` keeps the session open
+  failed: (command: string, exitCode: number | null): string =>
+    `The project's own check \`${command}\` ${exitCode === null ? 'was broken off' : `ended with ${String(exitCode)}`} on the ` +
+    'last Git commit. Mend what it names, and call `gate` again.',
+  due: (commands: readonly string[]): string =>
+    `The project's own ${commands.length === 1 ? 'check has' : 'checks have'} not run on the last Git commit: ` +
+    `${commands.map((one) => `\`${one}\``).join(', ')}. Call \`gate\`.`,
+  unknown: (told: readonly string[]): string =>
+    ["Whether the project's own check passed cannot be told.", ...told].join(' '),
+
   /** `told` is the sentence on why the line was not written. */
   unlogged: (told: string): string =>
     `This result could not be noted in the log of the work, so it does not count for the next call of "gate". ${told}`,

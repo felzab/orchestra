@@ -2,7 +2,7 @@
 // whether they are switched on, so Claude Code's own report on the usage is asked, which calls no model:
 // https://code.claude.com/docs/en/costs, "Check your usage-credits spend"; its form is `SDKUsageReport` of the Agent SDK.
 import type { EngineInterface } from 'claude-code'
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import { workFile } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Call, JsonObject, Scope } from '../core/types.ts'

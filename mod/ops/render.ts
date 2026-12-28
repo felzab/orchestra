@@ -1,9 +1,9 @@
 // Renders a page to pictures at given widths, so that whoever builds or judges it sees it as a person would.
 import type { EngineInterface } from 'claude-code'
 import type { Scheme } from '../core/browser.ts'
+import { isOffice, isPdf } from '../core/file-kinds.ts'
 import { isFromPerson } from '../core/holder.ts'
 import { capturesFolder, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
-import { isOffice, isPdf } from '../core/readers.ts'
 import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
 import { judgeFile } from '../events/file-rules.ts'
 import { findStarted, ownTypeOf } from '../io/agents.ts'
@@ -15,7 +15,6 @@ import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { renderSteps, renderTexts } from '../text/render.ts'
 import { noteByHand } from '../text/work.ts'
-import { isAbsolute } from './plan.ts'
 
 export function render($: EngineInterface): Operation {
   return {
@@ -234,3 +233,6 @@ function tell(picture: Picture, { name, system }: Browser, scheme: Scheme | unde
       return renderTexts.broke(picture.width, name, picture.reason)
   }
 }
+
+/** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
+export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)

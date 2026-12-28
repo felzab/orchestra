@@ -1,44 +1,19 @@
 // What the readers of a stage of the review read, kept as it was when they were ordered: a checkout of one commit or a copy
 // of the result's files, the change as one file, and the messages of its commits.
 import type { EngineInterface } from 'claude-code'
-import { countLines } from '../core/changed-lines.ts'
 import { isAbsoluteOn, reviewFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
 import { liesIn } from '../core/places.ts'
 import { asWork, type SessionStage } from '../core/records.ts'
 import type { Call, Scope, Written } from '../core/types.ts'
 import { frozenTexts as texts } from '../text/frozen-copy.ts'
 import { workTexts } from '../text/work.ts'
-import { behindDashes, changedPaths } from './changed-count.ts'
-import { ask } from './git.ts'
+import { behindDashes } from './changed-count.ts'
 import { findLiveSession, type Live } from './holder.ts'
 import { findStageTree, halfMadeLock, refusalIn, removeTree, runGit } from './remove-tree.ts'
 import { changeJson, inTurn, reach, writeText } from './store.ts'
 import { endUnwritten, nameFile } from './work.ts'
 import { spellOrNull } from './workspace.ts'
-
-/** What was changed between two commits, in these paths alone where some are given. */
-interface Span {
-  readonly base: string
-  readonly commit: string
-  readonly paths?: readonly string[]
-}
-
-/**
- * The paths a span changes, and how many lines, with those of a new file. A file that was only moved counts none, and
- * `hasUncounted` is whether one changed in which Git counts no lines, such as a workbook.
- */
-export async function spanOf(
-  $: EngineInterface,
-  folder: string,
-  { base, commit, paths = [] }: Span,
-): Promise<{ readonly paths: readonly string[]; readonly changedLines: number; readonly hasUncounted: boolean }> {
-  const counting = ['--literal-pathspecs', 'diff', '--numstat', base, commit, ...behindDashes(paths)]
-  const [changed, counts] = await Promise.all([
-    changedPaths($, folder, base, commit, paths),
-    ask($, folder, counting, 'throws'),
-  ])
-  return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
-}
+import type { Span } from '../ops/check-order.ts'
 
 /** What is said of a stage: its kind with its number, as its folder is named. */
 export const nameOf = ({ stage, number }: Pick<SessionStage, 'stage' | 'number'>): string => `${stage}-${String(number)}`

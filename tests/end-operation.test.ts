@@ -12,6 +12,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import {
   agentFiles,
   callOf,
@@ -115,7 +116,7 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
     },
     /** The order of the agent, with the paths it names to change. */
     order(job: Job, paths: readonly string[], agent = name) {
-      const header = [briefTexts.agent(agent), briefTexts.job(job), briefTexts.item('S1', 'The till')].join('\n')
+      const header = [headTexts.agent(agent), headTexts.job(job), headTexts.item('S1', 'The till')].join('\n')
       const list = paths.map((path) => `- \`${path}\``).join('\n')
       const named = paths.length === 0 ? '' : `\n\n## ${briefTexts.paths}\n\n${list}`
       files.set(`${folder}/briefs/${agent}.md`, `${header}${named}\n`)

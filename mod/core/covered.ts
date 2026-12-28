@@ -21,6 +21,7 @@ import {
   type Work,
 } from './records.ts'
 import { isSavingsProposal } from './savings.ts'
+import { commitsIn } from '../ops/settle.ts'
 
 /** An accepted report on something that was read. */
 export interface Reading {
@@ -252,9 +253,6 @@ export function replacedBy(lines: readonly LedgerLine[], { id, from }: LedgerEnt
   const replaced = openEntries(lines.slice(0, at)).filter((one) => one.kind === 'finding' && gone.includes(one.id))
   return replaced.some((one) => one.class === 'important') ? [] : replaced
 }
-
-/** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
-export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []
 
 /** The findings that were closed as fixed by one of these commits, by a landing or by hand, each as it stood then. */
 export const closedBy = (lines: readonly LedgerLine[], commits: readonly string[]): readonly LedgerEntry[] =>

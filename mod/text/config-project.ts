@@ -1,5 +1,5 @@
 // What `config` answers where it saves the project's commands the person has said yes to.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import { shownAs } from './command-approval.ts'
 import { workTexts } from './work.ts'
 

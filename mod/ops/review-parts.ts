@@ -1,8 +1,9 @@
 // What the order of a reader holds beside its requirement lines and its checklists: where it reads, what its writer says, what
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
-import { lineOf, onOneLine, readFacts } from '../core/order.ts'
-import { heldPages, isReaderText } from '../core/pages.ts'
+import { isOffice, isReaderText, isTest } from '../core/file-kinds.ts'
+import { lineOf, readFacts } from '../core/order.ts'
+import { heldPages } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, logFolder, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
 import {
@@ -17,9 +18,10 @@ import {
   type Plan,
 } from '../core/records.ts'
 import { isElsewhere } from '../core/ready.ts'
-import { isOffice, isTest, needsShell, readsLarge } from '../core/readers.ts'
+import { needsShell, readsLarge } from '../core/readers.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
+import { onOneLine } from '../core/one-line.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/types.ts'
 import { FileShut, readStand } from '../io/readings.ts'

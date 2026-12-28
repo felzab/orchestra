@@ -11,17 +11,15 @@ import { answerCall } from '../mod/ops/do.ts'
 import { fewestInPart } from '../mod/ops/estimate-simple.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
-import { coveredTexts } from '../mod/text/covered.ts'
 import { endTexts as closeTexts } from '../mod/text/end.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
-import { mostLines } from '../mod/text/land-direct.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { restedCheckTexts } from '../mod/text/rested-writer.ts'
-import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
+import { checkOrderTexts, mostLines, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, inProject, makeCaller, me, run } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -363,7 +361,7 @@ test("the project's own check runs on the branch that Claude named in the same c
       await folder.send(text, '')
       await folder.answer('CHECK', 'It adds up.')
       const what = [gate, isEndFirst]
-      if (isEndFirst) expect([what, await folder.call('end')]).toEqual([what, { exitCode: 1, text: expect.stringContaining(coveredTexts.gateDue(['make till'])) }])
+      if (isEndFirst) expect([what, await folder.call('end')]).toEqual([what, { exitCode: 1, text: expect.stringContaining(gateTexts.due(['make till'])) }])
       const ran = await folder.call('gate')
       expect([what, ran.exitCode, ran.text.includes(gateTexts.ranOn(folder.git('rev-parse', 'feat/till')))]).toEqual([what, 0, true])
       expect([what, (await folder.call('end')).exitCode, folder.work().sessions[0]?.branch]).toEqual([what, 0, 'feat/till'])
@@ -376,7 +374,7 @@ test('a check the person said no to keeps no work open, and the closing message 
     const folder = folderOf('default', ['Do not run it'])
     folder.change('.claude/orchestra/config.json', JSON.stringify({ gate }))
     await checked(folder, 'It adds up.')
-    expect((await folder.call('end')).text).toContain(coveredTexts.gateDue(['make till']))
+    expect((await folder.call('end')).text).toContain(gateTexts.due(['make till']))
     expect((await folder.call('gate')).exitCode).toBe(1)
     const { exitCode, text } = await folder.call('end')
     expect([gate, exitCode, text.includes(gateTexts.saidNo(['make till']))]).toEqual([gate, 0, true])

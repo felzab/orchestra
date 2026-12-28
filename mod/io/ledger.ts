@@ -1,6 +1,5 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn } from '../core/covered.ts'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
 import {
   asLedgerLine,
@@ -16,6 +15,7 @@ import { judgeTexts } from '../text/judge.ts'
 import { workTexts } from '../text/work.ts'
 import { look } from './holder.ts'
 import { appendLines, readJson, readLines } from './store.ts'
+import { commitsIn } from '../ops/settle.ts'
 
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>

@@ -1,5 +1,5 @@
 // The person's request as its file holds it: their words unchanged, each sentence on a numbered line of its own.
-import { lineBreaks } from './order.ts'
+import { lineBreaks } from './one-line.ts'
 
 /** Each line break, CR and LF together as one, which becomes one space. */
 const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`, 'g')

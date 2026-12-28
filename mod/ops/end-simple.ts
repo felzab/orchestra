@@ -8,20 +8,22 @@ import { isNextStage, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, typ
 import { standingRulings } from '../core/sources.ts'
 import type { EndFacts, EndPart, Place, Scope } from '../core/types.ts'
 import { nextCheckName, runs } from '../io/agents.ts'
+import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { listStatus } from '../io/commit-own.ts'
-import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
 import type { Live } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
+import { findAllWorks } from '../io/works.ts'
 import { gateTexts } from '../text/gate.ts'
+import { entryTexts, sentence } from '../text/entries.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, tipOfSession, withoutHarm } from './check-order.ts'
-import { whysOfGate } from './end-review.ts'
-import { gateStand } from './gate-stand.ts'
+import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, spanOf, tipOfSession, withoutHarm } from './check-order.ts'
+import { gateStand, whysOfGate } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
-import { findUpdates, sayPages } from './handback.ts'
+import { statusTexts } from '../text/status.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
 
@@ -255,4 +257,60 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
     looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
   return [facts.filter((one) => one !== null).join(' '), ...(week === null ? [] : [texts.ifAsked(week)]), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
+}
+
+/** The person ended the work between two sessions, when the last one was handed back long ago. */
+export const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
+
+/** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
+export async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
+  const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
+  const pages = await Promise.all(
+    items.map(async (page) => {
+      const left = (await stillOpen($, folder, page, open)).flatMap(({ entry, question }) => (typeof entry !== 'string' && typeof question === 'string' ? [question] : []))
+      if (left.length === 0) return []
+      // A later round that was not published leaves the link at an earlier one, and no file says so.
+      const file = page.link !== null && page.round === 1 ? null : await findPageFile($, call.place, work.name, page)
+      const waits = statusTexts.pageWaits(left.length, page.link, file, { isHere: true, isOfEarlier: page.session !== session.name, isWhole: true, mayBeAnswered: true })
+      return [entryTexts.page(waits, left, next === null)]
+    }),
+  )
+  return [...unreadable.map((file) => `- ${sentence(nameFile(file))}`), ...pages.flat()]
+}
+
+/** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
+export async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, work, session } = facts
+  const { items: works } = await findAllWorks($, call.place.roots)
+  const isFirst =
+    !isBetween(facts) &&
+    works.every((one) =>
+      one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
+    )
+  return isFirst && !(await areUpdatesOn($)) ? [texts.updates[await findWay($)]] : []
+}
+
+/**
+ * Whether new versions come by themselves, as Claude Code decides it: by `autoUpdate` at the marketplace in the settings,
+ * else in its own list of marketplaces, else not (https://code.claude.com/docs/en/plugins/loading, "Which marketplaces and
+ * plugins auto-update"). Where that cannot be read they are told how, which costs a sentence alone.
+ */
+async function areUpdatesOn($: EngineInterface): Promise<boolean> {
+  try {
+    // An installed copy lies in `<plugins>/cache/<marketplace>/<plugin>/<version>`, and one loaded for a session anywhere.
+    const [, plugins, marketplace = 'orchestra'] = /^(.*)\/cache\/([^/]+)\/[^/]+\/[^/]+$/.exec($.plugin.root.replaceAll('\\', '/')) ?? []
+    const switchIn = (list: unknown): unknown => (list as Partial<Record<string, { readonly autoUpdate?: unknown } | null>> | null | undefined)?.[marketplace]?.autoUpdate
+    const set = switchIn(await $.settings.read({ key: 'extraKnownMarketplaces' }))
+    if (typeof set === 'boolean' || plugins === undefined) return set === true
+    return switchIn(JSON.parse(await $.fs.read(`${plugins}/known_marketplaces.json`))) === true
+  } catch {
+    return false
+  }
+}
+
+/** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
+export async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {
+  const surfaces = await $.session.surfaces()
+  if (surfaces.includes('desktop')) return 'app'
+  return surfaces.includes('terminal') ? 'terminal' : 'either'
 }

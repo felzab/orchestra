@@ -24,7 +24,6 @@ import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
-import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { commitAt } from '../io/git.ts'
@@ -37,15 +36,15 @@ import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
-import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { endWaitingTexts, namedAtMost } from '../text/end-waiting.ts'
 import { finalTexts } from '../text/final.ts'
 import { handbackSteps, handbackTexts, inBrief, listEntries } from '../text/handback.ts'
-import { plainText, statusTexts } from '../text/status.ts'
+import { plainText } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
 import { countLastReaders, describeFigures, describeWishes, findMade, findWishes, isStopped } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
+import { isBetween, sayPages, findUpdates } from './end-simple.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
 import { isByScript } from './open.ts'
@@ -53,6 +52,7 @@ import { readTable } from './plan-show.ts'
 import { printSections, stepBeside } from './sections.ts'
 import { readFiled, weighing } from './settle.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
+import { entryTexts } from '../text/entries.ts'
 
 const { headings, line, part } = handbackTexts
 
@@ -287,7 +287,7 @@ async function sayLeft($: EngineInterface, facts: EndFacts): Promise<readonly st
     ...(turnedDown.length === 0 ? [] : [short.turnedDown(turnedDown.length)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(({ text }) => `- ${inBrief(text)}`), isOver)]),
     ...(stand.length === 0 ? [] : [short.letStand(stand)]),
-    ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, [])]),
+    ...(ownFaults.length === 0 ? [] : [entryTexts.ownFaults(ownFaults.length, [])]),
     ...(unlanded === null ? [handbackTexts.unknownWork] : unlanded.length === 0 ? [] : [short.unmerged([...new Set(titles)], isOver)]),
     ...(copies.length === 0 ? [] : [short.copies(copies.length)]),
   ]
@@ -298,9 +298,6 @@ async function sayLeft($: EngineInterface, facts: EndFacts): Promise<readonly st
 type Requirement = NonNullable<Plan['requirements']>[number]
 /** `isForLook` is whether all of it was shown but a last step, which the person makes. */
 type Judged = TableRow & { readonly isForLook: boolean }
-
-/** The person ended the work between two sessions, when the last one was handed back long ago. */
-const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
 
 /**
  * Each requirement with its state. What was passed on to a session of the plan is open again where the person ended the
@@ -529,26 +526,10 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
   const { items, unreadable } = await readStanding($, facts)
   const theirs = sortEntries(items)
     .waiting.filter(({ holder }) => holder === 'person')
-    .map((entry) => (next === null && outlives(entry) ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id)) : line(entry.text)))
+    .map((entry) => (next === null && outlives(entry) ? entryTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id)) : line(entry.text)))
   const lines = [...unreadable.map(nameFile), ...theirs, ...(await sayPages($, facts))]
   if (await isToMerge($, facts)) lines.push(handbackTexts.toMerge(session.branch ?? '', session.base ?? '', next?.name ?? null))
   return lines
-}
-
-/** The pages of the work that still wait for the person, each with its questions that are no entry of the ledger, which names every other. */
-export async function sayPages($: EngineInterface, { call, folder, work, session, next }: EndFacts): Promise<readonly string[]> {
-  const [open, { items, unreadable }] = await Promise.all([readOpen($, call, work.name), findWaiting($, folder, work.sessions.map(({ name }) => name))])
-  const pages = await Promise.all(
-    items.map(async (page) => {
-      const left = (await stillOpen($, folder, page, open)).flatMap(({ entry, question }) => (typeof entry !== 'string' && typeof question === 'string' ? [question] : []))
-      if (left.length === 0) return []
-      // A later round that was not published leaves the link at an earlier one, and no file says so.
-      const file = page.link !== null && page.round === 1 ? null : await findPageFile($, call.place, work.name, page)
-      const waits = statusTexts.pageWaits(left.length, page.link, file, { isHere: true, isOfEarlier: page.session !== session.name, isWhole: true, mayBeAnswered: true })
-      return [handbackTexts.page(waits, left, next === null)]
-    }),
-  )
-  return [...unreadable.map((file) => short.line(nameFile(file))), ...pages.flat()]
 }
 
 /** Whether the session's own branch stands with a change on it, which the person may want in the branch it was cut from. */
@@ -567,43 +548,6 @@ async function readStanding($: EngineInterface, { call, work, next }: EndFacts):
   const { items, unreadable } = await readOpen($, call, work.name)
   const standing = items.filter((entry) => next !== null || !isSavingsProposal(entry))
   return { items: standing.map((entry) => ({ ...entry, text: plainText(entry) })), unreadable }
-}
-
-/** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
-export async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
-  const { call, work, session } = facts
-  const { items: works } = await findAllWorks($, call.place.roots)
-  const isFirst =
-    !isBetween(facts) &&
-    works.every((one) =>
-      one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
-    )
-  return isFirst && !(await areUpdatesOn($)) ? [handbackTexts.updates[await findWay($)]] : []
-}
-
-/**
- * Whether new versions come by themselves, as Claude Code decides it: by `autoUpdate` at the marketplace in the settings,
- * else in its own list of marketplaces, else not (https://code.claude.com/docs/en/plugins/loading, "Which marketplaces and
- * plugins auto-update"). Where that cannot be read they are told how, which costs a sentence alone.
- */
-async function areUpdatesOn($: EngineInterface): Promise<boolean> {
-  try {
-    // An installed copy lies in `<plugins>/cache/<marketplace>/<plugin>/<version>`, and one loaded for a session anywhere.
-    const [, plugins, marketplace = 'orchestra'] = /^(.*)\/cache\/([^/]+)\/[^/]+\/[^/]+$/.exec($.plugin.root.replaceAll('\\', '/')) ?? []
-    const switchIn = (list: unknown): unknown => (list as Partial<Record<string, { readonly autoUpdate?: unknown } | null>> | null | undefined)?.[marketplace]?.autoUpdate
-    const set = switchIn(await $.settings.read({ key: 'extraKnownMarketplaces' }))
-    if (typeof set === 'boolean' || plugins === undefined) return set === true
-    return switchIn(JSON.parse(await $.fs.read(`${plugins}/known_marketplaces.json`))) === true
-  } catch {
-    return false
-  }
-}
-
-/** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
-export async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {
-  const surfaces = await $.session.surfaces()
-  if (surfaces.includes('desktop')) return 'app'
-  return surfaces.includes('terminal') ? 'terminal' : 'either'
 }
 
 async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
@@ -661,16 +605,16 @@ async function listLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   const { entries, byPerson, byClaude, ownFaults, closed, turnedDown, untried, unread, unlanded, copies, recordOf, itemOf, unreadable, isSession } = await findAllLeft($, facts)
   const lines = entries.map(({ id, text, holder }) =>
     next === null
-      ? handbackTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work.name, id))
+      ? entryTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work.name, id))
       : handbackTexts.held(text, holder, isSession(holder)),
   )
-  const nameOf = ({ id, text }: LedgerEntry): string => (next === null ? handbackTexts.listed(text, null, leftName(work.name, id)) : line(text))
+  const nameOf = ({ id, text }: LedgerEntry): string => (next === null ? entryTexts.listed(text, null, leftName(work.name, id)) : line(text))
   const kept = [
     ...(byPerson.length === 0 ? [] : [handbackTexts.letStand(byPerson.length, byPerson.map(nameOf))]),
     ...(closed.length === 0 ? [] : [handbackTexts.allClosedByWord(closed.map(({ text }) => text))]),
     ...(turnedDown.length === 0 ? [] : [handbackTexts.turnedDown(turnedDown, next === null)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(nameOf), next === null)]),
-    ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, ownFaults.map(nameOf))]),
+    ...(ownFaults.length === 0 ? [] : [entryTexts.ownFaults(ownFaults.length, ownFaults.map(nameOf))]),
   ]
   // What the person or somebody outside took over is left for as long as its step in the ledger is open.
   const carried = (await judge($, facts))

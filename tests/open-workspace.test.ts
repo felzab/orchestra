@@ -5,7 +5,6 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { timeAt } from '../mod/core/time.ts'
-import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -267,8 +266,8 @@ test('the record holds what open made of each folder, and nothing of git for a w
   const setUp = await open(plain, asked('build'))
   expect(setUp.exitCode).toBe(0)
   expect(setUp.text.split('my.key')).toHaveLength(2)
-  expect(setUp.text).toContain(briefGitTexts.gitSince)
-  expect(opened.text).not.toContain(briefGitTexts.gitSince)
+  expect(setUp.text).toContain(openWorkspaceTexts.gitSince)
+  expect(opened.text).not.toContain(openWorkspaceTexts.gitSince)
   const first = plain.made.commitOf('main') ?? ''
   const ofSetUp = { branch: 'main', base: null, isBranchOurs: false, beganAt: first, carried: [] }
   expect(workIn(plain)).toMatchObject({ kind: 'build', remote: null })
@@ -317,7 +316,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
   inner.unreadable.clear()
   const { text, exitCode } = await open(ignored, asked('build'))
   expect(exitCode).toBe(0)
-  expect(text).toContain(briefGitTexts.newSessionNeeded)
+  expect(text).toContain(openWorkspaceTexts.newSessionNeeded)
   expect(workIn(ignored)).toMatchObject({ workspace: '/outer/site', sessions: [{ branch: 'main' }] })
 })
 

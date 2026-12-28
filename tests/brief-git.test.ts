@@ -6,6 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { landingBarTexts } from '../mod/text/landing-bars.ts'
+import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { callOf, cutAt, data, inProject, makeCaller, me, run, withGit, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -84,8 +85,8 @@ test("in the conversation that set git up each order says so, and one whose tree
       { job },
     )
     expect([isNew, isIgnored, job, answer.exitCode]).toEqual([isNew, isIgnored, job, exitCode])
-    expect(text.includes(briefGitTexts.newSessionNeeded)).toBe(exitCode === 1)
-    expect(orders.map((order) => order.includes(briefGitTexts.gitSince))).toEqual(exitCode === 1 ? [] : [isNew])
+    expect(text.includes(openWorkspaceTexts.newSessionNeeded)).toBe(exitCode === 1)
+    expect(orders.map((order) => order.includes(openWorkspaceTexts.gitSince))).toEqual(exitCode === 1 ? [] : [isNew])
   }
 })
 

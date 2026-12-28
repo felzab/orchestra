@@ -4,16 +4,8 @@ const lookInto =
 
 /** The fixed words of an agent's order. A value given in backticks is a path or a name the agent types as it stands. */
 export const briefTexts = {
-  agent: (name: string) => `Agent: ${name}`,
-  job: (job: string) => `Job: ${job}`,
-  item: (id: string, title: string) => `Item: ${id} · ${title}`,
-  /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
-  succeeds: (name: string) => `Succeeds: ${name}`,
-  base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
   /** `stage` names the stage of the review and its number, as its folder does. */
   stage: (stage: string) => `Stage: ${stage}`,
-  /** The commit a reader reads. */
-  reads: (commit: string) => `Reads: ${commit}`,
   /** The findings a writer mends, by their ids in the ledger. */
   mends: (ids: string) => `Findings: ${ids}`,
 

@@ -1,5 +1,5 @@
 /** What `judge` answers, and the words of the ledger's entries it opens. */
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
 import { answerAgent } from './settle.ts'

@@ -18,7 +18,7 @@ import {
   toMend,
 } from '../core/covered.ts'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import { briefFile } from '../core/paths.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import { isForFinding, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
@@ -29,7 +29,6 @@ import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
-import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
 import { whyNoFinal } from '../io/last-reading.ts'
 import { chainOf, enter } from '../io/ledger.ts'
@@ -48,10 +47,11 @@ import {
 } from '../io/readings.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
+import { spanOf } from './check-order.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
 import { countLastReaders, sayEnough } from './end-final.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
-import { gateStand } from './gate-stand.ts'
+import { whysOfGate } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
 import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, mayBeUnread, type Missing, movedSince } from './landing-reading.ts'
 import { allUnread } from './review-end.ts'
@@ -292,22 +292,6 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
   } catch (error) {
     if (error instanceof FileShut) return []
     throw error
-  }
-}
-
-export async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Pick<Stand, 'folder' | 'work' | 'session'>): Promise<readonly string[]> {
-  if (work.kind !== 'build' || session.branch === null) return []
-  const commit = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
-  const stand = commit === null ? null : await gateStand($, scope, { folder, kind: work.kind, commit })
-  switch (stand?.kind) {
-    case 'failed':
-      return [texts.gateFailed(stand.command, stand.exitCode)]
-    case 'due':
-      return [texts.gateDue(stand.commands)]
-    case 'unsure':
-      return [texts.gateUnsure(stand.told)]
-    default:
-      return []
   }
 }
 

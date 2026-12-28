@@ -1,4 +1,4 @@
-import { lineBreaks } from '../core/order.ts'
+import { lineBreaks } from '../core/one-line.ts'
 import type { Helper, Precondition, Session, Work } from '../core/records.ts'
 import { type Level, levelOf } from '../core/simple.ts'
 import type { Unreadable } from '../core/types.ts'

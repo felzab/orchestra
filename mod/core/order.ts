@@ -3,12 +3,14 @@
 import { briefTexts } from '../text/brief.ts'
 import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
+import { lineBreaks, onOneLine } from './one-line.ts'
 import { guidePages, jobPage } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { isElsewhere } from './ready.ts'
 import { readsLarge } from './readers.ts'
 import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
-import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
+import type { BriefPart, OrderFacts as AskedWith, ReadingFacts } from './types.ts'
+import { headTexts } from '../text/simple.ts'
 
 /** What an order is rendered from. */
 export interface Order {
@@ -64,11 +66,11 @@ export async function renderOrder(
   added: readonly string[] | Promise<readonly string[]>,
 ): Promise<string> {
   const { name, job, item, base, root, notes, reading, findings = [] } = order
-  const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
-  if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
-  if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
+  const header = [headTexts.agent(name), headTexts.job(job), headTexts.item(item.id, oneLine(item.title))]
+  if (order.earlier !== null) header.push(headTexts.succeeds(oneLine(order.earlier.name)))
+  if (base !== null) header.push(headTexts.base(base.branch, base.commit))
   if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
-  if (reading?.commit != null) header.push(briefTexts.reads(reading.commit))
+  if (reading?.commit != null) header.push(headTexts.reads(reading.commit))
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
@@ -208,7 +210,7 @@ export const bodyOf = (order: string): string => order.split(/\r?\n\r?\n/u).slic
 
 /** The name that the header line `Succeeds:` of an order gives, or `null` where its first block holds none. */
 export function succeedsIn(order: string): string | null {
-  const opening = briefTexts.succeeds('')
+  const opening = headTexts.succeeds('')
   const line = headerOf(order).find((one) => one.startsWith(opening))
   const name = line?.slice(opening.length).trim() ?? ''
   return name === '' ? null : name
@@ -265,13 +267,13 @@ export interface OrderFacts {
  */
 export function readFacts(order: string, name: string): OrderFacts | null {
   const [first, ...lines] = headerOf(order)
-  if (first !== briefTexts.agent(name)) return null
+  if (first !== headTexts.agent(name)) return null
   const behind = (opening: string): string | null =>
     lines.find((one) => one.startsWith(opening))?.slice(opening.length) ?? null
-  const job = findJob(behind(briefTexts.job('')) ?? '')
+  const job = findJob(behind(headTexts.job('')) ?? '')
   if (job.kind !== 'job') return null
   // The item's line opens with what stands before its id, and the id ends where the title's part begins.
-  const [opening = '', between = ''] = briefTexts.item('\0', '').split('\0')
+  const [opening = '', between = ''] = headTexts.item('\0', '').split('\0')
   const item = behind(opening)?.split(between)[0] ?? null
   const [, named, number] = /^([a-z]+)-([1-9]\d*)$/.exec(behind(briefTexts.stage('')) ?? '') ?? []
   const stage = stages.find((one) => one === named)
@@ -289,7 +291,7 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(listed, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
-    commit: behind(briefTexts.reads('')),
+    commit: behind(headTexts.reads('')),
     reads: listedIn(listed, briefTexts.readPaths, /^- `(.*)`$/),
     isOfLarge: listedIn(listed, briefTexts.pages, /^- `(.*)`$/).some((page) => page.endsWith(jobPage('', { job: job.job, isOfLarge: true }))),
   }
@@ -353,26 +355,8 @@ function successorBlock(earlier: Earlier, hasTree: boolean, isSameReading: boole
   return [first === '' ? `## ${briefTexts.succession}` : first, ...rest.filter((one) => one !== '')].join('\n\n')
 }
 
-/**
- * What ends a line, as the body of a class of a regular expression: CR and LF, NEL (U+0085), the line and paragraph
- * separators (U+2028, U+2029), and form feed and vertical tab. Each forces a break in Unicode's line breaking (UAX #14),
- * and the Unicode Standard's section 5.8, "Newline Guidelines", counts all but vertical tab. A text on one line holds
- * none, and the notes are indented after each.
- */
-export const lineBreaks = '\\r\\n\\f\\v\\u0085\\u2028\\u2029'
 const breaksInRun = new RegExp(`\\s*[${lineBreaks}]+\\s*`, 'g')
 const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
-const eachBreak = new RegExp(`[${lineBreaks}]`, 'g')
-
-/**
- * A value written as JSON on one line, so that a text of somebody else's cannot word a line of ours: JSON writes CR, LF,
- * form feed and vertical tab as escapes, and each break it keeps as it is is written as one too.
- */
-export const onOneLine = (value: JsonValue): string =>
-  JSON.stringify(value).replace(eachBreak, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`)
-
-/** A text as it stands where it holds no line break, and else as `onOneLine` writes it. */
-export const asOneLine = (text: string): string => (text.search(eachBreak) === -1 ? text : onOneLine(text))
 
 /** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
 const oneLine = (text: string): string => text.replace(breaksInRun, ' ')

@@ -1,5 +1,5 @@
 // What the coordinator reads of the one reader of what a session leaves for the next, and the notes of that reader's order.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { LedgerEntry } from '../core/records.ts'
 
 const thenAgain = 'Then call `end` again.'

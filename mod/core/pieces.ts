@@ -7,10 +7,6 @@ export const mostInPiece = 6500
 /** A rest of at most so many lines joins a piece beside it, which then goes that much over what it holds. */
 const smallRest = 650
 
-/** Whether a program wrote the file to fix the versions of packages, so that its lines say nothing of the size of a work. */
-export const isLockFile = (path: string): boolean =>
-  /(?:^|\/)(?:[^/]*[.-]lock(?:\.(?:json|ya?ml))?|bun\.lockb|npm-shrinkwrap\.json|gradle\.lockfile|go\.sum|Package\.resolved)$/.test(path)
-
 export interface Piece {
   readonly items: readonly string[]
   readonly files: readonly string[]

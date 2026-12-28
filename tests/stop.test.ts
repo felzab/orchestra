@@ -22,12 +22,12 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { refusalWhileStopped, stop } from '../mod/ops/stop.ts'
-import { briefTexts } from '../mod/text/brief.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { workTexts } from '../mod/text/work.ts'
 import {
@@ -167,7 +167,7 @@ test('going on lifts the stop, where nothing is stopped it changes nothing, and 
 test('going on names each stopped agent that left work in Git, but for one whose work is taken up already', async () => {
   const waits = (kind: string, agent: string) =>
     `${JSON.stringify({ id: 'L-1', at: timeAt(now), event: 'open', kind, text: holdTexts.dispatch(agent), holder: 'coordinator', trigger: 'go-on', agent })}\n`
-  const order = [briefTexts.agent('S1-BUILD-2'), briefTexts.succeeds('S1-BUILD')].join('\n')
+  const order = [headTexts.agent('S1-BUILD-2'), headTexts.succeeds('S1-BUILD')].join('\n')
   const running = [{ id: 'a1', status: 'running' }]
   const stoppedOne = agentOf('a1', 'S1-BUILD', 'stopped')
   const cases: readonly (readonly [string, boolean, Readonly<Record<string, string>>, readonly (typeof running)[number][], boolean])[] = [
@@ -574,7 +574,7 @@ test('what waited for a free place or for the week is named as the stop is lifte
       { ...reset, id: 'L-5', trigger: 'go-on', agent: reader },
     ].map((line) => `${JSON.stringify(line)}\n`)
     folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${lines.join('')}`)
-    const order = [briefTexts.agent(reader), briefTexts.job('read-plan'), briefTexts.item('shop-1', 'What it leaves')]
+    const order = [headTexts.agent(reader), headTexts.job('read-plan'), headTexts.item('shop-1', 'What it leaves')]
     folder.files.set(briefFile(shop, reader), `${order.join('\n')}\n`)
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
     const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface

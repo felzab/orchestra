@@ -9,6 +9,7 @@ import { comesFromLedger } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type Session, type Work } from './records.ts'
 import { openParts, partsOfSession } from './savings.ts'
 import { readSource } from './sources.ts'
+import { middle } from '../ops/estimate-simple.ts'
 
 /** A sign for whoever asked to note in the log, and to say where it has a sentence. */
 export type WasteSign = Pick<LogFields<'waste'>, 'sign' | 'job' | 'parts'> & { readonly sentence: string | null }
@@ -125,14 +126,6 @@ export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): rea
 
 /** What each took. A record holds none where Claude Code named no figure. */
 export const usesOf = (some: readonly Helper[]): readonly number[] => some.flatMap(({ use }) => use ?? [])
-
-/** The middle one, or of an even number the mean of the two there, or `undefined` where there are fewer than `fewest`. */
-export function middle(figures: readonly number[], fewest: number): number | undefined {
-  if (figures.length < fewest) return undefined
-  const sorted = figures.toSorted((one, other) => one - other)
-  const [low, high] = [sorted[Math.ceil(sorted.length / 2) - 1], sorted[Math.floor(sorted.length / 2)]]
-  return low === undefined || high === undefined ? undefined : (low + high) / 2
-}
 
 /** How many times as much, where that is too much. */
 function ratioOf(now: number | undefined, before: number | undefined): number | null {

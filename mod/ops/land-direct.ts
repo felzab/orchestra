@@ -15,11 +15,12 @@ import { logLine } from '../io/log.ts'
 import { undosBehind, undosOf } from '../io/revert.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
-import { landDirectSteps, landDirectTexts, mostLines } from '../text/land-direct.ts'
+import { landDirectSteps, landDirectTexts } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { askToTryAgain } from './landing-reading.ts'
 import { readTable } from './plan-show.ts'
 import { isStanding, type Landed, landingsIn, ownOf, settleLanded, type TakenBack, undosIn } from './undo-parts.ts'
+import { mostLines } from '../text/simple.ts'
 
 const failed = (texts: readonly string[]): Outcome => ({ kind: 'failed', text: texts.join('\n\n') })
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })

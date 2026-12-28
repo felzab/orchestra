@@ -1,6 +1,6 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
 import type { Setting, SettingsFile } from '../core/config.ts'
-import { asOneLine, onOneLine } from '../core/order.ts'
+import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { JsonValue } from '../core/types.ts'
 
 /**

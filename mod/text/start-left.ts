@@ -1,5 +1,5 @@
 // What `begin` says of what earlier sessions and works left behind.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import { type Left, unlandedTexts } from './unlanded-section.ts'
 
 /** An agent's work that nobody landed or discarded, as the person is asked about it. */

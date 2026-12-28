@@ -28,6 +28,7 @@ import { landTexts } from '../mod/text/land.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { planned, type Reviewed, reviewed } from './reviewed.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -574,7 +575,7 @@ test('the proposals of who read the plan for savings are applied or put to the p
   const plain = [judgeTexts.fixOrTurnDown, ...saidOf('L-1', act, 'optional'), ...saidOf('L-2', askFirst, 'optional'), inReport()]
   for (const [checklist, kind, says] of [['estimate', 'build', route], ['estimate', 'review', route], ['logic', 'build', plain]] as const) {
     const made = makeShop({ job: 'read-plan' })
-    const order = `${briefTexts.agent(name)}\n${briefTexts.job('read-plan')}\n\n## ${briefTexts.checklists}\n\n- \`/orchestra/checklists/${checklist}.md\`\n`
+    const order = `${headTexts.agent(name)}\n${headTexts.job('read-plan')}\n\n## ${briefTexts.checklists}\n\n- \`/orchestra/checklists/${checklist}.md\`\n`
     made.files.set(briefFile(shop, name), order)
     made.files.set(`${shop}/work.json`, (made.files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, `"kind":"${kind}"`))
     made.report({ findings: [act, askFirst].map((title) => finding(title, 'optional')) })
@@ -1061,7 +1062,7 @@ test('a round that was not judged before the agent went on is taken in with the 
 test('a report filed as text names each id of its order as not answered, and no entry', async () => {
   const made = makeShop()
   const lines = ['REQ-1', 'REQ-2'].map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}`)
-  const header = `${briefTexts.agent(name)}\n${briefTexts.job('build')}`
+  const header = `${headTexts.agent(name)}\n${headTexts.job('build')}`
   made.files.set(briefFile(shop, name), `${header}\n\n## ${briefTexts.requirements}\n\n${lines.join('\n')}\n`)
   // The plan has moved one of them to another item since.
   const item = { id: 'S1', title: 'The cart', paths: ['cart.ts'], requirements: ['REQ-1'], premises: [] }

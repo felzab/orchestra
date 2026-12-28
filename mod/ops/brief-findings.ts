@@ -1,7 +1,8 @@
 // The findings that stand open, as a part of the order of whoever mends them or takes up the work of who found them.
 import type { EngineInterface } from 'claude-code'
 import { isWriter } from '../core/jobs.ts'
-import { lineOf, onOneLine, readFacts, type OrderFacts as OrderRead } from '../core/order.ts'
+import { onOneLine } from '../core/one-line.ts'
+import { lineOf, readFacts, type OrderFacts as OrderRead } from '../core/order.ts'
 import { reportPage } from '../core/paths.ts'
 import type { LedgerEntry } from '../core/records.ts'
 import { fenceOf } from '../core/report.ts'

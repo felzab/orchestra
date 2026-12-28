@@ -82,7 +82,8 @@ import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
 import { findDue } from './brief-findings.ts'
 import { estimateAtOrder } from './estimate.ts'
-import { findMisplaced, isAbsolute, line } from './plan.ts'
+import { findMisplaced, line } from './plan.ts'
+import { isAbsolute } from './render.ts'
 import { tellFault } from './sections.ts'
 
 const text: Schema = { type: 'string', minLength: 1 }

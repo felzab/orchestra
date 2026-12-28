@@ -55,10 +55,10 @@ import { readerTexts } from '../text/review-orders.ts'
 import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
-import { spanOf } from './frozen-copy.ts'
 import { ask, git, isIn } from './git.ts'
 import { reach, readEntries, readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
+import { spanOf } from '../ops/check-order.ts'
 
 /** A file that could not be read, so that nobody takes what stands in it for nothing. */
 export class FileShut extends Error {

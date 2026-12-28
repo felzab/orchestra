@@ -1,6 +1,7 @@
 // How a large work is cut into pieces, and which places the order for the joints names.
 import { expect, test } from 'claude-code/testing'
-import { cutInPieces, isLockFile, jointsOf, mostInPiece } from '../mod/core/pieces.ts'
+import { isLockFile } from '../mod/core/file-kinds.ts'
+import { cutInPieces, jointsOf, mostInPiece } from '../mod/core/pieces.ts'
 import type { PlannedItem } from '../mod/core/records.ts'
 
 const item = (id: string, given: Partial<PlannedItem> = {}): PlannedItem => ({ ...{ id, title: id, paths: [], requirements: [], premises: [] }, ...given })

@@ -53,7 +53,8 @@ import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
-import { handbackTexts, listEntries } from '../text/handback.ts'
+import { entryTexts } from '../text/entries.ts'
+import { listEntries } from '../text/handback.ts'
 import { plainText, statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
@@ -590,7 +591,7 @@ async function describeWaiting(
 const inPlainText = <T extends LedgerEntry>(entry: T): T => ({ ...entry, text: plainText(entry) })
 
 /** The notes on orchestra, which wait for nobody here. */
-const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [handbackTexts.ownFaults(count, [])])
+const sayOwnFaults = (count: number): readonly string[] => (count === 0 ? [] : [entryTexts.ownFaults(count, [])])
 
 /** What ended works left, sorted as the closing message does, each work by itself, since each counts its entries anew. */
 function sortLeft(items: readonly WaitingEntry[]) {

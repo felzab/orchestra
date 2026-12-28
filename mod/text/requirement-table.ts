@@ -1,5 +1,5 @@
 // The lines of the requirement table, which `status` and `plan-show` print.
-import { asOneLine, onOneLine } from '../core/order.ts'
+import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { RequirementState, TableRow } from '../core/requirement-table.ts'
 import { became } from './handback.ts'
 

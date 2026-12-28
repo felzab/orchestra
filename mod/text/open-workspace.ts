@@ -56,5 +56,11 @@ export const openWorkspaceTexts = {
   innerProjects: (paths: readonly string[]): string =>
     'These folders are Git projects of their own. The first commit here holds none of their files, and neither will an ' +
     `agent's copy of this folder. To change one of them, start Claude Code in it:\n${listed(paths)}`,
+  /** Claude Code looks at a folder once, at the start of a session, and tells every agent what it found. */
+  gitSince: 'This folder has Git since a moment ago; where Claude Code says that it has none, that is out of date.',
+  newSessionNeeded:
+    'This folder lies inside another Git repository that leaves it out, and this conversation still looks at that ' +
+    'one. An agent started here would get a copy of the wrong project. Your work is kept: start a new session of ' +
+    'Claude Code in this folder and type /orchestra:start there, and it goes on.',
   callAgain: 'Once that is put right, call open again with the same fields: it goes on from there.',
 }

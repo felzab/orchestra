@@ -1,7 +1,6 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
-import { isUnderWay } from '../core/forecast.ts'
 import { jobs, plainTypes, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile, workFolder } from '../core/paths.ts'
@@ -297,3 +296,6 @@ export async function stopOne($: EngineInterface, taskId: string): Promise<strin
     return error instanceof Error ? error.message : String(error)
   }
 }
+
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'

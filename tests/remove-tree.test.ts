@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
-import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
 import { agentFiles, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -218,7 +218,7 @@ test('a tree without work of its own goes, and its branch where the session has 
         const read = one.git.run(main, ['rev-parse', 'HEAD']).stdout.trim()
         one.inMain('switch', 'shop-1')
         one.inTree('switch', '--detach', read)
-        const order = [briefTexts.agent('S1-BUILD'), briefTexts.job('review-intent'), briefTexts.reads(read)]
+        const order = [headTexts.agent('S1-BUILD'), headTexts.job('review-intent'), headTexts.reads(read)]
         one.files.set(`${data}/shop/briefs/S1-BUILD.md`, `${order.join('\n')}\n`)
       },
       false,

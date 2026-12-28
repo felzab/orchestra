@@ -1,11 +1,9 @@
 // Which pages of `guide/` an agent gets, decided by its job. The prompt puts them in this order, each whole, before the
 // project's goal additions, the job's page and the order.
+import { isReaderText } from './file-kinds.ts'
 import type { Job } from './jobs.ts'
 import { typeOf } from './jobs.ts'
 import type { Stage } from './records.ts'
-
-/** Whether a path is text for readers, which gets the writing page and not the coding one. */
-export const isReaderText = (path: string): boolean => /\.(md|mdx|txt|rst|adoc|docx?|docm|odt|pdf|pptx?|pptm|odp)$/i.test(path)
 
 /**
  * Which of the coding and the writing page whoever reads one item holds it against: each only with the checklists that go

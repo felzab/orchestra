@@ -1,10 +1,8 @@
 /** What `land` answers where the coordinator records a change it made and committed itself. */
 import { mostNamed } from './land-steps.ts'
+import { mostLines } from './simple.ts'
 
 const nothing = 'Nothing was recorded.'
-
-/** How many changed lines a change of the coordinator's holds at most before it asks itself whether one conversation can still hold it. */
-export const mostLines = 7000
 
 interface ShownCommit {
   readonly id: string

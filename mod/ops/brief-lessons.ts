@@ -1,7 +1,7 @@
 // What went wrong in a job earlier in the session, as a part of each later order for that job.
 import type { EngineInterface } from 'claude-code'
 import { standingNotes } from '../core/noted.ts'
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import { logFolder } from '../core/paths.ts'
 import { asLogLine, type LogLine } from '../core/records.ts'
 import type { BriefPart } from '../core/types.ts'

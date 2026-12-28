@@ -16,6 +16,7 @@ import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
+import { gateTexts } from '../mod/text/gate.ts'
 import { pieceTexts, readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
@@ -237,7 +238,7 @@ test('a session ends once each of the four conditions holds, and names the one t
       'the check passed on an earlier commit alone',
       { files: settings('pnpm test') },
       async (made) => { await done(made); ranOn(made, made.began, 0) },
-      () => stays(texts.gateDue(['pnpm test'])),
+      () => stays(gateTexts.due(['pnpm test'])),
     ],
     [
       'the person said no to the check',
@@ -249,7 +250,7 @@ test('a session ends once each of the four conditions holds, and names the one t
       'the check failed, also at quick',
       { session: { way: 'quick' }, files: settings('pnpm test') },
       (made) => { ranOn(made, tip(made), 1); return Promise.resolve() },
-      () => stays(texts.gateFailed('pnpm test', 1)),
+      () => stays(gateTexts.failed('pnpm test', 1)),
     ],
   ])
 })

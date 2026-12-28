@@ -1,7 +1,7 @@
 // The set-up: the questions of its dialogs, what is said after them, and the list of the values in force. The person
 // reads all of it but the sentences under "For the coordinator".
 import type { EntryName } from '../core/config.ts'
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { JsonValue } from '../core/types.ts'
 import { listed } from './stop.ts'
 

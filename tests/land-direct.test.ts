@@ -8,7 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { land } from '../mod/ops/land.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { mostLines } from '../mod/text/land-direct.ts'
+import { mostLines } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const plan = `${data}/shop/plan.json`

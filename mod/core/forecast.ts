@@ -6,6 +6,8 @@ import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type Reader
 import { hasNothingLeft, isOfSession } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, SessionStage, Stage, Work } from './records.ts'
 import { isCheckName } from './simple.ts'
+import { isUnderWay } from '../io/agents.ts'
+import { type Reading, type WeekLine, readingsIn } from '../ops/estimate-simple.ts'
 
 /** An agent the level of a session calls for. */
 export interface CalledFor {
@@ -88,9 +90,6 @@ const linesOfItem = 600
 
 /** The jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
 const oneOf: readonly string[] = ['review-code', 'review-words', 'review-proof']
-
-/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
-export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** Who does a task: an agent at work on it, or else one that reported. One that ended without a report does not. */
 const doerOf = (agents: readonly Helper[]): Helper | null =>
@@ -495,29 +494,6 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
 }
 
 // The share of the week
-
-/** A figure of the week as Claude Code gives it. */
-interface Reading {
-  readonly percent: number
-  readonly resetsAt: string | null
-}
-
-interface WeekLine extends Reading {
-  readonly at: string
-  /** How many agents the session had sent out. */
-  readonly agents: number
-}
-
-/** The line of a session's start and the one of its end, each only where the log holds it. */
-export function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
-  for (const line of lines) {
-    const { kind, at, percent, resetsAt, agents } = line
-    if (kind !== 'usage' || line.session !== session || line.when !== when) continue
-    if (typeof percent !== 'number' || typeof agents !== 'number') continue
-    return { at, percent, agents, resetsAt: typeof resetsAt === 'string' ? resetsAt : null }
-  }
-  return null
-}
 
 /**
  * The points for each agent between two readings, or `null` where they say nothing of these agents. Claude Code gives whole

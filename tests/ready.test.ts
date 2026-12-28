@@ -7,6 +7,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { findOrdered } from '../mod/io/agents.ts'
 import { unlandedAgents } from '../mod/io/unlanded-agents.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { agentFiles, inProject, makeCaller, me, run, worked } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
@@ -135,9 +136,9 @@ test('the agents whose order holds an id are named from their held start until t
       `${folder}/briefs/${name}.md`,
       [
         [
-          briefTexts.agent(name),
-          briefTexts.job(job),
-          ...(succeeds === undefined ? [] : [briefTexts.succeeds(succeeds)]),
+          headTexts.agent(name),
+          headTexts.job(job),
+          ...(succeeds === undefined ? [] : [headTexts.succeeds(succeeds)]),
         ].join('\n'),
         `## ${briefTexts.requirements}`,
         `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}\n`,
@@ -161,7 +162,7 @@ test('the agents whose order holds an id are named from their held start until t
     ['STUDIED', reported, []],
     ['BUILT', reported, ['REQ-20']],
   ] as const) {
-    const header = [briefTexts.agent(name), briefTexts.job('build'), briefTexts.item('S8', 'A part')].join('\n')
+    const header = [headTexts.agent(name), headTexts.job('build'), headTexts.item('S8', 'A part')].join('\n')
     const lines = ids.map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}\n`)
     written[`${folder}/briefs/${name}.md`] = [header, `## ${briefTexts.requirements}`, ...lines].join('\n\n')
     written[`${folder}/agents/${name}.json`] = JSON.stringify(helper(name, given))

@@ -1,5 +1,5 @@
 // What the view of a session about to begin says of the requirements that have to hold before it.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { became } from './handback.ts'
 

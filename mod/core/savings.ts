@@ -1,7 +1,7 @@
 // When a reading of the plan for savings is due.
 import { savingsTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
-import { isUnderWay, toCome } from './forecast.ts'
+import { toCome } from './forecast.ts'
 import { partsOf } from './readers.ts'
 import { hasNothingLeft, idleItems, isOfSession, type Sent } from './ready.ts'
 import {
@@ -16,6 +16,7 @@ import {
   type Session,
   type Work,
 } from './records.ts'
+import { isUnderWay } from '../io/agents.ts'
 
 /** What a look at the plan found: a reading that is due, or the count a later growth is measured by. */
 export interface SavingsLook {

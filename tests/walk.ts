@@ -23,6 +23,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { reviewAnswers } from '../mod/text/review-orders.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { agentFiles, cutAt } from './caller.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
@@ -488,7 +489,7 @@ async function play(walk: Walk, told: string[]) {
     const facts = readFacts(orderOf(name), name)
     const heir = nameFor(name.replace(/-\d+$/, ''))
     made.changedAt.set(`${shop}/briefs/${heir}.md`, Date.parse(made.now()))
-    files.set(`${shop}/briefs/${heir}.md`, orderOf(name).replace(/^Agent: .*$/m, briefTexts.agent(heir)).replace(/^Succeeds: .*\n/m, '').replace(/^(Job: .*)$/m, `$1\n${briefTexts.succeeds(name)}`))
+    files.set(`${shop}/briefs/${heir}.md`, orderOf(name).replace(/^Agent: .*$/m, headTexts.agent(heir)).replace(/^Succeeds: .*\n/m, '').replace(/^(Job: .*)$/m, `$1\n${headTexts.succeeds(name)}`))
     say(`${heir} takes up the work of ${name}, on the job ${facts?.job ?? ''}`)
     return reads(heir, true)
   }
@@ -501,7 +502,7 @@ async function play(walk: Walk, told: string[]) {
     const name = nameFor(`${item}-${job.toUpperCase()}`)
     const header = findings.length === 0 ? [] : [briefTexts.mends(findings.join(', '))]
     const paths = itemsOf().find(({ id }) => id === item)?.paths ?? []
-    const lines = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item, 'It'), ...header, '', `## ${briefTexts.paths}`, '', ...paths.map((path) => `- \`${path}\``)]
+    const lines = [headTexts.agent(name), headTexts.job(job), headTexts.item(item, 'It'), ...header, '', `## ${briefTexts.paths}`, '', ...paths.map((path) => `- \`${path}\``)]
     files.set(`${shop}/briefs/${name}.md`, `${lines.join('\n')}\n`)
     await pass()
     const id = `a${String(names('agents').length + 1)}`

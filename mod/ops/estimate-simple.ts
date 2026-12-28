@@ -1,13 +1,30 @@
 // When a work without a plan will be done and what it takes of the week, by the ended ones on this computer.
 import type { EngineInterface } from 'claude-code'
-import { readingsIn } from '../core/forecast.ts'
-import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, type Helper, type LogLine, type Session, type Work } from '../core/records.ts'
+import { findOpenSession } from '../core/holder.ts'
+import { type AskedPoint, askedPoints } from '../core/due.ts'
+import { toMend } from '../core/covered.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import {
+  asHelper,
+  asLedgerLine,
+  asLogLine,
+  asPlan,
+  asRuling,
+  asWork,
+  type Helper,
+  type LedgerEntry,
+  type LogLine,
+  openEntries,
+  type Plan,
+  type Ruling,
+  type Session,
+  type Work,
+} from '../core/records.ts'
 import { isChecker, isSimple, type Level, levelOf, linesOfOwnSize } from '../core/simple.ts'
-import type { Place, Roots, Scope, Section } from '../core/types.ts'
-import { middle } from '../core/waste.ts'
+import type { Place, Roots, Scope, Section, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
-import { readRate, type Records } from '../io/likely.ts'
+import { look, readHeld } from '../io/holder.ts'
+import { readRate, wholeRulings } from '../io/likely.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
@@ -255,4 +272,101 @@ export async function sayWeek($: EngineInterface, roots: Roots, { work, lines }:
   const points = (await readPast($, roots))?.points ?? []
   const said = [...(soFar === null ? [] : [texts.ofWeek(soFar, isLater(work, session))]), ...(points.length < fewest ? [] : [texts.tookOfWeek(points)])]
   return said.length === 0 ? null : said.join(' ')
+}
+
+/** A figure of the week as Claude Code gives it. */
+export interface Reading {
+  readonly percent: number
+  readonly resetsAt: string | null
+}
+
+export interface WeekLine extends Reading {
+  readonly at: string
+  /** How many agents the session had sent out. */
+  readonly agents: number
+}
+
+/** The line of a session's start and the one of its end, each only where the log holds it. */
+export function readingsIn(lines: readonly LogLine[], session: string, when: 'start' | 'end'): WeekLine | null {
+  for (const line of lines) {
+    const { kind, at, percent, resetsAt, agents } = line
+    if (kind !== 'usage' || line.session !== session || line.when !== when) continue
+    if (typeof percent !== 'number' || typeof agents !== 'number') continue
+    return { at, percent, agents, resetsAt: typeof resetsAt === 'string' ? resetsAt : null }
+  }
+  return null
+}
+
+/** The middle one, or of an even number the mean of the two there, or `undefined` where there are fewer than `fewest`. */
+export function middle(figures: readonly number[], fewest: number): number | undefined {
+  if (figures.length < fewest) return undefined
+  const sorted = figures.toSorted((one, other) => one - other)
+  const [low, high] = [sorted[Math.ceil(sorted.length / 2) - 1], sorted[Math.floor(sorted.length / 2)]]
+  return low === undefined || high === undefined ? undefined : (low + high) / 2
+}
+
+/** What the work's folder holds, read once for one answer. */
+export interface Records {
+  readonly work: Work
+  readonly plan: Plan | null
+  readonly helpers: readonly Helper[]
+  readonly lines: readonly LogLine[]
+  readonly ledger: readonly LedgerEntry[]
+  /** The open questions to the person that a part waits for. Left out, none is named. */
+  readonly asked?: readonly AskedPoint[]
+  /** Whether a finding is open that `end` would have mended first. Left out, none is. */
+  readonly hasFindings?: boolean
+  /** Every ruling of the work. Left out where a part of them could not be read, and each approval of drafts counts then. */
+  readonly rulings?: readonly Ruling[] | undefined
+}
+
+/** The records of the work that stands in the folder, whichever conversation holds it. */
+export async function readRecords(
+  $: EngineInterface,
+  scope: Scope,
+): Promise<
+  | { readonly kind: 'read'; readonly records: Records }
+  /** `ended` is the folder's last work, where that is over. */
+  | { readonly kind: 'noWork'; readonly ended: Work | null }
+  | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
+> {
+  const held = await readHeld($, scope)
+  if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
+  if (held.kind === 'missing') return { kind: 'noWork', ended: null }
+  const folder = workFolder(scope.place.roots, held.value.work)
+  const [work, plan, agents, log, ledger, rulings] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readJson($, planFile(folder), asPlan),
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+    readLines($, ledgerFolder(folder), asLedgerLine),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  // A figure from half of the records would be a wrong one.
+  const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
+  const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
+  if (files.length > 0) return { kind: 'unreadable', files }
+  if (work.kind !== 'found') return { kind: 'noWork', ended: null }
+  if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
+  const helpers = agents.items.map(({ value }) => value)
+  const entries = openEntries(ledger.items)
+  const session = findOpenSession(work.value)
+  const known = { work: work.value, helpers, log: log.items, ledger: ledger.items, entries }
+  return {
+    kind: 'read',
+    records: {
+      work: work.value,
+      plan: plan.kind === 'found' ? plan.value : null,
+      helpers,
+      lines: log.items,
+      ledger: entries,
+      asked: askedPoints(ledger.items),
+      hasFindings: session !== null && toMend({ ...known, session, plan: plan.kind === 'found' ? plan.value : {} }).length > 0,
+      rulings: wholeRulings(rulings),
+    },
+  }
+}
+
+export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {
+  return (await look($, scope)).kind === 'holds'
 }

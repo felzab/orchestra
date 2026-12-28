@@ -4,7 +4,7 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isAccepted, isLetStand, isMetBeside, nobody } from '../core/covered.ts'
+import { isAccepted, isLetStand, isMetBeside, nobody } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
@@ -809,3 +809,6 @@ async function write(
   const carried = carry.map((one) => ({ ...one, statement: statementOf(one.requirement) }))
   return ran([...said, settleTexts.carried(carried)])
 }
+
+/** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
+export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []

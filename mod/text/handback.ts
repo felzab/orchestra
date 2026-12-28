@@ -1,17 +1,11 @@
 // The handback: the reply that closes a session, read by the person. Claude gives it whole, in the person's language.
-import { asOneLine } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
 import type { Amendment, LedgerEntry, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { endWaitingTexts, namedAtMost } from './end-waiting.ts'
+import { hasIt, sentence, withoutStop } from './entries.ts'
 import { listed } from './stop.ts'
 import type { Left } from './unlanded-section.ts'
-
-/** A text of the plan or the ledger as one sentence of its own. */
-export const sentence = (text: string): string => {
-  const line = asOneLine(text.trim())
-  return /[.!?"]$/.test(line) ? line : `${line}.`
-}
-export const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
 
 const whatItBuilds = (builds: string): string => `What it builds: ${sentence(builds)}`
 
@@ -54,10 +48,6 @@ export const became: Readonly<Record<RequirementState, string>> = {
 
 /** Behind the number of requirements whose last step the person makes. */
 const waitsForLook = (count: number): string => `${count === 1 ? 'waits' : 'wait'} for your own look`
-
-/** Who has an entry that no session and not Claude holds: somebody by name, or the address of a report. */
-const hasIt = (who: string): string =>
-  who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
 /** The same of several things. */
 const hasThem = (who: string): string => (who.startsWith('http') ? `They are reported at ${who}.` : `\`${who}\` has them.`)
@@ -286,13 +276,6 @@ export const handbackTexts = {
 
   // What is the person's, and what is left
   nothingYours: 'Nothing waits for you.',
-  /** A page that waits for their answers. `waits` says so and where it is, on one line or several, and `isOver` is as for `listEntries`. */
-  page: (waits: string, questions: readonly string[], isOver: boolean): string =>
-    [
-      `- ${waits.replaceAll('\n', '\n  ')}`,
-      ...(isOver ? [`  ${endWaitingTexts.answer}`] : []),
-      ...questions.map((one) => `  - ${sentence(one)}`),
-    ].join('\n'),
   /** Nobody knows here whether it is merged, since a branch can stay for another reason. */
   toMerge: (branch: string, base: string, next: string | null): string =>
     `- If the work on the Git branch \`${branch}\` is not in \`${base}\` yet, tell Claude to merge it ` +
@@ -305,15 +288,6 @@ export const handbackTexts = {
     const has = isSession ? `This is for the session \`${who}\`.` : hasIt(who)
     return `- ${sentence(text)} ${has}`
   },
-  /**
-   * What the ended work left in the project's list under this name. `holder` is somebody outside, or `null`: no session
-   * comes any more, and Claude works on nothing.
-   */
-  listed: (text: string, holder: string | null, name: string): string =>
-    [`- ${sentence(text)}`, ...(holder === null ? [] : [hasIt(asOneLine(holder))]), endWaitingTexts.named(name)].join(' '),
-  /** The same of what the person holds. */
-  listedYours: (text: string, isQuestion: boolean, name: string): string =>
-    [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
   /**
    * The many findings of one holder. Each agent files what it finds, so several of them can be one fault, and nothing says
    * which. `isOver` is as for `listEntries`.
@@ -372,13 +346,6 @@ export const handbackTexts = {
       ...found.map(({ text, reason }) => `  - ${inBrief(text)} Why: ${inBrief(reason)}`),
     ].join('\n')
   },
-  /** What a work noted of orchestra itself, which is nothing to do in this project. */
-  ownFaults: (count: number, lines: readonly string[]): string =>
-    [
-      `- ${count === 1 ? '1 note is' : `${String(count)} notes are`} about orchestra itself and not about your project. Nothing of ` +
-        'that was sent: `/orchestra:issue` writes a report, and you send it.',
-      ...lines.map((one) => `  ${one}`),
-    ].join('\n'),
   /** `page` is the path of a report that nobody judged before the person ended the work. */
   notLookedAt: (agent: string, page: string): string =>
     `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
@@ -435,22 +402,6 @@ export const handbackTexts = {
     (hasCommit
       ? ': orchestra merges it no more, now that the work has ended. If you want it, tell Claude to merge this branch with Git.'
       : '.'),
-
-  // Automatic updates
-  updates: {
-    terminal:
-      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
-    app:
-      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-    /** Where Claude Code does not say which of the two it is. */
-    either:
-      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
-      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
-      'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
-      'your Claude Code settings.',
-  },
 
   /** `who` is the person where the change was theirs. */
   amended: ({ changes, reason, decidedBy }: Amendment): string => {

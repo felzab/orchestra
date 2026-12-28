@@ -1,12 +1,12 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isAccepted, isLetStand, isOfReader } from '../core/covered.ts'
+import { isAccepted, isLetStand, isOfReader } from '../core/covered.ts'
+import { isOffice, isReaderText } from '../core/file-kinds.ts'
 import { type Job, typeOf } from '../core/jobs.ts'
 import { lineOf, readFacts } from '../core/order.ts'
-import { isReaderText } from '../core/pages.ts'
 import { logFolder, reportFile, workFile } from '../core/paths.ts'
-import { isOffice, needsShell } from '../core/readers.ts'
+import { needsShell } from '../core/readers.ts'
 import {
   asHelper,
   asLogLine,
@@ -36,6 +36,7 @@ import { broughtBetween, mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { callAgain, isDearToWake, orderFresh, unsentAt } from './review-fresh.ts'
 import { turnOf, writeSoFar } from './review-orders.ts'
+import { commitsIn } from './settle.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
 
 /** The fix as it was named. */

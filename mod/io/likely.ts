@@ -1,7 +1,5 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
-import { toMend } from '../core/covered.ts'
-import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { onlyPlanned } from '../core/names.ts'
@@ -31,99 +29,26 @@ import {
   withoutTakenBack,
 } from '../core/likely.ts'
 import type { LastWork } from '../../types/index.d.ts'
-import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, logFolder, workFolder } from '../core/paths.ts'
 import {
-  asHelper,
-  asLedgerLine,
-  asLogLine,
-  asPlan,
-  asRuling,
-  asWork,
-  type Helper,
-  type LedgerEntry,
-  type LogFields,
-  type LogLine,
-  openEntries,
-  type Plan,
-  type Ruling,
+  asHelper, asLogLine, type LogFields,
+  type LogLine, type Ruling,
   type Session,
-  type Work,
+  type Work
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Gathered, Scope, Unreadable } from '../core/types.ts'
+import type { Gathered, Scope } from '../core/types.ts'
 import { findOutdated } from '../ops/end-review.ts'
-import { look, readHeld } from './holder.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
-import { readEntries, readJson, readLines } from './store.ts'
+import { readEntries, readLines } from './store.ts'
 import { readStand } from './week-held.ts'
 import { findAllWorks } from './works.ts'
-
-/** What the work's folder holds, read once for one answer. */
-export interface Records {
-  readonly work: Work
-  readonly plan: Plan | null
-  readonly helpers: readonly Helper[]
-  readonly lines: readonly LogLine[]
-  readonly ledger: readonly LedgerEntry[]
-  /** The open questions to the person that a part waits for. Left out, none is named. */
-  readonly asked?: readonly AskedPoint[]
-  /** Whether a finding is open that `end` would have mended first. Left out, none is. */
-  readonly hasFindings?: boolean
-  /** Every ruling of the work. Left out where a part of them could not be read, and each approval of drafts counts then. */
-  readonly rulings?: readonly Ruling[] | undefined
-}
+import { type Records, readRecords, holdsFolder } from '../ops/estimate-simple.ts'
 
 /** The rulings as `Records` takes them. */
 export const wholeRulings = ({ items, unreadable }: Gathered<Ruling>): readonly Ruling[] | undefined =>
   unreadable.some(({ line }) => line === null) ? undefined : items
-
-/** The records of the work that stands in the folder, whichever conversation holds it. */
-export async function readRecords(
-  $: EngineInterface,
-  scope: Scope,
-): Promise<
-  | { readonly kind: 'read'; readonly records: Records }
-  /** `ended` is the folder's last work, where that is over. */
-  | { readonly kind: 'noWork'; readonly ended: Work | null }
-  | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
-> {
-  const held = await readHeld($, scope)
-  if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
-  if (held.kind === 'missing') return { kind: 'noWork', ended: null }
-  const folder = workFolder(scope.place.roots, held.value.work)
-  const [work, plan, agents, log, ledger, rulings] = await Promise.all([
-    readJson($, workFile(folder), asWork),
-    readJson($, planFile(folder), asPlan),
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-    readLines($, ledgerFolder(folder), asLedgerLine),
-    readLines($, rulingsFile(folder), asRuling),
-  ])
-  // A figure from half of the records would be a wrong one.
-  const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
-  const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
-  if (files.length > 0) return { kind: 'unreadable', files }
-  if (work.kind !== 'found') return { kind: 'noWork', ended: null }
-  if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
-  const helpers = agents.items.map(({ value }) => value)
-  const entries = openEntries(ledger.items)
-  const session = findOpenSession(work.value)
-  const known = { work: work.value, helpers, log: log.items, ledger: ledger.items, entries }
-  return {
-    kind: 'read',
-    records: {
-      work: work.value,
-      plan: plan.kind === 'found' ? plan.value : null,
-      helpers,
-      lines: log.items,
-      ledger: entries,
-      asked: askedPoints(ledger.items),
-      hasFindings: session !== null && toMend({ ...known, session, plan: plan.kind === 'found' ? plan.value : {} }).length > 0,
-      rulings: wholeRulings(rulings),
-    },
-  }
-}
 
 /** What is left of the open session, as far as it can be told. */
 export interface Outlook {
@@ -332,10 +257,6 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
   const last = { ...found, points }
   await $.state.set(key, last)
   return last
-}
-
-export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {
-  return (await look($, scope)).kind === 'holds'
 }
 
 /**

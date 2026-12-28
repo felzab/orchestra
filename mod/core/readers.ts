@@ -3,8 +3,8 @@
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
 import { isDeclared, isDrafts } from './declared.ts'
+import { isPdf, isOffice, isCode, isReaderText } from './file-kinds.ts'
 import type { Job } from './jobs.ts'
-import { isReaderText } from './pages.ts'
 import { cutInPieces, type Joint, jointsOf, mostInPiece, type Piece } from './pieces.ts'
 import { hasNothingLeft } from './ready.ts'
 import type { Plan, PlannedItem, PlannedRequirement, Session, Stage, Work } from './records.ts'
@@ -213,17 +213,13 @@ const orderOver = (
 const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): readonly string[] =>
   changed.length > 0 ? changed : items.flatMap(({ paths }) => paths)
 const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
-const isCode = (path: string): boolean => !isReaderText(path)
+
 /**
  * Whether a shell is needed to see what the file holds. The tool `Read` refuses a file of an office program, and of a PDF
  * it gives a range of pages, which it asks for above ten, only with a program that Windows and macOS lack
  * (https://code.claude.com/docs/en/tools-reference, "Read").
  */
 export const needsShell = (path: string): boolean => isOffice(path) || isPdf(path)
-/** Whether the file holds tests, by the names that their runners look for, such as `tests/till.ts`, `till.test.js`, `test_till.py` or `TillTest.java`. */
-export const isTest = (path: string): boolean => isCode(path) && /(?:^|[/._-])(?:tests?|specs?|__tests__)[/._-]|[a-z](?:Tests?|Spec)\.\w+$/.test(path)
-export const isPdf = (path: string): boolean => /\.pdf$/i.test(path)
-export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm|ods|pptx?|pptm|odp)$/i.test(path)
 
 /**
  * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that

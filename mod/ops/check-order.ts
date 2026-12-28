@@ -1,29 +1,26 @@
 // The order of whoever checks a work that has no plan. Nobody calls for it: it is written as the agent goes out, so that it
 // names what stands by then.
 import type { EngineInterface } from 'claude-code'
+import { countLines } from '../core/changed-lines.ts'
+import { isLockFile, isTest } from '../core/file-kinds.ts'
 import { agentCallOf } from '../core/model.ts'
 import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
-import { isLockFile } from '../core/pieces.ts'
-import { isTest } from '../core/readers.ts'
 import { asHelper, asLogLine, asPlan, asReport, asRuling, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
 import { readOrders } from '../io/agents.ts'
-import { countByPath } from '../io/changed-count.ts'
+import { behindDashes, changedPaths, countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
-import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
 import { readEntries, readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
-import { briefTexts } from '../text/brief.ts'
-import { mostLines } from '../text/land-direct.ts'
-import { checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts } from '../text/simple.ts'
+import { mostLines, checkOrderTexts as texts, linesOfLargeCheck, simpleSteps, simpleTexts, headTexts } from '../text/simple.ts'
 import { lookForBrowser } from './render.ts'
 
 /**
@@ -260,10 +257,10 @@ export function writeCheckOrder(
     const isToFollow = size > linesOfLargeCheck && harm === null && left === null && !texts.isFollowing.test(where)
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
-      ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
-      ...(session.branch === null || commit === null ? [] : [briefTexts.base(session.branch, commit)]),
-      ...(isInCommit ? [briefTexts.reads(commit)] : []),
-      ...(left === null ? [] : [briefTexts.succeeds(left.name)]),
+      ...[headTexts.agent(name), headTexts.job('check'), headTexts.item(session.name, texts.title)],
+      ...(session.branch === null || commit === null ? [] : [headTexts.base(session.branch, commit)]),
+      ...(isInCommit ? [headTexts.reads(commit)] : []),
+      ...(left === null ? [] : [headTexts.succeeds(left.name)]),
     ]
     const parts = [
       header.join('\n'),
@@ -306,4 +303,28 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   const sent = Date.parse(last.at)
   const made = since.split('\n').map((line) => line.split(' ')).find(([at = '']) => Date.parse(at) <= sent)
   return made?.[1] ?? facts.commit
+}
+
+/** What was changed between two commits, in these paths alone where some are given. */
+export interface Span {
+  readonly base: string
+  readonly commit: string
+  readonly paths?: readonly string[]
+}
+
+/**
+ * The paths a span changes, and how many lines, with those of a new file. A file that was only moved counts none, and
+ * `hasUncounted` is whether one changed in which Git counts no lines, such as a workbook.
+ */
+export async function spanOf(
+  $: EngineInterface,
+  folder: string,
+  { base, commit, paths = [] }: Span,
+): Promise<{ readonly paths: readonly string[]; readonly changedLines: number; readonly hasUncounted: boolean }> {
+  const counting = ['--literal-pathspecs', 'diff', '--numstat', base, commit, ...behindDashes(paths)]
+  const [changed, counts] = await Promise.all([
+    changedPaths($, folder, base, commit, paths),
+    ask($, folder, counting, 'throws'),
+  ])
+  return { paths: changed, changedLines: countLines(counts), hasUncounted: /^-\t-\t/m.test(counts) }
 }

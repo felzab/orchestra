@@ -1,13 +1,14 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
 import { askedOf, type AskedPoint, takenBack } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
-import { isUnderWay, longestRound, toCome } from './forecast.ts'
+import { longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isPlanShows } from './plan-reading.ts'
 import { isStage } from './readers.ts'
 import { hasShownDrafts } from './ready.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type Plan, type PlannedItem, type Ruling, type Session } from './records.ts'
 import { timeAt } from './time.ts'
+import { isUnderWay } from '../io/agents.ts'
 
 /**
  * How often an earlier session took what it had first counted, in minutes and in agents. Both are `null` where it had

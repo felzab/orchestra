@@ -260,14 +260,6 @@ export const coveredTexts = {
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',
-  gateFailed: (command: string, exitCode: number | null): string =>
-    `The project's own check \`${command}\` ${exitCode === null ? 'was broken off' : `ended with ${String(exitCode)}`} on the ` +
-    'last Git commit. Mend what it names, and call `gate` again.',
-  gateDue: (commands: readonly string[]): string =>
-    `The project's own ${commands.length === 1 ? 'check has' : 'checks have'} not run on the last Git commit: ` +
-    `${commands.map((one) => `\`${one}\``).join(', ')}. Call \`gate\`.`,
-  gateUnsure: (told: readonly string[]): string =>
-    ["Whether the project's own check passed cannot be told.", ...told].join(' '),
 
   // In the handback, for the person
   heading: 'What nobody has read',

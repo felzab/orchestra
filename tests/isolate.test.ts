@@ -17,7 +17,7 @@ import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolat
 import { makeScope } from '../mod/events/session.ts'
 import { changedBeyondSetUp } from '../mod/io/tree-setup.ts'
 import { startSteps } from '../mod/ops/registry.ts'
-import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { agentFiles, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -192,8 +192,8 @@ test('each of several agents that start at once is set up at the commit its own 
   one.files.set('/shop/.claude/orchestra/config.json', '{"tree.setup":"pnpm install"}')
   const nowhere = '1234567890123456789012345678901234567890'
   const order = (name: string, job: string, commit: string | null) => {
-    const lines = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item('S1', 'The till')]
-    const text = [...lines, ...(commit === null ? [] : [briefTexts.reads(commit)])].join('\n')
+    const lines = [headTexts.agent(name), headTexts.job(job), headTexts.item('S1', 'The till')]
+    const text = [...lines, ...(commit === null ? [] : [headTexts.reads(commit)])].join('\n')
     one.files.set(briefFile(`${data}/shop`, name), `${text}\n`)
   }
   const folderOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`

@@ -4,7 +4,7 @@
 // says it: Claude Code moves the commands of an agent at work to the background, so that one soon sends its next request,
 // and only one that waits for such a command may rest for longer.
 import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
-import { onOneLine } from '../core/order.ts'
+import { onOneLine } from '../core/one-line.ts'
 import { workFolder } from '../core/paths.ts'
 import { canBeOwn, findRunning, hasEnded } from '../io/agents.ts'
 import { findRoots } from '../io/store.ts'

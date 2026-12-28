@@ -15,7 +15,7 @@ import { reach, readEntries, readLines, removeFile } from '../io/store.ts'
 import { leaveOpen, leftName, waitingPlace } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
-import { handbackTexts } from '../text/handback.ts'
+import { entryTexts } from '../text/entries.ts'
 
 /**
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question
@@ -34,8 +34,8 @@ interface LeftForProject {
 /** One entry as the handback of a work with a plan words it. */
 const lineOf = (work: string, { id, kind, text, holder }: LedgerEntry): string =>
   holder === 'person'
-    ? handbackTexts.listedYours(text, kind === 'question', leftName(work, id))
-    : handbackTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work, id))
+    ? entryTexts.listedYours(text, kind === 'question', leftName(work, id))
+    : entryTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work, id))
 
 /** With a session planned next the work goes on, and so does its ledger. */
 export async function leaveForProject($: EngineInterface, { call, work, next, plan }: EndFacts): Promise<LeftForProject> {

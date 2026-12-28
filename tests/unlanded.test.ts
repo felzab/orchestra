@@ -8,7 +8,7 @@ import { keepWork } from '../mod/io/keep-work.ts'
 import { unlandedWork } from '../mod/io/unlanded.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { unlandedTexts } from '../mod/text/unlanded-section.ts'
 import { agentFiles, callOf, data, held, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -89,7 +89,7 @@ const readsApart = (shop: Shop, id: string): void => {
   shop.git(treeOf(id), 'switch', '--detach', commit)
   shop.git('/shop', 'worktree', 'remove', `/mine-${id}`)
   shop.git('/shop', 'branch', '-D', `of-${id}`)
-  const order = [briefTexts.agent(id), briefTexts.job('review-proof'), briefTexts.reads(commit)].join('\n')
+  const order = [headTexts.agent(id), headTexts.job('review-proof'), headTexts.reads(commit)].join('\n')
   shop.files.set(briefFile(`${data}/shop`, id), `${order}\n`)
 }
 

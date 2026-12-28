@@ -4,10 +4,11 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isLetStand, nobody } from '../core/covered.ts'
-import { isUnderWay, jobOf } from '../core/forecast.ts'
+import { isLetStand, nobody } from '../core/covered.ts'
+import { jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
-import { asOneLine, lineOf, readFacts } from '../core/order.ts'
+import { asOneLine } from '../core/one-line.ts'
+import { lineOf, readFacts } from '../core/order.ts'
 import { planFile, rulingsFile, workFile } from '../core/paths.ts'
 import { isStage, isTriedOnce, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
 import {
@@ -23,7 +24,7 @@ import {
 } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, Call, ChecklistRule, Outcome, Passable, ReadingFacts, Written } from '../core/types.ts'
-import { nextName, readOrders } from '../io/agents.ts'
+import { isUnderWay, nextName, readOrders } from '../io/agents.ts'
 import { checklistsOf, dataPaths } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
@@ -39,6 +40,7 @@ import { gateStand } from './gate-stand.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
+import { commitsIn } from './settle.ts'
 
 export { readerParts } from './review-parts.ts'
 

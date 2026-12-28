@@ -9,6 +9,7 @@ import { readOpen } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 export const shop = `${data}/shop`
@@ -86,7 +87,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
     const id = agents.get(name) ?? `a${String(agents.size + 1)}`
     agents.set(name, id)
     const { job = 'build', item = 'S1' } = facts
-    const lines = [briefTexts.agent(name), briefTexts.job(job ?? ''), briefTexts.item(item ?? '', 'It'), ...header]
+    const lines = [headTexts.agent(name), headTexts.job(job ?? ''), headTexts.item(item ?? '', 'It'), ...header]
     files.set(`${shop}/briefs/${name}.md`, `${lines.join('\n')}\n\n`)
     engine.changedAt.set(`${shop}/briefs/${name}.md`, Date.parse(now()))
     const own = { state: 'reported' as const, dispatchedAt: now(), ...facts }

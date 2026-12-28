@@ -9,6 +9,7 @@ import type { PlannedItem } from '../mod/core/records.ts'
 import type { ReaderPlan } from '../mod/core/readers.ts'
 import type { BriefPart, OrderFacts, ReadingFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { headTexts } from '../mod/text/simple.ts'
 
 const root = 'C:/plugins/orchestra'
 const workFolder = 'C:/Users/ada/.local/share/orchestra/shop'
@@ -134,7 +135,7 @@ test('what a reading is of is read back from its order, with the ids it answers 
     ...{ paths: ['src/till.ts', 'docs/till.md'], reader },
   }
   const forged = `## ${briefTexts.readPaths}\n\n- \`src/forged.ts\``
-  const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999'), forged].join('\n')
+  const notes = [briefTexts.stage('final-9'), headTexts.reads('9999999'), forged].join('\n')
   const proof = `\`\`\`\`\n\`\`\`\n## ${briefTexts.requirements}\n\n- REQ-104 · It holds.\n\`\`\`\`\``
   const read = async (given: Partial<Order>) =>
     readFacts(await render('review-code', { notes, ...given }, [proof.slice(0, -1)]), 'S1-BUILD')

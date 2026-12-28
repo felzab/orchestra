@@ -14,6 +14,7 @@ import { messageTexts } from '../mod/text/messages.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { headTexts } from '../mod/text/simple.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -24,10 +25,10 @@ const record = `${shop}/agents/S1-BUILD.json`
 
 const orderPath = briefFile(shop, 'S1-BUILD')
 /** The agent's order, which names these requirements. */
-const orderOn = (...ids: readonly string[]): string => orderFor([briefTexts.job('build')], ids)
+const orderOn = (...ids: readonly string[]): string => orderFor([headTexts.job('build')], ids)
 const orderFor = (header: readonly string[], ids: readonly string[]): string =>
   [
-    [briefTexts.agent('S1-BUILD'), ...header].join('\n'),
+    [headTexts.agent('S1-BUILD'), ...header].join('\n'),
     `## ${briefTexts.requirements}`,
     ids.map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}`).join('\n'),
   ].join('\n\n')
@@ -172,7 +173,7 @@ test("a writer's call wrong in its own fields and its order's ids names each, st
 test('a report is stored with the stage and the commit of its order, or of the message that asked to read a fix since its last report', async () => {
   const folder = folderOf('orchestra:reviewer')
   const { files } = folder
-  files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage('whole-1'), briefTexts.reads('4d5e6f7')], []))
+  files.set(orderPath, orderFor([headTexts.job('review-code'), briefTexts.stage('whole-1'), headTexts.reads('4d5e6f7')], []))
   const at = (hour: number): string => `2026-01-02T0${String(hour)}:00:00+00:00`
   const sent = (hour: number, text: string): string =>
     `${messageTexts.heading(at(hour), 2, 'S1-BUILD', false)}\n\n\`\`\`\n${text}\n\`\`\`\n`
@@ -227,7 +228,7 @@ test('whoever reads a fix answers for each requirement its message names, though
   const folder = folderOf('orchestra:reviewer')
   // The second reader of an item has its requirements as text alone, and one of the order can have other words by now.
   for (const [own, stage] of [[['REQ-3'], 'slice-1'], [[], 'slice-1'], [['REQ-3', 'REQ-5'], 'slice-1'], [['REQ-3'], 'whole-1']] as const) {
-    folder.files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage(stage), briefTexts.reads('4d5e6f7')], own))
+    folder.files.set(orderPath, orderFor([headTexts.job('review-code'), briefTexts.stage(stage), headTexts.reads('4d5e6f7')], own))
     const fix = fixMessage({ commit: '8e9f0a1', tree: '/tree', diff: '/fix-1.diff', entries: ['L-3'], requirements: ['REQ-5'] })
     folder.files.set(messagesFile(shop, 'S1-BUILD'), `${messageTexts.heading('2026-01-02T02:00:00+00:00', 2, 'S1-BUILD', false)}\n\n\`\`\`\n${fix}\n\`\`\`\n`)
     const onFix = { ...reader, requirements: [], reread: [{ entry: 'L-3', state: 'closed', evidence: 'It sums in cents.' }] }
