@@ -71,7 +71,8 @@ export const dueTexts = {
   /** Once the reply to the person who leaves has ended the turn, and nobody runs. */
   alone:
     'The person is away, and this work has not ended: go on with it now to its end, without a word of theirs. An agent that their ' +
-    'stop ended goes out again under a new name. Where all that is left waits for them, end the turn.',
+    'stop ended goes out again under a new name. Run a command that takes minutes in the foreground, with a `timeout` of up to ' +
+    '600000, since they are told that nothing runs once your turn ends. Where all that is left waits for them, end the turn.',
   /** The evidence with which an entry that no start of its agent closes is closed, once it has been named. */
   named: 'Named to the coordinator at the end of a turn.',
 }

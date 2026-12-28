@@ -21,6 +21,9 @@ export const approvalTexts = {
       below: `\n\nIf you say yes, orchestra runs ${isOne ? 'it' : 'each of them'} whenever the work in this folder needs it. It asks again only about a command whose text has changed. ${isOne ? 'Run it?' : 'Run them?'}`,
     }
   },
+  /** For Claude, where the person typed an answer of their own. */
+  ownWords: (words: string): string =>
+    `Asked whether the project's commands may run, the person answered in their own words, so none ran: ${JSON.stringify(words)}. Go by them before the question comes again.`,
   /** Behind a no to what Claude itself has just set, for Claude. */
   refused: (commands: readonly string[]): string =>
     `The person said no to this, so it does not run in this conversation, though it stands in the project's file: ` +

@@ -88,6 +88,10 @@ test('a plan session that is taken up names the page with its steps, and one tha
     const work = recordOf({ kind, sessions: [session({ name: 'shop-plan' })] })
     const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
     expect([kind, text.includes(startViewTexts.plans('/plugin/guide/planning.md'))]).toEqual([kind, kind === 'plan'])
+    // Before its approval every item of such a session is given up.
+    const plan = planOf([], [{ id: 'S1', dropped: 'not wanted' }])
+    const { text: over } = await begin(engineOf({ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: plan }))
+    expect([kind, over.includes(startViewTexts.allLanded)]).toEqual([kind, kind === 'build'])
   }
 })
 
@@ -328,6 +332,10 @@ test('what Claude left half made is named as its own, and what the person change
   expect(text).toContain('Look with `git diff HEAD`, ')
   expect(text).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
   expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
+  // New work would carry them to its own branch, where they counted as the person's.
+  const beside = (await begin(project, { new: true })).text
+  expect(beside).toContain(folderTexts.halfMadeOf('shop', 'shop-1', ['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
+  expect(beside).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
 
   files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
   expect((await begin(project)).text).not.toContain('the log holds none of them')

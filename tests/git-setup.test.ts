@@ -74,6 +74,7 @@ const steps = [
   'note excludeLine .claude/worktrees/',
   'note excludeLine .env*',
   'note excludeLine *.pem',
+  'note excludeLine ~$*',
   'read-tree --empty',
   'add -A --pathspec-from-file=- --pathspec-file-nul',
   'commit --allow-empty -m The folder as it was',

@@ -51,7 +51,8 @@ const copying = [
     'and the letters a to f between `_` and `.db`.',
   '  Open no work here. Where the copy went through, the reply is this:',
   '> Your copy is ready. Open the folder `<to>` in a new conversation and send this: `/orchestra:start <the request, word for ' +
-    'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
+    'word>. When it is done, offer to copy the result back to <from>.` In a terminal you can stay in this conversation: type ' +
+    '`/cd <to>` first.',
   '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
     'or once the person says that it does not matter.',
 ]
@@ -142,6 +143,15 @@ export const folderTexts = {
     'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
     'ask them whose it is before you commit it. Look with `git diff HEAD`, and into each new file, at what was done, and finish ' +
     'it by guide/own-change.md before anything else goes out for it.',
+  /** The same of a work that waits while a new one begins. `branch` is the one of its session, or `null`. */
+  halfMadeOf: (work: string, branch: string | null, paths: readonly string[], mixed: readonly string[]): string =>
+    `- Claude left these files half made for the work ${JSON.stringify(work)}, and no commit holds them yet: ${listed(paths)}. ` +
+    'They are not changes of the person. ' +
+    (branch === null
+      ? 'Leave them as they are.'
+      : 'Before you call `open` for new work, commit them by their paths as unfinished where the folder stands on the Git ' +
+        `branch ${branch}, and on any other branch leave them as they are.`) +
+    (mixed.length === 0 ? '' : ` The person had changed ${listed(mixed)} before, so ask them first what of it is theirs.`),
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +

@@ -15,8 +15,8 @@ import { folderTexts } from '../text/folder.ts'
 import { workTexts } from '../text/work.ts'
 import { tellFault } from './sections.ts'
 
-/** `work` is the one that is gone on with, where one is. */
-export function folderSection($: EngineInterface, work?: Work): Section {
+/** `works` are those that wait here, or the one that is gone on with where `goesOn` says so. */
+export function folderSection($: EngineInterface, works: readonly Work[] = [], goesOn = false): Section {
   return {
     name: 'folder',
     lines: async (call) => {
@@ -46,10 +46,13 @@ export function folderSection($: EngineInterface, work?: Work): Section {
           lines.push(folderTexts.note(note, whole, isRefused))
           continue
         }
-        const { half, mixed } = await findHalfMade($, call, work, note.paths)
-        const paths = note.paths.filter((path) => !half.includes(path))
+        const found = await Promise.all(works.map((work) => findHalfMade($, call, work, note.paths)))
+        const paths = note.paths.filter((path) => !found.some(({ half }) => half.includes(path)))
         if (paths.length > 0) lines.push(folderTexts.note({ ...note, paths }, whole, isRefused))
-        if (half.length > 0) lines.push(folderTexts.halfMade(half, mixed))
+        for (const { work, branch, half, mixed } of found) {
+          if (half.length === 0) continue
+          lines.push(goesOn ? folderTexts.halfMade(half, mixed) : folderTexts.halfMadeOf(work, branch, half, mixed))
+        }
       }
       if (cutAt !== null) lines.push(folderTexts.cut(cutAt))
       // Where nothing is built the next `begin`, in the folder that is meant, offers it.
@@ -72,16 +75,22 @@ export function folderSection($: EngineInterface, work?: Work): Section {
 
 /**
  * Which of these uncommitted files the coordinator was changing itself as the open session of this work stopped: each it
- * edited after the last landing that held the file. `mixed` are those the person had changed before the session began.
+ * edited after the last landing that held the file. `mixed` are those the person had changed before the session began,
+ * `work` is the work's name, and `branch` the session's.
  */
 async function findHalfMade(
   $: EngineInterface,
   { place }: Scope,
-  work: Work | undefined,
+  work: Work,
   paths: readonly string[],
-): Promise<{ readonly half: readonly string[]; readonly mixed: readonly string[] }> {
-  const session = work === undefined ? null : findOpenSession(work)
-  if (work === undefined || session === null) return { half: [], mixed: [] }
+): Promise<{
+  readonly work: string
+  readonly branch: string | null
+  readonly half: readonly string[]
+  readonly mixed: readonly string[]
+}> {
+  const session = findOpenSession(work)
+  if (session === null) return { work: work.name, branch: null, half: [], mixed: [] }
   const { items } = await readLines($, logFolder(workFolder(place.roots, work.name)), asLogLine)
   const top = `${place.workspace}/`
   const edited = new Set<string>()
@@ -93,5 +102,5 @@ async function findHalfMade(
   const holds = (path: string, files: Iterable<string>): boolean =>
     [...files].some((file) => file === path || (path.endsWith('/') && file.startsWith(path)))
   const half = paths.filter((path) => holds(path, edited))
-  return { half, mixed: half.filter((path) => holds(path, session.carried ?? [])) }
+  return { work: work.name, branch: session.branch, half, mixed: half.filter((path) => holds(path, session.carried ?? [])) }
 }

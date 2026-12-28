@@ -34,7 +34,7 @@ export function answerSetUp($: EngineInterface, call: Call): Promise<Outcome> {
  */
 async function isInStart($: EngineInterface): Promise<boolean> {
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  return typed !== null && (typed.page === 'start' || typed.turnId === null)
+  return typed !== null && (typed.turnId === null || (typed.page === 'start' && typed.isSetUp !== true))
 }
 
 async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {

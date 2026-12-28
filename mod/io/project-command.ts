@@ -1,7 +1,7 @@
 // The commands of the project's own file, run through a shell.
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { randomHex } from '../core/time.ts'
-import type { Approval, Scope } from '../core/types.ts'
+import type { Approval, Noting, Scope } from '../core/types.ts'
 import { projectCommandTexts } from '../text/project-command.ts'
 import { mayRun } from './command-approval.ts'
 import { git } from './git.ts'
@@ -50,7 +50,7 @@ const readScript = 'out="${TMPDIR:-/tmp}/$1"; cat "$out"; rm -f "$out"'
 /** Runs the command where the person allowed it, which this asks itself. */
 export async function runProject(
   $: EngineInterface,
-  scope: Scope,
+  scope: Noting,
   command: string,
   init: ProjectInit,
 ): Promise<ProjectRun> {

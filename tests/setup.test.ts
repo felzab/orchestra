@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { configSchema } from '../mod/core/config.ts'
+import { beginTurn, typePage } from '../mod/core/holder.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -269,14 +270,16 @@ test('the value in force is marked, and a question that does not apply is left o
 })
 
 test('a set-up that a start puts first is one dialog, and a typed one still asks about the weekly reset and the model', async () => {
-  const headers = async (page: 'start' | 'setup', has: Has) => {
+  const headers = async (page: 'start' | 'setup', has: Has, isBehindStart = false) => {
     const desk = sit(has)
-    desk.state.set('typedStart', typed(page))
+    // As the turn leaves it in which the person types the set-up behind a start that opened nothing.
+    desk.state.set('typedStart', isBehindStart ? beginTurn(typePage(typed('start'), page), 'later') : typed(page))
     return (await askAll(desk)).map((answer) => dialogIn(answer).map(({ header }) => header))
   }
   expect(await headers('start', {})).toEqual([['Week', 'Checking', 'Reports', 'Pages']])
   expect(await headers('start', { pages: false })).toEqual([['Week', 'Checking', 'Reports']])
   expect(await headers('setup', {})).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports', 'Pages']])
+  expect(await headers('setup', {}, true)).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports', 'Pages']])
   expect(await headers('setup', { pages: false })).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports']])
 })
 

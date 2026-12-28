@@ -70,7 +70,7 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
     { name: 'way of the start', lines: () => Promise.resolve(isUntyped ? [startViewTexts.nobodyThere] : []) },
     ...works,
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    folderSection($, goesOn ? states[0]?.work : undefined),
+    folderSection($, states.map(({ work }) => work), goesOn),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
     { name: 'permission mode', lines: () => nameMode($) },
   ]
@@ -222,7 +222,8 @@ async function planParts(
     said.push(...others, ...(waiting.length === 0 ? [] : [planReadingTexts.waitsForAnswer(waiting)]))
     // One conversation builds a work without a plan, and nothing asks for one.
     if ((plan?.items ?? []).length === 0) return isSimple(work, plan) ? said : [...said, startViewTexts.noItem]
-    if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return [...said, startViewTexts.allLanded]
+    // In a plan session that is the step before the approval, and the line on its page says how it goes on.
+    if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return work.kind === 'plan' ? said : [...said, startViewTexts.allLanded]
     if (items.length === 0 || (isReview && left.length === 0)) return said
     if (left.length === 0) return [...said, startViewTexts.allLanded]
     if (facts.unlanded === null || facts.log === null) return [...said, startViewTexts.nextUnknown]

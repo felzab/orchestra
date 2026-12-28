@@ -89,8 +89,8 @@ In the simple way what needs their word stands in its dialog.
 - **How they can leave,** where agents go out: one line, that they switch to auto mode and say in
   their yes that they go, and that the work then goes on without waiting for them, except for what rests on
   their answer to something shown first.
-- **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
-  bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing.
+- **The base branch.** Before new work: how far it is behind the remote's, in the words of
+  `begin`, with its question where it gives one. Where it cannot be, or the remote did not answer, say so and ask nothing.
   Name each merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
   in the playback that the new work begins without it, and that "merge it first" or "build on it" changes
   that. For the first merge it as `ending.md` says, for the second give that branch to `open` in `base`.

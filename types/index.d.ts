@@ -15,6 +15,8 @@ export interface TypedStart {
   page: 'start' | 'setup'
   /** The turn it began, or `null` until that turn has started. */
   turnId: string | null
+  /** Of a `start` that still counts: whether the person typed `/orchestra:setup` for this turn. */
+  isSetUp?: boolean
 }
 
 /** An answer given before a work exists. `open` writes it as one of the work's first rulings. */

@@ -6,13 +6,14 @@ import type { Conversation, Helper, Session, Work } from './records.ts'
 
 /** What stands in the state once a page was typed. A `start` that still counts outlives a typed `setup`. */
 export function typePage(old: TypedStart | null, page: TypedStart['page']): TypedStart {
-  return page === 'setup' && old?.page === 'start' ? old : { page, turnId: null }
+  return page === 'setup' && old?.page === 'start' ? { page: 'start', turnId: null, isSetUp: true } : { page, turnId: null }
 }
 
 /** What is left of a typed page at the start of a turn: a `setup` counts in its own turn alone. */
 export function beginTurn(typed: TypedStart, turnId: string): TypedStart | null {
   if (typed.turnId === null) return { ...typed, turnId }
-  return typed.page === 'setup' && typed.turnId !== turnId ? null : typed
+  if (typed.turnId === turnId) return typed
+  return typed.page === 'setup' ? null : { page: 'start', turnId: typed.turnId }
 }
 
 /** Whether the kind of an event's origin is the person: their prompt, or their phone. */

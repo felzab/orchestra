@@ -7,6 +7,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { keepYes, mayRun } from '../mod/io/command-approval.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { approvalTexts } from '../mod/text/command-approval.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { callOf, data, held, makeCaller, me, run, worked } from './caller.ts'
 import { loadLimit } from './engine.ts'
@@ -61,14 +62,15 @@ function folderOf(
       },
     },
   } as unknown as EngineInterface
+  const notes: string[] = []
   const ask = async (command: string, mayAsk?: boolean, signal = run.signal) =>
-    mayRun($, await makeScope($, { ...run, signal }), command, mayAsk)
+    mayRun($, { ...(await makeScope($, { ...run, signal })), notes }, command, mayAsk)
   const change = (now: JsonObject) => engine.files.set('/shop/.claude/orchestra/config.json', JSON.stringify(now))
   const stored = () =>
     [...engine.files].flatMap(([path, text]) =>
       path.startsWith(`${data}/policies/`) ? [JSON.parse(text) as Record<string, unknown>] : [],
     )
-  return { ...engine, $, ask, change, stored, shown, programs }
+  return { ...engine, $, ask, change, stored, shown, programs, notes }
 }
 
 const saying = (words: string) => () => Promise.resolve(words)
@@ -181,10 +183,15 @@ test('a yes that is taken back brings the question again, also where a no came b
 })
 
 test('no answer and words of the person count neither as a yes nor as a no', async () => {
-  for (const answer of [esc, saying('Run them, but later'), saying('')]) {
+  const words = 'Run them, but later'
+  for (const [answer, told] of [
+    [esc, []],
+    [saying(words), [approvalTexts.ownWords(words), approvalTexts.ownWords(words)]],
+    [saying(''), []],
+  ] as const) {
     const folder = folderOf(all, answer)
     expect([await folder.ask(install), await folder.ask(install)]).toEqual(['unasked', 'unasked'])
-    expect([folder.shown.length, folder.stored()]).toEqual([2, []])
+    expect([folder.shown.length, folder.stored(), folder.notes]).toEqual([2, [], told])
   }
 })
 
