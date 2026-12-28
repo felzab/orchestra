@@ -224,6 +224,8 @@ export const checkTexts = {
   built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,
   uncheckedYet: 'Nobody has checked it yet.',
   checking: (count: number): string => (count === 1 ? 'One agent is checking it.' : `${String(count)} agents are checking it.`),
+  /** Behind any of these. */
+  reading: 'An agent is reading how it is made.',
   /** `since` is `null` where the result is in no commit. */
   checkedAt: (at: string, since: Changes | null): string => {
     if (since === null) return `Checked ${moment(at)}.`

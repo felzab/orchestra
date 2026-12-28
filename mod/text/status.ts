@@ -150,14 +150,14 @@ export const statusTexts = {
       ...(mayBeAnswered && count > 1 ? ['If you have answered only some of them there, tell Claude the others there too.'] : []),
     ].join('\n')
   },
-  /** How many agents run, each to check the work. */
-  atWork: (count: number): string => (count === 1 ? 'One agent is at work: it checks the work.' : `${String(count)} agents are at work: they check the work.`),
+  /** How many agents run, each to check the work or to read how it is made. */
+  atWork: (count: number): string => (count === 1 ? 'One agent is at work: it looks at the work.' : `${String(count)} agents are at work: they look at the work.`),
   /** Only the conversation that works here knows its agents. */
   atWorkThere: (work: string, title: string | null): string =>
     `The work "${work}" belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there.`,
   anotherAgent: 'another agent',
   /** What the person reads in place of an agent's name. */
-  anAgent: 'an agent that checks the work',
+  anAgent: 'an agent that looks at the work',
 
   // Without the program. The page does not lie in the person's folder.
 

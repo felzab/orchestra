@@ -64,7 +64,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   })
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
   const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
-  const typed = (operation: string) => answerCall($, makeRegistry($), callOf(operation, 'person'), run)
+  const typed = (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'person', input), run)
   const change = (path: string, text: string): string => {
     engine.files.set(`/shop/${path}`, text)
     git('add', path)
@@ -1184,6 +1184,13 @@ test('status and a start say how far a work is, by its commits and whoever check
   folder.change('till.ts', lines(1))
   folder.change('till.ts', lines(3))
   await stands('Built so far: 2 commits. Nobody has checked it yet.')
+  // Whoever reads how it is made is at work and checks nothing.
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  folder.listed.splice(0, 1, { id: 'a-CHECK-2', name: 'CHECK-2', status: 'running' })
+  await stands('Built so far: 2 commits. Nobody has checked it yet. An agent is reading how it is made.')
+  for (const said of [...(await folder.stand()), (await folder.typed('status', { full: true })).text]) expect(said).not.toMatch(/checking it|check(s)? the work/)
+  folder.listed.splice(0)
+  await folder.answer('CHECK-2', 'Nothing is worth a change.')
   await folder.send(text, 'Mind the cents.')
   folder.listed.splice(0, 1, { id: 'a-CHECK', name: 'CHECK', status: 'running' })
   await stands('Built so far: 2 commits. One agent is checking it.')

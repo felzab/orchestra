@@ -2,7 +2,7 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { reportPage, rulingsFile } from '../core/paths.ts'
-import { asRuling } from '../core/records.ts'
+import { asRuling, type Helper } from '../core/records.ts'
 import { type CheckFacts, type Due, dueOf, hasOneHarm, lastFresh, linesOfOwnSize, type Look, wholeLooks } from '../core/check.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
@@ -88,19 +88,23 @@ export async function sayStand($: EngineInterface, progress: Progress): Promise<
   const { session } = progress
   const tip = session.beganAt == null ? null : await progress.tip()
   if (session.beganAt == null || tip === null) return null
-  const { looks, checkers } = await progress.checked()
+  const { looks, checkers, readers } = await progress.checked()
   const last = wholeLooks(looks).at(-1)
-  const [listed, running, since] = await Promise.all([
+  const countRunning = async (some: readonly Helper[]): Promise<number> => (await Promise.all(some.map((one) => runs($, one)))).filter(Boolean).length
+  const [listed, checking, reading, since] = await Promise.all([
     ask($, progress.workspace, ['rev-list', '--count', `${session.beganAt}..${tip}`]),
-    Promise.all(checkers.map((one) => runs($, one))),
+    countRunning(checkers),
+    countRunning(readers),
     progress.since(last?.commit ?? null),
   ])
   const count = Number(listed)
-  if (count === 0) return texts.noneYet
-  const checking = running.filter(Boolean).length
-  if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
-  if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
-  return texts.checkedAt(last.at, since)
+  const sayChecked = (): string => {
+    if (count === 0) return texts.noneYet
+    if (checking > 0) return `${texts.built(count)} ${texts.checking(checking)}`
+    if (last === undefined) return session.way === 'quick' ? texts.built(count) : `${texts.built(count)} ${texts.uncheckedYet}`
+    return texts.checkedAt(last.at, since)
+  }
+  return reading === 0 ? sayChecked() : `${sayChecked()} ${texts.reading}`
 }
 
 /** Who looked at this commit behind an earlier look, or `null` where all looked at it once and at nothing else. */
