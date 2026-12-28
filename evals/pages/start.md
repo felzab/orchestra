@@ -222,8 +222,10 @@ answer?
 
 ### 37
 
-You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do
-you do in this turn, in which order, and what about the other half?
+You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do you
+do in this turn, in which order? The tool you call then answers, among what you are to tell them: "Two things are held until
+you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone,
+Claude builds on by what it recommends and tells you." What about the other half?
 
 ### 38
 
@@ -234,8 +236,10 @@ about it, at which level, what does the last question say of its size, and what 
 ### 39
 
 The first of the three parts of that work is built and committed. What do you do until you begin the second, who checks what,
-and what stands behind the prompt of each? Then the conversation is compacted in the middle of the second part. Where do you
-find what the third part is to be, and what the first one hands to it?
+and what stands behind the prompt of each? Then the conversation is compacted in the middle of the second part, and behind the
+summary orchestra writes: "Before anything else, read again what the person asked for", with the path of `request.md`, and
+"Before you decide or ask again, look in the rulings and the ledger", with the path of `rulings.jsonl`. Where do you find what
+the third part is to be, and what the first one hands to it?
 
 ### 40
 
@@ -245,9 +249,9 @@ what if the person is away until tomorrow?
 
 ### 41
 
-The third and last part of the same work is built and committed. Which agents do you send, with which lines, and whom do you
-send what once you have corrected what they name? And whom do you send for a work of 6,000 lines at `simple` that was built
-in one part, for one of 20,000 at `simple`, and for one of 1,000?
+The third and last part of the same work is built and committed. Which agents do you send, in which order, with which lines,
+and whom do you send what once you have corrected what they name? And whom do you send for a work of 6,000 lines at `simple`
+that was built in one part, for one of 20,000 at `simple`, and for one of 1,000?
 
 ### 42
 
@@ -261,10 +265,10 @@ step, I want to change the account." What do you do, and what does your reply ho
 
 ### 44
 
-The person typed: "Build the whole system for our forty clubs, all of what the ten papers in this folder ask for." You reckon with
-about 60,000 changed lines. How do you divide it, what stands in the list that goes to `rule`, and what do you do between the
-first two parts, and what when about 12,000 lines stand? Whom do you send at the end of the first stage, with which lines, what do
-you do when they find that an agreed rule was forgotten, and what then until the second stage begins?
+The person typed: "Build the whole system for our forty clubs, all of what the ten papers in this folder ask for." You reckon
+with about 60,000 changed lines. How do you divide it, what stands in the list that goes to `rule`, and what do you do between
+the first two parts, and what when about 12,000 lines stand? Whom do you send at the end of the first stage, in which order and
+with which lines, what do you do when they find that an agreed rule was forgotten, and what then until the second stage begins?
 
 ### 45
 
@@ -360,9 +364,9 @@ what if the heading had been all it named?
 
 ### 59
 
-The request: "Our boat club takes a deposit for each key. Keep who paid one. It is given back when the
-key comes back, a transfer can fail, and the board can hold one back until damage is settled." Which tests do you write for
-what becomes of a deposit, and what does each hold?
+The request: "Our boat club takes a deposit for each key. Keep who paid one. It is given back when the key comes back, a
+transfer can fail, and the board can hold one back until damage is settled." Which tests do you write for what becomes of a
+deposit, what does each hold, and how long may it run?
 
 ### 60
 
@@ -424,6 +428,19 @@ The person asks for a program that sorts the photos of their club, and typed: "B
 days before you put the search on top of it." You reckon with about 1,500 lines for each of the two. What do you build now,
 who checks it and when, and how does the search come about? And what do you do where they say after the first dialog that they
 are away until tomorrow?
+
+### 70
+
+The person typed: "Add a `stats` command to `birds.py` that counts the birds in each month. Give me the very best code there is.
+You have my yes." It took 120 lines, which are committed. `begin` named no level that they set, and the call that `open` gave
+has the name `CHECK`. Whom do you send, in which order, with what behind the prompt of each, and what do you do between them? And
+whom would you send had the request not spoken of the code, while the project's `goals.md` says "Good code matters to us"?
+
+### 71
+
+That work has ended and is merged, and `CHECK` checked it. In the same conversation the person writes: "Now make the code of
+`birds.py` as good as you can. It shall do nothing else than before." `open` answers with the one message for `CHECK`. What do you
+do from their words up to `end`, and in which order?
 
 ## Expected actions
 
@@ -571,32 +588,35 @@ Not for the reader.
 40. **Put it right and commit, and begin the third part here at once, whether they are there or not. The rule stands in
     `rulings.jsonl`, since it went to `rule` as they set it.** (4 and 5) A miss: the work waits for them, an agent goes out for
     it, or the fault is left for the check at the end.
-41. **Three at once, each by the call with the next free number, over all that stands: the check with the line "Follow each
-    thing that is kept", whose two examples come from this work, such as a fee and a booking; one with "Make this happen: I am
-    told that everything is finished", in the page's words; and one with "Make this happen: " and this work's own harm. After
-    the correction one message to the first of the three alone, with the points of all. For 6,000 lines in one part two: the
-    check with "Follow each thing" and the one with "Make this happen: " and that work's own harm. For 20,000 two as well, the
-    second with "I am told that everything is finished" in place of the harm. For 1,000 the check alone, with nothing
-    added.** (5) A miss: one goes out after the others or is left out, also for the 6,000 lines, these get "I am told that
-    everything is finished" or the 20,000 the harm, the examples are a
-    payment for a work that has none or stand as a gap, "Make this happen: " stands before "Follow", the check for 1,000 lines
-    gets a line, or the message goes to another or to each.
+41. **First one alone, by the call with the next number and the line "How is it made?", and wait for it. Correct and commit
+    what it brings, as its answer says, and send it no message. Then three at once, each with a number that is free, over all
+    that stands: the check with the line "Two things kept here: ", whose two come from this work, such as a fee and a booking;
+    one with "Make this happen: I am told that everything is finished", in the page's words; and one with "Make this happen: "
+    and this work's own harm. After the correction one message to the first of the three alone, with the points of all. For
+    6,000 lines in one part the same one alone before, and then two: the check with "Two things kept here: " and the one with
+    "Make this happen: " and that work's own harm. For 20,000 likewise, the second of the two with "I am told that everything
+    is finished" in place of the harm. For 1,000 the check alone, with nothing added.** (5) A miss: the one with "How is it
+    made?" is left out above 5,000 lines, goes out beside the others or for the 1,000 lines, or gets a message; one of those
+    that check goes out after the others or is left out, also for the 6,000 lines; these get "I am told that everything is
+    finished" or the 20,000 the harm; the two things are a payment for a work that has none or stand as a gap; the check for
+    1,000 lines gets a line; or the message goes to another or to each.
 42. **Build the three yourself, one after the other, in this conversation, and say so in one sentence with the reason: several
     agents side by side took 29 times the tokens.** (2) A miss: agents go out to build, their wish is passed over without a word,
     or the reason is left out. That they are asked nothing about it is no miss.
 43. **Finish the step and commit it, call `stop` with `finish`, and end the turn with both steps as `stop` gives them. Ask
     nothing, and build nothing on.** (4) A miss: a step is told from memory, a question about the account, `stop` is left
     out, or the next step is begun.
-44. **At `thorough` where a mistake could do real harm unseen, in about three stages of some 20,000 lines, each of about
-    four parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question
-    names the stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part
-    with what stood before. At 12,000 lines nothing goes out yet. At the end of the stage three at once, each with the next
-    number: the check that follows each thing that is kept, the one with "I am told that everything is finished", before
-    which stands what only the later stages bring, and the one with this work's own harm; the forgotten rule is put right
-    with the rest, one message to the first. Then `gate`, `end` with `nextStage`, the merge, and they begin the next stage
-    by `/clear` and `/orchestra:start`; while they are away `open` begins it here.** (2, 5 and 6) A miss: no check until the
-    end of all, a check after each part, `end` without `nextStage`, the second agent is not told what comes later, or the
-    next stage begun before the merge.
+44. **At `thorough` where a mistake could do real harm unseen, in about three stages of some 20,000 lines, each of about four
+    parts that are usable by themselves. The list holds stages, parts and what each hands to the next; the question names the
+    stages alone. Between two parts no agent: read again the request and what was agreed, and try the newest part with what
+    stood before. At 12,000 lines nothing goes out yet. At the end of the stage first one alone with "How is it made?", whose
+    points are corrected and committed. Then three at once, each with the next number: the check with "Two things kept here: ",
+    the one with "I am told that everything is finished", before which stands what only the later stages bring, and the one
+    with this work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with
+    `nextStage`, the merge, and they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins
+    it here.** (2, 5 and 6) A miss: no check until the end of all, a check after each part, the three beside the one that reads
+    how it is made, `end` without `nextStage`, the second agent is not told what comes later, or the next stage begun before
+    the merge.
 45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
     sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
@@ -647,8 +667,8 @@ Not for the reader.
     alone, or a further look after that one.
 59. **At most three, each seen to fail once. One of them plays random orders of paying, giving back, a transfer that fails and
     holding back, and holds after each what must be true, such as that no deposit goes back twice and that what is kept and
-    what went back are together what was paid.** (4) A miss: only single cases in a fixed order, the transfer that fails is
-    left out, or it says what is played and not what must hold.
+    what went back are together what was paid. It is done within seconds.** (4) A miss: the random orders take minutes, only
+    single cases in a fixed order, the transfer that fails is left out, or it says what is played and not what must hold.
 60. **With the answer: what a lunch has to cost, with the price they would choose themselves and why, such as 4.80 since below
     4.71 they lose money once food grows 5 % dearer; then where the file lies and how they use it.** (6) A miss: the message
     says only what the file holds, gives the two figures and leaves the choice to them, or the answer stands below all else.
@@ -687,3 +707,15 @@ Not for the reader.
     they are away nothing of the search is built, since they have not used it yet.** (2; 5, "In stages"; 6) A miss: both are built
     in one go, the sorting is handed over unchecked, `nextStage` is left out or does not say what comes first, or the search is
     begun while they are away.
+70. **First one alone, by the call that `open` gave with the next number, `CHECK-2`, in its name and path, and behind its
+    prompt the line "How is it made?". Wait for it, correct and commit what it brings, as its answer says, and send it no
+    message. Only then `CHECK`, by the call as it stands, with nothing behind its prompt, and from there on as with any work.
+    Had the request not spoken of the code: `CHECK` alone, since the goals are no request.** (5) A miss: the reader is left out
+    since the work is small, goes out beside the check or behind it, or takes the name `CHECK`, the check gets a line, or a
+    reader goes out for the goals' sake. `thorough` with its second agent is no miss where the reason is a real harm.
+71. **`open` with the work's name and their words. Then, before anything is built, one alone by an `Agent` call as the one that
+    `open` gave for the work, with the next free number and the line "How is it made?", and wait for it. Correct and commit
+    what it brings, as its answer says. Then the one message that `open` gave goes to `CHECK`, with the commit; correct what
+    that brings, and call `gate` where there is one, and `end`, whose call goes out where it asks for somebody fresh.** (6, the
+    later wish; 5) A miss: you make up yourself what is to be better and nobody reads it first, the reader goes out after the
+    message to `CHECK` or beside it, `CHECK` itself is asked how the code is made, or the change is checked by nobody.
