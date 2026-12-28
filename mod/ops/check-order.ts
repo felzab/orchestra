@@ -153,11 +153,10 @@ async function errandOf({ files }: Progress, name: string, behind: string): Prom
  * of it went out before that, as past this refusal, nothing holds the others.
  */
 async function whyUnread($: EngineInterface, { session, checked }: Progress): Promise<string | null> {
-  const { checkers, readers } = await checked()
+  const { checkers, readers, read } = await checked()
   const isOwn = (one: Helper): boolean => one.session === session.name
-  const own = readers.filter(isOwn)
-  if (own.some(({ report }) => report !== null) || checkers.some((one) => isOwn(one) && !hasOneHarm(one))) return null
-  const atWork = await Promise.all(own.map(async (one) => ((await runs($, one)) ? [one.name] : [])))
+  if (read !== null || checkers.some((one) => isOwn(one) && !hasOneHarm(one))) return null
+  const atWork = await Promise.all(readers.filter(isOwn).map(async (one) => ((await runs($, one)) ? [one.name] : [])))
   return checkTexts.unread(atWork.flat()[0] ?? null)
 }
 

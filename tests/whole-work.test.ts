@@ -77,9 +77,9 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
     await answerSpawn($, e, { ...run, goOn }, [])
   }
-  /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
-  const answer = async (name: string, text: string): Promise<string> => {
-    const e = { agentId: `a-${name}`, subagentType: 'general-purpose', status: 'completed', provider: { plugin: 'orchestra', tier: 'user' }, text } as const
+  /** Ends a round of an agent with this text, or by an error, and gives what reaches the coordinator. */
+  const answer = async (name: string, text: string, status: 'completed' | 'failed' = 'completed'): Promise<string> => {
+    const e = { agentId: `a-${name}`, subagentType: 'general-purpose', status, provider: { plugin: 'orchestra', tier: 'user' }, text } as const
     const goOn = (input: { text: string }): Promise<AgentReportResult> => Promise.resolve({ text: input.text, review: 'off' })
     return (await answerReport($, e, { ...run, goOn })).text ?? ''
   }
@@ -1673,6 +1673,29 @@ test('no check of more than about 5,000 lines goes out before somebody has answe
   const given = (await small.call('open', { ...wish, way: 'simple' })).text
   small.change('till.ts', lines(5000))
   expect((await small.send(given, '')).deny).toBeNull()
+})
+
+test('the first answer of whoever read how the work is made is the one that counts, in whichever round it came', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(5001))
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  await folder.answer('CHECK-2', '', 'failed')
+  expect((await folder.send(text, '')).deny).toContain(texts.unread(null))
+  const told: boolean[] = []
+  const say = async (message: string, answer: string): Promise<void> => {
+    await folder.wake('CHECK-2', message)
+    told.push((await folder.answer('CHECK-2', answer)).includes('Of each point above decide'))
+  }
+  await say('Go on.', 'The till adds up twice.')
+  await say('Where is the second one?', 'In more.ts.')
+  // The points stand though a later round breaks off.
+  await folder.wake('CHECK-2', 'And the third?')
+  await folder.answer('CHECK-2', '', 'failed')
+  expect((await folder.send(text, '')).deny).toBeNull()
+  await folder.answer('CHECK', 'It adds up.')
+  await say('What did you mean by the first?', 'The sum.')
+  expect(told).toEqual([true, false, false])
 })
 
 test('`override` lets one large check go out unread, and the others behind it, and says where the log could not hold it', async () => {
