@@ -15,7 +15,7 @@ import { countByPath } from '../io/changed-count.ts'
 import { readSettings, settingsPath } from '../io/config.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { ask, commitAt } from '../io/git.ts'
+import { ask, commitAt, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
@@ -38,13 +38,15 @@ export async function callOfCheck($: EngineInterface, scope: Scope, { folder, se
 
 /**
  * The commit at which the session's work stands. Where orchestra cut no branch for it, as in a folder without Git before,
- * the work may stand on one that Claude made since, and a branch of its own is gone once it was merged. `null` where the
- * session has no Git.
+ * the work may stand on one that Claude made since, and a branch of its own is gone once it was merged. Where the folder
+ * stands on a commit that holds that branch, the work goes on there, as on a branch that Claude named as the project does.
+ * `null` where the session has no Git.
  */
 export async function tipOfSession($: EngineInterface, workspace: string, { branch, isBranchOurs }: Pick<Session, 'branch' | 'isBranchOurs'>): Promise<string | null> {
   if (branch === null) return null
   const own = isBranchOurs === true ? await commitAt($, workspace, `refs/heads/${branch}`) : null
-  return own ?? (await commitAt($, workspace, 'HEAD'))
+  const head = await commitAt($, workspace, 'HEAD')
+  return own === null || (head !== null && (await isIn($, workspace, own, head))) ? head : own
 }
 
 /** How many lines changed between two commits that say something of the size of the work, as those of a lock file do not. */
@@ -280,6 +282,7 @@ export function writeCheckOrder(
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
+    if (checked === null && left === null && span?.paths.length === 0 && !texts.namesPlace.test(where)) return simpleTexts.nothingToCheck
     return size > mostLines ? simpleTexts.grown(size, checked !== null) : null
   })
 }

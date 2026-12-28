@@ -255,6 +255,26 @@ test('in a folder that had no Git the work counts where it stands, also on a bra
   expect([ended.exitCode, ended.text.includes(texts.nothingSince), ended.text.includes('which nobody has looked at')]).toEqual([0, true, false])
 })
 
+test('a branch that Claude named as the project does is checked where it stands, and a check of nothing is named so', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  const began = folder.git('rev-parse', 'HEAD')
+  folder.git('switch', '-c', 'feat/till')
+  const built = folder.change('till.ts', lines(400))
+  const sent = await folder.send(text, '')
+  expect([sent.order.includes(checkOrderTexts.commit(built, began)), sent.context.includes(texts.nothingToCheck)]).toEqual([true, false])
+  await folder.answer('CHECK', 'It adds up.')
+  folder.change('more.ts', lines(400))
+  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining('Since the check 400 lines changed') })
+
+  // Nothing is committed, and only a line that names a place says where to look.
+  for (const [own, isSaid] of [['', true], ['Look closely.', true], ['It stands in /else.', false]] as const) {
+    const empty = folderOf()
+    const opened = await empty.call('open', { ...wish, way: 'simple' })
+    expect([own, (await empty.send(opened.text, own)).context.includes(texts.nothingToCheck)]).toEqual([own, isSaid])
+  }
+})
+
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
   for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
     const folder = folderOf('default', ['Do not run it'])
