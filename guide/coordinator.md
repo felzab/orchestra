@@ -45,8 +45,8 @@ the plan. Words such as "just build it" switch the shape, also later: record the
 name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
 **The level:** a work whose plan is recorded, and so each review, is checked at `thorough`, whatever level they
-set before. Where they want it checked less, that is lowering an ordered check: say once what harm it could do,
-and do as they say.
+set before. Where they want it checked less, say that this stays while there is a plan, and that they can end the
+work at any time.
 
 Where the work outgrows the playback, say why and how many agents it takes now. Where K11 or the need of a plan
 has you ask, or what is new moves back the end they were told, ask before the next change.
