@@ -6,3 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0] - Unreleased
+
+### Known limits
+
+"Untried" means that nobody has worked in this way with orchestra yet. If you do, please tell us with
+`/orchestra:issue` how it went.
+
+**Where you work**
+
+- Untried: a whole task on a Mac or in the extension for VS Code; plan mode; Claude Code's sandbox;
+  PowerShell in place of Git Bash; installing and updating with the desktop app's buttons; letting orchestra
+  install Git.
+- With `permissions.blockWritesOutsideWorkingDirectories` on, orchestra's agents cannot save drafts until you
+  add [its cache folder](docs/state.md#where-the-files-are) with `/add-dir` in each conversation.
+- Accept-edits mode may ask you more often than you expect.
+- In the desktop app several conversations may be called "Orchestra start", and after the stop button an
+  agent may go on. `/orchestra:stop` ends them all.
+- Orchestra does not run in a cloud session, Cowork, a Projects thread or the app's WSL sessions, or over
+  SSH to a computer without orchestra.
+
+**Your account and payment**
+
+- Orchestra does not see which account runs. Before you change it, type `/orchestra:stop finish`, which lets
+  the running agents finish and gives you the two steps.
+- Untried: that change by `/login` in a terminal; a Team or Enterprise account; an organisation's settings.
+- On Pro and Max the share of your week you are told may be far off.
+- With an API key, Amazon Bedrock, Google Cloud or Microsoft Foundry the weekly stop may be missing.
+- With extra usage switched on, agents may wait at 100 percent without asking you.
+
+**Leaving it alone overnight**
+
+- Untried: a real weekly reset; a computer asleep for hours; a task with a plan that goes on without
+  you; orchestra's own messages to your phone.
+
+**Large works, folders and tools**
+
+- Untried: more than about 12,000 changed lines; large stages; a folder that OneDrive, iCloud or Dropbox
+  syncs; merging a pull request on GitHub as a task starts; a design tool such as Figma.
+- With tens of thousands of files and no Git, the first start may take minutes.
+
+**Questions on other devices**
+
+- Untried: the page of questions on Android, in Safari or Firefox, or with a screen reader.
+- On a page made from a terminal, the button may only copy your answers: paste them yourself.
+- If your account cannot publish pages, your phone may get only the file's place on your computer.
+- The explanation before a question may be missing in the app and on the phone.

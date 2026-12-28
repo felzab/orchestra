@@ -1,10 +1,9 @@
 # What Claude Code really does
 
-Orchestra 1.0, which is being built, rests on claims about Claude Code: that an event carries a
-field, that a call works on Windows, that a setting is read from one file and not from another. This
-page records what happened when each claim was tried, so that whoever builds on one knows whether it
-was seen or only read. It is no guide to orchestra: [the page of commands](commands.md) says what
-orchestra does.
+Orchestra rests on claims about Claude Code: that an event carries a field, that a call works on
+Windows, that a setting is read from one file and not from another. This page records what happened
+when each claim was tried, so that whoever builds on one knows whether it was seen or only read. It is
+no guide to orchestra: [the page of commands](commands.md) says what orchestra does.
 
 **How to read it.**
 
@@ -30,10 +29,10 @@ orchestra does.
   drivable before holds. The cell names each part that does not hold, with that part's own verdict.
 - "Recorded:" in a claim opens a measurement or an open question. It is answered, and never makes a
   row refuted.
-- "Moved to S5's sitting:" opens a part that a person tries later, when the real program stands in the
-  probe's place. S5 is the fifth of the eight sessions that build 1.0. Until then the fallback named beside
-  it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
-- "Not made, the fallback is in force:" opens a part that nobody tries before the release, with the reason
+- "Moved to S5's sitting:" opens a part that was left for a person to try with the real program in the
+  probe's place, and that nobody has tried. S5 is the fifth of the eight sessions that built 1.0. The
+  fallback named beside it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
+- "Not made, the fallback is in force:" opens a part that nobody tried before 1.0.0, with the reason
   and the fallback. Only D13, D74 and D85 may say so.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
   verdict than these, while a row says "waits for", while one of these two clauses stands in the row of another drive, while a place on this page
@@ -42,7 +41,7 @@ orchestra does.
 
 ## The verdict on the runtime
 
-The whole program of 1.0 is meant to be one mod: TypeScript files that Claude Code loads itself, with
+The whole program of 1.0 is one mod: TypeScript files that Claude Code loads itself, with
 no Python and nothing to install but Git, which work that changes a person's files needs. Eight drives decide
 whether that stands.
 
@@ -247,6 +246,10 @@ the model's place, the row says so.
 | A link that fills in a form | A link to a form for issues on GitHub fills in the title, and each field that it names by its id | A browser signed in to GitHub, by the maintainer, on 25 December 2026 | A link to `issues/new` with `template`, `title` and the ids of two text fields, opened and not sent | The title and both fields were filled in | none | holds, as [documented](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue). Tried with the form for faults that stood on `main` that day. 1.0's own forms were not tried: GitHub offers a form only once it [stands on the default branch](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates) |
 | An agent's tree inside an evaluation | An agent gets a worktree of its own inside a run of `claude plugin eval` | WSL | One case, with the stand-in: the `Agent` call with `isolation: "worktree"`; a handler of `vcs.isolate` that writes a file, there and in a plain `claude -p`; `git worktree add` by the `Bash` tool and by the case's scaffold script | Exit 0, and the call answers "Cannot create agent worktree: worktree isolation is unavailable in this session (plugin evaluation harness)". The handler's file was written in the plain run alone, so the event is not raised in an evaluation. `git worktree add` by the `Bash` tool fails, "Read-only file system". The scaffold script can make a tree: an agent runs the tests there, and `git checkout` and `git commit` end with 128 | 2.1.352 | refuted. In force: what needs agents with a tree is measured in an ordinary session, and the evaluation only grades what that left behind ([how](../CONTRIBUTING.md#evaluations)) |
 | Agents at work when a headless run ends | `claude -p` stays open until each agent in the background has ended | WSL, on a real model | `claude -p` with orchestra and an agent that worked on after the last turn; then a session whose one agent sleeps for 11 minutes, with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` | Exit 0 both. The first agent was stopped ten minutes after the last turn, and its report was lost. Standard error alone tells it: "Background tasks still running 10m after the last turn (subagent …); stopping them." With the variable at 0 the run waited for the agent and then answered | 2.1.352 | refuted: the limit is ten minutes unless the variable sets another, and 0 means none, as [documented](https://code.claude.com/docs/en/headless). In force: `scripts/candidate.sh` sets it to 0 where the caller has set nothing. An agent that hangs then holds the run open, so a hosted job rests on its own time limit |
+| A permission check for a tool the session lacks | `$.tool.check` answers for `Write` in a session that does not have that tool | Windows, headless | An agent's work landed by `/orchestra:do land` in a session with `--tools Read,Edit`, three times, and once more on the same state with `Write` among the tools; `land` asks `$.tool.check` about `Write` and then about `Edit` | Without `Write` the call was rejected each time: "Claude Code did not carry out $.tool.check for orchestra". `land` named its look at the denied paths as skipped and landed the work. With `Write` the look ran | 2.1.358 | refuted. In force: a session that lands an agent's work has `Write` among its tools, as each has unless `--tools` leaves it out |
+| A conversation taken up signed out, with two commands in one process | A conversation begun signed in is taken up by `claude -p --resume` with nobody signed in, and two commands of a mod sent together run in one process and share its `$.state` | Windows, headless | `claude -p --resume <id> --input-format stream-json` with `/orchestra:do override` and `/orchestra:do land` as two lines, in a configuration folder where `claude auth status` ends with 1 and which holds a copy of the conversation | Exit 0. Both were answered without a model, and the landing passed by what the first had left in `$.state` | 2.1.358 | holds |
+| The block on writes outside the working directories | With `permissions.blockWritesOutsideWorkingDirectories` at `true` a work goes from its request to the landing, and an agent writes into its scratch folder, for which a mod answers `allow` at `tool.check` | Windows, headless, on a real model | A small work by a plan: `open`, one writer that writes a draft into its scratch folder with `Write`, changes one file in its own tree and calls `report`, and `land` in the same conversation taken up again. Once with the key at `true` in the project's settings, once at `false`, and the part up to the report once more at `true` with `--add-dir <cache folder>` | Exit 0 each time, and with the key at `true` as at `false` the report was filed and the work landed. At `true` alone the draft was refused: "... is outside ...; the permissions.blockWritesOutsideWorkingDirectories setting blocks writes outside the working directories. Ask the user to add the directory with /add-dir". The writer went on and named it in its report. With `--add-dir` the draft was written | 2.1.358 | refuted for the scratch folder, which lies under the cache root: no `allow` of a mod passes the block. In force: the person adds that folder as a working directory. The agent's tree, under `.claude/worktrees/`, and all that the program writes itself are not touched by it. Not tried: `/add-dir` typed in a session, and the key in the person's own settings |
+| A tool of a mod taken away from a run | A tool of a mod that `--disallowedTools` names is not offered, and a call of it by its name carries nothing out | Windows, headless, with the stand-in | `claude -p` with orchestra, whose tools `config` and `gate` are called by name, `config` with a command for the project and `gate` to run it: once with no tool named, once with `--disallowedTools` naming `mcp__orchestra__gate` and two more, once naming `config` too | With none named the command ran and its file stood there. A call of a named tool was answered "No such tool available: mcp__orchestra__gate", and so for `config`, and the command did not run. In a run on a real model with these four named, neither the session's list of tools nor its agent's held one of them | 2.1.358 | holds |
 
 ## Detail beneath the table
 
@@ -1714,7 +1717,7 @@ What 1.0 builds on is chosen in this order:
 | Knowing by the tool `mcp__claude-artifacts__publish_files` that a page can be published ([D36](#d36)) | No other sign exists | The person: before the work begins, orchestra says where pages are not available | The file on the computer is used |
 | Mods in a `claude -p` run ([D79](#d79)) | The documentation announces that a bare run, in which no mod loads, will be the default, and names no flag against it | The first step of both workflows that drive Claude Code, at once | No driven run starts until it is repaired |
 | Which surfaces draw the `preview` of an option in the ask tool ([D40](#d40)) | Pictures side by side in the desktop app | The session: the question comes back as an error | The question is put again without it |
-| A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit | The person | They type `/orchestra:start`. Nobody tries the timer after a sleep before the release |
+| A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit | The person | They type `/orchestra:start`. Nobody has tried the timer after a sleep |
 | The installed Edge, its folder and its flags ([D25](#d25)) | Pages are rendered on a machine without another browser | The test that renders a page, which also asserts that the browser's profile holds no account | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache ([D15](#d15)) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | Sending the answers from a published page with `sendToClaude`, where `canSendToClaude()` says that it can, and the frame they arrive in ([D38](#d38)) | One tap brings the answers into the conversation, also from the phone. Only the page tools' own description names the two calls, and nothing describes the frame | The page, where the call is missing, refuses or answers anything but `available`; the person, where the page says "Sent" and no reply comes; the session, where the frame has changed | The button copies the answers, and the person pastes them into the conversation. Where the frame has changed, the message reaches the session as it came, which records the answers from there |
@@ -1899,7 +1902,7 @@ outside every checkout. The program is given by its full path where `claude` is 
 with the desktop app alone:
 
 ```text
-python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5
+python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5 --open
 ```
 
 1. Each run gets a new git repository with one committed file, `notes.txt`, of 100 lines from `line 00.` to
@@ -1914,10 +1917,17 @@ python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --
    result. So it holds the tool, its hooks and Claude Code's own work.
 5. The runs go on, off, on, off. The first pair fills the caches and is not counted.
 
-Each run also leaves a folder named after its session in the system's temporary folder, under `claude/`.
+With `--open` the figures are those of a conversation that has a work open, which is the state people work in. Before
+each timed run another run opens a work by the typed `/orchestra:do open`, and the timed run goes on with that
+conversation by `--resume`. The opening has the plugin on both sides, so that the timed runs differ by the plugin alone,
+and its time is in no figure. Without `--open` no work is open, and orchestra does nearly nothing.
+
+Each run also leaves a folder named after its session in the system's temporary folder, one level down in a folder
+under `claude/`.
 
 The script exits 1 where a call failed, where a request was missing, or where Claude Code's own list of loaded
-plugins does not name `orchestra` in a run with the plugin on, or names it in one with the plugin off.
+plugins does not name `orchestra` in a run with the plugin on, or names it in one with the plugin off. With `--open` it
+also exits 1 where the timed conversation had no session open.
 
 ### The cost of 1.0's fences
 
