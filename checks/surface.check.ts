@@ -83,7 +83,7 @@ test('each hook runs through guard and has a catch that lets the action go on', 
   const unpublished = { event: "'tool.call'", matcher: '{ tool: /^(Bash|PowerShell)$/ }', refusal: '{ deny: unread }' }
   /**
    * The one `.catch` that may answer by a thing it made past the fault: the tree an agent starts in, so that a fault of
-   * orchestra's keeps no writer from its work. It opens by these words and answers by that value alone.
+   * orchestra's keeps no agent from its work. It opens by these words and answers by that value alone.
    */
   const pastFault = {
     event: "'vcs.isolate'",
