@@ -8,7 +8,7 @@ words to a finished result, checked by a second Claude.
 [![gate](https://github.com/felzab/orchestra/actions/workflows/gate.yml/badge.svg)](https://github.com/felzab/orchestra/actions/workflows/gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Your first task](docs/start.md) · [Commands](docs/commands.md) ·
+[Your first task](docs/start.md) ·
 [Get help](https://github.com/felzab/orchestra/issues/new/choose)
 
 </div>
@@ -31,13 +31,14 @@ For one small thing you can check at a glance,
 [Claude Code alone](docs/start.md#when-claude-code-alone-is-the-better-choice) is quicker.
 
 You need a [paid Claude account](https://code.claude.com/docs/en/setup#authenticate),
-[Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) and Git, a free program that
-keeps earlier versions of your files. Orchestra uses it and helps install it.
+[Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) and
+[Git](https://git-scm.com/downloads), a free program that keeps earlier versions of your files. Install it
+first: Claude Code fetches orchestra with it.
 
 ## Install
 
-Either way installs orchestra for every folder. Orchestra needs Claude Code 2.1.347 or later, and is
-built for and tested with the latest. In a terminal `claude update` updates it; the app brings its own.
+Orchestra needs Claude Code 2.1.347 or later, and is tested with the latest. In a terminal
+`claude update` updates it; the app brings its own.
 
 ### In a terminal
 
@@ -87,12 +88,14 @@ it should not see.
 
 Type `/orchestra:remove`, which shows what goes and asks. Then, in a terminal, run
 `claude plugin marketplace remove orchestra`; in the app, click **Customize** or **Plugins** in the
-[sidebar](https://code.claude.com/docs/en/desktop#install-plugins) and uninstall it. What stays: your
-files, your tasks' Git branches, published pages, anything on GitHub and an unused copy.
+[sidebar](https://code.claude.com/docs/en/desktop#install-plugins), uninstall it and tell Claude to delete
+`orchestra` under `extraKnownMarketplaces`. What stays: your files, your tasks' Git branches, published
+pages, anything on GitHub and an unused copy.
 
 ## What orchestra guards, and what it does not
 
-Orchestra guards against mistakes, not people who mean harm. Only the newest release is mended.
+Orchestra guards against mistakes, not people who mean harm, and only in conversations where you typed
+`/orchestra:start`. Only the newest release is mended.
 
 Orchestra's refusals and your deny rules are reminders, no boundary: a command written differently can
 pass. Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) goes further; Windows itself
@@ -107,5 +110,4 @@ pictures. What was public stays public: change that password or key.
 ## Documentation
 
 [Your first task](docs/start.md), [commands](docs/commands.md), [settings](docs/configuration.md) and
-[the files orchestra saves](docs/state.md). [Change orchestra](CONTRIBUTING.md). Licence:
-[MIT](LICENSE).
+[the files orchestra saves](docs/state.md). [Change orchestra](CONTRIBUTING.md).
