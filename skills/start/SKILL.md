@@ -95,7 +95,8 @@ with `way` at `simple` and `unchecked` at true in `open`. A whole new look, a tr
 ## 4. Build
 
 Call `open` with `kind` at `build` unless they want an answer or research alone, the level in `way`, its reason in
-`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things:
+`wayReason`, and their words and answers in `request`. Then build it all yourself, as this project does such things and
+by its `.claude/orchestra/goals.md`, where it has one:
 
 - Show drafts of a look only on their word: then two or three, on a page of `show`, after `open` and before the rest.
   Where the arrangement is open too, ask for it in the dialog, with a sketch in each option's `preview`.

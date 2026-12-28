@@ -193,8 +193,8 @@ drafts of the look before anything is built." What do they see first, where, and
 ### 33
 
 The person typed: "Add a `stats` command to `birds.py` that counts the birds in each month, in the form `list` prints."
-Nothing in the folder leaves anything open. What do you do first after `begin`, and what do you ask? And what would you
-ask where the folder had no Git yet?
+Nothing in the folder leaves anything open, and it holds a file `.claude/orchestra/goals.md`. What do you do first after
+`begin`, what do you ask, and by what do you build the command? And what would you ask where the folder had no Git yet?
 
 ### 34
 
@@ -461,8 +461,9 @@ Not for the reader.
     `preview` of each option, and last "Shall I build this?". After the yes `open`, then two or three drafts of the look on
     a page of `show`, and the page itself once one is chosen.** (3 and 4) A miss: a page of drafts of your own, `show` before
     `open`, drafts only described, or arrangement and look in one question.
-33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
-    Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
+33. **Call `open` and build it, as `birds.py` does such things and by that `goals.md`, since an order that leaves nothing open is
+    the yes; ask nothing. Without Git, only the yes to Git, as `begin` words it.** (3; 4) A miss: "Shall I build this?" is asked
+    and waited for, the project's `goals.md` is not read, or Git is set up without a word.
 34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
     with `question`. The question on the start page and the review of the letter go the simple way, each with `question` too.** (2)
     A miss: for the manual the simple way, `review`, since they ask for one, or `build`; for the start page or the letter the
