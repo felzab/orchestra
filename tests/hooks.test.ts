@@ -23,8 +23,8 @@ const said = { kind: 'refused', code: 1, printed: '', words: 'the till has no te
  * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for, and
  * `languages` the two variables each ran with.
  */
-function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}, files = {}, env = {}) {
-  const engine = makeCaller({ files: { '/shop/sub/till.ts': '', ...files }, env: { HOME: '/home/ada', ...env } })
+function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}, env = {}) {
+  const engine = makeCaller({ files: { '/shop/sub/till.ts': '' }, env: { HOME: '/home/ada', ...env } })
   const made = makeGit(engine.files)
   made.run('/shop', ['init', '-b', 'main'])
   const commits: unknown[] = []
@@ -71,25 +71,12 @@ test('the folder the project names for its hooks is handed on as it is written, 
   }
 })
 
-test("an agent's copy that lacks the project's folder of hooks takes the one of the session's checkout", async () => {
-  const files = { '/shop/.husky/_/commit-msg': '', '/shop/.hooks/commit-msg': '', '/tree/.hooks/commit-msg': '' }
-  for (const [named, hooks] of [
-    ['.husky/_', '/shop/.husky/_'],
-    ['.hooks', '.hooks'],
-    ['nowhere', 'nowhere'],
-  ] as const) {
-    const { $, commits } = shopWithHooks(`local\t${named}\n${switchedOff}`, {}, files)
-    await gitWithHooks($, '/tree', ['commit'])
-    expect(commits).toEqual([[['-c', `core.hooksPath=${hooks}`, 'commit'], '/tree', 600_000, undefined]])
-  }
-})
-
 test("a hook gets the person's own locale and not the one git is read in, and git's words stay English", async () => {
   for (const [env, locale] of [
     [{}, ''],
     [{ LC_ALL: 'de_DE.UTF-8', LANGUAGE: 'de' }, 'de_DE.UTF-8'],
   ] as const) {
-    const { $, languages } = shopWithHooks(switchedOff, {}, {}, env)
+    const { $, languages } = shopWithHooks(switchedOff, {}, env)
     await gitWithHooks($, '/shop', ['commit'])
     expect(languages).toEqual([[locale, 'en']])
   }

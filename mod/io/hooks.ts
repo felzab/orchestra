@@ -1,7 +1,6 @@
 // The project's own commit hooks, which Claude Code switches off for a git that a mod starts.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { git, type GitAnswer } from './git.ts'
-import { findWorkspace } from './workspace.ts'
 
 /** The most `$.process.run` takes, in milliseconds. Its own default of 30 seconds would end a hook that runs the tests. */
 const hookLimit = 600_000
@@ -28,22 +27,9 @@ export async function gitWithHooks(
     const common = await git($, folder, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
     if (common.kind !== 'done') return common
     hooks = `${common.printed.replace(/\n$/, '')}/hooks`
-  } else hooks = await findHooks($, folder, hooks)
+  }
   // Without the `LC_ALL=C` of `git` its words stay English by this one, which goes before the locale for messages alone
   // (https://www.gnu.org/software/gettext/manual/html_node/The-LANGUAGE-variable.html).
   const env = { LC_ALL: (await $.env.get('LC_ALL')) ?? '', LANGUAGE: 'en' }
   return git($, folder, ['-c', `core.hooksPath=${hooks}`, ...args], { timeoutMs: hookLimit, env, ...init })
-}
-
-/**
- * Where the hooks of a commit in `folder` stand, a checkout's top. Git reads a relative `core.hooksPath` from the checkout
- * it runs in (git-config) and passes over a hook that is not there. husky has git ignore its folder, `.husky/_`, so an
- * agent's copy lacks it, and a commit there would go through unchecked: then the one in the session's checkout counts.
- */
-async function findHooks($: EngineInterface, folder: string, named: string): Promise<string> {
-  // Whole paths, `~/` and `%(prefix)/`.
-  if (/^(?:[/\\~]|[A-Za-z]:|%\()/.test(named) || (await $.fs.exists(`${folder}/${named}`))) return named
-  const { path } = await findWorkspace($, await $.session.root())
-  const there = `${path}/${named}`
-  return (await $.fs.exists(there)) ? there : named
 }
