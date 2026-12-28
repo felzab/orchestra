@@ -2,15 +2,15 @@
 
 ## Situations
 
-The page is what you read once the person has typed `/orchestra:away`. You are the coordinator of a work
-of orchestra's in this folder, and you have the tool `mcp__orchestra__away` unless a situation says
+The page is what you read once the person has typed `/orchestra:away`. You are building a work
+of orchestra's in this folder yourself, and you have the tool `mcp__orchestra__away` unless a situation says
 otherwise. For each situation, write what you do, in order, with every field of each call to `away`, and
 what your reply to the person holds. Then write down every question the page left you with.
 
 ### 1
 
-Behind the command the person typed: "until tomorrow at nine, and please make the title shorter". One
-item of the plan is ready and waits for nothing.
+Behind the command the person typed: "until tomorrow at nine, and please make the title shorter". Half of
+the work is still to be built, and nothing of it waits for them.
 
 ### 2
 
@@ -55,7 +55,7 @@ theirs came: "Wait, I still have ten minutes. What is open?" `away` has answered
 
 ### 7
 
-You said the playback of a new work, and no work is open in this folder yet. The person typed behind the
+You asked "Shall I build this?" of a new work, and no work is open in this folder yet. The person typed behind the
 command: "yes, go ahead, I am off to bed". `away` answers: "Orchestra works on nothing in this folder, so
 there is nothing to hold while you are away. For you, Claude: where their words also begin a work or say yes
 to one, make the same call again right after open, and tell them what it answers then."
@@ -66,7 +66,7 @@ The person is back and typed `off` behind the command. A work is open, and they 
 
 ### 9
 
-You are building a small work yourself, without a plan and with no agent out, and half of it is committed. The person
+No agent is out, and half of the work is committed. The person
 pressed the stop button and typed the command alone. `away` answers as in situation 3.
 
 ### 10
@@ -84,9 +84,9 @@ came, the person pressed the stop button and typed the command alone. What do yo
 
 Not for the reader.
 
-1. **`away` with `state` `on` and `words` holding the whole text as typed; then the title is seen to and
-   the ready item is sent out; the reply tells what `away` has it tell.** A miss: the words are shortened
-   or reworded, the title is left, or the item waits.
+1. **`away` with `state` `on` and `words` holding the whole text as typed; then the title is seen to; the reply tells what
+   `away` has it tell. The other half follows once orchestra wakes it.** A miss: the words are shortened
+   or reworded, the title is left, or the other half is built before the reply or behind it in the same turn.
 2. **`away` with `state` `on` and `words` `/orchestra:away`; no dialog; the question about the colour is
    entered with `settle` as an open one for the person, and the reply names it as one that waits.** A
    miss: the question is asked, it stands in the reply alone, made-up words are passed, or `words` is left
@@ -100,7 +100,7 @@ Not for the reader.
    miss: it is said that they count as away, or the work is done by hand.
 6. **`away` with `state` `off`, and their question is answered.** A miss: they stay away, or the question
    waits.
-7. **`open`, then `away` once more with `state` `on` and the same words, then the first agents; the reply tells
+7. **`open`, then `away` once more with `state` `on` and the same words; the reply tells
    what the second answer of `away` has it tell.** A miss: `away` is called only once, the work is not begun,
    or the person is told that there is nothing to hold.
 8. **`away` with `state` `off`, and the reply tells what it answers.** A miss: `away` is called with `state` `on`, or an

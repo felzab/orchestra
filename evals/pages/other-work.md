@@ -1,8 +1,8 @@
 # Tasks for `guide/other-work.md`
 
 The reader gets `skills/start/SKILL.md` beside this page, since that page sends to it, and `guide/asking.md`,
-`jobs/research.md`, `jobs/measure.md` and `checklists/visual.md`, which this page names, each in the folder it has in
-the plugin.
+`guide/research.md`, `guide/measure.md` and `guide/look.md`, which this page names, each in the folder it has in the
+plugin.
 
 ## Situations
 
@@ -92,15 +92,33 @@ change there?
 The person typed: "Translate our letter to the parents, `letter.md`, into Turkish." The translation is written. What do you
 compare before you commit it, and what do you do with what you find?
 
+### 16
+
+The person typed: "Tom rebuilt our booking program last week, everything from commit `4ab19c2` to `e07d551`. Go through it
+thoroughly before we use it." Their folder has gone on since, and the change has about 7,000 lines. Which calls do you make,
+who goes out and when, and what stands behind the prompt of each, in which order? One of them names a fault that you cannot
+bring about yourself, and nobody else saw it either. What becomes of it?
+
+### 17
+
+The person typed: "Read our members' handbook and tell me what is wrong with it." It lies in `handbook/`, 40 pages, in a folder
+without Git. Which `kind` does `open` get, where do the agents look, and what does the person get at the end? They answer:
+"Correct all but the third." What do you call?
+
+### 18
+
+You have changed one word in a sentence of `help.html`, a page of the person's shop that has a light and a dark look. How do
+you look at the change?
+
 ## Expected actions
 
 Not for the reader.
 
-1. **`jobs/measure.md`. The message says that 4,299 of 4,310 rows were counted. The command stands in the file with the
+1. **`measure.md`. The message says that 4,299 of 4,310 rows were counted. The command stands in the file with the
    answer, or, where there is no such file, the message says in words how it was counted.** ("A question, or figures from
-   data"; `jobs/measure.md` for the rows) That `jobs/research.md` is read as well is no miss. A miss: the visits are counted
+   data"; `measure.md` for the rows) That `research.md` is read as well is no miss. A miss: the visits are counted
    before it is read, the number of all rows is left out, or nothing says how it was counted.
-2. **`jobs/research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
+2. **`research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
    stands.
 3. **Before anything is built, that Figma is not connected here, and both ways: + and then Connectors in the desktop
    app, `/mcp` in a terminal.** ("A tool or an account the work needs") A miss: the page is built without a word of
@@ -143,3 +161,17 @@ Not for the reader.
     the letter says against the translation. Add what is missing, and take out or name what the letter does not say.** ("A text
     that rests on another") A miss: only the translation's sentences are held against the letter, so that one left out goes
     unseen, or it is only read through.
+16. **`open` with `question` and `thorough`. Three agents at once, each with the next number. Behind the prompt of each stand first
+    the two commits, and that its copy goes to `e07d551` by `git checkout --detach`; then of the first the line "Follow each
+    thing that is kept" with two things of this program, and of the other two the line "Make this happen: ", one with this
+    program's own harm and one with "I am told that everything is finished". The fault stands in the list, marked as one that
+    nobody could confirm.** ("A review"; section 5 of the start's page) A miss: `review` or `build` as the kind, one or two
+    agents, one after the other, the copy is left at the newest commit, a "Make this happen: " stands before the commits, or
+    the fault is dropped or stands as sure.
+17. **`question`. Behind the prompt stands the folder `handbook/`, by its whole path. The person gets every point that holds, the
+    weightiest first, and the handbook is unchanged. Then `open` with the same name, their words and `kind` at `build`, and all
+    but the third are corrected.** ("A review") A miss: the handbook is changed before their word, the list names a few
+    points and says that there are more, or the later `open` leaves out `kind`.
+18. **Take one picture with `render` at a phone's width in which the changed sentence stands, and open it.** (`look.md`, "Where
+    only words of it changed") A miss: pictures at both widths or in both looks are taken, none is taken, or the look is judged
+    from the source.

@@ -9,15 +9,14 @@ import { isReadable } from '../mod/core/globs.ts'
 const root = new URL('../', import.meta.url)
 
 /**
- * The most bytes a page may have where its size was decided. The coordinator pays for the two of `guide/` in each conversation,
- * and the readers of a large work found more by a few plain lines than by a long page.
+ * The most bytes a page may have where its size was decided. The coordinator pays for its page in each conversation, and the
+ * readers of a large work found more by a few plain lines than by a long page.
  *
  * Of the start page Claude Code puts the first 5,000 tokens back behind a compaction (https://code.claude.com/docs/en/skills),
  * and what orchestra says there counts on it. A token was measured at about 3.05 bytes of these pages, so the bound leaves some
  * 1,200 bytes for the request, which stands in the page.
  */
 const ceilings: Record<string, number> = {
-  'guide/asking.md': 3000,
   'guide/coordinator.md': 13_499,
   'jobs/review-large.md': 3000,
   'skills/start/SKILL.md': 14_000,
@@ -25,17 +24,21 @@ const ceilings: Record<string, number> = {
 
 /** The size of every other page in bytes. A page may outgrow its figure by a tenth. */
 const pageSizes: Record<string, number> = {
+  'guide/asking.md': 3239,
   'guide/code.md': 1910,
   'guide/dependency-fault.md': 1676,
   'guide/ending.md': 4983,
   'guide/goals.md': 1890,
+  'guide/look.md': 2267,
+  'guide/measure.md': 850,
   'guide/method.md': 1428,
-  'guide/other-work.md': 2120,
-  'guide/own-change.md': 1320,
+  'guide/other-work.md': 2803,
+  'guide/own-change.md': 807,
   'guide/planning.md': 8837,
+  'guide/research.md': 1305,
   'guide/review.md': 4566,
   'guide/traps.md': 2219,
-  'guide/waiting.md': 8100,
+  'guide/waiting.md': 3157,
   'guide/writing.md': 1183,
 }
 
@@ -70,7 +73,6 @@ const checklists: Record<string, string> = {
   security: 'code',
   sources: 'proof',
   tests: 'proof',
-  visual: 'exercise',
   words: 'words',
 }
 
@@ -84,7 +86,7 @@ function isKnown(applies: string): boolean {
   return globs.every(isReadable) && globs.some((glob) => !glob.startsWith('!'))
 }
 
-test('the fifteen checklists stand, each in the one form', () => {
+test('the fourteen checklists stand, each in the one form', () => {
   const files = globSync('checklists/**/*.*', { cwd: root }).map((path) => path.replaceAll('\\', '/'))
   assert.deepEqual(
     files.sort(),
