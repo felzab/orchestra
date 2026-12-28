@@ -9,7 +9,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { dispatchRefusals, holdTexts } from '../mod/text/dispatch.ts'
+import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts as closeTexts } from '../mod/text/end.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { gateTexts } from '../mod/text/gate.ts'
@@ -1594,14 +1594,19 @@ test('whoever reads how the work is made gets an order of its own, also where no
   }
 })
 
-test('whoever had to wait before they read how the work is made reads it all the same', async () => {
-  const folder = folderOf()
-  const { text } = await folder.call('open', { ...wish, way: 'simple' })
-  folder.change('till.ts', lines(3))
-  const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
-  expect((await folder.send(text, howMadeLine, { holds: [hold] })).deny).toBe('The week is full.')
-  const { order } = await folder.send(text, '', { prompt: 'Go on.' })
-  expect([order.includes(checkOrderTexts.howMade), order.includes(checkOrderTexts.all)]).toEqual([true, false])
+test('a check that had to wait keeps what stood behind its prompt, where it comes again as "Go on."', async () => {
+  for (const [behind, says] of [
+    [howMadeLine, checkOrderTexts.howMade],
+    ['It stands in /else.', '\n\nIt stands in /else.\n\n'],
+  ] as const) {
+    const folder = folderOf()
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    const hold: DispatchHold = { ask: () => Promise.resolve({ trigger: 'reset', sentence: 'The week is full.' }) }
+    expect((await folder.send(text, behind, { holds: [hold] })).deny).toBe('The week is full.')
+    const { order } = await folder.send(text, '', { prompt: dispatchTexts.again })
+    expect([behind, order.includes(says), order.includes(dispatchTexts.again), order.includes(checkOrderTexts.all)]).toEqual([behind, true, false, behind !== howMadeLine])
+  }
 })
 
 test('what to do with the points on how the work is made comes with the answer, and again past a compaction until somebody checks', async () => {

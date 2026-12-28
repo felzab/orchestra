@@ -4,6 +4,8 @@ import { workTexts } from './work.ts'
 export const dispatchTexts = {
   /** The prompt of the call, in whose place the order itself goes to the agent. */
   orderLine: (path: string): string => `Your order is the file \`${path}\`.`,
+  /** The prompt of a call that waited, where Claude no longer has it. */
+  again: 'Go on.',
   /** What Claude Code shows of the agent. */
   description: (session: string): string => `check of ${session}`,
 }
@@ -38,7 +40,7 @@ const eventOf = (trigger: string): string => (trigger === 'go-on' ? 'the person 
 export const holdTexts = {
   /** The ledger entry of a dispatch that waits, often past a compaction that takes the call out of the conversation. */
   dispatch: (name: string): string =>
-    `Dispatch ${name}: make the same Agent call again. Where you no longer have it, call Agent with that name, the type \`general-purpose\` and the prompt "Go on." all the same: orchestra puts in the rest, a harm it was to make happen among it, or says what each field has to be.`,
+    `Dispatch ${name}: make the same Agent call again. Where you no longer have it, call Agent with that name, the type \`general-purpose\` and the prompt "${dispatchTexts.again}" all the same: orchestra puts in the rest, a harm it was to make happen among it, or says what each field has to be.`,
   /**
    * The ledger entry of a message that waits. Its text stands in the agent's messages file below the heading of `at`,
    * marked as not delivered.

@@ -18,6 +18,7 @@ import { messagesTo } from '../io/messages.ts'
 import { readJson, readLines, readText, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { checkOrderTexts as texts, checkSteps, checkTexts, errandIn, namesKept } from '../text/check.ts'
+import { dispatchTexts } from '../text/dispatch.ts'
 import { type Progress, progressOf } from './progress.ts'
 import { lookForBrowser } from './render.ts'
 
@@ -31,8 +32,11 @@ export async function callOfCheck($: EngineInterface, scope: Scope, { folder, se
   return JSON.stringify(behind === null ? made : { ...made, prompt: `${made.prompt}\n${behind}` }, null, 2)
 }
 
-/** What the coordinator wrote behind the prompt it was given, or all it wrote where that is not in it. */
-export const linesBehind = (prompt: string, given: string): string => (prompt.startsWith(given) ? prompt.slice(given.length) : prompt).trim()
+/** What the coordinator wrote behind the prompt it was given or the one of a call that waited, or all it wrote where neither opens it. */
+export function linesBehind(prompt: string, given: string): string {
+  const opening = [given, dispatchTexts.again].find((one) => prompt.startsWith(one)) ?? ''
+  return prompt.slice(opening.length).trim()
+}
 
 /** What an agent that checked has reported: the page of each round, and the commit it looked at last, or `null` for none. */
 export async function reportedBy({ folder, files }: Progress, name: string): Promise<{ readonly pages: readonly string[]; readonly seen: string | null }> {
