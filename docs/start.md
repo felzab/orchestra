@@ -58,19 +58,20 @@ a page, which marks the recommended answer too.
 
 Nothing is asked where only a few words or a single thing of the look change and a mistake shows at once, or
 where your request leaves nothing open. If you want to look before the work goes into your main version, write
-that into your request. Where Claude set up Git in your folder, the work goes straight into your files; Claude can
-bring the earlier ones back. Drafts of a look come only if you ask for them; where the whole look is new, the
-question whether to build it offers them too. What you did not ask for, Claude offers and does not build.
+that into your request, unless Claude set up Git in your folder: there the work goes straight into your files,
+and Claude can bring the earlier ones back. Drafts of a look come only if you ask for them; where the whole
+look is new, the question whether to build it offers them too. What you did not ask for, Claude offers and
+does not build.
 
 Where your project takes changes in by pull requests, the finished work stays on its Git branch and not in
 your main version. Claude tells you so and offers to open the pull request.
 
 ## When Claude makes a plan first
 
-Claude does so where a part has to wait for something, where you ask for a review, or where you want several
-agents to build side by side. It tells you the plan, and nothing is built before your yes. Where a whole
-conversation went into the plan, building does not begin with your yes either, but once you type `/clear` and
-then `/orchestra:start`. Claude says so where it asks for the yes.
+Claude does so where a part has to wait for something, where you ask for a review of more than a few pages, or
+where you want several agents to build side by side. It tells you the plan, and nothing is built before your
+yes. Where a whole conversation went into the plan, building does not begin with your yes either, but once you
+type `/clear` and then `/orchestra:start`. Claude says so where it asks for the yes.
 
 Such a work takes longer and uses more of your week. At the end you are asked once about a look that is new
 to you.
@@ -136,7 +137,7 @@ all of them and keeps their work. Nothing new starts until you type `/orchestra:
 
 ## When you leave
 
-Choose auto mode first, since in the other modes much of the work waits for your permission. Type
+Choose auto mode first, since in the other modes much of the work needs your permission. Type
 `/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
 conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
 answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
@@ -164,9 +165,9 @@ takes back the part that was finished last, as long as no other work came behind
 **On another day,** open a conversation in the same folder and type `/orchestra:start` alone. Claude goes on
 with what waits there. Where several works wait, type the name of one behind it. For something new, type your
 wish there. One conversation works in a folder at a time: the one in which you last typed `/orchestra:start`.
-For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app,
-or start `claude --worktree <name>` in a terminal. Where that work cannot go into your main version from
-there, Claude gives you the one sentence to write in the first folder.
+For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app, or
+start `claude --worktree <name>` in a terminal. Where that work cannot go into your main version from there,
+Claude gives you the one sentence to write in the first folder. Do that before you close this conversation.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If

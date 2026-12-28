@@ -25,7 +25,7 @@ program or review, research, data to analyse or files to sort.
 
 Claude asks what your words leave open and, after your yes, does the work. A second Claude that did none
 of it looks for mistakes, which the first corrects, unless only a few words or one visual detail change.
-The last message says what you have, what remains to do and what nobody checked.
+The last message says what you have, what remains and what nobody checked.
 
 For one small thing you can check at a glance,
 [Claude Code alone](docs/start.md#when-claude-code-alone-is-the-better-choice) is quicker.
@@ -40,7 +40,7 @@ first: Claude Code fetches orchestra with it.
 Orchestra needs Claude Code 2.1.347 or later, and is tested with the latest. In a terminal
 `claude update` updates it; the app brings its own.
 
-### In a terminal
+### Either in a terminal
 
 Start `claude` and type each line:
 
@@ -53,7 +53,7 @@ If asked where to install, choose **Install for you (user scope)**. For
 [automatic updates](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated), type
 `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
 
-### In the desktop app
+### Or in the desktop app
 
 1. In the **Code** tab, tell Claude this, which also turns on automatic updates:
 
