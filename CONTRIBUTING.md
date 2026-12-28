@@ -283,6 +283,8 @@ tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request un
 
 The maintainer makes a release. Steps 1 to 5 go into `main` by a pull request, in this order, and step 6
 follows its merge. Whoever updates gets the new version from that merge on, so everything is proven before it.
+Whoever installs between two releases gets the newest commit of `main` under the old version's number, and no
+repair of it before the next release. So release soon after a merge that changes what people run.
 
 1. **Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
    Node in `.node-version`, and with a new major release of Node `@types/node`. `pnpm install` then brings the
