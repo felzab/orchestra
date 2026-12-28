@@ -499,7 +499,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].nextStage` | text or `null` | What the next stage of the work builds, where a work without a plan goes in stages and Claude named one as this session ended. The next `/orchestra:start` in the folder names it, also in a new conversation, and the work goes on under the same name. Where you no longer want that stage, `end` takes the field out |
 | `away` | an object or `null` | That you are away. `null` while you are not |
 | `away.since` | a time | Since when |
-| `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `week` at the week's stop, `ended` at the session's end |
+| `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `limit` where your five-hour limit stopped the work, `week` at the week's stop, `ended` at the session's end |
 
 A work in its first session:
 

@@ -406,17 +406,18 @@ test('a person who is away is told that nothing goes on without them once Claude
   }
 })
 
-test('a person who is away is told once that nothing goes on where turns break', async () => {
+test('a person who is away is told once that nothing goes on where turns break, and again once the limit is over', async () => {
   const end = { answer: '', durationMs: 1, isAborted: false, turnId: 't1' } as const
   const resetsAt = '2026-01-02T15:45:00+00:00'
   const fiveHours = (percentUsed: number) => ({ kind: 'five_hour', percentUsed })
-  const cases: readonly (readonly [Setting, string])[] = [
-    [{}, awayTexts.waits('shop', 0)],
-    [{ rateLimits: [{ ...fiveHours(99), resetsAt }] }, awayTexts.waits('shop', 0)],
-    [{ rateLimits: [{ ...fiveHours(100), resetsAt }] }, awayTexts.atLimit('shop', resetsAt)],
-    [{ rateLimits: [fiveHours(100)] }, awayTexts.atLimit('shop', null)],
+  const waits = awayTexts.waits('shop', 0)
+  // At the limit Claude Code may go on by itself, and the work may stop for good after that.
+  const cases: readonly (readonly [Setting, string, readonly string[]])[] = [
+    [{ rateLimits: [{ ...fiveHours(99), resetsAt }] }, waits, []],
+    [{ rateLimits: [{ ...fiveHours(100), resetsAt }] }, awayTexts.atLimit('shop', resetsAt), [waits]],
+    [{ rateLimits: [fiveHours(100)] }, awayTexts.atLimit('shop', null), [waits]],
   ]
-  for (const [setting, sentence] of cases) {
+  for (const [setting, sentence, later] of cases) {
     const folder = shopWith(setting)
     await noteTurnEnd(folder.$, { ...end, reason: 'answer' }, run)
     // Who stopped a turn by hand is there.
@@ -425,5 +426,8 @@ test('a person who is away is told once that nothing goes on where turns break',
     for (let round = 0; round < 2; round += 1) await noteTurnEnd(folder.$, { ...end, reason: 'error' }, run)
     // A text of its own would begin the next turn that fails.
     expect([folder.sent, folder.submitted.length, faultsIn(folder)]).toEqual([[sentence], 1, []])
+    const after = { ...folder.$, session: { ...folder.$.session, usage: () => Promise.resolve({ context: {}, rateLimits: [] }) } }
+    await noteTurnEnd(after as unknown as EngineInterface, { ...end, reason: 'answer' }, run)
+    expect(folder.sent).toEqual([sentence, ...later])
   }
 })

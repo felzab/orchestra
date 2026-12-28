@@ -27,14 +27,14 @@ export async function readAway($: EngineInterface, scope: Scope): Promise<Away |
 }
 
 /**
- * Notifies the person while they are away, each of the three kinds once in an absence, and never while their stop stands,
+ * Notifies the person while they are away, each of the four kinds once in an absence, and never while their stop stands,
  * also where the session it stands in has just ended. One that Claude Code refused or did not send does not count
  * as sent, so that the next quiet end tries once more; for the week none does.
  */
 export async function tellWhileAway(
   $: EngineInterface,
   scope: Scope,
-  what: 'waits' | 'week' | 'ended',
+  what: 'waits' | 'limit' | 'week' | 'ended',
   sentence: string,
 ): Promise<void> {
   const found = await readWork($, scope)
