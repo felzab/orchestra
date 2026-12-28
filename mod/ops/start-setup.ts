@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Section } from '../core/types.ts'
 import { settingsPath } from '../io/config.ts'
-import { noteStart } from '../io/holder.ts'
+import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { readText } from '../io/store.ts'
 import { setUpTexts } from '../text/setup.ts'
 import type { View } from './start-parts.ts'
@@ -16,7 +16,7 @@ export function setUpParts($: EngineInterface, _view: View): readonly Section[] 
         if (!call.isTyped || call.caller !== 'coordinator') return []
         if ((await readText($, settingsPath(call, 'person'))).kind !== 'missing') return []
         // Where the folder was taken the typed start counts no more, and `config` has to know that the person is there.
-        await noteStart($, 'setup')
+        if (!(await countsAsTyped($, null, 'config'))) await noteStart($, 'setup')
         return [setUpTexts.due]
       },
     },

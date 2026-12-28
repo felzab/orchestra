@@ -13,6 +13,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
+import { setUpTexts } from '../mod/text/setup.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -508,6 +509,12 @@ test('a planned session does not begin in the conversation that holds a whole on
     // Nothing in this conversation takes the folder back from the one that begins the session.
     expect(folder.state.get('typedStart')).toBeNull()
   }
+})
+
+test('the set-up that a start puts first is not noted as one the person typed', async () => {
+  const folder = engineOf({})
+  expect((await begin(folder)).text).toContain(setUpTexts.due)
+  expect(folder.state.get('typedStart')).toEqual({ page: 'start', turnId: 'one' })
 })
 
 test('begin says where the files of each work stand that waits and is not gone on with', async () => {
