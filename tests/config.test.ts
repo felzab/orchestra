@@ -137,7 +137,6 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   thoroughness: { fit: ['auto', 'simple', 'thorough'], misfit: ['quick', 'normal'] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
-  searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },
   gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step, [braces]] },
   'land.steps': {

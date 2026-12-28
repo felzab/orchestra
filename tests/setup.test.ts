@@ -490,7 +490,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
     '- How thoroughly work is checked: Claude chooses for each piece of work',
     '- Rounds of fixes before I ask you: 2',
     '- Agents use: Opus',
-    '- Searches are stopped after: 120 seconds',
     '',
     '**What is kept**',
     '- Working files, and Git branches with discarded work, are kept for: 7 days',
@@ -515,7 +514,6 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
   const rest = [
     '**How the work is done**',
     '- Rounds of fixes before I ask you: 2',
-    '- Searches are stopped after: 120 seconds',
     '',
     ...everything.slice(-3),
   ]

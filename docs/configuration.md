@@ -30,7 +30,6 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 | `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen. In a work above about 5,000 lines one more agent joins at either level. A work that goes by a plan is always checked thoroughly | `auto`, `simple`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
-| `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own. In auto and plan mode it is always 120 seconds | a whole number from 10 to 600 | `120` | `person` |
 
 ### What is kept
 

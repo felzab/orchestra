@@ -1,42 +1,19 @@
-// The time limit on a search: which commands get it, and what is told of one that reached it. The dear mistake is a limit
+// The time limit on a command that only reads or searches: which commands get it, and what is told of one that reached it. The dear mistake is a limit
 // on a command that does work, which would be cut in the middle. Whether a call is judged at all is held by
 // own-calls.test.ts.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { limitSearch } from '../mod/events/search-limit.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { onlyLooks } from '../mod/events/search-limit.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
+import { makeCaller, me, run, worked } from './caller.ts'
 
-/** The call with `limitSearch` asked, where the person's file of settings holds this. */
-async function limit(fields: Record<string, unknown>, settings: Record<string, unknown> = {}) {
-  const { $ } = makeCaller({
-    files: { ...worked(me).files, [`${data}/my-settings.json`]: JSON.stringify(settings) },
-  })
-  const e = { tool: 'Bash', tool_use_id: 'u1', description: 'Look', ...fields } as unknown as ToolCallInput
-  return { e, limited: await limitSearch($, await makeScope($, run), e) }
-}
+const callOf = (fields: Record<string, unknown>) =>
+  ({ tool: 'Bash', tool_use_id: 'u1', description: 'Look', ...fields }) as unknown as ToolCallInput
 
-/** What each command gets as its limit where that is set to 10 seconds, so that a failure names the command. */
-const limitsOf = (commands: readonly string[]) =>
-  Promise.all(
-    commands.map(async (command) => {
-      const { limited } = await limit({ command }, { searchTimeLimitSeconds: 10 })
-      return [command, (limited as { timeout?: number } | null)?.timeout ?? null]
-    }),
-  )
+/** Whether each command is one that only reads, so that a failure names the command. */
+const looksOf = (commands: readonly string[]) => commands.map((command) => [command, onlyLooks(callOf({ command }))])
 
-test('a search gets the limit the person set as its own, and nothing of the call changes where Claude Code gives it that one', async () => {
-  const command = 'cd \'my src\' &&  grep -r "a  b" . | sort \\\n | head -3'
-  const { e, limited } = await limit({ command }, { searchTimeLimitSeconds: 10 })
-  expect(limited).toEqual({ ...e, timeout: 10_000 })
-  for (const settings of [{}, { searchTimeLimitSeconds: 120 }]) {
-    const given = await limit({ command }, settings)
-    expect(given.limited).toBe(given.e)
-  }
-})
-
-test('every program that walks through folders is a search, also beside another and before what only reads', async () => {
+test('a command of which every part only reads or searches is ended at its limit', () => {
   const commands = [
     ...['grep -r x .', 'grep -nri x', 'grep x . -R', 'grep --recursive x', 'grep --dereference-recursive x'],
     ...['rg x', 'rg --files', 'find . -name a', 'du -sh .', 'tree'],
@@ -50,11 +27,14 @@ test('every program that walks through folders is a search, also beside another 
     ...['test -d src && find src', '[ -f a ] && rg x', 'grep x a; tail -3 b; tail -n 5 fF; sort -k2 a; head a; find .'],
     ...["find . | sed 's/a/b/' > list", 'find . | sort -o list', 'wc -l $(find . -name a)'],
     ...['git status --short; rg x', 'git -C src log -3 && find .', 'git branch --show-current; git branch -a; rg x'],
+    // No walk through folders: such a loop got stuck behind its `head` once and ran on for eight and a half hours.
+    'for f in $(git ls-tree -r --name-only main docs | grep md); do echo "$f"; git show main:$f | grep -n x; done | head -c 9',
+    ...['ls -r', 'grep x a.txt', 'grep --include=*.r x a', 'git grep x', 'echo "grep -r x"', 'cat find.txt'],
   ]
-  expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 10_000]))
+  expect(looksOf(commands)).toEqual(commands.map((command) => [command, true]))
 })
 
-test('a command that does other work or walks through nothing is left as it is', async () => {
+test('a command that does other work is left as it is', () => {
   const commands = [
     // Work beside the search, before and behind it.
     ...['pnpm build && grep -r x dist', 'sleep 15; find .', '(sleep 15; echo failed) | rg failed'],
@@ -76,44 +56,37 @@ test('a command that does other work or walks through nothing is left as it is',
     ...['tail --follow a | rg x', 'tail --follow=name a | rg x'],
     // A limit of the command's own.
     'timeout 5 grep -r x .',
-    // No walk through folders.
-    ...['ls -r', 'grep x a.txt', 'grep --include=*.r x a'],
-    ...['git grep x', 'echo "grep -r x"', 'cat find.txt'],
     // One that cannot be read to its end.
     'find .; pnpm build "',
   ]
-  expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, null]))
+  expect(looksOf(commands)).toEqual(commands.map((command) => [command, false]))
 })
 
-test('a call with a limit of its own, in the background or of PowerShell is left as it is', async () => {
+test('a call in the background or of PowerShell is left as it is', () => {
   for (const fields of [
-    { command: 'find .', timeout: 5000 },
     { command: 'find .', run_in_background: true },
     { command: 'tree', tool: 'PowerShell' },
   ]) {
-    expect([fields, (await limit(fields)).limited]).toEqual([fields, null])
+    expect([fields, onlyLooks(callOf(fields))]).toEqual([fields, false])
   }
 })
 
 /**
- * What a call of a search comes to through the handler of a shell, with the entry at `seconds`: the limit the tool was handed, each
- * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`. `mode` is its
- * permission mode.
+ * What the call of a command that only reads comes to through the handler of a shell: the limit the tool was handed, each
+ * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`. `fields` are
+ * those of the call beside its command.
  */
-async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }, mode = 'default', seconds = 10) {
-  const engine = makeCaller({
-    files: { ...worked(me).files, [`${data}/my-settings.json`]: JSON.stringify({ searchTimeLimitSeconds: seconds }) },
-  })
+async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }, fields: Record<string, unknown> = {}) {
+  const engine = makeCaller({ files: worked(me).files })
   engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
-  engine.state.set('mode', mode)
   const calls: unknown[] = []
   const call = (input: unknown) => {
     calls.push(input)
     return Promise.resolve(stopped)
   }
   const $ = { ...engine.$, tool: { ...engine.$.tool, call } } as unknown as EngineInterface
-  const e = { tool: 'Bash', tool_use_id: 'u1', command: 'tree' } as unknown as ToolCallInput
+  const e = callOf({ command: 'tree', ...fields })
   let timeout: unknown
   const goOn = (given: ToolCallInput) => {
     ;({ timeout } = given as { timeout?: unknown })
@@ -126,37 +99,30 @@ async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {
 const output = { stdout: 'a.txt\n', stderr: '', interrupted: false }
 const reached = { ...output, timedOutAfterMs: 10_000, backgroundTaskId: 'b7', backgroundOutputPath: '/tmp/b7.output' }
 const told =
-  'The search was stopped after 10 seconds, so what it found is not complete. Search fewer folders, or give this one search more time with `timeout`. The setting `searchTimeLimitSeconds` changes the limit for every search, but not in auto or plan mode.'
+  'The command only reads and was stopped after 10 seconds, so its output is not complete. Read or search less, or give this one command more time with `timeout`.'
 
-test('a search that reached its limit is stopped, and the model reads what it printed and why it ended, no more', async () => {
+test('a command that only reads and reached its limit is stopped, and the model reads what it printed and why it ended, no more', async () => {
   const stops = [{ tool: 'TaskStop', task_id: 'b7' }]
   expect(await end({ result: reached, ref: 3, text: 'It is running now' })).toEqual({
-    timeout: 10_000,
+    timeout: undefined,
     calls: stops,
     answer: { result: { ...output, stderr: told } },
   })
   const inAgent = { ...reached, stderr: 'find: a: denied\n', backgroundEndsWithFinalResponse: true }
   expect(await end({ result: inAgent, context: ['a reminder'] })).toEqual({
-    timeout: 10_000,
+    timeout: undefined,
     calls: stops,
     answer: { result: { ...output, stderr: `find: a: denied\n${told}` }, context: ['a reminder'] },
   })
 })
 
-test("a search that goes on as it came and reached Claude Code's own limit is stopped and told of too", async () => {
-  // In auto and plan mode the call is never changed, and with the entry at 120 nowhere.
-  for (const [mode, seconds] of [
-    ['auto', 10],
-    ['plan', 10],
-    ['default', 120],
-  ] as const) {
-    const { timeout, calls, answer } = await end({ result: { ...reached, timedOutAfterMs: 120_000 } }, undefined, mode, seconds)
-    expect([mode, timeout, calls]).toEqual([mode, undefined, [{ tool: 'TaskStop', task_id: 'b7' }]])
-    expect([mode, answer]).toEqual([mode, { result: { ...output, stderr: told.replace('10 seconds', '120 seconds') } }])
-  }
+test('a limit of the call itself holds too, and nothing of the call changes', async () => {
+  const { timeout, calls, answer } = await end({ result: { ...reached, timedOutAfterMs: 300_000 } }, undefined, { timeout: 300_000 })
+  expect([timeout, calls]).toEqual([300_000, [{ tool: 'TaskStop', task_id: 'b7' }]])
+  expect(answer).toEqual({ result: { ...output, stderr: told.replace('10 seconds', '300 seconds') } })
 })
 
-test('every other end of the call, and one whose search could not be stopped, stays as Claude Code told it', async () => {
+test('every other end of the call, and one that could not be stopped, stays as Claude Code told it', async () => {
   const kept: readonly ToolCallResult[] = [
     // In time: both names stand there without a value.
     { result: { ...output, timedOutAfterMs: undefined, backgroundTaskId: undefined }, ref: 3 },

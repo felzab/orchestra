@@ -1587,7 +1587,10 @@ The six kinds of command the handler refuses:
 
 **What the Bash tool does with the slow search by itself.** Its own limit is 120 seconds by default, and it does not end
 the search there: "Command did not complete within its 120s timeout and was moved to the background ... If it is still
-running after 10m in the background, it will be stopped".
+running after 10m in the background, it will be stopped". In a conversation somebody sits at, the desktop app's for one,
+that second sentence is missing and nothing stops it: on 28 December 2026, with 2.1.358 on Windows, a loop of an agent's
+that only read ran on for eight and a half hours, long after the agent had ended, and a `sleep` moved to the background
+still ran after 15 minutes.
 
 **A search stopped by `TaskStop`**, with no `timeout` in front of it. The search was a `grep` over a large folder, and
 the call's own limit 5 seconds:
@@ -1640,7 +1643,7 @@ the call's own limit 5 seconds:
 
 **What orchestra builds from this.** It refuses four of the six: kinds 2 and 4 are not built, since the reason
 for each did not hold. Kind 1 is refused on Windows alone, for Python and for `cat` with neither a file nor an
-input, and `git clean -n` runs. The rewrite is not built: a search runs as it was typed, and past its limit it is
+input, and `git clean -n` runs. The rewrite is not built: a command that only reads or searches runs as it was typed, and past its limit it is
 stopped with `TaskStop`. An `rg` that reads a pipe and a `find` that works on its files get no limit.
 
 **The working folder.** The event holds `command`, `description`, `tool`, `tool_use_id` and, in an agent,

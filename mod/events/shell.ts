@@ -13,7 +13,7 @@ import { mustStayAsMade } from './dispatch.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
-import { endSearch, limitSearch, limitWait, noteMoved } from './search-limit.ts'
+import { endLook, limitWait, noteMoved, onlyLooks } from './search-limit.ts'
 import { makeScope } from './session.ts'
 import { fenceCard, fenceShell } from './shell-fence.ts'
 import { guardShell } from './shell-guards.ts'
@@ -74,10 +74,10 @@ export async function answerShellCall<E extends ToolCallInput>(
   // The last question before the push, since the person's answer counts for this call alone.
   const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
   if (found !== null) return { deny: found }
-  const limited = await limitSearch($, scope, e)
-  const changed = limited ?? (isOwn ? limitWait(e) : null) ?? e
+  const changed = (isOwn ? limitWait(e) : null) ?? e
   const given = await run.goOn(changed === e || (await mustStayAsMade($)) ? e : changed)
-  const result = limited === null ? given : await endSearch($, given)
+  // An agent that asked for longer than it may wait gets the result once the command ends.
+  const result = changed === e && onlyLooks(e) ? await endLook($, given) : given
   if (isOwn) noteMoved(call.agentId, result)
   return withContext(result, unsaved)
 }
