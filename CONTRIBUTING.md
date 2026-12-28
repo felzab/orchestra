@@ -157,7 +157,7 @@ Send one pull request per change, into `main`:
    git push -u fork <branch>
    ```
 
-3. Open the pull request on GitHub, which proposes `main` as its base branch, and fill in the template.
+3. Open the pull request on GitHub, which proposes `main` as its base branch, and say what changes and why.
 
 On your first pull request the checks start once the maintainer has approved them.
 
@@ -273,11 +273,11 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
-If you cannot run an evaluation, say so in the pull request under "Left undone".
+If you cannot run an evaluation, say so in the pull request.
 
 A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
 which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
-tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request under "Left undone".
+tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request.
 
 ## Releasing
 

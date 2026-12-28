@@ -5,8 +5,8 @@ An id such as M3 names a rule in `guide/`, which holds its text.
 - **Secrets:** FL3 in `guide/method.md`. This repository, its issues and its workflow logs are public.
   A workflow reads Claude Code's token from a GitHub environment alone, since a workflow on any branch
   could read a secret of the repository.
-- **Branch and pull request:** work on a branch and open its pull request as a draft into `main`, with the
-  template filled in. The form of a commit stands in `CONTRIBUTING.md`, and the checks to run stand below.
+- **Branch and pull request:** work on a branch and open its pull request as a draft into `main`. The form of
+  a commit stands in `CONTRIBUTING.md`, and the checks to run stand below.
   Marking the pull request ready and merging it fall under M8 in `guide/coordinator.md`. No commit and no
   pull request is signed by an AI or names one as its author. Deny rules in `.claude/settings.json` refuse
   `gh pr ready`, `gh pr merge`, a forced push and `git reset --hard`. They can also match a `-f`,
