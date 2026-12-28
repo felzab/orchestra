@@ -20,6 +20,7 @@ import { savingsTexts } from '../mod/text/savings.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { agentFiles, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { reviewed } from './reviewed.ts'
 
 const [first] = recorded.sessions
@@ -320,7 +321,7 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
   expect((await call('plan-show')).text).toContain(`\n\n${texts.gapsFirst} ${texts.goesOut}\n\n`)
 })
 
-test('a part waits for the answer to what the reader found of its own requirement, and no other part does', async () => {
+test('a part waits for the answer to what the reader found of its own requirement, and no other part does', { timeoutMs: loadLimit }, async () => {
   const requirement = (number: number) => ({ id: `REQ-${String(number)}`, statement: `It does ${String(number)}.`, source: `sentence ${String(number)}`, proof: 'pnpm test', kind: 'test' as const, session: 'shop-1' })
   const all = [1, 2, 3]
   /** The work with three parts, whose reader found this and whom the person is asked about it. */

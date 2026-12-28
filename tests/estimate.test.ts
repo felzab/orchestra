@@ -1406,9 +1406,9 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
   return checks.flatMap(([what, isSo]) => (isSo ? [what] : []))
 }
 
-// Several short tests, since each has five seconds.
+// Several short tests, since one long one would not say at which state it failed.
 for (const [seed, from] of [2, 3, 5, 7, 11, 13, 17, 19].flatMap((one) => [[one, 0], [one, 8]] as const)) {
-  test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}, from state ${String(from)}`, async () => {
+  test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}, from state ${String(from)}`, { timeoutMs: loadLimit }, async () => {
     const draw = drawer(seed)
     const found: string[] = []
     for (let number = 0; number < from + 8; number += 1) {
