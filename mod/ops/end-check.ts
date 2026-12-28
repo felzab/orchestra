@@ -166,7 +166,9 @@ export async function sayUnchecked($: EngineInterface, ending: EndFacts): Promis
   ])
   const refused = gate?.kind === 'notAsked' ? (gate.refused ?? []) : []
   const changes = listed?.kind === 'done' ? listed.changes : []
-  const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
+  // Where nobody checked and no commit changed anything, a correction may stand in a file that held changes at the start.
+  const isUntouched = last === undefined && session.way !== 'quick' && since?.paths.length === 0
+  const loose = changes.map(({ path }) => path).filter((path) => isUntouched || session.carried?.includes(path) !== true)
   const names = [...new Set(looks.map(({ name }) => name))]
   const told = await findTold($, call, folder, checkers.filter(({ name }) => names.includes(name)), loose)
   const unseen = loose.filter((path) => !told.includes(path))

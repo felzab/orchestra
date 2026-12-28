@@ -1762,16 +1762,27 @@ test('in a review the points on how it is made change nothing, and once it build
   }
 })
 
-test('what was found is to be corrected where the work builds, and changes nothing in a review', async () => {
-  for (const kind of ['question', 'build']) {
+test('what was found is to be corrected where the work builds, and else goes into the answer alone', async () => {
+  for (const kind of ['question', 'research', 'build']) {
     const folder = folderOf()
     const { text } = await folder.call('open', { ...wish, kind, way: 'simple' })
     if (kind === 'build') folder.change('till.ts', lines(20))
     await folder.send(text, '')
     await folder.answer('CHECK', 'The till adds up twice.')
     const said = (await folder.call('begin')).text
-    expect([kind, said.includes('and correct what of it is true'), said.includes('and change nothing')]).toEqual([kind, kind === 'build', kind !== 'build'])
+    expect([kind, said.includes('and correct what of it is true'), said.includes('into your answer, also where that stands in a file, and change nothing else')]).toEqual([kind, kind === 'build', kind !== 'build'])
   }
+})
+
+test('a correction in no commit is named at the end, also in a file that held changes of the person at the start', async () => {
+  const folder = folderOf()
+  folder.files.set('/shop/a.txt', 'mine\n')
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  await folder.answer('CHECK-2', 'a.txt says it twice.')
+  folder.files.set('/shop/a.txt', 'mine, made anew\n')
+  const ended = await folder.call('end')
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(texts.inNoCommit(['a.txt']))])
 })
 
 test("the person's yes to a large check that nobody read before holds until the check goes out", async () => {
