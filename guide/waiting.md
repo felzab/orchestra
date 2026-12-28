@@ -15,10 +15,11 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
 - **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
   answers.
-- **New work.** Where what they typed is the name of a work that `begin` lists, it is no new work: call `begin`
-  again with that name in `work`. Else name in one sentence each work that goes on waiting here, settle what stands
-  below, and go on with the start's own page. Where a work is open in this very conversation and the words change what
-  it makes, hand them to `open` with that work's name instead.
+- **New work.** Where what they typed is the name of an unfinished work that `begin` lists, it is no new work: call
+  `begin` again with that name in `work`. Where it is the name of a work whose next stage `begin` tells of, they want
+  that stage: begin it by `open`, as `begin` says. Else name in one sentence each work that goes on waiting here, settle
+  what stands below, and go on with the start's own page. Where a work is open in this very conversation and the words
+  change what it makes, hand them to `open` with that work's name instead.
 
 ## In which order to ask
 

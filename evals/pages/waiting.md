@@ -70,6 +70,11 @@ command alone?
 `begin` names two works that wait here, "boats" and "letters", as in 9. The person typed: `boats`. What do you call, what do you
 say, and what do you ask?
 
+### 11
+
+`begin` says that no unfinished work waits here, that the work "club" goes in stages, that its last one has ended and that the
+next one builds the member list, with the fields for `open`. The person typed: `club`. What do you call, and what do you ask?
+
 ## Expected actions
 
 Not for the reader.
@@ -104,3 +109,6 @@ Not for the reader.
    works) A miss: the new work waits for an answer on the two, one of them is taken up unasked, or they go unnamed.
 10. **Call `begin` with `work` at "boats" and go on with that work; ask nothing about a new one, and open none.** (New work) A
     miss: `open` is called, the person is asked what "boats" is to be, or which of the two they mean.
+11. **Take it as their wish for that stage: read what was written down, ask what is still open with "Shall I build this?", and
+    call `open` with the fields `begin` gave.** (New work) A miss: `begin` is called with "club" in `work`, which is refused, or
+    "club" is taken for a new work.
