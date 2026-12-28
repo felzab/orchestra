@@ -93,6 +93,17 @@ The dot in the name `tree.setup` is a part of the name:
 }
 ```
 
+Several checks, each for the files it is about, are a list in `gate`:
+
+```json
+{
+  "gate": [
+    { "command": "npm test", "paths": ["src/**"] },
+    { "command": "npm run links", "paths": ["docs/**", "README.md"] }
+  ]
+}
+```
+
 A path pattern is read from the top of the repository. `*` stands for any characters within one folder or file name, `?`
 for one, and `**` for any folders, or none; at the end of a pattern, `**` stands for everything below. A pattern behind `!`
 takes paths out of what the others in its list match, as `!docs/**` does behind `**`. A list with none but such patterns
@@ -104,10 +115,9 @@ and `*` for a folder whose name holds such a character.
 None of these commands runs before you have said yes to it. There are three ways:
 
 - **With your own words.** Where your request names a command as it stands and says yes to it, that yes counts.
-- **With your yes to a reply of Claude's.** Where the project's file leaves out `gate` or `tree.setup`, Claude can name
-  the command it found for each before the work begins, and beside them each command the file holds that you have not said
-  yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them in `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it
-  is written and not committed.
+- **With your yes to a reply of Claude's.** Where Claude names a command to you as it stands and you agree, that yes
+  counts. Claude then saves the command in `.claude/orchestra/config.json` and commits that file alone on the session's
+  Git branch. Where Git ignores the file it is written and not committed.
 - **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
   file that has none. One that Claude enters by itself during a session is shown at once while you are there. After your
   yes, or at once where the command has it already, the file is committed as above.
@@ -122,9 +132,7 @@ The commands orchestra runs for itself, such as those of Git, run outside the sa
 the project's Git hooks, with all the rights you have.
 
 - `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
-  it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
-  husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
-  command adds to Git's index, as `git add` does, goes into the agent's next commit.
+  it fails the agent begins all the same, and Claude is told.
 - `gate` runs in your folder, with the changes in it that were in no Git commit before the work began. While other files
   are in no commit it does not run, unless you agree. One command alone runs at each call. Of a list, each
   runs where one of its patterns matches a file that changed since the session began, or since that command last ended

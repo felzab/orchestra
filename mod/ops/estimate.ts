@@ -6,6 +6,7 @@ import { type AtHand, readAtHand } from '../io/at-hand.ts'
 import { orFault } from '../io/fault.ts'
 import { look } from '../io/holder.ts'
 import { goesOnByItself, readStand } from '../io/week-held.ts'
+import { offer } from '../io/week-message.ts'
 import { nameFile, ran } from '../io/work.ts'
 import { type WorkFiles, workFiles } from '../io/work-files.ts'
 import { estimateTexts, type Hold } from '../text/estimate.ts'
@@ -64,7 +65,7 @@ async function endOrHold($: EngineInterface, call: Call, { work, progress }: AtW
   const { session } = progress
   const check = await findCheckStand($, progress, work)
   const hold = session.stoppedAt === null ? await findHold($, call, { progress, check, isHere }) : { kind: 'stopped' as const }
-  if (hold !== null) return estimateTexts.noEndNow(hold)
+  if (hold !== null) return hold.kind === 'week' ? offer($, call, estimateTexts.noEndNow(hold)) : estimateTexts.noEndNow(hold)
   // Behind the command that a person types where the work goes on, Claude has the next turn.
   const byPerson = isHere ? 'claudeNext' : 'askThere'
   return sayEnd($, call.place.roots, session, check, call.caller === 'person' ? byPerson : 'claude')

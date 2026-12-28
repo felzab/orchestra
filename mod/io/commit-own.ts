@@ -44,19 +44,17 @@ export interface Change {
 
 type Listed = { readonly kind: 'done'; readonly changes: readonly Change[] } | { readonly kind: 'failed'; readonly text: string }
 
-/** Each file of a new folder by itself, and a renamed one as the two it was and is. */
-export const eachFile: readonly string[] = ['-uall', '--no-renames']
+/** Each file of a new folder by itself. */
+export const eachFile: readonly string[] = ['-uall']
 
-/** What `git status` lists by these options, or why there is no whole list. */
+/** What `git status` lists by these options, a renamed file as the two it was and is, or why there is no whole list. */
 export async function listStatus($: EngineInterface, folder: string, options = eachFile): Promise<Listed> {
   // Without `-z` git writes a name with a space or a letter outside ASCII in quotes.
-  const listed = await askGit($, folder, ['status', '--porcelain', '-z', ...options])
+  const listed = await askGit($, folder, ['status', '--porcelain', '-z', '--no-renames', ...options])
   if (listed.kind === 'cut') return { kind: 'failed', text: commitOwnTexts.tooMany }
   if (listed.kind === 'failed') return listed
   const entries = listed.printed.split('\0').filter((entry) => entry !== '')
-  const changes = entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
-  // Where git shows a rename as one, the old name stands behind it, as an entry of its own.
-  return { kind: 'done', changes: changes.filter((_one, index) => !/[RC]/.test(changes[index - 1]?.code ?? '')) }
+  return { kind: 'done', changes: entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) })) }
 }
 
 /** The paths no commit of orchestra's may take, each from the repository's root. */

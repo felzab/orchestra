@@ -62,7 +62,7 @@ export const holdTexts = {
    */
   undelivered: (name: string): string =>
     `A message to ${name} was not delivered, because Claude Code could not start ${name} again. That happens once its copy ` +
-    'of the project is gone, as after its work was merged with Git. If you typed the message, write it to Claude here in ' +
+    'of the project is gone, as after the end of the work. If you typed the message, write it to Claude here in ' +
     'the main conversation instead. If you typed nothing, you need do nothing.',
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>

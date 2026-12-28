@@ -50,7 +50,7 @@ function makeStatus(files: Files = {}, env: Files = {}, extra: Extra = {}): Engi
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': manifest, ...files },
   })
   const $ = standIn(engine.$, {
-    session: { version: () => Promise.resolve({ version: '2.1.352' }), ...extra.session },
+    session: { version: () => Promise.resolve({ version: '2.1.352' }), append: () => Promise.resolve({}), ...extra.session },
     settings: { read: () => Promise.resolve(undefined), ...extra.settings },
     tool: { register: () => Promise.resolve({}), ...extra.tool },
     ui: { log: () => undefined },
@@ -796,7 +796,7 @@ test('where the week holds new agents back the work says so with the way on, and
     engine.state.set('waitsForPerson', waits)
     const $ = standIn(engine.$, { session: { usage } })
     const text = await printStatus({ ...engine, $ })
-    if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(`\n- ${line}\n`)])
+    if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(`\n- ${line}`)])
     expect([name, /holds the work back|begun anew/.test(text)]).toEqual([name, line !== null])
     // What goes on by itself asks nothing of the person, and is told with what happens next.
     const [, needs, next] = (await printStatus({ ...engine, $ }, 'person')).split('\n\n')

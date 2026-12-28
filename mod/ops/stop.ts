@@ -15,6 +15,7 @@ import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { makeScope } from '../io/scope.ts'
 import { isWeekHeld } from '../io/week-held.ts'
+import { offer } from '../io/week-message.ts'
 import { changeSession } from '../io/work-record.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
@@ -196,22 +197,22 @@ const unread = (files: readonly Unreadable[]): readonly string[] =>
  */
 export async function liftStop(
   $: EngineInterface,
-  scope: Scope,
+  call: Call,
   folder: string,
 ): Promise<(Outcome & { kind: 'ran' | 'failed' }) | null> {
-  return (await lift($, scope, folder))?.outcome ?? null
+  return (await lift($, call, folder))?.outcome ?? null
 }
 
 /** As `liftStop`, and whether the stop was lifted, which a reply that failed afterwards does not say. */
 async function lift(
   $: EngineInterface,
-  scope: Scope,
+  call: Call,
   folder: string,
 ): Promise<{ readonly outcome: Outcome & { kind: 'ran' | 'failed' }; readonly isLifted: boolean } | null> {
   // Set within the change, which may run again where another program held the file.
   const change = { wasSet: false }
   const written = await step(stopSteps.write, () =>
-    changeSession($, scope, folder, null, ({ stoppedAt }) => {
+    changeSession($, call, folder, null, ({ stoppedAt }) => {
       change.wasSet = stoppedAt !== null
       return change.wasSet ? { stoppedAt: null, isSwitching: false } : null
     }),
@@ -219,15 +220,15 @@ async function lift(
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return { outcome: unwritten, isLifted: false }
   if (!change.wasSet) return null
-  const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
-  const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
+  const logged = endUnwritten(await logLine($, call, 'stopLifted', {}))
+  const { items } = await step(stopSteps.ledger, () => readOpen($, call))
   // What waited for a free place or for the week was named at no end while the stop stood. While the week holds new agents
   // none is named: made again now, it would be held once more and stand in the ledger twice. The end of a turn names it
   // once the week is free.
-  const isHeld = await step(stopSteps.week, () => isWeekHeld($, scope))
+  const isHeld = await step(stopSteps.week, () => isWeekHeld($, call))
   const waiting = isHeld ? [] : items.filter(({ trigger }) => trigger !== undefined)
   const answer = ran([
-    isHeld ? stopTexts.liftedWhileHeld : stopTexts.lifted,
+    isHeld ? await offer($, call, stopTexts.liftedWhileHeld) : stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
     logged?.text ?? null,
   ])

@@ -16,7 +16,7 @@ const ago = (minutes: number): string => {
 
 const helpersAtWork = (names: readonly string[]): string =>
   `${String(names.length)} of its agents ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
-  'What they have not saved in git stays in their own copies and is not part of the work.'
+  'The check stops there and is made again here.'
 
 export interface LastWork {
   readonly work: string
@@ -48,8 +48,7 @@ export const holderStrings = {
     `'${work}' was last worked on in ${inConversation(title)} ${when(at)}. ${thenStops}` +
     (helpers.length === 0
       ? ''
-      : ' Its agents may work on for a while longer, so close it before their work is merged with Git or given up. ' +
-        `These agents had not reported: ${helpers.join(', ')}.`),
+      : ` These agents had not reported: ${helpers.join(', ')}.`),
   /** After a `/clear`, for new work too: nothing is left to close, and the agents are named elsewhere. */
   cleared: (work: string, at: string | null): string =>
     `'${work}' was last worked on ${when(at)}, in the conversation you cleared here.`,

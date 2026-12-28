@@ -129,7 +129,7 @@ test('what changed after the work began is told apart from what the person had c
   commit('/shop/a.ts', 'two\n')
   for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
   const { text } = await begin(project)
-  expect(text).toContain(folderTexts.halfMade(['a.ts', 'till.ts', 'new/', 'old.ts']))
+  expect(text).toContain(folderTexts.halfMade(['a.ts', 'till.ts', 'new/', 'old.ts'], '/plugin/guide/own-change.md'))
   // Without `HEAD` it would hide what the person has staged, which a commit by the file's path takes along.
   expect(text).toContain('Look with `git diff HEAD`, ')
   expect(text).toContain('no Git commit yet: "sign.ts". "Shall I build this?" says')

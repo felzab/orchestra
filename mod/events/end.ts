@@ -4,12 +4,11 @@
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { reportFile, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper, asReport, type Helper, type Report } from '../core/records.ts'
+import { asHelper, asReport, type Report } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
-import { useOf } from '../io/agent-use.ts'
-import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
+import { findListed, findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
 import { orFault, type StepAt } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
@@ -214,11 +213,9 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
   const { scope, folder, name, round, agentId, place } = ending
   const isTaken = await orFault($, place, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
-    const { use, ...size } = await useOf($, agentId)
-    // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
-    const usedBy = ({ use: before = 0 }: Helper) => (use === undefined ? {} : { use: use < before ? before + use : use })
+    const tokens = await tokensOf($, agentId)
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-      old === null ? null : { ...change, ...lastEventAt, ...size, ...usedBy(old) },
+      old === null ? null : { ...change, ...lastEventAt, ...tokens },
     )
     if (written.kind === 'stopped') return true
     const { state } = change
@@ -239,6 +236,15 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
 async function lastEventOf($: EngineInterface, agentId: string): Promise<{ readonly lastEventAt?: string }> {
   const { value } = await $.state.get({ plugin: 'orchestra', key: 'lastEventAt', id: agentId })
   return value === undefined ? {} : { lastEventAt: value }
+}
+
+/**
+ * The tokens of the agent's conversation, as a change of the record, or none where Claude Code names no figure. It is asked at
+ * the end, since the list drops an agent soon after, and throws nothing, since that end is to be recorded all the same.
+ */
+async function tokensOf($: EngineInterface, agentId: string): Promise<{ readonly tokens?: number }> {
+  const agent = await findListed($, agentId).catch(() => undefined)
+  return agent === undefined || agent.tokenCount === 0 ? {} : { tokens: agent.tokenCount }
 }
 
 /**

@@ -114,7 +114,7 @@ test('each step is noted before it is made, the settings before the commit, and 
 test('a folder with a git of its own is named, since the commit holds none of its files', async () => {
   // The made-up git adds no such folder, so only the first list names it.
   const listed = { exitCode: 0, stdout: '?? a.txt\0?? parts/inner/\0', stderr: '' }
-  const folder = plain({}, (command) => (/^status .*--no-renames$/.test(command) ? Promise.resolve(listed) : null))
+  const folder = plain({}, (command) => (/^status .*-uall$/.test(command) ? Promise.resolve(listed) : null))
   expect(await setUp(folder)).toEqual({
     kind: 'goes',
     said: [gitSetUpTexts.done, openWorkspaceTexts.innerProjects(['parts/inner/'])],

@@ -153,7 +153,6 @@ const helper: Required<Helper> = {
   report: 'reports/CHECK-2.1.md',
   errand: { where: '', harm: null, further: null, succeeds: 'CHECK' },
   reads: '4d5e6f7',
-  use: 0.42,
   tokens: 120_000,
 }
 const reported: Required<Report> = { name: 'CHECK', round: 2, at, commit: '0123abc', unstructured: 'Nothing is wrong.' }

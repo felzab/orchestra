@@ -231,7 +231,7 @@ An agent works on a copy of the person's files. 18 forms of a deny rule were tri
 - **`$.state.get({ plugin: 'engine', key: 'rules' })`** gives every rule in force.
 - **`$.tool.check` is rejected** for a tool the session lacks, as under `--tools` (2.1.358 on Windows).
 
-Used in: `mod/events/file-rules.ts`, `mod/io/deny-rules.ts`.
+Used in: `mod/io/file-rules.ts`, `mod/io/deny-rules.ts`.
 
 ### D14: A tool of the mod draws no permission prompt
 
@@ -341,7 +341,7 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
   command with a hash it was given: `mod/events/check.ts`.
 
 The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/settings.ts`,
-`mod/events/isolate.ts`, `mod/io/tree-record.ts`, `mod/io/remove-tree.ts`, `mod/events/file-rules.ts`.
+`mod/events/isolate.ts`, `mod/io/tree-record.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
 
 ### D27: The limit on agents at once
 

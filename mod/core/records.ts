@@ -185,8 +185,6 @@ export interface Helper {
   readonly errand?: Errand
   /** The commit its order has it look at, `null` where the result is in none. */
   readonly reads?: string | null
-  /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
-  readonly use?: number
   /** The tokens of its conversation as it last ended. */
   readonly tokens?: number
 }
@@ -568,7 +566,6 @@ const helper = object<Helper>(
     lastEventAt: time,
     errand,
     reads: text,
-    use: { type: 'number', minimum: 0 },
     tokens: { type: 'number', minimum: 0 },
   },
   [
@@ -582,7 +579,6 @@ const helper = object<Helper>(
     'lastEventAt',
     'errand',
     'reads',
-    'use',
     'tokens',
   ],
 )

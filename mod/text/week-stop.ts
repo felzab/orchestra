@@ -23,6 +23,19 @@ interface Stand {
   readonly continueAfterReset: boolean
 }
 
+/**
+ * For Claude, wherever the person is offered these words or the week holds a start. They lift the stop for one session, and a
+ * value stored by `config` would lift it for every later one too.
+ */
+export const onToLimit =
+  'Where the person says "run to the limit", first call `rule` with their words, `reach` at "session" and `sets` at {"usageStopPercent": 100}, and never `config`.'
+
+export type Share = Pick<Stand, 'share' | 'stop'>
+
+/** A text for Claude around a message, with that behind it where the message offers the words. */
+export const aroundOffer = (text: string, { share, stop }: Share): string =>
+  share >= stop && share < 100 ? `${text} ${onToLimit}` : text
+
 const used = (share: number): string => `${String(share)} % of your weekly limit is used`
 
 /**
@@ -68,13 +81,16 @@ export const weekStopTexts = {
     return `${nothing}: your weekly limit is reached. ${onceAnew(resetsAt)}, a message of yours lets it go on.`
   },
   /** For the coordinator, around a message it passes on. */
-  passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
+  passOn: (message: string, stand: Share): string => aroundOffer(`Tell the person, in these words: "${message}"`, stand),
   /**
    * For the conversation while its turn runs. Where the reply that brought the figure was the turn's last, it is read in the
    * next one, which may begin with their word or after the reset.
    */
-  stopBuilding: (message: string): string =>
-    `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
+  stopBuilding: (message: string, stand: Share): string =>
+    aroundOffer(
+      `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: "${message}"`,
+      stand,
+    ),
   /** For the conversation after the reset, where no agent waited. */
   goOn: 'This work has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.',
   /** After the reset, where the session goes on by itself: the starts that waited for it, and what else goes on. */

@@ -52,7 +52,7 @@ test('where the session has no branch, has ended or was never opened, the way on
   const files = { ...research.files, [file]: (research.files?.[file] ?? '').replace('"build"', '"research"') }
   for (const [given, way] of [
     [worked(me), /Call "open" for this session again/],
-    [{ ...research, files }, /"research".*operation "open"/],
+    [{ ...research, files }, /"research".*"open" with the name of this work and "kind" at "build"/],
     [worked(me, ended), /operation "open"/],
     [{}, /operation "open"/],
   ] as const) {

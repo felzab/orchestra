@@ -56,7 +56,7 @@ export async function weekLine(
   if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand, stand.continueAfterReset && wait !== null))
   if (!isAnswered) return null
   await noteTold($, { week: found.told })
-  return weekStopTexts.passOn(found.message)
+  return weekStopTexts.passOn(found.message, stand)
 }
 
 /**
@@ -74,7 +74,7 @@ export async function stopBuilding($: EngineInterface, scope: Scope): Promise<vo
   const isNear = (await untilReset($, stand.resetsAt)) !== null
   const found = await findMessage($, scope, live, { stand, isNear, told, isTurnRunning: true })
   if (found === null) return
-  const text = weekStopTexts.stopBuilding(found.message)
+  const text = weekStopTexts.stopBuilding(found.message, stand)
   const { deny } = await tellModel($, text)
   if (deny !== undefined) return
   await noteTold($, { week: found.told })

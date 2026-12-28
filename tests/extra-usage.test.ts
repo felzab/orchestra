@@ -7,11 +7,15 @@ import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { extraUsageTexts } from '../mod/text/extra-usage.ts'
+import { onToLimit } from '../mod/text/week-stop.ts'
 import { at, callOf, data, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const workPath = `${data}/shop/work.json`
 const { stop, goOn } = extraUsageTexts
+// These two offer to run to the limit, with what Claude does then.
+const ownWords = `${extraUsageTexts.ownWords('Yes, up to 20 euros')} ${onToLimit}`
+const whileAway = `${extraUsageTexts.away} ${onToLimit}`
 
 /** What the report prints, with these limits of the account. */
 const printed = (limits: JsonObject | null): string =>
@@ -72,10 +76,10 @@ test('the person is asked where usage credits are on, and only their yes lets an
   const cases: readonly (readonly [string, Given, { asks: boolean; isHeld: boolean; says: string | null }])[] = [
     ['yes', { answers: [goOn] }, { asks: true, isHeld: false, says: extraUsageTexts.goesOn }],
     ['no', { answers: [stop] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
-    ['other words', { answers: ['Yes, up to 20 euros\n'] }, { asks: true, isHeld: true, says: extraUsageTexts.ownWords('Yes, up to 20 euros') }],
+    ['other words', { answers: ['Yes, up to 20 euros\n'] }, { asks: true, isHeld: true, says: ownWords }],
     ['no words', { answers: [' '] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
     ['a closed dialog', {}, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
-    ['away', { answers: [goOn], work: { away } }, { asks: false, isHeld: true, says: extraUsageTexts.away }],
+    ['away', { answers: [goOn], work: { away } }, { asks: false, isHeld: true, says: whileAway }],
     ['off', { report: { stdout: enabled(false) } }, { asks: false, isHeld: true, says: null }],
     ['off, while away', { report: { stdout: enabled(false) }, work: { away } }, { asks: false, isHeld: true, says: null }],
     ['no such field', { report: { stdout: printed({ seven_day: {} }) } }, { asks: false, isHeld: true, says: null }],
@@ -84,7 +88,7 @@ test('the person is asked where usage credits are on, and only their yes lets an
     ['a failure', { report: { stdout: enabled(true), exitCode: 1 } }, { asks: false, isHeld: true, says: extraUsageTexts.unread }],
     ['out of time', { report: null }, { asks: false, isHeld: true, says: extraUsageTexts.unread }],
   ]
-  const every = [extraUsageTexts.goesOn, extraUsageTexts.stops, extraUsageTexts.ownWords('Yes, up to 20 euros'), extraUsageTexts.away, extraUsageTexts.unread]
+  const every = [extraUsageTexts.goesOn, extraUsageTexts.stops, ownWords, whileAway, extraUsageTexts.unread]
   for (const [what, given, { asks, isHeld, says }] of cases) {
     const folder = folderOf(given)
     const text = await folder.toTheLimit()

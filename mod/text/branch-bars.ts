@@ -17,8 +17,8 @@ export const branchBarTexts = {
     kind === 'build'
       ? `The session "${session}" has no Git branch yet, since setting it up did not finish. Call "open" for this ` +
         'session again, then make the same call.'
-      : `This work is of the kind "${kind}", which has no Git branch. Work that changes the ` +
-        'project needs a work of its own: open one of the kind "build" with the operation "open".',
+      : `This work is of the kind "${kind}", which has no Git branch for the check to run on. Once the person wants ` +
+        'something changed, call "open" with the name of this work and "kind" at "build".',
   noGit: `Git could not be started, so the branch checked out is not known. ${unchanged}`,
   gitRefusal: (folder: string, words: string): string =>
     `Git would not read the folder ${folder}. It said:\n${workTexts.quote(words)}\n${unchanged}`,

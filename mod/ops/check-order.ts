@@ -206,6 +206,9 @@ export function writeCheckOrder(
   })
 }
 
+/** Each hash in a text, whole or as short as Git prints one, which are seven signs at least. */
+const hashesIn = (text: string): readonly string[] => text.match(/\b[0-9a-f]{7,40}\b/g) ?? []
+
 /**
  * The commit somebody who checked looked at in a round: at first that of the order, and later the one that the message names:
  * of several where the branch stands, or else the last. Where it names none, the newest there was as it went out, since what
@@ -216,7 +219,7 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   const ordered = record.kind === 'found' ? (record.value.reads ?? null) : null
   if (round === 1 || ordered === null) return ordered
   const last = (await messagesTo($, folder, name)).at(-1)
-  const [head, ...named] = await Promise.all(['HEAD', ...(last?.text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
+  const [head, ...named] = await Promise.all(['HEAD', ...hashesIn(last?.text ?? '')].map((one) => commitAt($, place.workspace, one)))
   const known = named.filter((commit) => commit !== null)
   if (known.length > 0 || last === undefined) return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
   const since = await ask($, place.workspace, ['log', '--format=%cI %H', `${ordered}..HEAD`])
@@ -225,9 +228,8 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   return made?.[1] ?? ordered
 }
 
-/** Each commit that an agent was given by its whole name, in its order or in a message to it. */
+/** Each hash of a commit that an agent was given, letter for letter, in its order or in a message to it. */
 export async function commitsGivenTo($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
-  const [record, messages] = await Promise.all([readJson($, recordFile(folder, name), asHelper), messagesTo($, folder, name)])
-  const ordered = record.kind === 'found' ? (record.value.reads ?? null) : null
-  return [...(ordered === null ? [] : [ordered]), ...messages.flatMap(({ text }) => text.match(/\b[0-9a-f]{40}\b/g) ?? [])]
+  const [order, messages] = await Promise.all([readText($, briefFile(folder, name)), messagesTo($, folder, name)])
+  return [...(order.kind === 'found' ? [order.value] : []), ...messages.map(({ text }) => text)].flatMap(hashesIn)
 }

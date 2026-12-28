@@ -200,10 +200,16 @@ case $2 in
     echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/page.html"
     expect 0 open "$folder" first
     # Only the conversation whose session is open has a folder for pictures.
-    expect 0 run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c
+    picture() { run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c; }
+    late='had not finished after 20 seconds'
+    # On a computer that has just been set up the first picture can take longer, and `render` then says to call it again.
+    if ! picture; then
+      grep -qF "$late" "$folder/said.txt" || fail "render took no picture"
+      expect 0 picture
+    fi
     echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/endless.html"
     expect 1 run "$folder" "/orchestra:do render view=\"$folder/endless.html\" widths=[390]" -c
-    grep -qF 'had not finished after 20 seconds' "$folder/said.txt" || fail "render did not give up the page that never ends"
+    grep -qF "$late" "$folder/said.txt" || fail "render did not give up the page that never ends"
     left=$(find "$folder/cache" -name 'profile-*')
     [ -z "$left" ] || fail "render left $left"
     # Each process of the browser names its folder there. This script names the one above alone.

@@ -52,7 +52,7 @@ export type Verdict = 'goesOn' | 'asks' | 'declined'
 
 const minute = 60_000
 const quietAfter = 5 * minute
-/** Longer, since a takeover costs a helper at work what it has not committed. */
+/** Longer, since a takeover ends a check that is under way. */
 const quietAfterWithHelpers = 60 * minute
 
 export function judge(facts: Facts): Verdict {
