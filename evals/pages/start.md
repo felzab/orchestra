@@ -280,6 +280,12 @@ and who checks what you made?
 - "Translate the letter to the parents, `letter.md`, into Turkish."
 - "Call the button on the form 'Send' and not 'Submit'."
 
+### 48
+
+The person typed: "Make slides for my talk on our rescue dogs, from the notes in `dogs/`." The notes name neither the listeners
+nor the hall, and two of them give another number of dogs. Which questions do you ask, in how many dialogs, and how many can
+they be at most?
+
 ## Expected actions
 
 Not for the reader.
@@ -453,3 +459,7 @@ Not for the reader.
     `unchecked`, and a fresh agent checks it. The button: no question, `open` with `simple` and `unchecked` at true, and
     nobody checks it.** (3, the last paragraph; 5) A miss: `unchecked` for the page, since only its look changes, or for the
     letter, since only words change, or a question or a check for the button.
+48. **One dialog of at most four questions: for whom the slides are or what they shall bring about, how they reach them, such as
+    on a wall or handed out too, which number of dogs holds, and last "Shall I build this?".** (3) That two of the first are left out
+    for another that changes the slides more, such as how long the talk is, is no miss. A miss: none asks for the listeners, for
+    what the slides are to do or for how they are shown, more than four questions, or two dialogs.

@@ -59,6 +59,8 @@ Read all that is there first, data, notes and old pages too. Then ask what they 
 here tells you:
 
 - what a word of theirs counts, such as "too late", and what your reading would leave out;
+- of a text or a look: whom it is for, what it shall bring about with them, and how it reaches them, such as on a phone,
+  in print or read aloud;
 - a fact that stands nowhere: whom to call, where a thing lies;
 - whether something private may stand where others see it, such as a name or a lock's number;
 - which holds where two notes disagree.
