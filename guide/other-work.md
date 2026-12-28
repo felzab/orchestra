@@ -1,5 +1,11 @@
-# Work beside code
+# Reviews, and work beside code
 
+- **A review,** of a change or of a whole thing as it stands, such as a manual; a question on one page is none. Call
+  `open` with `kind` at `question`. The agents that section 5 of the start's page names for its size and level go out at
+  once. Behind the prompt of each stands first where the thing is: its file or folder, or the two commits, to the later of
+  which its copy goes by `git checkout --detach`. Try each point yourself. The result is the list, however long, the
+  weightiest first, and what nobody could confirm is marked so. Mend nothing before they say so, and then call `open`
+  again with `kind` at `build`.
 - **A question, or figures from data:** first read `research.md` for the one, `measure.md` for the
   other. The command stands in the file with the answer; without a file, say in words how you counted.
 - **A tool or an account the work needs and you lack:** say so before you build, and how to add it; one such as Figma

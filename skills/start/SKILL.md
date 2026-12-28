@@ -29,18 +29,11 @@ Then call `begin` before any other tool of orchestra's:
 Where it refuses, say what it says and stop. Where it names anything that waits here, but for a next stage alone with
 nothing typed, or has to be settled first, read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
 
-## 2. Which way
+## 2. Stages and level
 
-Go the simple way, sections 3 to 6, whatever the size, unless:
+**What waits for something outside, or until they have used what comes before, is the next stage,** begun only then.
 
-- a part waits for something outside, or they are to use it before the rest is built on it;
-- they ask for a review, of a change or of a whole thing as it stands, such as a manual: a question on one page, or a
-  review of a few pages, is none;
-- they ask for several agents side by side: say that it once took 29 times the tokens.
-
-Then name it, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in `${CLAUDE_PLUGIN_ROOT}/guide/` whole,
-and go by them in place of sections 3 to 6. Where one holds only later, commit what stands, do the same, and make it
-the plan's first item. "Check it thoroughly" and "make me a plan first" are none of these.
+**Asked for several agents side by side,** say that one conversation builds: several took 29 times the tokens.
 
 **A work of probably more than 7,000 changed lines** goes in parts of about 5,000, each usable by itself. Section 3's
 last question lists them and what each hands to the next, and after `open` that list goes to `rule` as a plan does.
@@ -53,9 +46,9 @@ for all else, such as what they check at a glance.
 
 ## 3. Ask before you build
 
-Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for anything but code, such as a letter, a report, slides or a
-translation, for a page people look at, a tool or account the work names, a request to find the cause of a fault, and
-before a step that interrupts a service others use.
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for a review or anything but code, such as a letter, a report, slides
+or a translation, for a page people look at, a tool or account the work names, a request to find the cause of a fault,
+and before a step that interrupts a service others use.
 
 Read all that is there first, old pages too. Then ask what they would notice in the result and nothing here tells you:
 
@@ -133,18 +126,18 @@ the line "Make this happen: " with the one harm.
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change. A
 report gets no more words by it, nor does its first page: count them, and take out what matters least. For a case that
 will hardly ever come and nobody asked about, build nothing: name it at the end. Ask in one dialog what only they
-can say. Load `SendMessage` as you commit the corrections, and send this check's first agent one message: the commit,
-which its copy goes to by `git checkout --detach`, the points to try again, the others' too, and to look for what your
-correction broke. Correct what that brings: nobody looks again, but at `thorough`, where that was serious, whoever
-looked last, by one more message. Each time run what you touched.
+can say. Load `SendMessage` as you commit the corrections, and
+send this check's first agent one message: the commit, which its copy goes to by `git checkout --detach`, the points to
+try again, the others' too, and to look for what your correction broke. Correct what that brings: nobody looks again, but
+at `thorough`, where that was serious, whoever looked last, by one more message. Each time run what you touched.
 
 **In parts,** do all this once, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
 try with the newest part what the parts before it do with it. Where something agreed was forgotten, put it right.
 
 **In stages,** each goes by itself through this section and the next, and `end` takes in `nextStage` what the next one
-builds. After that have them begin that one in a new conversation, by `/clear` and `/orchestra:start`; while they are
-away, `open` it here by the work's name. Their first yes covers every stage: ask there only what is new.
+builds and waits for. After that have them begin that one in a new conversation, by `/clear` and `/orchestra:start`;
+while they are away, `open` it here by the work's name. Their first yes covers every stage: ask there only what is new.
 
 **Where a check looks at more than about 5,000 lines,** all go out at once, each with the next number:
 
