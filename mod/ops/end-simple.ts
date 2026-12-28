@@ -17,7 +17,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { checkOrderTexts, linesForOwnHarm, linesOfLargeCheck, simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { type Asked, callOfCheck, findTold, heirOf, isFurtherCheck, readLooks, sizeOf, tipOfSession, withoutHarm } from './check-order.ts'
+import { type Asked, callOfCheck, findTold, isFurtherCheck, readLooks, sizeOf, tipOfSession, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 import { fewestInPart, sayWeekAtEnd } from './estimate-simple.ts'
@@ -97,14 +97,13 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const isLaterWish = work.sessions.length > 1 && !isNextStage(work, session)
   if (last === undefined) {
     const whoKnow = await withoutHarm($, folder, all)
-    const known = isLaterWish ? knownChecker(whoKnow, session) : null
-    return askLook(known === null ? null : heirOf(whoKnow, known), session.beganAt ?? null)
+    return askLook(isLaterWish ? knownChecker(whoKnow, session) : null, session.beganAt ?? null)
   }
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
   if (before !== undefined && whole.every(isBeforeWish)) {
     const built = await changesSince($, facts, before.commit)
-    if (built === null || built.paths.length > 0) return askLook(heirOf(all, before.name), before.commit)
+    if (built === null || built.paths.length > 0) return askLook(before.name, before.commit)
   }
   const isHarmful = session.way === 'thorough' && isByNew
   const large = await harmsBesideLarge($, facts, looks)

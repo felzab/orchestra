@@ -35,7 +35,7 @@ import { sessionCutTexts } from '../text/session-cut.ts'
 import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
-import { callOfCheck, heirOf, withoutHarm } from './check-order.ts'
+import { callOfCheck, withoutHarm } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
@@ -273,7 +273,7 @@ async function sayNext(
     // The commit it begins at was written as the workspace was set up.
     const standing = await readJson($, workFile(folder), asWork)
     const beganAt = standing.kind === 'found' ? standing.value.sessions.at(-1)?.beganAt : undefined
-    if (beganAt !== undefined) return simpleTexts.sendWish(heirOf(whoKnow, known), wishTexts.message(wish, beganAt, null))
+    if (beganAt !== undefined) return simpleTexts.sendWish(known, wishTexts.message(wish, beganAt, null))
   }
   return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, helpers.map(({ name }) => name))))
 }

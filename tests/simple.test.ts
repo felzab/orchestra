@@ -563,19 +563,28 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   expect([text.includes(texts.notChecked), text.includes('reports/CHECK-2.1')]).toEqual([true, true])
 })
 
-test('a wish goes to the last who checked the work, by the number and not by the letters', async () => {
+test('a small wish goes to whoever went out last to check the work, also where a new conversation began with the first name again', async () => {
   const folder = folderOf()
-  let given = ''
-  for (const work of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'shop']) {
-    given = (await folder.call('open', { ...wish, work, way: 'thorough' })).text
-    folder.change(`${work}.ts`, lines(3))
-    await folder.send(given, '')
-    if (work !== 'shop') await folder.call('end', { endsWork: 'Enough.' })
-  }
-  await folder.send(given.replaceAll('CHECK-9', 'CHECK-10'), '')
-  for (const name of ['CHECK-9', 'CHECK-10']) await folder.answer(name, 'It adds up.')
-  await folder.call('end', { endsWork: 'Enough.' })
-  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-10`, who knows')
+  const first = await folder.call('open', { ...wish, work: 'menu', way: 'simple' })
+  folder.change('menu.ts', lines(3))
+  await folder.send(first.text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  await folder.call('end')
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text, '')
+  await folder.answer('CHECK-2', 'It adds up.')
+  await folder.call('end', { nextStage: 'The members.' })
+  await folder.moveOn('00000000-0000-4000-8000-00000000000b')
+  const stage = await folder.call('open', { work: 'shop', request: ['The members.'], way: 'simple' })
+  folder.change('members.ts', lines(400))
+  await folder.send(stage.text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+  await folder.wait()
+  expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK`, who knows the work')
+  folder.change('cocoa.ts', lines(5))
+  expect((await folder.call('end')).text).toContain('send `CHECK`, who knows the work')
 })
 
 test('a small wish behind one that somebody fresh checked for its size goes to that one', async () => {

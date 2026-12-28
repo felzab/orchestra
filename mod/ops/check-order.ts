@@ -6,7 +6,7 @@ import { lineOf, readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, messagesFile, planFile, reportPage, reportsFolder, requestFile, rulingsFile, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { isLockFile } from '../core/pieces.ts'
 import { isTest } from '../core/readers.ts'
-import { asHelper, asLogLine, asPlan, asReport, asRuling, type Helper, type Session } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asReport, asRuling, type Session } from '../core/records.ts'
 import { isChecker, isCheckName, isSimple, type Look, lookOf } from '../core/simple.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { Scope } from '../core/types.ts'
@@ -82,12 +82,6 @@ export async function isFurtherCheck($: EngineInterface, folder: string, name: s
   const { items } = await readOrders($, folder)
   const line = lineOf(items, name)
   return items.some((one) => line.includes(one.name) && texts.isFurther.test(one.text))
-}
-
-/** Whoever stands in the place of this agent by now and has reported, or the agent itself: that one read last, and may be cheap to wake. */
-export function heirOf(helpers: readonly Helper[], name: string): string {
-  const next = helpers.findLast((one) => one.succeeds === name && one.report !== null)
-  return next === undefined ? name : heirOf(helpers.filter((one) => one !== next), next.name)
 }
 
 /** What an agent that checked has reported: the page of each round, and the commit it looked at last, or `null` for none. */

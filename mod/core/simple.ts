@@ -28,12 +28,14 @@ export const isNextStage = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick
 
 export const isChecker = ({ job }: Pick<Helper, 'job'>): boolean => job === 'check'
 
-/** The number in the name of whoever checks. The first bears none. */
-const numberOf = (name: string): number => Number(/\d+$/.exec(name)?.[0] ?? 1)
+const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
 
-/** The last who checked the work before this session, whom a later wish goes to, or `null` where nobody did. One that was cut off has no report. */
+/**
+ * The last who went out to check the work before this session, whom a later wish goes to, or `null` where nobody did. The
+ * number in a name does not say who it is, since each conversation begins with `CHECK` again. One that was cut off has no report.
+ */
 export const knownChecker = (helpers: readonly Helper[], session: Session): string | null =>
-  helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).map(({ name }) => name).sort((one, other) => numberOf(other) - numberOf(one))[0] ?? null
+  helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).toSorted((one, other) => sentAt(one) - sentAt(other)).at(-1)?.name ?? null
 
 /** A later wish of more changed lines than these is a work of its own size, and somebody fresh checks it. */
 export const linesOfOwnSize = 300
