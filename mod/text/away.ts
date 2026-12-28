@@ -105,6 +105,13 @@ export const awayTexts = {
     questions === 0
       ? `Nothing runs in "${work}" now, and Claude waits for you.`
       : `Nothing runs in "${work}" now: ${counted(questions, 'question waits', 'questions wait')} for you.`,
+  /**
+   * Whether Claude Code goes on by itself after the reset hangs on what no mod can read, such as a tick in the desktop app:
+   * https://code.claude.com/docs/en/interactive-mode, "Wait for a usage limit to reset"
+   */
+  atLimit: (work: string, resetsAt: string | null): string =>
+    `Nothing runs in "${work}" now: your five-hour limit is reached. If it does not go on by itself ` +
+    `${resetsAt === null ? 'after the reset' : `on ${momentOf(resetsAt, ' at ')}`}, a message of yours lets it go on.`,
 
   // As they are back
   /** `asksLater` where no turn of Claude's follows, so that nobody waits for a dialog. */

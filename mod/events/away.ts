@@ -204,12 +204,23 @@ async function isAwayFor($: EngineInterface, scope: Scope, { conversation, work 
 
 /**
  * Notifies a person who is away, once in an absence, that nothing goes on without them. It is asked at a turn's end at
- * which nothing is due. Where the week holds work back, the message on the week's stop says so in its place. An agent of
- * another type counts too, since its end begins the next turn.
+ * which nothing is due, and at one that broke, where the five-hour limit may be why. Where the week holds work back, the
+ * message on the week's stop says so in its place. An agent of another type counts too, since its end begins the next turn.
  */
-export async function tellNothingRuns($: EngineInterface, scope: Scope, { work }: Live): Promise<void> {
+export async function tellNothingRuns(
+  $: EngineInterface,
+  scope: Scope,
+  { work }: Live,
+  isAnswered: boolean,
+): Promise<void> {
   if ((await readAway($, scope)) === null || (await holdsWorkBack($, scope))) return
   if ((await $.agent.list()).some(({ status }) => !hasEnded(status))) return
-  const { items } = await readForPerson($, scope)
-  await tellWhileAway($, scope, 'waits', awayTexts.waits(work, items.length))
+  const limit = isAnswered
+    ? undefined
+    : (await $.session.usage()).rateLimits.find(({ kind, percentUsed }) => kind === 'five_hour' && percentUsed >= 100)
+  const sentence =
+    limit === undefined
+      ? awayTexts.waits(work, (await readForPerson($, scope)).items.length)
+      : awayTexts.atLimit(work, limit.resetsAt ?? null)
+  await tellWhileAway($, scope, 'waits', sentence)
 }

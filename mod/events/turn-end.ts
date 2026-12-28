@@ -24,10 +24,11 @@ import { weekLine } from './week-stop.ts'
 const event = 'turn.complete'
 
 /**
- * Run at the end of every turn, an agent's too, which it leaves. The week's share is noted however the turn ended. All
- * the rest follows an answer alone: after Esc the person has the word, and after an error a text would begin the next
- * turn that fails. What is to be said goes in as one prompt, and only a turn with nothing to say is a seam. Each part is
- * asked by itself, so that one that breaks silences no other.
+ * Run at the end of every turn, an agent's too, which it leaves. The week's share is noted however the turn ended, and a
+ * person who is away hears that nothing goes on, but for a turn that somebody stopped. All the rest follows an answer
+ * alone: after Esc the person has the word, and after an error a text would begin the next turn that fails. What is to be
+ * said goes in as one prompt, and only a turn with nothing to say is a seam. Each part is asked by itself, so that one that
+ * breaks silences no other.
  */
 export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run: Run): Promise<void> {
   if (e.agentId !== undefined) return
@@ -43,7 +44,11 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
   const ask = { event, signal: run.signal }
   const before = await readTold($)
   const week = await askPart($, ask, 'the week', () => weekLine($, scope, live, isAnswered))
-  if (!isAnswered) return
+  const tellAway = () => askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live, isAnswered))
+  if (!isAnswered) {
+    if (e.reason !== 'aborted') await tellAway()
+    return
+  }
   const due = await askPart($, ask, 'what is due', () => dueLine($, scope, live))
   const lines = [week, due?.line ?? null].filter((line) => line !== null)
   if (lines.length > 0) {
@@ -52,7 +57,7 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
     void submit($, `${opening} ${lines.join('\n')}`, before, await readTold($), () => noteNamed($, scope, live, due))
     return
   }
-  await askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live))
+  await tellAway()
   await askPart($, ask, 'compact', () => compactAtSeam($, scope, live))
 }
 
