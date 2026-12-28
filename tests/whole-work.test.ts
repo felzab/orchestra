@@ -1595,6 +1595,36 @@ test('whoever had to wait before they read how the work is made reads it all the
   expect([order.includes(checkOrderTexts.howMade), order.includes(checkOrderTexts.all)]).toEqual([true, false])
 })
 
+test('what to do with the points on how the work is made comes with the answer, and again past a compaction until somebody checks', async () => {
+  const folder = folderOf()
+  const { text } = await folder.call('open', { ...wish, way: 'simple' })
+  folder.change('till.ts', lines(3))
+  await folder.send(text.replaceAll('CHECK', 'CHECK-2'), howMadeLine)
+  const page = `${shop}/reports/CHECK-2.1.md`
+  expect(await folder.answer('CHECK-2', 'The till adds up twice.')).toBe(`${endTexts.answered('CHECK-2', 'The till adds up twice.', page)}\n\n${texts.correct}`)
+  await folder.wait()
+  // A later answer is on a question, and names no points.
+  await folder.wake('CHECK-2', 'Where is the second one?')
+  await folder.answer('CHECK-2', 'In more.ts.')
+  await folder.wait()
+  await folder.moveOn('c-later')
+  const later = await folder.call('begin')
+  for (const part of [texts.correctFirst(page), 'Once all is built and committed, make this call', '"name": "CHECK",']) expect(later.text).toContain(part)
+  await folder.send(later.text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  const { text: checkedBy } = await folder.call('begin')
+  expect([checkedBy.includes(texts.correct), checkedBy.includes('"name": "CHECK-3",')]).toEqual([false, true])
+
+  // A later wish of the session that asks for the best code has the points of its own worked off, up to the message on it.
+  await folder.wait()
+  await folder.send(text.replaceAll('CHECK', 'CHECK-3'), howMadeLine)
+  await folder.answer('CHECK-3', 'The till rounds twice.')
+  expect((await folder.call('begin')).text).toContain(texts.correctFirst(`${shop}/reports/CHECK-3.1.md`))
+  await folder.wait()
+  await folder.wake('CHECK', `It is made anew at ${folder.change('till.ts', lines(4))}.`)
+  expect((await folder.call('begin')).text).not.toContain(texts.correct)
+})
+
 test('no check of more than about 5,000 lines goes out before somebody has answered on how the work is made', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })

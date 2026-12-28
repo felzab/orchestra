@@ -69,17 +69,18 @@ async function sayDue($: EngineInterface, facts: EndFacts, due: Due, { checkers,
 
 /**
  * The call by which what is built next is checked, for whoever goes on with a work and no longer has what `open` said, or
- * `null` where nobody is to check it.
+ * `null` where nobody is to check it. What a reader named and is to be corrected before stands in front of it.
  */
 export async function sayNextCheck($: EngineInterface, scope: Scope, progress: Progress): Promise<string | null> {
   const { folder, session } = progress
   if (session.way === 'quick') return null
-  const { looks, checkers, readers } = await progress.checked()
+  const { looks, checkers, readers, toCorrect } = await progress.checked()
   const own = checkers.filter((one) => one.session === session.name && !hasOneHarm(one))
   const running = await Promise.all(own.map((one) => runs($, one)))
   const call = await callOfCheck($, scope, progress, await nextCheckName($, folder, [...checkers, ...readers].map(({ name }) => name)))
-  if (wholeLooks(looks).length === 0 && !running.includes(true)) return texts.makeCall(call)
-  return texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
+  const isFirst = wholeLooks(looks).length === 0 && !running.includes(true)
+  const next = isFirst ? texts.makeCall(call) : texts.makeLaterCall(call, looks.map(({ name, round }) => reportPage(folder, name, round)))
+  return toCorrect === null ? next : `${texts.correctFirst(reportPage(folder, toCorrect.name, toCorrect.round))}\n\n${next}`
 }
 
 /** How far a session's work is, in a sentence or two, or `null` where Git holds nothing of it. */

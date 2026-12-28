@@ -212,6 +212,13 @@ export const checkTexts = {
         'Correct what its answer names, and then make this one again. Where most of these lines are data or were written by a program, that reading can be left out.'
       : `\`${reader}\` is still reading how it is made. Wait for its answer, correct what it names, and then make this call again.`,
 
+  /** Behind the answer of whoever read how the work is made. Its bound on tests was tried, the one on growing work was not. */
+  correct:
+    'Of each point above decide: change it in all its places, or leave it, and say in one line of the closing message what you left and why. Points with one cause get one change. Nothing changes for whoever uses it: no page, sum, mail or permission, and data stored before is still read, so a stored field stays where the program may be in use. What they would notice the person decides: ask all of that in one dialog before the check goes out, and build none of it before. No change may add work that grows with the data: one query stays one. Run the tests that touch a point, then commit it by itself. After the last run all tests once, and compare once with the state before the first of these commits: every page, sum, mail and file, also over data that the old version wrote. Change a test that a point names, and any other only where it checked how something is done and not what comes out. Leave a point whose change would need a special case of its own. Then send out the check.',
+  /** The same for whoever goes on with the work later, in front of the call. `page` holds that answer. */
+  correctFirst: (page: string): string =>
+    `Somebody has read how the work is made, and what they named stands in \`${page}\`. Work off what of it is still open before you make the call below. ${checkTexts.correct}`,
+
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',
   built: (commits: number): string => `Built so far: ${commits === 1 ? '1 commit' : `${String(commits)} commits`}.`,

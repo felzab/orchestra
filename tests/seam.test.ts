@@ -6,6 +6,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answersTexts } from '../mod/text/answers.ts'
+import { checkTexts } from '../mod/text/check.ts'
 import { agentFiles, answerFrom, at, data, faultsIn, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
@@ -178,15 +179,21 @@ test('after a compaction at a seam the pages are named once, also where Claude C
 
 test('after a compaction a work that is to be checked has the call for its check again, and no other has', async () => {
   const quick = workRecord({ sessions: [sessionRecord({ way: 'quick' })] })
-  const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean])[] = [
-    ['one that builds', {}, true],
-    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify(quick) }, false],
+  const read = {
+    ...agentFiles('a2', 'CHECK-2', { state: 'reported', report: `${shop}/reports/CHECK-2.1.md`, errand: { where: '', harm: null, asks: 'howMade', further: null, succeeds: null } }),
+    [`${shop}/reports/CHECK-2.1.json`]: JSON.stringify({ name: 'CHECK-2', round: 1, at, unstructured: 'The till adds up twice.' }),
+  }
+  const rows: readonly (readonly [string, Readonly<Record<string, string>>, boolean, boolean])[] = [
+    ['one that builds', {}, true, false],
+    ['one whose points on how it is made are being corrected', read, true, true],
+    ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify(quick) }, false, false],
   ]
-  for (const [what, files, isGiven] of rows) {
+  for (const [what, files, isGiven, isCorrected] of rows) {
     const one = await sessionWith(own, files)
     one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
     await one.endAt(301_000)
     expect([what, one.said.rows, one.said.text.includes('Once all is built and committed, make this call'), one.said.text.includes('briefs/CHECK.md')]).toEqual([what, 1, isGiven, isGiven])
+    expect([what, one.said.text.includes(checkTexts.correctFirst(`${shop}/reports/CHECK-2.1.md`))]).toEqual([what, isCorrected])
     expect(faultsIn(one)).toEqual([])
   }
 })

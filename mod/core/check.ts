@@ -70,9 +70,18 @@ export interface Checked {
   readonly checkers: readonly Helper[]
   /** All that went out to read how it is made. */
   readonly readers: readonly Helper[]
+  /** The answer of whoever read it last in this session, as long as nobody was asked since to check the work, or `null`. */
+  readonly toCorrect: Look | null
   /** Whether somebody went out in this session, and not a message alone, also where that one went to somebody in their place. */
   readonly isByNew: boolean
 }
+
+/** The first answer of the last of these readers who gave one. What one answers later is on a question and names no points. */
+const lastRead = (readers: readonly Helper[], reports: readonly Report[]): Report | undefined =>
+  readers
+    .toSorted((one, other) => sentAt(one) - sentAt(other))
+    .flatMap(({ name }) => reports.filter((one) => one.name === name).toSorted((one, other) => one.round - other.round).slice(0, 1))
+    .at(-1)
 
 /**
  * Whoever checked the work before may have answered a message on a later wish, so each round that a message of this session
@@ -80,6 +89,7 @@ export interface Checked {
  */
 export function checkedIn(session: Session, agents: readonly Helper[], reports: readonly Report[], log: readonly LogLine[]): Checked {
   const checkers = agents.filter((one) => !isReader(one))
+  const readers = agents.filter(isReader)
   const isInPlace = ({ errand }: Helper): boolean => (errand?.succeeds ?? null) !== null
   const ofSession = log.filter((line) => line.session === session.name)
   const looks = reports.flatMap((report): readonly AskedLook[] => {
@@ -90,13 +100,16 @@ export function checkedIn(session: Session, agents: readonly Helper[], reports: 
     const askedAt = message?.at ?? checker.dispatchedAt ?? at
     return [{ ...lookOf(report), askedAt, isOneHarm: hasOneHarm(checker), isAgain: round > 1 || isInPlace(checker) }]
   })
+  const askedAt = [...checkers.map(sentAt), ...ofSession.flatMap((line) => (line.kind === 'messaged' && checkers.some(({ name }) => name === line.agent) ? [Date.parse(line.at)] : []))]
+  const read = lastRead(readers.filter((one) => one.session === session.name), reports)
   // Two calls of one message go out within a second, and whoever of them answers first is not the first for that.
   const byName = (one: AskedLook, other: AskedLook): number => one.name.localeCompare(other.name, 'en', { numeric: true })
   return {
     looks: looks.toSorted((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || byName(one, other) || Date.parse(one.at) - Date.parse(other.at)),
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
-    readers: agents.filter(isReader),
+    readers,
+    toCorrect: read === undefined || askedAt.some((at) => at > Date.parse(read.at)) ? null : lookOf(read),
     isByNew: checkers.some((one) => one.session === session.name && !isInPlace(one)),
   }
 }
