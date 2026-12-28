@@ -147,7 +147,7 @@ export function pastSection($: EngineInterface): Section {
     lines: async (scope) => {
       const [past, planWeek] = await Promise.all([readPast($, scope.place.roots), sayPlanWeek($, scope)])
       // No level is chosen before the yes, so whoever chooses it reads both.
-      const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole)
+      const took = past === null ? texts.tookInTrials(trials.simple.whole, trials.thorough.whole) : texts.took(past.count, past.whole, trials.simple.whole, trials.thorough.whole)
       return [[texts.beforeYes, took, texts.tookLarge, ...(await sayWeekAhead($, scope, past?.points ?? []))].join(' '), ...planWeek]
     },
   }

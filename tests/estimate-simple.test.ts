@@ -250,7 +250,7 @@ test('Claude reads the same end by a call and in status, and a start says before
   const elsewhere = folderOf(own, { start: -30, check: -4 }, { holder: 'other' })
   expect([await elsewhere.type(), elsewhere.submitted]).toEqual([expect.stringContaining(estimateTexts.notFromHere), []])
   for (const input of [{}, { new: true }] as readonly JsonObject[]) {
-    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. For a far larger work name instead')
+    expect(await folderOf(own, null).call('begin', input)).toContain('Their last 3 such works mostly took 12 to 47 minutes. In trials a whole new look or a workbook took up to 40 minutes, and up to 44 where two agents check: name that instead for such a work where theirs were shorter. For a far larger work name instead')
     expect(await folderOf([], null).call('begin', input)).toContain(
       'In trials such works took 1 to 40 minutes, mostly under 10, where one agent checks, and 3 to 44 minutes, mostly under 20, where two do. The longest were a whole new look and a workbook, so name the upper end alone for such a work. Tell them only the one for the level you choose, as it stands and with no guess of your own.',
     )
@@ -272,6 +272,7 @@ test('a start says for a work without a plan how long it takes and how much of t
     ` 41 % of this week is used, and the work stops at ${String(stop)} %. Where it needs more than is left until then, say so in that question and ask beside it which part comes first.`
   const nobody = 'Say nothing of their week, since nobody can tell how much their plan holds.'
   const trials = 'In trials such works took 1 to 40 minutes, mostly under 10, where one agent checks, and 3 to 44 minutes, mostly under 20, where two do. The longest were a whole new look and a workbook, so name the upper end alone for such a work. Tell them only the one for the level you choose, as it stands and with no guess of your own.'
+  const newLook = 'In trials a whole new look or a workbook took up to 40 minutes, and up to 44 where two agents check: name that instead for such a work where theirs were shorter.'
   const large =
     'For a far larger work name instead, as a rough guess from two works, the 47 to 152 minutes that plain Claude Code with one agent that checked took for about 6,400 to 8,400 changed lines. ' +
     'A still larger one takes longer in proportion to its size: 50,000 changed lines would take some 6 to 15 hours. Say of such a one that this is reckoned from those two works and that nobody has built one that large this way.'
@@ -286,11 +287,11 @@ test('a start says for a work without a plan how long it takes and how much of t
     ['Pro', 'pro', [], 41, `${opening} By Anthropic's own figures a week on Pro holds a tenth as much as one on Ultra. So on their plan it takes about 5.4 to 15 %.${order('43 to 88')}${left(80)}`],
     ['no plan known', null, [], 41, `${trials} ${large} ${nobody}`],
     ['no weekly limit', 'pro', [], 'none', `${trials} ${large}`],
-    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${large} ${opening}${order('4 to 9')}${left(95)}`, unread],
-    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${large} The last 2 such works took about 1 % of the week together. ${forLarger('0.5 to 1.5', '4 to 9')}${left(95)}`],
+    ['their own say how long alone', 'max_20x', own, 41, `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large} ${opening}${order('4 to 9')}${left(95)}`, unread],
+    ['two of their own say it, on Ultra', 'max_20x', own.slice(0, 2), 41, `${texts.beforeYes} Their last 2 such works mostly took 12 to 20 minutes. ${newLook} ${large} The last 2 such works took about 1 % of the week together. ${forLarger('0.5 to 1.5', '4 to 9')}${left(95)}`],
     ['their own say it, on Pro', 'pro', own, 41, `The last 3 such works took about 1 % of the week together. ${forLarger('5.4 to 15', '43 to 88')}${left(80)}`],
     ['their own say it, with no plan known', null, own, 41, `${large} The last 3 such works took about 1 % of the week together.`],
-    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${large}`],
+    ['their own, and no weekly limit any more', 'pro', own, 'none', `Their last 3 such works mostly took 12 to 47 minutes. ${newLook} ${large}`],
   ]
   for (const [name, planTier, past, share, says, files] of cases) {
     await setPlan(planTier)

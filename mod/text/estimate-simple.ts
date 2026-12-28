@@ -64,7 +64,9 @@ const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by tri
 export const simpleEndTexts = {
   /** In front of the figures that `begin` gives. */
   beforeYes: 'For the question whether to build it, where it goes the simple way:',
-  took: (count: number, whole: Range): string => `Their last ${String(count)} such works mostly took ${span(whole)}.`,
+  took: (count: number, whole: Range, simple: Range, thorough: Range): string =>
+    `Their last ${String(count)} such works mostly took ${span(whole)}. In trials a whole new look or a workbook took up to ` +
+    `${String(simple.to)} minutes, and up to ${String(thorough.to)} where two agents check: name that instead for such a work where theirs were shorter.`,
   /** In place of that where too few of their own have ended: with one agent that checks, and with two. */
   tookInTrials: (simple: Range, thorough: Range): string =>
     `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +

@@ -15,7 +15,7 @@ const counted = (count: number, path: string): string => `${String(count)}, name
 /** One mode is named, since it spares them the questions about edits and those about commands. */
 const askedLess =
   'Say in one sentence of its own, behind the lines of "Shall I build this?" and in the same question, or as a ' +
-  'line of the playback, that Claude Code will often ask for their permission while you work, and that it asks less once ' +
+  'line of the playback, and where nothing is asked, in one line before you build, that Claude Code will often ask for their permission while you work, and that it asks less once ' +
   'they choose "Auto" in the mode selector under the input box; in a terminal ' +
   'Shift+Tab switches it.'
 

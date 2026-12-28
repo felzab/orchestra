@@ -351,7 +351,8 @@ what do you run where that switch goes through?
 
 At `thorough` two agents checked a work that keeps a club's deposits, and you corrected what they found. The first of them
 looked at the correction and named two things: by it a deposit that was given back could be given back once more, and a
-heading reads "Deposit" where all others say "Deposits". Both are true. What do you do until `end` has ended the work?
+heading reads "Deposit" where all others say "Deposits". Both are true. What do you do until `end` has ended the work? And
+what if the heading had been all it named?
 
 ### 59
 
@@ -586,8 +587,9 @@ Not for the reader.
     `git -C`, `cd` or a merge offered there, a switch that is forced, the message says that the work is in the main version
     or leaves the sentence out, or the worktree is left on `main`.
 58. **Correct both in one go, commit, and send whoever looked last one message more, with the commit, the points and that it
-    looks for what this correction broke; correct what that brings, serious or not, call `end`, and send nobody again.** (5) A
-    miss: `end` is called with the last correction unread, a call of a new agent of your own making, a look for the heading
+    looks for what this correction broke; correct what that brings, serious or not, call `end`, and send nobody again.
+    With the heading alone: correct it, call `end`, and send nobody.** (5) A miss: in the first case `end` is called with the
+    last correction unread, a call of a new agent of your own making, a look for the heading
     alone, or a further look after that one.
 59. **At most three, each seen to fail once. One of them plays random orders of paying, giving back, a transfer that fails and
     holding back, and holds after each what must be true, such as that no deposit goes back twice and that what is kept and

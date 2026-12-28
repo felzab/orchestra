@@ -132,12 +132,12 @@ At `thorough` make a second call beside it, the same but for the next number in 
 and behind its prompt the line "Make this happen: " with the one harm.
 
 See each point for yourself and correct in one go all that are true, small ones too, each by the smallest change, and a
-text by taking out as much as you put in. For a case that will hardly ever come and that nobody asked about, build
+report by taking out as much as you put in. For a case that will hardly ever come and that nobody asked about, build
 nothing: name it at the end. Ask in one dialog what only they can say. Load `SendMessage` as you commit the corrections,
 and send this check's first agent one message: the commit, which its copy goes to by `git checkout --detach`, the points
 to try again, the others' too, and to look for what your correction broke. Correct what that brings: nobody looks again,
-but at `thorough`, after something serious, whoever looked last, by one more message. Each time run what you
-touched, and all once before `end`.
+but at `thorough`, where that was serious, whoever looked last, by one more message. Each time run what you
+touched.
 
 **In parts,** do all this once, over all that stands, when the last part is committed. Before you begin each part, and
 past a compaction, read again their request and what was agreed, the list among it, in `rulings.jsonl` beside it, and
@@ -154,11 +154,11 @@ away, `open` it here by the work's name. Their first yes covers every stage: ask
 2. One more gets "Make this happen: " with this work's harm; from about 20,000 on "Make this happen: I am told that
    everything is finished, and I rely on it, although something I asked for is missing and nobody says so." Of a stage, say
    before it what only a later one brings.
-3. At `thorough` both of 2 go out.
+3. At `thorough` both under 2 go out.
 
 ## 6. The end
 
-Call `gate` where the project has a check of its own, then `end`. Once that has ended the work, leave its branch as it is
+Call `gate` where the project has a check of its own, else run all once, then `end`. Once that has ended the work, leave its branch as it is
 where the project takes changes in by pull requests, as its pages or history show: say so and offer one, or, where one of
 this work is open, to bring the new commits into its branch.
 Else bring it into the main version, unless they said otherwise: a yes to building, also in the request, covers it, as
