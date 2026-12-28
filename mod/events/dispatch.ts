@@ -11,15 +11,19 @@ import { checkCallOf, modelOf } from '../core/model.ts'
 import { briefFile, briefsFolder, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { DispatchHold, GoingOn, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
+import type { DispatchHold, GoingOn, Refusal, Run, Scope, Written } from '../core/types.ts'
 import { findStarted, hasStarted, mayBeCheck, recordFile } from '../io/agents.ts'
+import { mayRun } from '../io/command-approval.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live, look } from '../io/holder.ts'
 import { isUndelivered, messagesOf } from '../io/messages.ts'
 import { logLine } from '../io/log.ts'
+import { treeOf } from '../io/tree-record.ts'
+import { setUpNote } from '../io/tree-setup.ts'
 import { spellPath } from '../io/workspace.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
+import { makeScope, scopeFor } from '../io/scope.ts'
 import {
   changeJson,
   type Created,
@@ -31,14 +35,13 @@ import {
   writeJson,
 } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
-import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
+import { type Asking, passes, refuse, withContext, withUnsaved } from '../ops/do.ts'
 import { type CheckOrder, linesBehind, writeCheckOrder } from '../ops/check-order.ts'
 import { dispatchRefusals, dispatchSteps, dispatchTexts, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { checkTexts } from '../text/check.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
 import { startInTurn } from './isolate.ts'
-import { makeScope, scopeFor } from './session.ts'
 import { watchAgents } from './watch.ts'
 
 /**
@@ -129,8 +132,8 @@ function differencesOf(
  * written, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an entry of
  * `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. In the permission modes
  * `auto` and `plan` it goes on as it came, and is refused where it is another than orchestra gives. Each path that lets the
- * call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its set-up
- * to the person first, for any other agent too, since every tree made in a live session is set up. Such an agent may get
+ * call through calls `goOn` once, and a refusal never. Where the agent gets a tree, the command of its set-up is put to
+ * the person first, for any other agent too, since every tree made in a live session is set up. Such an agent may get
  * its tree by its own definition, which the call does not show, so each says what its start left to say. In a chat without
  * a work it goes on after a look at the state alone.
  */
@@ -139,7 +142,6 @@ export async function answerAgentCall<E extends ToolCallInput>(
   e: E,
   run: GoingOn<E, ToolCallResult>,
   holds: readonly DispatchHold[],
-  steps: StartSteps,
 ): Promise<ToolCallResult> {
   if ((await workToLose($)) === null) return run.goOn(e)
   const fields = e as unknown as Readonly<Record<string, unknown>>
@@ -166,7 +168,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     const namesOrder = given.includes(`${briefsFolder(live.folder)}/CHECK`)
     const refusal: Refusal = { reason: dispatchRefusals.noCheck, instead: null, isPassable: true }
     if (namesOrder && !(await passes($, tool, call, refusal, unsaved, live.work))) return deny(refusal)
-    return goOnOther($, e, run, { scope, steps, unsaved })
+    return goOnOther($, e, run, scope, unsaved)
   }
   const name = String(fields.name)
   // Two agents would write one record, so `override` does not pass this.
@@ -199,7 +201,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     } as unknown as E
   }
 
-  const answered = treeRoot === null ? [] : await askSetUp(steps, scope, settings)
+  const answered = treeRoot === null ? [] : await askSetUp($, scope, settings)
   const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
@@ -247,10 +249,11 @@ async function goOnOther<E extends ToolCallInput>(
   $: EngineInterface,
   e: E,
   run: GoingOn<E, ToolCallResult>,
-  { scope, steps, unsaved }: { readonly scope: Scope; readonly steps: StartSteps; readonly unsaved: readonly string[] },
+  scope: Scope,
+  unsaved: readonly string[],
 ): Promise<ToolCallResult> {
   const { isolation } = e as unknown as Readonly<Record<string, unknown>>
-  const answered = isolation === 'worktree' ? await askSetUp(steps, scope, await readSettings($, scope)) : []
+  const answered = isolation === 'worktree' ? await askSetUp($, scope, await readSettings($, scope)) : []
   const id = e.tool_use_id
   others.set(id, scope)
   try {
@@ -291,10 +294,10 @@ async function closeWaiting(
  * whatever comes of it: the set-up asks again, by then without a dialog, and says itself what did not run. It gives what
  * the person answered in words of their own.
  */
-async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings): Promise<readonly string[]> {
+async function askSetUp($: EngineInterface, scope: Scope, { inForce }: Settings): Promise<readonly string[]> {
   const { value } = inForce['tree.setup']
   const notes: string[] = []
-  if (typeof value === 'string') await steps.mayRun({ ...scope, notes }, value)
+  if (typeof value === 'string') await mayRun($, { ...scope, notes }, value)
   return notes
 }
 
@@ -427,15 +430,14 @@ export async function answerSpawn(
   e: AgentSpawnInput,
   beneath: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   holds: readonly DispatchHold[],
-  steps: StartSteps,
 ): Promise<AgentSpawnResult> {
   const sending = sendings.get(e.tool_use_id)
   const run: typeof beneath = {
     ...beneath,
     goOn: (input) => startInTurn($, beneath.signal, sending?.commit ?? null, () => beneath.goOn(input)),
   }
-  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
-  if (sending === undefined) return startOther($, e, run, steps)
+  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds })
+  if (sending === undefined) return startOther($, e, run)
   // The spawn writes under its own signal: the call's may be aborted while the agent starts all the same.
   const scope = { ...sending.scope, signal: run.signal }
   run.know(scope)
@@ -443,12 +445,11 @@ export async function answerSpawn(
   return start($, e, run, {
     scope,
     holds,
-    steps,
     name,
     // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
     holdBack: (held) => holdBack($, scope, dispatchEntry(name, held.trigger), { ...held, who: name }),
     write: async (started) => {
-      const noted = await noteSpawn($, { ...sending, scope }, started, steps).then(
+      const noted = await noteSpawn($, { ...sending, scope }, started).then(
         () => null,
         (error: unknown) => ({ error }),
       )
@@ -464,7 +465,6 @@ export async function answerSpawn(
 interface Starting {
   readonly scope: Scope
   readonly holds: readonly DispatchHold[]
-  readonly steps: StartSteps
   /** The name each hold is asked of. */
   readonly name: string
   /** Gives the sentence a held start is refused with, once the start stands in the ledger where one keeps it. */
@@ -489,7 +489,7 @@ async function start(
   $: EngineInterface,
   e: AgentSpawnInput,
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
-  { scope, holds, steps, name, holdBack: refused, write, onStarted }: Starting,
+  { scope, holds, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
   let fault: { readonly error: unknown } | null = null
   const isTaken = await isTakenFrom($, scope).catch((error: unknown) => {
@@ -509,7 +509,7 @@ async function start(
       () => null,
       (error: unknown) => ({ error }),
     )
-    const setUp = written.then(() => (onStarted === undefined ? null : steps.setUpNote(agentId)))
+    const setUp = written.then(() => (onStarted === undefined ? null : setUpNote($, agentId)))
     onStarted?.(
       setUp.then(
         (sentence) => (sentence === null ? [] : [sentence]),
@@ -540,7 +540,6 @@ async function startOther(
   $: EngineInterface,
   e: AgentSpawnInput,
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
-  steps: StartSteps,
 ): Promise<AgentSpawnResult> {
   const id = e.tool_use_id
   const calling = others.get(id)
@@ -548,7 +547,7 @@ async function startOther(
   run.know({ ...calling, signal: run.signal })
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
-  const note = steps.setUpNote(result.agentId)
+  const note = setUpNote($, result.agentId)
   // The call says what there is to say, and a fault of the look is this spawn's to throw.
   const said = note.then((sentence) => (sentence === null ? [] : [sentence]))
   spawned.set(
@@ -568,19 +567,10 @@ async function noteSpawn(
   $: EngineInterface,
   { scope, folder, started, treeRoot }: Sending,
   { agentId, model }: { readonly agentId: string; readonly model: string },
-  steps: StartSteps,
 ): Promise<void> {
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), started)
   const now = timeAt(await $.clock.now())
-  // The record gets the agent's id although its tree could not be found out, since one without an id never started.
-  const asked =
-    treeRoot === null
-      ? null
-      : await steps.treeOf({ agentId, root: treeRoot, folder }).then(
-          (tree) => ({ tree, fault: null }),
-          (error: unknown) => ({ tree: null, fault: { error } }),
-        )
-  const own = asked?.tree ?? null
+  const own = treeRoot === null ? null : await treeOf($, { agentId, root: treeRoot, folder })
   const tree = own?.path ?? null
   const branch = own?.branch ?? null
   const record = await changeJson($, scope, recordFile(folder, started.name), asHelper, (old) =>
@@ -588,7 +578,6 @@ async function noteSpawn(
   )
   await hear($, agentId, now, true)
   failOn([index, record])
-  if (asked?.fault) throw asked.fault.error
 }
 
 /** Throws the first write that did not go through, as one fault. Where another conversation took the folder, none is. */
@@ -598,7 +587,7 @@ function failOn(writes: readonly Written[], step: string = dispatchSteps.record)
 }
 
 /** What a start by a message is answered with. */
-interface Resuming extends Pick<Starting, 'holds' | 'steps'> {
+interface Resuming extends Pick<Starting, 'holds'> {
   readonly agentId: string
 }
 
@@ -611,7 +600,7 @@ async function answerResume(
   $: EngineInterface,
   e: AgentSpawnInput,
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
-  { agentId, holds, steps }: Resuming,
+  { agentId, holds }: Resuming,
 ): Promise<AgentSpawnResult> {
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
@@ -636,7 +625,6 @@ async function answerResume(
     {
       scope,
       holds: isUnderWay ? [] : holds,
-      steps,
       name,
       holdBack: async (held) => {
         // One that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by

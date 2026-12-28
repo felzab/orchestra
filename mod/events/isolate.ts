@@ -11,6 +11,7 @@ import { recordFault, showFault } from '../io/fault.ts'
 import { ask } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { makeScope } from '../io/scope.ts'
 import { readJson, readText } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
 import { branchOf, findNoted, noteTree } from '../io/tree-record.ts'
@@ -18,7 +19,6 @@ import { setUpTree } from '../io/tree-setup.ts'
 import { findWorkspace, spellPath } from '../io/workspace.ts'
 import { isolateSteps } from '../text/isolate.ts'
 import { workToLose } from './holder.ts'
-import { makeScope } from './session.ts'
 
 /** The folder of Claude Code's own trees and of orchestra's, as the project's git is told to pass it over. */
 const treesLine = '.claude/worktrees/'
@@ -107,24 +107,6 @@ function takeStart(): string | null {
 
 type Made = Awaited<ReturnType<typeof makeTree>>
 
-type BeforeSetUp = (tree: AgentTree) => Promise<void>
-
-/** What the making of a tree asks of the modules beside it. Built by a function that takes `$`. */
-export interface TreeSteps {
-  readonly setUpTree: (scope: Scope, tree: AgentTree) => Promise<void>
-  /** Each of the two takes what is done in the tree before its set-up. */
-  readonly makeTree: (scope: Scope, agentId: string, beforeSetUp: BeforeSetUp) => Promise<Made>
-  readonly remakeTree: (scope: Scope, agent: Helper, beforeSetUp: BeforeSetUp) => Promise<Made>
-}
-
-function treeSteps($: EngineInterface): TreeSteps {
-  return {
-    setUpTree: (scope, tree) => setUpTree($, scope, tree),
-    makeTree: (scope, agentId, beforeSetUp) => makeTree($, scope, agentId, beforeSetUp),
-    remakeTree: (scope, agent, beforeSetUp) => remakeTree($, scope, agent, beforeSetUp),
-  }
-}
-
 /**
  * The tree Claude Code makes, noted in the log and set up for the agent, or one of orchestra's own where Claude Code can
  * make none, which `makeTree` or `remakeTree` gives back noted and set up already. Where that gives a refusal, the answer
@@ -137,7 +119,6 @@ export async function answerIsolate(
   $: EngineInterface,
   e: VcsIsolateInput,
   run: GoingOn<VcsIsolateInput, VcsIsolateResult>,
-  steps: TreeSteps = treeSteps($),
 ): Promise<VcsIsolateResult> {
   const { agentId } = e
   if (e.for !== 'agent' || agentId === undefined) return run.goOn(e)
@@ -156,7 +137,7 @@ export async function answerIsolate(
     const { record, folder } = known
     if (await $.fs.exists(`${tree}/.git`)) return { path: tree, vcs: 'orchestra', branch: record.branch ?? undefined }
     const read = await commitToRead($, folder, record.name)
-    return answerWith(await steps.remakeTree(scope, record, (made) => bringTo($, scope, e, made, read)))
+    return answerWith(await remakeTree($, scope, record, (made) => bringTo($, scope, e, made, read)))
   }
   // An agent of nobody's record that has had a tree before: whether it can go on is Claude Code's to say.
   if ((await findNoted($, live.folder, agentId)) !== null) return run.goOn(e)
@@ -175,11 +156,11 @@ export async function answerIsolate(
     const made: AgentTree = { agentId, path: await spellPath($, path), branch, commit: revision }
     await orFault($, scope, e, isolateSteps.noteTree, () => noteTree($, scope, made))
     await bringTo($, scope, e, made, commit)
-    await steps.setUpTree(scope, made)
+    await setUpTree($, scope, made)
     return given
   }
   if (given !== null && !(await hasGit())) return given
-  const made = await steps.makeTree(scope, agentId, (one) => bringTo($, scope, e, one, commit))
+  const made = await makeTree($, scope, agentId, (one) => bringTo($, scope, e, one, commit))
   return answerWith(made, given?.deny)
 }
 

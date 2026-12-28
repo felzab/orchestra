@@ -9,7 +9,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { fewestInPart } from '../mod/ops/likely-end.ts'
-import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { dispatchRefusals, holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts as closeTexts } from '../mod/text/end.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
@@ -81,7 +81,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const start = async (name: string, more: object = {}): Promise<void> => {
     const e = { tool_use_id: 'u1', prompt: 'Go on.', subagentType: 'general-purpose', provider: { plugin: 'orchestra', tier: 'user' }, name, ...more } as unknown as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'opus', agentId: `a-${name}` })
-    await answerSpawn($, e, going(goOn), [], startSteps($))
+    await answerSpawn($, e, going(goOn), [])
   }
   /** Ends a round of an agent with this text, and gives what reaches the coordinator. */
   const answer = async (name: string, text: string): Promise<string> => {
@@ -125,7 +125,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
         if (more.answer !== undefined) await answer(name, more.answer)
         return { result: 'started' }
       }
-      const result = await answerAgentCall($, e, going(goOn), more.holds ?? [], startSteps($))
+      const result = await answerAgentCall($, e, going(goOn), more.holds ?? [])
       listed.push({ id: `a-${name}`, name, status: 'completed' })
       return {
         ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },

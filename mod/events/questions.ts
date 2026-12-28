@@ -4,7 +4,7 @@ import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { matchQuestion } from '../core/questions.ts'
 import { asRuling, asWork } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
-import type { GoingOn, Scope } from '../core/types.ts'
+import type { GoingOn, Run, Scope } from '../core/types.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
@@ -17,14 +17,14 @@ import {
   readQuestions,
 } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
+import { makeScope } from '../io/scope.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
-import { type Run, withContext } from '../ops/do.ts'
+import { withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
 import { holdAsk } from './away.ts'
 import { workToLose } from './holder.ts'
 import { ownPlugin } from '../core/names.ts'
-import { makeScope } from './session.ts'
 import { askPart } from './turn.ts'
 
 /**

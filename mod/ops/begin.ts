@@ -2,10 +2,11 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asWork, readByHand, type Session, type Work } from '../core/records.ts'
+import { asWork, readByHand, type Work } from '../core/records.ts'
 import { levelOf } from '../core/check.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
-import { endAway } from '../events/away.ts'
+import { endAway } from '../io/away.ts'
+import { stagesOf } from '../core/stages.ts'
 import { readSettings } from '../io/config.ts'
 import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
@@ -153,21 +154,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
-
-/** A stage that is still to be built, of the work of this name, whose `last` session named it as it ended. */
-export interface NextStage {
-  readonly name: string
-  readonly last: Session
-  readonly stage: string
-}
-
-/** The stages still to be built of those among these works that belong to the folder and have ended. */
-export const stagesOf = (works: readonly Work[], workspace: string): readonly NextStage[] =>
-  works.flatMap((work) => {
-    const last = work.sessions.at(-1)
-    const isMeant = work.workspace === workspace && work.end !== null
-    return isMeant && last?.nextStage !== undefined ? [{ name: work.name, last, stage: last.nextStage }] : []
-  })
 
 /** Each stage still to be built in this folder with the call that begins it. `isAlone` is whether no work waits here. */
 async function nameStages($: EngineInterface, call: Call, works: readonly Work[], isAlone: boolean): Promise<readonly string[]> {

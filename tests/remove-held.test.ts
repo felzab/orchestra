@@ -1,7 +1,7 @@
 // The files that name a removed work's folder.
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
 import { takeHeld } from '../mod/io/remove-held.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, run } from './caller.ts'
 
 const fileOf = (name: string): string => `${data}/held/${name}.json`

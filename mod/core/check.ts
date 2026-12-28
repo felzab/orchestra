@@ -1,5 +1,5 @@
 // Who checks a work, and when: one conversation builds it, and fresh agents check all of it once it is done.
-import type { Helper, Session, Report, Work } from './records.ts'
+import type { Helper, Session, Report } from './records.ts'
 
 /** The levels a call and a person name. */
 export const levels = ['simple', 'thorough'] as const
@@ -21,10 +21,6 @@ export function freeCheckName(taken: readonly string[]): string {
   while (taken.includes(name())) count += 1
   return name()
 }
-
-/** Whether this session builds a stage that the end of the one before it named. Any other later session builds a wish. */
-export const isNextStage = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick<Session, 'name'>): boolean =>
-  sessions[sessions.findIndex((one) => one.name === name) - 1]?.nextStage !== undefined
 
 const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
 

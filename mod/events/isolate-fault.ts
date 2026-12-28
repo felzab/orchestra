@@ -1,9 +1,9 @@
 // A tree for an agent although orchestra's own handler of its making broke.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
+import { makeScope } from '../io/scope.ts'
 import { makePlainTree } from '../io/tree-fallback.ts'
 import { findWorkspace } from '../io/workspace.ts'
 import { workToLose } from './holder.ts'
-import { makeScope } from './session.ts'
 
 /**
  * For the `.catch` of `vcs.isolate`: the tree the agent starts in past a fault of orchestra's, or `null` where none was

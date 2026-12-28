@@ -9,7 +9,7 @@ import { readHeader } from './header.ts'
 
 const root = join(import.meta.dirname, '..')
 
-// What is read of the program. Both modules are loaded by an address worked out at run time, and their types stand here
+// What is read of the program. The modules are loaded by an address worked out at run time, and their types stand here
 // once more, since an import would bring Claude Code's types in, which declare some of the same names as Node's.
 interface Operation {
   readonly name: string
@@ -18,16 +18,15 @@ interface Operation {
   readonly callers: readonly string[]
   readonly byHand: readonly string[]
 }
-interface StopWords {
+interface Registry {
+  readonly makeRegistry: (engine: unknown) => { readonly operations: readonly Operation[] }
+}
+interface StopTexts {
   readonly button: string
   readonly kept: (count: number) => string
   readonly howToGoOn: string
   readonly afterTurn: string
   readonly atOnce: string
-}
-interface Registry {
-  readonly makeRegistry: (engine: unknown) => { readonly operations: readonly Operation[] }
-  readonly stopWords: () => StopWords
 }
 
 interface WorkTexts {
@@ -36,7 +35,8 @@ interface WorkTexts {
 }
 
 const load = (path: string): Promise<unknown> => import(new URL(path, import.meta.url).href)
-const { makeRegistry, stopWords } = (await load('../mod/ops/registry.ts')) as Registry
+const { makeRegistry } = (await load('../mod/ops/registry.ts')) as Registry
+const { stopTexts } = (await load('../mod/text/stop.ts')) as { readonly stopTexts: StopTexts }
 const { noteByHand, statePage } = (await load('../mod/text/work.ts')) as WorkTexts
 
 /** Stands in for Claude Code. An operation keeps it for its handler, and none is called here. */
@@ -49,7 +49,7 @@ export function commandsPage(): string {
     name,
     description: readHeader(readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8')).get('description') ?? '',
   }))
-  const { button, kept, howToGoOn, afterTurn, atOnce } = stopWords()
+  const { button, kept, howToGoOn, afterTurn, atOnce } = stopTexts
   return `${[
     '<!-- Generated from skills/ and mod/ops/registry.ts by checks/commands-page.ts: change those and never this page. -->',
     '# The commands and the operations',

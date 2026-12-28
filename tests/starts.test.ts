@@ -1,65 +1,68 @@
-// What each way of starting an agent asks for the yes to its set-up, for its tree and for the note on it, and in which order. A
-// row goes red where a start leaves one out, asks one too many or asks them in another order.
+// What each way of starting an agent asks the person, and what it says and records of the agent's tree. A row goes red where a
+// start leaves out the yes to the set-up, the tree or the note, or asks for one too many.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Noting, StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { agentFiles, data, inProject, makeCaller, me, recorded, worked } from './caller.ts'
+import { makeScope } from '../mod/io/scope.ts'
+import { keepSetUp } from '../mod/io/tree-setup.ts'
+import { approvalTexts } from '../mod/text/command-approval.ts'
+import { treeSetupTexts } from '../mod/text/tree-setup.ts'
+import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
+const command = 'pnpm install'
+const path = '/shop/.claude/worktrees/agent-a7'
+const setUp = '/tmp/set-up'
+const no = approvalTexts.no(1)
+
+interface Case {
+  readonly files?: Readonly<Record<string, string>>
+  /** What the person answers to the command of the set-up. */
+  readonly answer?: string
+}
 
 /**
  * A folder with git, what the person asked for and a command that sets up a tree, in the conversation that holds the work.
+ * `asked` holds each dialog and each start in their order, and `reads` each file.
  */
-function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
+function folderOf({ files = {}, answer = no }: Case = {}) {
   const engine = inProject(
     makeCaller({
       files: {
         ...worked(me).files,
         [`${shop}/request.md`]: 'A till that adds up tea.\n',
-        '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': 'pnpm install' }),
+        '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': command }),
         ...files,
       },
     }),
   )
   engine.state.set('heldWork', 'shop')
+  const asked: string[] = []
+  const reads: string[] = []
+  const { fs } = engine.$
+  const read = (at: string) => {
+    reads.push(at)
+    return fs.read(at)
+  }
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve(listed) },
+    agent: { list: () => Promise.resolve([]) },
+    fs: { ...fs, read },
+    ui: {
+      ...engine.$.ui,
+      ask: (question: string) => {
+        asked.push(question.includes(command) ? 'set-up' : question)
+        return Promise.resolve(answer)
+      },
+    },
   } as unknown as EngineInterface
-  return { ...engine, $ }
+  return { ...engine, $, asked, reads }
 }
-
-/** Steps that note who asks them for what, one of which breaks where `broken` names it. */
-function stepsOf(broken: keyof StartSteps | null = null) {
-  const asked: string[] = []
-  const note = <T>(step: keyof StartSteps, about: string, answer: T): Promise<T> => {
-    asked.push(`${step} ${about}`)
-    return step === broken ? Promise.reject(new Error(`${step} broke`)) : Promise.resolve(answer)
-  }
-  const steps: StartSteps = {
-    mayRun: (_scope, command) => note('mayRun', command, 'refused'),
-    treeOf: ({ agentId, root, folder }) =>
-      note('treeOf', `${agentId} ${root} ${folder}`, { agentId, path: '/trees/one', branch: 'till', commit: 'beef' }),
-    setUpNote: (agentId) => note('setUpNote', agentId, 'The tree was not set up.'),
-  }
-  return { steps, asked }
-}
-
-const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
-  goOn,
-})
+type Folder = ReturnType<typeof folderOf>
 
 /** A spawn as Claude Code raises it for the call `u1`, or for a message where `resume` names the agent. */
-function spawn(
-  $: EngineInterface,
-  steps: StartSteps,
-  { name, resume }: { name?: string; resume?: string },
-): Promise<AgentSpawnResult> {
+function spawn({ $, asked }: Folder, { name, resume }: { name?: string; resume?: string }): Promise<AgentSpawnResult> {
   const e = {
     tool_use_id: 'u1',
     prompt: 'Go on.',
@@ -72,14 +75,22 @@ function spawn(
     ...(name === undefined ? {} : { name }),
     ...(resume === undefined ? {} : { resume: { agentId: resume } }),
   } as AgentSpawnInput
-  const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a7' })
-  return answerSpawn($, e, going(goOn), [], steps)
+  const goOn = async (): Promise<AgentSpawnResult> => {
+    // The set-up of its tree has gone wrong by the time it starts.
+    const tree = { agentId: 'a7', path, branch: 'worktree-agent-a7', commit: null }
+    if (resume === undefined) {
+      const why = { kind: 'notRun', why: 'refused' } as const
+      await keepSetUp($, await makeScope($, run), { tree, folder: setUp, command }, why)
+    }
+    asked.push('start')
+    return { model: 'claude-opus-5-5', agentId: 'a7' }
+  }
+  return answerSpawn($, e, { ...run, goOn }, [])
 }
 
 /** The `Agent` call of this name, whose spawn runs beneath it, for an agent that gets a tree unless `change` says other. */
 function dispatch(
-  $: EngineInterface,
-  steps: StartSteps,
+  folder: Folder,
   name: string,
   { isolation = 'worktree' }: { isolation?: 'worktree' | null } = {},
 ): Promise<ToolCallResult> {
@@ -95,76 +106,52 @@ function dispatch(
   const goOn = async (made: ToolCallInput): Promise<ToolCallResult> => {
     // Another agent's call goes on as it was made.
     if (name === 'looker') expect(made).toBe(e)
-    await spawn($, steps, { name })
+    await spawn(folder, { name })
     return { result: 'started' }
   }
-  return answerAgentCall($, e, going(goOn), [], steps)
+  return answerAgentCall(folder.$, e, { ...run, goOn }, [])
 }
 
 const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
   JSON.parse(files.get(`${shop}/agents/CHECK.json`) ?? 'null') as Record<string, unknown>
 
-test('the call of a check asks for the yes to the set-up, the tree and the note', async () => {
+/** What the call says of a set-up that went wrong. */
+const noteOn = (agent: string | null): string => treeSetupTexts.note(agent, command, 'refused', `${setUp}/set-up.txt`)
+
+test('the call of a check asks for the yes to the set-up before the start, says what that came to and records the tree', async () => {
   const folder = folderOf()
-  const { steps, asked } = stepsOf()
-  const { context } = await dispatch(folder.$, steps, 'CHECK')
-  expect(asked).toEqual(['mayRun pnpm install', `treeOf a7 /shop ${shop}`, 'setUpNote a7'])
-  // The call says what the set-up left to say, and the record takes the tree as it was found.
-  expect(context).toEqual(['The tree was not set up.'])
-  expect(recordOf(folder.files)).toMatchObject({ tree: '/trees/one', branch: 'till' })
+  const { context } = await dispatch(folder, 'CHECK')
+  expect([folder.asked, context]).toEqual([['set-up', 'start'], [noteOn('CHECK')]])
+  expect(recordOf(folder.files)).toMatchObject({ tree: path, branch: 'worktree-agent-a7' })
 })
 
 test('what the person answered in words of their own to the command of the set-up stands in front of what the call says', async () => {
-  for (const name of ['CHECK', 'looker']) {
-    const folder = folderOf()
-    const { steps } = stepsOf()
-    const mayRun = (scope: Noting): Promise<'unasked'> => {
-      scope.notes?.push('Use npm ci.')
-      return Promise.resolve('unasked')
-    }
-    const { context } = await dispatch(folder.$, { ...steps, mayRun }, name)
-    expect([name, context]).toEqual([name, ['Use npm ci.', 'The tree was not set up.']])
+  for (const [name, agent] of [['CHECK', 'CHECK'], ['looker', null]] as const) {
+    const { context } = await dispatch(folderOf({ answer: 'Use npm ci.' }), name)
+    expect([name, context]).toEqual([name, [approvalTexts.ownWords('Use npm ci.'), noteOn(agent)]])
   }
-})
-
-test('where the look for its tree breaks, its start throws that fault and the agent stands on record all the same', async () => {
-  const folder = folderOf()
-  const { steps, asked } = stepsOf('treeOf')
-  await expect(dispatch(folder.$, steps, 'CHECK')).rejects.toThrow('treeOf broke')
-  expect(asked).toEqual(['mayRun pnpm install', `treeOf a7 /shop ${shop}`, 'setUpNote a7'])
-  expect(recordOf(folder.files)).toMatchObject({ agentId: 'a7', tree: null })
 })
 
 test('an agent that checks nothing asks for the yes where its call wants a tree in a live session, for the note there in any case, and for nothing elsewhere', async () => {
-  const folder = folderOf()
-  const isolated = stepsOf()
-  const { context } = await dispatch(folder.$, isolated.steps, 'looker')
-  expect([isolated.asked, context]).toEqual([['mayRun pnpm install', 'setUpNote a7'], ['The tree was not set up.']])
+  const isolated = folderOf()
+  const { context } = await dispatch(isolated, 'looker')
+  expect([isolated.asked, context]).toEqual([['set-up', 'start'], [noteOn(null)]])
   // Its definition may give it a tree although the call names none.
-  const defined = stepsOf()
-  const said = await dispatch(folder.$, defined.steps, 'looker', { isolation: null })
-  expect([defined.asked, said.context]).toEqual([['setUpNote a7'], ['The tree was not set up.']])
-  const plain = stepsOf()
-  const ended = folderOf(worked(me, { end: recorded.createdAt }).files)
-  expect(await dispatch(ended.$, plain.steps, 'looker')).toEqual({ result: 'started' })
+  const defined = folderOf()
+  const said = await dispatch(defined, 'looker', { isolation: null })
+  expect([defined.asked, said.context]).toEqual([['start'], [noteOn(null)]])
+  const ended = folderOf({ files: worked(me, { end: recorded.createdAt }).files })
+  expect([await dispatch(ended, 'looker'), ended.asked]).toEqual([{ result: 'started' }, ['start']])
   // A chat without a work reads no file for it.
-  folder.state.delete('heldWork')
-  const reads: string[] = []
-  const read = (path: string) => {
-    reads.push(path)
-    return folder.$.fs.read(path)
-  }
-  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
-  expect(await dispatch($, plain.steps, 'looker')).toEqual({ result: 'started' })
-  expect([plain.asked, reads]).toEqual([[], []])
-  // Where the note cannot be read, its start throws that one fault.
-  const torn = stepsOf('setUpNote')
-  const thrown = await dispatch(folderOf().$, torn.steps, 'looker').catch(String)
-  expect(thrown).toBe('Error: setUpNote broke')
+  const plain = folderOf()
+  plain.state.delete('heldWork')
+  const goOn = () => Promise.resolve({ result: 'started' })
+  const call = { tool: 'Agent', tool_use_id: 'u1', name: 'looker', prompt: '', isolation: 'worktree' }
+  expect(await answerAgentCall(plain.$, call as unknown as ToolCallInput, { ...run, goOn }, [])).toEqual({ result: 'started' })
+  expect([plain.asked, plain.reads]).toEqual([[], []])
 })
 
 test('a message that starts an agent again asks for none of them', async () => {
-  const folder = folderOf(agentFiles('a7', 'CHECK', { state: 'reported' }))
-  const { steps, asked } = stepsOf()
-  expect([(await spawn(folder.$, steps, { resume: 'a7' })).agentId, asked]).toEqual(['a7', []])
+  const folder = folderOf({ files: agentFiles('a7', 'CHECK', { state: 'reported' }) })
+  expect([(await spawn(folder, { resume: 'a7' })).agentId, folder.asked]).toEqual(['a7', ['start']])
 })

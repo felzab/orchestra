@@ -14,16 +14,16 @@ import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.t
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { makeScope, scopeFor } from '../io/scope.ts'
 import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { commitOfRound } from '../ops/check-order.ts'
-import { stopWords } from '../ops/registry.ts'
 import { endSteps, endTexts } from '../text/report.ts'
+import { stopTexts } from '../text/stop.ts'
 import { watchTexts } from '../text/watch.ts'
 import { endMoved } from './search-limit.ts'
-import { makeScope, scopeFor } from './session.ts'
 
 /** The agent whose end this is, in its own work. */
 interface Ending {
@@ -165,7 +165,7 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
   if (others.kind === 'unreadable') return { stands: true, lines: [nameFile(others.file), endTexts.notCounted] }
   if (others.isAtWork) return { stands: true, lines: [] }
-  return { stands: true, lines: [endTexts.lastEnded(stopWords().steps)], isLast: true }
+  return { stands: true, lines: [endTexts.lastEnded(stopTexts.steps)], isLast: true }
 }
 
 /**

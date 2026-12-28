@@ -9,37 +9,19 @@ import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
-import { makeScope } from '../events/session.ts'
+import type { Call, DispatchHold, JsonObject, Operation, Outcome, Run, Scope, Unreadable } from '../core/types.ts'
 import { findRunning, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { makeScope } from '../io/scope.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
-import type { Run } from './do.ts'
 import { endBeside } from './estimate.ts'
 
-/** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
-export interface StopWords {
-  /** The reply's last sentence. */
-  readonly atOnce: string
-  /** What becomes of the work of the agents that were stopped, by their number. */
-  readonly kept: (count: number) => string
-  /** In place of `kept` where no agent was stopped. */
-  readonly noneStarts: string
-  readonly howToGoOn: string
-  /** What the stop button does and what the command does. The page alone says it, as it does `afterTurn`. */
-  readonly button: string
-  /** When a command counts that is typed while a turn runs. */
-  readonly afterTurn: string
-  /** The two steps of a change of account, for `/orchestra:stop finish` and the end of the last agent after it. */
-  readonly steps: string
-}
-
-export function stop($: EngineInterface, words: StopWords): Operation {
+export function stop($: EngineInterface): Operation {
   return {
     name: 'stop',
     summary: stopTexts.summary,
@@ -53,7 +35,7 @@ export function stop($: EngineInterface, words: StopWords): Operation {
     },
     callers: ['coordinator'],
     changes: 'outside the work',
-    handler: (call) => runStop($, call, words),
+    handler: (call) => runStop($, call),
     byHand: [
       "Stop each of orchestra's agents that runs with Claude Code's own TaskStop, or, before a change of account, let each one end by itself.",
       'Make no Agent call and send no message to an agent that has ended, until the person says to go on.',
@@ -119,7 +101,7 @@ async function readStoppedAt($: EngineInterface, scope: Scope): Promise<string |
   }
 }
 
-async function runStop($: EngineInterface, call: Call, words: StopWords): Promise<Outcome> {
+async function runStop($: EngineInterface, call: Call): Promise<Outcome> {
   const { finish = false, goOn = false } = call.input as JsonObject & {
     readonly finish?: boolean
     readonly goOn?: boolean
@@ -143,7 +125,7 @@ async function runStop($: EngineInterface, call: Call, words: StopWords): Promis
     case 'elsewhere':
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
-      if (!goOn) return hold($, call, found.live, { finish, words })
+      if (!goOn) return hold($, call, found.live, finish)
       return goOnHere($, call, found.live)
   }
 }
@@ -169,7 +151,7 @@ async function hold(
   $: EngineInterface,
   call: Call,
   { work, folder }: Live,
-  { finish, words }: { readonly finish: boolean; readonly words: StopWords },
+  finish: boolean,
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
   const written = await step(stopSteps.write, () =>
@@ -202,7 +184,7 @@ async function hold(
             names.length > 0 ? stopTexts.untilLast(names.length) : null,
           ]
     // Staying with this account comes after the steps, so that "Then" follows the change it leads to.
-    const answer = ran([...said, ...faults, `${stopTexts.then}\n${words.steps}`, stopTexts.goOnAfterAll])
+    const answer = ran([...said, ...faults, `${stopTexts.then}\n${stopTexts.steps}`, stopTexts.goOnAfterAll])
     return !isAllRead || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
   const stopped = await step(stopSteps.agents, () => stopRunning($, work, folder))
@@ -214,9 +196,9 @@ async function hold(
   const said = [
     ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
-    ended.length === 0 ? words.noneStarts : words.kept(ended.length),
+    ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
   ]
-  const answer = ran([...said, words.howToGoOn, ...unread(unreadable), ...faults, words.atOnce])
+  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, stopTexts.atOnce])
   return isWhole && faults.every((one) => one === null) ? answer : { ...answer, kind: 'failed' }
 }
 

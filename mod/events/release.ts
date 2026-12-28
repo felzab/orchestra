@@ -3,8 +3,8 @@ import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-
 import type { GoingOn } from '../core/types.ts'
 import { findStarted } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { makeScope } from '../io/scope.ts'
 import { releaseTexts } from '../text/release.ts'
-import { makeScope } from './session.ts'
 
 /**
  * Keeps the unused tree of an agent of orchestra's while a session is live, since a message to an agent whose tree is

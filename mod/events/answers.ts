@@ -1,15 +1,14 @@
 // The answers from a page that stand as a block in the person's message.
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { findBlock } from '../core/block.ts'
-import type { Scope } from '../core/types.ts'
+import type { Run, Scope } from '../core/types.ts'
 import { look } from '../io/holder.ts'
+import { makeScope } from '../io/scope.ts'
 import { maskWords } from '../io/words.ts'
 import { ran } from '../io/work.ts'
-import type { Run } from '../ops/do.ts'
 import { recordAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/answers.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { makeScope } from './session.ts'
 
 /**
  * Records the block a message of the person's holds and gives the text that goes on in its place, with the person's own

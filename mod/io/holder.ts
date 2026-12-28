@@ -16,12 +16,12 @@ import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core
 import { asHeld, asHelper, asLogLine, asWork, type Held, type Session, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
-import { setOffered } from '../events/offer.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { isUnderWay, recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
+import { setOffered } from './offered.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {

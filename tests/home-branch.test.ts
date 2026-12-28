@@ -1,8 +1,8 @@
 // Whether sessions work on the folder's one branch.
 import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { isHomeBranch } from '../mod/io/home-branch.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const setUp: WrittenThing = {

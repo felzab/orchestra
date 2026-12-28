@@ -1,7 +1,7 @@
 // Which service syncs a folder, and whether the person has answered for it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { isAnswered, syncedOf } from '../mod/io/synced.ts'
 import { data, makeCaller, recorded, run } from './caller.ts'
 import { type Given, makeEngine } from './engine.ts'

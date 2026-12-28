@@ -2,7 +2,7 @@
 // Whether a call is judged at all is held by own-calls.test.ts, and what passes a refusal by settle-refusal.test.ts.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { guardShell } from '../mod/events/shell-guards.ts'
 import { guardTexts } from '../mod/text/shell-guards.ts'
 import { agentFiles, makeCaller, me, run, withGit, worked } from './caller.ts'

@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { fenceOf } from '../mod/core/report.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, worked } from './caller.ts'
@@ -60,7 +60,7 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
     made.push(call)
     return Promise.resolve({ result: 'started' })
   }
-  return { result: await answerAgentCall($, e, run(goOn), holds, startSteps($)), made }
+  return { result: await answerAgentCall($, e, run(goOn), holds), made }
 }
 
 /** A spawn that starts the ended agent `a1` again by a message. */
@@ -84,7 +84,7 @@ async function resume($: EngineInterface, holds: readonly DispatchHold[], { prom
     starts.push(input)
     return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
   }
-  return { result: await answerSpawn($, e, run(goOn), holds, startSteps($)), starts }
+  return { result: await answerSpawn($, e, run(goOn), holds), starts }
 }
 
 /** A message as `SendMessage` records it in the messages file, below its heading of `at`. */

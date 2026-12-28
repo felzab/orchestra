@@ -2,7 +2,7 @@
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Answer, JsonObject, JsonValue } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { gateStand } from '../mod/ops/gate-stand.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'

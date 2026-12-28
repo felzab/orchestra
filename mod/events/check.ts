@@ -9,10 +9,10 @@ import { type FileCall, fileCallOf, globCallOf, shellCallOf } from '../core/tool
 import type { GoingOn, Scope } from '../core/types.ts'
 import { allowOpen } from '../core/verdict.ts'
 import { isOwnAgent } from '../io/agents.ts'
+import { judgeFile } from '../io/file-rules.ts'
 import { isForEveryProject, placesOf, workAt } from '../io/own-places.ts'
+import { makeScope } from '../io/scope.ts'
 import { spellOrNull } from '../io/workspace.ts'
-import { judgeFile } from './file-rules.ts'
-import { makeScope } from './session.ts'
 import { fenceShell } from './shell-fence.ts'
 
 /**

@@ -4,7 +4,6 @@
 import type { AgentReportInput, AgentSpawnInput, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { StartSteps } from '../mod/core/types.ts'
 import { holdPrompt } from '../mod/events/away.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
@@ -25,12 +24,6 @@ interface Listed {
   parentId?: string
   startTime: number
   lastRequest?: { at: number }
-}
-
-const steps: StartSteps = {
-  mayRun: () => Promise.resolve('refused'),
-  treeOf: () => Promise.reject(new Error('no tree')),
-  setUpNote: () => Promise.resolve(null),
 }
 
 /** The work `shop` with CHECK, `a1`, and CHECK-2, `a2`. A command in `tasks` runs until it is stopped. */
@@ -83,7 +76,6 @@ const resume = ({ $ }: Folder, agentId: string) =>
     } as unknown as AgentSpawnInput,
     going(() => Promise.resolve({ model: 'opus', agentId })),
     [],
-    steps,
   )
 
 /** Moves the clock, and lets what the timer began come to its end. */

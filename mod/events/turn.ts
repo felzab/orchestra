@@ -2,16 +2,15 @@
 import type { EngineInterface, PromptSubmitInput, TurnStartInput } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { isFromPerson } from '../core/holder.ts'
-import type { Scope } from '../core/types.ts'
+import type { Run, Scope } from '../core/types.ts'
+import { endAway } from '../io/away.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { noteTurn } from '../io/holder.ts'
+import { makeScope } from '../io/scope.ts'
 import { takeNote } from '../io/tree-fallback.ts'
-import type { Run } from '../ops/do.ts'
 import { awayTexts } from '../text/away.ts'
 import { takeBlock } from './answers.ts'
-import { endAway } from './away.ts'
 import { stepBack, workToLose } from './holder.ts'
-import { makeScope } from './session.ts'
 
 /** What of a prompt goes on changed. */
 interface PromptChange {

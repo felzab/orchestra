@@ -127,14 +127,15 @@ export interface Roots {
   readonly cache: string
 }
 
-/**
- * What the handler of an event is handed where it goes on by itself: the signal of its event, the time it has, the way to
- * tell `guard` its scope, and the rest of the chain, which it calls once, with the event as it is or changed.
- */
-export interface GoingOn<E, R> {
+/** What the handler of an event is handed: the signal of its event, the time it has, and the way to tell `guard` its scope. */
+export interface Run {
   readonly signal: AbortSignal
   readonly budget: { readonly remainingMs: number }
   readonly know: (scope: Scope) => void
+}
+
+/** The same for one that goes on by itself, by the rest of the chain, which it calls once, with the event as it is or changed. */
+export interface GoingOn<E, R> extends Run {
   readonly goOn: (e: E) => Promise<R>
 }
 
@@ -213,22 +214,7 @@ export interface AskedTree {
  */
 export type Approval = 'allowed' | 'refused' | 'unasked'
 
-/**
- * What the start of an agent asks of the modules that keep its tree. Built by a function that takes `$`, each entry closing
- * over it.
- */
-export interface StartSteps {
-  /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
-  readonly mayRun: (scope: Noting, command: string) => Promise<Approval>
-  readonly treeOf: (asked: AskedTree) => Promise<AgentTree>
-  /**
-   * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
-   * got a tree.
-   */
-  readonly setUpNote: (agentId: string) => Promise<string | null>
-}
-
-// Lists a later session adds a line to. An entry's place in its list is its place in the order.
+// Lists, in which an entry's place is its place in the order
 
 /** A part of what `status` prints or of the view `begin` answers with. */
 export interface Section {

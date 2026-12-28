@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { agentFiles, cutAt, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 

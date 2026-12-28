@@ -58,6 +58,18 @@ export function spellOrNull($: EngineInterface, path: string): Promise<string | 
   return spellPath($, path).catch(() => null)
 }
 
+/** The path as a tool of Claude Code's reads it: `~` as the home folder, and a relative one from the caller's own folder. */
+export async function wholePath($: EngineInterface, path: string): Promise<string> {
+  const { platform } = await $.session.info()
+  const isWindows = platform === 'windows'
+  if (/^~(?:$|[\\/])/.test(path)) {
+    const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+    return `${home ?? ''}${path.slice(1)}`
+  }
+  const isWhole = (isWindows ? /^(?:[\\/]|[A-Za-z]:)/ : /^\//).test(path)
+  return isWhole ? path : `${await $.session.cwd()}/${path}`
+}
+
 export interface Branches {
   /** Those here, and those of a remote without the remote's name. Outside git there are none. */
   readonly branches: readonly string[]

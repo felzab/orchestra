@@ -11,10 +11,8 @@ import type {
 import { expect, test } from 'claude-code/testing'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
-import type { AgentTree } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolate.ts'
-import { startSteps } from '../mod/ops/registry.ts'
+import { answerIsolate, startInTurn } from '../mod/events/isolate.ts'
 import { headTexts } from '../mod/text/check.ts'
 import { agentFiles, cutAt, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
@@ -26,8 +24,7 @@ const path = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
 const exclude = '/shop/.git/info/exclude'
 const refusal = { deny: 'Cannot create agent worktree: not in a git repository' }
-const own: AgentTree = { agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
-const ownAnswer = { path, vcs: 'orchestra', branch, revision: 'beef' }
+const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.txt'
 
 interface Case {
   readonly given?: Given
@@ -36,12 +33,16 @@ interface Case {
   readonly e?: Partial<VcsIsolateInput>
   /** What Claude Code answers. Without one it makes the tree. */
   readonly beneath?: VcsIsolateResult
-  readonly made?: Awaited<ReturnType<TreeSteps['makeTree']>>
+  /** Git's own words where it makes no tree either. */
+  readonly gitRefuses?: string
 }
 
-/** A project in which an agent is about to get its tree, and each step of the making in its order. */
-function project({ given = worked(me), isHeld = true, hasGit = true, e = {}, beneath, made = own }: Case = {}) {
-  const engine = makeCaller(given)
+/**
+ * A project whose set-up nobody has said yes to, in which an agent is about to get its tree. `calls` holds each step of the
+ * making in its order: the line in git's exclude file, the line in the log, Claude Code's own making, git's and the set-up.
+ */
+function project({ given = worked(me), isHeld = true, hasGit = true, e = {}, beneath, gitRefuses }: Case = {}) {
+  const engine = makeCaller({ ...given, files: { '/shop/.claude/orchestra/config.json': '{"tree.setup":"pnpm install"}', ...given.files } })
   if (isHeld) engine.state.set('heldWork', 'shop')
   const git = makeGit(engine.files)
   if (hasGit) {
@@ -49,35 +50,41 @@ function project({ given = worked(me), isHeld = true, hasGit = true, e = {}, ben
     git.run('/shop', ['add', '--', 'a.txt'])
     git.run('/shop', ['commit', '-m', 'one'])
   }
-  const { $ } = withGit(engine, git)
+  const inGit = withGit(engine, git).$
   const calls: string[] = []
   const answers: VcsIsolateResult[] = []
-  /** What stands by now of what has to stand before a step. */
-  const stands = () => [...(engine.files.has(exclude) ? ['excluded'] : []), ...logged(engine)].join(' ')
+  const write = async (file: string, text: string): Promise<void> => {
+    await inGit.fs.write(file, text)
+    if (file === exclude) calls.push('excluded')
+  }
+  // Each file of orchestra's own is written beside its place first.
+  const rename = async (from: string, to: string): Promise<void> => {
+    await inGit.fs.rename(from, to)
+    if (to === setUp) calls.push('set up')
+    if (to.includes('/log/') && logged(engine).at(-1) === 'treeMade') calls.push('noted')
+  }
+  const process = {
+    run: (argv: readonly string[], init: object) => {
+      if (!argv.includes('add')) return inGit.process.run([...argv], init)
+      calls.push('made by git')
+      if (gitRefuses !== undefined) return Promise.resolve({ exitCode: 128, stdout: '', stderr: gitRefuses })
+      return inGit.process.run([...argv], init)
+    },
+  }
+  const session = { ...inGit.session, append: () => Promise.resolve() }
+  const $ = { ...inGit, fs: { ...inGit.fs, write, rename }, process, session } as unknown as EngineInterface
   const goOn = () => {
-    calls.push(`next: ${stands()}`)
+    calls.push('made')
     if (beneath === undefined) git.run('/shop', ['worktree', 'add', '-b', branch, path])
     const answer = beneath ?? { path, vcs: 'git', branch }
     answers.push(answer)
     return Promise.resolve(answer)
   }
-  const steps: TreeSteps = {
-    setUpTree: (_scope, tree) => {
-      calls.push(`setUpTree ${tree.path}: ${stands()}`)
-      return Promise.resolve()
-    },
-    makeTree: (_scope, agentId) => {
-      calls.push(`makeTree ${agentId}: ${stands()}`)
-      return Promise.resolve(made)
-    },
-    remakeTree: (_scope, { name }) => {
-      calls.push(`remakeTree ${name}`)
-      return Promise.resolve(made)
-    },
-  }
   const isolate = (on: EngineInterface = $, signal = run.signal) =>
-    answerIsolate(on, { ...event, ...e }, { ...run, signal, goOn }, steps)
-  return { ...engine, $, git, calls, answers, isolate }
+    answerIsolate(on, { ...event, ...e }, { ...run, signal, goOn })
+  /** The answer for a tree of orchestra's own, which begins at the session's commit. */
+  const ownAnswer = { path, vcs: 'orchestra', branch, revision: git.commitOf('main') }
+  return { ...engine, $, git, calls, answers, isolate, ownAnswer }
 }
 
 const linesIn = ({ files }: Pick<ReturnType<typeof project>, 'files'>): LogLine[] =>
@@ -97,33 +104,34 @@ test("a session's own tree, and any tree where no session is live, are Claude Co
     { given: worked(me, { end: recorded.createdAt }) },
   ] as const) {
     const { isolate, calls, answers, steps } = project(one)
-    expect([await isolate(), calls, steps]).toEqual([answers[0], ['next: '], []])
+    expect([await isolate(), calls, steps]).toEqual([answers[0], ['made'], []])
   }
 })
 
 test("in a live session Claude Code's tree is kept out of git, made, noted and set up, and answered as it came", async () => {
   const one = project()
   expect(await one.isolate()).toBe(one.answers[0])
-  expect(one.calls).toEqual(['next: excluded', `setUpTree ${path}: excluded treeMade`])
+  expect(one.calls).toEqual(['excluded', 'made', 'noted', 'set up'])
   expect(linesIn(one)).toMatchObject([{ agentId: 'a7', path, branch, commit: one.git.commitOf('main'), isOurs: false }])
 })
 
 test('orchestra makes the tree where the base is another, where Claude Code refuses, and anew where it is gone', async () => {
+  const own = ['noted', 'made by git', 'set up']
   for (const [given, calls] of [
-    [{ e: { base: 'fresh' } }, ['makeTree a7: excluded']],
-    [{ beneath: refusal }, ['next: excluded', 'makeTree a7: excluded']],
-    [{ given: { files: { ...worked(me).files, ...agentFiles('a7', 'CHECK') } } }, ['remakeTree CHECK']],
+    [{ e: { base: 'fresh' } }, ['excluded', ...own]],
+    [{ beneath: refusal }, ['excluded', 'made', ...own]],
+    [{ given: { files: { ...worked(me).files, ...agentFiles('a7', 'CHECK') } } }, own],
   ] as const) {
     const one = project(given)
-    // It comes back noted and set up, so neither is done again.
-    expect([await one.isolate(), one.calls, logged(one)]).toEqual([ownAnswer, calls, []])
+    expect([await one.isolate(), one.calls]).toEqual([one.ownAnswer, calls])
+    expect(linesIn(one)).toMatchObject([{ agentId: 'a7', path, branch, isOurs: true }])
   }
 })
 
 test("a dispatch from another checkout than the session's gets a tree of the session's commit", async () => {
   const one = project({ e: { from: '/shop/.claude/worktrees/agent-a1' } })
   one.git.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
-  expect([await one.isolate(), one.calls]).toEqual([ownAnswer, ['makeTree a7: excluded']])
+  expect([await one.isolate(), one.calls]).toEqual([one.ownAnswer, ['excluded', 'noted', 'made by git', 'set up']])
 
   // A folder below the session's checkout is the same checkout.
   const below = project({
@@ -131,11 +139,11 @@ test("a dispatch from another checkout than the session's gets a tree of the ses
     given: { files: { ...worked(me).files, '/shop/src/till.ts': '' } },
   })
   await below.isolate()
-  expect(below.calls[0]).toBe('next: excluded')
+  expect(below.calls.slice(0, 2)).toEqual(['excluded', 'made'])
 })
 
 test('a refusal is handed on as it came without git, and for an agent of no record that had a tree before', async () => {
-  const noted = { at: recorded.createdAt, kind: 'treeMade', session: 'shop-1', conversation: me, ...own }
+  const noted = { at: recorded.createdAt, kind: 'treeMade', session: 'shop-1', conversation: me, agentId: 'a7', path, branch, commit: 'beef', isOurs: true }
   const log = { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(noted)}\n` }
   for (const given of [
     { hasGit: false, beneath: refusal },
@@ -143,14 +151,14 @@ test('a refusal is handed on as it came without git, and for an agent of no reco
     { beneath: refusal, given: { files: { ...worked(me).files, ...log } } },
   ] as const) {
     const { isolate, calls } = project(given)
-    expect([await isolate(), calls.length]).toEqual([refusal, 1])
+    expect([await isolate(), calls.filter((one) => one !== 'excluded')]).toEqual([refusal, ['made']])
   }
 })
 
 test("where git makes no tree either, the agent's start is refused in git's words, behind Claude Code's reason", async () => {
-  const made = { refusal: 'fatal: could not create work tree dir' }
-  expect(await project({ e: { base: 'fresh' }, made }).isolate()).toEqual({ deny: made.refusal })
-  expect(await project({ beneath: refusal, made }).isolate()).toEqual({ deny: `${refusal.deny}\n${made.refusal}` })
+  const gitRefuses = 'fatal: could not create work tree dir'
+  expect(await project({ e: { base: 'fresh' }, gitRefuses }).isolate()).toEqual({ deny: gitRefuses })
+  expect(await project({ beneath: refusal, gitRefuses }).isolate()).toEqual({ deny: `${refusal.deny}\n${gitRefuses}` })
 })
 
 test('an agent that goes on in a new process keeps its tree, which is not set up or noted a second time', async () => {
@@ -165,7 +173,7 @@ test('an exclude file or a log that cannot be written keeps no agent from its tr
     const one = project()
     one.holdFile(shut, 'EPERM', Infinity)
     expect(await one.isolate()).toBe(one.answers[0])
-    expect([shut, one.calls.length, faultsIn(one).length]).toEqual([shut, 2, 1])
+    expect([shut, one.calls, faultsIn(one).length]).toEqual([shut, ['made', shut === exclude ? 'noted' : 'excluded', 'set up'].sort(), 1])
   }
 })
 
@@ -252,10 +260,10 @@ test('each of several agents that start at once is set up at the commit its own 
       arrived += 1
       if (arrived === calls.length) begin()
       await together
-      const { agentId } = await answerSpawn($, spawn, going(spawned), [], startSteps($))
+      const { agentId } = await answerSpawn($, spawn, going(spawned), [])
       return { result: agentId ?? 'none' }
     }
-    return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [], startSteps($))
+    return answerAgentCall($, call as unknown as ToolCallInput, going(goOn), [])
   }
   const started = await Promise.all(calls.map(start))
   expect(started.map(({ result }) => result)).toEqual(calls.map(([id]) => id))

@@ -5,6 +5,7 @@ import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
 import { agentsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
+import type { WaitsFor } from '../core/silence.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
 import { hasEnded, isUnderWay, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
@@ -63,7 +64,7 @@ async function describeAgents(
 /** An agent at work: what it waits for once its turn is over, and the minutes since it was last heard from, `null` where no time is known. */
 interface AtWork {
   readonly record: Helper
-  readonly waitsFor: 'command' | 'agent' | null
+  readonly waitsFor: WaitsFor
   readonly quiet: number | null
 }
 
@@ -104,7 +105,7 @@ export async function findAgents(
  * What the agent waits for once its turn is over, or `null` for one at work. Claude Code says `waiting` of both and names
  * the agent that sent out another beside that one.
  */
-export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): 'command' | 'agent' | null {
+export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): WaitsFor {
   if (!listed.some(({ id, status }) => id === agentId && status === 'waiting')) return null
   return listed.some(({ parentId, status }) => parentId === agentId && !hasEnded(status)) ? 'agent' : 'command'
 }

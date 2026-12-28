@@ -26,12 +26,12 @@ import {
   type Work,
 } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
-import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
+import { refusedTools } from './refused-tools.ts'
 import { isSandboxed } from './sandbox.ts'
 import { readEntries, readLines } from './store.ts'
 import { waitingPlace } from './waiting.ts'

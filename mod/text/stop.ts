@@ -13,7 +13,7 @@ const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(c
 const faultWhileStopped = 'Nothing new starts until the person goes on, and orchestra had a fault of its own'
 
 export const stopTexts = {
-  // The words of the registry's entry of `stop`, which the reply and the page of commands take from there
+  // What `stop` does and how it differs from the stop button, for its reply and for docs/commands.md
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
   /** The words for several agents, and their form for one. */
   kept: (count: number): string =>
@@ -27,7 +27,7 @@ export const stopTexts = {
     'The stop button, or Esc in a terminal, ends the turn that is running, and in some places its agents too. ' +
     "/orchestra:stop stops every agent of orchestra's.",
   afterTurn: 'Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal.',
-  /** The two steps of a change of account, which every reply and every text of `/orchestra:stop finish` takes from there. */
+  /** The two steps of a change of account, for every reply and every text of `/orchestra:stop finish`. */
   steps: [
     '1. Change the account: in the desktop app, choose "Log out" in the app menu and log in with the other account; in a terminal, type /login.',
     '2. Type /orchestra:start; in the app, in a new conversation in this folder.',

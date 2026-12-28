@@ -3,11 +3,10 @@ import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
-import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
-import { mainCheckoutOf } from '../io/own-places.ts'
-import { spellOrNull, spellPath } from '../io/workspace.ts'
+import { mayHoldRules, ruleFor } from './deny-rules.ts'
+import { mainCheckoutOf } from './own-places.ts'
+import { spellOrNull, spellPath, wholePath } from './workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
-import { wholePath } from './edit-fence.ts'
 
 /**
  * What a rule of the person's says of an agent's call on a copied file, with the sentence for it, or `null` for none. A

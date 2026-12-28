@@ -2,8 +2,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, ProcessSpawnChunk, ProcessSpawnRequest, ProcessSpawnResult } from 'claude-code'
 import { toHex } from '../mod/core/time.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { runProject } from '../mod/io/project-command.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 

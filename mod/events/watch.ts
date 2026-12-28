@@ -6,6 +6,7 @@
 import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
 import { onOneLine } from '../core/one-line.ts'
 import { workFolder } from '../core/paths.ts'
+import { isTooSilent } from '../core/silence.ts'
 import { canBeOwn, findRunning, hasEnded } from '../io/agents.ts'
 import { findRoots } from '../io/store.ts'
 import { waitsFor } from '../ops/agents-section.ts'
@@ -16,11 +17,6 @@ import { askPart } from './turn.ts'
 
 const minute = 60_000
 const pause = 5 * minute
-/**
- * How long an agent may give no sign. Of 9,843 agents no sound one was silent for longer than 16 minutes at work, and none
- * for longer than 81 while it waited for a command of its own.
- */
-export const longest = { atWork: 20 * minute, waiting: 90 * minute }
 
 let timer: { readonly cancel: () => void } | null = null
 let lookedAt = 0
@@ -65,9 +61,7 @@ async function look($: EngineInterface): Promise<void> {
   const found = agents.flatMap(({ agentId, name }) => {
     const silence = silences.get(agentId)
     const awaited = waitsFor(listed, agentId)
-    // The agent it waits for is looked at itself.
-    if (silence === undefined || silence.isNamed || awaited === 'agent') return []
-    if (silence.awake < (awaited === null ? longest.atWork : longest.waiting)) return []
+    if (silence === undefined || silence.isNamed || !isTooSilent(silence.awake, awaited)) return []
     const minutes = Math.floor(silence.awake / minute)
     const prompt = lastPrompts.get(agentId)
     const sentence =

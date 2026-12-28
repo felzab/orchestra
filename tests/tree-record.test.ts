@@ -1,7 +1,7 @@
 // Which tree belongs to which agent.
 import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { noteTree, treeOf } from '../mod/io/tree-record.ts'
 import { agentFiles, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'

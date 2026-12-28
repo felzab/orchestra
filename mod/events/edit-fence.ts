@@ -6,7 +6,7 @@ import type { FileCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
 import { git } from '../io/git.ts'
 import { mainCheckoutOf, placesOf } from '../io/own-places.ts'
-import { spellOrNull, spellPath } from '../io/workspace.ts'
+import { spellOrNull, spellPath, wholePath } from '../io/workspace.ts'
 import { editFenceSteps, editFenceTexts } from '../text/edit-fence.ts'
 
 /** Why this change is refused: an agent's outside its places, or the coordinator's beside its worktree; or `null`. */
@@ -49,18 +49,6 @@ export async function copyFor(
  */
 const isFileOf = (checkout: string, path: string): boolean =>
   liesIn(path, checkout) && !['.claude/worktrees', '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
-
-/** The path as the tool reads it: `~` as the home folder, and a relative one from the caller's own folder. */
-export async function wholePath($: EngineInterface, path: string): Promise<string> {
-  const { platform } = await $.session.info()
-  const isWindows = platform === 'windows'
-  if (/^~(?:$|[\\/])/.test(path)) {
-    const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-    return `${home ?? ''}${path.slice(1)}`
-  }
-  const isWhole = (isWindows ? /^(?:[\\/]|[A-Za-z]:)/ : /^\//).test(path)
-  return isWhole ? path : `${await $.session.cwd()}/${path}`
-}
 
 /**
  * Where the session runs in a linked worktree and the path is a file of the main checkout, that file's copy in the

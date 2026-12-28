@@ -1,8 +1,8 @@
 // The set-up of a tree by the project's command, and what is kept of it.
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { keepSetUp, setUpNote, setUpTree } from '../mod/io/tree-setup.ts'
 import { agentFiles, data, faultsIn, held, makeCaller, me, run, worked } from './caller.ts'
 

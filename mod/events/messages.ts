@@ -18,13 +18,13 @@ import {
   recordUndelivered,
   undeliveredLine,
 } from '../io/messages.ts'
+import { makeScope } from '../io/scope.ts'
 import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { orderFreshCheck } from '../ops/fresh-check.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
 import { checkSteps } from '../text/check.ts'
 import { mustStayAsMade } from './dispatch.ts'
-import { makeScope } from './session.ts'
 
 /** The address of the main conversation, as `SendMessage` takes it. */
 const main = 'main'

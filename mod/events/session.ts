@@ -1,96 +1,16 @@
-// The start and the end of a session, and where a conversation stands.
+// The start of a session.
 import type { EngineInterface } from 'claude-code'
 import { refusedCallIn } from '../core/fault.ts'
-import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
-import type { Scope, Written } from '../core/types.ts'
-import { lookFor } from '../io/agents.ts'
+import type { Scope } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { look, markGone, readHeld } from '../io/holder.ts'
-import { findRoots } from '../io/store.ts'
-import { step } from '../io/work.ts'
+import { markGone, readHeld } from '../io/holder.ts'
+import { setOffered } from '../io/offered.ts'
+import { noteRefusedTools, type RefusedTool } from '../io/refused-tools.ts'
 import { findWorks } from '../io/works.ts'
-import { findWorkspace } from '../io/workspace.ts'
-import type { Run } from '../ops/do.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
-import { setOffered } from './offer.ts'
-
-/**
- * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
- * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone. Of the
- * 40 seconds a command has it leaves the waits below 30.
- */
-const patience = 0.7
-
-const spelled = new Map<string, string>()
-
-/**
- * The conversation's folder in one spelling, which a process works out once for each: that asks git and lists every
- * folder above, and each handler needs it. An answer git refused is not kept, since the person may set that right.
- */
-async function spellRoot($: EngineInterface, root: string): Promise<string> {
-  const known = spelled.get(root)
-  if (known !== undefined) return known
-  const { path, gitRefusal } = await findWorkspace($, root)
-  if (gitRefusal === null) spelled.set(root, path)
-  return path
-}
-
-/** Where the conversation stands, for one handler. */
-export async function makeScope(
-  $: EngineInterface,
-  { signal, budget }: Pick<Run, 'signal' | 'budget'>,
-): Promise<Scope> {
-  const roots = await step("find orchestra's folders", () => findRoots($))
-  // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
-  const [path, conversation] = await step('find the folder', async () => [
-    await spellRoot($, await $.session.root()),
-    await $.session.id(),
-  ])
-  const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
-  const scope: Scope = {
-    place,
-    signal,
-    patience: { msLeft: budget.remainingMs * patience },
-    whatBars: () => whatBars($, scope),
-  }
-  return scope
-}
-
-/**
- * The same scope, for writes made for an agent that the conversation `dispatcher` sent out, as its entry of `started/`
- * names it: after a clear, nothing is written into a work whose folder's file names another conversation.
- */
-export function scopeFor($: EngineInterface, scope: Scope, dispatcher: string): Scope {
-  return { ...scope, whatBars: () => whatBars($, scope, dispatcher) }
-}
-
-async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {
-  const standing = dispatcher === undefined ? await look($, scope) : await lookFor($, scope, dispatcher)
-  switch (standing.kind) {
-    case 'holds':
-    case 'stranger':
-      return null
-    case 'replaced':
-      return { kind: 'stopped' }
-    case 'unknown':
-      return { kind: 'unreadable', file: standing.file }
-  }
-}
 
 // The tools
-
-/** A tool that Claude Code did not take, above all where a company allows none. */
-export interface RefusedTool {
-  readonly operation: string
-  /** What Claude Code said, which is shown as a quotation. */
-  readonly reason: string
-}
-
-let refused: readonly RefusedTool[] = []
-
-/** The tools refused at this session's start. */
-export const refusedTools = (): readonly RefusedTool[] => refused
 
 /**
  * Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. None is
@@ -110,7 +30,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
       showFault($, place, await recordFault($, null, error, place))
     }
   }
-  refused = found
+  noteRefusedTools(found)
 }
 
 // The work this conversation holds

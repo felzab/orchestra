@@ -2,7 +2,6 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { matchQuestion } from '../mod/core/questions.ts'
 import { timeAt } from '../mod/core/time.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { openEntry, readOpen } from '../mod/io/ledger.ts'
 import {
   closeByRuling,
@@ -11,6 +10,7 @@ import {
   type PersonQuestion,
   readForPerson,
 } from '../mod/io/questions.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
 

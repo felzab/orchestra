@@ -18,8 +18,7 @@ import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
-import { stop } from '../mod/ops/stop.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
@@ -264,26 +263,6 @@ test('after a clear, a stop and going on take the folder from the conversation c
   }
 })
 
-test("a word changed in the registry's entry changes the reply of stop and of switch", async () => {
-  const words = {
-    ...stopWords(),
-    kept: (count: number) => `All is kept, ${String(count)} times.`,
-    noneStarts: 'Silence.',
-    howToGoOn: 'Whistle.',
-    atOnce: 'Press the big red button.',
-    steps: '1. Ring the bell.',
-  }
-  const busy = folderOf(agentOf('a1', 'CHECK'), [{ id: 'a1', status: 'running' }])
-  const ofOne = await answerCall(busy.$, { operations: [stop(busy.$, words)] }, callOf('stop', 'coordinator'), run)
-  expect(ofOne.text).toEndWith('\n\nAll is kept, 1 times.\n\nWhistle.\n\nPress the big red button.')
-  const folder = folderOf()
-  const registry = { operations: [stop(folder.$, words)] }
-  const stopped = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
-  expect(stopped.text).toEndWith('\n\nSilence.\n\nWhistle.\n\nPress the big red button.')
-  const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
-  expect(switched.text).toEndWith(`Then:\n1. Ring the bell.\n\n${stopTexts.goOnAfterAll}`)
-})
-
 // The change of account
 
 /** What the person typed, as a page of its own. */
@@ -379,9 +358,7 @@ const resume = ($: EngineInterface, agentId: string, started: () => void = () =>
       started()
       return Promise.resolve({ model: 'claude-opus-5-5', agentId })
     }),
-    makeRegistry($).dispatchHolds,
-    startSteps($),
-  )
+    makeRegistry($).dispatchHolds)
 
 test('the stop of the session holds a message where another conversation holds the folder', async () => {
   const folder = ordered({ stoppedAt: timeAt(now) })
@@ -415,9 +392,7 @@ test('while the stop stands a check and a message wait in the ledger, and once t
         starts.push('CHECK-5')
         return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
       }),
-      holds,
-      startSteps(folder.$),
-    )
+      holds)
   const call = () =>
     answerAgentCall(
       folder.$,
@@ -426,9 +401,7 @@ test('while the stop stands a check and a message wait in the ledger, and once t
         await spawnOf(e)
         return { result: 'started' }
       }),
-      holds,
-      startSteps(folder.$),
-    )
+      holds)
   const startAll = async () => {
     return [(await call()).deny, (await resume(folder.$, 'a1', () => starts.push('a1'))).deny]
   }

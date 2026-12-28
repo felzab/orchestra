@@ -9,6 +9,7 @@ import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { askInParts } from '../io/long-question.ts'
+import { isOffered } from '../io/offered.ts'
 import {
   countCommits,
   hitsInPush,
@@ -24,7 +25,6 @@ import { gateStand } from '../ops/gate-stand.ts'
 import { commandStrings } from '../text/commands.ts'
 import { pushTexts } from '../text/push-check.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { isOffered } from './offer.ts'
 
 interface Call {
   readonly tool: string

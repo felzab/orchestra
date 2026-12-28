@@ -15,9 +15,9 @@ import {
   type LedgerEntry, type WaitingEntry,
   type Work
 } from '../core/records.ts'
+import { isTooSilent } from '../core/silence.ts'
+import { stagesOf } from '../core/stages.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { longest } from '../events/watch.ts'
-import { goesOnByItself } from '../events/week-stop.ts'
 import { runs } from '../io/agents.ts'
 import { findPageFile, findWaiting, stillOpen } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
@@ -25,7 +25,7 @@ import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
-import { readStand, type WeekStand } from '../io/week-held.ts'
+import { goesOnByItself, readStand, type WeekStand } from '../io/week-held.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
@@ -33,7 +33,6 @@ import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection, findAgents } from './agents-section.ts'
-import { stagesOf } from './begin.ts'
 import { branchSection } from './branch-section.ts'
 import { sayStand } from './end-check.ts'
 import { endBeside } from './estimate.ts'
@@ -336,10 +335,7 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short): Promise<
   const work = here.kind === 'open' ? here.work : null
   const { page, own, onceSaid, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
   const say = (entry: (typeof own)[number]): string => short.of(entry.text, entry.work ?? null)
-  // One that waits for another agent is as sound as that one.
-  const silent = (agents?.running ?? []).flatMap(({ quiet, waitsFor }) =>
-    quiet !== null && waitsFor !== 'agent' && quiet * 60_000 >= (waitsFor === null ? longest.atWork : longest.waiting) ? [quiet] : [],
-  )
+  const silent = (agents?.running ?? []).flatMap(({ quiet, waitsFor }) => (quiet !== null && isTooSilent(quiet * 60_000, waitsFor) ? [quiet] : []))
   const ofWork = [
     ...(silent.length === 0 ? [] : [short.noSign(Math.min(...silent))]),
     ...(isStopped ? [short.isStopped] : []),

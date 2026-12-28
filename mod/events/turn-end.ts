@@ -1,14 +1,15 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
+import type { Run } from '../core/types.ts'
 import { findLiveSession } from '../io/holder.ts'
-import type { Run } from '../ops/do.ts'
+import { makeScope } from '../io/scope.ts'
+import { noteTold, readTold } from '../io/told.ts'
 import { opening } from '../text/due.ts'
 import { estimateTexts } from '../text/estimate.ts'
 import { tellNothingRuns } from './away.ts'
 import { dueLine } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
-import { makeScope } from './session.ts'
 import { askPart } from './turn.ts'
 import { weekLine } from './week-stop.ts'
 
@@ -87,12 +88,8 @@ async function submit(
       isIn = (await $.prompt.submit({ text })).drop === undefined
     } finally {
       if (!isIn && JSON.stringify(await readTold($)) === JSON.stringify(after)) {
-        await $.state.set({ plugin: 'orchestra', key: 'toldDue' }, [...before])
+        await noteTold($, before)
       }
     }
   })
-}
-
-async function readTold($: EngineInterface): Promise<readonly string[]> {
-  return (await $.state.get({ plugin: 'orchestra', key: 'toldDue' })).value ?? []
 }

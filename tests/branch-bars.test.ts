@@ -1,8 +1,8 @@
 // What bars a `gate` and a commit of the project's settings.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { makeScope } from '../mod/events/session.ts'
 import { barOf } from '../mod/io/branch-bars.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'

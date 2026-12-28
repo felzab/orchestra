@@ -64,8 +64,8 @@ export function startParts($: EngineInterface, view: View): readonly Section[] {
   return [
     ...baseParts($, view),
     { name: 'waiting list', lines: (scope) => listLeft($, scope) },
-    ...weekParts($, view),
-    ...setUpParts($, view),
+    ...weekParts($),
+    ...setUpParts($),
   ]
 }
 

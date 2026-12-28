@@ -14,7 +14,7 @@ import { reportFile } from '../mod/core/paths.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
-import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { data, makeCaller, me, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -72,7 +72,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    const result = await answerSpawn($, e, going(goOn), makeRegistry($).dispatchHolds, startSteps($))
+    const result = await answerSpawn($, e, going(goOn), makeRegistry($).dispatchHolds)
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }
