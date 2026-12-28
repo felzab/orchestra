@@ -11,8 +11,8 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
-const toAuto = 'Switch to auto mode now, and then write "I\'m leaving": Claude then takes up what was refused meanwhile.'
-const asksForAll = `In this mode Claude can change no file and run almost no command until you are back, so hardly anything goes on. ${toAuto}`
+const toAuto = 'Switch to auto mode now, and then write "I\'m leaving": Claude then takes up what did not run meanwhile.'
+const asksForAll = `In this mode Claude can change no file until you are back, so hardly anything goes on. ${toAuto}`
 
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
 const toHear =
@@ -73,7 +73,7 @@ export const awayTexts = {
   modes: {
     default: asksForAll,
     plan: asksForAll,
-    acceptEdits: `In this mode Claude can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
+    acceptEdits: `In this mode Claude can change files, but a command you have not allowed, such as the project's tests, does not run until you are back. ${toAuto}`,
   } as Readonly<Partial<Record<string, string>>>,
   /** By where the person changes that setting of Claude Code's, since nothing says that the app's `/config` holds it. */
   phone: {

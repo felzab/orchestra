@@ -104,8 +104,8 @@ test('the reply says what goes on and what is held, and more where it is the fir
   expect(await reply()).toEqual([...plain, awayTexts.stillHere])
   // In accept-edits mode an agent changes files, and each command without an allow rule still asks.
   for (const [mode, says] of [
-    ['default', 'change no file and run almost no command'],
-    ['plan', 'change no file and run almost no command'],
+    ['default', 'change no file until you are back'],
+    ['plan', 'change no file until you are back'],
     ['acceptEdits', 'a command you have not allowed'],
     ['auto', null],
   ] as const) {
