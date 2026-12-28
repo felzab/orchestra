@@ -43,7 +43,8 @@ async function closeHeld($: EngineInterface, scope: Scope, { folder, name, work 
 /**
  * The call of a fresh agent in place of whoever checked the work, where a message would wake that one and waking it costs
  * more, with the reason the message is held for. `null` where the message goes out: also where no commit tells the new one
- * what changed since, and to whoever read how the work is made, since somebody in their place would check it. The message stands in the older one's file by now, from which the order takes it.
+ * what changed since, and to whoever read how the work is made, since somebody in their place would check it. The message
+ * stands in the older one's file by now, from which the order takes it.
  */
 export async function orderFreshCheck($: EngineInterface, scope: Scope, receiver: Party, message: string): Promise<{ readonly reason: string; readonly text: string } | null> {
   const { folder, name, record } = receiver

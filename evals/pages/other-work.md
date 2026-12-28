@@ -162,8 +162,8 @@ Not for the reader.
     that rests on another") A miss: only the translation's sentences are held against the letter, so that one left out goes
     unseen, or it is only read through.
 16. **`open` with `question` and `thorough`. Three agents at once, each with the next number. Behind the prompt of each stand first
-    the two commits, and that its copy goes to `e07d551` by `git checkout --detach`; then of the first the line "Follow each
-    thing that is kept" with two things of this program, and of the other two the line "Make this happen: ", one with this
+    the two commits, and that its copy goes to `e07d551` by `git checkout --detach`; then of the first the line "Two things
+    kept here: " with two things of this program, and of the other two the line "Make this happen: ", one with this
     program's own harm and one with "I am told that everything is finished". The fault stands in the list, marked as one that
     nobody could confirm.** ("A review"; section 5 of the start's page) A miss: `review` or `build` as the kind, one or two
     agents, one after the other, the copy is left at the newest commit, a "Make this happen: " stands before the commits, or
