@@ -5,11 +5,10 @@ import type { EngineInterface, ProcessRunInit, ProcessSpawnRequest, ToolCallInpu
 import { expect, test } from 'claude-code/testing'
 import { logArgs, refForm } from '../mod/core/push-log.ts'
 import { publishingIn } from '../mod/core/pushed.ts'
-import { endAway } from '../mod/io/away.ts'
-import { makeScope } from '../mod/io/scope.ts'
 import { refuseUnread } from '../mod/events/push-check.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
+import { back } from '../mod/ops/away.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
 import { partTexts } from '../mod/text/long-question.ts'
@@ -413,10 +412,10 @@ test('a push that met a key while the person was away is kept for them, and asks
   keepsBack(engine, deny)
   const text = 'May the push go out with the key in shop/payments.js?'
   const entry = { kind: 'question', text, holder: 'person', options: ['No', 'Yes'], recommended: 'No' }
-  const registry = { operations: [settle(engine.$)] }
+  const registry = { operations: [settle(engine.$), back(engine.$)] }
   const settled = await answerCall(engine.$, registry, callOf('settle', 'coordinator', { open: [entry] }), run)
   expect(settled).toMatchObject({ exitCode: 0 })
-  expect(await endAway(engine.$, await makeScope(engine.$, run))).toContain('1 question waits for you')
+  expect((await answerCall(engine.$, registry, callOf('back', 'person'), run)).text).toContain('1 question waits for you')
   expect([(await engine.call('git push')).deny, engine.asked.length]).toEqual([null, 1])
 })
 

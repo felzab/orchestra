@@ -11,7 +11,7 @@ export const showTexts = {
   namedTwice: (place: string, entry: string): string => `"${place}.entry": an item before it names ${entry} already`,
 
   away:
-    'The person is away, so no page was built: ask nothing now. Once they have written again, call show with the same ' +
+    'The person is away, so no page was built: ask nothing now. Once they are back, call show with the same ' +
     'title and items, and do what it answers.',
 
   noPageNeeded: 'These need no page; ask them in the dialog, at most four at a time.',

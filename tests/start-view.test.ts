@@ -190,10 +190,10 @@ test('begin names what spares the person questions in default and in accept-edit
   }
 })
 
-test("the line on the person's return is Claude's to pass on where Claude called", async () => {
+test('in a second conversation begin tells Claude that the person still counts as away', async () => {
   const work = recordOf({ away: { since: at }, sessions: [sessionRecord(inOther)] })
   const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
-  expect(text).toStartWith(`${awayTexts.tell}\n\nYou count as back.`)
+  expect(text).toStartWith(awayTexts.forClaude(at))
 })
 
 test('begin says that nobody can answer where a script typed the start, and never to a person who is there', async () => {

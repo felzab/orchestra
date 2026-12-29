@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { commandStrings } from '../mod/text/commands.ts'
-import { at, broken as breaks, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { dueTexts, opening } from '../mod/text/due.ts'
+import { at, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 /** What a script's typed command carries beside its name and words, as recorded with Claude Code 2.1.352. */
@@ -127,45 +128,52 @@ test('words typed after /orchestra:stop that are no field end with saying how to
   expect(await said('full stop')).toContain('did not run')
 })
 
-test('a command the person types and the program answers ends being away first, and its answer says so', async () => {
+test('no command but `back` ends being away, and the answer to each other one the person types says so', async () => {
   const path = `${data}/shop/work.json`
   const { files = {} } = worked(me)
-  const away = { since: at }
   const waiting = { at, event: 'open', kind: 'question', text: 'Which day?', holder: 'person' }
-  const type = async (command: string, args: string, kind: 'composer' | 'sdk', isShut = false) => {
+  const type = async (command: string, args: string, kind: 'composer' | 'sdk') => {
     const engine = makeCaller({
       files: {
         ...files,
-        [path]: JSON.stringify({ ...(JSON.parse(files[path] ?? '') as object), away }),
+        [path]: JSON.stringify({ ...(JSON.parse(files[path] ?? '') as object), away: { since: at } }),
         [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', ...waiting })}\n`,
       },
     })
     engine.state.set('heldWork', 'shop')
-    if (isShut) engine.holdFile(path, 'EPERM', 1000)
-    /** Whether the person still counted as away at each dialog. */
-    const asked: boolean[] = []
-    const isAway = (): boolean => 'away' in (JSON.parse(engine.files.get(path) ?? '{}') as object)
-    const ask = () => (asked.push(isAway()), breaks())
-    const $ = standIn(engine.$, { ui: { ask } })
+    const submitted: string[] = []
+    const $ = standIn(engine.$, {
+      session: { append: () => Promise.resolve({}) },
+      prompt: { submit: ({ text }: { readonly text: string }) => (submitted.push(text), Promise.resolve({ text })) },
+    })
     const answer = await answerCommand($, { ...typed(command, args), origin: { kind } }, run)
-    return { answer, asked, isAway: isAway(), faults: faultsIn(engine).length }
+    // Claude Code takes a prompt only once the command is answered.
+    expect(submitted).toEqual([])
+    await $.clock.sleep(1)
+    const isAway = 'away' in (JSON.parse(engine.files.get(path) ?? '{}') as object)
+    return { text: answer?.text ?? '', exitCode: answer?.exitCode, isAway, submitted, faults: faultsIn(engine) }
   }
-  const back = awayTexts.back({ questions: 1, asksLater: true, prompts: [], morePrompts: 0, isCut: false })
-  const status = await type('orchestra:status', '', 'composer')
-  expect([status.isAway, status.answer?.text.startsWith(`${back}\n\n`)]).toEqual([false, true])
-  const removed = await type('orchestra:remove', '', 'composer')
-  expect([removed.asked, removed.answer?.text.startsWith(`${back}\n\n`)]).toEqual([[false], true])
-
-  // A script is nobody's return, `away` itself is asked as it is, and a page for a model leaves it to its prompt.
-  for (const [command, args, kind] of [
-    ['orchestra:status', '', 'sdk'],
-    ['orchestra:do', 'away ?', 'composer'],
-    ['orchestra:start', '', 'composer'],
+  const still = awayTexts.stillAway(at)
+  for (const [command, args, kind, says] of [
+    ['orchestra:status', '', 'composer', true],
+    ['orchestra:remove', '', 'composer', true],
+    ['orchestra:do', 'config', 'composer', true],
+    // A script is nobody's return, and a page for a model leaves it to its prompt.
+    ['orchestra:status', '', 'sdk', false],
+    ['orchestra:start', '', 'composer', false],
+    ['orchestra:back', '', 'sdk', false],
   ] as const) {
-    const { answer, isAway } = await type(command, args, kind)
-    expect([command, isAway, answer?.text.includes('count as back') ?? false]).toEqual([command, true, false])
+    const { text, isAway, submitted, faults } = await type(command, args, kind)
+    expect([command, kind, isAway, text.endsWith(`\n\n${still}`), submitted, faults]).toEqual([command, kind, true, says, [], []])
   }
 
-  const shut = await type('orchestra:status', '', 'composer', true)
-  expect([shut.isAway, shut.faults, shut.answer?.exitCode, shut.answer?.text.startsWith(back)]).toEqual([true, 1, 0, false])
+  // No turn of Claude's follows either of the two, so what is due goes in behind the answer.
+  const back = await type('orchestra:back', '', 'composer')
+  expect([back.isAway, back.text.startsWith('You count as back'), back.submitted]).toEqual([false, true, [`${opening} ${dueTexts.opening} ${dueTexts.unasked(1)}`]])
+  const again = await type('orchestra:away', '', 'composer')
+  expect([again.isAway, again.text.startsWith('You count as away now.'), again.submitted]).toEqual([true, true, [`${opening} ${dueTexts.opening} ${dueTexts.alone}`]])
+  // Words behind one of them are read by nobody, so it says that nothing happened.
+  const words = await type('orchestra:back', 'and make the title shorter', 'composer')
+  expect([words.exitCode, words.isAway, words.submitted]).toEqual([2, true, []])
+  expect(words.text).toEndWith(awayTexts.howToType('back'))
 })
