@@ -1,11 +1,11 @@
-// Claude Code's page tools, called by the program itself, which put a page onto the person's own account. `$.mcp.call`
-// hands over a file by its path, as a call of Claude's does, but no permission rule holds it back (docs/platform.md, D44),
-// so whoever publishes asks `ruleOn` first.
+// Claude Code's page tools, called by the program itself: a page goes onto the person's own account, and what its button
+// sent is read back. `$.mcp.call` hands over a file by its path, as a call of Claude's does, but no permission rule holds it
+// back (docs/platform.md, D44), so whoever publishes or reads asks `ruleOn` first.
 import type { EngineInterface } from 'claude-code'
 import type { JsonObject } from '../core/types.ts'
 
 const server = 'claude-artifacts'
-type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact'
+type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact' | 'read_comments'
 const nameOf = (tool: Tool) => `mcp__${server}__${tool}` as const
 
 /** The one tool that says that a session can publish a page (docs/platform.md, D36). */
@@ -68,6 +68,30 @@ export async function letItSend($: EngineInterface, page: Published): Promise<bo
   if (page.capabilities?.comments !== undefined) return true
   return !(await use($, 'declare_capabilities', { ...liveOf(page), capabilities: { comments: {} } })).isError
 }
+
+/** What the button of a page sent. */
+export interface Sent {
+  readonly text: string
+  /**
+   * Whether claude.ai says that it came from the account the page belongs to: a page has one owner, and nothing that a
+   * comment holds can change this. It does not say that a person pressed the button.
+   */
+  readonly isOwner: boolean
+}
+
+/**
+ * The comment that began this thread of the page at this link. Without a thread the page tools hold such comments back and
+ * name `read_all_comments`, before which the person is asked, and a call by the program would pass that by.
+ */
+export async function readSent($: EngineInterface, link: string, thread: string): Promise<Answered<Sent>> {
+  const { isError, text, value } = await use($, 'read_comments', { slug: link, thread })
+  const { comments: [first] = [] } = Object(value.thread) as { readonly comments?: readonly JsonObject[] }
+  if (isError || typeof first?.text !== 'string') return { kind: 'failed', why: text }
+  return { kind: 'answered', value: { text: unwrapped(first.text), isOwner: first.author_access === 'owner' } }
+}
+
+/** The words of a comment without the tag the page tools put around them. */
+const unwrapped = (text: string): string => /^<(untrusted-comment-\w+)>(.*)<\/\1>$/s.exec(text)?.[2] ?? text
 
 /** Names the version that is to be replaced, and those the page is shared with, without which the server refuses a change. */
 const liveOf = ({ slug, version, read, title }: Published) => ({

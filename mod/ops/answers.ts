@@ -1,23 +1,28 @@
 // Records what the person answered on a page. The handler of a prompt calls `recordAnswers` by itself, and the coordinator
-// calls the operation where that handler failed or the answers came as a notice, so the same block may come twice.
+// calls the operation where that handler failed, so the same block may come twice. Where they came as a notice, which
+// Claude Code does not take for the person's own word, the coordinator names the page and the comment's thread: it is read
+// here, and the person says whether these are their answers.
 //
 // The order of the writes is: all rulings at once, then the open questions, then the page's round. A block that comes again
 // adds no ruling, and closes what a break between them left open.
 import type { EngineInterface } from 'claude-code'
-import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
+import { type AskedItem, type Block, findBlock, type Given, judgeBlock, wordsFor } from '../core/block.ts'
+import { threadOf } from '../core/comment-frame.ts'
 import { askedFile, ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asAsked, asLedgerLine, asRuling, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf, takenBack } from '../core/standing-answers.ts'
-import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Call, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { readAtHand } from '../io/at-hand.ts'
 import { readOpen } from '../io/ledger.ts'
+import { askInParts } from '../io/long-question.ts'
+import { readSent, ruleOn } from '../io/publish.ts'
 import { closeByRuling, leaveUnanswered } from '../io/questions.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
 import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
-import { maskValue } from '../io/words.ts'
+import { maskValue, maskWords } from '../io/words.ts'
 import { ran, step } from '../io/work.ts'
 import { answersSteps, answersTexts } from '../text/answers.ts'
 import { ruleTexts } from '../text/rule.ts'
@@ -29,14 +34,23 @@ export function answers($: EngineInterface): Operation {
     summary: 'Records the answers the person gave on a page',
     input: {
       type: 'object',
-      properties: { block: { type: 'string', minLength: 1, description: answersTexts.block } },
-      required: ['block'],
+      properties: {
+        page: { type: 'string', pattern: '^[a-z0-9]{4}$', description: answersTexts.page },
+        thread: { type: 'string', minLength: 1, description: answersTexts.thread },
+        block: { type: 'string', minLength: 1, description: answersTexts.block },
+      },
       additionalProperties: false,
     },
-    findMisfit: ({ block }) => (findBlock(block as string) === null ? answersTexts.noBlock : null),
+    findMisfit: ({ page, thread, block }) => {
+      if ((page === undefined) !== (thread === undefined) || (page === undefined) === (block === undefined)) return answersTexts.oneOfTwo
+      return block !== undefined && findBlock(block as string) === null ? answersTexts.noBlock : null
+    },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => recordAnswers($, call, findBlock(call.input.block as string) as Block),
+    handler: (call) => {
+      const { page, thread, block } = call.input as Readonly<Record<'page' | 'thread', string>> & { readonly block?: string }
+      return block === undefined ? takeSent($, call, page, thread) : recordAnswers($, call, findBlock(block) as Block, threadOf(block))
+    },
   }
 }
 
@@ -44,14 +58,90 @@ type Told = Outcome & {
   readonly kind: 'ran' | 'failed'
   /** Set where the work has ended. */
   readonly isOver?: boolean
+  /** Set where nothing is to be done, since what this press of the button sent is recorded already. */
+  readonly isAgain?: boolean
+  /** Set where this work has no such page. */
+  readonly isElsewhere?: boolean
 }
 
 const failed = (text: string): Told => ({ kind: 'failed', text })
 
-/** Records a block in the work this conversation holds, and says what became of each item, or why nothing was recorded. */
-export function recordAnswers($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
+/**
+ * The threads whose answers this conversation has recorded. One press of the button can come both as a message and as a
+ * notice, in either order. After a reload the second is weighed as any block that comes again.
+ */
+const recorded = new Set<string>()
+export const isRecorded = (thread: string | null): boolean => thread !== null && recorded.has(thread)
+
+/** Reads what the button of a page sent, and records it once the person has said that it is theirs. */
+async function takeSent($: EngineInterface, call: Call, page: string, thread: string): Promise<Told> {
+  if (isRecorded(thread)) return ran([answersTexts.again])
+  const found = await readAtHand($, call)
+  if (found.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(found.file)))
+  if (found.kind !== 'found') return failed(ruleTexts.notOpen)
+  const asked = await step(answersSteps.read, () => readJson($, askedFile(found.folder, page), asAsked))
+  if (asked.kind === 'missing') return failed(answersTexts.noPage(page))
+  if (asked.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(asked.file)))
+  const { link, rounds } = asked.value
+  if (link === null) return failed(answersTexts.noLink(page))
+  // No dialog opens for them now, and what they sent stands on the page until they are back.
+  if (found.work.away !== undefined) return failed(answersTexts.away(page, thread))
+
+  const rule = await ruleOn($, 'read_comments')
+  if (rule === 'missing') return failed(answersTexts.unread(link, answersTexts.noTools))
+  if (rule === 'deny') return failed(answersTexts.unread(link, answersTexts.denied))
+  const sent = await step(answersSteps.readSent, () => readSent($, link, thread))
+  if (sent.kind === 'failed') return failed(answersTexts.unread(link, answersTexts.said(sent.why)))
+  const block = findBlock(sent.value.text)
+  if (block?.page !== page) return failed(answersTexts.noAnswers)
+  if (!sent.value.isOwner) return failed(answersTexts.notTheirs(link))
+  const own = rounds.find(({ round }) => round === block.round)
+  if (own === undefined) return failed(answersTexts.noRound(page, block.round))
+  const items = itemsOf(own)
+  const { given, faults } = judgeBlock(block, items)
+  if (faults.length > 0) return failed(answersTexts.faulty(faults))
+
+  const no = await askWhether($, call, items, given, block, { link, thread })
+  return no === null ? recordAnswers($, call, block, thread) : failed(no)
+}
+
+/** Asks the person whether these are their answers, and gives why nothing is recorded, or `null` for a yes. */
+async function askWhether(
+  $: EngineInterface,
+  call: Call,
+  items: readonly AskedItem[],
+  given: ReadonlyMap<number, Given>,
+  block: Block,
+  { link, thread }: { readonly link: string; readonly thread: string },
+): Promise<string | null> {
+  const others = items.flatMap((item) => {
+    const { answer = null, note = null } = given.get(item.number) ?? {}
+    const isAsRecommended = answer === null || (item.recommended !== undefined && answer === wordsFor(item, item.recommended))
+    return isAsRecommended && note === null ? [] : [answersTexts.differs(item.number, item.short ?? item.question, answer, note)]
+  })
+  const { yes, no } = answersTexts
+  const asked = await askInParts($, { ...answersTexts.areTheyYours(given.size, others), options: [yes, no], no })
+  if (asked.kind === 'closed') return answersTexts.closed(block.page, thread)
+  const shown = answersTexts.asSent((await maskWords($, call, block.text)).text)
+  if (asked.kind === 'notOpened') return `${answersTexts.notAsked(asked.reason)}\n\n${shown}`
+  const { words } = asked
+  if (words === yes) return null
+  if (words === no) return answersTexts.notRight(link)
+  return `${answersTexts.ownWords((await maskWords($, call, words)).text)}\n\n${shown}`
+}
+
+/**
+ * Records a block in the work this conversation holds, and says what became of each item, or why nothing was recorded.
+ * `thread` is that of the comment it came in.
+ */
+export function recordAnswers($: EngineInterface, scope: Scope, block: Block, thread: string | null): Promise<Told> {
   // A second tap comes while the first is still being recorded, and would find none of its rulings.
-  return inTurn('the answers from a page', () => record($, scope, block))
+  return inTurn('the answers from a page', async () => {
+    if (isRecorded(thread)) return { ...ran([answersTexts.again]), isAgain: true }
+    const told = await record($, scope, block)
+    if (told.kind === 'ran' && thread !== null) recorded.add(thread)
+    return told
+  })
 }
 
 async function record($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
@@ -78,7 +168,7 @@ async function recordIn(
       readLines($, ledgerFolder(folder), asLedgerLine),
     ]),
   )
-  if (asked.kind === 'missing') return failed(answersTexts.noPage(page))
+  if (asked.kind === 'missing') return { ...failed(answersTexts.noPage(page)), isElsewhere: true }
   // One damaged line keeps no answer from being recorded. A file that did not open may hold what was answered before.
   if (asked.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(asked.file)))
   const shut = [...rulings.unreadable, ...ledger.unreadable].find(({ line }) => line === null)
@@ -104,12 +194,12 @@ async function recordIn(
   })
 
   const added = decided.flatMap(({ add }) => (add === null ? [] : [add]))
-  const recorded = await step(answersSteps.record, () => recordRulings($, scope, added))
-  if (recorded?.kind !== 'recorded') {
-    return failed(recorded === null ? ruleTexts.notOpen : answersTexts.tryAgain(whyUnwritten(recorded)))
+  const numbered = await step(answersSteps.record, () => recordRulings($, scope, added))
+  if (numbered?.kind !== 'recorded') {
+    return failed(numbered === null ? ruleTexts.notOpen : answersTexts.tryAgain(whyUnwritten(numbered)))
   }
   const numberOf = ({ add, by }: Decided): number | null =>
-    add === null ? by : (recorded.numbers[added.indexOf(add)] ?? null)
+    add === null ? by : (numbered.numbers[added.indexOf(add)] ?? null)
   const lines = decided.map((one) => {
     const { number, question } = one.item
     return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
@@ -120,7 +210,7 @@ async function recordIn(
     lines.join('\n'),
     !isOver && decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
     masked.size > 0 ? secretStrings.notKept : null,
-    fault ?? recorded.fault,
+    fault ?? numbered.fault,
   ]
 
   const unasked = await step(answersSteps.questions, async () => {

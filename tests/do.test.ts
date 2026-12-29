@@ -338,6 +338,9 @@ test('the operations and the fields of one are listed', async () => {
   expect(fields.text).toContain('- reason (required): a text')
   const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
   expect(text).toContain('- set: an object, typed as JSON in single quotes, with \\n for a line break. ')
+  // A text with a form says what it takes in its description's words, once.
+  const answers = await answerTyped($, makeRegistry($), 'answers ?', 'composer', run)
+  expect(answers.text.match(/the id of the page/gi)).toHaveLength(1)
 })
 
 test('the fields of an operation show a list as it can be typed', async () => {
