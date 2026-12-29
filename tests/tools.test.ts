@@ -19,7 +19,7 @@ test('a tool that Claude Code will not take costs that one alone', async () => {
     },
   })
   await registerTools($)
-  expect(engine.tools.map(({ name }) => name)).toEqual(['begin', 'show', 'answers', 'gate', 'end', 'config'])
+  expect(engine.tools.map(({ name }) => name)).toEqual(['begin', 'show', 'answers', 'gate', 'end', 'config', 'issue'])
   expect(faultsIn(engine)).toMatchObject([{ report: { where: { event: 'session.start', tool: 'open' } } }])
 })
 

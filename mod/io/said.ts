@@ -1,15 +1,88 @@
-// What the person said, in `answers.jsonl` of a work.
+// What the person said, in `answers.jsonl` of a work, and until a work is open in the state of the conversation.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
+import { answersFile } from '../core/work.ts'
+import { secretStrings } from '../text/secrets.ts'
+import { readTime } from './scope.ts'
+import { addLines, findLastWork, readLines, workFolder } from './store.ts'
+import { maskWords } from './words.ts'
 
-/** Writes into a work, by its name, what they said before it was open, and empties `saidBefore`. */
-export function writeSaidBefore($: EngineInterface, work: string): Promise<void>
-export function writeSaidBefore(): Promise<void> {
-  return Promise.resolve()
+/** A line of `answers.jsonl` before it is written down. A question of a dialog is known again by its own words. */
+export type Words = Omit<Said, 'at' | 'key'>
+
+const saidBefore = { plugin: 'orchestra', key: 'saidBefore' } as const
+
+/**
+ * Where the person's next words go: into the open work of this name, or `null` for the state, where they wait for the next
+ * `open`. It is `undefined` in a chat in which nobody typed a start: nothing is kept there.
+ *
+ * What came behind a typed start waits too while another work is open here, since only `open` says which one it is for.
+ */
+async function placeOfWords($: EngineInterface): Promise<string | null | undefined> {
+  const { value: waiting } = await $.state.get(saidBefore)
+  if (waiting !== undefined && waiting.length > 0) return null
+  const work = await findLastWork($)
+  if (work === null) return waiting === undefined ? undefined : null
+  return work.endedAt === null ? work.name : null
 }
 
-/** The questions of a work that they have not answered, the oldest first. */
-export function findOpenQuestions($: EngineInterface, work: string): Promise<readonly Said[]>
-export function findOpenQuestions(): Promise<readonly Said[]> {
-  return Promise.resolve([])
+export async function keepsWords($: EngineInterface): Promise<boolean> {
+  return (await placeOfWords($)) !== undefined
+}
+
+/** From here on their words are kept: the start was typed. */
+export async function beginWords($: EngineInterface): Promise<void> {
+  const { value: waiting = [] } = await $.state.get(saidBefore)
+  await $.state.set(saidBefore, [...waiting])
+}
+
+/** Writes down what they said, without its secrets, `isStart` where it stands behind a typed start. */
+export async function keepWords($: EngineInterface, said: readonly Words[], isStart = false): Promise<void> {
+  const place = isStart ? null : await placeOfWords($)
+  if (place === undefined || said.length === 0) return
+  const at = await readTime($)
+  const lines: Said[] = []
+  let isMasked = false
+  const mask = async (text: string): Promise<string> => (await maskWords($, text)).text
+  for (const { by, question: asked, words, options } of said) {
+    const own = words === null ? null : await maskWords($, words)
+    isMasked ||= own?.isMasked === true
+    const question = asked === null ? null : await mask(asked)
+    lines.push({
+      at,
+      by,
+      key: by === 'dialog' ? question : null,
+      question,
+      words: own?.text ?? null,
+      ...(options === undefined ? {} : { options: await Promise.all(options.map(mask)) }),
+    })
+  }
+  if (place !== null) await addLines($, answersFile(await workFolder($, place)), lines)
+  else {
+    const { value: waiting = [] } = await $.state.get(saidBefore)
+    await $.state.set(saidBefore, [...waiting, ...lines])
+  }
+  if (isMasked) $.ui.log(secretStrings.notKept)
+}
+
+/** Writes into a work, by its name, what they said before it was open, and empties `saidBefore`. */
+export async function writeSaidBefore($: EngineInterface, work: string): Promise<void> {
+  const { value: waiting = [] } = await $.state.get(saidBefore)
+  await addLines($, answersFile(await workFolder($, work)), waiting)
+  await $.state.set(saidBefore, [])
+}
+
+/** The questions of a work that they have not seen or not answered yet, the oldest first, those among them that wait for the next `open`. */
+export async function findOpenQuestions($: EngineInterface, work: string): Promise<readonly Said[]> {
+  const { lines } = await readLines($, answersFile(await workFolder($, work)))
+  const { value: held } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  const { value: waiting = [] } = held === work ? await $.state.get(saidBefore) : {}
+  const open = new Map<string, Said>()
+  for (const line of [...(lines as readonly Said[]), ...waiting]) {
+    if (line.key === null) continue
+    const key = `${line.by} ${line.key}`
+    if (line.words === null) open.set(key, line)
+    else open.delete(key)
+  }
+  return [...open.values()]
 }
