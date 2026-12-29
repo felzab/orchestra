@@ -39,10 +39,9 @@ declare module 'claude-code' {
       isReplaced: boolean
       /**
        * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
-       * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows the
-       * command here. `null` where a yes was taken back.
+       * path, a line break and the command. A `yes` stands here only where it could not be stored for later conversations.
        */
-      refusedCommands: StateFamily<boolean | null>
+      commandAnswers: StateFamily<'yes' | 'no'>
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
       /** The week, the stop and what follows after the reset, as the last message on the stop named them. */
