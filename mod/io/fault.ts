@@ -1,9 +1,8 @@
 // Orchestra's own failure never stops the person, Claude or an agent.
 //
 // Each handler runs through `guard`, which alone sees the error's stack, and each registration in mod/index.ts has a `.catch`
-// that calls `afterFault` and lets the action go on by `next(e)`. There alone a second `next(e)` runs nothing twice, and a
-// handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the failure is Claude
-// Code's own: it is recorded nowhere, and nothing beneath runs again.
+// that calls `afterFault`: a handler that ran out of its time comes there without having thrown. Where what lies beneath
+// failed, the failure is Claude Code's own and recorded nowhere.
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { checkType, digestOf } from '../core/names.ts'
 import type { JsonObject } from '../core/types.ts'
@@ -43,7 +42,7 @@ interface FaultReport {
 
 /**
  * A failure of what lies beneath a hook, Claude Code's own and never orchestra's: what `next` rejected with, as `cause`.
- * `guard` throws it on unrecorded, and the `.catch`, finding `next` called, leaves Claude Code's outcome as it came.
+ * `guard` throws it on unrecorded.
  */
 class FailedBeneath extends Error {
   constructor(cause: unknown) {
@@ -82,23 +81,6 @@ export async function guard<T>($: EngineInterface, place: FaultPlace, signal: Ab
 export async function afterFault($: EngineInterface, place: FaultPlace, { kind }: HookFailure): Promise<string> {
   if (kind === 'throw') return faultTexts.stopped
   return recordFault($, place, Object.assign(new Error(), { name: 'TimeoutError', stack: '' }))
-}
-
-/** What the `.catch` of a hook has as its `next`. */
-interface CaughtNext<E, R> {
-  (e: E): Promise<R>
-  readonly called: boolean
-  readonly error: HookFailure
-}
-
-/**
- * The `.catch` of a hook whose action goes on past a fault. Where the hook had called `next`, it counts as absent: what lies
- * beneath has run by then, and Claude Code's own outcome stands.
- */
-export async function letGoOn<E, R>($: EngineInterface, place: FaultPlace, e: E, next: CaughtNext<E, R>): Promise<R | undefined> {
-  if (next.called) return undefined
-  await afterFault($, place, next.error)
-  return next(e)
 }
 
 /**

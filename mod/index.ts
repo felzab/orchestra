@@ -3,14 +3,13 @@
 // Of several hooks on one event the first stands outermost: it is asked first, and what it answers for good keeps the event
 // from the others.
 //
-// Each handler runs through `guard`, and each registration has a `.catch` that lets the action go on, so that no fault of
-// orchestra's stops anybody. Three refuse instead: that of a shell command which may publish and which nobody could look
-// through, that of the start of an agent while the person's stop stands, and that of an agent's copy while a work is open.
-// Where nothing stands beneath, at a command and at a tool of orchestra's own, the `.catch` answers with the sentence on the
-// fault. Once a hook has called `next`, a failure of what lies beneath is Claude Code's own: a `.catch` that finds `next`
-// called leaves the hook absent, so that Claude Code's outcome stands, nothing beneath runs again and nothing is recorded
-// (`Caught` and `CatchHandler` in Claude Code's declarations). Where a handler goes on by itself, `onward` marks such a
-// failure for `guard` too.
+// Each handler runs through `guard`, and each registration has a `.catch`, so that no fault of orchestra's stops anybody: where
+// that returns nothing, Claude Code goes on as if the hook were absent, and runs nothing beneath it twice (`CatchHandler` in
+// its declarations). Three refuse instead: that of a shell command which may publish and which nobody could look through, that
+// of the start of an agent while the person's stop stands, and that of an agent's copy while a work is open. Where nothing
+// stands beneath, at a command and at a tool of orchestra's own, the `.catch` answers with the sentence on the fault. Once a
+// hook has called `next`, none of these five answers. A failure of what lies beneath is Claude Code's own and recorded nowhere:
+// where a handler goes on by itself, `onward` marks it for `guard`.
 import type { Register } from 'claude-code'
 import { ownPlugin } from './core/names.ts'
 import { allowReads, refuseDenied } from './events/allow.ts'
@@ -30,7 +29,7 @@ import { judgeCommand } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
 import { noteWeek, tellWeek } from './events/week.ts'
-import { afterFault, guard, letGoOn, onward, orFault } from './io/fault.ts'
+import { afterFault, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
@@ -50,7 +49,9 @@ export const register: Register = (on) => {
       await takeUp($, kept)
     })
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'session.start' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'session.start' }, next.error)
+  })
 
   // Claude Code itself writes the value where it gives back what the transcript held: ahead of `session.start` in a new
   // process, and within one once the conversation has its new id.
@@ -59,24 +60,32 @@ export const register: Register = (on) => {
     const set = await next(e)
     await guard($, { event: 'state.set' }, next.signal, () => takeUp($, e.value))
     return set
-  }).catch(($, e, next) => letGoOn($, { event: 'state.set' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'state.set' }, next.error)
+  })
 
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
     await guard($, { event: 'session.load' }, next.signal, () => keepWork($, e))
     return loaded
-  }).catch(($, e, next) => letGoOn($, { event: 'session.load' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'session.load' }, next.error)
+  })
 
   on('session.compact', async ($, e, next) => {
     const compacted = await next(e)
     await guard($, { event: 'session.compact', agentId: e.agentId }, next.signal, () => nameFiles($, e))
     return compacted
-  }).catch(($, e, next) => letGoOn($, { event: 'session.compact', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'session.compact', agentId: e.agentId }, next.error)
+  })
 
   on('session.end', async ($, e, next) => {
     await guard($, { event: 'session.end' }, next.signal, () => setOffered($, false))
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'session.end' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'session.end' }, next.error)
+  })
 
   // What the person types
 
@@ -88,42 +97,54 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, { event: 'command.run', isAnswered: isAnswered(e.command) }, next.error)
-    return isAnswered(e.command) ? { text: faultTexts.noAnswer, exitCode: 1 } : next(e)
+    return isAnswered(e.command) ? { text: faultTexts.noAnswer, exitCode: 1 } : undefined
   })
 
   on('prompt.submit', async ($, e, next) =>
     next(await guard($, { event: 'prompt.submit' }, next.signal, () => takePrompt($, e))),
-  ).catch(($, e, next) => letGoOn($, { event: 'prompt.submit' }, e, next))
+  ).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'prompt.submit' }, next.error)
+  })
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const sessionTitle = await guard($, { event: 'classic.UserPromptSubmit' }, next.signal, () => titleOf($, e))
     return sessionTitle === null ? next(e) : { ...(await next(e)), sessionTitle }
-  }).catch(($, e, next) => letGoOn($, { event: 'classic.UserPromptSubmit' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'classic.UserPromptSubmit' }, next.error)
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     return (await guard($, { event: 'ui.render' }, next.signal, () => drawButton($, e))) ?? next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'ui.render' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'ui.render' }, next.error)
+  })
 
   // A turn
 
   on('turn.start', async ($, e, next) => {
     await guard($, { event: 'turn.start', agentId: e.agentId }, next.signal, () => beginTurn($))
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'turn.start', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'turn.start', agentId: e.agentId }, next.error)
+  })
 
   on('prompt.attachment', { type: 'silent_turn_reminder' }, async ($, e, next) => {
     const isLeftOut = await guard($, { event: 'prompt.attachment', agentId: e.agentId }, next.signal, () =>
       isReminderLeftOut($, e),
     )
     return isLeftOut ? { text: null } : next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'prompt.attachment', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'prompt.attachment', agentId: e.agentId }, next.error)
+  })
 
   on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
     await guard($, { event: 'session.measure' }, next.signal, async () => {
       if (await isOffered($)) await noteWeek($, e)
     })
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'session.measure' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'session.measure' }, next.error)
+  })
 
   on('turn.complete', async ($, e, next) => {
     const place = { event: 'turn.complete', agentId: e.agentId }
@@ -132,17 +153,23 @@ export const register: Register = (on) => {
       await tellNothingRuns($, e)
     })
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'turn.complete', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'turn.complete', agentId: e.agentId }, next.error)
+  })
 
   // Orchestra's own tools and its agent
 
   on('tool.offer', { provider: { plugin: ownPlugin } }, async ($, e, next) => {
     return guard($, { event: 'tool.offer', agentId: e.agentId }, next.signal, () => answerToolOffer($, e, onward(next)))
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.offer', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.offer', agentId: e.agentId }, next.error)
+  })
 
   on('agent.offer', { provider: { plugin: ownPlugin } }, async ($, e, next) => {
     return (await guard($, { event: 'agent.offer' }, next.signal, () => isOffered($))) ? next(e) : { isOffered: false }
-  }).catch(($, e, next) => letGoOn($, { event: 'agent.offer' }, e, next))
+  }).catch(async ($, _e, next) => {
+    await afterFault($, { event: 'agent.offer' }, next.error)
+  })
 
   on('tool.call', { tool: /^mcp__orchestra__/ }, async ($, e, next) => {
     return (
@@ -161,19 +188,27 @@ export const register: Register = (on) => {
   on('tool.call', async ($, e, next) => {
     await guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => noteWorking($))
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.call', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
+  })
 
   on('tool.check', { tool: shells }, async ($, e, next) => {
     return (await guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => judgeCommand($, e))) ?? next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.check', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
+  })
 
   on('tool.check', async ($, e, next) => {
     return (await guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => refuseDenied($, e))) ?? next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.check', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
+  })
 
   on('tool.check', { tool: /^(?:Read|Grep|Glob)$/ }, async ($, e, next) => {
     return guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => allowReads($, e, onward(next)))
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.check', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
+  })
 
   on('tool.call', { tool: shells }, async ($, e, next) => {
     const deny = await guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => refusePush($, e))
@@ -183,26 +218,32 @@ export const register: Register = (on) => {
     if (next.called) return undefined
     await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
     const deny = refuseUnread(e)
-    return deny === null ? next(e) : { deny }
+    return deny === null ? undefined : { deny }
   })
 
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
     return guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => takeDialog($, e, onward(next)))
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.call', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
+  })
 
   on('classic.PermissionRequest', async ($, e, next) => {
     const message = await guard($, { event: 'classic.PermissionRequest', agentId: e.agent_id }, next.signal, () =>
       refusePermission($, e),
     )
     return message === null ? next(e) : { decision: { behavior: 'deny', message } }
-  }).catch(($, e, next) => letGoOn($, { event: 'classic.PermissionRequest', agentId: e.agent_id }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'classic.PermissionRequest', agentId: e.agent_id }, next.error)
+  })
 
   // An agent
 
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const deny = await guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => refuseCall($, e))
     return deny === null ? next(e) : { deny }
-  }).catch(($, e, next) => letGoOn($, { event: 'tool.call', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
+  })
 
   on('agent.spawn', async ($, e, next) => {
     return guard($, { event: 'agent.spawn', agentId: e.parentAgentId }, next.signal, () => sendAgent($, e, onward(next)))
@@ -210,7 +251,7 @@ export const register: Register = (on) => {
     if (next.called) return undefined
     await afterFault($, { event: 'agent.spawn', agentId: e.parentAgentId }, next.error)
     const deny = await refusalWhileStopped($)
-    return deny === null ? next(e) : { deny }
+    return deny === null ? undefined : { deny }
   })
 
   on('vcs.isolate', async ($, e, next) => {
@@ -223,11 +264,13 @@ export const register: Register = (on) => {
       (work) => work !== null,
       () => true,
     )
-    return e.for === 'agent' && isOpen ? { deny: copyTexts.broke } : next(e)
+    return e.for === 'agent' && isOpen ? { deny: copyTexts.broke } : undefined
   })
 
   on('agent.report', async ($, e, next) => {
     await guard($, { event: 'agent.report', agentId: e.agentId }, next.signal, () => takeReport($, e))
     return next(e)
-  }).catch(($, e, next) => letGoOn($, { event: 'agent.report', agentId: e.agentId }, e, next))
+  }).catch(async ($, e, next) => {
+    await afterFault($, { event: 'agent.report', agentId: e.agentId }, next.error)
+  })
 }
