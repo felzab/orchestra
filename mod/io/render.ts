@@ -4,7 +4,7 @@
 // picture into that folder, and only one of the size asked for is moved out of it, so that whatever goes wrong goes with
 // the folder.
 import type { EngineInterface } from 'claude-code'
-import { browserFlags, browserPlaces, type BrowserPlace, probePage, type Scheme, schemeIn } from '../core/browser.ts'
+import { browserFlags, browserPlaces, type BrowserPlace, probePage, type Scheme, schemeIn, type Setting } from '../core/browser.ts'
 import { messageOf } from '../core/fault.ts'
 import { type Surroundings, systemOf } from '../core/paths.ts'
 import { randomHex } from '../core/time.ts'
@@ -104,13 +104,10 @@ interface Size {
 }
 
 /** What a picture is taken of, and where it goes. */
-export interface Shot extends Size {
+export interface Shot extends Setting {
   readonly address: string
   readonly name: string
   readonly folder: string
-  readonly scale: 1 | 2
-  /** The look the page is asked for, or `undefined` for that of this computer. */
-  readonly scheme: Scheme | undefined
 }
 
 type Taken =

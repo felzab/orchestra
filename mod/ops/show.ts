@@ -11,6 +11,7 @@ import {
   type PageContent,
   type PageItem,
   pageSchema,
+  wordsOf,
 } from '../core/page-input.ts'
 import { sessionCacheFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
@@ -23,7 +24,6 @@ import { buildPage, findPagesFolder, type Picture, readPicture, writePage } from
 import { markAsked } from '../io/questions.ts'
 import { maskValue } from '../io/words.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { fixedWords } from '../text/page-input.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { showSteps, showTexts } from '../text/show.ts'
 import { publishWay } from './show-publish.ts'
@@ -144,7 +144,7 @@ async function build(
       ...content,
       page,
       round,
-      words: { ...fixedWords, ...content.words },
+      words: wordsOf(content),
       // A digest in the place of each path, so that no path of this computer stands in a published page.
       items: numbered('file'),
       pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),

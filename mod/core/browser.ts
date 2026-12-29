@@ -60,10 +60,31 @@ export const probePage =
 /** The look that the printed text of `probePage` names, or `null` where it is none. */
 export const schemeIn = (printed: string): string | null => /<title>(light|dark)<\/title>/.exec(printed)?.[1] ?? null
 
+/** How a page is laid out and drawn. */
+export interface Setting {
+  readonly width: number
+  readonly height: number
+  /** So many pixels of the picture stand for one of the page. */
+  readonly scale: 1 | 2
+  /** Without one a page gets the look this computer is set to. */
+  readonly scheme?: Scheme | undefined
+  /** Whether what is in the page may reach an address. Without it none does, not even one of this computer. */
+  readonly isOnline?: boolean
+}
+
 /**
- * The flags of a run without a window, whose page is laid out at exactly this width and height, with `scale` pixels for each
- * of its own. Whoever starts it adds what is to come out, as `--screenshot=<file>`, and the address. Without a `scheme` a
- * page gets the look this computer is set to.
+ * What keeps a page from every address: the first by name and by number
+ * (https://www.chromium.org/developers/design-documents/network-stack/socks-proxy/), and the second for the packets that
+ * WebRTC sends past it (https://chromeenterprise.google/policies/#WebRtcIPHandling). A browser that does not know one says
+ * nothing, so scripts/page-test.ts tries both. The third keeps away the bar by which the browser warns of the first, and
+ * which takes 43 pixels from the page's height. Their limit: a page in a file on Windows can still open a shared folder of
+ * another computer, as `file://<computer>/<folder>`, for which Chromium has no flag.
+ */
+const offline = ['--host-resolver-rules=MAP * ~NOTFOUND', '--webrtc-ip-handling-policy=disable_non_proxied_udp', '--test-type']
+
+/**
+ * The flags of a run without a window, whose page is laid out at exactly this width and height. Whoever starts it adds what
+ * is to come out, as `--screenshot=<file>`, and the address.
  *
  * The browser's virtual screen has the size, and its window fills it. `--window-size` stays out: with it no page is laid
  * out below about 500 pixels, and the picture is cut off without a word (docs/platform.md, D25;
@@ -72,12 +93,7 @@ export const schemeIn = (printed: string): string | null => /<title>(light|dark)
 export function browserFlags(
   system: System,
   profile: string,
-  {
-    width,
-    height,
-    scale,
-    scheme,
-  }: { readonly width: number; readonly height: number; readonly scale: 1 | 2; readonly scheme?: Scheme | undefined },
+  { width, height, scale, scheme, isOnline = false }: Setting,
 ): readonly string[] {
   const size = `${String(width * scale)}x${String(height * scale)}`
   return [
@@ -98,6 +114,7 @@ export function browserFlags(
     '--start-fullscreen',
     `--force-device-scale-factor=${String(scale)}`,
     ...(scheme === undefined ? [] : [`--blink-settings=preferredColorScheme=${String(preferred[scheme])}`]),
+    ...(isOnline ? [] : offline),
   ]
 }
 

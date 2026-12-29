@@ -1,5 +1,5 @@
 // What `show` is given: the fields of a page and of each item on it, and which items need a page at all.
-import { fixedWords, pageInputTexts } from '../text/page-input.ts'
+import { englishWords, germanWords, pageInputTexts } from '../text/page-input.ts'
 import type { InputSchema, JsonObject, Schema } from './types.ts'
 
 /** A picture where it has a `file`, and otherwise a drafted text. */
@@ -11,6 +11,8 @@ export interface Exhibit {
   readonly where?: string
   /** Line n of it says what line n of `text` means in the reader's language. */
   readonly meaning?: string
+  /** Of the text, where it is another than the page's. */
+  readonly language?: string
 }
 
 export interface PageItem {
@@ -26,6 +28,8 @@ export interface PageItem {
     readonly name: string
     readonly line?: string
     readonly meaning?: string
+    /** Of the name, where it is another than the page's. */
+    readonly language?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
   /** With `problem` and `example`, its background: the parts of its description, in this order. */
@@ -51,18 +55,20 @@ export const pageInputOf = (input: JsonObject): PageInput => input as unknown as
 
 const text: Schema = { type: 'string', minLength: 1 }
 const oneLine: Schema = { type: 'string', pattern: '^[^\\r\\n]+$' }
+const language: Schema = { type: 'string', pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
 
 const exhibits: Schema = {
   type: 'array',
   description:
-    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where and meaning.',
+    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
+    'A single drafted text to approve can be edited on the page; beside a second one the person writes what is to change. No two options show the same pictures.',
   items: {
     type: 'object',
     properties: {
       file: {
         type: 'string',
         pattern: '^(?:[A-Za-z]:[\\\\/]|/).',
-        description: 'The absolute path of a PNG, JPEG or WebP file.',
+        description: 'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
       caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
@@ -71,8 +77,9 @@ const exhibits: Schema = {
       meaning: {
         ...text,
         description:
-          "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed.",
+          "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed. It needs language beside it.",
       },
+      language: { ...language, description: "The language tag of a drafted text in another language than the page's, by which a screen reader speaks it." },
     },
     required: ['text'],
     additionalProperties: false,
@@ -83,25 +90,22 @@ export const pageSchema: InputSchema = {
   type: 'object',
   properties: {
     title: { ...text, description: "The page's title." },
-    language: {
-      type: 'string',
-      pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$',
-      description: 'A language tag such as de, for the language the page is written in. en where it is left out.',
-    },
+    language: { ...language, description: 'A language tag such as de, for the language the page is written in. en where it is left out.' },
     words: {
       type: 'object',
-      properties: Object.fromEntries(Object.keys(fixedWords).map((key) => [key, text])),
+      properties: Object.fromEntries(Object.keys(englishWords).map((key) => [key, text])),
       additionalProperties: false,
-      description: `The page's own fixed words in another language, each under its key; {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(fixedWords)}.`,
+      description: `The page's own fixed words, each under its key. A page in English or German has them, and one given here takes the place of its own; a page in any other language needs all of them. {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(englishWords)}.`,
     },
     items: {
       type: 'array',
       minItems: 1,
       description:
         'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. ' +
-        'One of the kind approve needs line, exhibits or both. ' +
-        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
+        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. ' +
+        'One of the kind approve has no options and needs line, exhibits or both. ' +
+        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). ' +
+        'Up to eight items get a page only where one has a picture, a drafted text to approve or more than four options: ask others in the dialog.',
       items: {
         type: 'object',
         properties: {
@@ -120,13 +124,13 @@ export const pageSchema: InputSchema = {
           recommended: {
             type: 'string',
             pattern: '^(?:[A-Z]|fits)$',
-            description: 'The letter of an option, A for the first, or for approve the word fits.',
+            description: 'The letter of an option, A for the first, or for approve the word fits. It needs reason beside it.',
           },
           reason: { ...text, description: 'Why it is recommended, in one sentence.' },
           entry: {
             type: 'string',
             pattern: '^L-[1-9]\\d*$',
-            description: 'The id of the open question to the person that this item puts, such as L-7.',
+            description: 'The id of the open question to the person that this item puts, such as L-7. No other item puts the same one.',
           },
           options: {
             type: 'array',
@@ -144,8 +148,9 @@ export const pageSchema: InputSchema = {
                 meaning: {
                   ...oneLine,
                   description:
-                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one.",
+                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one. It needs language beside it.",
                 },
+                language: { ...language, description: 'The language tag of such a name.' },
                 exhibits,
               },
               required: ['name'],
@@ -201,6 +206,14 @@ export function exhibitsOf(
   ]
 }
 
+const ownWords: Readonly<Record<string, Readonly<Record<string, string>>>> = { en: englishWords, de: germanWords }
+
+/** The fixed words of a page: orchestra's own where it has them in the page's language, and in their place those of the call. */
+export function wordsOf({ language = 'en', words }: Partial<PageContent>): Readonly<Record<string, string>> {
+  const [main = ''] = language.toLowerCase().split('-')
+  return { ...ownWords[main], ...words }
+}
+
 /** Everything that is wrong between the fields, as a clause, or `null`. The schema has let each field through by then. */
 export function findPageMisfit(input: JsonObject): string | null {
   const { page, link, ...content } = input
@@ -208,9 +221,13 @@ export function findPageMisfit(input: JsonObject): string | null {
     const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
     return isWhole ? null : pageInputTexts.pageAndLink
   }
-  const { title, items } = content as unknown as { readonly title?: string; readonly items?: readonly PageItem[] }
+  const given = content as unknown as Partial<PageContent>
+  const { title, items, language } = given
+  const words = wordsOf(given)
+  const missing = Object.keys(englishWords).filter((key) => !(key in words))
   const misfits = [
     ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
+    ...(language === undefined || missing.length === 0 ? [] : [pageInputTexts.words(language, missing)]),
     ...(items ?? []).flatMap(misfitsOf),
   ]
   return misfits.length === 0 ? null : misfits.join('; ')
@@ -236,19 +253,20 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     misfits.push(pageInputTexts.recommended(`${place}.recommended`, answers))
   }
   if ((recommended === undefined) !== (reason === undefined)) misfits.push(pageInputTexts.pair(place))
-  const shown = exhibitsOf(item, at)
-  for (const { place: its, exhibit } of shown) {
-    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning'] as const)
+  for (const [index, { meaning, language: its }] of options.entries()) {
+    if (meaning !== undefined && its === undefined) misfits.push(pageInputTexts.language(`${place}.options[${String(index)}]`))
+  }
+  for (const { place: its, exhibit } of exhibitsOf(item, at)) {
+    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning', 'language'] as const)
     for (const field of strange) {
       if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
     }
     const { file, text: draft, meaning } = exhibit
-    if (file === undefined && meaning !== undefined && countLines(meaning) !== countLines(draft)) {
+    if (file !== undefined || meaning === undefined) continue
+    if (exhibit.language === undefined) misfits.push(pageInputTexts.language(its))
+    if (countLines(meaning) !== countLines(draft)) {
       misfits.push(pageInputTexts.meaning(`${its}.meaning`, countLines(meaning), countLines(draft)))
     }
-  }
-  if (!isChoice && shown.filter(({ exhibit }) => exhibit.file === undefined).length > 1) {
-    misfits.push(pageInputTexts.oneText(`${place}.exhibits`))
   }
   return misfits
 }
