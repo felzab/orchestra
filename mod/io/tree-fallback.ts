@@ -1,11 +1,13 @@
-// The trees orchestra makes itself: where Claude Code can make none, and where a recorded one is gone.
+// The trees of the agents: a new one, and one made anew where a recorded one is gone.
 import type { EngineInterface } from 'claude-code'
 import { branchOf, treeFolder } from '../core/agent-tree.ts'
 import { messageOf } from '../core/fault.ts'
 import type { Helper } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
+import { isolateSteps } from '../text/isolate.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
 import { readAtHand } from './at-hand.ts'
+import { orFault } from './fault.ts'
 import { commitAt, git, tell } from './git.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { tellModel } from './tell-model.ts'
@@ -28,22 +30,23 @@ type BeforeSetUp = (tree: AgentTree) => Promise<void>
 const notes = new Map<string, string>()
 
 /**
- * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log and set up, so its caller
- * calls neither `noteTree` nor `setUpTree` for it.
+ * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log, where that can be written,
+ * and set up.
  */
 export async function makeTree(
   $: EngineInterface,
   scope: Scope,
   agentId: string,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const planned = await planTree($, scope, agentId)
-  await noteTree($, scope, planned.tree)
+  const place = { event: 'vcs.isolate', agentId, scope, signal: scope.signal }
+  await orFault($, place, isolateSteps.noteTree, () => noteTree($, scope, planned.tree))
   const made = await addPlanned($, scope, planned)
   if ('refusal' in made) return made
   const uncopied = await copyIncluded($, scope, made)
   if (uncopied !== null) notes.set(agentId, uncopied)
-  await beforeSetUp?.(made)
+  await beforeSetUp(made)
   await setUpTree($, scope, made)
   return made
 }
@@ -64,7 +67,7 @@ export async function remakeTree(
   $: EngineInterface,
   scope: Scope,
   agent: Helper,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const made = await remake($, scope, agent, beforeSetUp)
   if ('refusal' in made) {
@@ -79,7 +82,7 @@ async function remake(
   $: EngineInterface,
   scope: Scope,
   agent: Helper,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
@@ -89,7 +92,7 @@ async function remake(
   const hasBranch = found.printed.split('\n').includes(`refs/heads/${branch}`)
   const bar = await whatBars($, scope, path, branch)
   if (bar !== null) return bar
-  const tree: AgentTree = { agentId, path, branch, commit: null, isOurs: true }
+  const tree: AgentTree = { agentId, path, branch, commit: null }
   const note = hasBranch ? treeFallbackTexts.again(branch) : treeFallbackTexts.anew(branch)
   // Before the tree stands, so that it is told of one made past a fault too.
   notes.set(agentId, note)
@@ -100,7 +103,7 @@ async function remake(
   }
   const uncopied = await copyIncluded($, scope, made)
   notes.set(agentId, wordNote([note, uncopied]))
-  await beforeSetUp?.(made)
+  await beforeSetUp(made)
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
   notes.set(agentId, wordNote([note, uncopied, await setUpNote($, agentId)]))
@@ -173,7 +176,7 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
   const commit = await commitAt($, workspace, start).catch(() => null)
   const path = treeFolder(root, agentId)
-  return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
+  return { tree: { agentId, path, branch: branchOf(agentId), commit }, start: commit ?? start }
 }
 
 function addPlanned($: EngineInterface, scope: Scope, { tree, start }: Planned): Promise<AgentTree | NoTree> {

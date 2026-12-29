@@ -14,6 +14,9 @@ const path = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
 const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.txt'
 
+/** Nothing is done in the fresh tree before its set-up. */
+const asIs = () => Promise.resolve()
+
 type Asked = (args: readonly string[], init: { cwd?: string; stdin?: string }) => Promise<unknown> | null
 
 interface Case {
@@ -53,7 +56,7 @@ async function project(
         const [from = '', to = ''] = argv.slice(-2)
         // The copy that keeps the right to be run, which `$.fs.copy` takes from a script on Linux and macOS.
         if (argv[2]?.includes('cp -p') !== true) {
-          return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run(argv, init)
+          return asked(argv.slice(argv.lastIndexOf('-c') + 2), init) ?? $.process.run(argv, init)
         }
         const text = engine.files.get(from)
         if (text === undefined) return { exitCode: 1, stdout: '', stderr: `${from} is gone\n` }
@@ -92,12 +95,12 @@ test("a tree of orchestra's own lies under the main checkout and starts at the s
   ] as const) {
     const one = await project(given)
     const commit = one.git.commitOf(start)
-    expect(await makeTree(one.$, one.scope, 'a7')).toEqual({ agentId: 'a7', path, branch, commit, isOurs: true })
+    expect(await makeTree(one.$, one.scope, 'a7', asIs)).toEqual({ agentId: 'a7', path, branch, commit })
     expect([one.git.run(path, ['rev-parse', 'HEAD']).stdout.trim(), one.files.has(`${path}/.git`)]).toEqual([
       commit,
       true,
     ])
-    expect(lineIn(one)).toMatchObject({ kind: 'treeMade', agentId: 'a7', path, branch, commit, isOurs: true })
+    expect(lineIn(one)).toMatchObject({ kind: 'treeMade', agentId: 'a7', path, branch, commit })
   }
 })
 
@@ -107,7 +110,7 @@ test('it is written down before git makes it, and set up only then', async () =>
     if (args[1] === 'add') stood.push([logged(one), one.files.has(setUp)])
     return null
   })
-  await makeTree(one.$, one.scope, 'a7')
+  await makeTree(one.$, one.scope, 'a7', asIs)
   expect([stood, one.files.has(setUp)]).toEqual([[[['treeMade'], false]], true])
 })
 
@@ -129,7 +132,7 @@ test('where git makes none its words are the answer, and nothing is set up or de
         },
       },
     })
-    expect([await makeTree(timed, one.scope, 'a7'), one.files.has(setUp)]).toEqual([{ refusal }, false])
+    expect([await makeTree(timed, one.scope, 'a7', asIs), one.files.has(setUp)]).toEqual([{ refusal }, false])
   }
   expect(adds).toEqual(Array(2).fill(['core.longpaths=true', 600_000]))
 
@@ -137,7 +140,7 @@ test('where git makes none its words are the answer, and nothing is set up or de
   const lost = await project({ agent: {} })
   lost.git.run('/shop', ['worktree', 'add', '-b', branch, path])
   lost.files.delete(`${path}/.git`)
-  const refused = await remakeTree(lost.$, lost.scope, lost.recordNow())
+  const refused = await remakeTree(lost.$, lost.scope, lost.recordNow(), asIs)
   expect('refusal' in refused && refused.refusal.includes('already exists')).toBe(true)
   expect(lost.files.has(`${path}/a.txt`)).toBe(true)
 })
@@ -158,7 +161,7 @@ test("a tree that is gone is made anew on the agent's branch", async () => {
   const one = await lostTree()
   const record = one.recordNow()
   one.lose()
-  expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
+  expect(await remakeTree(one.$, one.scope, record, asIs)).toMatchObject({ path, branch })
   expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
 })
 
@@ -167,7 +170,7 @@ test('a branch that another folder has checked out by now is left there, and the
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
   one.git.run('/shop', ['worktree', 'add', '/elsewhere', branch])
   const refusal = treeFallbackTexts.elsewhere(branch, '/elsewhere')
-  expect(await remakeTree(one.$, one.scope, one.recordNow())).toEqual({ refusal })
+  expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toEqual({ refusal })
   expect(one.files.has(`${path}/.git`)).toBe(false)
 })
 
@@ -182,7 +185,7 @@ test('a lost tree that stood on another branch, or on a commit no branch holds, 
     one.git.run(path, ['commit', '-am', 'later'])
     const commit = one.git.run(path, ['rev-parse', 'HEAD']).stdout.trim()
     one.lose()
-    expect(await remakeTree(one.$, one.scope, one.recordNow())).toEqual({ refusal: refusal(commit) })
+    expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toEqual({ refusal: refusal(commit) })
     // Claude Code tells the coordinator nothing of a refusal's reason, so orchestra does.
     const text = treeFallbackTexts.notContinued('CHECK', refusal(commit))
     expect(one.appended).toEqual([{ message: { type: 'user', content: [{ type: 'text', text }] } }])
@@ -200,7 +203,7 @@ test('a lost tree whose path leads through a link is told in the list by where t
   one.lose()
   one.links.set('/shop/.claude', '/real')
   one.files.set('/real/worktrees/other', '')
-  expect(await remakeTree(one.$, one.scope, one.recordNow())).toMatchObject({ path, branch })
+  expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toMatchObject({ path, branch })
 })
 
 test('where git cannot say whether the branch is there, or is cut off, nothing is written over', async () => {
@@ -218,7 +221,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
     const record = one.recordNow()
     one.lose()
-    expect(await remakeTree(one.$, one.scope, record)).toEqual({ refusal })
+    expect(await remakeTree(one.$, one.scope, record, asIs)).toEqual({ refusal })
     expect([one.recordNow(), logged(one)]).toEqual([record, []])
   }
 })
@@ -230,7 +233,7 @@ test('once the folder has a newer commit the tree is new at that one, and the lo
   one.files.set('/shop/a.txt', 'later')
   one.git.run('/shop', ['commit', '-am', 'later'])
   const commit = one.git.commitOf('main')
-  expect(await remakeTree(one.$, one.scope, one.recordNow())).toMatchObject({ path, branch, commit })
+  expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toMatchObject({ path, branch, commit })
   expect([one.files.get(`${path}/a.txt`), one.git.commitOf(branch)]).toEqual(['later', commit])
   expect(lineIn(one)).toMatchObject({ kind: 'treeMade', agentId: 'a7', commit })
 })
@@ -241,7 +244,7 @@ test('an agent is told of its new tree where the log cannot be written', async (
   one.git.run('/shop', ['branch', '-D', branch])
   await one.told('a7')
   one.holdFile(`${data}/shop/log/0001.jsonl`, 'EPERM', Infinity)
-  const broke = await remakeTree(one.$, one.scope, one.recordNow()).then(
+  const broke = await remakeTree(one.$, one.scope, one.recordNow(), asIs).then(
     () => false,
     () => true,
   )
@@ -280,7 +283,7 @@ test('the ignored files .worktreeinclude names come from the main checkout, also
       return Promise.resolve(void one.files.set(to, text))
     }
     const windows = standIn(one.$, { session: { info }, fs: { copy }, env: { get } })
-    await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(windows, one.scope, 'a7'))
+    await (isGone ? remakeTree(one.$, one.scope, one.recordNow(), asIs) : makeTree(windows, one.scope, 'a7', asIs))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
     expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied('/shop/gone.txt is gone'))
@@ -301,7 +304,7 @@ test("the agent's next turn begins once with a note on its new tree and its set-
       one.git.run('/shop', ['worktree', 'remove', '--force', path])
       one.git.run('/shop', ['branch', '-D', branch])
     }
-    await remakeTree(one.$, one.scope, one.recordNow())
+    await remakeTree(one.$, one.scope, one.recordNow(), asIs)
     expect(await one.told('a8')).toEqual([])
     const rows = (await one.told('a7')) as { agentId: string; message: { content: { text: string }[] } }[]
     const text = rows[0]?.message.content[0]?.text ?? ''

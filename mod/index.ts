@@ -23,11 +23,9 @@ import { answerMessage } from './events/messages.ts'
 import { answerToolOffer } from './events/offer.ts'
 import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
-import { answerRelease } from './events/release.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
 import { answerCompact } from './events/seam.ts'
 import { findHeldWork, registerTools } from './events/session.ts'
-import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool } from './events/tool.ts'
@@ -361,36 +359,16 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  on('settings.read', async ($, e, next) =>
-    guard($, placeAt('settings.read'), next.signal, (know) =>
-      layBaseRef($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
-    ),
-  ).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('settings.read'), next.error)
-    return next(e)
-  })
-
   on('vcs.isolate', async ($, e, next) =>
     guard($, placeAt('vcs.isolate', e.agentId), next.signal, (know) =>
       answerIsolate($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
     ),
   ).catch(async ($, e, next) => {
     // A tree made past a fault of orchestra's is the agent's, whether or not the handler had gone on before it broke.
-    const made = await isolatePastFault($, e, next)
+    const made = await isolatePastFault($, e)
     if (made === null && next.called) return undefined
     await afterFault($, placeAt('vcs.isolate', e.agentId), next.error)
     if (made !== null) return made
-    return next(e)
-  })
-
-  on('vcs.release', async ($, e, next) =>
-    guard($, placeAt('vcs.release', e.agentId), next.signal, (know) =>
-      answerRelease($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
-    ),
-  ).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('vcs.release', e.agentId), next.error)
     return next(e)
   })
 

@@ -185,7 +185,7 @@ export type Phase<T = object> =
 
 // An agent's tree
 
-/** The git worktree of one agent. */
+/** The git worktree of one agent. The log's line `treeMade` holds it from before its making on, since no record knows it yet. */
 export interface AgentTree {
   /** Claude Code's id of the agent, which its folder and its branch bear. */
   readonly agentId: string
@@ -193,8 +193,6 @@ export interface AgentTree {
   readonly branch: string
   /** The commit it began at, `null` where nobody noted one. */
   readonly commit: string | null
-  /** Whether orchestra made it, as the log's line `treeMade` holds it. Missing where Claude Code did. */
-  readonly isOurs?: boolean
 }
 
 /** What is known of an agent whose tree is asked for. */

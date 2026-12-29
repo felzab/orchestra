@@ -27,7 +27,7 @@ export async function clearTrees(
     const tree = treeIn(agent)
     return tree === null ? [] : [{ agent: agent.name, tree }]
   })
-  const logged = [...noted.values()].filter(({ agentId, isOurs }) => isOurs && !passed.has(agentId)).map((tree) => ({ agent: null, tree }))
+  const logged = [...noted.values()].filter(({ agentId }) => !passed.has(agentId)).map((tree) => ({ agent: null, tree }))
 
   const stays: { readonly agent: string | null; readonly text: string }[] = []
   for (const { agent, tree } of await findStanding($, call.place.workspace, [...known, ...logged])) {

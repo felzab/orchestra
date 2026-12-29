@@ -4,19 +4,14 @@ import { branchOf, treeFolder } from '../core/agent-tree.ts'
 import { logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isOfKind } from '../core/records.ts'
 import type { AgentTree, AskedTree, Scope, Written } from '../core/types.ts'
-import { askLines, commitAt } from './git.ts'
+import { askLines } from './git.ts'
 import { logLine } from './log.ts'
 import { readLines } from './store.ts'
 import { listBranches } from './workspace.ts'
 
-/**
- * Notes in the log that an agent's tree is about to be set up, by its id, since no record knows the tree yet. A commit
- * that is not known is asked of git in the tree.
- */
+/** Notes in the log that an agent's tree is about to be made, by its id, since no record knows the tree yet. */
 export async function noteTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
-  const { agentId, path, branch, isOurs = false } = tree
-  const commit = tree.commit ?? (await commitAt($, path, 'HEAD').catch(() => null))
-  failOn(await logLine($, scope, 'treeMade', { agentId, path, branch, commit, isOurs }))
+  failOn(await logLine($, scope, 'treeMade', { ...tree }))
 }
 
 /**
@@ -27,13 +22,13 @@ export async function findNoted($: EngineInterface, folder: string, agentId: str
   const { items } = await readLines($, logFolder(folder), asLogLine)
   const line = items.flatMap((one) => (isOfKind(one, 'treeMade') && one.agentId === agentId ? [one] : [])).at(-1)
   if (line === undefined) return null
-  const { path, branch, commit, isOurs } = line
-  return { agentId, path, branch, commit, isOurs }
+  const { path, branch, commit } = line
+  return { agentId, path, branch, commit }
 }
 
 /**
  * The tree of the agent of this id, as the log names it. Where the log names none, its folder and its branch follow from
- * the id: Claude Code names both by it, the tree under the main checkout (docs/platform.md, D24).
+ * the id, the tree under the main checkout.
  */
 export async function treeOf($: EngineInterface, asked: AskedTree): Promise<AgentTree> {
   const { agentId, root, folder } = asked

@@ -82,7 +82,7 @@ function shop(change: Partial<Session> = {}) {
     },
     /** The log's line on a tree that was about to be set up. */
     note: (fields: JsonObject = {}) => {
-      append('treeMade', { agentId: 'a7', path: tree, branch, commit: git.commitOf('main'), isOurs: true, ...fields })
+      append('treeMade', { agentId: 'a7', path: tree, branch, commit: git.commitOf('main'), ...fields })
     },
     write: (path: string, text = 'new\n') => files.set(`${tree}/${path}`, text),
     commit(path = 'own.ts'): string {
@@ -179,13 +179,13 @@ test('the tree of each agent of the work goes with all it left there and its bra
       stands,
     ],
     [
-      'Claude Code made it',
+      // An earlier version noted besides who had made it.
+      'its line in the log holds a field that is gone',
       (one) => {
         one.makeTree()
-        one.note()
         one.note({ isOurs: false })
       },
-      stands,
+      { ...stands, says: endTexts.stays(null, endTexts.ofNobody(tree, branch)) },
     ],
     [
       'the line on it is damaged',

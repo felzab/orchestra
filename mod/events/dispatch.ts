@@ -84,7 +84,7 @@ interface Sending {
   readonly folder: string
   /** The entry of `started/`. */
   readonly started: Started
-  /** The main checkout, under which Claude Code makes the agent's tree, or `null` where the agent gets none. */
+  /** The main checkout, under which the agent's tree is made, or `null` where the agent gets none. */
   readonly treeRoot: string | null
   /** The commit its order names, to which its tree is brought, or `null` for none. */
   readonly commit: string | null

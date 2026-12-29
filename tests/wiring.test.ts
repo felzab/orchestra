@@ -2,11 +2,9 @@
 // mod/index.ts leaves one of their handlers out. That of an agent's hooks goes red where one of them does not pass its
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
-// `settings.read` stands in none, since the test kit raises it nowhere: its function has a test in tests/settings.test.ts.
 import { type Engine, expect, test } from 'claude-code/testing'
 import { awayTexts } from '../mod/text/away.ts'
-import { releaseTexts } from '../mod/text/release.ts'
-import { agentFiles, answerFrom, at, data, faultsIn, held, logged, makeCaller, me, shownIn, started, worked } from './caller.ts'
+import { agentFiles, answerFrom, at, data, faultsIn, held, inProject, logged, makeCaller, me, shownIn, started, worked } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -136,22 +134,16 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
 /** The tree of the agent `a1`, outside which its changes are refused. */
 const ownTree = '/shop/.claude/worktrees/agent-a1'
 
-test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", { timeoutMs: loadLimit }, async ($, on) => {
+test("in a live session an agent's tree is made and noted, and Claude Code is asked for none", { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me)
-  const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'CHECK-2') } })
+  const engine = inProject(makeCaller({ files }))
   answerFrom(engine, on)
-  const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
-  const reached: string[] = []
-  on('vcs.isolate', () => (reached.push('isolate'), made))
-  on('vcs.release', () => (reached.push('release'), { isReleased: true as const }))
+  const made = { path: ownTree, vcs: 'orchestra', branch: 'worktree-agent-a1', revision: engine.made.commitOf('main') ?? '' }
+  on('vcs.isolate', () => ({ deny: 'It makes none.' }))
   await $.session.start(started)
-  const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'head' } as const
+  const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
   expect(await $.vcs.isolate(isolated)).toEqual(made)
-  expect(logged(engine)).toEqual(['treeMade'])
-  const released = { ...made, name: 'agent-a1', agentId: 'a1', isDiscard: false, reason: 'the subagent ended' }
-  expect(await $.vcs.release({ ...released, agentId: 'a7' })).toEqual({ kept: releaseTexts.kept })
-  expect(await $.vcs.release(released)).toEqual({ isReleased: true })
-  expect([reached, faultsIn(engine)]).toEqual([['isolate', 'release'], []])
+  expect([logged(engine), faultsIn(engine)]).toEqual([['treeMade'], []])
 })
 
 test('a prompt for permission is refused with its reason while the person is away, and does not open', { timeoutMs: loadLimit }, async ($, on) => {

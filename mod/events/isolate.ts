@@ -1,6 +1,6 @@
 // The making of a tree, before the agent that works in it takes its first turn.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
-import { branchOf, treesLine } from '../core/agent-tree.ts'
+import { treesLine } from '../core/agent-tree.ts'
 import { StepFailed } from '../core/fault.ts'
 import { workFolder } from '../core/paths.ts'
 import { asHelper, type Helper } from '../core/records.ts'
@@ -14,13 +14,9 @@ import { historyOf } from '../io/history.ts'
 import { makeScope } from '../io/scope.ts'
 import { readJson } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
-import { findNoted, noteTree } from '../io/tree-record.ts'
-import { setUpTree } from '../io/tree-setup.ts'
-import { findWorkspace, spellPath } from '../io/workspace.ts'
+import { findNoted } from '../io/tree-record.ts'
 import { isolateSteps } from '../text/isolate.ts'
 import { workToLose } from './holder.ts'
-
-/** The folder of Claude Code's own trees and of orchestra's, as the project's git is told to pass it over. */
 
 /** For git's change of a very large tree, as for its making. In milliseconds. */
 const longest = 10 * 60 * 1000
@@ -107,12 +103,12 @@ function takeStart(): string | null {
 type Made = Awaited<ReturnType<typeof makeTree>>
 
 /**
- * The tree Claude Code makes, noted in the log and set up for the agent, or one of orchestra's own where Claude Code can
- * make none, which `makeTree` or `remakeTree` gives back noted and set up already. Where that gives a refusal, the answer
- * is a `deny` with it, after the reason of `goOn` where that refused. It may take minutes: a handler of 200 seconds was
- * let run to its end. Where the agent's order names a commit, the tree is brought to it before its set-up. A message to an
- * agent that has ended raises this event again within one process only where its tree was orchestra's own and is gone, and
- * in a new process each time.
+ * The tree orchestra makes for each agent that is to get one while a work is live, which `makeTree` or `remakeTree` gives
+ * back noted and set up. Claude Code's own would start at the remote's main branch, unless the person has set
+ * `worktree.baseRef`, and it makes none in a folder that got its Git during the session. Where Git refuses, the answer is a
+ * `deny` in its words. It may take minutes: a handler of 200 seconds was let run to its end. Where the agent's order names a
+ * commit, the tree is brought to it before its set-up. A message to an agent that has ended raises this event again within
+ * one process only where its tree is gone, and in a new process each time.
  */
 export async function answerIsolate(
   $: EngineInterface,
@@ -139,27 +135,14 @@ export async function answerIsolate(
   }
   // An agent of nobody's record that has had a tree before: whether it can go on is Claude Code's to say.
   if ((await findNoted($, live.folder, agentId)) !== null) return run.goOn(e)
+  // Without Git there is no tree to make, and Claude Code says so.
+  if ((await historyOf($, scope.place.workspace)).git !== 'yes') return run.goOn(e)
 
   await orFault($, stepAt(scope, e), isolateSteps.exclude, async () => {
     const written = await excludeLines($, scope, [treesLine])
     if (written?.kind === 'held' || written?.kind === 'unreadable') throw new Error(written.kind)
   })
-  const { workspace } = scope.place
-  const hasGit = async (): Promise<boolean> => (await historyOf($, workspace)).git === 'yes'
-  // `head` is what the shell's folder stands on, which may be another agent's tree by a `cd`.
-  const isAtSession = e.base === 'head' && (await findWorkspace($, e.from)).path === workspace
-  const given = isAtSession || !(await hasGit()) ? await run.goOn(e) : null
-  if (given?.path !== undefined) {
-    const { path, branch = branchOf(agentId), revision = null } = given
-    const made: AgentTree = { agentId, path: await spellPath($, path), branch, commit: revision }
-    await orFault($, stepAt(scope, e), isolateSteps.noteTree, () => noteTree($, scope, made))
-    await bringTo($, scope, e, made, commit)
-    await setUpTree($, scope, made)
-    return given
-  }
-  if (given !== null && !(await hasGit())) return given
-  const made = await makeTree($, scope, agentId, (one) => bringTo($, scope, e, one, commit))
-  return answerWith(made, given?.deny)
+  return answerWith(await makeTree($, scope, agentId, (made) => bringTo($, scope, e, made, commit)))
 }
 
 /**
@@ -195,9 +178,9 @@ async function findRecord(
   return found.kind === 'found' ? { record: found.value, folder } : null
 }
 
-/** The answer with a tree of orchestra's own, or with why there is none, behind Claude Code's own `reason`. */
-function answerWith(made: Made, reason?: string): VcsIsolateResult {
-  if ('refusal' in made) return { deny: reason === undefined ? made.refusal : `${reason}\n${made.refusal}` }
+/** The answer with the tree, or with why there is none. */
+function answerWith(made: Made): VcsIsolateResult {
+  if ('refusal' in made) return { deny: made.refusal }
   const { path, branch, commit } = made
   return { path, vcs: 'orchestra', branch, revision: commit ?? undefined }
 }

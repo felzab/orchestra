@@ -22,19 +22,17 @@ async function project() {
   return { $, git, scope: await makeScope($, run) }
 }
 
-test('the log names a tree with who made it and the commit it began at, and the last line of an id counts', async () => {
+test('the log names a tree with the commit it began at, and the last line of an id counts', async () => {
   const { $, git, scope } = await project()
   const at = git.commitOf('main')
-  await noteTree($, scope, { agentId: 'a7', path, branch, commit: null })
-  expect(await treeOf($, asked)).toEqual({ agentId: 'a7', path, branch, commit: at, isOurs: false })
-  // One of orchestra's is noted before it is made, so git has no answer there.
-  await noteTree($, scope, { agentId: 'a7', path: '/trees/later', branch, commit: null, isOurs: true })
+  await noteTree($, scope, { agentId: 'a7', path, branch, commit: at })
+  expect(await treeOf($, asked)).toEqual({ agentId: 'a7', path, branch, commit: at })
+  await noteTree($, scope, { agentId: 'a7', path: '/trees/later', branch, commit: null })
   await noteTree($, scope, { agentId: 'a8', path: '/trees/other', branch: 'other', commit: '0a1b2c3' })
   expect(await treeOf($, asked)).toEqual({
     agentId: 'a7',
     path: '/trees/later',
     branch,
     commit: null,
-    isOurs: true,
   })
 })

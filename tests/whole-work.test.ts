@@ -6,6 +6,7 @@ import type { Work } from '../mod/core/records.ts'
 import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { answerIsolate } from '../mod/events/isolate.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -141,7 +142,13 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
       const e = { tool: 'SendMessage', tool_use_id: 'u2', to: name, message } as unknown as ToolCallInput
       const { deny } = await answerMessage($, e, { ...run, goOn: () => Promise.resolve({ result: { success: true } }) })
       if (deny !== undefined) return deny
-      await start(name, { resume: { agentId: `a-${name}` } })
+      // Claude Code wakes nobody whose copy is gone before a hook has made it anew.
+      const agentId = `a-${name}`
+      if (!engine.files.has(`/shop/.claude/worktrees/agent-${agentId}/.git`)) {
+        const asked = { name: `agent-${agentId}`, from: '/shop', for: 'agent', agentId, base: 'fresh' } as const
+        await answerIsolate($, asked, { ...run, goOn: () => Promise.resolve({ deny: 'its worktree no longer exists' }) })
+      }
+      await start(name, { resume: { agentId } })
       return null
     },
     work: () => JSON.parse(engine.files.get(`${shop}/work.json`) ?? '') as Work,
@@ -807,11 +814,11 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   // At `thorough` too that one agent is enough for a wish.
   await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'thorough' })
   // Named the other way round it is the same commit.
-  // The end took the copy, without which Claude Code wakes nobody.
-  const copy = '/shop/.claude/worktrees/agent-a-CHECK/.git'
-  expect(folder.files.has(copy)).toBe(false)
+  // The end took the copy. The new one stands at the commit of the agent's order.
+  const copy = '/shop/.claude/worktrees/agent-a-CHECK'
+  expect(folder.files.has(`${copy}/.git`)).toBe(false)
   await folder.wake('CHECK', `The wish stands at ${built} and began at ${tip}. Please check what changed.`)
-  expect(folder.files.has(copy)).toBe(true)
+  expect(folder.files.get(`${copy}/till.ts`)).toBe(lines(3))
   await folder.answer('CHECK', 'It adds up.')
   // What that look brings is mended, and nobody looks at it again.
   folder.change('till.ts', lines(64))
