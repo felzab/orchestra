@@ -2,7 +2,7 @@
 
 Orchestra builds on Claude Code. This page is for whoever changes orchestra: which parts of Claude Code it uses and
 where they are documented, what it must not do, and what was seen of Claude Code where its documentation is silent. What
-orchestra itself does stands on [the page of commands](commands.md).
+orchestra itself does, each file in `mod/` says at its top.
 
 - **An entry** says what was seen, with which release and on which system, and in which files it is used: these break,
   or guard less, if the fact changes. Where no release stands, it was 2.1.352 on Windows and 2.1.346 in WSL.
@@ -32,10 +32,7 @@ What orchestra builds on is chosen in this order:
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | `sendToClaude` on a page, and the frame or the notice the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame or the notice | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
 | What the page tools answer a mod (D44) | Claude gets the link by one call, and nothing documents the answers' fields | The person: no link comes, with the tools' own words | The file on the computer is used |
-| The fence that reads a shell command's text | Windows has no sandbox | Nobody by itself. With Git, `git status` shows a stray write | The write is not stopped |
-| Giving the project's hooks back to a Git that a mod starts ([Git as a mod starts it](#git-as-a-mod-starts-it)) | The declarations say only that its hooks are off | Nobody by itself | The hooks stay off, and a commit passes them over |
-| `log.showsignature=false`, which such a Git gets ([the same](#git-as-a-mod-starts-it)) | Orchestra reads the time of a commit from `git log` with no switch of its own | Nobody by itself | With that setting of the person's, a line on the signature is read as the time |
-| The words of a call that fails ([the entry](#the-words-of-a-call-that-fails)) | Nothing else tells a missing program from one that ran too long | The person, at once. The mod's tests write the words themselves and stay green | A missing Git, or a late hook, is told as a fault |
+| The words of a call that fails ([the entry](#the-words-of-a-call-that-fails)) | Nothing else tells a missing program from one that ran too long | The person, at once. The mod's tests write the words themselves and stay green | A missing Git, or a command that took too long, is told as a fault |
 
 ## The surfaces orchestra uses
 
@@ -65,14 +62,15 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | Surface | Documentation |
 | --- | --- |
 | `tool.call` | [Guard or change a tool call][events] |
-| `tool.check` and `isReadOnly` | [Check whether a tool call is read-only][events] |
+| `tool.check` | [Approve or refuse a tool call before the user is asked][events] |
 | `tool.offer` and `$.ui.invalidate` | [Send a changed tool list][reference] |
 | `ui.render` of `AbovePrompt`, with a `Button` and its `onPress` | [Change what Claude Code already draws][interface] |
 | `agent.spawn` | [Subagent starts][reference] |
-| `turn.step` and `turn.complete` | [Follow a turn][events] |
+| `turn.start` and `turn.complete` | [Follow a turn][events] |
+| `prompt.submit` | [Rewrite or add to a prompt][events] |
 | `command.run` | [Add a command][api] |
 | `classic.PermissionRequest` and `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [PermissionRequest decision control, UserPromptSubmit decision control][hooks] |
-| `agent.report`, `prompt.submit`, `prompt.attachment`, `turn.start`, `session.start`, `session.end`, `session.load`, `state.set`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
+| `agent.offer`, `agent.report`, `prompt.attachment`, `session.start`, `session.end`, `session.load`, `state.set`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
 
 ### Calls a mod makes
 
@@ -90,16 +88,16 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `$.fs`: `rename`, `copy` and `remove` | [the declarations][types], under `fs: {` |
 | `$.tool.call`, `$.tool.check` and `$.tool.list` | [the declarations][types], under `tool: {` |
 | `$.mcp.call` | [the declarations][types], under `mcp: {` |
-| `$.command.run`, `$.plugin.root`, `$.vcs.detect` and `$.state.get` of the plugin `engine` | [the declarations][types], under `command: {`, `plugin: {`, `vcs: {` and `state: {` |
-| `$.session`: `id`, `root`, `cwd`, `info`, `version`, `turns`, `surfaces`, `messages`, `append` and `redact` | [the declarations][types], under `session: {` |
+| `$.plugin.root` and `$.state.get` of the plugin `engine` | [the declarations][types], under `plugin: {` and `state: {` |
+| `$.session`: `id`, `root`, `cwd`, `info`, `version`, `surfaces`, `messages`, `append` and `redact` | [the declarations][types], under `session: {` |
 
 ### Agents, settings, tools and apps
 
 | Surface | Documentation |
 | --- | --- |
-| `isolation: "worktree"` on the `Agent` call, `.worktreeinclude` and the refusal of a write to the main checkout | [Isolate subagents with worktrees, Choose the base branch, Copy gitignored files into worktrees, How Claude Code enforces isolation][worktrees] |
-| `model` and `effort` on the `Agent` call, agents in the background, `SendMessage` to an agent, the limit on agents at once | [Choose an effort level, Run subagents in foreground or background, Resume subagents, Concurrent subagent limit][subagents] |
-| The model aliases, `ANTHROPIC_DEFAULT_OPUS_MODEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | [Model aliases, Environment variables, Set the auto-compact window][models] |
+| `isolation: "worktree"` on the `Agent` call and `.worktreeinclude` | [Isolate subagents with worktrees, Choose the base branch, Copy gitignored files into worktrees][worktrees] |
+| `model` and `effort` of an agent, agents in the background and `SendMessage` to an agent | [Choose an effort level, Run subagents in foreground or background, Resume subagents][subagents] |
+| The model aliases and `ANTHROPIC_DEFAULT_OPUS_MODEL` | [Model aliases, Environment variables][models] |
 | Deny and ask rules, the permission modes and the sandbox | [How path patterns match, Wildcard patterns][permissions], [Available modes][modes], [Commands that Bash sandboxing covers][sandbox] |
 | The tools `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `TaskStop`, `PushNotification` and `AskUserQuestion` | [Tools reference][tools] |
 | `timedOutAfterMs` and `backgroundTaskId` in the `Bash` tool's result | [Bash][sdk-types] |
@@ -118,7 +116,7 @@ Each of these was tried and failed, or gives something up.
 - **Follow a link while deleting, or let Git remove a worktree that holds a junction:** the target is emptied (D81).
 - **Pass a secret through a typed command:** what is typed and what is printed enter the transcript and the model's
   context (D82).
-- **Let the `.catch` of a guarding hook throw or pass the call on:** the call runs (D88).
+- **Let the `.catch` of a guarding hook throw or pass the call on:** the call runs ([Handle a hook that fails][events]).
 - **Drive the mod in a bare run:** no mod loads there (D79).
 - **Give an agent its tree by `cwd`:** outside the session's folders each read and edit asks, and `dontAsk` refuses it
   (D9).
@@ -129,15 +127,17 @@ Each of these was tried and failed, or gives something up.
 - **Append at `turn.start` what the main conversation's first request needs:** it comes one request late.
 - **Declare options of the plugin:** one with choices and no default stops the load, and `$.config.set` finds no options
   in a headless session or in the desktop app (2.1.346 in WSL, 2.1.352 in the app).
-- **Call `$.session.compact()`:** a headless session and a command's handler reject it (D73).
+- **Call `$.session.compact()`:** a headless session and a command's handler reject it.
 - **Know the account by `$.session.identity()`:** it answers `deny` to a person's mod (2.1.352 on Windows).
 - **Register a tool at a typed command:** where tools are searched for, as by default, the first request of that turn
-  leaves out its name. So the tools are registered at the start, also in a chat that is offered none (2.1.358 on Windows).
+  leaves out its name. So the tools are registered at the start, also in a chat that is offered none (2.1.358 on
+  Windows).
 - **Register a handler after `register` has returned:** the declarations allow it, and Claude Code refuses it (2.1.358
   on Windows).
 - **Put `timeout` in front of a search:** in WSL `grep`, `find` and `rg` are functions of the shell, which it cannot
   start, and the hosted Mac has no such program.
-- **Speak to a browser by its debugging port:** a mod has no `WebSocket` (2.1.354 on Windows).
+- **Register a second hook on an event without a matcher:** Claude Code then refuses the whole mod.
+  `claude plugin validate` shows it, and no type check and no test does (2.1.358 on Windows).
 
 ## Loading, tests and releases
 
@@ -149,22 +149,21 @@ calls passed at 2.1.347 on hosted Windows, macOS and Linux. Used in: `.claude-pl
 
 ### D18: The exit code of a typed command
 
-The `exitCode` a command's handler returns is that of the headless run. Where the handler fails and its `.catch` answers
-`next(e)`, the run ends with 0, and a script would read the failure as success. So the `.catch` gives the exit code 1
+The `exitCode` a command's handler returns is that of the headless run. Where the handler fails and its `.catch` returns
+nothing, the run ends with 0, and a script would read the failure as success. So the `.catch` gives the exit code 1
 itself. Used in: `mod/index.ts`, `scripts/candidate.sh`.
 
 ### D51: What the validation passes over
 
 `claude plugin validate --strict` ends with 0 over a misspelt `disable-model-invocation`, over the value `perhaps` for
-it, and over a header that is no valid YAML, such as `description: Runs: one`. In its report `gatingHooks` has one entry
-for each hook that can refuse, with `hasCatch` (2.1.347 and 2.1.352, on Windows and in WSL). Used in:
-`checks/pages.check.ts`, `checks/surface.check.ts`.
+it, and over a header that is no valid YAML, such as `description: Runs: one` (2.1.347 and 2.1.352, on Windows and in
+WSL). Used in: `checks/pages.check.ts`.
 
 ### An imported function that gets `$`
 
-A mod loads only where every function it imports from another file and hands `$` to is written as a function declaration.
-With an arrow function in a constant Claude Code would not load the mod, and neither the type check nor a test showed it
-(2.1.358 on Windows). Used in: every file in `mod/`.
+A mod loads only where every function it imports from another file and hands `$` to is written as a function
+declaration. With an arrow function in a constant Claude Code would not load the mod, and neither the type check nor a
+test showed it (2.1.358 on Windows). Used in: every file in `mod/`.
 
 ### D79: Headless runs
 
@@ -201,12 +200,11 @@ tried.
 
 - `$.tool.register` throws "allowedMcpServers (managed): plugins outside policy may not add tools", and a
   `session.start` handler that does not catch it is skipped from there on.
-- **What orchestra loses there:** the title, the refusal of a permission prompt while the person is away, and its hold
-  on Claude Code's reminder. It makes the agents' worktrees itself, and names the pages to read again only after a
-  compaction of its own. With a hook for `WorktreeCreate` it neither brings a worktree to its commit nor runs the
-  set-up.
+- **What orchestra loses there:** the title, the refusal of a permission prompt while the person is away, its hold on
+  Claude Code's reminder, and naming the files of a work after a compaction. With a hook for `WorktreeCreate` that hook
+  makes the agents' copies, and at which commit they stand is its own matter.
 
-Used in: `mod/events/session.ts`, `mod/events/seam.ts`, `mod/ops/away.ts`, `types/index.d.ts`.
+Used in: `mod/ops/away.ts`, `mod/events/away.ts`, `types/index.d.ts`.
 
 ### D9: A deny rule and the copy of a file
 
@@ -225,20 +223,24 @@ An agent works on a copy of the person's files. 18 forms of a deny rule were tri
 - **`$.state.get({ plugin: 'engine', key: 'rules' })`** gives every rule in force.
 - **`$.tool.check` is rejected** for a tool the session lacks, as under `--tools` (2.1.358 on Windows).
 
-Used in: `mod/io/file-rules.ts`, `mod/io/deny-rules.ts`.
+Used in: `mod/events/allow.ts`, `mod/io/deny-rules.ts`.
 
 ### D14: A tool of the mod draws no permission prompt
 
 A tool that the mod answers at `tool.call` ran in all six permission modes with nobody asked. Answered at `tool.run`, it
 is asked about in `default`, `acceptEdits` and `plan`, and refused in `dontAsk`. The model cannot type a mod's command:
 the `Skill` tool refuses it, and a scheduled one arrives as a plain prompt (2.1.352 on Windows). Used in:
-`mod/events/tool.ts`.
+`mod/events/tools.ts`.
 
-### D41: `isReadOnly`
+### The question that a mod puts to the person
 
-At `tool.check` the field is `true` or absent, never `false`. It came for 13 of 20 `Bash` commands and for no
-`PowerShell` command. The reason of a `deny` reaches an agent word for word. Used in: `mod/core/tool-calls.ts`,
-`mod/events/shell-fence.ts`.
+- **An `ask` of a mod's at `tool.check`** opens Claude Code's own dialog, with the mod's words as `decision_reason`, in
+  the modes default, accept-edits, auto and bypass. In plan mode the dialog opens without the words.
+- **`e.approver`** is `undefined` where no dialog can open: with no host that answers, and in `dontAsk` mode also with
+  one.
+- **The reason of a `deny`** reaches the model word for word.
+
+Seen with 2.1.358 on Windows. Used in: `mod/events/shell.ts`.
 
 ### D60: A read outside the project
 
@@ -249,31 +251,27 @@ and in plan mode with the classifier. The plugin's own pages count as such files
 - **A mod's `allow` at `tool.check`** ends the question for the `Read`, `Grep` and `Glob` tools, and not for a shell
   command. A rule of the settings names itself in the verdict beneath, and stands (2.1.354 on Windows, 2.1.352 in WSL).
   `$.tool.check` asked by the mod itself passes that handler too, so its `allow` counts there (2.1.358 on Windows).
-- **A `Write` into an agent's scratch folder** is let through in the same way in accept-edits and `dontAsk` mode, and
-  refused in plan mode (2.1.353 and 2.1.354 on Windows). Under `permissions.blockWritesOutsideWorkingDirectories` no
-  `allow` passes it (2.1.358 on Windows).
 - **The path in the event** names a junction as it was written, so without a look of one's own the file behind it is
   read with no question (2.1.354 on Windows).
 - **`$.session.id()` and `$.session.root()`** name the main conversation's there, so an agent is known by its `agentId`
   (2.1.353 on Windows).
 
-Used in: `mod/events/check.ts`, `mod/core/verdict.ts`, `mod/io/own-places.ts`.
+Used in: `mod/events/allow.ts`.
 
 ### D61: The permission mode
 
 `$.state.get({ plugin: 'engine', key: 'mode' })` gives the mode in force. `$.settings.read` gives what the file says,
 also where a flag has set another, and the sandbox as it is set: on Windows, which has none, it reads `true` (2.1.347
-and 2.1.352 on Windows and in WSL). Used in: `mod/events/dispatch.ts`, `mod/ops/away.ts`, `mod/io/sandbox.ts`.
+and 2.1.352 on Windows and in WSL). Used in: `mod/ops/away.ts`, `mod/io/sandbox.ts`.
 
-### D85: `dontAsk` mode, plan mode and the sandbox
+### D85: `dontAsk` mode and the sandbox
 
 - **`dontAsk`** denies the ask tool and `$.ui.ask`, and `tool.check` still answers `ask` there.
-- **Plan mode** asks about each write, an agent's too, and one that is approved runs. It keeps no agent from writing.
 - **The sandbox** confines a call of the mod's only where it is made with `sandbox: true`, which is rejected where the
   sandbox is off, as always on Windows. Such a call writes into a tree under `.claude/worktrees/` and not outside the
-  session's folder, and not into Git's index while the tree is being made.
+  session's folder.
 
-Used in: `mod/core/verdict.ts`, `mod/io/project-command.ts`.
+Used in: `mod/io/project-command.ts`, `mod/io/approval.ts`.
 
 ### The event right before a person is asked
 
@@ -296,15 +294,14 @@ Documented under [PreToolUse `updatedInput` in auto mode][hooks]. Seen besides:
 - **`SendMessage` and `Bash`.** In `auto` a changed message is refused, at the repeat too. A command with a lowered
   `timeout` ran, and the call beside it in the same reply was refused (2.1.358 on Windows).
 
-So orchestra hands on each call as it came there. Used in: `mod/events/dispatch.ts`, `mod/events/messages.ts`,
-`mod/events/search-limit.ts`.
+So orchestra hands on each call as it came there. Used in: `mod/events/search-limit.ts`.
 
 ### A push held by a dialog
 
 A handler of `tool.call` can hold a `git push` while its dialog stands open, up to the 150 seconds tried: the wait
 counts towards neither its own 40 seconds nor the call's `timeout`. Where the handler throws, only a `.catch` that
 answers `{ deny }` stops the push (2.1.354 on Windows, 2.1.352 in WSL; not tried in the desktop app). Used in:
-`mod/events/push-check.ts`.
+`mod/events/push.ts`, `mod/index.ts`.
 
 ### Masking the secrets in a text
 
@@ -320,69 +317,55 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
 ### D24: Why orchestra makes an agent's tree
 
 - **Claude Code's own** stands on the remote's default branch, or with `worktree.baseRef: "head"` on the commit of the
-  folder the call came from. A handler of `settings.read` can lay `"head"` over the person's setting, but the settings
-  are read before `session.start` and again only where they or the plugins have changed. So it came too late for a work
-  opened later in the conversation, and in WSL for one that a new process went on with (2.1.358). Where Claude Code can
-  make no tree, as after a `git init` in the middle of a session, it answers `{ deny: <reason> }`. So the program makes
-  each tree itself, at `vcs.isolate`, and the agent's first turn waits for the handler.
+  folder the call came from. A handler of `settings.read` that lays `"head"` over the person's setting comes too late
+  for a work that is opened later in the conversation (2.1.358 in WSL). Where Claude Code can make no tree, as after a
+  `git init` in the middle of a session, it answers `{ deny: <reason> }`. So the program makes each tree itself, at
+  `vcs.isolate`, and the agent's first turn waits for the handler.
 - **Place and name** are those Claude Code gives its own: `.claude/worktrees/agent-<agentId>` under the main checkout,
-  also for a session in a linked worktree, on the branch `worktree-agent-<agentId>`. `git status` shows `.claude/` until
-  `.git/info/exclude` names the folder.
+  also for a session in a linked worktree, on the branch `worktree-agent-<agentId>` (2.1.354 on Windows). `git status`
+  shows `.claude/` until `.git/info/exclude` names the folder.
+- **`.worktreeinclude`:** the ignored files it names stand in the tree Claude Code makes and not in one the mod makes,
+  so there the program copies them.
 - **The lock** that Claude Code sets while an agent runs stands on trees of its own making alone (2.1.358 on Windows).
   So a lock on one of the program's is somebody's own, and the program never opens it.
-- **At the agent's end** Claude Code takes a tree of its own with no change, and its branch. A mod's stays, changed or
-  not, whether the agent ended or was stopped, and once the process has ended too: `vcs.status` is asked once and
-  `vcs.release` never (2.1.358 on Windows).
-- **The clean-up of old worktrees** goes by the folder's name and asks no hook, so it can take a tree the program made,
-  once that is older than `cleanupPeriodDays`. It took those whose commit lay on the remote and that held nothing but
-  what Git ignores. It left each with a new file, with a commit of its own, also on no branch, or with a commit that lay
-  on no remote (2.1.358 on Windows).
-- **An agent's own `git checkout --detach <commit>`** draws a permission prompt in accept-edits mode, and refused, it
-  leaves `HEAD` where it was (2.1.354 on Windows, 2.1.352 in WSL). So the program brings a new agent's tree to its
-  commit, before the set-up. An agent that is sent a later commit makes the call itself, and the program allows that one
-  command with a hash it was given: `mod/events/check.ts`.
+- **An agent's own `git checkout --detach <commit>`** draws a permission prompt in default and accept-edits mode, and
+  refused, as `dontAsk` does by itself, it leaves `HEAD` where it was. A mod's `allow` ends the prompt in these three
+  modes, and in plan mode it stays (2.1.358 on Windows and in WSL). So the program brings the copy of an agent that is asked again to
+  the new commit itself, and allows that one command where a review names the commit.
 
-The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/isolate.ts`,
-`mod/io/make-tree.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
+Used in: `mod/events/isolate.ts`, `mod/events/allow.ts`, `mod/io/make-tree.ts`, `mod/io/remove-tree.ts`,
+`mod/core/agent-tree.ts`.
 
-### D27: The limit on agents at once
+### D34: The model of an agent
 
-The call above the limit returns at once with `isError: true` and "Concurrent subagent limit reached. ..." and raises no
-`agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call` (2.1.352 on Windows). Used in:
-`mod/text/dispatch.ts`, `mod/events/dispatch.ts`.
-
-### D34: The model and the effort of an agent
-
-A handler of `tool.call` can set both on the `Agent` call. The model has to be one of the four aliases: with a full id
-no agent starts. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` with `CLAUDE_CODE_SUBAGENT_MODEL` beats the model, and
-`CLAUDE_CODE_EFFORT_LEVEL` the effort on the call, but not one set at `turn.step`. The effort an agent runs at shows
-first at its `turn.step` (2.1.352 on Windows). Used in: `mod/core/model.ts`, `mod/events/dispatch.ts`.
+The `model` of an `Agent` call has to be one of the four aliases: with a full id no agent starts.
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` with `CLAUDE_CODE_SUBAGENT_MODEL` beats it, and `CLAUDE_CODE_EFFORT_LEVEL` the
+effort on the call; the effort in the header of an agent's page was not tried (2.1.352 on Windows). Used in: `mod/core/settings.ts`, `agents/check.md`.
 
 ### D77: Whose tree it is, and an agent that goes on
 
 - **`vcs.isolate`** carries `{ name, from, for, agentId, base }`, and neither the agent's type nor its order. The
-  agent's id is known only once `agent.spawn` has answered, so one start goes on at a time.
+  agent's id is known only once `agent.spawn` has answered, so the commit a new agent began at is read from the branch
+  of its copy.
 - **A mod's own tree**, answered as `{ path, vcs, branch }`, is where the agent works. `Write` and `Edit` into the
   session's folder are refused there, and a shell redirect is not.
 - **A message to an agent that has ended** raises the event again in a new process (`--resume`), and within the same one
   where its tree is gone (2.1.358 on Windows). The agent works in the recorded tree while it stands, and otherwise only
   in one the mod makes anew at that path. A `deny` there reaches nobody with its reason (2.1.354 on Windows).
+- **Made anew within `agent.spawn`,** a tree raises no `vcs.isolate`, and the agent works in it at the new commit, in
+  the same process and behind `--resume` (2.1.358 on Windows).
+- **`{ deny }` from the `.catch`** of `vcs.isolate` stops the start, and no folder is made (2.1.358 on Windows).
+- **`isolation: worktree` in the header of an agent's page** counts as on the call, and without Git the start of that
+  agent then fails (2.1.358 on Windows). So it stands on the call alone.
 
-Used in: `mod/events/isolate.ts`, `mod/io/make-tree.ts`.
+Used in: `mod/events/isolate.ts`, `mod/events/checks.ts`, `mod/io/make-tree.ts`, `mod/index.ts`.
 
 ### What makes Claude Code see new git
 
 After `git init` and a first commit in the middle of a session Claude Code goes on refusing: "Cannot create agent
 worktree: not in a git repository". A compaction changes nothing, although `$.vcs.detect` then answers git. A `/clear`
 or a new process does. A tree that the mod makes with `git worktree add` where `next(e)` refuses, and answers at
-`vcs.isolate`, is used at once. Used in: `mod/io/history.ts`, `mod/io/make-tree.ts`.
-
-### D84: The main checkout
-
-An agent with a tree of its own is refused `Write` and `Edit` into the main checkout, and `git -C <main checkout>`
-(2.1.354 on Windows), and its shell redirect there succeeds. The main conversation is refused only where Claude Code
-itself moved it into a worktree, by `--worktree` or `EnterWorktree`, and not where it was started in a linked one. So
-orchestra has fences of its own. Used in: `mod/events/edit-fence.ts`, `mod/events/shell-fence.ts`.
+`vcs.isolate`, is used at once. Used in: `mod/events/isolate.ts`, `mod/io/make-tree.ts`.
 
 ### D87: Stopping an agent, and a stop that is typed
 
@@ -393,20 +376,17 @@ orchestra has fences of its own. Used in: `mod/events/edit-fence.ts`, `mod/event
 
 Used in: `mod/io/agents.ts`, `mod/ops/stop.ts`.
 
-### D88: What a tree lacks, and a hook that fails
-
-- **`.worktreeinclude`:** the ignored files it names stand in the tree Claude Code makes and not in one the mod makes,
-  so there the program copies them. Used in: `mod/io/make-tree.ts`.
-- **A hook that throws** hands over to its `.catch`, which can make the agent's tree and answer it. Where the `.catch`
-  throws as well, both are skipped and Claude Code goes on (2.1.352 and 2.1.354 on Windows). Used in:
-  `mod/events/isolate-fault.ts`, `mod/io/fault.ts`, `checks/surface.check.ts`.
-
 ### The list of agents
 
-`$.agent.list()` gives an agent that has ended as `idle`, 6 to 46 seconds after its end. A new process lists no agent of
-an earlier one until a message has started it again (2.1.354 on Windows). A `/clear` leaves an agent in the background
-at work, and its notice starts a turn in the new conversation (2.1.346 in WSL). Used in: `mod/io/agents.ts`,
-`mod/io/messages.ts`.
+`$.agent.list()` gives an agent as `completed` right after its answer, or as `waiting` while a command of its own runs
+(2.1.358 on Windows), and as `idle` from 6 to 46 seconds after its end on. A new process lists no agent of an earlier
+one until a message has started it again (2.1.354 on Windows). A `/clear` leaves an agent in the background at work, and
+its notice starts a turn in the new conversation (2.1.346 in WSL).
+
+A command of an agent's own that ends while the agent still works raises no `agent.spawn`. One that ends after the agent
+has answered raises it, with `resume` and an empty `tool_use_id` (2.1.358 on Windows).
+
+Used in: `mod/io/agents.ts`, `mod/io/looks.ts`, `mod/events/checks.ts`.
 
 ### The words that reach an agent, and those of its error
 
@@ -420,20 +400,14 @@ Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/make-tree.t
 
 ### Git as a mod starts it
 
-Claude Code passes `core.hookspath` with the null device and `log.showsignature=false` to each Git a mod starts, behind
-the person's own settings. So no hook of the project runs unless the call names the hooks' folder by
-`-c core.hooksPath=<folder>` (2.1.352 in WSL, 2.1.354 on Windows). Used in: `mod/io/hooks.ts`,
-`mod/io/own-changes.ts`, `mod/ops/check-order.ts`.
+Claude Code switches the repository's hooks off in each Git a mod starts, by `core.hookspath` with the null device
+behind the person's own settings (2.1.352 in WSL, 2.1.354 on Windows). Used in: `mod/io/git.ts`.
 
 **A first commit that keeps the person's files.** With `core.autocrlf` at `false` before the first commit a merge taken
-back gave every file back byte for byte; without it two files differed on Windows. `:(exclude,top,literal)<path>` leaves
-out exactly the file it names; without `literal` another goes missing too. 3,000 paths pass from standard input, and as
-arguments they do not start on Windows (Git 2.52.0 on Windows, 2.53.0 in WSL). Used in: `mod/io/git-setup.ts`,
-`mod/io/commit-own.ts`.
+back gave every file back byte for byte; without it two files differed on Windows (Git 2.52.0 on Windows, 2.53.0 in
+WSL). Used in: `mod/io/git-setup.ts`.
 
-### D91: The time limit of a shell command
-
-#### What the Bash tool does with the slow search by itself
+### What the Bash tool does with the slow search by itself
 
 At its limit, 120 seconds by default, the tool does not end the search, and moves it to the background. In a headless
 run the search is stopped after ten minutes there. In a conversation somebody sits at nothing stops it: a loop of an
@@ -443,8 +417,6 @@ agent's that only read ran on for eight and a half hours, long after the agent h
   ended in time.
 - **`TaskStop` with that id** ended the search within 16 ms and left no process of it. The model reads "It is running
   now" unless the result loses its fields on the background.
-- **An agent's `timeout` lowered to 120 seconds** ends the wait and not the command: a notice with the exit code wakes
-  the agent (2.1.358 on Windows).
 
 The stop was not tried on macOS. Used in: `mod/events/search-limit.ts`.
 
@@ -458,16 +430,14 @@ The stop was not tried on macOS. Used in: `mod/events/search-limit.ts`.
   reads on Windows and 3,793 of 15,056 in WSL, and on each hosted system. Kills left it torn (3 of 150 on Windows, 7 of
   90 in WSL).
 - **On Windows a rename over a file that another program holds open is refused** with `EPERM`, the old file whole, and
-  lands once the holder lets go. Orchestra tries for up to 12 seconds, a chosen figure. After a kill a file stayed shut
+  lands once the holder lets go. Orchestra tries for up to 10 seconds, a chosen figure. After a kill a file stayed shut
   for eight minutes, twice.
 - **4 MiB** is the most `$.fs` writes, and reads, in one call. The old file stays unharmed.
-- **What orchestra builds from it.** Every record is written under a temporary name and renamed. What several
-  conversations share is one small file for each entry, with no claim and no lock between them: of two changes to one in
-  the same moment the later stays.
+- **What orchestra builds from it.** Every file is written under a temporary name and renamed, with no lock between
+  conversations: of two changes to one file in the same moment the later stays.
 
 Seen with 2.1.352 on Windows and the hosted systems, 2.1.346 in WSL. Not tried: a power cut, a sleep of the computer, a
-synchronised folder and a network drive. Used in: `mod/io/store.ts`, `mod/io/page-file.ts`, `mod/ops/open-workspace.ts`,
-`checks/surface.check.ts`.
+synchronised folder and a network drive. Used in: `mod/io/store.ts`, `mod/ops/gate.ts`.
 
 ### D22: Copying a folder
 
@@ -481,11 +451,8 @@ Used in: `mod/text/folder.ts`, `mod/io/make-tree.ts`.
 
 ### D23: One path for each folder
 
-`$.fs.stat` with `resolve` follows links, junctions, dots and relative paths. By itself it is not enough. On Windows it
-refuses the long-path prefix, and reads Git Bash's `/c/...` as `C:\c\...`. In WSL it gives a Windows drive back in the
-case that was typed. A network spelling is refused, for a local folder too. `Real` and `real` are two folders on Linux
-and can be on Windows, so each name is taken as its folder lists it (2.1.352 on Windows and the hosted systems, 2.1.346
-in WSL; a Mac whose disk tells case apart was not tried). Used in: `mod/io/workspace.ts`.
+`$.fs.stat` with `resolve` follows links, junctions, dots and relative paths (2.1.352 on Windows and the hosted systems,
+2.1.346 in WSL). Used in: `mod/io/scope.ts`.
 
 ### D81: A junction while deleting
 
@@ -493,16 +460,16 @@ in WSL; a Mac whose disk tells case apart was not tried). Used in: `mod/io/works
 the target's 5 files, and one that went by `stat` emptied it. `$.fs.remove` takes the junction alone, and rejects on a
 folder that holds something. `git worktree remove` empties the target of an ignored junction, as `node_modules` can be,
 and ends with 0. Claude Code's own removal of a worktree leaves it whole, and so do `rm -rf` in Git Bash and
-`Remove-Item -Recurse` in PowerShell 5.1 (2.1.352 on Windows). Used in: `mod/io/remove-folder.ts`,
-`mod/io/remove-tree.ts`, `skills/remove/SKILL.md`.
+`Remove-Item -Recurse` in PowerShell 5.1 (2.1.352 on Windows). Used in: `mod/io/remove-tree.ts`,
+`skills/remove/SKILL.md`.
 
 ### The words of a call that fails
 
 `$.process.run` rejects with `$.process.run(<program>) failed to start: ENOENT: ...` for a program that is not there,
 and with `$.process.run(git) aborted: still running after 500ms` for one that outlasts its time (2.1.352 in WSL, 2.1.354
 on Windows). It takes ten minutes at most. A child of `$.process.spawn` that ran for eleven gave its exit code (2.1.346
-in WSL). Used in: `mod/io/git.ts`, `mod/io/hooks.ts`, `mod/io/plan-tier.ts`, `mod/io/refused-places.ts`,
-`mod/io/project-command.ts`.
+in WSL). Used in: `mod/io/git.ts`, `mod/io/plan-tier.ts`, `mod/io/fault.ts`,
+`mod/io/git-setup.ts`, `mod/io/folder.ts`, `mod/io/project-command.ts`.
 
 ## The conversation
 
@@ -515,30 +482,29 @@ in WSL). Used in: `mod/io/git.ts`, `mod/io/hooks.ts`, `mod/io/plan-tier.ts`, `mo
 | `session.end` | 1.5 seconds for all handlers together, `$` calls included |
 
 `next.budget.remainingMs` says what is left. A loop without a pause is stopped after 20 seconds. A promise that was
-given up can run on, so code looks at `next.signal` before it writes. At a session's end a removal and a rename were
-both done in 70 of 70 endings, but not over a file that is held open. Used in: `mod/core/types.ts`,
-`mod/events/session.ts`, `mod/events/push-check.ts`, `mod/io/command-approval.ts`.
+given up can run on, so code looks at `next.signal` before it writes. Used in: `mod/io/fault.ts`, `mod/io/store.ts`,
+`mod/io/folder.ts`, `mod/events/push.ts`.
 
 ### What outlives a reload, a clear and a resume
 
 - **`$.state`** outlasts a reload of the mod and a rewind, and is empty after `/clear`, `/resume`, `/branch` and
   `--resume`.
-- **A value written with `lasts: 'transcript'`** comes back after `/resume`, `/branch`, `--resume` and
-  `--fork-session`, as a `state.set` of the engine's own. By then `$.session.id()` is the new one, and what a handler of
-  that event writes stays. In a new process it comes before `session.start`.
+- **A value written with `lasts: 'transcript'`** comes back after `/resume`, `/branch`, `--resume` and `--fork-session`,
+  as a `state.set` of the engine's own. By then `$.session.id()` is the new one, and what a handler of that event writes
+  stays. In a new process it comes before `session.start`.
 - **Such a value joins the transcript with a turn,** so it is lost where a typed command wrote it and the process ended
   without one. A rewind behind the point where it was written empties it and raises no `state.set`. What the mod writes
   after `next(e)` of `session.load` stays, and is kept.
 - **A `$.state.get` after `next(e)` of `session.load`** still reads what stood there before the swap.
 - **`classic.SessionStart`** is raised before the value is back, and with the old id after `/resume` and `/branch`.
 - **A variable of the module** outlasts a `/clear` and is lost at a reload.
-- **`session.start`** is raised for a new process, `--resume` among them, and at a reload, and not by `/clear`, `/resume`
-  or `/branch`. The file at `transcriptPath` is there by then only where the conversation goes on.
+- **`session.start`** is raised for a new process, `--resume` among them, and at a reload, and not by `/clear`,
+  `/resume` or `/branch`. The file at `transcriptPath` is there by then only where the conversation goes on.
 - **After `/clear` and `/branch`** the tools stay offered until `$.ui.invalidate('tool.offer')`.
 - **An agent** runs on after `/clear`, `/resume` and `/branch`, and reports to whichever conversation is open then.
 
-Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`, `mod/events/holder.ts`,
-`mod/io/holder.ts`, `mod/io/offered.ts`, `mod/io/agents.ts`.
+Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`,
+`mod/io/offered.ts`.
 
 ### What a mod learns of its session
 
@@ -546,13 +512,9 @@ Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/even
   follows the shell, and in an agent with a tree gives that tree.
 - **`$.session.id()`** is the name of the transcript. `platform` in `$.session.info()` is `wsl` in WSL. `scratchpadDir`
   is missing in a headless run.
-- **`$.vcs.detect`** gives `null` without Git, `defaultBranch: null` without a remote, and the main checkout as
-  `mainRoot`.
-- **`$.session.turns()`** rises by one as each turn of the main conversation begins, one that nobody typed too (2.1.354
-  on Windows).
 
-Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/events/session.ts`, `mod/io/workspace.ts`,
-`mod/io/history.ts`, `mod/events/seam.ts`.
+Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/io/scope.ts`, `mod/io/folder.ts`,
+`mod/events/allow.ts`, `mod/events/shell.ts`.
 
 ### The list of the conversations that run
 
@@ -569,32 +531,30 @@ Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/events/sessio
 Seen with 2.1.358 on Windows. In WSL 2.1.346, 2.1.352 and 2.1.358 gave the same fields for a conversation of their own.
 2.1.347 itself was not tried. Used in: `mod/io/holder.ts`.
 
-### D29: Who sent a prompt, and the frame of a paste
+### D29: Who sent a prompt
 
 - **The origin.** What the person types has the origin `composer`, in a terminal, in the desktop app and in the editor
   extension, and what comes from the phone `bridge`. A headless run's is `sdk` and a notice's `task-notification`
   (2.1.352 on Windows).
-- **A paste** of four lines or more, and a long one, stands between `<pasted_content id="...">` and
-  `</pasted_content id="...">`, with the typed words outside. Tried in a terminal alone (2.1.354 on Windows, 2.1.352 in
-  WSL).
 - **A prompt that a handler of `prompt.submit` replaces** stands nowhere: the request, the transcript, the screen and
   the history hold the mod's text (not tried in the desktop app).
 
-Used in: `mod/core/holder.ts`, `mod/core/block.ts`, `mod/events/turn.ts`.
+Used in: `mod/events/answers.ts`, `mod/events/prompt.ts`.
 
 ### A line beside a prompt
 
 What a handler of `prompt.submit` gives as `context` stands in the turn's first request, ahead of the person's words. A
 command that the mod answers itself raises `command.run` alone and no `prompt.submit`; a page for the model raises both,
 `command.run` first. In a terminal the event comes as a message is sent, also during a turn, when it can still be taken
-back (2.1.354 on Windows, 2.1.352 in WSL). Used in: `mod/events/command.ts`, `mod/events/turn.ts`.
+back (2.1.354 on Windows, 2.1.352 in WSL). Used in: `mod/events/prompt.ts`, `mod/events/away.ts`.
 
 ### The first request of a turn
 
 The main conversation's first request does not wait for `turn.start`: a row appended there came with the second, and one
 appended at `prompt.submit` with the first. An agent's first request waits up to 3 seconds, so a row appended at its
 `turn.start` is in it (2.1.347 and 2.1.352 on Windows and in WSL). A prompt that the mod sends raises no `prompt.submit`
-in that mod. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`.
+in that mod. Used in: `mod/io/tell-model.ts`, `mod/events/week.ts`,
+`mod/events/prompt.ts`, `mod/ops/away.ts`.
 
 ### Claude Code's reminder after silent steps
 
@@ -608,17 +568,17 @@ from the model. The declarations do not name the kind (2.1.358 on Windows). Used
   handles `vcs.isolate`. Without the handler of `tool.offer` it would be 427 (2.1.358 on Windows).
 - **The tools come back** in the request of the typed page, by `$.ui.invalidate('tool.offer')` at `command.run` and
   `breakPromptCache: true` at `tool.offer`.
+- **An agent and tools that are offered during a call** stand in the next request of the same turn (2.1.358 on Windows).
 - **The prompt cache** holds where the tools are offered by name, Claude Code's default: the page's turn read 33,442
   tokens from it. With their schemas it read none and wrote 37,889 (2.1.352 on Windows).
 
-Used in: `mod/events/offer.ts`, `mod/events/session.ts`.
+Used in: `mod/events/offer.ts`, `mod/io/offered.ts`.
 
-### D73: Compacting from a timer
+### D73: A prompt that a command begins
 
-`$.command.run({ command: 'compact' })` works from a timer once the turn has ended, headless, in a terminal and in the
-desktop app. The person's last words, the last reply and the command page come back. A message sent meanwhile waits and
-is then answered. `$.prompt.submit` refuses a text that opens with `/compact`, and is refused within a command's handler
-(2.1.352 on Windows; not tried in the editor extension). Used in: `mod/events/seam.ts`, `mod/events/turn-end.ts`.
+`$.prompt.submit` is refused as long as the handler of `command.run` runs: "it would wait on the turn this hook is
+holding". From a timer of 0 milliseconds it goes in where setting that timer is the handler's last step (2.1.358 on
+Windows, headless). Used in: `mod/ops/away.ts`.
 
 ### D75: The title of a conversation
 
@@ -634,7 +594,7 @@ Used in: `mod/events/title.ts`.
 
 What a mod's command prints enters the transcript and the model's next request, and so does what the person types behind
 the command's name, a secret too. The model receives a tool's result whole up to 50,000 characters. Of one of 50,892 it
-received 83 lines and the path of the file that holds the rest (2.1.352 on Windows). Used in: `mod/ops/do.ts`.
+received 83 lines and the path of the file that holds the rest (2.1.352 on Windows). Used in: `mod/io/said.ts`.
 
 ## The account and the week
 
@@ -642,46 +602,47 @@ received 83 lines and the path of the file that holds the rest (2.1.352 on Windo
 
 `$.session.usage()` gives no window before the first reply, then `seven_day` with its share and reset. In an idle
 session the figure stays the last reply's, and `session.measure` comes with the next reply that moved it (2.1.352 on
-Windows; under a real API key not tried). After a change of account in the desktop app a new session went on with the
-work (2.1.358). Used in: `mod/io/usage.ts`, `mod/events/week-stop.ts`.
+Windows). With an API key Claude Code reads no limit from a reply, and the list stays empty (2.1.358 in WSL, with the
+stand-in). After a change of account in the desktop app a new session went on with the work (2.1.358). Used in:
+`mod/io/usage.ts`, `mod/events/week.ts`.
 
 **The commands that call no model.** `claude auth status` gives the plan as `planTier`, beside the account's address,
 which orchestra neither keeps nor shows. `claude -p /usage` gives `usage_report.rate_limits.extra_usage.is_enabled`,
 seen as `false` where usage credits are off (2.1.354 on Windows); nobody has tried it where they are on. Used in:
-`mod/io/plan-tier.ts`, `mod/io/extra-usage.ts`.
+`mod/io/plan-tier.ts`, `mod/io/credits.ts`.
 
 ### D12: A turn that ends by an error or a limit
 
 `turn.complete` then has `"reason":"error"` and an empty answer (2.1.352 on Windows). At the five-hour limit
 `$.session.usage()` names the window `five_hour` with its share and reset. In a terminal Claude Code went on by itself
 75 seconds after the reset, by a prompt of the origin `auto-continuation` (2.1.358 in WSL, with the stand-in; which
-share Anthropic's own service names was not seen). Used in: `mod/events/away.ts`, `mod/events/turn-end.ts`.
+share Anthropic's own service names was not seen). Used in: `mod/events/away.ts`.
 
 ### D74: A timer in an idle session
 
 `$.clock.after` fired within 7 ms of its time in an idle session, headless and in a terminal, and `$.prompt.submit` from
-it started a turn. One set for seven days was accepted. Not tried: the timer after the computer slept, and
-`session.measure` at the weekly reset (2.1.352 on Windows). Used in: `mod/events/week-stop.ts`.
+it started a turn. One set for seven days was accepted (2.1.352 on Windows). Not tried: the timer after the computer
+slept, and `session.measure` at the weekly reset. Used in: `mod/events/week.ts`.
 
 ### D32: A notice on the phone
 
 `PushNotification`, called by a mod, draws no permission prompt in any mode. It succeeds and answers `pushSent: false`
 where Remote Control is off or the person is at the keyboard. With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the tool
 is missing and the call is rejected (2.1.352 and 2.1.354 on Windows). That one of a mod's reaches a phone was not seen;
-an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: `mod/io/away.ts`, `mod/events/end.ts`.
+an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: `mod/io/away.ts`.
 
 ### A button above the message box
 
 - **A press acts at once,** also while Claude's turn goes on, and `$.ui.log` shows its line during the turn.
-- **Behind a turn that the person stopped** with Esc, `$.prompt.submit` is dropped: "the session was stopped and nobody has
-  sent input since". With `consent`, called within the press and before it returns, it begins a turn.
-- **A press that takes over 10 seconds** is reported as "ui.press: orchestra did not answer within 10000ms". What it began
-  goes on to its end, and only a `consent` no longer counts.
+- **Behind a turn that the person stopped** with Esc, `$.prompt.submit` is dropped: "the session was stopped and nobody
+  has sent input since". With `consent`, called within the press and before it returns, it begins a turn.
+- **A press that takes over 10 seconds** is reported as "ui.press: orchestra did not answer within 10000ms". What it
+  began goes on to its end, and only a `consent` no longer counts.
 - **While a dialog is open,** of the ask tool or for a permission, the terminal hides the row with the button.
 - **`$.ui.log`** shows the signs of Markdown as they are.
 
-Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/away-button.ts`,
-`mod/events/turn-end.ts`, `mod/text/away.ts`.
+Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/button.ts`,
+`mod/ops/away.ts`, `mod/text/away.ts`.
 
 ## Questions to the person
 
@@ -697,10 +658,11 @@ Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/
 - **After its own timeout** the result holds `afkTimeoutMs`, which none that a person sent held.
 - **More than four** options or questions, and in a terminal a `preview`, give `InputValidationError`, and no dialog
   opens.
-- **Agents work on** while a dialog stands open, and a report that arrives meanwhile is read behind the answer.
+- **A dialog that `dontAsk` mode refuses** comes back with `result` as "Error: Permission to use AskUserQuestion has
+  been denied ..." (2.1.358 on Windows).
 
 Seen with 2.1.354 on Windows and 2.1.352 in WSL, and in the desktop app only what is said of it. Used in:
-`mod/events/questions.ts`, `mod/io/questions.ts`.
+`mod/events/answers.ts`, `mod/events/away.ts`.
 
 ### D78: The program's own dialog
 
@@ -709,10 +671,12 @@ Seen with 2.1.354 on Windows and 2.1.352 in WSL, and in the desktop app only wha
 - **The mod hears its own dialog** at `tool.call` where a handler opened it, with `next.origin.plugin` its own name and
   not `engine`. A dialog from a timer comes by no handler, so code that opens one asks first whether it may (2.1.354 on
   Windows).
-- **Beside a dialog from a timer** other turns run to their end. Beside the ask tool's a submitted prompt waits.
+- **A host** gets a dialog that a handler of `tool.call` opens as a call of `AskUserQuestion`, in bypass mode too
+  (2.1.358 on Windows).
 - **In the desktop app and on the phone** nobody has looked at a dialog that a typed command opens.
 
-Used in: `mod/events/questions.ts`, `mod/io/long-question.ts`, `mod/io/command-approval.ts`, `mod/ops/render.ts`.
+Used in: `mod/events/answers.ts`, `mod/io/long-question.ts`, `mod/io/approval.ts`,
+`mod/io/credits.ts`.
 
 ### D40: The `preview` of an option
 
@@ -728,36 +692,36 @@ person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension w
 
 The sign is the tool `mcp__claude-artifacts__publish_files` in `$.tool.list()`. A signed-in terminal and the desktop app
 have it, and a headless run has not. A tool named `Artifact` is no sign: with an API key its call is refused (2.1.352 on
-Windows, 2.1.346 in WSL; in the editor extension the tools are offered, and the list was not read). A deny rule takes the
-tool off the list too, and `$.tool.check` tells the two apart: it rejects where there is no such tool, as with
+Windows, 2.1.346 in WSL; in the editor extension the tools are offered, and the list was not read). A deny rule takes
+the tool off the list too, and `$.tool.check` tells the two apart: it rejects where there is no such tool, as with
 `enableArtifact: false`, and answers `deny` with the rule where one keeps it away (2.1.358 in WSL). Used in:
 `mod/io/publish.ts`, `mod/ops/config-setup.ts`.
 
 ### D38: The answers a page sends
 
 - **As a message** (2.1.352 and 2.1.358 in the desktop app): a prompt of the origin `composer` that opens with
-  `[Artifact comment sent to Claude]`, names the page's address and the comment's thread, and holds the text word for word
-  between a `BEGIN` and an `END` line with the same token, each line behind `> `.
-- **As a notice** (2.1.358 in a terminal in the modes `default` and `auto`, and in the desktop app in `default`): a prompt
-  of the origin `task-notification` with the type `artifact-auto-react`. It names the page's address and the thread and
-  not the text, orders the model to answer in that thread, and says that a comment from the page's code is not to be taken
-  as the user's own words.
+  `[Artifact comment sent to Claude]`, names the page's address and the comment's thread, and holds the text word for
+  word between a `BEGIN` and an `END` line with the same token, each line behind `> `.
+- **As a notice** (2.1.358 in a terminal in the modes `default` and `auto`, and in the desktop app in `default`): a
+  prompt of the origin `task-notification` with the type `artifact-auto-react`. It names the page's address and the
+  thread and not the text, orders the model to answer in that thread, and says that a comment from the page's code is
+  not to be taken as the user's own words.
 
-One press can reach several conversations, once as a message and once as a notice: the one that is open beside the page in
-the app, and each terminal that published the page. The two name one page by different addresses,
+One press can reach several conversations, once as a message and once as a notice: the one that is open beside the page
+in the app, and each terminal that published the page. The two name one page by different addresses,
 `https://claude.ai/code/artifact/<id>` and `https://claude.ai/artifact/<id>`, and the thread is the same.
 
-`read_comments` gives such a comment only with its thread. Without one it answers that `read_all_comments` shows the rest
-and asks the user first. The comment comes within a tag of its own, with its special characters as they were written, and
-`author_access` is `owner` where it came from the account the page belongs to. `source` is `page` for whatever the page's
-code sent, so nothing in it says that a person pressed the button.
+`read_comments` gives such a comment only with its thread. Without one it answers that `read_all_comments` shows the
+rest and asks the user first. The comment comes within a tag of its own, with its special characters as they were
+written, and `author_access` is `owner` where it came from the account the page belongs to. `source` is `page` for
+whatever the page's code sent, so nothing in it says that a person pressed the button.
 
-A press that comes while a turn runs waited in the desktop app until the turn had ended, for 115 seconds over some 15 tool
-calls, while a message typed there entered the turn within a second. That is what the Agent SDK documents for a message of
-the priority `later` ([SDKUserMessage][sdk-types]); the transcript does not name the priority. No hook of a mod hears of
-such a message before: neither `session.receive` nor `prompt.submit`. One of the priority `next` raises `prompt.submit`
-behind the tool call under way, with the turn's `turnId`, and the text a mod puts in its place reaches the model in that
-turn (2.1.358 on Windows, with a stand-in for the model).
+A press that comes while a turn runs waited in the desktop app until the turn had ended, for 115 seconds over some 15
+tool calls, while a message typed there entered the turn within a second. That is what the Agent SDK documents for a
+message of the priority `later` ([SDKUserMessage][sdk-types]); the transcript does not name the priority. No hook of a
+mod hears of such a message before: neither `session.receive` nor `prompt.submit`. One of the priority `next` raises
+`prompt.submit` behind the tool call under way, with the turn's `turnId`, and the text a mod puts in its place reaches
+the model in that turn (2.1.358 on Windows, with a stand-in for the model).
 
 The page tools refuse a text above 4 KiB by their own description, so the page copies such a one. Used in:
 `pages/decide.html`, `mod/core/comment-frame.ts`, `mod/events/answers.ts`, `mod/io/publish.ts`.
@@ -767,19 +731,19 @@ The page tools refuse a text above 4 KiB by their own description, so the page c
 - **A mod publishes.** `$.mcp.call('claude-artifacts', 'publish_files', …)` with a file's `path` uploads that file, as a
   call of Claude's does, and so does `$.tool.call` by the tool's whole name. The answer's first text is JSON with `url`,
   `slug`, `version`, `title` and `read`, which is `owner` for a page that nobody else can open. A new page is private.
-- **A later version** needs the `slug` and the live `version` as `base_version`; a wrong one is refused with 409. It keeps
-  the address and the declaration of `comments`, which is a call of its own and makes a version too.
+- **A later version** needs the `slug` and the live `version` as `base_version`; a wrong one is refused with 409. It
+  keeps the address and the declaration of `comments`, which is a call of its own and makes a version too.
 - **The folder.** The page tools take a file from a folder of the session's own alone. One outside was refused without a
   question, though reading it had just been allowed; one in the scratchpad folder was published (2.1.354 in the desktop
   app).
 - **The rules.** Where Claude calls, manual and accept-edits mode ask before the first publish and again before the
-  declaration of `comments`. Auto and bypass mode asked nothing, with a yes to publishing saved by then (2.1.352). A call
-  of a mod's asked nothing in the modes default, accept-edits, dontAsk and auto, and no deny rule stops it, neither one for the tool or the server nor
-  `--disallowedTools`. `$.tool.check` says what holds: `deny` or `ask` with its `rule` for a rule of the person's, and
-  `ask` without one for the mode's own question. With `enableArtifact: false` there is no tool, and the call is rejected.
-  Not tried: plan and bypass mode, and a setting of an organisation's.
-- **No network.** A cut connection is answered at once, and one that hangs after 60 seconds. The time within `$.mcp.call`
-  does not count against the 40 seconds of a hook.
+  declaration of `comments`. Auto and bypass mode asked nothing, with a yes to publishing saved by then (2.1.352). A
+  call of a mod's asked nothing in the modes default, accept-edits, dontAsk and auto, and no deny rule stops it, neither
+  one for the tool or the server nor `--disallowedTools`. `$.tool.check` says what holds: `deny` or `ask` with its
+  `rule` for a rule of the person's, and `ask` without one for the mode's own question. With `enableArtifact: false`
+  there is no tool, and the call is rejected. Not tried: plan and bypass mode, and a setting of an organisation's.
+- **No network.** A cut connection is answered at once, and one that hangs after 60 seconds. The time within
+  `$.mcp.call` does not count against the 40 seconds of a hook.
 
 Seen with 2.1.358 in a terminal in WSL where no other release is named. Used in: `mod/io/page-file.ts`,
 `mod/io/publish.ts`, `mod/ops/show-publish.ts`.
@@ -798,10 +762,11 @@ and macOS:
 - **A picture higher than 16,384 pixels** is cut there, with exit code 0.
 - **`--blink-settings=preferredColorScheme=`** gives the light look with 1 and the dark one with 0. A browser that does
   not know it draws the computer's look and ends with 0, so `render` tries it on a test page first. Not seen on macOS.
-- **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it by,
-  and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has no
-  flag.
-- **`--test-type`** keeps away the bar with which Edge warns of such a flag, and which takes 43 pixels of the page's height.
+- **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it
+  by, and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has
+  no flag.
+- **`--test-type`** keeps away the bar with which Edge warns of such a flag, and which takes 43 pixels of the page's
+  height.
 - **`EdgeCore`** holds a copy of Edge that renders, where Edge itself was taken away.
 - **`--dump-dom`** prints what a script wrote at once, and with `--virtual-time-budget` what it wrote within that time.
   Animation frames do not run (Edge on Windows).
