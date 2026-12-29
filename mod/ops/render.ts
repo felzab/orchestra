@@ -26,7 +26,7 @@ export function render($: EngineInterface): Operation {
         view: {
           type: 'string',
           minLength: 1,
-          description: 'The absolute path of a local file, or an http or https address that needs no sign-in.',
+          description: 'The absolute path of a local file, which is drawn without the network, or an http or https address that needs no sign-in.',
         },
         widths: {
           type: 'array',
@@ -124,7 +124,9 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
     const why = (seen.isLate ? renderTexts.lateScheme : renderTexts.noScheme)(browser.name, browser.path, scheme)
     return { kind: 'failed', text: [why, ...stayedOf([seen])].join('\n') }
   }
-  const shot = { address, name: nameOf(view), folder, height, scale, scheme }
+  // A file can come from anybody, and nobody was asked whether it may tell a stranger that it was opened.
+  const isOnline = isAddress(view)
+  const shot = { address, name: nameOf(view), folder, height, scale, scheme, isOnline }
   // At once, so that a call whose pages never end takes no longer than one of them.
   const pictures = await step(renderSteps.render, () =>
     Promise.all([...new Set(widths)].map((width) => takePicture($, browser, { ...shot, width }))),
@@ -134,6 +136,7 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
     text: [
       renderTexts.browser(browser.name, browser.path),
       ...pictures.map((picture) => tell(picture, browser, scheme)),
+      ...(!isOnline && pictures.some(({ kind }) => kind === 'taken') ? [renderTexts.offline] : []),
       ...stayedOf([...(seen === null ? [] : [seen]), ...pictures]),
     ].join('\n'),
   }

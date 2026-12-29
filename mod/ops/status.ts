@@ -17,6 +17,7 @@ import { waitingPlace } from '../io/waiting.ts'
 import { goesOnByItself, readStand } from '../io/week-held.ts'
 import { offer } from '../io/week-message.ts'
 import { describeWork, readState } from '../io/work.ts'
+import { findLost } from '../io/work-record.ts'
 import { type WorkFiles, workFiles } from '../io/work-files.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
@@ -113,7 +114,7 @@ function readAll($: EngineInterface, call: Call): Reads {
     const one = await found()
     return 'held' in one ? workFiles($, workFolder(roots, one.held.work)) : null
   })
-  const here = once(async () => findHere(call, await works, await found(), await files()))
+  const here = once(async () => findHere(call, await works, await found(), await files(), await findLost($, call, (await both).all.items)))
   const facts = once(() => readFacts($, call, { works, found, files, here }))
   const atWork = once(async () => {
     const one = await here()
@@ -203,23 +204,25 @@ type Here =
 
 type OpenHere = Extract<Here, { readonly kind: 'open' }>
 
-function findHere(call: Call, works: Gathered<Work>, found: AtHand, files: WorkFiles | null): Here {
+/** `lost` are the works whose folder is gone and may be this one. */
+function findHere(call: Call, works: Gathered<Work>, found: AtHand, files: WorkFiles | null, lost: readonly Work[]): Here {
   const closed = (said: string, ended: Work | null = null): Here => ({ kind: 'closed', said, ended })
   // The health block names the file to the person.
   const notKnown = (path: string): Here => closed(call.caller === 'person' ? statusTexts.notKnown : statusTexts.workNotKnown(path))
   if (found.kind === 'unreadable') return notKnown(found.file.path)
-  if (!('held' in found) || files === null) return closed(statusTexts.noWork)
+  const none = lost.map(({ name, workspace }) => workTexts.folderGone(name, workspace)).join('\n') || statusTexts.noWork
+  if (!('held' in found) || files === null) return closed(none)
   const { held } = found
   const shut = findShut(call, held.work, works.unreadable)
   if (shut !== undefined) return notKnown(shut.path)
-  if (found.kind === 'missing') return closed(statusTexts.noWork)
+  if (found.kind === 'missing') return closed(none)
   const { work } = found
   // A finished work stands in no folder any more.
   if (work.end !== null) {
     const goesOn = stagesOf([work], call.place.workspace).length > 0
     return closed((goesOn ? statusTexts.stageEnded : statusTexts.workEnded)(held.work, work.end.at), work)
   }
-  if (found.kind === 'moved') return closed(workTexts.elsewhere(held.work, work.workspace))
+  if (found.kind === 'moved') return closed(lost.some(({ name }) => name === held.work) ? none : workTexts.elsewhere(held.work, work.workspace))
   return { kind: 'open', work, files, title: held.title, isThisOne: isHolder(call, held) }
 }
 

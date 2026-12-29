@@ -5,14 +5,18 @@ import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { endTexts } from '../mod/text/end.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
 
-/** A folder in which the first session of `shop` has built `till.ts` on its branch and has ended. */
-async function endedShop(base = 'main') {
+/**
+ * A folder in which the first session of `shop` has built `till.ts` on its branch and has ended. `on` is a branch of the
+ * person's with a commit of its own, at which that session began.
+ */
+async function endedShop({ base = 'main', on }: { readonly base?: string; readonly on?: string } = {}) {
   const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } }))
   const { files, made } = engine
   /** What GitHub says of the pull request of `shop-1`, whose last commit is that of the branch here. */
@@ -50,7 +54,11 @@ async function endedShop(base = 'main') {
     git('switch', '-c', base)
     git('branch', '-D', 'main')
   }
-  await call('open', { ...wish, kind: 'build', request: ['A till that adds up tea.'] })
+  if (on !== undefined) {
+    git('switch', '-c', on)
+    build('side.ts')
+  }
+  await call('open', { ...wish, kind: 'build', request: ['A till that adds up tea.'], ...(on === undefined ? {} : { base: on }) })
   build('till.ts')
   await call('settle', { open: [{ kind: 'step', text: 'Ask for the logo.', holder: 'person' }] })
   const { text: ended } = await call('end')
@@ -142,7 +150,7 @@ test('a merge that GitHub made counts for the commits it took in, and a branch t
 })
 
 test("where no branch is the default one, a work's branch that is checked out stands for the one it was cut from", async () => {
-  const shop = await endedShop('work')
+  const shop = await endedShop({ base: 'work' })
   shop.git('switch', 'work')
   shop.git('merge', '--ff-only', 'shop-1')
   shop.git('switch', 'shop-1')
@@ -160,6 +168,28 @@ test('a wish builds on the unmerged work under its name, whatever only read in b
     expect([kind, exitCode, text.includes(sessionCutTexts.onUnmerged('shop-1', 'main'))]).toEqual([kind, 0, true])
     expect([kind, shop.sessions().map(({ base }) => base), shop.files.has('/shop/till.ts')]).toEqual([kind, ['main', null, 'shop-1'], true])
   }
+})
+
+test("a work that began on the person's branch goes back into it, and a later wish begins there", async () => {
+  for (const isMerged of [true, false]) {
+    const shop = await endedShop({ on: 'side' })
+    expect(shop.sessions()[0]?.base).toBe('side')
+    expect(shop.ended).toContain(endTexts.goesInto('shop-1', { branch: 'side', main: 'main' }))
+    shop.git('switch', 'side')
+    if (isMerged) shop.git('merge', '--ff-only', 'shop-1')
+    shop.build('beside.ts')
+    const { text } = await shop.call('open', wish)
+    expect([isMerged, text.includes(sessionCutTexts.onUnmerged('shop-1', 'side'))]).toEqual([isMerged, !isMerged])
+    const held = ['side.ts', 'till.ts', 'beside.ts'].map((path) => shop.files.has(`/shop/${path}`))
+    expect([shop.sessions()[1]?.base, held]).toEqual(isMerged ? ['side', [true, true, true]] : ['shop-1', [true, true, false]])
+    expect((await shop.call('end')).text).toContain(endTexts.goesInto('shop-2', { branch: 'side', main: 'main' }))
+  }
+  // Once the base holds that branch, the work goes where every other one goes.
+  const shop = await endedShop({ on: 'side' })
+  shop.git('switch', 'main')
+  shop.git('merge', '--ff-only', 'side')
+  expect((await shop.call('end')).text).not.toContain('This work began on')
+  expect((await endedShop()).ended).not.toContain('This work began on')
 })
 
 test('a wish that needs no check is promised one only where that of the work before it is still to go out', async () => {

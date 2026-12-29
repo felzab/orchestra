@@ -1,9 +1,11 @@
 // What `begin` says of the branch a new work begins at.
 import type { ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { at, callOf, data, inProject, makeCaller, run, workRecord } from './caller.ts'
+import { startBaseTexts } from '../mod/text/start-base.ts'
+import { at, callOf, data, inProject, makeCaller, run, sessionRecord, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 type Git = (...args: readonly string[]) => string
@@ -47,7 +49,7 @@ function makeShop({ after, isOpen, folder = '/shop', remotes = ['origin'], fetch
       },
     },
   })
-  const begin = () => answerCall($, makeRegistry($), callOf('begin', 'coordinator'), run)
+  const begin = (input: JsonObject = {}) => answerCall($, makeRegistry($), callOf('begin', 'coordinator', input), run)
   return { files, made, git, begin, fetches }
 }
 
@@ -171,6 +173,40 @@ test('begin fetches the base of a new work, moves nothing, and says what stands 
   const { begin, fetches } = makeShop({})
   await begin()
   expect(fetches[0]?.init).toMatchObject({ timeoutMs: 60_000, env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'false' } })
+})
+
+test("begin names the person's branch as the one to begin at where it holds commits that the base lacks, and no other", async () => {
+  const stands = startBaseTexts.beginsThere({ branch: 'side', main: 'main' })
+  const onSide = (git: Git, files: Map<string, string>): void => {
+    git('switch', '-c', 'side')
+    commit(git, files, 'mine\n')
+  }
+  const works = (change: object, end: object | null = null) => (git: Git, files: Map<string, string>) => {
+    onSide(git, files)
+    const work = workRecord({ name: 'till', end: end as null, sessions: [sessionRecord({ name: 'till-1', branch: 'side', base: 'main', ...change })] })
+    files.set(`${data}/till/work.json`, JSON.stringify(work))
+  }
+  const over = { at, how: 'done' }
+  const cases: readonly (readonly [string, Case, boolean])[] = [
+    ['with commits of its own', { after: onSide }, true],
+    ['without a remote', { after: onSide, remotes: [] }, true],
+    ['holding nothing', { after: (git) => git('switch', '-c', 'side') }, false],
+    ['the base itself', {}, false],
+    ['the one of a folder orchestra set up', { after: (git, files) => { onSide(git, files); files.set(`${data}/written/0001.json`, JSON.stringify(setUp)) } }, false],
+    ['of an unfinished work', { after: works({ isBranchOurs: false }) }, false],
+    ['that open made for a work that ended', { after: works({ isBranchOurs: true, end: at }, over) }, false],
+    ['of a work that ended, by the name Claude gave it', { after: works({ isBranchOurs: false, end: at }, over) }, true],
+  ]
+  for (const [name, given, isNamed] of cases) {
+    const { text } = await makeShop(given).begin({ new: true })
+    expect([name, text.includes(stands), text.includes('Only where the work is to begin at')]).toEqual([name, isNamed, false])
+  }
+
+  // That the base is behind the server's matters only to a work that begins there.
+  const both = makeShop({ after: (git, files) => { behind(git, files); onSide(git, files) } })
+  const { text } = await both.begin({ new: true })
+  const [, level = ''] = text.split(`${stands}\n\n${startBaseTexts.instead('main', '')}`)
+  expect(level).toStartWith('The Git branch main on this computer is 2 commits behind origin/main.')
 })
 
 test('begin asks no remote where there is none, and none for a work that goes on', async () => {

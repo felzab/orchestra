@@ -7,6 +7,7 @@
 // off is taken up by the next one.
 import type { EngineInterface } from 'claude-code'
 import { workFolder } from '../core/paths.ts'
+import type { Session } from '../core/records.ts'
 import { stagesOf } from '../core/stages.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
@@ -15,7 +16,9 @@ import { readAtHand } from '../io/at-hand.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { checkedOut } from '../io/merged-branch.ts'
 import { takeBranch } from '../io/own-changes.ts'
+import { findOwnBase } from '../io/session-cut.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
 import { endUntaken, endUnwritten, nameFile, ran, step } from '../io/work.ts'
@@ -23,7 +26,7 @@ import { maskWords } from '../io/words.ts'
 import { changeSession } from '../io/work-record.ts'
 import { findBothWorks } from '../io/works.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
-import { endSteps, endTexts } from '../text/end.ts'
+import { endSteps, endTexts, wayBack } from '../text/end.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { workSteps } from '../text/work.ts'
@@ -153,7 +156,10 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
 
   const isStopped = words !== null || work.end?.how === 'stopped'
   // It deletes the session's own branch too, where that is merged.
-  const swept = await attempt($, call, 'end', endSteps.sweep, () => sweep($, call))
+  const swept = await attempt($, call, 'end', endSteps.sweep, async () => [
+    ...(await sweep($, call)),
+    call.caller === 'person' ? null : await sayBase($, call, work.sessions, session),
+  ])
   said.push(...(swept.isDone ? swept.value : [swept.fault]))
   const ended = isStopped || stage === null ? endTexts.workEnded(held.work) : endTexts.ended(session.name)
   const { fault: untold } = await attempt($, call, 'end', endSteps.tell, () => tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`))
@@ -163,6 +169,7 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const outcome = await attempt($, call, 'end', checkSteps.sayOutcome, () => sayUnchecked($, { ...facts, stays }))
   const closing = [
     outcome.isDone ? outcome.value : outcome.fault,
+    isStopped && call.caller !== 'person' ? await say(endSteps.sayWayBack, () => sayWayBack($, call.place.workspace, session)) : null,
     await say(checkSteps.nameStage, () => sayStage($, facts)),
     await say(checkSteps.namePages, async () => (await sayPages($, facts)).join('\n')),
     await say(checkSteps.sayUpdates, () => sayUpdates($, facts)),
@@ -170,6 +177,21 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   // At a later call the week has gone on without the session.
   if (session.end === null) closing.push((await attempt($, call, 'end', estimateSteps.noteWeek, () => noteWeek($, call, 'end'))).fault)
   return { kind: 'ran', text: ran([outcome.isDone ? null : ended, ...said, ...unlogged, ...closing]).text }
+}
+
+/** Which branch the work goes into where that is not the project's own base, or `null`. */
+async function sayBase($: EngineInterface, call: Call, sessions: readonly Session[], { branch, base }: Session): Promise<string | null> {
+  if (branch === null || base === null) return null
+  const own = await findOwnBase($, call, sessions)
+  return own === null ? null : endTexts.goesInto(branch, own)
+}
+
+/** How the folder comes to be as before a work that is given up, or `null` where it does not stand on the work's branch. */
+async function sayWayBack($: EngineInterface, folder: string, { branch, base, stoodOn, beganAt }: Session): Promise<string | null> {
+  if (branch === null || beganAt === undefined || (await checkedOut($, folder)) !== branch) return null
+  if (stoodOn !== undefined) return endTexts.giveUp(wayBack.to(stoodOn), branch)
+  // A branch that an earlier orchestra cut has a base, and nobody wrote down where the folder stood.
+  return base === null ? endTexts.giveUp(wayBack.over(beganAt), null) : null
 }
 
 /**

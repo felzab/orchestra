@@ -213,7 +213,8 @@ session:
 ## The project's folder was moved or renamed
 
 Orchestra finds a work by the path of its folder, so it does not know the work in the new place until you write that
-path into its files.
+path into its files. Where nothing waits in a folder, `/orchestra:start` and `/orchestra:status` name each unfinished work
+whose own folder is gone and lay beside this one or had its name.
 
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its

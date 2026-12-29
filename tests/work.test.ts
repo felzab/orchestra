@@ -8,7 +8,6 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { folderTexts } from '../mod/text/folder.ts'
-import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -123,10 +122,10 @@ test('a new work is written whole, with the request in the words of the person',
   expect(logOf(folder)).toMatchObject([{ kind: 'opened', session: 'shop-1' }])
 })
 
-test('a session is checked at the level thorough unless told otherwise', async () => {
+test('a session is checked at the level simple unless told otherwise', async () => {
   const folder = folderOf()
   await call(folder, 'open', newShop)
-  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', way: 'thorough', wayReason: null }])
+  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', way: 'simple', wayReason: null }])
 })
 
 test('fields that make no work are malformed and change nothing', async () => {
@@ -140,27 +139,14 @@ test('fields that make no work are malformed and change nothing', async () => {
   }
 })
 
-test('a name that is taken is refused and nothing is written', async () => {
+test('a name that makes no work is refused and nothing is written, and so is that of an unfinished work of this folder', async () => {
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   // This conversation's own work, at the path that the name would lead to.
   const astray = { [`${data}/../shop/work.json`]: JSON.stringify(work([session('shop-1', 'me')])) }
-  const gone = work([], { workspace: '/elsewhere', end: { at: before, how: 'done' } })
   const cases: [Folder, JsonObject, string][] = [
-    [folderOf({ [`${shop}/work.json`]: JSON.stringify(gone) }), newShop, nameTexts.work('shop')],
     [folderOf(), { ...newShop, work: key }, "This cannot be a work's name."],
     [folderOf(astray), { ...newShop, work: '../shop' }, "This cannot be a work's name."],
     [folderOf({ [`${shop}/work.json`]: JSON.stringify(work([])) }), newShop, workTexts.madeAlready('shop')],
-    [
-      folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { workspace: '/elsewhere' })) }),
-      newShop,
-      nameTexts.workOf('shop', '/elsewhere'),
-    ],
-    [
-      folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { end: { at: before, how: 'done' } })) }),
-      newShop,
-      'already a work named "shop"',
-    ],
-    [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'that is no work'],
     // Without a kind it is a later instruction, and no such work is open here.
     [folderOf(), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],
     [folderOf(stopped(6)), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],
@@ -171,6 +157,32 @@ test('a name that is taken is refused and nothing is written', async () => {
     expect(answer.text).toContain(said)
     expect(answer.text).not.toContain(key)
     expect(folder.steps).toEqual([])
+  }
+})
+
+test('a name that is taken gets the next free number, which the answer names, and nothing is said of who has it', async () => {
+  const of = (name: string, over: Partial<Work>): Record<string, string> => ({
+    [`${data}/${name}/work.json`]: JSON.stringify(work([session(`${name}-1`, 'other')], { name, ...over })),
+  })
+  const ended = { end: { at: before, how: 'done' } } as const
+  const cases: readonly (readonly [string, Record<string, string>, string])[] = [
+    ['an open work of another project', of('shop', { workspace: '/elsewhere' }), 'shop2'],
+    ['an ended one of another project', of('shop', { workspace: '/elsewhere', ...ended }), 'shop2'],
+    ['one that ended here in another conversation', of('shop', ended), 'shop2'],
+    ['a folder that is no work', { [`${shop}/request.md`]: '1. Mine.\n' }, 'shop2'],
+    ['a folder in other letters', { [`${data}/Shop/a.txt`]: '' }, 'shop2'],
+    ['the next one taken too', { ...of('shop', ended), ...of('shop2', {}) }, 'shop3'],
+  ]
+  for (const [what, files, name] of cases) {
+    const folder = folderOf(files)
+    const { text, exitCode } = await call(folder, 'open', newShop)
+    expect([what, exitCode, text]).toEqual([what, 0, `${workTexts.opened(`${name}-1`, name, `${data}/${name}`)}\n\n${workTexts.nameTaken('shop', name)}`])
+    expect([what, readWork(folder, name).sessions[0]?.name, readHeld(folder)]).toEqual([what, `${name}-1`, { conversation: 'me', title: null, work: name }])
+    for (const [path, kept] of Object.entries(files)) expect([what, folder.files.get(path)]).toEqual([what, kept])
+    // The same call again, and a later wish under the first name, go on with that work.
+    expect((await call(folder, 'open', newShop)).text).toContain(workTexts.openAlready(`${name}-1`, name))
+    await call(folder, 'open', { work: 'shop', request: ['It sells coffee too.'] })
+    expect([what, folder.files.get(`${data}/${name}/request.md`)]).toEqual([what, expect.stringContaining('3. It sells coffee too.')])
   }
 })
 
@@ -265,7 +277,7 @@ test('a new work that was cut short at any step is none or a whole one, and a se
     // The conversation is continued in a new process, which remembers nothing.
     const second = folderOf(Object.fromEntries(first.files))
     expect((await call(second, 'open', newShop)).exitCode).toBe(0)
-    expect(readWork(second).sessions).toMatchObject([{ name: 'shop-1', end: null }])
+    expect([readWork(second).sessions, readWork(second, 'shop2')]).toMatchObject([[{ name: 'shop-1', end: null }], null])
     expect(second.files.get(`${shop}/request.md`)).toBe('1. Make a shop.\n2. It sells tea, e.g. green.\n')
     expect(kindsOf(second)).toEqual(['opened'])
   }
@@ -288,8 +300,9 @@ test('a copy of the folder of a work that is open here is not taken for a work',
   await call(folder, 'open', newShop)
   const copy = `${shop}-old/work.json`
   folder.files.set(copy, folder.files.get(`${shop}/work.json`) ?? '')
-  expect((await call(folder, 'open', { ...newShop, work: 'shop-old' })).exitCode).toBe(1)
-  expect(readHeld(folder)).toMatchObject({ work: 'shop' })
+  const kept = folder.files.get(copy)
+  expect((await call(folder, 'open', { ...newShop, work: 'shop-old' })).exitCode).toBe(0)
+  expect([readHeld(folder), folder.files.get(copy)]).toEqual([expect.objectContaining({ work: 'shop-old2' }), kept])
 })
 
 test('whoever takes the folder is told so, though a later step breaks or refuses', async () => {
@@ -352,8 +365,7 @@ test('a work that another conversation made of this name meanwhile gets no word 
     },
   })
   const { text, exitCode } = await call(folder, 'open', newShop)
-  expect(exitCode).toBe(1)
-  expect(text).toContain('already a work named "shop"')
+  expect([exitCode, text]).toEqual([0, expect.stringContaining(workTexts.nameTaken('shop', 'shop2'))])
   expect(readWork(folder)).toMatchObject({ workspace: '/elsewhere', sessions: [{ start: before }] })
   expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
@@ -384,10 +396,9 @@ test('a work that another folder made of this name while this one waited gets no
   }
   const folder = withFiles(plain, { read })
   const { text, exitCode } = await call(folder, 'open', newShop)
-  expect(exitCode).toBe(1)
-  expect(text).toContain('already a work named "shop"')
+  expect([exitCode, text]).toEqual([0, expect.stringContaining(workTexts.nameTaken('shop', 'shop2'))])
   expect(folder.files.get(`${shop}/work.json`)).toBe(others)
-  expect(folder.files.has(held)).toBe(false)
+  expect(readHeld(folder)).toMatchObject({ work: 'shop2' })
 })
 
 test('who opens a work again after another conversation took it is told of that one', async () => {
@@ -439,30 +450,24 @@ test('where the data folder does not open a new work is refused with its name', 
 })
 
 test("a work whose folder is a link out of orchestra's data folder is not opened", async () => {
-  const later = { work: 'shop', request: ['It sells coffee.'] }
-  const mine = { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'me')])) }
-  for (const [given, input] of [
-    [mine, later],
-    [mine, newShop],
-  ] as const) {
-    const plain = folderOf(given)
-    const stat = (path: string, options?: { resolve: true }) =>
-      path === shop
-        ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
-        : plain.$.fs.stat(path)
-    const list = async (path: string) =>
-      (await plain.$.fs.list(path)).map((one) => (`${path}/${one.name}` === shop ? { ...one, isLink: true } : one))
-    const folder = withFiles(plain, { stat, list })
-    const { text, exitCode } = await call(folder, 'open', input)
-    expect(exitCode).toBe(1)
-    expect(text).toContain(input === newShop ? 'another name' : 'No session of a work "shop" is open in this conversation')
-    expect(changedSince(folder, given)).toEqual([])
-    expect((await call(folder, 'begin', { work: 'shop' })).text).toContain('it is a link to /old/shop')
-    const bare = await call(folder, 'begin', {})
-    expect(bare.exitCode).toBe(1)
-    expect(bare.text).toStartWith(statusTexts.workNotKnown(shop))
-    expect((await call(folder, 'status', { full: true })).text).toContain(`- ${shop} cannot be read: it is a link to /old/shop`)
-  }
+  const given = { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'me')])) }
+  const plain = folderOf(given)
+  const stat = (path: string, options?: { resolve: true }) =>
+    path === shop
+      ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
+      : plain.$.fs.stat(path)
+  const list = async (path: string) =>
+    (await plain.$.fs.list(path)).map((one) => (`${path}/${one.name}` === shop ? { ...one, isLink: true } : one))
+  const folder = withFiles(plain, { stat, list })
+  const { text, exitCode } = await call(folder, 'open', { work: 'shop', request: ['It sells coffee.'] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(workTexts.notOpenHere('shop'))
+  expect(changedSince(folder, given)).toEqual([])
+  expect((await call(folder, 'begin', { work: 'shop' })).text).toContain('it is a link to /old/shop')
+  const bare = await call(folder, 'begin', {})
+  expect(bare.exitCode).toBe(1)
+  expect(bare.text).toStartWith(statusTexts.workNotKnown(shop))
+  expect((await call(folder, 'status', { full: true })).text).toContain(`- ${shop} cannot be read: it is a link to /old/shop`)
 })
 
 // `begin`
@@ -500,6 +505,22 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   const long = `${estimateTexts.beforeYes} ${estimateTexts.tookInTrials({ from: 1, likely: 4, to: 40, mostly: 10 }, { from: 3, likely: 18, to: 44, mostly: 20 })} ${estimateTexts.tookLarge} ${estimateTexts.addsReading(null)} ${estimateTexts.reckonedOfWeek(null)}`
   expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${long}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
+})
+
+test('where nothing waits an unfinished work is named whose folder is gone and may be this one, and no other', async () => {
+  const cases: readonly (readonly [string, Partial<Work>, boolean])[] = [
+    ['renamed', { workspace: '/tea-shop' }, true],
+    ['moved', { workspace: '/old/shop' }, true],
+    ['still there', { workspace: '/till' }, false],
+    ['of another name in another place', { workspace: '/old/cafe' }, false],
+    ['over', { workspace: '/tea-shop', end: { at: before, how: 'done' } }, false],
+  ]
+  for (const [what, over, isNamed] of cases) {
+    const folder = folderOf({ [`${data}/tea/work.json`]: JSON.stringify(work([session('tea-1', 'old')], { name: 'tea', ...over })), '/till/a.txt': '' })
+    const said = isNamed ? workTexts.folderGone('tea', over.workspace ?? '') : workTexts.noneWaits
+    expect([what, (await call(folder, 'begin', {})).text.split('\n\n')[0]]).toEqual([what, said])
+    expect([what, (await call(folder, 'status', {})).text.split('\n\n')[0]]).toEqual([what, isNamed ? said : statusTexts.noWork])
+  }
 })
 
 test('for new work begin names the browser there is, or none, and nothing where the look breaks or takes long', async () => {

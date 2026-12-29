@@ -67,6 +67,9 @@ export const renderTexts = {
   /** `scheme` is the look that was asked for and that the browser gives. */
   taken: (path: string, size: Size, scheme?: Scheme): string =>
     `- ${path}: ${pixels(size)}${scheme === undefined ? '' : `, the page asked for its ${scheme} look`}`,
+  offline:
+    'The page was drawn without the network, as every file is. What it loads from an address, such as a font or a map, is ' +
+    'missing from the picture. Where that matters, give the address at which the page runs.',
   noScheme: (browser: string, path: string, scheme: Scheme): string =>
     `${browser}, at ${path}, did not show a test page in its ${scheme} look when asked for that, so no picture was taken. It may ` +
     'be too old. Make the same call without "scheme": it shows the page in the look this computer is set to, or says why no ' +

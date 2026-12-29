@@ -126,6 +126,11 @@ export interface Session {
   readonly isSwitching?: boolean
   /** Whether `open` made the session's branch. Only such a one is ever deleted. */
   readonly isBranchOurs?: boolean
+  /**
+   * The branch the folder stood on before the session's own was made, or the commit where it stood on none, by which a work
+   * that is given up leaves the folder as it was. Missing where no branch was made, since `beganAt` says it there.
+   */
+  readonly stoodOn?: string
   /** The commit the session began at. */
   readonly beganAt?: string
   /** The paths of the person's uncommitted changes that came along on the session's branch. */
@@ -535,13 +540,14 @@ const work = object<Work>(
           stoppedAt: timeOrNull,
           isSwitching: { type: 'boolean' },
           isBranchOurs: { type: 'boolean' },
+          stoodOn: text,
           beganAt: text,
           carried: listOf(text),
           sweptAt: time,
           mayUseCredits: { type: 'boolean' },
           nextStage: text,
         },
-        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'],
+        ['isSwitching', 'isBranchOurs', 'stoodOn', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'],
       ),
     ),
     away: object<Away>(

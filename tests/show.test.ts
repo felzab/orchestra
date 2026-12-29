@@ -4,6 +4,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
+import { englishWords } from '../mod/text/page-input.ts'
 import { at, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
@@ -73,6 +74,7 @@ test('only questions the dialog cannot put get a page', async () => {
     ['nine in words', several(9), true],
     ['a before and an after', page({ ...approval, exhibits: beforeAndAfter }), true],
     ['a drafted text to edit', page({ ...approval, exhibits: [{ text: 'Hi' }] }), true],
+    ['two drafted texts to compare', page({ ...approval, exhibits: [{ text: 'Hi' }, { text: 'Ho' }] }), true],
     ['a picture on an option', page({ ...choice, options: options(2).map((one, index) => (index === 0 ? one : { ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
     ['five options', page({ ...choice, options: options(5) }), true],
   ] as const) {
@@ -129,10 +131,10 @@ const whole: JsonObject = {
       problem: 'Nobody finds the search.\nSo they call.',
       example: 'A guest looks for the fee and gives up.',
       options: options(3).map((one, index): JsonObject =>
-        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.', language: 'en' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
-    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
+    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi', language: 'nl' }] },
   ],
 }
 
@@ -155,7 +157,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo' }] }),
+      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo', language: 'Dutch, please' }] }),
       2,
       [
         '"items[0].question" is missing',
@@ -164,6 +166,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
         '"items[1].options[0].name" is missing',
         '"items[1].options[0].line" takes',
         '"items[1].options[0].meaning" takes',
+        '"items[1].options[0].language" takes',
       ],
     ],
     [
@@ -202,20 +205,21 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       ['"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
     ],
     [
-      shown({ text: 'Hi', scale: 2 }, { text: 'Ho' }, { ...picture('/shop/a.png'), where: 'The top' }),
+      shown({ text: 'Hi', scale: 2 }, { ...picture('/shop/a.png'), where: 'The top' }),
       2,
-      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[2].where" does not fit', '"items[0].exhibits" takes one drafted text'],
+      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[1].where" does not fit'],
     ],
     [
       page(
-        { ...choice, options: options(2).map((one) => ({ ...one, exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi' }] })) },
-        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top' }, { text: 'Hallo', meaning: 'Hi\n' }] },
+        { ...choice, options: options(2).map((one) => ({ ...one, meaning: 'A way', exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi', language: 'de' }] })) },
+        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top', language: 'de' }, { text: 'Hallo', meaning: 'Hi\n' }] },
       ),
       2,
       [
         '"items[0].options[0].exhibits[0].meaning" needs as many lines as its "text", 2 and not 1',
         '"items[0].options[1].exhibits[0].meaning" needs as many lines',
-        '"items[1].exhibits[0].meaning" does not fit',
+        ...['items[0].options[0]', 'items[0].options[1]', 'items[1].exhibits[1]'].map((place) => `"${place}" needs "language" beside "meaning"`),
+        ...['meaning', 'language'].map((field) => `"items[1].exhibits[0].${field}" does not fit`),
         '"items[1].exhibits[1].meaning" needs as many lines as its "text", 1 and not 2',
       ],
     ],
@@ -256,6 +260,30 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     ])
   }
   expect(folder.files).toEqual(before)
+})
+
+test('a page speaks one language in all its fixed words, or the call is told which are missing', async () => {
+  const most = Object.keys(englishWords).filter((key) => key !== 'rest' && key !== 'none')
+  const french = Object.fromEntries(most.map((key) => [key, `${key} en français`]))
+  // `english` counts the words that stand there as in English.
+  for (const [language, words, shown, english] of [
+    [undefined, undefined, { send: 'Send', none: 'None of these' }, 28],
+    ['en-GB', { none: 'Neither' }, { send: 'Send', none: 'Neither' }, 27],
+    ['de', undefined, { send: 'Senden', none: 'Keine davon' }, 0],
+    ['de-AT', { send: 'Abschicken' }, { send: 'Abschicken', none: 'Keine davon' }, 0],
+    ['fr', { ...french, rest: 'Sinon', none: 'Aucune' }, { send: 'send en français', none: 'Aucune' }, 0],
+  ] as const) {
+    const folder = shop()
+    await folder.ask({ ...several(9), ...(language && { language }), ...(words && { words }) })
+    const page = folder.files.get(folder.pages()[0] ?? '') ?? ''
+    const { words: given } = JSON.parse(/{.*}/.exec(page)?.[0] ?? '{}') as { readonly words: Record<string, string> }
+    expect([language, given]).toMatchObject([language, shown])
+    expect([language, Object.entries(englishWords).filter(([key, word]) => given[key] === word).length]).toEqual([language, english])
+  }
+  const folder = shop()
+  const { exitCode, text } = await folder.ask({ ...several(9), language: 'fr', words: french })
+  expect(text).toContain('a page in "fr" needs each of its fixed words in "words", and these are missing: rest, none')
+  expect([exitCode, folder.pages()]).toEqual([2, []])
 })
 
 test('the list of the fields names those inside an item too', async () => {

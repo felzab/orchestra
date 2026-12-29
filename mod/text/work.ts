@@ -54,6 +54,11 @@ export const workTexts = {
   // What `begin` answers
   oneOrNew: 'give either the "work" to go on with or "new", and not both',
   noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
+  /** In place of it, where the folder of an unfinished work is gone. */
+  folderGone: (work: string, folder: string): string =>
+    `The work "${work}" is not finished, and its folder ${folder} is no longer there. If this folder is that one, renamed or ` +
+    `moved, give it back its old name or place, or have Claude write the new path into the work's files, as ` +
+    `${statePage}#the-projects-folder-was-moved-or-renamed says. If it is another one, /orchestra:start begins a work here.`,
   severalWait:
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
   /** For the model, where the session's branch could not be checked out, before what the lifted stop had held back. */
@@ -106,11 +111,11 @@ export const workTexts = {
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
     `beside "request". A work of that name that waits here is gone on with by /orchestra:do begin work=${work}; then ` +
     'make the same call again.',
-  /** The same of one that ended in another conversation. */
-  newWork: (work: string): string =>
-    `The work "${work}" has ended and does not go on here, so the request was not kept. Open it as a new work, with "kind" and a name of its own.`,
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** Behind it, where another work or folder had the name. */
+  nameTaken: (given: string, name: string): string =>
+    `The name "${given}" was taken already, so this work is named "${name}". Call it by that name from now on.`,
   /** Of a work that had ended. */
   takenUp: (work: string): string => `The work "${work}" goes on. Your words were added to its request.`,
   madeAlready: (work: string): string =>

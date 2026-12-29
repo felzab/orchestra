@@ -1,6 +1,14 @@
-// The made-up git beside the real one, in one long run: branches, a worktree, a merge, a commit by paths and a remote.
+// The made-up git beside the real one, in one long run: branches, a worktree, a merge, a commit by paths and a remote. And
+// what the real one leaves of a work that is given up.
 
-import { call, feed, lose, read, shop, type Step, testSteps, till, tree, wait, write } from './git-steps.ts'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { wayBack } from '../mod/text/end.ts'
+import { call, feed, lose, read, settings, settingsIn, shop, type Step, testSteps, till, tree, wait, write } from './git-steps.ts'
 
 const steps: readonly Step[] = [
   write(shop, 'till.txt', till('two')),
@@ -156,3 +164,57 @@ const steps: readonly Step[] = [
 ]
 
 testSteps({ steps })
+
+test('by the commands `end` names the folder of a work that is given up is as before, on a branch of its own and without one', () => {
+  for (const hasBranch of [true, false]) {
+    const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+    try {
+      const env = settingsIn(folder)
+      const root = join(folder, 'shop')
+      const git = (...args: readonly string[]): string => {
+        const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
+        assert.equal(status, 0, `git ${args.join(' ')}: ${stderr}`)
+        return stdout
+      }
+      const put = (file: string, text: string): void => {
+        writeFileSync(join(root, file), text)
+      }
+      const look = () => ({
+        branch: git('branch', '--show-current'),
+        status: git('status', '--porcelain', '-uall'),
+        files: readdirSync(root, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile() && !join(entry.parentPath, entry.name).startsWith(join(root, '.git')))
+          .map((entry) => [entry.name, readFileSync(join(entry.parentPath, entry.name), 'utf8')])
+          .sort(),
+      })
+      mkdirSync(root)
+      git('init', '-b', 'main')
+      for (const setting of settings) git('config', ...setting)
+      for (const file of ['till.txt', 'gone.txt', 'kept.txt']) put(file, till('two'))
+      git('add', '-A')
+      git('commit', '-m', 'first')
+      // What the person has in no commit.
+      put('kept.txt', till('mine'))
+      put('mine.txt', 'mine\n')
+      const before = look()
+      const beganAt = git('rev-parse', 'HEAD').trim()
+
+      if (hasBranch) git('switch', '--no-overwrite-ignore', '--no-track', '-c', 'shop-1', 'refs/heads/main')
+      put('till.txt', till('built'))
+      git('commit', '-m', 'one', '--', 'till.txt')
+      rmSync(join(root, 'gone.txt'))
+      mkdirSync(join(root, 'new'))
+      put('new/part.txt', 'new\n')
+      put('till.txt', till('built on'))
+      git('add', '--', 'gone.txt', 'new/part.txt', 'till.txt')
+      git('commit', '-m', 'two')
+      assert.notDeepEqual(look(), before)
+
+      const [, ...args] = (hasBranch ? wayBack.to('main') : wayBack.over(beganAt)).split(' ')
+      git(...args)
+      assert.deepEqual(look(), before)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }
+})

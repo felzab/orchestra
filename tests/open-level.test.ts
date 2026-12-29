@@ -58,11 +58,15 @@ test('a start names the level the person set, and nothing where the choice is le
 
 test('a session opened without a level gets the one the person set, for this work before all of theirs', async () => {
   const cases: readonly (readonly [string, JsonObject, Readonly<Record<string, string>>, string])[] = [
-    ['auto', fresh, {}, 'thorough'],
+    ['auto', fresh, {}, 'simple'],
+    ['thorough', fresh, {}, 'thorough'],
     ['simple', fresh, {}, 'simple'],
     ['simple', { ...fresh, way: 'thorough' }, {}, 'thorough'],
     // What the record holds of a work that nobody checks, since only words or a look change.
-    ['thorough', { ...fresh, way: 'simple', unchecked: true }, {}, 'quick'],
+    ['auto', { ...fresh, way: 'simple', unchecked: true }, {}, 'quick'],
+    ['simple', { ...fresh, unchecked: true }, {}, 'quick'],
+    // Whoever set the level has a small change checked at it too.
+    ['thorough', { ...fresh, way: 'simple', unchecked: true }, {}, 'thorough'],
     ['auto', { ...fresh, way: 'thorough', unchecked: true }, {}, 'thorough'],
     ['thorough', { work: 'shop', request: ['And the tills of tomorrow?'] }, ended('simple'), 'simple'],
   ]

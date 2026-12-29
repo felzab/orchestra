@@ -20,6 +20,9 @@
 #   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
 #               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
 #               neither the browser's folder nor, where `pgrep` can tell, a process of it
+#   work        a work goes from the request to its end, with two agents that check it, each in a copy of its own, one of
+#               them asked again; what orchestra refuses the session and the agents does not happen, and its files hold the
+#               rest. A local server stands in for the model and asks for the same calls each time
 #   session     a model takes a small work from the request to its end in one conversation, and one fresh agent checks it. It
 #               costs usage of whoever is signed in, about 0.01 percent of a normal week of the largest plan
 #   ended       orchestra's files hold what that agent answered and the end of the work, and no fault of its own; the file
@@ -31,9 +34,9 @@
 set -euo pipefail
 
 case $#:${2:-} in
-  2:all | 2:install | 2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render | 2:session | 2:ended) ;;
+  2:all | 2:install | 2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render | 2:work | 2:session | 2:ended) ;;
   *)
-    echo "usage: drive.sh <folder> all|install|beside|workspace|doctor|blocked|render|session|ended" >&2
+    echo "usage: drive.sh <folder> all|install|beside|workspace|doctor|blocked|render|work|session|ended" >&2
     exit 64
     ;;
 esac
@@ -130,9 +133,10 @@ case $2 in
   all)
     # First, since without the mod a command of orchestra's would reach a model as a prompt.
     expect 0 bash "$here/candidate.sh" "$folder/loaded" loaded
-    expect 0 run "$folder" '/orchestra:do status'
+    # In the same folder, since each run works in `work` of its own, which here is the proof of that name.
+    expect 0 run "$folder/loaded" '/orchestra:do status'
     # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
-    for proof in install beside workspace doctor blocked render; do
+    for proof in install beside workspace doctor blocked render work; do
       echo "== $proof"
       expect 0 bash "$here/drive.sh" "$folder/$proof" "$proof"
     done
@@ -197,24 +201,26 @@ case $2 in
     done
     ;;
   render)
-    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/page.html"
     expect 0 open "$folder" first
+    # Both pages stand in the session's own folder, since Claude Code would ask the person about a file elsewhere.
+    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/work/page.html"
     # Only the conversation whose session is open has a folder for pictures.
-    picture() { run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c; }
+    picture() { run "$folder" "/orchestra:do render view=\"$folder/work/page.html\" widths=[390,1280]" -c; }
     late='had not finished after 20 seconds'
     # On a computer that has just been set up the first picture can take longer, and `render` then says to call it again.
     if ! picture; then
       grep -qF "$late" "$folder/said.txt" || fail "render took no picture"
       expect 0 picture
     fi
-    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/endless.html"
-    expect 1 run "$folder" "/orchestra:do render view=\"$folder/endless.html\" widths=[390]" -c
+    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/work/endless.html"
+    expect 1 run "$folder" "/orchestra:do render view=\"$folder/work/endless.html\" widths=[390]" -c
     grep -qF "$late" "$folder/said.txt" || fail "render did not give up the page that never ends"
     left=$(find "$folder/cache" -name 'profile-*')
     [ -z "$left" ] || fail "render left $left"
     # Each process of the browser names its folder there. This script names the one above alone.
     if command -v pgrep >/dev/null && pgrep -f "$folder/cache"; then fail "render left these processes"; fi
     ;;
+  work) expect 0 node "$here/work-test.ts" "$folder" ;;
   session)
     git init -q -b main "$folder/work"
     git -C "$folder/work" config user.name Drive
@@ -235,7 +241,7 @@ the prompt of that call that the result is in no commit and stands in notes.txt 
 the agent has answered, call `end` and end your turn with one line.'
     # Nothing the model calls can run a command: of the built-in tools it has these four, of the account's connectors
     # none, and of orchestra's not `gate` and `render`, which start a program of the project or a browser, nor `config`,
-    # which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
+    # which takes a command from the model, though none runs before a person said yes to it in a dialog.
     # `offered` names these three too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
     # out. Each limit is far above what a run took: 0.26 USD by Claude Code's own estimate, and 14 seconds of waiting for
     # the agent.
