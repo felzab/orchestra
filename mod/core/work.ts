@@ -1,0 +1,92 @@
+// The record of a work, `works/<name>/work.json`: all that the program itself has to know of it. What people said stands in
+// `answers.jsonl` beside it, a line each, and what a check answered in `reports/`.
+import { storeTexts } from '../text/store.ts'
+import type { PersonSettings } from './settings.ts'
+
+/** One agent that was sent to check, with each time it was asked. */
+export interface Check {
+  readonly agentId: string
+  /** `all` of it, one `harm` alone, or how it is `made`, which counts as no look at the work. */
+  readonly errand: 'all' | 'harm' | 'made'
+  /** The agent whose place this one took, whose next look is this one's first, or `null`. */
+  readonly inPlaceOf: string | null
+  readonly looks: readonly Look[]
+}
+
+export interface Look {
+  readonly askedAt: string
+  /** The commit the program put the agent's copy on, or `null` without Git. */
+  readonly commit: string | null
+  /** When the agent had ended with an answer, or `null` as long as it has not. */
+  readonly answeredAt: string | null
+  /** How its last turn ended, or `null` before that. One that failed or was stopped has looked at nothing. */
+  readonly status: 'completed' | 'failed' | 'stopped' | null
+}
+
+export type Level = 'simple' | 'thorough' | 'unchecked'
+
+export interface Work {
+  readonly format: 2
+  readonly name: string
+  readonly folder: string
+  /** `question` is a review or an answer, which changes nothing: it needs no Git, no `gate` and no check at its end. */
+  readonly kind: 'build' | 'question'
+  /** The conversation that works on it. */
+  readonly conversation: string
+  readonly title: string | null
+  readonly level: Level
+  readonly beganAt: string
+  /** When the last wish came: the first one, one on the way, a later one or the next stage. Checks before it say nothing of it. */
+  readonly wishAt: string
+  /** When the conversation that holds it last did something, to the minute. */
+  readonly workedAt: string
+  /** The commit behind which nobody has looked at all of it, or `null` without Git. */
+  readonly from: string | null
+  /** The branch the folder stood on as the work began, or `null` without Git and on none. */
+  readonly stoodOn: string | null
+  readonly checks: readonly Check[]
+  /** The commit at which the project's own check last passed. */
+  readonly gateAt: string | null
+  /** What the person set for this work alone, which comes before their settings. */
+  readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent' | 'continueAfterReset'>>
+  /** Whether they said yes to paid use above the weekly limit. */
+  readonly mayUseCredits: boolean
+  readonly awaySince: string | null
+  /** What a person who is away was told already. */
+  readonly told: readonly string[]
+  /** Since when nothing new starts, by `/orchestra:stop`. */
+  readonly stoppedAt: string | null
+  /** The share of the week, in percent, as it began. */
+  readonly weekAt: number | null
+  readonly endedAt: string | null
+  readonly isGivenUp: boolean
+  /** What the next stage builds, in a sentence. */
+  readonly nextStage: string | null
+  /** What the person still has to do once it has ended, in a sentence. The next `begin` in the folder says it once. */
+  readonly leftToDo: string | null
+}
+
+// The files of a work. `folder` is what `workFolder` in mod/io/store.ts gives.
+
+export const answersFile = (folder: string): string => `${folder}/answers.jsonl`
+/** What an agent answered at its look of this number, counted from 1. */
+export const reportFile = (folder: string, agentId: string, look: number): string =>
+  `${folder}/reports/${agentId}.${String(look)}.md`
+export const pageFile = (folder: string, page: string): string => `${folder}/pages/${page}.json`
+/** What the project's own check printed last. */
+export const gateFile = (folder: string): string => `${folder}/gate.txt`
+
+/** Why a text is no record of a work, or the record. Orchestra alone writes it, so the fields it steers by are looked at. */
+export function workIn(text: string): Work | string {
+  let value: Partial<Work> | null
+  try {
+    value = JSON.parse(text) as Partial<Work> | null
+  } catch (error) {
+    return String(error)
+  }
+  if (value === null || typeof value !== 'object') return storeTexts.noObject
+  if (value.format !== 2) return storeTexts.otherFormat
+  const texts = [value.name, value.folder, value.conversation, value.beganAt, value.wishAt, value.workedAt]
+  if (texts.some((one) => typeof one !== 'string') || !Array.isArray(value.checks)) return storeTexts.damaged
+  return value as Work
+}
