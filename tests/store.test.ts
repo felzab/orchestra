@@ -156,6 +156,17 @@ test('a record that another conversation holds by now is not changed, and `takeW
   expect(record()).toEqual(taken)
 })
 
+test('a conversation that is opened again knows its work, since the transcript keeps the name', async () => {
+  const { $ } = makeCaller()
+  const lasting: unknown[] = []
+  const set: typeof $.state.set = (ref, value, options) => {
+    if (options?.lasts === 'transcript') lasting.push([ref.key, value])
+    return $.state.set(ref, value)
+  }
+  await takeWork(standIn($, { state: { set } }), 'shop', () => workRecord())
+  expect(lasting).toEqual([['heldWork', 'shop']])
+})
+
 test('a damaged record is named, never written over, and hides no other work', async () => {
   for (const text of ['{"format":2,', '[]', JSON.stringify({ ...workRecord(), format: 3 }), '{"format":2,"name":"shop"}']) {
     const other = `${data}/works/till/work.json`

@@ -39,12 +39,19 @@ export async function callToCheck(
   return JSON.stringify(call, null, 2)
 }
 
-/** Whether somebody fresh goes out in place of an agent that has checked: where it costs more to wake, or cannot be reached. */
-export async function isToBeReplaced($: EngineInterface, { errand, startedIn, looks }: Check): Promise<boolean> {
-  const { answeredAt = null, tokens = null } = looks.at(-1) ?? {}
+/**
+ * Whether somebody fresh goes out in place of an agent that has checked: where it costs more to wake or cannot be reached, or
+ * where it reviewed files without Git, and so would try things out among the person's own.
+ */
+export async function isToBeReplaced(
+  $: EngineInterface,
+  { kind }: Work,
+  { errand, startedIn, looks }: Check,
+): Promise<boolean> {
+  const { answeredAt = null, tokens = null, commit = null } = looks.at(-1) ?? {}
   // Whoever read how the work is made is asked about their own points, which nobody else knows.
   if (errand === 'made' || answeredAt === null) return false
-  if (startedIn !== (await $.session.id())) return true
+  if (startedIn !== (await $.session.id()) || (kind === 'build' && commit === null)) return true
   return (tokens ?? 0) > mostToWake && (await $.clock.now()) - Date.parse(answeredAt) > staysFor
 }
 
@@ -60,7 +67,7 @@ export async function callInPlace($: EngineInterface, work: Work, check: Check, 
 /** How a wish is looked at that comes to a work somebody has checked: by one message to that agent, or by somebody in its place. */
 export async function sayLook($: EngineInterface, work: Work, agentId: string): Promise<string> {
   const known = work.checks.find((check) => check.agentId === agentId)
-  if (known !== undefined && (await isToBeReplaced($, known))) {
+  if (known !== undefined && (await isToBeReplaced($, work, known))) {
     return checkTexts.callForWish(await callInPlace($, work, known, false))
   }
   return checkTexts.sendWish(agentId, answersFile(await workFolder($, work.name)))

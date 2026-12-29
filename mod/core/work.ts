@@ -53,7 +53,7 @@ export interface Work {
   readonly gateAt: string | null
   /** How long it took then. */
   readonly gateSeconds: number | null
-  /** What the person set for this work alone, which comes before their settings. */
+  /** What the person set for this work alone, its stages among it, which comes before their settings. */
   readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent' | 'continueAfterReset'>>
   /** Whether they said yes to paid use above the weekly limit, or `null` before they were asked. */
   readonly mayUseCredits: boolean | null
@@ -71,6 +71,18 @@ export interface Work {
   /** What the person still has to do once it has ended, in a sentence. The next `begin` in the folder says it once. */
   readonly leftToDo: string | null
 }
+
+/** The checks with this change in the last look of each whose last look is meant. */
+export const changeLastLooks = (
+  checks: readonly Check[],
+  isMeant: (agentId: string, last: Look) => boolean,
+  change: Partial<Look>,
+): readonly Check[] =>
+  checks.map((check) => {
+    const last = check.looks.at(-1)
+    if (last === undefined || !isMeant(check.agentId, last)) return check
+    return { ...check, looks: [...check.looks.slice(0, -1), { ...last, ...change }] }
+  })
 
 /** The conversation that holds a work. */
 export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)

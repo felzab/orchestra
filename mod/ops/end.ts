@@ -129,7 +129,7 @@ async function sayDue($: EngineInterface, work: Work, due: Due, { since }: Unche
       return checkTexts.wishNotSeen(await sayLook($, work, due.agentId))
     case 'correction': {
       const checker = work.checks.find(({ agentId }) => agentId === due.agentId)
-      if (checker !== undefined && (await isToBeReplaced($, checker))) {
+      if (checker !== undefined && (await isToBeReplaced($, work, checker))) {
         return checkTexts.correctionInPlace(await callInPlace($, work, checker, false))
       }
       return checkTexts.correctionNotSeen(due.agentId, since === null || since.hasUncounted ? null : since.lines)
