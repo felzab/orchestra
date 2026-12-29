@@ -3,5 +3,4 @@ rules:
   # at the newest release of the day, which no lockfile can name beforehand.
   adhoc-packages:
     ignore:
-      - drives.yml
       - gate.yml

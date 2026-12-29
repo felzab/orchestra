@@ -6,17 +6,13 @@ name: gate
 # What it runs is listed elsewhere, so that a computer and GitHub run the same: `static` and `system` in package.json,
 # and the proofs in scripts/drive.sh. None of it gets a token of the Claude account, calls a model or costs usage.
 #
-# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`. `drives.yml`
-# calls it too, and reads the release it ran with.
+# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`. A push to a
+# branch `drive/<name>` runs it on the three systems without a pull request, and with the workflow as that branch has it.
 on:
   pull_request:
   push:
-    branches: [next, main]
+    branches: [next, main, "drive/**"]
   workflow_call:
-    outputs:
-      latest:
-        description: The release of Claude Code that every job ran with
-        value: ${{ jobs.release.outputs.latest }}
 
 permissions:
   contents: read
