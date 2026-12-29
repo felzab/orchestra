@@ -871,11 +871,11 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
     },
   },
   'a call that was refused': {
-    line: `- ${faultTexts.refused('$.env.set')}`,
+    line: `- ${faultTexts.refused('$.process.run')}`,
     plant: async () => {
       const engine = makeStatus()
       const place = { event: 'turn.start', operation: null, tool: null, agentId: null }
-      const refuse = () => Promise.reject(new Error('orchestra: $.env.set: refused by the organization'))
+      const refuse = () => Promise.reject(new Error('orchestra: $.process.run: refused by the organization'))
       for (const run of [refuse, refuse])
         await guard(engine.$, place, new AbortController().signal, run).catch(() => undefined)
       expect([...engine.files.keys()].filter((path) => path.includes('/issues/'))).toEqual([])

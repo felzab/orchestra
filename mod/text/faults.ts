@@ -21,7 +21,7 @@ export const faultTexts = {
     `${broke(operation, isAnswered)} What a report needs could not be saved. Type /orchestra:do doctor to test orchestra's files.`,
   /** Claude reads it too, so it asks nobody to free space: Claude could delete files for that. */
   full: 'The disk is full, so orchestra could not save something. It saves again once there is space.',
-  /** `call` is Claude Code's own name for it, such as `$.env.set`. */
+  /** `call` is Claude Code's own name for it, such as `$.process.run`. */
   refused: (call: string) => `Claude Code did not carry out ${call} for orchestra.`,
   held: (file: string) => `${storeTexts.notChanged(`"${file}"`)} Try again soon.`,
   stopped: 'Orchestra was stopped before it was done.',

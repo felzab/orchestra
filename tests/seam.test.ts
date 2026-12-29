@@ -13,35 +13,24 @@ import { loadLimit, standIn } from './engine.ts'
 const shop = `${data}/shop`
 const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
 
-/** A window: orchestra's own, or another, with the point at which Claude Code compacts, absent where that is off. */
-interface Size {
-  readonly isOwn?: boolean
-  readonly point?: number
-}
-const own: Size = { isOwn: true, point: 467_000 }
-const typed: Size = { point: 467_000 }
-const small: Size = { point: 167_000 }
-const large: Size = { point: 967_000 }
+/** The size at which Claude Code compacts. */
+const point = 167_000
+const past = point + 1
 
 /**
- * This conversation in the open session of `shop`, whose compactions are counted. `running` is an agent at work. `said`
- * is what stands or happens now, which a test changes.
+ * This conversation in the open session of `shop`, whose compactions are counted. `running` is an agent at work, and with
+ * `isOff` the person switched compaction off. `said` is what stands or happens now, which a test changes.
  */
-async function sessionWith(size: Size, files: Readonly<Record<string, string>> = {}, running: string | null = null) {
+async function sessionWith(files: Readonly<Record<string, string>> = {}, running: string | null = null, isOff = false) {
   const engine = makeCaller({ files: { ...worked(me).files, ...files } })
   engine.state.set('heldWork', 'shop')
   const said = { tokens: 0, turns: 1, compactions: 0, rows: 0, text: '', compact: () => Promise.resolve({}) }
   const breakdown = () => ({
     totalTokens: said.tokens,
-    ...(size.point === undefined ? {} : { autoCompactThreshold: size.point }),
+    ...(isOff ? {} : { autoCompactThreshold: point }),
   })
-  const variable = size.isOwn === true ? '500000' : undefined
   const $ = standIn(engine.$, {
     agent: { list: () => Promise.resolve(running === null ? [] : [{ id: running, status: 'running' } as AgentInfo]) },
-    env: {
-      get: (name: string) =>
-        name === 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' ? Promise.resolve(variable) : engine.$.env.get(name),
-    },
     session: {
       usage: () => Promise.resolve({ context: { breakdown: breakdown() } }),
       turns: () => Promise.resolve(said.turns),
@@ -83,25 +72,22 @@ const asked = (holder: string, kind = 'question') => ({
   [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder, agent: 'CHECK' })}\n`,
 })
 
-test('the conversation is compacted at a seam past one of the two figures, and not while something waits for it', async () => {
-  const rows: readonly (readonly [string, number, number, Size, Readonly<Record<string, string>>?, string?])[] = [
-    ["orchestra's window at 300,000", 0, 300_000, own],
-    ["orchestra's window past it", 1, 300_001, own],
-    ['the same size by the person', 0, 301_000, typed],
-    ['a window of 1,000,000', 0, 301_000, large],
-    ['at the point', 0, 167_000, small],
-    ['past the point', 1, 167_001, small],
-    ['with an agent at work, up to the point', 0, 146_000, small, agent(), 'a1'],
-    ['with an agent at work, past it', 1, 146_001, small, agent(), 'a1'],
-    ['with compaction switched off', 0, 990_000, { isOwn: true }],
-    ['the answer of one that has ended', 1, 301_000, own, agent({ state: 'reported' })],
-    ['a question of an agent at work', 0, 301_000, own, { ...agent(), ...asked('coordinator') }, 'a1'],
-    ['a question of one that has ended', 1, 301_000, own, { ...agent({ state: 'reported' }), ...asked('coordinator') }],
-    ["the person's question", 1, 301_000, own, asked('person')],
-    ['a step', 1, 301_000, own, asked('coordinator', 'step')],
+test('the conversation is compacted at a seam past the point of Claude Code, and not while something waits for it', async () => {
+  const rows: readonly (readonly [string, number, number, Readonly<Record<string, string>>?, string?, boolean?])[] = [
+    ['at the point', 0, point],
+    // Behind a row without a compaction, since an attempt bars the next one.
+    ['with compaction switched off', 0, 990_000, {}, undefined, true],
+    ['past the point', 1, past],
+    ['with an agent at work, up to the point', 0, point - 21_000, agent(), 'a1'],
+    ['with an agent at work, past it', 1, past - 21_000, agent(), 'a1'],
+    ['the answer of one that has ended', 1, past, agent({ state: 'reported' })],
+    ['a question of an agent at work', 0, past, { ...agent(), ...asked('coordinator') }, 'a1'],
+    ['a question of one that has ended', 1, past, { ...agent({ state: 'reported' }), ...asked('coordinator') }],
+    ["the person's question", 1, past, asked('person')],
+    ['a step', 1, past, asked('coordinator', 'step')],
   ]
-  for (const [what, compactions, tokens, size, files, running] of rows) {
-    const { endAt, ...engine } = await sessionWith(size, files, running)
+  for (const [what, compactions, tokens, files, running, isOff] of rows) {
+    const { endAt, ...engine } = await sessionWith(files, running, isOff)
     expect([what, await endAt(tokens), faultsIn(engine)]).toEqual([what, compactions, []])
   }
 })
@@ -113,10 +99,10 @@ test('all of it is judged once more as the timer fires', async () => {
     ['a question has come', 0, ({ files }) => Object.entries(asked('coordinator')).map(([path, text]) => files.set(path, text))],
   ]
   for (const [what, compactions, happen] of meanwhile) {
-    const one = await sessionWith(own, agent(), 'a1')
+    const one = await sessionWith(agent(), 'a1')
     one.said.tokens = 0
     await noteTurnEnd(one.$, ended, run)
-    one.said.tokens = 301_000
+    one.said.tokens = past
     await noteTurnEnd(one.$, ended, run)
     expect([what, one.said.compactions]).toEqual([what, 0])
     happen(one)
@@ -125,32 +111,32 @@ test('all of it is judged once more as the timer fires', async () => {
 })
 
 test('a turn that the person broke off or that failed is no seam', async () => {
-  const { $, said, pass } = await sessionWith(own)
+  const { $, said, pass } = await sessionWith()
   await noteTurnEnd($, ended, run)
-  said.tokens = 301_000
+  said.tokens = past
   for (const reason of ['aborted', 'error'] as const) await noteTurnEnd($, { ...ended, reason }, run)
   expect(await pass()).toBe(0)
 })
 
 test('after an attempt that left the context as large none follows until it has been smaller', async () => {
   for (const compact of [() => Promise.resolve({}), () => Promise.reject(new Error('orchestra: $.command.run: not now'))]) {
-    const { said, endAt, $, pass } = await sessionWith(own)
+    const { said, endAt, $, pass } = await sessionWith()
     said.compact = compact
-    expect(await endAt(301_000)).toBe(1)
+    expect(await endAt(past)).toBe(1)
     await noteTurnEnd($, ended, run)
     expect(await pass()).toBe(1)
-    expect(await endAt(301_000)).toBe(2)
+    expect(await endAt(past)).toBe(2)
   }
 })
 
 test('after a compaction that worked, the next turn that ends as large is compacted too', async () => {
-  const { $, said, endAt, pass } = await sessionWith(own)
+  const { $, said, endAt, pass } = await sessionWith()
   said.compact = () => {
     said.tokens = 3_000
     return Promise.resolve({})
   }
-  expect(await endAt(301_000)).toBe(1)
-  said.tokens = 301_000
+  expect(await endAt(past)).toBe(1)
+  said.tokens = past
   await noteTurnEnd($, ended, run)
   expect(await pass()).toBe(2)
 })
@@ -160,12 +146,12 @@ test('after a compaction at a seam the pages are named once, also where Claude C
     // What came of it, how many texts, whether the hook is heard, the tokens left, and what the compaction gave.
     ['heard', 1, true, 3_000, { messages: [] }],
     ['passed over', 1, false, 3_000, { messages: [] }],
-    ['called off', 0, true, 301_000, { skip: 'not now' }],
-    ['passed over and called off', 0, false, 301_000, { skip: 'not now' }],
-    ['refused', 0, false, 301_000, null],
+    ['called off', 0, true, past, { skip: 'not now' }],
+    ['passed over and called off', 0, false, past, { skip: 'not now' }],
+    ['refused', 0, false, past, null],
   ]
   for (const [what, texts, isHeard, left, compacted] of rows) {
-    const one = await sessionWith(own)
+    const one = await sessionWith()
     one.said.compact = async () => {
       one.said.tokens = left
       if (compacted === null) throw new Error('orchestra: $.command.run: not now')
@@ -173,7 +159,7 @@ test('after a compaction at a seam the pages are named once, also where Claude C
       if (isHeard) await answerCompact(one.$, { trigger: 'manual', messages: [] }, { ...run, goOn })
       return {}
     }
-    expect([what, await one.endAt(301_000), one.said.rows]).toEqual([what, 1, texts])
+    expect([what, await one.endAt(past), one.said.rows]).toEqual([what, 1, texts])
   }
 })
 
@@ -189,9 +175,9 @@ test('after a compaction a work that is to be checked has the call for its check
     ['one that nobody checks', { [`${shop}/work.json`]: JSON.stringify(quick) }, false, false],
   ]
   for (const [what, files, isGiven, isCorrected] of rows) {
-    const one = await sessionWith(own, files)
+    const one = await sessionWith(files)
     one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
-    await one.endAt(301_000)
+    await one.endAt(past)
     expect([what, one.said.rows, one.said.text.includes('Once all is built and committed, make this call'), one.said.text.includes('briefs/CHECK.md')]).toEqual([what, 1, isGiven, isGiven])
     expect([what, one.said.text.includes(checkTexts.correctFirst(`${shop}/reports/CHECK-2.1.md`, 'build'))]).toEqual([what, isCorrected])
     expect(faultsIn(one)).toEqual([])
@@ -217,7 +203,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
   ]
   for (const [what, state, address, closed, says] of rows) {
     const rounds = [{ round: 1, at, state: 'replaced', items }, { round: 2, at, state, items }]
-    const one = await sessionWith(own, {
+    const one = await sessionWith({
       [`${shop}/work.json`]: JSON.stringify(quick),
       [path]: JSON.stringify({ format: 1, page: 'k3f2', session: 'shop-1', link: address, rounds }),
       // The page of an earlier session.
@@ -225,7 +211,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
       [`${shop}/ledger/0001.jsonl`]: [...items.map(({ entry }) => line(entry, 'open')), ...closed.map((id) => line(id, 'close'))].join(''),
     })
     one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
-    await one.endAt(301_000)
+    await one.endAt(past)
     const text = (JSON.parse(one.said.text) as { message: { content: { text: string }[] } }).message.content[0]?.text ?? ''
     expect([what, text.split('\n\n').slice(1)]).toEqual([what, says === null ? [] : [says]])
   }

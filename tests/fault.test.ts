@@ -233,7 +233,7 @@ test('a missing file, a wrong argument and a call without an answer are faults',
 test('a call that Claude Code refuses is no fault: it leaves no file and no word to the person', async () => {
   const { $, issues, shown } = makeFaultEngine()
   const refused = [
-    refusal('$.env.set: refused by a rule'),
+    refusal('$.process.run: refused by a rule'),
     new StepFailed('save', refusal('$.fs.write: a settings file is not for plugins outside policy to write')),
   ]
   for (const error of refused) {

@@ -28,6 +28,7 @@ import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
 import { changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
+import { noteWeek } from '../io/week-log.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { changeSession, readRecord } from '../io/work-record.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -41,7 +42,6 @@ import { callOfCheck } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { attempt } from './sections.ts'
-import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
   return {
@@ -264,7 +264,7 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
     const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
     if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
-    await step(workSteps.takeWork, () => tookWork($, call))
+    await step(workSteps.takeWork, () => noteWeek($, call, 'start'))
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
     const credits = isToLimit ? await step(workSteps.askCredits, () => askCredits($, call)) : null
     if (credits !== null) said.push(credits)
@@ -515,8 +515,8 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
 
 /**
  * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where a further wish came, since
- * `end` counts from there who has looked, and where another conversation wrote the last one: by that line the next
- * conversation sees that somebody is at work here.
+ * `end` counts from there who has looked, and where another conversation wrote the last one: that line names the
+ * conversation in which the work was last worked on.
  */
 async function logOpened(
   $: EngineInterface,

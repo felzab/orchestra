@@ -1,105 +1,49 @@
-// The title of a conversation: which one it gets, when it is set, and that one the person gave stays.
+// The title of a conversation: which one it gets, that it is set once, and what is kept of it.
 import { expect, test } from 'claude-code/testing'
 import type { Held, Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
-import { noteTitleEnd, titleOf } from '../mod/events/title.ts'
+import { findHeldWork } from '../mod/events/session.ts'
+import { titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { answerFrom, at, data, faultsIn, held, makeCaller, me, run, sessionRecord, started, worked, workRecord } from './caller.ts'
 import { loadLimit, standIn } from './engine.ts'
 
-const fileOf = (work: string): string => `${data}/${work}/work.json`
+const shop = `${data}/shop/work.json`
 
 /** One window of Claude Code, which hands each prompt the title that stands and keeps the one the answer sets. */
 function openWindow() {
-  // Another test may have left the title of its last conversation.
-  noteTitleEnd(me, 'other')
   const engine = makeCaller()
   let conversation = 'one'
-  let ids = 1
   let title: string | undefined
-  // The two files Claude Code keeps of a conversation, whose first prompt was sent at `sent`.
-  const sent = Date.UTC(2026, 0, 2, 3, 0, 0)
-  const transcript = (): string => `/home/ada/.claude/projects/shop/${conversation}.jsonl`
-  const rows = (): string => engine.files.get(transcript()) ?? ''
-  const titleRow = (word: string): string => `${JSON.stringify({ type: 'custom-title', customTitle: word })}\n`
-  const promptRow = `${JSON.stringify({ type: 'user', timestamp: new Date(sent).toISOString() })}\n`
-  /** Sets the title as the desktop app does, both its own and one the person types in it. */
-  const setInApp = (word: string, seconds: number, by = 'host'): void => {
-    title = word
-    const at = new Date(sent + seconds * 1000).toISOString()
-    engine.files.set(transcript(), (rows() === '' ? promptRow : rows()) + titleRow(word))
-    engine.files.set(transcript().replace('.jsonl', '/custom-title.json'), JSON.stringify({ customTitle: word, by, at }))
-  }
   const $ = standIn(engine.$, { session: { id: () => Promise.resolve(conversation) } })
-
-  const take = async (work: string): Promise<void> => {
-    await takeFolder($, await makeScope($, run), work)
-  }
-  const next = (): void => {
-    ids += 1
-    conversation = `conversation-${String(ids)}`
-    engine.state.clear()
-  }
-  /** Begins the next session of a work, as `open` does. */
-  const open = async (name: string): Promise<void> => {
-    const text = engine.files.get(fileOf(name))
-    const work = text === undefined ? workRecord({ name, sessions: [] }) : (JSON.parse(text) as Work)
-    const number = work.sessions.length + 1
-    const conversations = [{ id: conversation, title: null, since: at }]
-    const added = sessionRecord({ number, name: `${name}-${String(number)}`, conversations })
-    const sessions = [...work.sessions.map((one) => ({ ...one, end: at })), added]
-    engine.files.set(fileOf(name), JSON.stringify({ ...work, sessions }))
-    await take(name)
+  const join = async (): Promise<void> => {
+    await takeFolder($, await makeScope($, run), 'shop')
   }
   const steps: Readonly<Record<string, (word: string) => unknown>> = {
-    open,
-    join: take,
+    /** Begins the next session of the work, as `open` does. */
+    open: async () => {
+      const text = engine.files.get(shop)
+      const { sessions } = text === undefined ? { sessions: [] } : (JSON.parse(text) as Work)
+      const number = sessions.length + 1
+      const added = sessionRecord({ number, name: `shop-${String(number)}`, conversations: [{ id: conversation, title: null, since: at }] })
+      engine.files.set(shop, JSON.stringify(workRecord({ sessions: [...sessions.map((one) => ({ ...one, end: at })), added] })))
+      await join()
+    },
+    join,
     prompt: async () => {
-      const shown = title === undefined ? {} : { session_title: title }
-      title = (await titleOf($, { ...shown, transcript_path: transcript() }, run)) ?? title
+      title = (await titleOf($, title === undefined ? {} : { session_title: title }, run)) ?? title
     },
     type: (word) => (title = word),
-    app: (word) => {
-      setInApp(word, 0.7)
+    clear: (id) => {
+      conversation = id
+      engine.state.clear()
     },
-    // Typed in the app as fast as anybody did, and within the first minute.
-    typeAtOnce: (word) => {
-      setInApp(word, 1.4)
-    },
-    // Where the app was slower than the person, or made none.
-    typeFirst: (word) => {
-      setInApp(word, 2.1)
-    },
-    typeSoon: (word) => {
-      setInApp(word, 50)
-    },
-    // Set by something else than the app, as by a name given where the conversation was started.
-    named: (word) => {
-      setInApp(word, 0, 'remote')
-    },
-    clear: () => {
-      noteTitleEnd(conversation, 'clear')
-      next()
-      if (title === undefined) return
-      engine.files.set(transcript(), titleRow(title) + promptRow)
-      setInApp(title, 0.7)
-    },
-    // The same title in a conversation nothing links to the last one.
-    new: () => {
-      noteTitleEnd(me, 'other')
-      next()
-    },
-    // The same conversation in a new process. The start of the mod finds the work it holds.
-    restart: () => {
-      noteTitleEnd(me, 'other')
-    },
-    // Back in the first conversation, whose own title stands there.
-    back: () => {
-      noteTitleEnd(me, 'resume')
-      conversation = 'one'
-      title = 'shop-1'
+    /** The same conversation in a new process, whose start finds the work it holds. */
+    restart: async () => {
+      engine.state.clear()
+      await findHeldWork($, await makeScope($, run))
     },
   }
   const go = async (path: string): Promise<string | undefined> => {
@@ -114,76 +58,45 @@ function openWindow() {
   return { ...engine, $, go }
 }
 
-test('a conversation bears the name of its session, and a title the person gave stays', async () => {
-  const cases: readonly (readonly [string, string])[] = [
-    // The name
-    ['open shop, prompt', 'shop-1'],
-    ['open shop, prompt, open shop, prompt', 'shop-2'],
-    ['open shop, prompt, clear, join shop, prompt', 'shop-1 (c)'],
-    ['open shop, prompt, clear, join shop, prompt, clear, join shop, prompt', 'shop-1 (c2)'],
-    ['open shop, prompt, clear, join shop, prompt, back, join shop, prompt', 'shop-1'],
-    // Orchestra's own title is replaced
-    ['open shop, prompt, open cart, prompt', 'cart-1'],
-    ['open shop, prompt, open cart, prompt, open toy, restart, prompt', 'toy-1'],
-    ['open shop, prompt, clear, prompt, clear, open shop, prompt', 'shop-2'],
-    ['open shop, prompt, open cart, prompt, join shop, prompt, restart, open toy, prompt', 'toy-1'],
-    // Also where a new process was cleared before any prompt of its conversation
-    ['open shop, prompt, restart, clear, clear, join shop, prompt', 'shop-1 (c)'],
-    // The person's stays
-    ['open shop, type mine, prompt, prompt', 'mine'],
-    ['open shop, prompt, type mine, clear, join shop, prompt', 'mine'],
-    ['open shop, prompt, type mine, prompt, clear, open shop, prompt', 'mine'],
-    ['open shop, prompt, clear, join shop, prompt, type shop-1, prompt', 'shop-1'],
-    ['open shop, prompt, new, open shop, prompt', 'shop-1'],
-    // Also the old one, typed back after another was seen
-    ['open shop, prompt, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
-    ['open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
-    ['open shop, prompt, open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
-    ['open shop, prompt, open cart, prompt, type mine, prompt, restart, type shop-1, open toy, prompt', 'shop-1'],
-    ['open shop, prompt, clear, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
-    ['app start, typeSoon start, open shop, prompt', 'start'],
-    // The one the desktop app made by itself gives way, also where the person typed the same in another conversation
-    ['app start, prompt, open shop, prompt', 'shop-1'],
-    ['app start, prompt, open shop, restart, prompt, open shop, prompt', 'shop-2'],
-    // One the person typed in the app stays, however soon it came
-    ['app start, typeAtOnce mine, open shop, prompt, prompt', 'mine'],
-    ['app start, prompt, typeSoon mine, open shop, prompt', 'mine'],
-    ['app start, open shop, prompt, typeSoon mine, prompt, restart, prompt', 'mine'],
-    // Also where the app made none, and where a clear took it over
-    ['typeFirst mine, open shop, prompt', 'mine'],
-    ['typeSoon mine, open shop, prompt', 'mine'],
-    ['named mine, open shop, prompt', 'mine'],
-    ['app start, typeAtOnce mine, clear, open shop, prompt', 'mine'],
+test('a conversation gets the name of its session at its first prompt there, and none after it', async () => {
+  const cases: readonly (readonly [string, string | undefined])[] = [
+    ['prompt', undefined],
+    ['open, prompt', 'shop-1'],
+    // Whatever stood there, since the desktop app's own title looks like one the person typed
+    ['type mine, open, prompt', 'shop-1'],
+    ['open, prompt, type mine, prompt, prompt', 'mine'],
+    ['open, prompt, type mine, join, prompt', 'mine'],
+    ['open, restart, prompt', 'shop-1'],
+    ['open, prompt, type mine, restart, prompt', 'mine'],
+    // Each further conversation of the session, and the first one come back
+    ['open, prompt, clear two, prompt', 'shop-1'],
+    ['open, prompt, clear two, join, prompt', 'shop-1 (c)'],
+    ['open, prompt, clear two, join, prompt, clear three, join, prompt', 'shop-1 (c2)'],
+    ['open, prompt, clear two, join, prompt, type mine, clear one, join, prompt', 'mine'],
+    // The next session of the work
+    ['open, prompt, open, prompt', 'shop-2'],
   ]
   for (const [path, title] of cases) expect([path, await openWindow().go(path)]).toEqual([path, title])
 })
 
-test('a title is set only once it is recorded, and a later prompt writes nothing', async () => {
+test('a title is set only once both files hold it, and a later prompt writes nothing', async () => {
   const window = openWindow()
-  await window.go('open shop')
+  await window.go('open')
   const { $, files, steps, holdFile } = window
-  const titles = (): unknown =>
-    (JSON.parse(files.get(fileOf('shop')) ?? '') as Work).sessions[0]?.conversations.map(({ title }) => title)
-
-  holdFile(fileOf('shop'), 'EPERM', 1000)
-  expect([await titleOf($, {}, run), titles(), faultsIn(window).length]).toEqual([null, [null], 1])
-  holdFile(fileOf('shop'), 'EPERM', 0)
-  // The folder's file is of less weight: the title it could not take is set all the same.
-  holdFile(held, 'EPERM', 1000)
-  expect([await titleOf($, {}, run), titles(), faultsIn(window).length]).toEqual(['shop-1', ['shop-1'], 2])
-  holdFile(held, 'EPERM', 0)
-  await titleOf($, { session_title: 'shop-1' }, run)
+  for (const path of [held, shop]) {
+    holdFile(path, 'EPERM', 1000)
+    await expect(titleOf($, {}, run)).rejects.toThrow('held')
+    holdFile(path, 'EPERM', 0)
+  }
+  expect(await titleOf($, {}, run)).toBe('shop-1')
+  expect((JSON.parse(files.get(shop) ?? '') as Work).sessions[0]?.conversations).toEqual([{ id: 'one', title: 'shop-1', since: at }])
 
   steps.length = 0
   expect(await titleOf($, { session_title: 'shop-1' }, run)).toBeNull()
-  // A process that ended between the write and the answer leaves a record of a title nobody saw.
-  expect(await titleOf($, {}, run)).toBe('shop-1')
-  // A title is the conversation's and no agent's.
-  expect(await titleOf($, { agent_id: 'a1' }, run)).toBeNull()
   expect(steps).toEqual([])
 })
 
-test('that prompts reach this event is noted for `away`, in a chat without a work too', async () => {
+test('that prompts reach this event is noted for `away`, in a chat without a work too, and an agent gets no title', async () => {
   const { $, state } = openWindow()
   await titleOf($, { agent_id: 'a1' }, run)
   expect(state.get('hearsClassic')).toBeUndefined()
@@ -191,11 +104,11 @@ test('that prompts reach this event is noted for `away`, in a chat without a wor
   expect(state.get('hearsClassic')).toBe(true)
 })
 
-test("the folder's file bears the title in force without its secrets, and another conversation is told it", async () => {
+test('the title in force is kept without its secrets, and another conversation is told it', async () => {
   const window = openWindow()
   const { $, files } = window
   const title = (): string | null => (JSON.parse(files.get(held) ?? '') as Held).title
-  await window.go('open shop, prompt')
+  await window.go('open, prompt')
   expect(title()).toBe('shop-1')
 
   const place = { ...(await makeScope($, run)).place, conversation: 'another' }
@@ -211,27 +124,17 @@ test("the folder's file bears the title in force without its secrets, and anothe
 
   const other = JSON.stringify({ conversation: 'another', title: null, work: 'shop' })
   files.set(held, other)
-  await window.go('prompt')
+  await window.go('type mine, prompt')
   expect(files.get(held)).toBe(other)
 })
 
-test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', { timeoutMs: loadLimit }, async ($, on) => {
-  noteTitleEnd(me, 'other')
+test('the mod gives the title with the answer to the first prompt alone', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller(worked(me))
   answerFrom(engine, on)
   on('classic.UserPromptSubmit', () => ({ additionalContext: ['from beneath'] }))
   await $.session.start(started)
-  expect(await $.classic.UserPromptSubmit({ prompt: 'go on' })).toEqual({
-    additionalContext: ['from beneath'],
-    sessionTitle: 'shop-1',
-  })
-
-  await $.session.end({ reason: 'resume', sessionId: me, resume: { id: me } })
-  // The record as of a conversation in which orchestra has set no title yet.
-  for (const [path, text] of Object.entries(worked(me, { name: 'shop-2' }).files ?? {})) {
-    engine.files.set(path, text)
-  }
-  expect(await $.classic.UserPromptSubmit({ prompt: 'go on', session_title: 'shop-1' })).toEqual({
-    additionalContext: ['from beneath'],
-  })
+  const beneath = { additionalContext: ['from beneath'] }
+  expect(await $.classic.UserPromptSubmit({ prompt: 'go on' })).toEqual({ ...beneath, sessionTitle: 'shop-1' })
+  expect(await $.classic.UserPromptSubmit({ prompt: 'go on', session_title: 'mine' })).toEqual(beneath)
+  expect(faultsIn(engine)).toEqual([])
 })

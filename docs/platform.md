@@ -24,7 +24,6 @@ What orchestra builds on is chosen in this order:
 
 | What is kept | Why | Who notices a change | What happens then |
 | --- | --- | --- | --- |
-| The compaction window set in a running session (D83) | It writes no file of the person's | The program, which reads back the size in force | Compaction comes at the usual size: a cost and no fault |
 | Knowing by one tool's name that a page can be published (D36) | No other sign exists | The person: orchestra says where pages are not available | The file on the computer is used |
 | Mods in a `claude -p` run (D79) | A bare run, in which no mod loads, is announced as the default, and no flag is named against it | The first step of both workflows that drive Claude Code | No driven run starts until it is repaired |
 | Which surfaces draw an option's `preview` (D40) | Pictures side by side in the desktop app | The session: the question comes back as an error | It is put again without it |
@@ -32,7 +31,6 @@ What orchestra builds on is chosen in this order:
 | The installed Edge, its folder and its flags (D25) | Pages are rendered on a machine without another browser | The daily run. That Edge signs a new profile in, nobody notices | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | `sendToClaude` on a page, and the frame the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
-| Knowing by two files which title the desktop app made (D75) | Nothing else tells it from the person's | Nobody by itself | The title counts as the person's, and stays |
 | The fence that reads a shell command's text | Windows has no sandbox | Nobody by itself. With Git, `git status` shows a stray write | The write is not stopped |
 | Giving the project's hooks back to a Git that a mod starts ([Git as a mod starts it](#git-as-a-mod-starts-it)) | The declarations say only that its hooks are off | Nobody by itself | The hooks stay off, and a commit passes them over |
 | `log.showsignature=false`, which such a Git gets ([the same](#git-as-a-mod-starts-it)) | Orchestra reads the time of a commit from `git log` with no switch of its own | Nobody by itself | With that setting of the person's, a line on the signature is read as the time |
@@ -60,6 +58,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | The `exitCode` of a mod's command | [Set the exit code of a non-interactive run][api] |
 | `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN` | [Generate a long-lived token][auth] |
 | `claude auth status`, for the plan, and `claude -p /usage`, for usage credits | [Log in to Claude Code][auth], [Check your usage-credits spend][costs] |
+| `claude agents --json`, for the conversations that run | [List sessions as JSON][agent-view] |
 | `--safe-mode`, `--no-session-persistence` | [CLI flags][cli] |
 
 ### Events a mod handles
@@ -543,6 +542,21 @@ Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `types/index.d.ts`
 Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/events/session.ts`, `mod/io/workspace.ts`,
 `mod/io/history.ts`, `mod/events/seam.ts`.
 
+### The list of the conversations that run
+
+- **A conversation of the desktop app** stands in what `claude agents --json` prints, with `pid`, `cwd`, `kind`,
+  `startedAt`, `sessionId`, `name` and `status`, and with `waitingFor` while it waits for the person. `sessionId` is
+  what `$.session.id()` gives. In a terminal one that nobody named has a `name` too, made of its folder's, such as
+  `work-e7`.
+- **`status`** stayed `busy` after the turn had ended for as long as an agent worked in the background, and was `idle`
+  from then on (with the stand-in). A shell command in the background alone counts as `idle`, as `SessionState` in
+  [the declarations][types] says.
+- **The time** was 0.4 to 1.1 seconds in 15 runs, and 2 to 6 in WSL.
+- **It ends with 1** and prints no list where `CLAUDE_CODE_DISABLE_AGENT_VIEW` switches the agent view off.
+
+Seen with 2.1.358 on Windows. In WSL 2.1.346, 2.1.352 and 2.1.358 gave the same fields for a conversation of their own.
+2.1.347 itself was not tried. Used in: `mod/io/holder.ts`.
+
 ### D29: Who sent a prompt, and the frame of a paste
 
 - **The origin.** What the person types has the origin `composer`, in a terminal, in the desktop app and in the editor
@@ -599,9 +613,8 @@ is then answered. `$.prompt.submit` refuses a text that opens with `/compact`, a
 - **`sessionTitle`**, returned for `classic.UserPromptSubmit`, sets the title, and the next prompt's `session_title`
   gives it back, after a clear too. It shows in the desktop app's list. The editor extension was not tried.
 - **Claude Code protects no title:** the person's own is replaced without a refusal.
-- **The desktop app's own title** stands before the second prompt, and `custom-title.json` beside the transcript says
-  `"by": "host"` for it and for one the person typed alike. Of 35 such titles the 17 of the app, and none of the others,
-  were the first `custom-title` row of the transcript, at most 0.7 seconds after the first prompt (2.1.358 on Windows).
+- **The desktop app's own title** stands in `session_title` before the second prompt, and nothing documented tells it
+  from one the person typed (2.1.358 on Windows).
 
 Used in: `mod/events/title.ts`.
 
@@ -610,14 +623,6 @@ Used in: `mod/events/title.ts`.
 What a mod's command prints enters the transcript and the model's next request, and so does what the person types behind
 the command's name, a secret too. The model receives a tool's result whole up to 50,000 characters. Of one of 50,892 it
 received 83 lines and the path of the file that holds the rest (2.1.352 on Windows). Used in: `mod/ops/do.ts`.
-
-### D83: The compaction window of a running session
-
-`$.env.set('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '500000')` acts at once, in the desktop app, headless and in a terminal: a
-session on the stand-in compacted at 470,000 tokens and not at 380,000. A settings file does not reach a running
-session. The variable outlives a `/clear`, so whoever sets it unsets it, and while it is set a typed `/autocompact 300k`
-is refused. `$.session.usage({ breakdown: 'summary' })` names the size and its source, `settings` for the person's own
-(2.1.352 on Windows). Used in: `mod/io/window.ts`, `mod/events/own-window.ts`.
 
 ## The account and the week
 
@@ -745,6 +750,7 @@ and macOS:
 Used in: `mod/core/browser.ts`, `mod/io/render.ts`, `mod/ops/render.ts`, `scripts/page-test.ts`.
 
 [admin]: https://code.claude.com/docs/en/plugins/mods/admin
+[agent-view]: https://code.claude.com/docs/en/agent-view
 [api]: https://code.claude.com/docs/en/plugins/mods/api
 [artifacts]: https://code.claude.com/docs/en/artifacts
 [auth]: https://code.claude.com/docs/en/authentication

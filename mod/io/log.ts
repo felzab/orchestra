@@ -1,4 +1,4 @@
-// The trace of a work. Its last line is the sign that a conversation is working, so no timer writes one.
+// The trace of a work. Its last line says when somebody last worked on it, so no timer writes one.
 import type { EngineInterface } from 'claude-code'
 import { logFolder } from '../core/paths.ts'
 import type { Held, LogFields, LogKind } from '../core/records.ts'

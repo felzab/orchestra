@@ -35,7 +35,6 @@ const question = {
     },
   ],
 }
-const typed = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
 const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
 const message = { role: 'user' as const, text: 'What came before.', toolUses: [] }
 const ended = { agentId: 'a1', subagentType: 'general-purpose', provider, status: 'completed' } as const
@@ -79,8 +78,8 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
 
 test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller()
-  // Claude Code's own start and end of a session and its own command are this test's, below.
-  answerFrom(engine, on, ['session.start', 'session.end', 'command.run'])
+  // Claude Code's own start and end of a session are this test's, below.
+  answerFrom(engine, on, ['session.start', 'session.end'])
   const runs: Record<string, number> = {}
   const broken = (event: string) => () => {
     runs[event] = (runs[event] ?? 0) + 1
@@ -93,7 +92,6 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
   on('tool.call', { tool: 'AskUserQuestion' }, broken('AskUserQuestion'))
   on('classic.PermissionRequest', broken('classic.PermissionRequest'))
   on('classic.UserPromptSubmit', broken('classic.UserPromptSubmit'))
-  on('command.run', { command: 'autocompact' }, broken('autocompact'))
   on('turn.complete', broken('turn.complete'))
   on('session.compact', broken('session.compact'))
   on('agent.spawn', broken('agent.spawn'))
@@ -117,7 +115,6 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
     ['AskUserQuestion', () => $.tool.call(question)],
     ['classic.PermissionRequest', () => $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} })],
     ['classic.UserPromptSubmit', () => $.classic.UserPromptSubmit({ prompt: 'go on' })],
-    ['autocompact', () => $.command.run({ ...typed, command: 'autocompact', args: '400000' })],
     ['turn.complete', () => $.turn.complete(turnEnd)],
     ['session.compact', () => $.session.compact({ trigger: 'auto', messages: [message] })],
     ['agent.spawn', () => $.agent.spawn(spawned)],

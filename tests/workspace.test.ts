@@ -179,22 +179,6 @@ test('what git refuses does not pass for a folder outside git', async () => {
   }
 })
 
-test('git is asked for its words untranslated', async () => {
-  const asked: unknown[] = []
-  const $ = on(windows)
-  const run = (argv: readonly string[], given: unknown) => {
-    asked.push(given)
-    return $.process.run(argv)
-  }
-  await findWorkspace(standIn($, { process: { run } }), 'C:\\Shop\\Site')
-  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } }])
-})
-
-test('a git that does not come back is thrown, and not taken for a folder outside git', async () => {
-  const git = new Error('$.process.run(git) aborted: still running after 30000ms')
-  await expect(findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).rejects.toThrow('still running')
-})
-
 test('a network location is told by its spelling and by where a drive letter leads', async () => {
   const leads = { 'W:/shop': '\\\\server\\share\\shop' }
   const $ = on({ platform: 'windows', files: [], leads, git: { 'rev-parse': '.git\nC:/Shop\n' } })

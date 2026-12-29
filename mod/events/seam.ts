@@ -10,7 +10,6 @@ import { orFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { makeScope } from '../io/scope.ts'
 import { tellModel } from '../io/tell-model.ts'
-import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import { sayNextCheck } from '../ops/end-check.ts'
 import { progressOf } from '../ops/progress.ts'
@@ -19,12 +18,10 @@ import { workToLose } from './holder.ts'
 
 /** What the answer of an agent at work, and the turn that weighs it, may add to the context. */
 const perAnswer = 21_000
-/** Above this the conversation is compacted in the window that orchestra set, long before that window is full. */
-const ownLimit = 300_000
 /** From the end of the turn to the compaction, which Claude Code refuses while a hook of that turn still runs. */
 const pause = 1_000
 
-/** Whether an attempt failed or left the context as large, and it was not below both figures since. */
+/** Whether an attempt failed or left the context as large, and it was not below the point since. */
 let hasTried = false
 /** How often the pages were named, by which an attempt sees whether its compaction had them named. */
 let timesTold = 0
@@ -67,15 +64,13 @@ async function isDue($: EngineInterface, scope: Scope, live: Live): Promise<bool
 }
 
 /**
- * Whether the context has passed one of the two figures, with what the agents at work will add to it. Where the person
- * switched compaction off, there is none.
+ * Whether the context has passed the point at which Claude Code compacts, with what the agents at work will add to it.
+ * Where the person switched compaction off, there is none.
  */
 async function isFull($: EngineInterface, atWork: number): Promise<boolean> {
   const { breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
   if (breakdown?.autoCompactThreshold === undefined) return false
-  const { totalTokens, autoCompactThreshold } = breakdown
-  if (totalTokens + atWork * perAnswer > autoCompactThreshold) return true
-  return totalTokens > ownLimit && (await isOwnWindow($))
+  return breakdown.totalTokens + atWork * perAnswer > breakdown.autoCompactThreshold
 }
 
 /**

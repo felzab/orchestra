@@ -18,7 +18,6 @@ import { logLine } from '../io/log.ts'
 import { takeBranch } from '../io/own-changes.ts'
 import { sweep } from '../io/sweep.ts'
 import { noteWeek } from '../io/week-log.ts'
-import { takeWindowBack } from '../io/window.ts'
 import { endUntaken, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { changeSession } from '../io/work-record.ts'
@@ -170,7 +169,6 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   ]
   // At a later call the week has gone on without the session.
   if (session.end === null) closing.push((await attempt($, call, 'end', estimateSteps.noteWeek, () => noteWeek($, call, 'end'))).fault)
-  closing.push((await attempt($, call, 'end', endSteps.unsetWindow, () => takeWindowBack($))).fault)
   return { kind: 'ran', text: ran([outcome.isDone ? null : ended, ...said, ...unlogged, ...closing]).text }
 }
 
