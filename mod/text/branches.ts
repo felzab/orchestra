@@ -22,9 +22,9 @@ export const branchTexts = {
   staysOn: (branch: string): string => `Work on the Git branch "${branch}", which this folder stands on, and make no other.`,
   /** What was built before is not merged. `isPushed` is whether the server has the branch too, where GitHub can have merged it as one commit. */
   buildsOn: (branch: string, isHere: boolean, main: string, start: string, isPushed: boolean): string =>
-    `What was built before stands on the Git branch "${branch}" and is not merged into "${main}", so build on it${isHere ? ', where this folder stands' : `: ${commands([`${switchTo} ${branch}`])}`}. ` +
+    `What was built before stands on the Git branch "${branch}" and is not merged into "${main}", so build on it${isHere ? ', where this folder stands' : `: ${commands([`${switchTo} ${branch}`])}`}.` +
     (isPushed
-      ? `Where \`gh pr view ${branch} --json state\` says MERGED, begin anew in its place: ${commands([`${switchTo} --no-track -C ${branch} ${start}`])}.`
+      ? ` Where \`gh pr view ${branch} --json state\` says MERGED, begin anew in its place: ${commands([`${switchTo} --no-track -C ${branch} ${start}`])}.`
       : ''),
   /** For a work that goes on in a folder that stands elsewhere by now. */
   returns: (branch: string, here: string | null): string =>
