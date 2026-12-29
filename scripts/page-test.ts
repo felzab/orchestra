@@ -182,7 +182,7 @@ function planItems(engine: Engine): readonly PageItem[] {
     {
       kind: 'choose',
       question: 'Which way does the path go?',
-      options: ['Left', 'Right', 'Over', 'Under', 'Round'].map((name, at) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000 + at, 500)] })),
+      options: ['Left', 'Right', 'Over', 'Under the old railway bridge and then past the pond', 'Round'].map((name, at) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000 + at, 500)] })),
     },
     { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
