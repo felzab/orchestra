@@ -50,7 +50,9 @@ that are stricter:
 **Before Claude publishes with Git, orchestra looks for secret keys.** An agent that checks may not publish at all. The look
 does not see:
 
-- a push that a script makes, that is put together while it runs, or that goes through `gh api`;
+- a push that a script makes, that is put together while it runs, or that goes through `gh api`, `cmd /c` or
+  `powershell -Command`;
+- the files of a release;
 - passwords, keys with no known beginning, private names and pictures.
 
 What was public once stays public, even after you delete it. Change that password or key.
