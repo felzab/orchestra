@@ -46,7 +46,7 @@ export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit):
     [program = '', ...args]: readonly string[],
     init: { readonly cwd?: string; readonly stdin?: string } = {},
   ) => {
-    if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
+    if (program !== 'git') return engine.$.process.run([program, ...args])
     // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
     const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
     return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
