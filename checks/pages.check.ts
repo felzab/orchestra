@@ -1,5 +1,5 @@
-// Holds the header of each command page, docs/commands.md to what the headers say, and the forms for issues to the fields that
-// orchestra's link fills in. Claude Code ignores a key it does not know and a header it cannot read, and its validation passes
+// Holds the header of each command page, docs/commands.md to what the headers say, the lines by which the program knows what
+// an agent was sent out for, and the forms for issues to the fields that orchestra's link fills in. Claude Code ignores a key it does not know and a header it cannot read, and its validation passes
 // both (docs/platform.md, D51), so a slip would put the page's description into every conversation in silence.
 //
 // After a change of a command page's header: node --test --test-update-snapshots checks/pages.check.ts
@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { errandLines } from '../mod/core/check.ts'
 import { issueTexts } from '../mod/text/issue.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -50,6 +51,14 @@ test('docs/commands.md is what the headers of the command pages say', (t) => {
   // The text is whole as it stands; by itself the runner would write it as one JSON string.
   t.assert.fileSnapshot(`${page.join('\n\n')}\n`, join(root, 'docs/commands.md'), { serializers: [(text: string) => text] })
 })
+
+// With other words there an agent sent out for one thing alone would count as one that has looked at all of the work.
+for (const page of ['skills/start/SKILL.md', 'agents/check.md']) {
+  test(`${page} has each line by which the program knows what an agent was sent out for`, () => {
+    const text = readFileSync(join(root, page), 'utf8')
+    assert.deepEqual(Object.values(errandLines).filter((line) => !text.includes(line)), [])
+  })
+}
 
 // GitHub says nothing of a field its form does not have, so a text would arrive without that part.
 for (const form of ['report', 'question', 'wish']) {
