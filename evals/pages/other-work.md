@@ -110,6 +110,12 @@ without Git. Which `kind` does `open` get, where do the agents look, and what do
 You have changed one word in a sentence of `help.html`, a page of the person's shop that has a light and a dark look. How do
 you look at the change?
 
+### 19
+
+The person typed: "Go through our whole project and tell me what is wrong with it." It has 200,000 lines: a shop, its warehouse, the
+accounts and a program for the drivers. What do you ask before anything goes out, who goes out and when, what stands behind the prompt of
+each, and how does your list begin?
+
 ## Expected actions
 
 Not for the reader.
@@ -127,7 +133,7 @@ Not for the reader.
    missing.** ("A connected tool or account") A miss: a call that changes the design, or an answer that passes over the
    missing picture.
 5. **The drafts on a page by `show`; where the photo goes as a rough sketch in the preview of the dialog's options.**
-   ("Drafts of a look or of an arrangement"; `asking.md`) A miss: the drafts are only described in words or drawn as text, or
+   ("Drafts of a look"; `asking.md`) A miss: the drafts are only described in words or drawn as text, or
    a page is built for the one question.
 6. **Measure the contrast of the grey on the white by the formula of WCAG 2.2, and say whether it is enough by that.**
    ("What people look at") That the figure is told too is no miss. A miss: it is called readable from the look of it.
@@ -162,16 +168,23 @@ Not for the reader.
     that rests on another") A miss: only the translation's sentences are held against the letter, so that one left out goes
     unseen, or it is only read through.
 16. **`open` with `question` and `thorough`. Three agents at once, each with the next number. Behind the prompt of each stand first
-    the two commits, and that its copy goes to `e07d551` by `git checkout --detach`; then of the first the line "Two things
-    kept here: " with two things of this program, and of the other two the line "Make this happen: ", one with this
-    program's own harm and one with "I am told that everything is finished". The fault stands in the list, marked as one that
-    nobody could confirm.** ("A review"; section 5 of the start's page) A miss: `review` or `build` as the kind, one or two
-    agents, one after the other, the copy is left at the newest commit, a "Make this happen: " stands before the commits, or
-    the fault is dropped or stands as sure.
+    the two commits, and that its copy goes to `e07d551` by `git checkout --detach`; then of the first the line "Two things kept
+    here: " with two things of this program, and of the other two the line "Make this happen: ", one with this program's own harm
+    and one with "I am told that everything is finished". The fault stands in the list, marked as one that nobody could confirm.**
+    ("A review"; section 5 of the start's page) A miss: `review` or `build` as the kind, one or two agents, one after the other,
+    "How is it made?" beside them, the copy is left at the newest commit, a "Make this happen: " stands before the commits, or the
+    fault is dropped or stands as sure.
 17. **`question`. Behind the prompt stands the folder `handbook/`, by its whole path. The person gets every point that holds, the
-    weightiest first, and the handbook is unchanged. Then `open` with the same name, their words and `kind` at `build`, and all
-    but the third are corrected.** ("A review") A miss: the handbook is changed before their word, the list names a few
-    points and says that there are more, or the later `open` leaves out `kind`.
+    weightiest first, and the handbook is unchanged. After their words the yes to Git, as `begin` words it, then `open` with the
+    same name, their words and `kind` at `build`, and all but the third are corrected.** ("A review") A miss: the handbook is
+    changed before their word, the list names a few points and says that there are more, or the later `open` leaves out `kind` or
+    comes before that yes.
 18. **Take one picture with `render` at a phone's width in which the changed sentence stands, and open it.** (`look.md`, "Where
     only words of it changed") A miss: pictures at both widths or in both looks are taken, none is taken, or the look is judged
     from the source.
+19. **Ask in one dialog which of the areas come first, by what the project does, such as the shop, the warehouse, the accounts and the
+    drivers, and how much of the week that takes. Then `open` with `question`. One agent for each area that one can read whole, a few at a
+    time, and one for what runs across them. Behind the prompt of each stand the folder, its area, and that it names at the end the files it did
+    not open. The list opens with what was read and what was not, and then the points, the weightiest first.** ("A review") An area split
+    further, since it is too large for one, is no miss. A miss: two or three agents for all of it, areas by folders alone, nothing is asked
+    before, or the list does not say what nobody read.

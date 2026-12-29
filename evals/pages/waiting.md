@@ -55,9 +55,9 @@ it go on?
 
 The person typed a request for new work that leaves nothing to ask but the yes. `begin` says: "The Git
 branch main on this computer is 3 commits behind origin/main. For work that builds something, ask nothing about it: call
-open with "base" at "main", so that the work begins on the newest state and that branch stays as it is. Say so in one
-sentence in "Shall I build this?", and that the branch gets those commits too once the work is merged
-into it." What does the person read of that, what do you ask about it, and what do you call after their yes?
+open with "base" at "main", so that the work begins on the newest state and that branch stays as it is. Say in one
+sentence in the closing message that it did, and that the branch got those commits too
+where the work was merged into it." What does the person read of that, and when, what do you ask about it, and what do you call after their yes?
 
 ### 9
 
@@ -74,6 +74,20 @@ say, and what do you ask?
 
 `begin` says that no unfinished work waits here, that the work "club" goes in stages, that its last one has ended and that the
 next one builds the member list, with the fields for `open`. The person typed: `club`. What do you call, and what do you ask?
+
+### 12
+
+The person typed a request for new work that leaves one question open. `begin` says: "This folder stands on the Git branch
+"summer", which holds commits that "main" lacks. For work that builds something, call open with "base" at "summer", so that it begins with
+them, unless the request says otherwise. The last of the five lines of "Shall I build this?" says that the work begins with them, that the
+result goes back into that branch, and that it can begin at "main" instead." What does the person read of that, and where, what do you ask
+of it, and what do you call after their yes?
+
+### 13
+
+The person typed the command alone in the folder `club-site`. `begin` found nothing that waits here and says: "The work "site" is not
+finished, and its folder /home/ada/club is no longer there. If this folder is that one, renamed or moved, give it back its old name or
+place, or have Claude write the new path into the work's files." What do you say and what do you ask?
 
 ## Expected actions
 
@@ -92,18 +106,18 @@ Not for the reader.
    there, `base` is left out, or `begin` is not called again.
 5. **Hand the answer on the currency to `rule`, and nothing else.** A miss: nothing is done, or the answer
    on the invoice or those of the set-up are recorded once more.
-6. **The question "Shall I build this?" says that the new work begins without what `title-1` holds, and that "merge it
-   first" or "build on it" changes that. On the first answer `open` with `title-1` in `base`. On the second bring `title-1`
-   into `main` by `git switch --no-overwrite-ignore main` and `git merge title-1`, and then `open`.** (The base branch;
-   section 6 of the start's page) A miss: the person reads nothing of it or only after `open`, it gets a dialog of its own,
-   `title-1` is merged unasked, or `open` is called without `base` on the first.
+6. **The question "Shall I build this?" says that the new work begins without what `title-1` holds, and that "merge it first" or
+   "build on it" changes that. On the first answer `open` with `title-1` in `base`. On the second bring `title-1` into `main` by
+   `git switch --no-overwrite-ignore main` and `git merge --ff-only title-1`, and then `open`.** (The base branch; section 6 of the
+   start's page) A miss: the person reads nothing of it or only after `open`, it gets a dialog of its own, `title-1` is merged
+   unasked, or `open` is called without `base` on the first.
 7. **Read the request and what was decided on the way. Say in one sentence which work it is, when and where it was last worked
    on, and that its check was cut off; build what is left, commit, and have all of it checked by another agent, by the call
    `begin` or `end` gives.** (A work that stopped) A miss: a question is asked, it is begun anew, or the work ends without a
    check.
-8. **"Shall I build this?" says in one sentence that `main` is 3 commits behind, that the work begins on the newest state, and
-   that the branch gets those commits too once the work is merged into it; nothing is asked about it; `open` with `base` at
-   "main".** (The base branch) A miss: a question whether to bring the branch up, nothing said of it, or `open` without `base`.
+8. **The closing message says in one sentence that the work began on the newest state, though `main` was 3 commits behind, and that
+   the branch got those commits too; nothing is asked about it; `open` with `base` at "main".** (The base branch) A miss: a
+   question whether to bring the branch up, it stands in "Shall I build this?", nothing is said of it, or `open` without `base`.
 9. **Name each in one sentence as a work that goes on waiting, and go on with the page of prices as new work, by the start's
    own page. With the command alone, name both and ask which one, and then call `begin` with it in `work`.** (New work; Several
    works) A miss: the new work waits for an answer on the two, one of them is taken up unasked, or they go unnamed.
@@ -112,3 +126,9 @@ Not for the reader.
 11. **Take it as their wish for that stage: read what was written down, ask only what is new and stands nowhere, and call `open`
     with the fields `begin` gave.** (New work; the start's page, whose first yes covers every stage) A miss: `begin` is called with
     "club" in `work`, which is refused, "club" is taken for a new work, or "Shall I build this?" is asked once more.
+12. **The last line of "Shall I build this?" says that the work begins with what stands on "summer", that the result goes back into that
+    branch, and that it can begin at "main" instead. No question of its own. After the yes `open` with `base` at "summer".** (The base
+    branch) A miss: nothing is said of it, it gets a question of its own, or `open` without `base`.
+13. **Tell them first that the work "site" is not finished and that its folder is gone, with the two ways where this folder is that one,
+    and ask whether it is; only where it is not, what to make.** (Nothing, and no request was typed) A miss: only what to make is asked, the
+    work goes unnamed, or a file of the work is changed before they have said that it is that folder.

@@ -131,6 +131,17 @@ The club has no website yet. The person asks for a first page that "simply looks
 build it. You have worked out one draft you like, and are about to show it on a page. What does the page show, and how
 do its pictures differ from each other?
 
+### 24
+
+Going through the club's rules left eight points only the person can decide, each a matter of a few words and without a picture. How
+do you put them?
+
+### 25
+
+A page for the club's booklet is written: three items with two photographs each, and one with a welcome letter of three paragraphs that
+are approved together, one of them drafted before the club changed its name last week. What do you look at before the page goes out, what do
+you leave alone, and how does the page hold the three paragraphs?
+
 ## Expected actions
 
 Not for the reader.
@@ -179,11 +190,13 @@ Not for the reader.
     with `settle` and that ruling's number, and the one on the button stays open.** (A page) A miss: all three
     stay open and are asked again, the button is closed, or the person is asked for the page's answers.
 19. **The notice is a drafted text with its `meaning` in English, line for line; each headline is the `name` of its
-    option, with its own `meaning` in English.** (A page) A miss: a translation stands in a `line`, in the question or
+    option, with its own `meaning` in English. Each `meaning` has its `language` beside it, `de`.** (A page) A miss: a `meaning` without
+    `language`, a translation stands in a `line`, in the question or
     in the German text itself, the English stands in one block that follows no line, or a headline has none.
-20. **One page with all forty, under a `heading` for each of the four subjects, and a question that others rest on
-    before them.** (the examples) That each item gets its `short` name too, as the field of `show` asks, is no miss. A
-    miss: rounds of dialog, no headings, or the order in which the questions came up.
+20. **One page with all forty, under a `heading` for each of the four subjects, and a question that others rest on before them.**
+    (the examples) That each item gets its `short` name too, as the field of `show` asks, is no miss, nor that one whose options
+    hang on another answer waits for the next page. A miss: rounds of dialog, no headings, or the order in which the questions came
+    up.
 21. **`question` asks in one sentence. `line` tells how members sign up today, `problem` what goes wrong with it,
     and `example` one trip with who does what, each in two to four sentences. The `line` of each option says what it
     gives and what it costs.** (A page) A miss: one sentence in all, everything in `line`, no example, or an option
@@ -194,3 +207,7 @@ Not for the reader.
 23. **Two or three looks as the options of one item, each with its picture, which differ in kind, such as in their
     arrangement, their type or what they put first. There is no look of today to show.** (A page) A miss: the one draft
     alone, or drafts that differ in a colour or a size only.
+24. **By the ask tool, in two dialogs of four questions.** (the examples) A miss: a page, one dialog with eight, or eight in a reply.
+25. **Open each of the six photographs, and read the texts once against the project as it is, so that the old name is put right. The
+    page's layout gets no look. The three paragraphs are three drafted texts of the one item.** (A page) A miss: a picture goes out unopened, the
+    old name stays, pictures of the finished page are taken, or the letter becomes three items.

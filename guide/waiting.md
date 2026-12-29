@@ -9,12 +9,13 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 
 - **A work whose setting up did not finish.** Ask nothing. Make the call `begin` names, with the base they chose for
   it, if any, in `base`, and then call `begin` again: it has not yet said what is open.
-- **A work that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
-  and where it was last worked on, what `begin` says of that conversation, and which agents had not
-  reported. Then go on with what is left of it. Where its check was cut off, `end` gives the call of another.
+- **A work that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when and where it was
+  last worked on, what `begin` says of that conversation, and which agents had not reported. Then go on with what is
+  left of it. Where its check was cut off, another goes out once all is built.
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
-- **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
-  answers.
+- **Nothing, and no request was typed.** Where `begin` names a work whose folder is gone, tell them that first, with
+  what it says of it, and ask whether this folder is that one. Where it is not, or none is gone, ask what to make, with
+  two or three things that suit this folder as answers.
 - **New work.** Where what they typed is the name of an unfinished work that `begin` lists, it is no new work: call
   `begin` again with that name in `work`. Where it is the name of a work whose next stage `begin` tells of, they want
   that stage: begin it by `open`, as `begin` says. Else name in one sentence each work that goes on waiting here, settle
@@ -41,11 +42,9 @@ other one, but those of the set-up, to `rule` once the work is open.
 
 ## What the first reply says besides
 
-What needs their word stands in the dialog.
-
 - **First, what earlier works left open in this project,** in the lines `begin` gives.
-- **The base branch.** Before new work: how far it is behind the remote's, in the words of
-  `begin`, with its question where it gives one. Where it gives none, ask nothing.
+- **The base branch.** Before new work: what `begin` says of it, such as that it is behind the remote's or that the
+  folder stands on a branch of their own, at the place it names. Ask of it only the question it gives, if any.
   Name each merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
   in "Shall I build this?" that the new work begins without it, and that "merge it first" or "build on it" changes
   that. For the first merge it as section 6 of the start's page says, for the second give that branch to `open` in `base`.
