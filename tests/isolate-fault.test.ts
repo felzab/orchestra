@@ -16,6 +16,8 @@ interface Case {
   readonly change?: (engine: ReturnType<typeof makeCaller>) => EngineInterface
 }
 
+const broken = () => Promise.reject(new Error('planted'))
+
 /** The session's branch is `shop-1`, and `main` is checked out. */
 async function pastFault({ e = {}, isHeld = true, change }: Case) {
   const engine = makeCaller(worked(me, { branch: 'shop-1' }))
@@ -49,14 +51,20 @@ test("the tree orchestra had made before it broke is the agent's", async () => {
   expect([engine.made?.path, engine.files.has(`${path}/a.txt`)]).toEqual([path, false])
 })
 
+test("where git refuses the tree the agent does not start, so that it never works in one of Claude Code's at another commit", async () => {
+  for (const [says, change] of [
+    ['already exists', ({ files, $ }) => (files.set(`${path}/mine.txt`, 'x'), $)],
+    ['planted', ({ $ }) => standIn($, { process: { run: broken } })],
+  ] as readonly (readonly [string, NonNullable<Case['change']>])[]) {
+    const { made, files } = await pastFault({ change })
+    expect([made, files.has(`${path}/.git`)]).toEqual([{ deny: expect.stringContaining(says) }, false])
+  }
+})
+
 test("no tree is made past a fault where it is Claude Code's affair or nothing works, and that throws nothing", async () => {
-  const broken = () => Promise.reject(new Error('planted'))
   for (const [name, one] of Object.entries({
     plain: { isHeld: false },
     session: { e: { for: 'session', agentId: undefined } },
-    git: {
-      change: ({ $ }: ReturnType<typeof makeCaller>) => standIn($, { process: { run: broken } }),
-    },
     state: {
       change: ({ $ }: ReturnType<typeof makeCaller>) => standIn($, { state: { get: broken } }),
     },

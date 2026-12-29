@@ -35,7 +35,6 @@ What orchestra builds on is chosen in this order:
 | Giving the project's hooks back to a Git that a mod starts ([Git as a mod starts it](#git-as-a-mod-starts-it)) | The declarations say only that its hooks are off | Nobody by itself | The hooks stay off, and a commit passes them over |
 | `log.showsignature=false`, which such a Git gets ([the same](#git-as-a-mod-starts-it)) | Orchestra reads the time of a commit from `git log` with no switch of its own | Nobody by itself | With that setting of the person's, a line on the signature is read as the time |
 | The words of a call that fails ([the entry](#the-words-of-a-call-that-fails)) | Nothing else tells a missing program from one that ran too long | The person, at once. The mod's tests write the words themselves and stay green | A missing Git, or a late hook, is told as a fault |
-| The reason on Claude Code's lock of an agent's worktree (D24) | It tells the lock from one the person set, which orchestra never opens | The person: orchestra names the copy as locked | The copy of a killed agent stays until somebody unlocks it |
 
 ## The surfaces orchestra uses
 
@@ -332,8 +331,8 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
 - **Place and name** are those Claude Code gives its own: `.claude/worktrees/agent-<agentId>` under the main checkout,
   also for a session in a linked worktree, on the branch `worktree-agent-<agentId>`. `git status` shows `.claude/` until
   `.git/info/exclude` names the folder.
-- **The lock** stands on a tree of Claude Code's own while the agent runs, with the reason
-  `claude agent agent-<agentId> (pid <number>)`, and on none of a mod's (2.1.358 on Windows).
+- **The lock** that Claude Code sets while an agent runs stands on trees of its own making alone (2.1.358 on Windows).
+  So a lock on one of the program's is somebody's own, and the program never opens it.
 - **At the agent's end** Claude Code takes a tree of its own with no change, and its branch. A mod's stays, changed or
   not, whether the agent ended or was stopped, and once the process has ended too: `vcs.status` is asked once and
   `vcs.release` never (2.1.358 on Windows).

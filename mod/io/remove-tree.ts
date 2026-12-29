@@ -42,12 +42,13 @@ async function takeAway($: EngineInterface, scope: Scope, agentId: string): Prom
   // list names a folder within `.git` for a project that is itself a submodule, so it does not give the main checkout.
   const path = treeFolder(await mainCheckoutOf($, workspace), agentId)
   const branch = branchOf(agentId)
-  let entry: Listed | undefined
+  let entry: Awaited<ReturnType<typeof listTrees>>[number] | undefined
   for (const one of await listTrees($, workspace)) {
     if (one.path.endsWith(`/agent-${agentId}`) && (await spellPath($, one.path)) === path) entry = one
   }
+  // Claude Code locks no tree of orchestra's making, so a lock is somebody's own.
   const lock = entry?.lock ?? null
-  if (lock !== null && !isLeftBehind(lock, agentId)) throw new Stays(treeReasons.locked(lock))
+  if (lock !== null) throw new Stays(treeReasons.locked(lock))
   const links = entry !== undefined && (await $.fs.exists(path)) ? await linksIn($, path) : []
 
   // Directly before the first thing goes: a message may have started the agent again while its folders were looked through.
@@ -55,17 +56,12 @@ async function takeAway($: EngineInterface, scope: Scope, agentId: string): Prom
   scope.signal.throwIfAborted()
   // An error ends the removal, since git must never meet a link that stayed.
   await takeInGroups(links, (link) => $.fs.remove(`${path}/${link}`))
-  const words = entry === undefined ? null : await removeListed($, workspace, entry)
+  const words = entry === undefined ? null : await removeListed($, workspace, entry.path)
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
   if ((await commitAt($, workspace, `refs/heads/${branch}`)) === null) return left
   const refusal = await tellLong($, workspace, ['branch', '-D', branch])
   return refusal === null ? left : [...left, treeTexts.branchLeft(branch, refusal)]
 }
-
-type Listed = Awaited<ReturnType<typeof listTrees>>[number]
-
-/** Whether the lock is the one of Claude Code's own that a killed agent left: it names the agent. */
-const isLeftBehind = (lock: string, agentId: string): boolean => `${lock} `.startsWith(`claude agent agent-${agentId} `)
 
 /**
  * Each link in the tree, by its way from there, on Windows alone: there `git worktree remove` empties what a junction
@@ -100,10 +96,9 @@ export async function linksIn($: EngineInterface, tree: string): Promise<readonl
  * Has git remove the tree. Once git has begun it takes the tree off its list whatever fails then: that gives git's words,
  * and an error before it began is thrown.
  */
-async function removeListed($: EngineInterface, workspace: string, { path, lock }: Listed): Promise<string | null> {
-  const locked = lock === null ? null : await tellLong($, workspace, ['worktree', 'unlock', path])
+async function removeListed($: EngineInterface, workspace: string, path: string): Promise<string | null> {
   // By force, since git keeps a tree with a changed or a new file otherwise, and each tree with submodules.
-  const refusal = locked ?? (await tellLong($, workspace, ['worktree', 'remove', '--force', path]))
+  const refusal = await tellLong($, workspace, ['worktree', 'remove', '--force', path])
   if (refusal !== null && (await listTrees($, workspace)).some((one) => one.path === path)) throw new Error(refusal)
   return refusal
 }
