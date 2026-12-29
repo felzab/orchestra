@@ -30,7 +30,7 @@ In the folder of a work lie:
 | `work.json` | How the work stands: its folder, its conversations, who checked it and when |
 | `answers.jsonl` | What you wrote and answered, in your own words, a line each |
 | `reports/` | What each agent that checked answered |
-| `pages/` | Each page that asked you something, its questions and what you answered there |
+| `pages/` | The page on which the work asked you something, as files, and in `page.json` its questions and your answers |
 | `refused.jsonl` | What asked for your permission while you were away and was refused, a line each |
 | `gate.txt` | What the project's own check printed last |
 
