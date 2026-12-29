@@ -76,7 +76,12 @@ interface Finding {
 /** Claude Code as `show` needs it, in a conversation that holds a work whose pages stay files. */
 function openWork(template: string): Engine {
   const at = '2026-01-02T03:04:05.000Z'
-  const work = { format: 2, name: 'website', folder: '/shop', conversation: 'mine', beganAt: at, wishAt: at, workedAt: at, checks: [], told: [], settings: {}, awaySince: null, endedAt: null }
+  const work = {
+    format: 2, name: 'website', folder: '/shop', kind: 'build', conversations: ['mine'], title: null, level: 'simple',
+    beganAt: at, wishAt: at, workedAt: at, from: null, stoodOn: null, checks: [], gateAt: null, gateSeconds: null,
+    settings: {}, mayUseCredits: null, awaySince: null, told: [], stoppedAt: null, weekAt: null,
+    endedAt: null, isGivenUp: false, nextStage: null, leftToDo: null,
+  }
   const data = '/home/ada/.local/share/orchestra'
   const files = {
     '/plugin/pages/decide.html': template,
