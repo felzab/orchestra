@@ -10,11 +10,39 @@ import { reach } from './store.ts'
 
 /** The most Claude Code gives a call, since a commit of a large folder takes minutes. In milliseconds. */
 const stepLimit = 600_000
+/** The names of files that hold nothing but passwords or keys, each as a line for git's exclude file. */
+export const privateNames: readonly string[] = [
+  '.env*',
+  '*.pem',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
+  '*.keystore',
+  '*.kdbx',
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  '.netrc',
+  '.pgpass',
+  '.git-credentials',
+  'credentials.json',
+]
+const anyPrivate = privateNames.map((name) => name.replaceAll('.', '\\.').replaceAll('*', '[^/]*')).join('|')
+const privatePath = new RegExp(`(?:^|/)(?:${anyPrivate})(?:/|$)`, 'i')
 /**
- * A file with such a name holds passwords or a key as a rule, whatever the folder's `.gitignore` says of it. On Windows and
- * macOS git takes a name in any case.
+ * Whether a file or a folder above it has such a name, whatever the folder's `.gitignore` says of it. On Windows and macOS
+ * git takes a name in any case.
  */
-export const isPrivateName = (path: string): boolean => /(?:^|\/)(?:\.env[^/]*|[^/]*\.pem)(?:\/|$)/i.test(path)
+export const isPrivateName = (path: string): boolean => privatePath.test(path)
+
+/** The files that hold a secret or something else under the same name, and what tells the secret, near their beginning. */
+const mixed = [
+  // A presentation of Keynote ends so too. A key taken out of a `.pfx` file has some lines before its first.
+  { name: /\.key$/i, secret: /^-----BEGIN/m },
+  // Most hold plain settings, or name a variable for the token: https://docs.npmjs.com/cli/v11/configuring-npm/npmrc
+  { name: /(?:^|\/)\.npmrc$/i, secret: /_(?:auth|authToken|password)\s*=\s*(?!\$\{)\S/ },
+]
 
 /** What git printed, or why it did not do it: in its own `words`, and in `text` as a person reads it. */
 type Asked =
@@ -61,9 +89,9 @@ export async function listStatus($: EngineInterface, folder: string, options = e
 interface KeptOut {
   /** Those a rule of the person's denies to `Read`, and those for which `ruleFor` rejects: nobody knows that they may. */
   readonly denied: readonly string[]
-  /** Each `.key` file that holds a private key, and each untracked file whose name says that it is private. */
+  /** Each untracked file whose name says that it is private, and each of `mixed` that holds a secret. */
   readonly secret: readonly string[]
-  /** Those that have to stay out and cannot be named to git, and each `.key` file that cannot be opened now. */
+  /** Those that have to stay out and cannot be named to git, and each of `mixed` that cannot be opened now. */
   readonly shut: readonly string[]
 }
 
@@ -92,17 +120,16 @@ async function judge(
   const whole = `${scope.place.workspace}/${path}`
   const isDenied = (await mayMean(whole)) && (await ruleFor($, 'read', whole).catch(() => 'deny')) === 'deny'
   const isPrivate = code === '??' && isPrivateName(path)
-  const isKey = /\.key$/i.test(path)
+  const secret = mixed.find(({ name }) => name.test(path))?.secret
   // What is no UTF-8 in a name arrives as this sign, and git would leave out no file of the name with it.
-  if ((isDenied || isPrivate || isKey) && path.includes('\uFFFD')) return 'shut'
+  if ((isDenied || isPrivate || secret !== undefined) && path.includes('\uFFFD')) return 'shut'
   if (isDenied) return 'denied'
   if (isPrivate) return 'secret'
-  if (!isKey) return 'free'
-  // A presentation of Keynote ends in `.key` too and can be large, so its beginning alone is read. A key taken out of a
-  // `.pfx` file has some lines before its first.
+  if (secret === undefined) return 'free'
+  // A presentation can be large, so the beginning alone is read.
   const start = await reach($, whole, $.fs.read(whole, { length: 4096 }))
   if (start.kind === 'unreadable') return 'shut'
-  return start.kind === 'found' && /^-----BEGIN/m.test(start.value) ? 'secret' : 'free'
+  return start.kind === 'found' && secret.test(start.value) ? 'secret' : 'free'
 }
 
 /** What a commit came to. */
