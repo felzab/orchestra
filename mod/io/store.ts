@@ -5,6 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Read } from '../core/types.ts'
 import { holderOf, workIn, type Work } from '../core/work.ts'
 import { storeTexts } from '../text/store.ts'
+import { inTime } from './scope.ts'
 
 // All in milliseconds.
 /** After a kill Windows kept a file shut for eight minutes, and a read of it waits as long. */
@@ -41,23 +42,12 @@ export async function dataFolder($: EngineInterface): Promise<string> {
 
 /** What a file holds, or `null` where there is none. It rejects where the file cannot be read, with Claude Code's own error. */
 async function readNow($: EngineInterface, path: string): Promise<string | null> {
-  const slow = Symbol()
-  const value = await new Promise<string | typeof slow | null>((resolve, reject) => {
-    const timer = $.clock.after(readLimit, () => {
-      resolve(slow)
-    })
-    $.fs
-      .read(path)
-      .catch((error: unknown) => {
-        if (codeOf(error) === 'ENOENT') return null
-        throw error
-      })
-      .then(resolve, reject)
-      .finally(() => {
-        timer.cancel()
-      })
+  const reading = $.fs.read(path).catch((error: unknown) => {
+    if (codeOf(error) === 'ENOENT') return null
+    throw error
   })
-  if (value === slow) throw new FileTrouble(`${path}: ${storeTexts.slow}`)
+  const value = await inTime($, reading, readLimit, new FileTrouble(`${path}: ${storeTexts.slow}`))
+  if (value instanceof FileTrouble) throw value
   return value
 }
 
