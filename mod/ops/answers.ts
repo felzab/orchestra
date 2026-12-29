@@ -87,23 +87,29 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   ])
 }
 
+/** The longest that a call of Claude's waits for the look at a page. */
+const lookLimit = 3000
+
 /**
- * Looks whether the round that waits was sent, and hands it to Claude within the turn under way: Claude Code holds the notice
- * of a press until that is over, which can take hours. What the look cannot read is left to the notice.
+ * Records what was sent from the round that waits, and gives the text for Claude in the middle of its work, or `null`. What this
+ * cannot read is left to the notice that follows the turn.
  */
-export async function handOverAnswers($: EngineInterface): Promise<void> {
+export async function findNews($: EngineInterface): Promise<string | null> {
   const work = await findOwnWork($)
-  if (work === null || work.awaySince !== null || (await findWaitingPages($, work.name)).length === 0) return
+  if (work === null || work.awaySince !== null || (await findWaitingPages($, work.name)).length === 0) return null
   const asked = await findPage($, work.name)
   const own = asked?.rounds.at(-1)
-  if (asked === null || asked.link === null || own === undefined) return
-  const sent = await readFromPage($, asked.link, own)
-  if (sent === null || typeof sent === 'string') return
-  const text = await record($, work, asked, own, sent.given, answersTexts.endingWithin)
-  if (text === null) return
-  const { drop } = await $.prompt.submit({ text, wait: false }).catch((error: unknown) => ({ drop: String(error) }))
-  // As behind a turn that the person stopped. Counted as new again, all of it comes with the notice.
-  if (drop !== undefined) await changeRound($, work, asked, own.round, { answers: own.answers })
+  if (asked === null || asked.link === null || own === undefined) return null
+  const reading = readFromPage($, asked.link, own)
+  const sent = await new Promise<Awaited<typeof reading>>((resolve, reject) => {
+    const timer = $.clock.after(lookLimit, () => {
+      resolve(null)
+    })
+    reading.then(resolve, reject).finally(() => {
+      timer.cancel()
+    })
+  })
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, answersTexts.endingWithin)
 }
 
 /** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */

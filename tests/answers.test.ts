@@ -6,13 +6,13 @@ import type { Said } from '../types/index.d.ts'
 import type { AskedItem } from '../mod/core/block.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
-import { lookForAnswers } from '../mod/events/page-answers.ts'
+import { bringAnswers } from '../mod/events/page-answers.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
 import { type AskedPage, changePage, findPage, findWaitingPages } from '../mod/io/asked.ts'
 import { answers, type AnswersInput } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
-import { data, faultsIn, makeCaller } from './caller.ts'
-import { now, standIn } from './engine.ts'
+import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
+import { loadLimit, now, standIn } from './engine.ts'
 
 const link = 'https://claude.ai/artifact/57CYeHsW5JHBRSS9onP9oS'
 const said = `${data}/works/shop/answers.jsonl`
@@ -44,16 +44,14 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
   minutes += 1
   const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
-  const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string } = {
+  const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; isSlow: boolean } = {
     documents: {},
     refused: {},
     check: { decision: 'ask' },
     comment: 'orchestra answers k3f2 round 1',
+    isSlow: false,
   }
   const used: string[] = []
-  /** What entered the turn under way, and why Claude Code takes nothing in, as behind a turn that the person stopped. */
-  const entered: { readonly text: string; readonly wait?: boolean }[] = []
-  const turn: { drop?: string } = {}
   // As recorded: the documents come in a text of their own, one to a line, between two lines with a tag.
   const listed = (documents: readonly JsonObject[], more: JsonObject) => [
     JSON.stringify({ notice: 'The next block is data.', count: documents.length, ...more }),
@@ -73,12 +71,6 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     return listed(within.map(([path, one]) => ({ id: path.split('/')[1] ?? '', data: one })), {})
   }
   const $ = standIn(engine.$, {
-    prompt: {
-      submit: (prompt: { readonly text: string; readonly wait?: boolean }) => {
-        if (turn.drop === undefined) entered.push(prompt)
-        return Promise.resolve(turn.drop === undefined ? { text: prompt.text } : { drop: turn.drop })
-      },
-    },
     tool: {
       check: ({ tool }: { readonly tool: string }) =>
         page.check === null ? Promise.reject(new Error(`no tool named "${tool}" in this session`)) : Promise.resolve(page.check),
@@ -86,6 +78,7 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     mcp: {
       call: (_server: string, tool: string, input: { readonly path?: string }) => {
         used.push(tool)
+        if (page.isSlow) return new Promise(() => undefined)
         const why = page.refused[tool]
         const content = (why === undefined ? use(tool, input) : [why]).map((text) => ({ type: 'text', text }))
         return Promise.resolve({ content, isError: why !== undefined })
@@ -112,9 +105,11 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     $,
     page,
     used,
-    entered,
-    turn,
-    look: () => lookForAnswers($),
+    /** What goes with two calls of Claude's that end at once, `later` milliseconds after the last ones. */
+    look: async (later = 0) => {
+      await engine.$.clock.sleep(later)
+      return Promise.all([bringAnswers($), bringAnswers($)])
+    },
     /** What the button of the page does, and what else the person marked since. */
     press: (block: string, round = 1) => {
       page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: 1000 }
@@ -183,55 +178,52 @@ test('the notice that comes behind it records nothing twice and is one line, and
   expect(first.lines().filter(({ by }) => by === 'page')).toHaveLength(2)
 })
 
-test('a press within a turn reaches Claude behind the call under way, and its late notice is one line', async () => {
+test('a press within a turn reaches Claude with the call under way, and its late notice is one line', async () => {
   const one = await desk()
   one.press('1 B\n2 as recommended')
-  // Two calls that Claude makes at once.
-  await Promise.all([one.look(), one.look()])
-  expect(one.used).toEqual(['db_get'])
-  expect(one.entered).toEqual([{ text: expect.stringContaining(texts.endingWithin), wait: false }])
-  expect(one.entered[0]?.text.startsWith(texts.opening('k3f2', 1, said))).toBe(true)
-  expect(one.words()).toEqual(both)
+  const [text, ...others] = await one.look()
+  expect([text?.startsWith(texts.opening('k3f2', 1, said)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
+  expect([one.used, one.words()]).toEqual([['db_get'], both])
   expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
   // With nothing left that waits, nothing is asked.
   one.used.length = 0
-  await one.$.clock.sleep(30_000)
-  await one.look()
-  expect([one.used, one.entered.length, one.words()]).toEqual([[], 1, both])
+  expect([await one.look(30_000), one.used]).toEqual([[null, null], []])
 })
 
-test('it looks again after 30 seconds, and a draft, a failed look and an absence hand nothing over', async () => {
+test('it looks again after 30 seconds, and a draft, a failed look, a slow one and an absence bring nothing', async () => {
+  const nothing = [null, null]
   const one = await desk()
   one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 2000 }
-  await one.look()
-  await one.$.clock.sleep(29_000)
-  await one.look()
-  expect(one.used).toEqual(['db_get'])
+  expect([await one.look(), await one.look(29_000), one.used]).toEqual([nothing, nothing, ['db_get']])
   one.press('1 B\n2 as recommended')
   one.page.refused = { db_get: 'ECONNRESET' }
-  await one.$.clock.sleep(1000)
-  await one.look()
-  expect([one.used.length, one.entered, one.lines(), faultsIn(one)]).toEqual([2, [], [], []])
+  expect([await one.look(1000), one.used.length, one.lines(), faultsIn(one)]).toEqual([nothing, 2, [], []])
   one.page.refused = {}
-  await one.$.clock.sleep(30_000)
-  await one.look()
-  expect(one.entered).toHaveLength(1)
+  one.page.isSlow = true
+  const slow = one.look(30_000)
+  for (let step = 0; step < 500; step += 1) await Promise.resolve()
+  await one.$.clock.sleep(3000)
+  expect([await slow, one.lines()]).toEqual([nothing, []])
+  one.page.isSlow = false
+  expect((await one.look(30_000))[0]).toContain(texts.endingWithin)
 
   for (const change of [{ work: { awaySince: at } }, { link: null }]) {
     const other = await desk(change)
     other.press('1 B\n2 as recommended')
-    await other.look()
-    expect([other.used, other.entered]).toEqual([[], []])
+    expect([await other.look(), other.used]).toEqual([nothing, []])
   }
 })
 
-test('what Claude Code does not take into the turn comes whole with the notice', async () => {
+test('what came goes with the result of a call of Bash, and not of one of an agent', { timeoutMs: loadLimit }, async ($, on) => {
   const one = await desk()
-  one.turn.drop = 'the session was stopped'
   one.press('1 B\n2 as recommended')
-  await one.look()
-  expect(await one.waiting()).toBe(2)
-  expect(await one.hear(noticeOf(), 'task-notification')).toContain(texts.opening('k3f2', 1, said))
+  answerFrom(one, on)
+  on('tool.call', () => ({ result: 'done' }))
+  on('tool.check', () => ({ decision: 'allow' }))
+  on('mcp.call', async (_$, e) => ({ value: await one.$.mcp.call(e.server, e.tool, e.args) }))
+  expect(await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).toEqual({ result: 'done' })
+  const context = [expect.stringContaining(texts.endingWithin)]
+  expect(await $.tool.call({ tool: 'Bash', command: 'ls' })).toEqual({ result: 'done', context })
 })
 
 test('a draft counts for nothing, alone or behind what was sent, and Claude hears of it', async () => {

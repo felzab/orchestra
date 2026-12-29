@@ -1,15 +1,12 @@
 // The answers from a page as they reach the conversation: in the person's message, or as a notice of a comment on the page.
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
-import type { Said } from '../../types/index.d.ts'
 import { type Block, findBlock } from '../core/block.ts'
 import { readNotice } from '../core/comment-frame.ts'
-import { answersFile } from '../core/work.ts'
 import { orFault } from '../io/fault.ts'
 import { readFirstComment, ruleOn } from '../io/publish.ts'
-import { readTime } from '../io/scope.ts'
-import { addLines, findOwnWork, workFolder } from '../io/store.ts'
+import { keepWords } from '../io/said.ts'
 import { maskWords } from '../io/words.ts'
-import { handOverAnswers, takeAnswers } from '../ops/answers.ts'
+import { findNews, takeAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/pages.ts'
 
 /**
@@ -25,7 +22,7 @@ export async function takePageAnswers($: EngineInterface, e: PromptSubmitInput):
     text: answersTexts.broke,
   }
   const isBelow = !isDone && block.lines.length > 0
-  if (block.words !== '') await orFault($, { event: 'prompt.submit' }, () => keepWords($, block.words))
+  if (block.words !== '') await orFault($, { event: 'prompt.submit' }, () => keepWords($, [{ by: 'prompt', question: null, words: block.words }]))
   return [text, isBelow ? answersTexts.asSent((await maskWords($, block.text)).text) : '', block.words]
     .filter((one) => one !== '')
     .join('\n\n')
@@ -44,17 +41,13 @@ async function findSent($: EngineInterface, { text, origin }: PromptSubmitInput)
 const pause = 30_000
 let lookAgainAt = 0
 
-/** Run at each tool call of the main conversation, beside it: looks at most every 30 seconds whether a page was sent. */
-export async function lookForAnswers($: EngineInterface): Promise<void> {
+/**
+ * What a page brought while Claude works, for the end of a tool call of the main conversation, or `null`. Claude Code holds the
+ * notice of a press until the turn is over, which can take hours. It looks at most every 30 seconds.
+ */
+export async function bringAnswers($: EngineInterface): Promise<string | null> {
   const now = await $.clock.now()
-  if (now < lookAgainAt) return
+  if (now < lookAgainAt) return null
   lookAgainAt = now + pause
-  await handOverAnswers($)
-}
-
-async function keepWords($: EngineInterface, words: string): Promise<void> {
-  const work = await findOwnWork($)
-  if (work === null) return
-  const line: Said = { at: await readTime($), by: 'prompt', key: null, question: null, words: (await maskWords($, words)).text }
-  await addLines($, answersFile(await workFolder($, work.name)), [line])
+  return findNews($)
 }
