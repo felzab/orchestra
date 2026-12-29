@@ -26,9 +26,9 @@ What orchestra builds on is chosen in this order:
 | --- | --- | --- | --- |
 | Knowing by one tool's name that a page can be published (D36) | No other sign exists | The person: orchestra says where pages are not available | The file on the computer is used |
 | Mods in a `claude -p` run (D79) | A bare run, in which no mod loads, is announced as the default, and no flag is named against it | The first step of both workflows that drive Claude Code | No driven run starts until it is repaired |
-| Which surfaces draw an option's `preview` (D40) | Pictures side by side in the desktop app | The session: the question comes back as an error | It is put again without it |
+| Which surfaces draw an option's `preview` (D40) | Drafts side by side in the desktop app | The session: the question comes back as an error | It is put again without it |
 | A timer that fires after the machine slept (D74) | Nothing else begins a session at the weekly reset | The person | They type `/orchestra:start` |
-| The installed Edge, its folder and its flags (D25) | Pages are rendered on a machine without another browser | The daily run. That Edge signs a new profile in, or that a page reaches the network because a browser no longer knows a flag, nobody notices | Orchestra says once that it cannot render |
+| The installed Edge, its folder and its flags (D25) | The page's test runs on a machine without another browser | The daily run. That Edge signs a new profile in, or that the page reaches the network because a browser no longer knows a flag, nobody notices | The page's test fails |
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | `sendToClaude` on a page, and the frame or the notice the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame or the notice | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
 | What the page tools answer a mod (D44) | Claude gets the link by one call, and nothing documents the answers' fields | The person: no link comes, with the tools' own words | The file on the computer is used |
@@ -102,7 +102,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `timedOutAfterMs` and `backgroundTaskId` in the `Bash` tool's result | [Bash][sdk-types] |
 | The `preview` of an option in the ask tool | [Option previews (TypeScript)][sdk-input] |
 | A page published on the person's account, and the question before it | [Create an artifact, When Claude Code asks before publishing][artifacts] |
-| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability, and the page tools `publish_files`, `declare_capabilities`, `get_artifact` and `read_comments` | no page; the description the page tools give of themselves |
+| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability, its `db` capability, and the page tools `publish_files`, `declare_capabilities`, `get_artifact`, `read_comments`, `db_get` and `db_list` | no page; the description the page tools give of themselves |
 | `Esc`, `/clear` and `/resume`, and Remote Control from the phone | [Keyboard shortcuts][interactive], [Manage context within a session, Resume a session][sessions], [Start a new session from your phone or browser][remote] |
 
 ## What orchestra must not do
@@ -203,7 +203,7 @@ tried.
   Claude Code's reminder, and naming the files of a work after a compaction. With a hook for `WorktreeCreate` that hook
   makes the agents' copies, and at which commit they stand is its own matter.
 
-Used in: `mod/events/title.ts`, `mod/ops/away.ts`,
+Used in: `mod/events/title.ts`, `mod/events/prompt.ts`, `mod/ops/away.ts`,
 `mod/events/away.ts`, `types/index.d.ts`.
 
 ### D9: A deny rule and the copy of a file
@@ -262,7 +262,8 @@ Used in: `mod/events/allow.ts`.
 
 `$.state.get({ plugin: 'engine', key: 'mode' })` gives the mode in force. `$.settings.read` gives what the file says,
 also where a flag has set another, and the sandbox as it is set: on Windows, which has none, it reads `true` (2.1.347
-and 2.1.352 on Windows and in WSL). Used in: `mod/ops/away.ts`, `mod/io/sandbox.ts`.
+and 2.1.352 on Windows and in WSL). Used in: `mod/ops/open.ts`, `mod/ops/away.ts`, `mod/io/fault.ts`,
+`mod/io/sandbox.ts`.
 
 ### D85: `dontAsk` mode and the sandbox
 
@@ -311,7 +312,8 @@ given to a name such as `password`. Orchestra's own patterns run beside it, sinc
 END line, a Stripe webhook secret and keys of OpenAI and Hugging Face. Both miss a password told in a sentence. It also
 masks ordinary words, such as "at" in "Passwords: at least 12 characters.", so orchestra leaves standing what this call
 alone masks and is a plain word or shorter than 8 characters. A longer piece is still lost. Over 100,000 characters it
-is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.ts`, `mod/core/secrets.ts`.
+is rejected (2.1.347 and 2.1.352 on Windows and in WSL). A million characters in pieces took 12 to 85 ms, by the kind of
+text (2.1.358 on Windows). Used in: `mod/io/words.ts`, `mod/core/secrets.ts`.
 
 ## Agents and their trees
 
@@ -404,6 +406,10 @@ Windows). Used in: `mod/events/checks.ts`.
 Claude Code switches the repository's hooks off in each Git a mod starts, by `core.hookspath` with the null device
 behind the person's own settings (2.1.352 in WSL, 2.1.354 on Windows). Used in: `mod/io/git.ts`.
 
+**A Git that would ask for a sign-in.** `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` keep it from asking in the
+terminal and by its credential manager. The program that `SSH_ASKPASS` names, as Git Bash sets it, still opened a window
+until `GIT_ASKPASS` was empty too (Git 2.52.0 on Windows). Used in: `mod/io/git.ts`.
+
 **A first commit that keeps the person's files.** With `core.autocrlf` at `false` before the first commit a merge taken
 back gave every file back byte for byte; without it two files differed on Windows (Git 2.52.0 on Windows, 2.53.0 in
 WSL). Used in: `mod/io/git-setup.ts`.
@@ -438,7 +444,8 @@ The stop was not tried on macOS. Used in: `mod/events/search-limit.ts`.
   conversations: of two changes to one file in the same moment the later stays.
 
 Seen with 2.1.352 on Windows and the hosted systems, 2.1.346 in WSL. Not tried: a power cut, a sleep of the computer, a
-synchronised folder and a network drive. Used in: `mod/io/store.ts`, `mod/ops/gate.ts`.
+synchronised folder and a network drive. Used in: `mod/io/store.ts`, `mod/io/page-file.ts`,
+`mod/ops/gate.ts`.
 
 ### D22: Copying a folder
 
@@ -467,7 +474,7 @@ and ends with 0. Claude Code's own removal of a worktree leaves it whole, and so
 ### The words of a call that fails
 
 `$.process.run` rejects with `$.process.run(<program>) failed to start: ENOENT: ...` for a program that is not there,
-and with `$.process.run(git) aborted: still running after 500ms` for one that outlasts its time (2.1.352 in WSL, 2.1.354
+and with `$.process.run(git) aborted: still running after 500ms` for one that outlasts its time (2.1.352 in WSL, 2.1.358
 on Windows). It takes ten minutes at most. A child of `$.process.spawn` that ran for eleven gave its exit code (2.1.346
 in WSL). Used in: `mod/io/git.ts`, `mod/io/plan-tier.ts`, `mod/io/fault.ts`,
 `mod/io/git-setup.ts`, `mod/io/folder.ts`, `mod/io/project-command.ts`.
@@ -518,15 +525,19 @@ Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/even
 Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/io/scope.ts`, `mod/io/folder.ts`,
 `mod/events/allow.ts`, `mod/events/shell.ts`, `mod/events/session.ts`.
 
-### D29: Who sent a prompt
+### D29: Who sent a prompt, and the frame of a paste
 
 - **The origin.** What the person types has the origin `composer`, in a terminal, in the desktop app and in the editor
   extension, and what comes from the phone `bridge`. A headless run's is `sdk` and a notice's `task-notification`
   (2.1.352 on Windows).
+- **A paste** of four lines or more, and a long one, stands between `<pasted_content id="...">` and
+  `</pasted_content id="...">`, with the typed words outside. Tried in a terminal alone (2.1.354 on Windows, 2.1.352 in
+  WSL).
 - **A prompt that a handler of `prompt.submit` replaces** stands nowhere: the request, the transcript, the screen and
   the history hold the mod's text (not tried in the desktop app).
 
-Used in: `mod/events/answers.ts`, `mod/events/prompt.ts`, `mod/events/command.ts`.
+Used in: `mod/events/answers.ts`, `mod/events/prompt.ts`, `mod/events/command.ts`, `mod/events/page-answers.ts`,
+`mod/core/block.ts`.
 
 ### A line beside a prompt
 
@@ -562,11 +573,15 @@ from the model. The declarations do not name the kind (2.1.358 on Windows). Used
 
 Used in: `mod/events/offer.ts`, `mod/io/offered.ts`.
 
-### D73: A prompt that a command begins
+### D73: Words of a handler's own for Claude
 
-`$.prompt.submit` is refused as long as the handler of `command.run` runs: "it would wait on the turn this hook is
-holding". From a timer of 0 milliseconds it goes in where setting that timer is the handler's last step (2.1.358 on
-Windows, headless). Used in: `mod/ops/away.ts`.
+- **`$.prompt.submit`** is refused as long as the handler of `command.run` or `tool.call` runs: "it would wait on the
+  turn this hook is holding". A timer of 0 milliseconds helps at a command alone, where setting it is the handler's last
+  step (2.1.358 on Windows and in WSL).
+- **Within a turn** the `context` in the answer of `tool.call` reaches Claude with that call's result, as a reminder
+  that the person does not see (2.1.358 in WSL).
+
+Used in: `mod/ops/away.ts`, `mod/index.ts`.
 
 ### D75: The title of a conversation
 
@@ -673,7 +688,7 @@ The desktop app draws it, up to 48 columns unbroken in one window. A terminal re
 the phone shows it without the `preview`. A sketch in the question's text is drawn whole in a terminal and broken on the
 phone. A text in front of a tool call can be missing from the conversation: only one that ends its turn reaches the
 person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension was not tried). Used in:
-`guide/asking.md`, `mod/text/show-publish.ts`.
+`guide/asking.md`.
 
 ## Pages and pictures
 
@@ -684,7 +699,7 @@ have it, and a headless run has not. A tool named `Artifact` is no sign: with an
 Windows, 2.1.346 in WSL; in the editor extension the tools are offered, and the list was not read). A deny rule takes
 the tool off the list too, and `$.tool.check` tells the two apart: it rejects where there is no such tool, as with
 `enableArtifact: false`, and answers `deny` with the rule where one keeps it away (2.1.358 in WSL). Used in:
-`mod/io/publish.ts`, `mod/ops/config-setup.ts`.
+`mod/io/publish.ts`.
 
 ### D38: The answers a page sends
 
@@ -702,8 +717,7 @@ in the app, and each terminal that published the page. The two name one page by 
 
 `read_comments` gives such a comment only with its thread. Without one it answers that `read_all_comments` shows the
 rest and asks the user first. The comment comes within a tag of its own, with its special characters as they were
-written, and `author_access` is `owner` where it came from the account the page belongs to. `source` is `page` for
-whatever the page's code sent, so nothing in it says that a person pressed the button.
+written.
 
 A press that comes while a turn runs waited in the desktop app until the turn had ended, for 115 seconds over some 15
 tool calls, while a message typed there entered the turn within a second. That is what the Agent SDK documents for a
@@ -712,8 +726,27 @@ mod hears of such a message before: neither `session.receive` nor `prompt.submit
 `prompt.submit` behind the tool call under way, with the turn's `turnId`, and the text a mod puts in its place reaches
 the model in that turn (2.1.358 on Windows, with a stand-in for the model).
 
-The page tools refuse a text above 4 KiB by their own description, so the page copies such a one. Used in:
-`pages/decide.html`, `mod/core/comment-frame.ts`, `mod/events/answers.ts`, `mod/io/publish.ts`.
+The page tools refuse a comment above 4 KiB by their own description, so the comment only says which page and round were
+sent, and the answers stand in [the page's database](#the-database-of-a-page). Used in: `pages/decide.html`,
+`mod/core/comment-frame.ts`, `mod/events/page-answers.ts`, `mod/io/publish.ts`.
+
+### The database of a page
+
+- **Declared** by `declare_capabilities`, with one rule under `db`: `{ path: "", read: "owner", write: "owner" }`.
+  Without a rule everybody the page is shared with reads what lies there. Each later version keeps it, and
+  `get_artifact` names it under `capabilities.db`.
+- **Read by a mod** through `$.mcp.call`: `db_get` with `slug` and `path`, `db_list` with `slug` and `collection`. The
+  first text of the answer is JSON, `{"exists":false}` where there is no document. The documents stand in a second text,
+  one JSON object to a line between two lines with a tag, and a line of `db_list` holds `id`, `data`, `updatedAt` and
+  `version`. 110 KB in one document came whole. No reading call waits for a change.
+- **On the page** `onSnapshot` first gives what the browser's own copy holds, with `metadata.fromCache` true, and then
+  what the server holds. The page's own `set` replaces a document without naming its version.
+- **What a mod's call asks.** `$.tool.check` answers `ask` without a rule in the modes default and accept-edits, and
+  `allow` in auto. The call itself opened no dialog in any of the three.
+
+Seen with 2.1.358 in WSL, signed in. Not tried: whether `onSnapshot` answers on the phone after hours in the background,
+and how the desktop app puts the first press's question whether the page may write to Claude. Used in:
+`pages/decide.html`, `mod/io/publish.ts`, `mod/ops/answers.ts`.
 
 ### D44: Publishing a page
 
@@ -734,33 +767,26 @@ The page tools refuse a text above 4 KiB by their own description, so the page c
 - **No network.** A cut connection is answered at once, and one that hangs after 60 seconds. The time within
   `$.mcp.call` does not count against the 40 seconds of a hook.
 
-Seen with 2.1.358 in a terminal in WSL where no other release is named. Used in: `mod/io/page-file.ts`,
-`mod/io/publish.ts`, `mod/ops/show-publish.ts`.
+Seen with 2.1.358 in a terminal in WSL where no other release is named. Used in: `mod/io/publish.ts`, `mod/ops/show.ts`.
 
-### D25: Pictures by a headless browser
+### D25: A page in a headless browser
 
-`mod/core/browser.ts` holds the flags. What stands behind them, seen with Edge 159 on Windows and Chrome on hosted Linux
-and macOS:
+What stands behind the flags with which the page's test starts the browser, seen with Edge 159 on Windows and Chrome on
+hosted Linux and macOS:
 
 - **`--screen-info` with `--start-fullscreen`** gives the page exactly the width asked for, in 30 of 30 pictures from
-  320 to 1,280 pixels. With `--window-size` a page below about 500 is laid out at 492 and cut off, with exit code 0.
+  320 to 1,280 pixels. With `--window-size` a page below about 500 is laid out at 492.
 - **`--disable-features=msImplicitSignin`:** without it Edge signs a new profile in to the person's Windows account by
   itself.
 - **`--disable-gpu`:** a fault of the graphics card's driver can bring down the whole computer.
-- **The time limit comes from outside:** a page with an endless script never ends, whatever `--timeout` says.
-- **A picture higher than 16,384 pixels** is cut there, with exit code 0.
-- **`--blink-settings=preferredColorScheme=`** gives the light look with 1 and the dark one with 0. A browser that does
-  not know it draws the computer's look and ends with 0, so `render` tries it on a test page first. Not seen on macOS.
 - **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it
   by, and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has
   no flag.
 - **`--test-type`** keeps away the bar with which Edge warns of such a flag, and which takes 43 pixels of the page's
   height.
-- **`EdgeCore`** holds a copy of Edge that renders, where Edge itself was taken away.
-- **`--dump-dom`** prints what a script wrote at once, and with `--virtual-time-budget` what it wrote within that time.
-  Animation frames do not run (Edge on Windows).
+- **`EdgeCore`** holds a copy of Edge that works, where Edge itself was taken away.
 
-Used in: `mod/core/browser.ts`, `mod/io/render.ts`, `mod/ops/render.ts`, `scripts/page-test.ts`.
+Used in: `scripts/page/browser.ts`, `scripts/page-test.ts`.
 
 [admin]: https://code.claude.com/docs/en/plugins/mods/admin
 [api]: https://code.claude.com/docs/en/plugins/mods/api
