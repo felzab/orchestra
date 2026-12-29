@@ -88,6 +88,8 @@ declare module 'claude-code' {
        * taken back, so that the command is shown again.
        */
       refusedCommands: StateFamily<boolean | null>
+      /** Whether the person lets Claude open the pages of a site in this conversation, by the name of its host. */
+      openedSites: StateFamily<boolean>
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**

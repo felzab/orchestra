@@ -30,9 +30,27 @@ export const renderTexts = {
   asks: (path: string): string =>
     `A rule of the person's says that Claude asks before it reads ${path}, and \`render\` cannot ask, so no picture ` +
     'was taken. Read the file first, or have the person type the command.',
+  /** Where nobody could be asked, as while they are away, and where they closed the question. */
   asksToOpen: (address: string): string =>
-    `A rule of the person's says that Claude asks before it opens ${address}, and \`render\` cannot ask, so no picture ` +
-    'was taken. Have the person type the command.',
+    `Claude Code asks the person before Claude opens ${address}, and they gave no answer now, so no picture was taken. Make ` +
+    'the call again once they are there, or have them type the command.',
+  saidNo: (host: string): string =>
+    `The person said no to opening pages of ${host}, which holds for this conversation, so no picture was taken.`,
+  ownWords: (address: string, words: string): string =>
+    `Asked whether Claude may open ${address}, the person answered in their own words, so no picture was taken: ` +
+    `${JSON.stringify(words)}. Go by them before you make the call again.`,
+
+  // The question to the person
+  yes: 'Open it',
+  no: 'Do not open it',
+  mayOpen: (address: string, host: string) => ({
+    above: 'Claude wants to open this address in a browser on this computer, to take a picture of the page:\n\n',
+    entries: [address],
+    below:
+      '\n\nWhoever runs the site gets to see the whole address. If you say yes, Claude may open every page of ' +
+      `${host} in this conversation. Open it?`,
+  }),
+
   barred: (address: string): string =>
     `The person's permission rules keep Claude from opening ${address}, so no picture was taken of the page.`,
   noBrowser: (names: readonly string[]): string =>
