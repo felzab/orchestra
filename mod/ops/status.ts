@@ -5,9 +5,10 @@ import type { Answer } from '../core/types.ts'
 import { holderOf, type Work, worksIn } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
-import { findAwayWork, findOpenDialogs, wordWaiting } from '../io/away.ts'
+import { findAwayWork, wordWaiting } from '../io/away.ts'
 import { readUnchecked } from '../io/changed-count.ts'
 import { type Fault, refusedCalls } from '../io/fault.ts'
+import { findOpenQuestions } from '../io/said.ts'
 import { findFolder } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
 import { dataFolder, FileTrouble, readLines, readWorks, wasClearedHere } from '../io/store.ts'
@@ -85,7 +86,7 @@ async function sayChecked($: EngineInterface, work: Work): Promise<string> {
 async function sayWaiting($: EngineInterface, work: Work): Promise<string[]> {
   const { awaySince } = work
   if (awaySince !== null) return [...(await wordWaiting($, { ...work, awaySince }))]
-  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenDialogs($, work)])
+  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
   return [
     ...(page === null ? [] : [statusTexts.page(page.count, page.at)]),
     ...questions.flatMap(({ question }) => (question === null ? [] : [statusTexts.question(question)])),

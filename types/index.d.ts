@@ -3,7 +3,7 @@
 // conversation holds, which comes back with its transcript. Claude Code finds this file by its place:
 // https://code.claude.com/docs/en/plugins/mods/reference, "Files"
 
-/** A line of `answers.jsonl`: what the person said, or a question of a page or a dialog that they have not answered. */
+/** A line of `answers.jsonl`: what the person said, or a question of a dialog that they have not answered. */
 export interface Said {
   readonly at: string
   /** `agreed` is what Claude gave `open` as agreed, such as a plan they said yes to. */

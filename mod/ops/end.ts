@@ -6,13 +6,13 @@ import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
-import { findOpenDialogs } from '../io/away.ts'
 import { sayEnding } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
 import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
 import { commitAt, looseFiles } from '../io/git.ts'
 import { settleLooks } from '../io/looks.ts'
 import { removeCopies } from '../io/remove-tree.ts'
+import { findOpenQuestions } from '../io/said.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { changeWork, findOwnWork, readWork, workFolder } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
@@ -87,7 +87,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   }
   if ((await changeWork($, work.name, () => fields)) === null) return refuse(endTexts.takenOver)
 
-  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenDialogs($, work)])
+  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
   const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
 
   const week = await readWeek($)

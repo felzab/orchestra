@@ -44,7 +44,7 @@ export async function noteRefused($: EngineInterface, { name }: Work, refused: O
  */
 export async function wordWaiting($: EngineInterface, work: AwayWork): Promise<readonly string[]> {
   const place = { event: 'away' }
-  const questions = (await orFault($, place, () => findOpenDialogs($, work))) ?? []
+  const questions = (await orFault($, place, () => findOpenQuestions($, work.name))) ?? []
   const page = await findWaitingPage($, work.name)
   const refused = (await orFault($, place, async () => (await readLines($, refusedFile(await workFolder($, work.name)))).lines)) ?? []
   const prompts = countAlike((refused as readonly Refused[]).filter(({ at }) => at >= work.awaySince))
@@ -53,11 +53,6 @@ export async function wordWaiting($: EngineInterface, work: AwayWork): Promise<r
     ...(page === null ? [] : [awayTexts.page(page.title, page.count, page.at)]),
     ...(prompts.length === 0 ? [] : [awayTexts.refused(prompts)]),
   ]
-}
-
-/** The questions Claude put in a dialog that did not open. Those of a page stand on the page. */
-export async function findOpenDialogs($: EngineInterface, { name }: Work): ReturnType<typeof findOpenQuestions> {
-  return (await findOpenQuestions($, name)).filter(({ by }) => by === 'dialog')
 }
 
 /** Each different prompt once with how often it was refused, the most frequent first. */

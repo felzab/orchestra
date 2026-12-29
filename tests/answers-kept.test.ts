@@ -169,18 +169,15 @@ test('a question kept while they were away is settled once Claude has it to put 
   // Claude Code would mask what stands in the place of this password once more.
   const redact = (text: string) => Promise.resolve(text.replace(/(password=)\S{8,}/, '$1[REDACTED]'))
   const secret = { ...ask, questions: [{ question: 'Is password=hunter2hunter2 right?', options: [{ label: 'Yes' }] }] } as unknown as ToolCallInput
-  const page = { at: away, by: 'page', key: 'p', question: 'Which lamp?', words: null }
   for (const endedAt of [null, away]) {
     for (const [what, press, calls, count] of cases) {
       const engine = sit({ work: { awaySince: away, endedAt } })
-      engine.files.set(`${data}/works/shop/answers.jsonl`, `${JSON.stringify(page)}\n`)
       const $ = standIn(standIn(engine.$, { session: { redact } }), calls)
       await takeDialog($, secret, no, 'engine')
       await engine.says('Yes, it is', { origin: { kind: 'bridge' } })
       await comeBack($, press)
       await settle($)
-      const open = await findOpenQuestions($, 'shop')
-      expect([what, endedAt, open.map(({ by }) => by)]).toEqual([what, endedAt, ['page', ...Array.from({ length: count }, () => 'dialog')]])
+      expect([what, endedAt, (await findOpenQuestions($, 'shop')).length]).toEqual([what, endedAt, count])
       expect([what, (await status($)).text.includes('Is password=')]).toEqual([what, count > 0 && endedAt === null])
       if (endedAt === null) expect([what, (await end($, { endsWork: 'It ends' })).text.includes('Is password=')]).toEqual([what, count > 0])
     }
