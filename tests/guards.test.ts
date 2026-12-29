@@ -85,6 +85,18 @@ test('a command that prints the whole environment is refused, and one that reads
   holds([], ['Get-ChildItem . -Name', 'ls', 'dir src', '$env:PATH', 'gci env:PATH', 'set'], powerShell)
 })
 
+test('a command that has a browser compute on the graphics card is refused, and one that has the processor draw runs', () => {
+  const flags = ['--enable-gpu', '--use-angle=d3d11', '--use-gl=egl', '--use-gl=angle --use-angle=vulkan', '--enable-features=Other,Vulkan']
+  const byProcessor = ['--disable-gpu', '--use-angle=swiftshader', '--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader', '--enable-features=Other']
+  for (const tool of ['Bash', 'PowerShell'] as const) {
+    holds(['card'], flags.map((flag) => `chrome --headless ${flag} a.html`), { tool })
+    holds([], byProcessor.map((flag) => `chrome --headless ${flag} a.html`), { tool })
+  }
+  holds(['card'], ['ANGLE="--use-angle=d3d11 --enable-gpu" node draw.mjs', 'F=(--headless --enable-gpu); chrome "${F[@]}"', 'bash -c "chrome --enable-gpu"'])
+  holds(['card'], ["Start-Process chrome -ArgumentList '--headless','--enable-gpu'", "$env:ANGLE = '--enable-gpu'\nnode draw.mjs"], { tool: 'PowerShell' })
+  holds([], ['grep -rn -- --enable-gpu .', 'git grep -n -- --enable-gpu', 'F=--enable-gpu; rg -- "$F"', 'git commit -m "Refuse --enable-gpu"', 'gh issue create -t a -b "Of --enable-gpu"'])
+})
+
 test('git throws no work away in any checkout, in either shell', () => {
   for (const tool of ['Bash', 'PowerShell'] as const) {
     holds(['reset'], ['git reset --hard', 'git reset HEAD~1 --hard', 'git -C /other reset --hard'], { tool })
@@ -219,12 +231,13 @@ test('what throws work away is refused at its first try, and at each further one
   expect([await judge('git reset --hard HEAD~1'), await judge('git reset --hard', { agentId: 'a2' })]).toEqual(['deny', 'deny'])
 })
 
-test('a wait for a keyboard and a backtick run at the second try, and what prints every variable never does', async () => {
+test('a wait for a keyboard, a backtick and the graphics card run at the second try, and what prints every variable never does', async () => {
   const { judge } = shop({ platform: 'windows' })
   for (const [command, again] of [
     ['cat', null],
     ['python', null],
     ['git commit -m "the `start` page"', null],
+    ['chrome --enable-gpu a.html', null],
     ['env', 'deny'],
     ['env; git stash', 'deny'],
     ['cat; git stash', 'ask'],

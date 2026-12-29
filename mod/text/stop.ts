@@ -37,7 +37,7 @@ export const stopTexts = {
   /** With `finish`. */
   finishing: (count: number): string =>
     `Nothing new starts now. ${agents(count)} still ${count === 1 ? 'works and finishes by itself' : 'work, and each finishes by itself'}: ` +
-    'keep this conversation open until /orchestra:status says that none is at work. You need not wait if your usage limit comes first: nothing saved is lost. ' +
+    'keep this conversation open. To learn whether you can change the account, type /orchestra:stop finish once more. You need not wait if your usage limit comes first: nothing saved is lost. ' +
     `To end ${count === 1 ? 'it' : 'them'} at once, type /orchestra:stop. Then:\n${steps}`,
   canChange: `Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.\n${steps}`,
 

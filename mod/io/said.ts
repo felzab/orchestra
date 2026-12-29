@@ -57,12 +57,25 @@ export async function keepWords($: EngineInterface, said: readonly Words[], isSt
       ...(options === undefined ? {} : { options: await Promise.all(options.map(mask)) }),
     })
   }
-  if (place !== null) await addLines($, answersFile(await workFolder($, place)), lines)
-  else {
-    const { value: waiting = [] } = await $.state.get(saidBefore)
-    await $.state.set(saidBefore, [...waiting, ...lines])
-  }
+  await addSaid($, place, lines)
   if (isMasked) $.ui.log(secretStrings.notKept)
+}
+
+async function addSaid($: EngineInterface, place: string | null, lines: readonly Said[]): Promise<void> {
+  if (place !== null) return addLines($, answersFile(await workFolder($, place)), lines)
+  const { value: waiting = [] } = await $.state.get(saidBefore)
+  await $.state.set(saidBefore, [...waiting, ...lines])
+}
+
+/**
+ * Writes down that open questions of a dialog are put to them once more. Claude may ask one in other words, or leave it out since
+ * a message of theirs has answered it, so no answer under the same key need follow. The key stays as it is: masked twice it can
+ * read otherwise.
+ */
+export async function closeQuestions($: EngineInterface, questions: readonly Said[]): Promise<void> {
+  const at = await readTime($)
+  const lines = questions.map(({ by, key, question }) => ({ at, by, key, question, words: '' }))
+  await addSaid($, (await placeOfWords($)) ?? null, lines)
 }
 
 /** Writes into a work, by its name, what they said before it was open, and empties `saidBefore`. */

@@ -211,7 +211,7 @@ test('a command of PowerShell is found by its words, and what stands in a string
     [
       ['if (a) { git push }', [['if', 'a', 'git·push'], true]],
       ['$b = git push 2>&1 | c', [['git·push', 'c'], true]],
-      ['"b $(git push)"', [['git·push', 'b ^$(git push)'], true]],
+      ['"b $(git push)"', [['git·push'], true]],
       ['git commit -m "git push later" \'$x; b\'', [['git·commit·-m·git push later·$x; b'], true]],
       ["git commit -m @'\nit's; git push\n(\n'@ -a", [["git·commit·-m·it's; git push\n(·-a"], true]],
       ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], true]],
@@ -220,6 +220,39 @@ test('a command of PowerShell is found by its words, and what stands in a string
     ],
   )
   expect(powerShell('git push (a) b').commands.map(({ isParted }) => isParted)).toEqual([true, false, false])
-  const { commands, variables } = powerShell("$Body = 'It sells bread.'; $n = Get-Text; a $body $n")
-  expect((commands.at(-1)?.words ?? []).slice(1).map((word) => valuesOf(word, variables))).toEqual([['It sells bread.'], null])
+})
+
+test('a value of PowerShell starts no program, and a variable that is set by a plain text in quotes alone reads as it', () => {
+  const read = (text: string) => {
+    const shell = powerShell(text)
+    return [wordsOf(shell), valuesOf('\0$x', shell.variables)]
+  }
+  holds(read, [
+    ['$X = "a"\nb', [['b'], ['a']]],
+    ["$x = 'a' # c\r\nb", [['b'], ['a']]],
+    ["[string]$x = @'\na\nb\n'@\nb", [['b'], ['a\nb']]],
+    ['$x = "a $y"\nb', [['b'], null]],
+    ['$x = "a" + "b"\nb', [['b'], null]],
+    ['$x = 5\nb', [['b'], null]],
+    ['$x = $true\nb', [['b'], null]],
+    ['$x = "a", "b"\nb', [['b'], null]],
+    ['$x = @("a", 5)\nb', [['b'], null]],
+    ['$x = Get-Text\nb', [['Get-Text', 'b'], null]],
+    ['$x = (Get-Text a)\nb', [['Get-Text·a', 'b'], null]],
+    ['"a"\nif ($a -eq "c") { b }', [['if', 'b'], null]],
+    // Each further way to set one counts
+    ['$x = "a"; $x += "b"', [[], null]],
+    ['$x = "a"; $x+="b"', [[], null]],
+    ['$x = "a"; $y, $x = "b", "c"', [[], null]],
+    ['$x = "a"; $x = $y = "b"', [[], null]],
+    ['$y = $x = "a"', [[], ['a']]],
+    // Behind `&` a value names a program, and a method can write a file.
+    ['& "C:/git.exe" push', [['C:/git.exe·push'], null]],
+    ['$x = & $git push', [['^$git·push'], null]],
+    ['$x = $y = git push', [['git·push'], null]],
+    ['7z a b', [['7z·a·b'], null]],
+    ['$x = [IO.File]::WriteAllText("a", "b")', [['[IO.File]::WriteAllText'], null]],
+    ['$x = "a".Trim()', [['a.Trim'], null]],
+    ['"a" > b', [[''], null]],
+  ])
 })

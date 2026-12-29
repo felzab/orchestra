@@ -67,7 +67,7 @@ async function noteDialog($: EngineInterface, e: ToolCallInput, result: ToolCall
  * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion".
  */
 interface AskResult {
-  /** Several picks are one string in a terminal, and in the desktop app a list. */
+  /** Several picks are a list in the desktop app, and in a terminal one string, with quotation marks around a pick that holds a comma. */
   readonly answers?: Readonly<Partial<Record<string, string | readonly string[]>>>
   readonly annotations?: Readonly<Partial<Record<string, { readonly notes?: string; readonly unanswered?: string }>>>
   /** One reply to the whole dialog, in place of the answers. */
@@ -95,7 +95,7 @@ function readDialog(e: ToolCallInput, { deny, isError, result }: ToolCallResult)
     const { by, question } = asked
     const { notes, unanswered } = annotations[question ?? ''] ?? {}
     const given = answers[question ?? ''] ?? ''
-    const picked = typeof given === 'string' ? given : given.join(', ')
+    const picked = typeof given === 'string' ? given : given.map((one) => (one.includes(',') ? `"${one}"` : one)).join(', ')
     const answer = isUnseen || unanswered !== undefined || picked === skipped ? '' : picked
     const words = [answer, notes, response].flatMap((one) => (one === undefined || one.trim() === '' ? [] : [one.trim()]))
     return isUnseen && words.length === 0 ? asked : { by, question, words: words.join('\n') }
