@@ -146,7 +146,7 @@ test('a record that another conversation holds by now is not changed, and `takeW
 })
 
 test('a damaged record is named, never written over, and hides no other work', async () => {
-  for (const text of ['{"format":2,', '[]', '{"format":1,"name":"shop"}', '{"format":2,"name":"shop"}']) {
+  for (const text of ['{"format":2,', '[]', JSON.stringify({ ...workRecord(), format: 3 }), '{"format":2,"name":"shop"}']) {
     const other = `${data}/works/till/work.json`
     const { $, files, steps } = makeCaller({
       files: { [recordPath]: text, [other]: JSON.stringify(workRecord({ name: 'till' })) },

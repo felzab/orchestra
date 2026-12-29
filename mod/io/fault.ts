@@ -138,29 +138,27 @@ export async function recordFault($: EngineInterface, place: FaultPlace, error: 
     told.add(key)
     return isFirst
   }
-  const show = (what: string, text: string): string => {
-    const isShown = isNews(what) && place.isAnswered !== true
+  const show = (text: string, isFirst: boolean): string => {
     // One line, which stays in the conversation, where a toast goes after some seconds.
-    $.ui.log(text, { to: isShown ? 'transcript' : 'debug' })
+    $.ui.log(text, { to: isFirst && place.isAnswered !== true ? 'transcript' : 'debug' })
     return text
   }
-  if (error instanceof FileTrouble) return show(message, faultTexts.file(message))
-  if (readFailed(message)?.code === 'ENOSPC') return show('ENOSPC', faultTexts.full)
+  if (error instanceof FileTrouble) return show(faultTexts.file(message), isNews(message))
+  if (readFailed(message)?.code === 'ENOSPC') return show(faultTexts.full, isNews('ENOSPC'))
 
   const { tool = null } = place
   try {
     const report = await describeFault($, place, error)
-    const { signature } = report
-    const isReported = [...told].some((key) => key.startsWith(`${conversation ?? ''} fault `))
     const { values } = await readGiven($, 'person', '')
-    const text = faultTexts.recorded(tool, signature, !isReported && values.faultReports !== 'never')
-    if (told.has(`${conversation ?? ''} fault ${signature}`)) return text
     const work = await orNull(async () => (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value ?? null)
     const fault: Fault = { at: await readTime($), conversation: conversation ?? '', work, report }
-    await addLines($, `${await dataFolder($)}/faults.jsonl`, [fault])
-    return show(`fault ${signature}`, text)
+    // No call stands between these, so that of two faults at the same moment one alone is the first.
+    const isReported = [...told].some((key) => key.startsWith(`${conversation ?? ''} fault `))
+    const isFirst = isNews(`fault ${report.signature}`)
+    if (isFirst) await addLines($, `${await dataFolder($)}/faults.jsonl`, [fault])
+    return show(faultTexts.recorded(tool, report.signature, !isReported && values.faultReports !== 'never'), isFirst)
   } catch {
-    return show('unsaved', faultTexts.unsaved(tool))
+    return show(faultTexts.unsaved(tool), isNews('unsaved'))
   }
 }
 

@@ -161,10 +161,9 @@ test('a handler that breaks again leaves one line, and the person is told once a
   }
   await Promise.allSettled([1, 2].map(() => guard(engine.$, event, whole, refuse(thrownAt('there')))))
   const signatures = faultsIn(engine).map(({ report }) => report.signature)
-  expect(new Set(signatures).size).toBe(2)
+  expect([signatures.length, new Set(signatures).size]).toEqual([2, 2])
   const [first = '', second = ''] = signatures
-  expect(shownIn(engine).slice(0, 1)).toEqual([faultTexts.recorded(null, first, true)])
-  expect(shownIn(engine)[1]).toBe(faultTexts.recorded(null, second, false))
+  expect(shownIn(engine)).toEqual([faultTexts.recorded(null, first, true), faultTexts.recorded(null, second, false)])
 })
 
 test('a person who wants no reports is told of the fault alone', async () => {
