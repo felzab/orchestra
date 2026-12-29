@@ -86,6 +86,22 @@ const apart: readonly Step[] = [
   read(shop, 'for-each-ref', refForm, 'refs/heads', 'refs/tags'),
 ]
 
+/** An agent's copy is brought to a new commit over whatever the agent left in it. */
+const forcing: readonly Step[] = [
+  ...forked,
+  call(shop, 'worktree', 'add', '-b', 'copy', 'tree', 'HEAD'),
+  read(shop, 'rev-parse', 'side'),
+  write(tree, 'till.txt', till('trial')),
+  write(tree, 'kept.txt', 'staged\n'),
+  call(tree, 'add', 'kept.txt'),
+  // A file of the new commit that stands here untracked goes too, and one that belongs to no commit stays.
+  write(tree, 'new.txt', 'mine\n'),
+  write(tree, 'own.txt', 'own\n'),
+  call(tree, 'switch', '--force', '--detach', '<commit 0>'),
+  read(tree, 'rev-parse', 'HEAD', 'copy'),
+  read(tree, 'branch', '--show-current'),
+]
+
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
 const losing: readonly Step[] = [
   ...forked,
@@ -135,7 +151,7 @@ const losing: readonly Step[] = [
   call(shop, 'worktree', 'remove', '--force', place),
 ]
 
-testSteps({ following, apart, losing })
+testSteps({ following, apart, losing, forcing })
 
 test('a submodule is shown as changed and as moved as the real one is', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
