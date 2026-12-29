@@ -14,7 +14,7 @@ again after its first showing, are not built.
 holds the shape where no schema already holds it: the tables of `docs/state.md`.
 
 **P6 · What a load costs is counted.** One figure is compared between versions: the time the plugin
-adds per tool call, taken by `checks/baseline/speed.py` before and after, in one sitting each.
+adds per tool call, taken by `checks/baseline/speed.ts` before and after, in one sitting each.
 
 **P7 · Nothing only for agents.** A stranger sees an ordinary project. The product exists for agents,
 so this holds for the repository's own upkeep: a check that exists only because agents develop this

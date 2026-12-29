@@ -69,8 +69,8 @@ runs one prompt and ends with Claude Code's own exit code. A prompt that a model
 in and counts against your usage.
 
 `scripts/drive.sh` runs one of the proofs in real runs of Claude Code, and ends with exit code 0 where it holds.
-Give it a folder that does not exist yet. Its heading lists the proofs. Of them `session` alone needs a sign-in
-and counts against your usage. This one tests that orchestra can keep its files on your computer:
+Give it a folder that does not exist yet. Its heading lists the proofs. None needs a sign-in or counts against your
+usage. This one tests that orchestra can keep its files on your computer:
 
 ```sh
 scripts/drive.sh ../orchestra-doctor doctor
@@ -98,10 +98,9 @@ printed comes whole when the others beside it have ended too, and all run to the
 work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a change in
 `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-It must also pass the proofs that need no sign-in: orchestra installed from the marketplace's file, its commands in
-real runs of Claude Code, a whole work with two agents, and the page of questions in a browser. CI runs them, so run
-them yourself only after a change they could notice. They take one to two minutes and need Edge or Chrome, and on
-Windows Git Bash:
+It must also pass the proofs: orchestra installed from the marketplace's file, its commands in real runs of Claude
+Code, a whole work with two agents, and the page of questions in a browser. CI runs them, so run them yourself only
+after a change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
 
 ```sh
 scripts/drive.sh ../orchestra-proofs all
@@ -123,7 +122,7 @@ Code: the checks, the validation, the tests and the proofs on Windows, macOS and
 linter and knip on Linux alone, since they give the same answer everywhere. It also reads the workflows for
 security faults. Its job `gate` is green only where all of that passed. GitHub sometimes has no Mac free and then gives
 up on that job after about 15 minutes, with none of its steps run. That is no fault of your change: the maintainer
-starts the job again.
+starts the job again. A branch named `drive/<name>` starts the same run at each push, without a pull request.
 
 ## What the repository does not take
 
@@ -279,18 +278,6 @@ line gives to the maintainer answers only to an account that administers the rep
 
   ```sh
   gh ruleset view 29915987
-  ```
-
-- **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
-  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
-  which GitHub asks for only once the proofs are green. It holds the secret
-  `CLAUDE_CODE_OAUTH_TOKEN`. The last command is for the maintainer and prints the secret's name and the day
-  it was stored: the token ends a year after that day. Make a new one only when such a run is next wanted.
-
-  ```sh
-  gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules[] | .type, .reviewers[]?.reviewer.login"
-  gh api "repos/{owner}/{repo}/environments/drives/deployment-branch-policies" --jq ".branch_policies[].name"
-  gh secret list --env drives
   ```
 
 - **Four labels for issues**, each with one sentence that describes it: `fault` for what orchestra
