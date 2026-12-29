@@ -71,6 +71,6 @@ export async function nameFiles($: EngineInterface, { trigger, agentId }: Sessio
   if (trigger === 'precompute' || agentId !== undefined) return
   const work = await findOwnWork($)
   if (work === null) return
-  const page = `${$.plugin.root}/skills/start/SKILL.md`
+  const page = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
   await tellModel($, sessionTexts.compacted(work.name, page, answersFile(await workFolder($, work.name))))
 }

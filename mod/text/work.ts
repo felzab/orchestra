@@ -34,7 +34,7 @@ export const workTexts = {
     `No work "${name}" waits in this folder. ${names.length === 0 ? 'None does.' : `These do: ${quoted(names)}.`}`,
   /** `isCutOff` is whether somebody was sent to check it and never answered. */
   waits: (work: Work, answers: string, isCutOff: boolean): string =>
-    `The work "${work.name}" waits here, last worked on ${moment(work.workedAt)}. ` +
+    `The work "${work.name}" waits here. The last step in it was ${moment(work.workedAt)}. ` +
     `What they asked for, answered and agreed to stands in ${answers}: read it first. ` +
     (work.stoppedAt === null ? '' : 'They stopped it, and open lifts that stop. ') +
     (isCutOff ? 'Its check was cut off before it answered, so another goes out once all is built. ' : '') +

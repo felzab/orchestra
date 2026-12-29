@@ -15,7 +15,6 @@ export const statusTexts = {
   // Who checked it
   isUnchecked: 'Nobody checks it, since only a few words or a single thing of the look change.',
   nobodyYet: 'Nobody has checked it yet.',
-  checking: (count: number): string => (count === 1 ? 'One agent is at work: it looks at the work.' : `${String(count)} agents are at work: they look at the work.`),
   /** `count` is `null` where Git counts no lines in a file that changed, and `files` where no commit tells what changed. */
   checked: (agents: number, at: string, count: number | null, files: number | null): string => {
     const who = `${agents === 1 ? 'One fresh agent' : `${String(agents)} fresh agents`} checked it, last ${moment(at)}.`
@@ -36,7 +35,10 @@ export const statusTexts = {
     `The work belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there. To go on in this one, type /orchestra:start.`,
   goesOn: 'The work goes on with your next message.',
   onceDone: 'Once you have seen to that, the work goes on.',
-  onceChecked: 'Once they have answered, Claude goes on by itself.',
+  checking: (count: number): string =>
+    count === 1
+      ? 'One agent is at work: it looks at the work. Once it has answered, Claude goes on by itself.'
+      : `${String(count)} agents are at work: they look at the work. Once they have answered, Claude goes on by itself.`,
 
   week: (share: number, stop: number): string =>
     `${String(share)} % of your weekly limit is used, and no new work begins from ${String(stop)} % on.`,

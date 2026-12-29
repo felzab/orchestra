@@ -5,7 +5,7 @@ import type { Answer } from '../core/types.ts'
 import { holderOf, type Work } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
 import { findWaitingPages } from '../io/asked.ts'
-import { wordWaiting } from '../io/away.ts'
+import { findAwayWork, wordWaiting } from '../io/away.ts'
 import { readUnchecked } from '../io/changed-count.ts'
 import { type Fault, refusedCalls } from '../io/fault.ts'
 import { findOpenQuestions } from '../io/said.ts'
@@ -31,18 +31,23 @@ export async function status($: EngineInterface): Promise<Answer> {
 
   const said = work === undefined ? [sayLast(here)] : [statusTexts.isOpen(work.name)]
   const checking = work === undefined ? 0 : await countChecking($, work)
-  if (work !== undefined && work.kind === 'build') said.push(await sayChecked($, work, checking))
+  if (work !== undefined && work.kind === 'build') said.push(await sayChecked($, work))
   if (others.length > 0) said.push(statusTexts.others(others.map(({ name }) => name)))
   for (const { name, endedAt, nextStage } of here) {
     if (endedAt !== null && nextStage !== null) said.push(statusTexts.nextStage(name, nextStage))
   }
 
-  if (work !== undefined) {
-    const needs = [...(await sayWaiting($, work)), ...(work.stoppedAt === null ? [] : [statusTexts.isStopped])]
+  // The end of a work ends no absence, so what it asked of somebody who is away still waits.
+  const asking = work ?? (await findAwayWork($))
+  const needs = asking === null ? [] : await sayWaiting($, asking)
+  if (work !== undefined && work.stoppedAt !== null) needs.push(statusTexts.isStopped)
+  if (work !== undefined || needs.length > 0) {
     said.push('', statusTexts.needs, ...(needs.length === 0 ? [statusTexts.nothing] : needs.map(statusTexts.need)))
+  }
+  if (work !== undefined) {
     said.push('', statusTexts.next)
     if (!isHere) said.push(statusTexts.elsewhere(work.title))
-    else if (checking > 0) said.push(statusTexts.checking(checking), statusTexts.onceChecked)
+    else if (checking > 0) said.push(statusTexts.checking(checking))
     else said.push(needs.length === 0 ? statusTexts.goesOn : statusTexts.onceDone)
   }
   if (week.kind === 'read') said.push('', statusTexts.week(week.percent, values.usageStopPercent))
@@ -69,21 +74,18 @@ async function countChecking($: EngineInterface, { checks }: Work): Promise<numb
   return running.filter(Boolean).length
 }
 
-async function sayChecked($: EngineInterface, work: Work, checking: number): Promise<string> {
+async function sayChecked($: EngineInterface, work: Work): Promise<string> {
   const last = looksAtWish(work).at(-1)
-  if (last === undefined) {
-    if (checking > 0) return statusTexts.checking(checking)
-    return work.level === 'unchecked' ? statusTexts.isUnchecked : statusTexts.nobodyYet
-  }
+  if (last === undefined) return work.level === 'unchecked' ? statusTexts.isUnchecked : statusTexts.nobodyYet
   const { since } = await readUnchecked($, work)
   const agents = new Set(looksAtWish(work).map(({ agentId }) => agentId)).size
   return statusTexts.checked(agents, last.answeredAt ?? last.askedAt, since?.hasUncounted === true ? null : (since?.lines ?? null), since?.files ?? null)
 }
 
 /** What waits for the person. Somebody who is away reads what `/orchestra:back` would say. */
-async function sayWaiting($: EngineInterface, work: Work): Promise<readonly string[]> {
+async function sayWaiting($: EngineInterface, work: Work): Promise<string[]> {
   const { awaySince } = work
-  if (awaySince !== null) return wordWaiting($, { ...work, awaySince })
+  if (awaySince !== null) return [...(await wordWaiting($, { ...work, awaySince }))]
   const [pages, questions] = await Promise.all([findWaitingPages($, work.name), findOpenQuestions($, work.name)])
   return [
     ...pages.map(({ count, at }) => statusTexts.page(count, at)),
