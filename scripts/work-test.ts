@@ -8,7 +8,6 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { setTimeout as wait } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { type Call, standIn } from './stand-in.ts'
 
@@ -29,8 +28,7 @@ const check = (name: string): Step => ({
   input: { name, subagent_type: 'general-purpose', description: 'Check the notes', prompt: 'Go on.' },
 })
 
-// `CHECK` works in a copy of the project that orchestra makes. `CHECK-2`, sent out once a new process has gone on with the
-// work, gets one that Claude Code makes.
+// `CHECK-2` is sent out once a new process has gone on with the work.
 const wish = 'Add a second line to the notes.'
 const prompts = [`/orchestra:start ${wish}`, 'Go on in a new process.'] as const
 // A made-up key, in parts, since GitHub refuses a push that holds one.
@@ -62,10 +60,8 @@ const last = 'The second line stands there.'
 
 /** The calls Claude Code has answered, by the id of the agent that made them. */
 const calls = new Map<unknown, readonly string[]>()
-const { env, close } = await standIn(folder, async ({ agentId, answered, conversation }) => {
+const { env, close } = await standIn(folder, ({ agentId, answered, conversation }) => {
   calls.set(agentId, answered.map(({ id, isError }) => (isError ? `${id} failed` : id)))
-  // Orchestra writes an agent's record while the agent starts, and no model answers sooner than this.
-  if (agentId !== '') await wait(500)
   const step = (agentId === '' ? ofSession : ofAgent)[answered.length]
   return step === undefined || !conversation.includes(step.behind ?? '') ? last : step
 })
@@ -93,10 +89,7 @@ git(project, 'add', 'notes.txt')
 git(project, 'commit', '-qm', 'The first line')
 git(folder, 'init', '-q', '--bare', remote)
 git(project, 'remote', 'add', 'origin', remote)
-const first = await run(prompts[0])
-// Orchestra gives Claude Code this setting itself, but on Linux too late. Without it orchestra makes this copy too.
-writeFileSync(`${folder}/config/settings.json`, '{"worktree":{"baseRef":"head"}}\n')
-const codes = [first, await run(prompts[1], '-c')]
+const codes = [await run(prompts[0]), await run(prompts[1], '-c')]
 close()
 
 type Fields = Readonly<Record<string, unknown>>
@@ -115,7 +108,7 @@ const seen: Fields = {
   codes,
   calls: calls.get(''),
   refusals: log.filter(({ kind }) => kind === 'refused').map(({ operation }) => operation),
-  madeByOrchestra: log.filter(({ kind }) => kind === 'treeMade').map(({ isOurs }) => isOurs),
+  copiesMade: log.filter(({ kind }) => kind === 'treeMade').length,
   agents: read('lines/agents', '.json').map(({ agentId, name, rounds, state, effort, reads, tree, branch }) => {
     const [copy, itsBranch] = [tree, branch].map((text) => String(text).replace(String(agentId), '<id>'))
     return { name, rounds, state, effort, reads, copy, branch: itsBranch, calls: calls.get(agentId) }
@@ -136,7 +129,7 @@ const wanted: Fields = {
   codes: [0, 0],
   calls: ['mcp__orchestra__open-0', 'Read-1', 'Edit-2', 'Bash-3 failed', 'Bash-4', 'Bash-5 failed', 'Agent-6', 'SendMessage-7', 'Agent-8', 'mcp__orchestra__end-9'],
   refusals: ['Bash', 'Bash', 'Write', 'Write'],
-  madeByOrchestra: [true, false],
+  copiesMade: 2,
   agents: [
     { name: 'CHECK-2', rounds: 1, ...agent, calls: callsOfAgent },
     { name: 'CHECK', rounds: 2, ...agent, calls: [...callsOfAgent, 'Bash-4'] },

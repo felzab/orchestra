@@ -33,7 +33,7 @@ interface Block {
  * many were answered before it. `env` is for the runs of Claude Code: it leads them here and gives them a home in the folder,
  * for Git too, with nothing of whoever starts them.
  */
-export async function standIn(folder: string, answer: (asked: Asked) => Promise<Call | string>) {
+export async function standIn(folder: string, answer: (asked: Asked) => Call | string) {
   const respond = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     // Claude Code goes on without whatever else it asks for (https://code.claude.com/docs/en/llm-gateway-protocol).
     if (request.method !== 'POST' || request.url?.startsWith('/v1/messages?') !== true) {
@@ -48,7 +48,7 @@ export async function standIn(folder: string, answer: (asked: Asked) => Promise<
       .flatMap(({ content }) => (typeof content === 'string' ? [] : content))
       .flatMap(({ type, tool_use_id: id = '', is_error: isError = false }) => (type === 'tool_result' ? [{ id, isError }] : []))
     const agentId = String(request.headers['x-claude-code-agent-id'] ?? '')
-    const next = await answer({ agentId, answered, conversation: JSON.stringify(messages) })
+    const next = answer({ agentId, answered, conversation: JSON.stringify(messages) })
 
     // The events of a streamed answer: https://platform.claude.com/docs/en/build-with-claude/streaming
     const [block, delta, reason] =
