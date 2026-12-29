@@ -2,6 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { wordGitSetUp } from '../mod/io/folder.ts'
+import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -119,4 +120,13 @@ test('a folder without Git history has the yes to it asked before a new work, an
   const words = await wordGitSetUp($, '/shop')
   expect((await begin($, { new: true })).text).toContain(words)
   expect((await begin($, {})).text).not.toContain(words)
+})
+
+test('a new work hears what in the two files of settings does not count', async () => {
+  const wrong = { [`${data}/my-settings.json`]: '{"usageStopPercent":"ninety"}', '/shop/.claude/orchestra/config.json': '{"gate":' }
+  const { $, say } = folder([], wrong)
+  const { person, project } = await readSettings($, '/shop', null)
+  expect([person.wrong.length, project.wrong.length]).toEqual([1, 1])
+  expect(await say({ new: true })).toContain(workTexts.wrongSettings([...person.wrong, ...project.wrong]))
+  expect(await folder([]).say({ new: true })).not.toContain('Tell them in your first reply')
 })

@@ -20,6 +20,7 @@ import { refuseCall, sendAgent, takeReport } from './events/checks.ts'
 import { answerCommand, isAnswered } from './events/command.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerToolOffer } from './events/offer.ts'
+import { bringAnswers } from './events/page-answers.ts'
 import { takePrompt } from './events/prompt.ts'
 import { refusePush, refuseUnread } from './events/push.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
@@ -186,8 +187,12 @@ export const register: Register = (on) => {
   // A call of any other tool
 
   on('tool.call', async ($, e, next) => {
-    await guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => noteWorking($))
-    return next(e)
+    const place = { event: 'tool.call', agentId: e.agentId }
+    await guard($, place, next.signal, () => noteWorking($))
+    const done = await next(e)
+    if (e.agentId !== undefined || done.deny !== undefined) return done
+    const answers = await guard($, place, next.signal, () => bringAnswers($))
+    return answers === null ? done : { ...done, context: [...(done.context ?? []), answers] }
   }).catch(async ($, e, next) => {
     await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
   })

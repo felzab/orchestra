@@ -29,7 +29,7 @@ export const endTexts = {
   loose: (files: readonly string[]): string => `In no commit, and looked at by nobody: ${listed(files)}.`,
   /** `share` is in points of the week. */
   ofWeek: (share: number): string =>
-    `Only where they ask: since this work began, ${share < 1 ? 'less than 1' : `about ${String(Math.round(share))}`} % of their week was used, with all else they used Claude for.`,
+    `Only where they ask, now or in their standing instructions: since this work began, ${share < 1 ? 'less than 1' : `about ${String(Math.round(share))}`} % of their week was used, with all else they used Claude for.`,
 
   stage: (name: string): string =>
     `The next stage is written down. Begin it now by open with "${name}" in work, once this one is brought in or left on its branch for a pull request. Where it has to wait, /orchestra:start names it later.`,

@@ -2,9 +2,9 @@
 // down here, so that no word of the conversation's own says that somebody looked.
 import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput } from 'claude-code'
 import { branchOf } from '../core/agent-tree.ts'
-import { uncheckedFrom } from '../core/check.ts'
+import { errandLines, placeLine, uncheckedFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
-import { type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
+import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
 import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
 import { commitAt } from '../io/git.ts'
@@ -48,7 +48,7 @@ export async function sendAgent(
   const isCheck = e.subagentType === checkType
   const again = e.resume?.agentId
   if (again !== undefined && e.tool_use_id === '') {
-    if (isCheck) await changeLook($, work, again, () => ({ answeredAt: null, status: null }))
+    if (isCheck) await changeLook($, work, again, { answeredAt: null, status: null })
     return goOn(e)
   }
   const bar = (await refusalWhileStopped($)) ?? (await whyHeld($, work, isCheck ? 'check' : 'agent'))
@@ -60,12 +60,15 @@ export async function sendAgent(
     // The answer to a message puts a new look behind the last one, which has to be told as answered before.
     const { checks } = await settleLooks($, work)
     const asked = checks.find(({ agentId }) => agentId === again)
-    const instead = asked === undefined ? null : await sendInPlace($, work, asked, e.prompt)
-    if (instead !== null) return { deny: instead }
+    if (asked !== undefined && (await goesInstead($, work, asked))) return { deny: await wordInstead($, work, asked, e.prompt) }
     // In a review of two commits the agent itself has taken its copy to the later one.
     if (work.kind === 'build') {
       const brought = await bringCopy($, work.folder, again)
-      if ('refusal' in brought) return { deny: brought.refusal }
+      if ('refusal' in brought) {
+        // What it was asked is how the work is made, and somebody in its place would count as one who checked it.
+        const isAlone = asked === undefined || asked.errand === 'made'
+        return { deny: isAlone ? brought.refusal : await wordInstead($, work, asked, e.prompt) }
+      }
       commit = brought.commit
     }
   }
@@ -79,12 +82,16 @@ export async function sendAgent(
 }
 
 /**
- * The call of somebody fresh in place of an agent that costs more to wake, with the message kept for that one, or `null` where
- * the message goes out: also where nothing changed since that agent looked, since it is then a question on what it found.
+ * Whether somebody fresh goes out in place of an agent that gets a message. Where nothing changed since that agent looked, the
+ * message is a question on what it found.
  */
-async function sendInPlace($: EngineInterface, work: Work, check: Check, message: string): Promise<string | null> {
-  if (work.kind !== 'build' || check.looks.at(-1)?.commit === (await commitAt($, work.folder, 'HEAD'))) return null
-  if (!(await isToBeReplaced($, check))) return null
+async function goesInstead($: EngineInterface, work: Work, check: Check): Promise<boolean> {
+  if (work.kind !== 'build' || check.looks.at(-1)?.commit === (await commitAt($, work.folder, 'HEAD'))) return false
+  return isToBeReplaced($, work, check)
+}
+
+/** The call of somebody fresh in place of an agent that has checked, with the message kept for that one. */
+async function wordInstead($: EngineInterface, work: Work, check: Check, message: string): Promise<string> {
   const { text } = await maskWords($, message)
   await changeText($, messageFile(await workFolder($, work.name), check.agentId), () => `${text.trim()}\n`)
   const said = checkTexts.rests(check.agentId, await callInPlace($, work, check, true))
@@ -120,9 +127,10 @@ async function startCheck(
 
 /** What the lines behind the order of a new agent send it out for. */
 function errandIn(prompt: string, checks: readonly Check[]): Pick<Check, 'errand' | 'inPlaceOf'> {
-  const errand = /^How is it made\?/m.test(prompt) ? 'made' : /^Make this happen:/m.test(prompt) ? 'harm' : 'all'
-  const [, before] = /^This check takes the place of (\S+)\. /m.exec(prompt) ?? []
-  return { errand, inPlaceOf: checks.find(({ agentId }) => agentId === before)?.agentId ?? null }
+  const lines = prompt.split('\n')
+  const holds = (opening: string): boolean => lines.some((line) => line.startsWith(opening))
+  const errand = holds(errandLines.made) ? 'made' : holds(errandLines.harm) ? 'harm' : 'all'
+  return { errand, inPlaceOf: checks.find(({ agentId }) => holds(placeLine(agentId)))?.agentId ?? null }
 }
 
 /** So Claude Code opens its own note in auto mode where an agent ended without handing its report over. */
@@ -159,17 +167,10 @@ export async function takeReport($: EngineInterface, { agentId, subagentType, st
   // Claude Code takes an agent off its list about a minute after its end, and the figure goes with it.
   const tokens = (await findAgent($, agentId))?.tokenCount || null
   noteAnswer(agentId)
-  await changeLook($, work, agentId, () => ({ status: kept, tokens }))
+  await changeLook($, work, agentId, { status: kept, tokens })
 }
 
 /** Changes the last look of an agent, where the work has one of it. */
-async function changeLook($: EngineInterface, work: Work, agentId: string, change: () => Partial<Look>): Promise<void> {
-  await changeWork($, work.name, ({ checks }) => ({
-    checks: checks.map((one) => {
-      const last = one.looks.at(-1)
-      return one.agentId !== agentId || last === undefined
-        ? one
-        : { ...one, looks: [...one.looks.slice(0, -1), { ...last, ...change() }] }
-    }),
-  }))
+async function changeLook($: EngineInterface, work: Work, agentId: string, change: Partial<Look>): Promise<void> {
+  await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, (id) => id === agentId, change) }))
 }

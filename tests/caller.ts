@@ -3,6 +3,7 @@
 import type { AgentStatus, On } from 'claude-code'
 import { mock } from 'claude-code/testing'
 import type { Check, Look, Work } from '../mod/core/work.ts'
+import type { AskedPage } from '../mod/io/asked.ts'
 import type { Fault } from '../mod/io/fault.ts'
 import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
@@ -63,6 +64,12 @@ export const checkRecord = (change: Partial<Check> = {}): Check => ({
 })
 
 export const recordPath = `${data}/works/shop/work.json`
+
+const pageItem = { kind: 'choose', question: 'Which corner?', number: 1, options: [{ name: 'Round' }, { name: 'Square' }] } as const
+const pageRound = { round: 1, at, title: 'The shop', file: '/pages/k3f2-1.html', items: [pageItem], answers: null, isSettled: false }
+const page: AskedPage = { page: 'k3f2', link: 'https://claude.ai/artifact/k3f2', rounds: [pageRound] }
+/** The work's page "The shop" on the person's account, where one question waits for them. */
+export const pageThatWaits = { [`${data}/works/shop/pages/k3f2.json`]: JSON.stringify(page) }
 
 /** An agent as Claude Code lists it. */
 interface Listed {

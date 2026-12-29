@@ -19,7 +19,8 @@ test('a conversation that comes back gets the tools where it still holds its wor
   expect(await offered({}, 'shop')).toBe(true)
   expect(await offered({}, null)).toBe(false)
   expect(await offered(taken, 'shop')).toBe(false)
-  expect(await offered({ endedAt: '2026-01-02T04:00:00.000Z' }, 'shop')).toBe(false)
+  // They answer the closing message here, and what they then have pushed is looked through.
+  expect(await offered({ endedAt: '2026-01-02T04:00:00.000Z' }, 'shop')).toBe(true)
 })
 
 test('a rewind behind `open` keeps the work, and a clear leaves it to be taken up again', async () => {

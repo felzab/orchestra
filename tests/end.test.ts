@@ -4,7 +4,7 @@ import type { Check, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 0, 2, 4, minute)).toISOString()
@@ -151,12 +151,13 @@ test('a conversation that no longer holds the work ends nothing', async () => {
   expect(await end($, { endsWork: 'Enough.' })).toEqual({ isDone: false, text: endTexts.noWork })
 })
 
-test('a question that they have not answered is named at the end, and nothing that is written down holds a key', async () => {
+test('a page and a question that they have not answered are named at the end, and nothing that is written down holds a key', async () => {
   const { $, files, record } = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
   const asked = { at: at(0), by: 'dialog', key: 'k', question: 'Which colour?', words: null }
   files.set(`${data}/works/shop/answers.jsonl`, `${JSON.stringify(asked)}\n`)
+  for (const [path, page] of Object.entries(pageThatWaits)) files.set(path, page)
   const key = `ghp_${'a1B2'.repeat(9)}`
   const { text } = await end($, { leftToDo: `Take back ${key}.`, nextStage: `Use ${key}.` })
-  expect(text).toContain(endTexts.waiting(['Which colour?']))
+  expect(text).toContain(endTexts.waiting([endTexts.page('The shop', 'https://claude.ai/artifact/k3f2'), 'Which colour?']))
   expect(JSON.stringify(record()).includes(key)).toBe(false)
 })

@@ -1,8 +1,8 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
-import { linesOfOwnSize } from '../core/check.ts'
+import { errandLines, linesOfOwnSize, placeLine } from '../core/check.ts'
 
 /** The line behind the prompt by which one harm alone is given. */
-const harmLine = 'Make this happen: '
+const harmLine = `${errandLines.harm} `
 
 /** Behind what has a small wish looked at. */
 const ofOwnSize = `Where the wish changes more than about ${String(linesOfOwnSize)} lines, call end first, which gives the call of a whole check.`
@@ -22,15 +22,17 @@ export const checkTexts = {
     ].join('\n'),
   /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
   furtherPart: 'What stood before was checked. Read first what came since, and then try whether each thing they asked for before still works.',
-  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake. `errandIn` in mod/events/checks.ts reads the first sentence. */
+  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake.*/
   inPlace: (agentId: string, reports: readonly string[], message: string | null): string =>
-    `This check takes the place of ${agentId}. What that one found stands in ${listed(reports)}. ` +
+    `${placeLine(agentId)} What that one found stands in ${listed(reports)}. ` +
     (message === null ? '' : `The message to it is yours now: ${message}. `) +
     'Check what changed since the state before, and what the change broke elsewhere. The rest was checked, so read of it only what this needs.',
   missingHarm: `${harmLine}I am told that everything is finished, although something I asked for is missing and nobody says so.`,
 
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
+  isChecking:
+    'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */
   sendWish: (agentId: string, answers: string): string =>
     `Once the wish is built and committed, send ${agentId}, who knows the work, this one message in place of a check: ` +
@@ -44,8 +46,7 @@ export const checkTexts = {
   nothingToCheck:
     'This check has nothing to look at, since no commit changed anything. Commit the result, or write behind the prompt where it stands, and make the same call again.',
   rests: (agentId: string, call: string): string =>
-    `The message was not sent: ${agentId} answered more than five minutes ago and has read much, so waking it costs more than a fresh agent. ` +
-    `Make this call in its place, which holds your message:\n${call}`,
+    `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */
   sameHarm: `Put the line "${harmLine}" of its first call behind the prompt.`,
 
