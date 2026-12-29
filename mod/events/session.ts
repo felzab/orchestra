@@ -1,6 +1,5 @@
 // The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
-import { checkType } from '../core/names.ts'
 import { answersFile, holderOf } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
 import { settleLooks } from '../io/looks.ts'
@@ -42,13 +41,16 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   const read = await readWork($, name)
   if (read.kind !== 'found') return
   const work = read.value
-  if (holderOf(work) === (await $.session.id())) {
+  const own = await $.session.id()
+  if (holderOf(work) === own) {
     if (work.endedAt === null) await settleLooks($, work)
     return
   }
   if ((await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })).value === true) return
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-  const running = (await $.agent.list()).filter(({ type, status }) => type === checkType && !hasEnded(status))
+  // A branch of the conversation holds the work no more either, and the agents of the one it came from go on.
+  const isOwn = (id: string): boolean => work.checks.some(({ agentId, startedIn }) => agentId === id && startedIn === own)
+  const running = (await $.agent.list()).filter(({ id, status }) => isOwn(id) && !hasEnded(status))
   for (const { id } of running) await stopOne($, id)
   const said = sessionTexts.wentOn(name, work.title, running.length)
   $.ui.log(said, { to: 'transcript' })

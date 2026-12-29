@@ -102,11 +102,13 @@ test('a dear agent is woken within five minutes of its answer and no later', asy
   expect(await asked(6, null)).toBe(true)
 })
 
-test('what they agreed to is written down', async () => {
+test('what they agreed to is written down, without a key in it', async () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`
   const { $, files } = inProject(makeCaller())
-  await open($, { work: 'shop', agreed: 'First the till, then the letters.' })
+  await open($, { work: 'shop', agreed: `First the till, with ${key}.` })
   const line = JSON.parse(files.get(`${data}/works/shop/answers.jsonl`) ?? '') as unknown
-  expect(line).toMatchObject({ by: 'agreed', words: 'First the till, then the letters.' })
+  expect(line).toMatchObject({ by: 'agreed', words: expect.stringContaining('First the till') })
+  expect(JSON.stringify(line).includes(key)).toBe(false)
 })
 
 test('a new work keeps the branch that the folder stood on, and a later wish on its own branch the first one', async () => {

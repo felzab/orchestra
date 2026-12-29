@@ -187,3 +187,17 @@ test('a check without a copy of the project gets the right call, and one with no
   expect(await refusal({ ...given, prompt: `${prompt}\nIt stands in /shop/out.` })).toBe(null)
   expect(await refuseCall(makeCaller({ work: {} }).$, given as unknown as ToolCallInput)).toBe(null)
 })
+
+test('neither an answer nor a message that is kept holds a key', async () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  const answered = checked()
+  await sendAgent(answered.$, spawned, started)
+  await answered.report(`The page shows ${key}.`)
+  const kept = corrected('all', { answeredAt: '2026-01-02T02:00:00.000Z', tokens: 200_000 })
+  await sendAgent(kept.$, { ...messaged, prompt: `Look for ${key}.` }, started)
+  const files = [answered.filed(), kept.files.get(`${data}/works/shop/reports/a1.message.md`)]
+  expect(files.map((text) => [text === undefined, text?.includes(key)])).toEqual([
+    [false, false],
+    [false, false],
+  ])
+})

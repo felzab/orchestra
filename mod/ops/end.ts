@@ -5,6 +5,8 @@ import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
+import { findWaitingPages } from '../io/asked.ts'
+import { findOpenDialogs } from '../io/away.ts'
 import { sayEnding } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
 import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
@@ -85,10 +87,14 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   }
   if ((await changeWork($, work.name, () => fields)) === null) return refuse(endTexts.takenOver)
 
+  const [pages, questions] = await Promise.all([findWaitingPages($, work.name), findOpenDialogs($, work)])
+  const waiting = [...pages.map(({ title, at }) => endTexts.page(title, at)), ...questions.flatMap(({ question }) => question ?? [])]
+
   const week = await readWeek($)
   const said = [
     endTexts.ended(work.name),
     ...(await sayChecked($, work, unchecked)),
+    waiting.length === 0 ? null : endTexts.waiting(waiting),
     loose.length === 0 ? null : endTexts.loose(loose),
     // Below the share it began with stands another week.
     week.kind === 'read' && work.weekAt !== null && week.percent >= work.weekAt ? endTexts.ofWeek(week.percent - work.weekAt) : null,

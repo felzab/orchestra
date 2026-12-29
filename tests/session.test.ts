@@ -47,18 +47,21 @@ function kept() {
 }
 
 test('once another conversation has the work, this one says so a single time and stops its agents', async () => {
-  const { $, agents, logged, appended } = makeCaller({ work: taken })
+  // The agent `a4` went out from the conversation that this one is a branch of.
+  const checks = [checkRecord(), checkRecord({ agentId: 'a3' }), checkRecord({ agentId: 'a4', startedIn: 'another' })]
+  const { $, agents, logged, appended } = makeCaller({ work: { ...taken, checks } })
   agents.push(
     { id: 'a1', type: 'orchestra:check', status: 'running' },
     { id: 'a2', type: 'Explore', status: 'running' },
     { id: 'a3', type: 'orchestra:check', status: 'idle' },
+    { id: 'a4', type: 'orchestra:check', status: 'running' },
   )
   await beginTurn($)
   await beginTurn($)
   const said = sessionTexts.wentOn('shop', 'the till', 1)
   expect(shownIn({ logged })).toEqual([said])
   expect(appended).toEqual([{ text: sessionTexts.wentOnForModel(said) }])
-  expect(agents.map(({ status }) => status)).toEqual(['killed', 'running', 'idle'])
+  expect(agents.map(({ status }) => status)).toEqual(['killed', 'running', 'idle', 'running'])
 })
 
 test('a turn of the conversation that holds the work says nothing, and writes down which looks are answered', async () => {

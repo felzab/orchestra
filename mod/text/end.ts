@@ -23,6 +23,9 @@ export const endTexts = {
   /** `count` is `null` where Git counts no lines in a file that changed. */
   since: (count: number | null, files: number, isChecked: boolean): string =>
     `Since ${isChecked ? 'then' : 'the start'} ${count === null ? '' : `${lines(count)} in `}${files === 1 ? '1 file' : `${String(files)} files`} changed, which nobody has looked at. Say so.`,
+  page: (title: string, at: string): string => `the page "${title}" at ${at}`,
+  /** What they have not answered yet. */
+  waiting: (asked: readonly string[]): string => `Still waiting for an answer of theirs, so name it: ${asked.join('; ')}`,
   loose: (files: readonly string[]): string => `In no commit, and looked at by nobody: ${listed(files)}.`,
   /** `share` is in points of the week. */
   ofWeek: (share: number): string =>

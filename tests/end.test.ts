@@ -150,3 +150,13 @@ test('a conversation that no longer holds the work ends nothing', async () => {
   const { $ } = built([3], () => ({ conversations: [me, 'another'] }))
   expect(await end($, { endsWork: 'Enough.' })).toEqual({ isDone: false, text: endTexts.noWork })
 })
+
+test('a question that they have not answered is named at the end, and nothing that is written down holds a key', async () => {
+  const { $, files, record } = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
+  const asked = { at: at(0), by: 'dialog', key: 'k', question: 'Which colour?', words: null }
+  files.set(`${data}/works/shop/answers.jsonl`, `${JSON.stringify(asked)}\n`)
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  const { text } = await end($, { leftToDo: `Take back ${key}.`, nextStage: `Use ${key}.` })
+  expect(text).toContain(endTexts.waiting(['Which colour?']))
+  expect(JSON.stringify(record()).includes(key)).toBe(false)
+})
