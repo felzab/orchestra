@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import * as log from '../core/push-log.ts'
 import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak } from '../core/push-log.ts'
 import { type Post, type Push, pushSettings, withSettings } from '../core/pushed.ts'
-import { git, usualRemote } from './git.ts'
+import { git, unasked, usualRemote } from './git.ts'
 
 /** Git, or a file that a command names, did not give a text that has to be read. It is no fault of orchestra's. */
 export class Unread extends Error {}
@@ -111,8 +111,7 @@ async function knownThere(
   // Where no remote has that name it is the address itself.
   const [address, second] = urls.kind === 'done' ? linesOf(urls.printed) : [remote]
   if (address === undefined || second !== undefined) return []
-  // Nobody is asked for a password here.
-  const init = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: longestAnswer }
+  const init = { env: unasked, timeoutMs: longestAnswer }
   const there = await git($, folder, [...own, 'ls-remote', '--heads', '--tags', address], init).catch(() => null)
   return there?.kind !== 'done' ? [] : [...there.printed.matchAll(/^(\w{40,})\t/gm)].map(([, id = '']) => id)
 }
