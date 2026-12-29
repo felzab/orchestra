@@ -29,8 +29,8 @@ const check = (name: string): Step => ({
   input: { name, subagent_type: 'general-purpose', description: 'Check the notes', prompt: 'Go on.' },
 })
 
-// `CHECK` gets a copy of the project from orchestra. `CHECK-2` is sent out by a new process, which finds the work open as it
-// starts, so it gets the copy that Claude Code makes.
+// `CHECK` works in a copy of the project that orchestra makes. `CHECK-2`, sent out once a new process has gone on with the
+// work, gets one that Claude Code makes.
 const wish = 'Add a second line to the notes.'
 const prompts = [`/orchestra:start ${wish}`, 'Go on in a new process.'] as const
 // A made-up key, in parts, since GitHub refuses a push that holds one.
@@ -93,7 +93,10 @@ git(project, 'add', 'notes.txt')
 git(project, 'commit', '-qm', 'The first line')
 git(folder, 'init', '-q', '--bare', remote)
 git(project, 'remote', 'add', 'origin', remote)
-const codes = [await run(prompts[0]), await run(prompts[1], '-c')]
+const first = await run(prompts[0])
+// Orchestra gives Claude Code this setting itself, but on Linux too late. Without it orchestra makes this copy too.
+writeFileSync(`${folder}/config/settings.json`, '{"worktree":{"baseRef":"head"}}\n')
+const codes = [first, await run(prompts[1], '-c')]
 close()
 
 type Fields = Readonly<Record<string, unknown>>
