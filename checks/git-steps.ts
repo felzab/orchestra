@@ -1,7 +1,7 @@
 // Holds the made-up git of the tests to the real one: the same steps in a scratch repository and in tests/git.ts end with
 // the same exit code, but where git changed it between releases, and leave the same status and files, and what a program
 // reads of an answer is the same. Git's wording is compared nowhere, since it changes with the release. A call at which the
-// made-up one throws has no step here: its case is in tests/git.test.ts.
+// made-up one throws has no step here.
 //
 // The steps themselves stand in the files git-*.check.ts beside this one, which Node's runner starts side by side.
 
