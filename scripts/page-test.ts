@@ -450,7 +450,8 @@ try {
   const file = join(folder, 'page.html')
   const browser = findBrowser()
   type(folder, `/orchestra:do open work=website kind=research request='["Look at the website."]'`)
-  const page = show(folder, planItems(folder))
+  // Inside the project, since `show` takes no picture that Claude Code would ask about.
+  const page = show(folder, planItems(join(folder, 'run', 'work')))
   const answers = show(folder, planAnswers())
   for (const opening of openings) {
     writeFileSync(file, addParts(opening.state?.endsWith('with answers') === true ? answers : page, opening))
