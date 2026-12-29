@@ -1,5 +1,6 @@
 // What `begin` and `open` say of a work.
 import type { Level, Work } from '../core/work.ts'
+import { awayTexts } from './away.ts'
 
 /** A moment on this computer's clock, for the middle of a sentence. */
 export function moment(at: string): string {
@@ -64,6 +65,8 @@ export const workTexts = {
   // What a new work has to settle first
   nothingFirst: 'Nothing has to be settled before a new work here.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works, so give no other one in way unless they ask for it.`,
+  /** `wrong` holds a sentence for each value in the settings files that does not count. */
+  wrongSettings: (wrong: readonly string[]): string => `Tell them in your first reply: ${wrong.join(' ')}`,
   loose: (files: readonly string[]): string =>
     `In no Git commit here: ${listed(files)}. They are the person's, or an earlier work left them half made. Leave each as it is and in no commit of yours, and name in the closing message those that touch this work.`,
   /**
@@ -101,6 +104,12 @@ export const workTexts = {
   wasChecked: (reports: readonly string[]): string =>
     `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,
   needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, call open again with "build" in kind.',
+  /** What the person is shown as a new work begins. `isAsked` is whether Claude Code asks them about each command. */
+  begins: (isAsked: boolean): string =>
+    `Before you leave, press "${awayTexts.button.leave}" above the message box or type /orchestra:away.` +
+    (isAsked
+      ? ' Claude Code will often ask for your permission: it asks less once you choose "Auto" under the message box, or by Shift+Tab in a terminal.'
+      : ''),
   goesOnShown: 'Your stop is over: orchestra goes on with the work.',
 }
 

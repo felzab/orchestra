@@ -2,9 +2,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Check, Work } from '../mod/core/work.ts'
 import { open, type OpenInput } from '../mod/ops/open.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, shownIn, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const later = new Date(now + 3_600_000).toISOString()
@@ -122,6 +123,29 @@ test("a branch of the person's own keeps its name, and the work and its branch g
     expect([state.get('heldWork'), record('shop2').name]).toEqual(['shop2', 'shop2'])
     expect([text.includes(workTexts.nameTaken('shop', 'shop2')), text.includes('-c shop2 ')]).toEqual([true, true])
   }
+})
+
+test('whoever takes over a work hears that its person counts as away, and the conversation that had it does not', async () => {
+  const awaySince = '2026-01-02T03:00:00.000Z'
+  const opened = async (work: Partial<Work>) =>
+    (await open(inProject(makeCaller({ work })).$, { work: 'shop' })).text.includes(awayTexts.forClaude(awaySince))
+  expect(await opened({ conversations: ['another'], awaySince })).toBe(true)
+  expect(await opened({ awaySince })).toBe(false)
+  expect(await opened({ conversations: ['another'] })).toBe(false)
+})
+
+test('the person is shown once how they leave, and where Claude Code asks for each permission how it asks less', async () => {
+  const shown = async (mode: string, work?: Partial<Work>) => {
+    const engine = inProject(makeCaller(work === undefined ? {} : { work }))
+    engine.state.set('mode', mode)
+    await open(engine.$, { work: 'shop' })
+    return shownIn(engine)
+  }
+  expect(await shown('default')).toEqual([workTexts.begins(true)])
+  expect(await shown('acceptEdits')).toEqual([workTexts.begins(true)])
+  expect(await shown('auto')).toEqual([workTexts.begins(false)])
+  expect(await shown('default', {})).toEqual([])
+  expect(await shown('default', { endedAt: later })).toEqual([])
 })
 
 test("a name that somebody else's ended work has gets the next number, and one that is open or waits for its stage is meant", async () => {

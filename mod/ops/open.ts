@@ -21,6 +21,7 @@ import { readSettings } from '../io/settings.ts'
 import { addLines, FileTrouble, findLastWork, readWork, takeWork, workFolder } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
+import { awayTexts } from '../text/away.ts'
 import { checkTexts } from '../text/check.ts'
 import { workTexts } from '../text/work.ts'
 
@@ -141,9 +142,14 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     await addLines($, path, [line])
   }
   if (old?.stoppedAt != null) $.ui.log(workTexts.goesOnShown, { to: 'transcript' })
+  if (old === null) {
+    const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
+    $.ui.log(workTexts.begins(mode === 'default' || mode === 'acceptEdits'), { to: 'transcript' })
+  }
   const isChecking = await isWholeChecked($, work)
   // A check that is still to go out covers such a wish too.
   const isUnseen = levelOf(input, set) === 'unchecked' && (isChecking || looksAtWish(work).length > 0)
+  const isTakenOver = old !== null && holderOf(old) !== own
   said.push(
     isOpen
       ? isWish
@@ -156,6 +162,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     await askCredits($, work),
     // A stage is far larger than a wish that somebody who knows the work looks at.
     isChecking ? checkTexts.isChecking : await sayCheck($, work, old !== null && old.nextStage !== null),
+    isTakenOver && work.awaySince !== null ? awayTexts.forClaude(work.awaySince) : null,
   )
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
 }

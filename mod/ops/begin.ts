@@ -103,7 +103,8 @@ async function sayBeforeNew(
   const others = waiting.filter((work) => !isOpenHere(work))
   const last = here.find(({ endedAt, isGivenUp }) => endedAt !== null && !isGivenUp)
   const loose = await looseFiles($, folder)
-  const { values } = await readSettings($, folder, null)
+  const { values, person, project } = await readSettings($, folder, null)
+  const wrong = [...person.wrong, ...project.wrong]
   const week = await readWeek($)
   return [
     ...(await Promise.all(others.map((work) => sayOther($, work, true)))),
@@ -111,6 +112,7 @@ async function sayBeforeNew(
     others.length === 0 ? null : workTexts.goesOnWaiting(others.map(({ name }) => name)),
     await sayStanding($, folder, last ?? null),
     loose.length === 0 ? null : workTexts.loose(loose),
+    wrong.length === 0 ? null : workTexts.wrongSettings(wrong),
     values.thoroughness === 'auto' ? null : workTexts.levelSet(values.thoroughness),
     workTexts.figures(await readTier($)),
     week.kind === 'read' ? workTexts.leftOfWeek(week.percent, values.usageStopPercent) : null,
