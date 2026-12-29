@@ -12,6 +12,7 @@ import { begin, beginForm } from '../ops/begin.ts'
 import { config, configForm } from '../ops/config.ts'
 import { end, endForm } from '../ops/end.ts'
 import { gate, gateForm } from '../ops/gate.ts'
+import { issue, issueForm, type IssueInput } from '../ops/issue.ts'
 import { open, openForm, type OpenInput } from '../ops/open.ts'
 import { show, showForm } from '../ops/show.ts'
 import { toolTexts } from '../text/tools.ts'
@@ -30,6 +31,7 @@ function toolsOf($: EngineInterface): readonly Tool[] {
     { ...gateForm, run: () => gate($) },
     { ...endForm, run: (input) => end($, input) },
     { ...configForm, run: (input) => config($, input) },
+    { ...issueForm, run: (input) => issue($, input as unknown as IssueInput) },
   ]
 }
 
