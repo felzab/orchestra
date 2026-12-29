@@ -157,7 +157,7 @@ const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end: null,
-  way: 'thorough',
+  way: 'simple',
   wayReason: null,
   stoppedAt: null,
   ...change,

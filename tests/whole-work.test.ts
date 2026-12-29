@@ -757,7 +757,7 @@ test('where a mistake does harm a second agent is asked for, and where only word
   expect((await more.call('end')).exitCode).toBe(1)
 })
 
-test('that only words change covers that wish alone, and nobody checks it whatever level the person set', async () => {
+test('that only words change covers that wish alone, and nobody checks it unless the person set the level thorough', async () => {
   for (const way of ['simple', 'thorough']) {
     const folder = folderOf()
     await folder.call('open', { ...wish, way })
@@ -774,6 +774,17 @@ test('that only words change covers that wish alone, and nobody checks it whatev
   await folder.call('open', { work: 'shop', request: ['Write Members in place of People.'], unchecked: true })
   expect(folder.work().sessions[1]?.way).toBe('quick')
   expect((await folder.call('end')).exitCode).toBe(0)
+
+  // Such a wish keeps the level its session has.
+  for (const [set, exitCode] of [['auto', 0], ['thorough', 1]] as const) {
+    const under = folderOf()
+    under.files.set(`${data}/my-settings.json`, JSON.stringify({ thoroughness: set }))
+    await checked(under, 'It adds up.')
+    await under.wait()
+    await under.call('open', { work: 'shop', request: ['Make the button blue.'], way: 'simple', unchecked: true })
+    under.change('till.ts', lines(4))
+    expect([set, under.work().sessions[0]?.way, (await under.call('end')).exitCode]).toEqual([set, 'simple', exitCode])
+  }
 })
 
 test('a later wish goes on with a work that ended here at a level of its own, and in one message to whoever checked it', async () => {

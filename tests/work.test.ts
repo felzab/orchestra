@@ -123,10 +123,10 @@ test('a new work is written whole, with the request in the words of the person',
   expect(logOf(folder)).toMatchObject([{ kind: 'opened', session: 'shop-1' }])
 })
 
-test('a session is checked at the level thorough unless told otherwise', async () => {
+test('a session is checked at the level simple unless told otherwise', async () => {
   const folder = folderOf()
   await call(folder, 'open', newShop)
-  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', way: 'thorough', wayReason: null }])
+  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', way: 'simple', wayReason: null }])
 })
 
 test('fields that make no work are malformed and change nothing', async () => {

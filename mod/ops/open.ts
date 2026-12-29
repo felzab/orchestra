@@ -70,12 +70,12 @@ export function open($: EngineInterface): Operation {
         way: {
           enum: levels,
           description:
-            'The level the work is checked at. Without it, the one the person set, or else thorough. With a later instruction, the level from then on.',
+            'The level the work is checked at. Without it, the one the person set, or else simple. With a later instruction, the level from then on.',
         },
         unchecked: {
           type: 'boolean',
           description:
-            `True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about ${String(linesOfOwnSize)} lines change, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.`,
+            `True where only a few words or a single thing of the look change and a mistake shows at once, and no number that something reckons with, so that nobody checks it, unless more than about ${String(linesOfOwnSize)} lines change. It covers this request alone, and counts for nothing beside the level thorough or where the person set that one.`,
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         place: {
@@ -124,15 +124,18 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
-  const isUnchecked = given.unchecked === true && given.way !== 'thorough'
-  const way = isUnchecked ? 'quick' : (given.way ?? (await readLevel($, call, given.work)))
+  const set = await readLevel($, call, given.work)
+  const isSmall = given.unchecked === true && given.way !== 'thorough'
+  // Beside `unchecked` the page of the start has `simple` for each small change, so it is no choice against what they set.
+  const chosen = isSmall ? undefined : given.way
+  const way = isSmall && set !== 'thorough' ? 'quick' : (chosen ?? set)
   const { work: name, kind = null, request, wayReason = null } = given
-  return openWork($, call, { name, kind, request, isLevelGiven: given.way !== undefined, way, wayReason })
+  return openWork($, call, { name, kind, request, isLevelGiven: chosen !== undefined, way, wayReason })
 }
 
-/** The level the person set, for this work before all of theirs. `auto` leaves the choice to the call, which made none. */
+/** The level the person set, for this work before all of theirs. `auto` leaves the choice to the call, and without one it is `simple`. */
 async function readLevel($: EngineInterface, call: Call, work: string): Promise<Level> {
-  return (await readSettings($, call, work)).inForce.thoroughness.value === 'simple' ? 'simple' : 'thorough'
+  return (await readSettings($, call, work)).inForce.thoroughness.value === 'thorough' ? 'thorough' : 'simple'
 }
 
 // A new work
