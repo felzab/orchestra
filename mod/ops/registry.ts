@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
 import type { Answer, Caller, DispatchHold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
 import { answers } from './answers.ts'
-import { away } from './away.ts'
+import { away, back } from './away.ts'
 import { begin } from './begin.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
@@ -36,6 +36,7 @@ function operations($: EngineInterface): readonly Operation[] {
     show($),
     answers($),
     away($),
+    back($),
     stop($),
     gate($),
     end($),

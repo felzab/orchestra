@@ -51,7 +51,7 @@ function findQuestions({ session, isAway, entries, helpers, running }: DueFacts)
 
 /**
  * The work that is left lying while the person is away: nobody runs whose end would wake the conversation. It is due anew
- * with each word by which they leave.
+ * each time they leave.
  */
 function findAlone({ session, isAway, running, log }: Omit<DueFacts, 'isWeekHeld'>): readonly Due[] {
   if (!liesStill({ session, isAway, running }) || log === null) return []

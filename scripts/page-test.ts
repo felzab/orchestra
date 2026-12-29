@@ -10,7 +10,10 @@
 // The parts run in a copy of the page, and no test code stands in the page itself.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
@@ -64,13 +67,12 @@ function type(folder: string, command: string, ...flags: readonly string[]): str
 
 /** Has `show` build the next round of the page in the conversation that `open` began, and gives the page. */
 function show(folder: string, items: readonly PageItem[]): string {
-  // Each fixed word is a planted one, so that a word written into the template is told from it.
-  const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
-  const fields = `words='${JSON.stringify(Object.fromEntries(words))}' items='${JSON.stringify(items)}'`
-  const told = type(folder, `/orchestra:do show title="The new website" language=de ${fields}`, '-c')
+  const told = type(folder, `/orchestra:do show title="The new website" language=en-GB items='${JSON.stringify(items)}'`, '-c')
   const path = / is built: (.+\.html)$/m.exec(told)?.[1]
   if (path === undefined) throw new Error(`show named no page:\n${told}`)
-  return readFileSync(path, 'utf8')
+  // Each fixed word becomes a planted one, so that a word written into the template is told from it.
+  const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
+  return readFileSync(path, 'utf8').replace(JSON.stringify(fixedWords), JSON.stringify(Object.fromEntries(words)))
 }
 
 /** The items whose answers are the block of tests/blocks.ts. */
@@ -131,7 +133,7 @@ function planItems(folder: string): readonly PageItem[] {
       kind: 'choose',
       question: 'How do guests ask? <img src=x onerror=x()>',
       options: [
-        { name: 'Per Formular', meaning: 'With a form', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.' }] },
+        { name: 'Per Formular', meaning: 'With a form', language: 'de', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.', language: 'de-AT' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
         { name: 'By phone', line: 'In the hours named.' },
       ],
@@ -152,10 +154,11 @@ function planItems(folder: string): readonly PageItem[] {
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.`, problem: 'A guest who has booked stands in the cold.', example: 'A family books in October.\nhttps://example.org/heating' },
+    { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
       kind: 'approve',
       question: 'And this answer to late guests?',
-      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', where: 'The answer' }],
+      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', language: 'de', where: 'The answer' }],
     },
   ]
 }
@@ -183,7 +186,7 @@ function addParts(page: string, { parts, state }: Opening): string {
     const texts = [JSON.stringify(seen), JSON.stringify(wanted)]
     if (texts[0] !== texts[1]) misses.push({ name, seen: String(texts[0]), wanted: String(texts[1]) })
   }
-  const width = innerWidth
+  const size = [innerWidth, innerHeight]
   addEventListener('error', ({ message }) => misses.push({ name: 'no script of the page fails', seen: message, wanted: '' }))
   addEventListener('unhandledrejection', ({ reason }) => misses.push({ name: 'no script of the page fails', seen: String(reason), wanted: '' }))
   try {
@@ -191,7 +194,7 @@ function addParts(page: string, { parts, state }: Opening): string {
   } catch (error) {
     misses.push({ name: 'the parts run to their end', seen: String(error), wanted: '' })
   }
-  document.body.dataset.found = encodeURIComponent(JSON.stringify({ width, count, misses, words: [...seenWords] }))
+  document.body.dataset.found = encodeURIComponent(JSON.stringify({ size, count, misses, words: [...seenWords] }))
 }, { once: true })</script>`
 }
 
@@ -216,9 +219,9 @@ function findBrowser(): string {
 
 /** What the parts found at one width. The exit code of the browser says nothing of it, so a missing result is a miss. */
 function open(browser: string, folder: string, file: string, { width, state }: Opening): readonly Finding[] {
+  const height = 900
   const flags = [
-    ...browserFlags(system, join(folder, `profile-${String(width)}`), { width, height: 900, scale: 1 }),
-    '--host-resolver-rules=MAP * ~NOTFOUND',
+    ...browserFlags(system, join(folder, `profile-${String(width)}`), { width, height, scale: 1 }),
     // Without a budget the page is printed before anything that is written later than at once.
     '--virtual-time-budget=10000',
     '--dump-dom',
@@ -231,16 +234,16 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   })
   const found = /data-found="([^"]+)"/.exec(stdout)?.[1]
   if (found === undefined) return [{ name: 'the page gives a result within 30 seconds', seen: 'none', wanted: 'one' }]
-  const result = JSON.parse(decodeURIComponent(found)) as { width: number; count: number; misses: readonly Finding[]; words: readonly string[] }
+  const result = JSON.parse(decodeURIComponent(found)) as { size: readonly number[]; count: number; misses: readonly Finding[]; words: readonly string[] }
   for (const word of result.words) shownWords.add(word)
   console.log(`${String(width)} pixels${state === undefined ? '' : `, ${state}`}: ${String(result.count)} checks, ${String(result.misses.length)} missed`)
-  if (result.width === width) return result.misses
-  return [{ name: 'the page has the width asked for', seen: String(result.width), wanted: String(width) }, ...result.misses]
+  const [seen, wanted] = [result.size.join(' by '), `${String(width)} by ${String(height)}`]
+  return seen === wanted ? result.misses : [{ name: 'the page has the size asked for', seen, wanted }, ...result.misses]
 }
 
 /** Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. */
 function connect(browser: string, folder: string) {
-  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--host-resolver-rules=MAP * ~NOTFOUND', '--remote-debugging-pipe', 'about:blank']
+  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--remote-debugging-pipe', 'about:blank']
   const child = spawn(browser, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const [, , , commands, answers] = child.stdio as unknown as readonly [null, null, null, Writable, Readable]
   const waiting = new Map<number, (answer: Answer) => void>()
@@ -285,7 +288,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Page.navigate', { url: pathToFileURL(file).href })
 
   const evaluate = async (expression: string): Promise<unknown> => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true })
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
     if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
     return (result as { readonly value?: unknown }).value
   }
@@ -321,6 +324,27 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     const [one = '', other = ''] = [seen, wanted].map((value) => JSON.stringify(value))
     if (one !== other) findings.push({ name, seen: one, wanted: other })
   }
+
+  // A browser that no longer knows a flag of `browserFlags` says nothing, and a file that `render` draws could then tell a
+  // stranger that it was opened.
+  const server = createServer((_, response) => response.end()).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
+  const reached = await evaluate(`Promise.all([
+    fetch('${address}', { mode: 'no-cors' }).then(() => 'by a request', () => null),
+    new Promise((resolve) => {
+      const peer = new RTCPeerConnection()
+      peer.onicecandidate = ({ candidate }) => resolve(candidate?.candidate || null)
+      peer.createDataChannel('')
+      peer.setLocalDescription()
+    }),
+  ])`)
+  server.close()
+  check('a page in a file reaches no address, neither by a request nor by WebRTC', reached, [null, null])
+
+  const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
+  const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
+  check("a screen reader gets an answer's letter and its name as two words", spoken.includes('A Per Formular'), true)
 
   const cards = "document.querySelectorAll('.item')"
   const pictures = `${cards}[0].querySelector('.pictures')`
@@ -444,7 +468,9 @@ if (system === 'windows' && process.env.MSYSTEM === undefined) throw new Error('
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
 const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer)\w*|['"](touch|pointer)\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
-const folder = mkdtempSync(join(tmpdir(), 'orchestra-page-'))
+// By its real name: Windows can give a short one, such as RUNNER~1, and a Mac a link, and Claude Code then takes the pictures
+// for files outside the project.
+const folder = mkdtempSync(join(realpathSync.native(tmpdir()), 'orchestra-page-'))
 let missed = forbidden.length
 try {
   const file = join(folder, 'page.html')

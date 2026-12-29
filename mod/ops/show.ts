@@ -144,7 +144,7 @@ async function build(
       ...content,
       page,
       round,
-      words: { ...fixedWords, ...content.words },
+      words: fixedWords,
       // A digest in the place of each path, so that no path of this computer stands in a published page.
       items: numbered('file'),
       pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),

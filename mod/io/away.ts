@@ -8,7 +8,7 @@ import { readAtHand } from './at-hand.ts'
 import { logLine } from './log.ts'
 import { readForPerson } from './questions.ts'
 import { changeJson, readLines } from './store.ts'
-import { endUnwritten, nameFile } from './work.ts'
+import { endUnwritten } from './work.ts'
 
 /** How many different refused prompts are named as the person is back. The rest is a number. */
 const named = 10
@@ -50,18 +50,11 @@ export async function tellWhileAway(
 }
 
 /**
- * Ends being away, and gives what waited, written for the person on one line, or `null` where they were here. It throws
- * where `work.json` cannot be read or written, and the person then still counts as away. Where a file that may hold more
- * of what waited cannot be read, being away ends all the same, since a damaged one would keep them away for good, and the
- * line says so. `asksLater` says that no turn of Claude's follows.
+ * Ends this absence in the work of this folder, and gives what waited, written for the person on one line. It throws where
+ * `work.json` cannot be written, and the person then still counts as away. Where a file that may hold more of what waited
+ * cannot be read, being away ends all the same, since a damaged one would keep them away for good, and the line says so.
  */
-export async function endAway($: EngineInterface, scope: Scope, asksLater = false): Promise<string | null> {
-  const found = await readAtHand($, scope)
-  // Of a folder's file that cannot be read nothing is said at each prompt.
-  if (found.kind === 'unreadable' && found.of === 'work') throw new Error(nameFile(found.file))
-  if (found.kind !== 'found' || found.work.away === undefined) return null
-  const { folder } = found
-  const { away } = found.work
+export async function endAway($: EngineInterface, scope: Scope, folder: string, away: Away): Promise<string> {
   const [asked, log] = await Promise.all([readForPerson($, scope), readLines($, logFolder(folder), asLogLine)])
   const since = log.items.filter(({ at }) => Date.parse(at) >= Date.parse(away.since))
   const prompts = countPrompts(since)
@@ -75,7 +68,6 @@ export async function endAway($: EngineInterface, scope: Scope, asksLater = fals
   await logLine($, scope, 'away', { isOn: false }).catch(() => null)
   return awayTexts.back({
     questions: asked.items.length,
-    asksLater,
     prompts: prompts.slice(0, named),
     morePrompts: prompts.slice(named).length,
     isCut: asked.unreadable.length + log.unreadable.length > 0,

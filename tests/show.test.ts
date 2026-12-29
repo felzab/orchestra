@@ -73,6 +73,7 @@ test('only questions the dialog cannot put get a page', async () => {
     ['nine in words', several(9), true],
     ['a before and an after', page({ ...approval, exhibits: beforeAndAfter }), true],
     ['a drafted text to edit', page({ ...approval, exhibits: [{ text: 'Hi' }] }), true],
+    ['two drafted texts to compare', page({ ...approval, exhibits: [{ text: 'Hi' }, { text: 'Ho' }] }), true],
     ['a picture on an option', page({ ...choice, options: options(2).map((one, index) => (index === 0 ? one : { ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
     ['five options', page({ ...choice, options: options(5) }), true],
   ] as const) {
@@ -115,7 +116,6 @@ test('a conversation without a session gets no page', async () => {
 const whole: JsonObject = {
   title: 'The header',
   language: 'de-AT',
-  words: { send: 'Senden' },
   items: [
     {
       ...choice,
@@ -129,17 +129,17 @@ const whole: JsonObject = {
       problem: 'Nobody finds the search.\nSo they call.',
       example: 'A guest looks for the fee and gives up.',
       options: options(3).map((one, index): JsonObject =>
-        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.', language: 'en' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
-    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
+    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi', language: 'nl' }] },
   ],
 }
 
 test('each fault of one kind is named with its place in one answer, and nothing is written', async () => {
   const folder = shop()
   expect((await folder.ask(whole)).exitCode).toBe(0)
-  expect(folder.files.get(folder.pages()[0] ?? '')).toContain('"send":"Senden"')
+  expect(folder.files.get(folder.pages()[0] ?? '')).toContain('"language":"de-AT"')
   // Well formed, though this session has no page of that name.
   expect((await folder.ask({ page: 'k3f9', link: 'https://claude.ai/x' })).exitCode).not.toBe(2)
 
@@ -151,11 +151,10 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     // What a field shows by itself.
     [{ ...whole, title: '' }, 2, ['"title" takes']],
     [{ ...whole, language: 'German, please' }, 2, ['"language" takes']],
-    [{ ...whole, words: { sned: 'Senden' } }, 2, ['there is no field "words.sned"']],
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo' }] }),
+      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo', language: 'Dutch, please' }] }),
       2,
       [
         '"items[0].question" is missing',
@@ -164,6 +163,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
         '"items[1].options[0].name" is missing',
         '"items[1].options[0].line" takes',
         '"items[1].options[0].meaning" takes',
+        '"items[1].options[0].language" takes',
       ],
     ],
     [
@@ -202,20 +202,21 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       ['"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
     ],
     [
-      shown({ text: 'Hi', scale: 2 }, { text: 'Ho' }, { ...picture('/shop/a.png'), where: 'The top' }),
+      shown({ text: 'Hi', scale: 2 }, { ...picture('/shop/a.png'), where: 'The top' }),
       2,
-      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[2].where" does not fit', '"items[0].exhibits" takes one drafted text'],
+      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[1].where" does not fit'],
     ],
     [
       page(
-        { ...choice, options: options(2).map((one) => ({ ...one, exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi' }] })) },
-        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top' }, { text: 'Hallo', meaning: 'Hi\n' }] },
+        { ...choice, options: options(2).map((one) => ({ ...one, meaning: 'A way', exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi', language: 'de' }] })) },
+        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top', language: 'de' }, { text: 'Hallo', meaning: 'Hi\n' }] },
       ),
       2,
       [
         '"items[0].options[0].exhibits[0].meaning" needs as many lines as its "text", 2 and not 1',
         '"items[0].options[1].exhibits[0].meaning" needs as many lines',
-        '"items[1].exhibits[0].meaning" does not fit',
+        ...['items[0].options[0]', 'items[0].options[1]', 'items[1].exhibits[1]'].map((place) => `"${place}" needs "language" beside "meaning"`),
+        ...['meaning', 'language'].map((field) => `"items[1].exhibits[0].${field}" does not fit`),
         '"items[1].exhibits[1].meaning" needs as many lines as its "text", 1 and not 2',
       ],
     ],
@@ -262,7 +263,7 @@ test('the list of the fields names those inside an item too', async () => {
   const { $ } = shop()
   const { text } = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
   const inside = 'kind question short heading recommended reason entry options name line problem example exhibits file text caption scale where meaning'
-  for (const field of ['title', 'language', 'words', 'items', 'page', 'link', ...inside.split(' ')]) {
+  for (const field of ['title', 'language', 'items', 'page', 'link', ...inside.split(' ')]) {
     expect([field, new RegExp(`\\b${field}\\b`).test(text)]).toEqual([field, true])
   }
 })

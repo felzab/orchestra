@@ -20,7 +20,7 @@ export const dueTexts = {
     count === 1
       ? '1 question to the person is open and was not put to them yet.'
       : `${String(count)} questions to the person are open and were not put to them yet.`,
-  /** Once the reply to the person who leaves has ended the turn, and nobody runs. */
+  /** Once the person has left, where no turn and no agent runs. */
   alone:
     'The person is away, and this work has not ended: go on with it now to its end, without a word of theirs. An agent that their ' +
     'stop ended goes out again under a new name. Run a command that takes minutes in the foreground, with a `timeout` of up to ' +

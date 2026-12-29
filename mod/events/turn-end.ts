@@ -1,8 +1,8 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
 import type { Told } from '../../types/index.d.ts'
-import type { Run } from '../core/types.ts'
-import { findLiveSession } from '../io/at-hand.ts'
+import type { Run, Scope } from '../core/types.ts'
+import { findLiveSession, type Live } from '../io/at-hand.ts'
 import { orFault } from '../io/fault.ts'
 import { makeScope } from '../io/scope.ts'
 import { noteTold, readTold } from '../io/told.ts'
@@ -25,12 +25,9 @@ const event = 'turn.complete'
  */
 export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run: Run): Promise<void> {
   if (e.agentId !== undefined) return
-  // The state is asked before any file, so that a plain chat costs none.
-  if ((await workToLose($)) === null) return
-  const scope = await makeScope($, run)
-  run.know(scope)
-  const live = await findLiveSession($, scope)
-  if (live === null) return
+  const found = await findLive($, run)
+  if (found === null) return
+  const { scope, live } = found
   const isAnswered = e.reason === 'answer'
   const ask = { event, signal: run.signal }
   const before = await readTold($)
@@ -58,35 +55,67 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
  * and Claude Code runs one that is typed during a turn only after it.
  */
 export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<string | null> {
+  const found = await findLive($, run)
+  if (found === null || found.live.session.stoppedAt !== null) return null
+  const told = await readTold($)
+  submitBehind($, `${opening} ${estimateTexts.look}`, told, told)
+  return estimateTexts.looks
+}
+
+/**
+ * After the person left or came back while no turn runs: names what is due, as the end of a turn does, so that the work goes
+ * on or their questions come without a message of theirs. `pressed` is what stood on the button, where they pressed one.
+ */
+export async function sendDue($: EngineInterface, run: Run, pressed?: string): Promise<void> {
+  const found = await findLive($, run)
+  if (found === null) return
+  const before = await readTold($)
+  const due = await dueLine($, found.scope, found.live)
+  if (due === null) return
+  const text = `${opening} ${due}`
+  const after = await readTold($)
+  if (pressed === undefined) submitBehind($, text, before, after)
+  else void submit($, text, before, after, pressed)
+}
+
+/** The live session of the work this conversation holds, with the scope, or `null`. A plain chat asks the state alone here, and no file. */
+async function findLive($: EngineInterface, run: Run): Promise<{ readonly scope: Scope; readonly live: Live } | null> {
   if ((await workToLose($)) === null) return null
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live === null || live.session.stoppedAt !== null) return null
-  const told = await readTold($)
-  // Claude Code refuses a prompt from within the handler of a command, "it would wait on the turn this hook is holding".
+  return live === null ? null : { scope, live }
+}
+
+/**
+ * Sends the text in behind the answer to a command, since Claude Code refuses a prompt from within its handler, "it would
+ * wait on the turn this hook is holding".
+ */
+function submitBehind($: EngineInterface, text: string, before: Told, after: Told): void {
   $.clock.after(0, () => {
-    void submit($, `${opening} ${estimateTexts.look}`, told, told)
+    void submit($, text, before, after)
   })
-  return estimateTexts.looks
 }
 
 /**
  * Sends the text in, and throws nothing. One that did not go in, as where the person stopped the turn it waited behind,
  * counts as not told: what was told goes back to `before`, unless something was noted since this turn's end left it at `after`.
+ * `pressed` names the person's press this answers. Without it Claude Code drops a text that comes after they stopped a turn,
+ * until they have sent a message (`consent` of `PromptSubmitArgs` in Claude Code's declarations).
  */
 async function submit(
   $: EngineInterface,
   text: string,
   before: Told,
   after: Told,
+  pressed?: string,
 ): Promise<void> {
   // The handler's own signal says nothing of a call that outlives it.
   const { signal } = new AbortController()
   await orFault($, { event, signal }, 'send the text', async () => {
     let isIn = false
     try {
-      isIn = (await $.prompt.submit({ text })).drop === undefined
+      isIn = (await $.prompt.submit({ text, ...(pressed === undefined ? {} : { consent: pressed }) })).drop === undefined
     } finally {
       if (!isIn && JSON.stringify(await readTold($)) === JSON.stringify(after)) {
         await noteTold($, before)

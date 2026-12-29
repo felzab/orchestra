@@ -8,7 +8,8 @@ Every command of orchestra you can type, and every operation behind them: what i
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:away` | Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended, so write "I'm leaving" as a message instead and wait for the answer before you go. |
+| `/orchestra:away` | Say that you are leaving. The task goes on, and questions wait until you are back. |
+| `/orchestra:back` | Say that you are back. Claude may ask you again. |
 | `/orchestra:do` | Runs one of orchestra's operations by its name, or lists them when typed alone. |
 | `/orchestra:estimate` | Says when the work will probably be done and what it takes of your week, and has it looked over for what would make the work better or faster. `/orchestra:status` names the end without that look; for a large work it names none, so ask Claude. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
 | `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it. |
@@ -36,7 +37,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 Where an operation breaks or orchestra [does not load](state.md#where-orchestra-does-not-load), the work goes on without it. Whatever orchestra does by itself Claude can also do by hand, and it says at the end what was not recorded. What was refused stays refused, and what is for the person alone stays theirs.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`back`](#back), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -130,9 +131,8 @@ Puts decisions to the person on a page. Who may call it: Claude and you.
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
 | `title` | a text that is not empty | no | The page's title. |
-| `language` | a text | no | A language tag such as de, for the language the page is written in. en where it is left out. |
-| `words` | an object, with `send`, `copy`, `rest`, `background`, `problem`, `example`, `recommended`, `fits`, `change`, `none`, `note`, `askChange`, `askOther`, `fullSize`, `close`, `sending`, `sent`, `copied`, `copyByHand`, `tooLong`, `open`, `openCount`, `given`, `answered`, `needsYou`, `choose`, `chosen`, `overview` | no | The page's own fixed words in another language, each under its key; {n} stands for a number, or in choose and chosen for an option's letter. In English: {"send":"Send","copy":"Copy answers","rest":"Where you tap nothing, the recommendation counts.","background":"Background","problem":"The problem","example":"Example","recommended":"Recommended","fits":"Fits","change":"Change","none":"None of these","note":"Add a note","askChange":"What should change?","askOther":"What instead?","fullSize":"Full size","close":"Close","sending":"Sending","sent":"Sent","copied":"Not sent yet. Your answers are copied: paste them into the conversation.","copyByHand":"Not sent yet. Copy the text below and paste it into the conversation.","tooLong":"Too long to send, so it was copied. Paste it into the conversation.","open":"Open","openCount":"{n} open","given":"Answered","answered":"{n} answered","needsYou":"This one has no recommendation, so it needs your answer.","choose":"Choose {n}","chosen":"{n} chosen","overview":"Overview"}. |
-| `items` | a list of at least 1 entry, each an object, with `kind`, `question`, `short`, `heading`, `recommended`, `reason`, `entry`, `options`, `line`, `problem`, `example`, `exhibits` | no | The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. One of the kind approve needs line, exhibits or both. An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning). |
+| `language` | a text | no | A language tag such as de, for the language the questions are written in. en where it is left out. |
+| `items` | a list of at least 1 entry, each an object, with `kind`, `question`, `short`, `heading`, `recommended`, `reason`, `entry`, `options`, `line`, `problem`, `example`, `exhibits` | no | The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. One of the kind approve has no options and needs line, exhibits or both. An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). Up to eight items get a page only where one has a picture, a drafted text to approve or more than four options: ask others in the dialog. |
 | `page` | a text | no | The id of a page, four letters or digits, beside link alone. |
 | `link` | a text | no | The https address the page was published at, beside page alone. |
 
@@ -146,12 +146,15 @@ Records the answers the person gave on a page. Who may call it: Claude and you.
 
 ### away
 
-Notes that the person is away, or that they are back. Who may call it: Claude and you.
+Counts the person as away: the work goes on, and questions wait until they are back. Who may call it: you alone, and no script.
 
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `state` | on or off | yes | on where the person said that they go or stay away. off where they are here after all. |
-| `words` | a text | no | With on: the words by which the person said so, as they wrote them. "/orchestra:away" where they typed that alone. |
+It takes no fields.
+
+### back
+
+Counts the person as back, and names what waited for them. Who may call it: you alone, and no script.
+
+It takes no fields.
 
 ### stop
 
@@ -191,7 +194,7 @@ Renders a page to one picture for each width, and gives the path of each. Who ma
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `view` | a text that is not empty | yes | The absolute path of a local file, or an http or https address that needs no sign-in. |
+| `view` | a text that is not empty | yes | The absolute path of a local file, which is drawn without the network, or an http or https address that needs no sign-in. |
 | `widths` | a list of at least 1 entry, each a whole number from 320 to 3840 | yes | The widths the page is laid out at, in pixels, such as [390, 1280]. |
 | `height` | a whole number of at least 1 | no | The height of the window, in pixels, times "scale" at most 16384. What lies below it is not in the picture, so give a long page more. A part sized by the window, such as 100vh, grows with it, and what follows that part is in no picture. |
 | `scale` | 1 or 2 | no | How many pixels of the picture stand for one of the page. |
