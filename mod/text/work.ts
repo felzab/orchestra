@@ -54,6 +54,11 @@ export const workTexts = {
   // What `begin` answers
   oneOrNew: 'give either the "work" to go on with or "new", and not both',
   noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
+  /** In place of it, where the folder of an unfinished work is gone. */
+  folderGone: (work: string, folder: string): string =>
+    `The work "${work}" is not finished, and its folder ${folder} is no longer there. If this folder is that one, renamed or ` +
+    `moved, give it back its old name or place, or have Claude write the new path into the work's files, as ` +
+    `${statePage}#the-projects-folder-was-moved-or-renamed says. If it is another one, /orchestra:start begins a work here.`,
   severalWait:
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
   /** For the model, where the session's branch could not be checked out, before what the lifted stop had held back. */

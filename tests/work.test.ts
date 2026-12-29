@@ -507,6 +507,22 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   expect(folder.steps).toEqual([])
 })
 
+test('where nothing waits an unfinished work is named whose folder is gone and may be this one, and no other', async () => {
+  const cases: readonly (readonly [string, Partial<Work>, boolean])[] = [
+    ['renamed', { workspace: '/tea-shop' }, true],
+    ['moved', { workspace: '/old/shop' }, true],
+    ['still there', { workspace: '/till' }, false],
+    ['of another name in another place', { workspace: '/old/cafe' }, false],
+    ['over', { workspace: '/tea-shop', end: { at: before, how: 'done' } }, false],
+  ]
+  for (const [what, over, isNamed] of cases) {
+    const folder = folderOf({ [`${data}/tea/work.json`]: JSON.stringify(work([session('tea-1', 'old')], { name: 'tea', ...over })), '/till/a.txt': '' })
+    const said = isNamed ? workTexts.folderGone('tea', over.workspace ?? '') : workTexts.noneWaits
+    expect([what, (await call(folder, 'begin', {})).text.split('\n\n')[0]]).toEqual([what, said])
+    expect([what, (await call(folder, 'status', {})).text.split('\n\n')[0]]).toEqual([what, isNamed ? said : statusTexts.noWork])
+  }
+})
+
 test('for new work begin names the browser there is, or none, and nothing where the look breaks or takes long', async () => {
   const chrome = '/usr/bin/google-chrome'
   const names = renderTexts.willUse('Chrome', chrome)
