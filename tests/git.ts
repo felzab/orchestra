@@ -7,8 +7,7 @@
 // differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
 // `*` alone as a sign. And a remote is no repository of its own: it holds what was pushed to it from here.
 
-/** How a push is looked through for keys: each ref with what it points to, and a tag's message. */
-const refForm = '--format=%(objectname) %(refname)%00%(if:equals=tag)%(objecttype)%(then)%(contents)%(end)%00'
+import { refForm } from '../mod/core/push-log.ts'
 
 interface GitAnswer {
   readonly exitCode: number
