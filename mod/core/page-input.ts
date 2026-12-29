@@ -60,14 +60,15 @@ const language: Schema = { type: 'string', pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-
 const exhibits: Schema = {
   type: 'array',
   description:
-    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language.',
+    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
+    'A single drafted text to approve can be edited on the page; beside a second one the person writes what is to change. No two options show the same pictures.',
   items: {
     type: 'object',
     properties: {
       file: {
         type: 'string',
         pattern: '^(?:[A-Za-z]:[\\\\/]|/).',
-        description: 'The absolute path of a PNG, JPEG or WebP file.',
+        description: 'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
       caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
@@ -76,7 +77,7 @@ const exhibits: Schema = {
       meaning: {
         ...text,
         description:
-          "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed.",
+          "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed. It needs language beside it.",
       },
       language: { ...language, description: "The language tag of a drafted text in another language than the page's, by which a screen reader speaks it." },
     },
@@ -101,9 +102,10 @@ export const pageSchema: InputSchema = {
       minItems: 1,
       description:
         'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits. ' +
-        'One of the kind approve needs line, exhibits or both. ' +
-        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language).',
+        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. ' +
+        'One of the kind approve has no options and needs line, exhibits or both. ' +
+        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). ' +
+        'Up to eight items get a page only where one has a picture, a drafted text to approve or more than four options: ask others in the dialog.',
       items: {
         type: 'object',
         properties: {
@@ -122,13 +124,13 @@ export const pageSchema: InputSchema = {
           recommended: {
             type: 'string',
             pattern: '^(?:[A-Z]|fits)$',
-            description: 'The letter of an option, A for the first, or for approve the word fits.',
+            description: 'The letter of an option, A for the first, or for approve the word fits. It needs reason beside it.',
           },
           reason: { ...text, description: 'Why it is recommended, in one sentence.' },
           entry: {
             type: 'string',
             pattern: '^L-[1-9]\\d*$',
-            description: 'The id of the open question to the person that this item puts, such as L-7.',
+            description: 'The id of the open question to the person that this item puts, such as L-7. No other item puts the same one.',
           },
           options: {
             type: 'array',
@@ -146,7 +148,7 @@ export const pageSchema: InputSchema = {
                 meaning: {
                   ...oneLine,
                   description:
-                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one.",
+                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one. It needs language beside it.",
                 },
                 language: { ...language, description: 'The language tag of such a name.' },
                 exhibits,
@@ -254,8 +256,7 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
   for (const [index, { meaning, language: its }] of options.entries()) {
     if (meaning !== undefined && its === undefined) misfits.push(pageInputTexts.language(`${place}.options[${String(index)}]`))
   }
-  const shown = exhibitsOf(item, at)
-  for (const { place: its, exhibit } of shown) {
+  for (const { place: its, exhibit } of exhibitsOf(item, at)) {
     const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning', 'language'] as const)
     for (const field of strange) {
       if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
@@ -266,9 +267,6 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     if (countLines(meaning) !== countLines(draft)) {
       misfits.push(pageInputTexts.meaning(`${its}.meaning`, countLines(meaning), countLines(draft)))
     }
-  }
-  if (!isChoice && shown.filter(({ exhibit }) => exhibit.file === undefined).length > 1) {
-    misfits.push(pageInputTexts.oneText(`${place}.exhibits`))
   }
   return misfits
 }

@@ -557,8 +557,9 @@ function showQuestion(item, stored) {
     tellAnswer(question)
     question.note.focus()
   }
-  const [draft] = item.kind === 'approve' ? textsOf(item) : []
-  if (draft !== undefined) {
+  // An answer holds one other wording. Beside a second draft the note says what is to change.
+  const [draft, second] = item.kind === 'approve' ? textsOf(item) : []
+  if (draft !== undefined && second === undefined) {
     question.wording = make('textarea', { name: nameOf(item, 'text'), lang: languageOf(draft), ariaLabel: draft.where ?? item.question })
     // As the field gives it back, so that a line end of Windows is no change of the person's.
     question.wording.defaultValue = draft.text.replace(/\r\n?/g, '\n')

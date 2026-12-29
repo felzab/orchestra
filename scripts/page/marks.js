@@ -12,12 +12,17 @@ function planMarks(data) {
   plan[pictured.number].note = `Größer ${'w'.repeat(120)}`
   const written = data.items.find((item) => draftOf(item) !== undefined)
   plan[written.number] = { pick: 'change', text: changeWord(draftOf(written)) }
-  const told = data.items.find((item) => !item.options && !item.exhibits)
-  plan[told.number] = { pick: 'change' }
+  // Without a draft, or with two, there is no field for another wording.
+  const told = data.items.filter((item) => !item.options && !item.exhibits?.some(hasFile) && draftOf(item) === undefined)
+  for (const { number } of told) plan[number] = { pick: 'change' }
   return plan
 }
 
-const draftOf = (item) => (item.options ? undefined : item.exhibits?.find((exhibit) => !hasFile(exhibit))?.text)
+/** The one drafted text of an item to approve, which the person can edit. */
+function draftOf({ options, exhibits = [] }) {
+  const drafts = options ? [] : exhibits.filter((exhibit) => !hasFile(exhibit))
+  return drafts.length === 1 ? drafts[0].text : undefined
+}
 
 const changeWord = (text) => text.replace(/\w+/, 'Changed'.repeat(17))
 

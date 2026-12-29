@@ -155,6 +155,7 @@ function planItems(folder: string): readonly PageItem[] {
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.`, problem: 'A guest who has booked stands in the cold.', example: 'A family books in October.\nhttps://example.org/heating' },
+    { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
       kind: 'approve',
       question: 'And this answer to late guests?',

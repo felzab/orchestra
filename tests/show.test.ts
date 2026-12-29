@@ -74,6 +74,7 @@ test('only questions the dialog cannot put get a page', async () => {
     ['nine in words', several(9), true],
     ['a before and an after', page({ ...approval, exhibits: beforeAndAfter }), true],
     ['a drafted text to edit', page({ ...approval, exhibits: [{ text: 'Hi' }] }), true],
+    ['two drafted texts to compare', page({ ...approval, exhibits: [{ text: 'Hi' }, { text: 'Ho' }] }), true],
     ['a picture on an option', page({ ...choice, options: options(2).map((one, index) => (index === 0 ? one : { ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
     ['five options', page({ ...choice, options: options(5) }), true],
   ] as const) {
@@ -204,9 +205,9 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       ['"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
     ],
     [
-      shown({ text: 'Hi', scale: 2 }, { text: 'Ho' }, { ...picture('/shop/a.png'), where: 'The top' }),
+      shown({ text: 'Hi', scale: 2 }, { ...picture('/shop/a.png'), where: 'The top' }),
       2,
-      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[2].where" does not fit', '"items[0].exhibits" takes one drafted text'],
+      ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[1].where" does not fit'],
     ],
     [
       page(

@@ -82,5 +82,4 @@ export const pageInputTexts = {
   recommended: (field: string, answers: readonly string[]): string => `"${field}" takes ${answers.join(', ')}`,
   pair: (item: string): string => `"${item}" needs "recommended" and "reason" together, or neither`,
   alike: (one: string, other: string): string => `${one} and ${other} show the same pictures`,
-  oneText: (field: string): string => `"${field}" takes one drafted text at most`,
 }
