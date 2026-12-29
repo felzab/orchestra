@@ -2,7 +2,7 @@
 import type { SessionMeasureInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
-import { noteWeek, tellWeek } from '../mod/events/week.ts'
+import { noteWeek, waitForReset } from '../mod/events/week.ts'
 import { whyHeld } from '../mod/io/week-held.ts'
 import { weekTexts } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
@@ -78,9 +78,9 @@ test('after the reset the work goes on by itself where the person lets it, and e
   for (const [what, engine, meanwhile, isGoingOn] of cases) {
     const { $, submitted } = engine
     // Each turn's end sets it anew, and the end of an agent's turn does not take it back.
-    await tellWeek($, ended)
-    await tellWeek($, ended)
-    await tellWeek($, { ...ended, agentId: 'a1' })
+    await waitForReset($, ended)
+    await waitForReset($, ended)
+    await waitForReset($, { ...ended, agentId: 'a1' })
     meanwhile(engine)
     await $.clock.sleep(5 * hour)
     expect([what, submitted]).toEqual([what, []])

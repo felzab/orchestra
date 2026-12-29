@@ -29,7 +29,7 @@ const margin = 60_000
 let timer: { readonly cancel: () => void } | null = null
 
 /** Run at the end of each turn: sets the timer that goes on after the reset, where the person lets the work go on by itself. */
-export async function tellWeek($: EngineInterface, { agentId }: TurnCompleteInput): Promise<void> {
+export async function waitForReset($: EngineInterface, { agentId }: TurnCompleteInput): Promise<void> {
   if (agentId !== undefined) return
   timer?.cancel()
   timer = null

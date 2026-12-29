@@ -28,7 +28,7 @@ import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from './events/se
 import { judgeCommand } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
-import { noteWeek, tellWeek } from './events/week.ts'
+import { noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
@@ -149,7 +149,7 @@ export const register: Register = (on) => {
   on('turn.complete', async ($, e, next) => {
     const place = { event: 'turn.complete', agentId: e.agentId }
     await guard($, place, next.signal, async () => {
-      await orFault($, place, () => tellWeek($, e))
+      await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })
     return next(e)
