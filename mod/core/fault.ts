@@ -53,7 +53,7 @@ interface Stackless {
 }
 
 /**
- * The call that Claude Code or a company's guard refused, such as `$.env.set`, which is no fault, or `null`. Nor is a file
+ * The call that Claude Code or a company's guard refused, such as `$.process.run`, which is no fault, or `null`. Nor is a file
  * that another program holds one, and the store answers that without throwing.
  */
 export function refusedCallIn(error: unknown): string | null {
@@ -152,7 +152,7 @@ function readFailed(message: string): { readonly call: string; readonly code: st
 }
 
 /**
- * The call in Claude Code's `<plugin>: $.env.set: <reason>`, which says that it would not make it. What it says of a
+ * The call in Claude Code's `<plugin>: $.process.run: <reason>`, which says that it would not make it. What it says of a
  * wrong argument or of no answer in time has the same form and is a fault.
  */
 function readAnswered(message: string): string | null {

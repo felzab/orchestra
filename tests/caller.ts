@@ -229,7 +229,7 @@ export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
 export const started = { cwd: '/shop', surface: null, isInteractive: true } as const
 
 /** An event a test may answer itself, since each takes one answer alone. */
-type OwnEvent = 'session.start' | 'session.end' | 'prompt.submit' | 'command.run' | 'tool.register'
+type OwnEvent = 'session.start' | 'session.end' | 'prompt.submit' | 'tool.register'
 
 /**
  * Answers the mod as Claude Code would: each call from the engine, and each event but those of `own` as where nothing
@@ -270,7 +270,7 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, own: readonly OwnEv
   if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
+  on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
   if (!own.includes('tool.register')) on('tool.register', () => ({ deny: 'it is only listed' }))
 }

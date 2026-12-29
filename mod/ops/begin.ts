@@ -14,6 +14,7 @@ import { logLine } from '../io/log.ts'
 import { seeToBranch, takeBranch } from '../io/own-changes.ts'
 import { readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
+import { noteWeek } from '../io/week-log.ts'
 import {
   endUnreadable,
   endUnsettled,
@@ -40,7 +41,6 @@ import { browserSection } from './render.ts'
 import { attempt, printSections, sayOrFault } from './sections.ts'
 import { parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
-import { tookWork } from './taken.ts'
 
 export function begin($: EngineInterface): Operation {
   return {
@@ -218,7 +218,7 @@ async function goOn(
     return { kind: 'failed', text: ran([branch.text, ...after]).text }
   }
 
-  const taking = await attempt($, call, 'begin', workSteps.takeWork, () => tookWork($, call))
+  const taking = await attempt($, call, 'begin', workSteps.takeWork, () => noteWeek($, call, 'start'))
   const progress = progressOf($, call.place.workspace, { folder, session: open })
   const end = call.isTyped ? await endBeside($, call, 'begin', findAtWork($, call)) : null
   const view: View = {
