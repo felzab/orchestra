@@ -70,10 +70,10 @@ in and counts against your usage.
 
 `scripts/drive.sh` runs one of the proofs in real runs of Claude Code, and ends with exit code 0 where it holds.
 Give it a folder that does not exist yet. Its heading lists the proofs. None needs a sign-in or counts against your
-usage. This one tests that a run further down in a project finds the project:
+usage. This one has Claude Code take a small work from the request to its end:
 
 ```sh
-scripts/drive.sh ../orchestra-workspace workspace
+scripts/drive.sh ../orchestra-work work
 ```
 
 `node scripts/claude.ts` runs Claude Code with whatever arguments follow it. Where Windows has no `claude`
@@ -98,8 +98,8 @@ printed comes whole when the others beside it have ended too, and all run to the
 work, [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says under "Checks" which of them your change needs. For a change in
 `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-It must also pass the proofs: orchestra installed from the marketplace's file, its commands in real runs of Claude
-Code, a whole work with two agents, and the page of questions in a browser. CI runs them, so run them yourself only
+It must also pass the proofs: orchestra installed from the marketplace's file, a command of its own in a real run of
+Claude Code, a whole work with the agent that checks it, and the page of questions in a browser. CI runs them, so run them yourself only
 after a change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
 
 ```sh
@@ -146,9 +146,9 @@ project's name belongs in a file or a commit message.
 | Files and folders | kebab-case in lower case. A name a tool looks up keeps the tool's case, such as `SKILL.md`, `README.md` or `plugin.json` | the linter for `.ts` files and their folders, the reviewer for every other |
 | TypeScript values and functions | camelCase, with no upper-case constants | the linter |
 | TypeScript types | PascalCase, with no `I` in front | the linter |
-| An operation and its tool | one name for both: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
+| A tool of orchestra's and its file in `mod/ops/` | one name for both: one lower-case word, such as `begin` | the reviewer |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
-| A key in a state or configuration file | camelCase, but for the dotted `tree.setup` | the reviewer |
+| A key in a state or configuration file | camelCase | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
 
 ## Commits and pull requests
@@ -179,7 +179,7 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 
 | Scope | What it covers |
 | --- | --- |
-| `Mod` | the program: `mod/`, `hooks/` and `types/` |
+| `Mod` | the program: `mod/`, `hooks/` and `types/`, and `agents/`, the page of whoever checks |
 | `Guide` | `guide/`, the pages Claude reads where a start or a command sends it there |
 | `Pages` | `skills/`, the pages of the commands |
 | `Evals` | `evals/` |
@@ -233,10 +233,10 @@ repair of it before the next release. So release soon after a merge that changes
 
    The start writes `.claude-plugin/types/claude-code-tools/index.d.ts`, which Git ignores. The second
    command reads that file, and `pnpm run types` never does. An error names a test that still gives a tool the
-   old field. The program reads that field by its name, mostly in `mod/core/tool-calls.ts`: change it there as
-   well. The type check cannot see each field, so compare with the file by eye what `mod/core/tool-calls.ts`
-   reads of `Grep`, `Glob` and the shells, what `mod/events/search-limit.ts` reads of `Bash`, and `kept` in
-   `mod/events/dispatch.ts`, the fields of `Agent`.
+   old field. The program reads such a field by its name: change it there as well. The type check cannot see
+   each one, so compare with the file by eye what `mod/events/allow.ts` and `mod/events/away.ts` read of the
+   tools for files and the shells, `mod/events/checks.ts` of `Agent`, `mod/events/answers.ts` of
+   `AskUserQuestion`, and `mod/events/search-limit.ts` of the result of `Bash`.
 3. **Run the evaluations** that call for a run after one of the changes since the last release.
    [`evals/README.md`](evals/README.md#before-a-release) says which. A case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
@@ -263,7 +263,7 @@ repair of it before the next release. So release soon after a merge that changes
    claude plugin tag --push
    ```
 
-   The tag reads `orchestra--v<version>`. By it `/orchestra:issue` tells a person that a newer release is out.
+   The tag reads `orchestra--v<version>`. By it `git diff` finds what changed since the last release.
 
 ## Settings outside the tree
 
