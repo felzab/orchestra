@@ -240,7 +240,7 @@ the prompt of that call that the result is in no commit and stands in notes.txt 
 the agent has answered, call `end` and end your turn with one line.'
     # Nothing the model calls can run a command: of the built-in tools it has these four, of the account's connectors
     # none, and of orchestra's not `gate` and `render`, which start a program of the project or a browser, nor `config`,
-    # which takes a command from the model with the person's yes to it, and the next agent's tree would run it.
+    # which takes a command from the model, though none runs before a person said yes to it in a dialog.
     # `offered` names these three too. Whoever starts this may have hooks and plugins of their own, which `project` leaves
     # out. Each limit is far above what a run took: 0.26 USD by Claude Code's own estimate, and 14 seconds of waiting for
     # the agent.
