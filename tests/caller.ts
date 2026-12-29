@@ -258,7 +258,8 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, own: readonly OwnEv
     $.ui.log(e.text, { to: e.to })
     return { value: undefined }
   })
-  on('session.info', () => tell($.session.info()))
+  // It has a transcript, as a conversation that goes on, so its start looks up the work it holds.
+  on('session.info', async () => ({ value: { ...(await $.session.info()), transcriptPath: '/shop/a.txt' } }))
   on('session.id', () => tell($.session.id()))
   on('session.root', () => tell($.session.root()))
   on('session.cwd', () => tell($.session.cwd()))

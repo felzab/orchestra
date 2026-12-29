@@ -311,12 +311,12 @@ test('beside the conversation that was cleared right before, a typed begin asks 
   expect(engine.files.get(held)).toContain(me)
 })
 
-for (const { what, conversation, isInFolder, looks } of [
-  { what: 'a session that starts', conversation: me, isInFolder: true, looks: 1 },
-  { what: 'a fork', conversation: 'a-fork', isInFolder: true, looks: 1 },
-  { what: 'a chat where nobody works', conversation: me, isInFolder: false, looks: 0 },
+for (const { what, conversation, isInFolder } of [
+  { what: 'a conversation that goes on with its work', conversation: me, isInFolder: true },
+  { what: 'a chat beside the work of another', conversation: 'another', isInFolder: true },
+  { what: 'a chat where nobody works', conversation: me, isInFolder: false },
 ]) {
-  test(`${what} looks through the works ${String(looks)} times, however long it goes on`, { timeoutMs: loadLimit }, async ($, on) => {
+  test(`${what} never looks through the works, however long it goes on`, { timeoutMs: loadLimit }, async ($, on) => {
     const { files = {} } = worked(me)
     const engine = makeCaller({ files, conversation })
     if (!isInFolder) engine.files.delete(held)
@@ -341,7 +341,7 @@ for (const { what, conversation, isInFolder, looks } of [
     expect(await turn('one')).toBe(conversation === me && isInFolder)
     for (let call = 0; call < 10; call += 1) await $.tool.call({ tool: 'mcp__orchestra__config' })
     await turn('two')
-    expect(asked.filter((path) => path === data)).toHaveLength(looks)
+    expect(asked).not.toContain(data)
     if (isInFolder) return
     expect(asked.filter((path) => path.endsWith('/work.json'))).toEqual([])
     const before = asked.length

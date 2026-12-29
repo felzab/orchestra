@@ -1,10 +1,9 @@
-import type { CommandRunInput, EngineInterface, On, SessionMeasureInput, UsageUnit } from 'claude-code'
+import type { CommandRunInput, On, SessionMeasureInput, UsageUnit } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { isOffered, setOffered } from '../mod/io/offered.ts'
-import { makeScope } from '../mod/io/scope.ts'
-import { findHeldWork } from '../mod/events/session.ts'
-import { at, me, run, worked } from './caller.ts'
-import { loadLimit, makeEngine } from './engine.ts'
+import { lookUpWork } from '../mod/events/session.ts'
+import { makeCaller, me, run, started, worked } from './caller.ts'
+import { loadLimit, standIn } from './engine.ts'
 
 /** Who provides a tool or an agent, as recorded with Claude Code 2.1.352. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -62,36 +61,21 @@ test('each page for a model brings the tools to the conversation and to no agent
   }
 })
 
-// A folder with a work of this conversation's, and what a start of the mod finds there
-
-function folderOf(conversation: string, sessionEnd: string | null) {
-  return makeEngine({
-    conversation: me,
-    env: { HOME: '/home/ada' },
-    files: {
-      '/shop/a.txt': '',
-      ...worked(conversation, { end: sessionEnd }).files,
-    },
-  })
-}
-
-const start = async ($: EngineInterface): Promise<void> => {
-  await findHeldWork($, await makeScope($, run))
-}
-
-test('a chat that typed setup and holds no session keeps the tools when the mod is loaded again', async () => {
-  for (const { $ } of [folderOf('another', null), folderOf(me, at)]) {
-    await setOffered($, true)
-    await start($)
-    expect(await isOffered($)).toBe(true)
-  }
+test('a chat that typed setup beside the work of another keeps the tools when the mod is loaded again', async () => {
+  const transcriptPath = '/home/ada/transcript.jsonl'
+  const { $: made, files } = makeCaller(worked('another'))
+  files.set(transcriptPath, '{}')
+  const $ = standIn(made, { session: { info: () => Promise.resolve({ transcriptPath, platform: 'linux' }) } })
+  await setOffered($, true)
+  await lookUpWork($, run)
+  expect(await isOffered($)).toBe(true)
 })
 
 // A plain chat
 
 /** Stands in for the computer, whose disk and programs answer nothing, and lists each call of them. */
 function listCalls(on: On): string[] {
-  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
+  on('session.info', () => ({ value: { transcriptPath: '/home/ada/new.jsonl', platform: 'linux' } }))
   on('session.root', () => ({ value: '/shop' }))
   on('session.id', () => ({ value: me }))
   on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? '/home/ada' : undefined }))
@@ -108,6 +92,8 @@ function listCalls(on: On): string[] {
   on('fs.rename', deny('fs.rename'))
   on('fs.remove', deny('fs.remove'))
   on('process.run', deny('process.run'))
+  on('tool.register', (_$, e) => ({ value: { tool: e.name } }))
+  on('session.start', () => ({ cwd: '/shop' }))
   return asked
 }
 
@@ -121,8 +107,6 @@ const measured = (changed: UsageUnit[]): SessionMeasureInput => ({
 
 test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
-  // What the look at its start leaves behind where it holds no work.
-  on('state.get', { key: 'heldWork' }, () => ({ value: { value: null, version: 1 } }))
   const asked = listCalls(on)
   const state: string[] = []
   on('state.get', (_$, e, next) => {
@@ -133,6 +117,9 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
     state.push(e.key)
     return next(e)
   })
+  await $.session.start(started)
+  // Whether it is a new one.
+  expect(asked.splice(0)).toEqual(['fs.exists'])
   expect(await offers($)).toBe(false)
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
   await $.classic.UserPromptSubmit({ prompt: 'hello', session_title: 'mine' })

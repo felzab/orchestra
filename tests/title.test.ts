@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Held, Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
-import { findHeldWork } from '../mod/events/session.ts'
+import { takeUp } from '../mod/events/session.ts'
 import { titleOf } from '../mod/events/title.ts'
 import { settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { makeScope } from '../mod/io/scope.ts'
@@ -40,10 +40,10 @@ function openWindow() {
       conversation = id
       engine.state.clear()
     },
-    /** The same conversation in a new process, whose start finds the work it holds. */
+    /** The same conversation in a new process, to which its transcript gives the work back. */
     restart: async () => {
       engine.state.clear()
-      await findHeldWork($, await makeScope($, run))
+      engine.state.set('heldWork', await takeUp($, await makeScope($, run), 'shop'))
     },
   }
   const go = async (path: string): Promise<string | undefined> => {

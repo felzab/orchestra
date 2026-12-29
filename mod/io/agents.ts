@@ -3,11 +3,11 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { checkType } from '../core/model.ts'
 import { agentsFolder, briefsFolder, startedFile, workFolder } from '../core/paths.ts'
-import { asHelper, asStarted, type Helper, type Started, type Work } from '../core/records.ts'
+import { asHelper, asStarted, type Held, type Helper, type Started, type Work } from '../core/records.ts'
 import { freeCheckName, isCheckName } from '../core/check.ts'
 import { messageOf } from '../core/fault.ts'
 import type { Found, Scope, Unreadable } from '../core/types.ts'
-import { look, readHeld, type Standing } from './holder.ts'
+import { readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readJson } from './store.ts'
 import { findAllWorks } from './works.ts'
 
@@ -57,18 +57,26 @@ export async function findStarted($: EngineInterface, agentId: string): Promise<
 }
 
 /**
- * Where this conversation stands towards the folder for an agent that the conversation `dispatcher` sent out: as `look`
- * answers, but that after a clear, where `look` answers `stranger`, a folder whose file no longer names the dispatcher
- * counts as taken (`replaced`), and one whose file cannot be read as `unknown`. Such an agent keeps no reads and no
- * records in a work another conversation took.
+ * Whether an agent that the conversation `dispatcher` sent out still works for whoever holds the folder: for the
+ * conversation that sent it, or for this one, which went on with the work. It runs on in this process after a `/clear`, a
+ * `/resume` and a `/branch`, so the conversation it reports to need be neither.
  */
-export async function lookFor($: EngineInterface, scope: Scope, dispatcher: string): Promise<Standing> {
-  const standing = await look($, scope)
-  if (standing.kind !== 'stranger') return standing
+export const worksFor = (held: Held, { place }: Scope, dispatcher: string): boolean =>
+  held.conversation === dispatcher || held.conversation === place.conversation
+
+/**
+ * How the folder stands for an agent that the conversation `dispatcher` sent out. Where it is `replaced` or `unknown` the
+ * agent keeps no reads and no records in the work.
+ */
+export async function lookFor(
+  $: EngineInterface,
+  scope: Scope,
+  dispatcher: string,
+): Promise<Exclude<Standing, { readonly kind: 'stranger' }>> {
   const held = await readHeld($, scope)
   if (held.kind === 'unreadable') return { kind: 'unknown', file: held.file }
-  if (held.kind === 'found' && held.value.conversation === dispatcher) return standing
-  return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
+  if (held.kind === 'missing') return { kind: 'replaced', by: null }
+  return worksFor(held.value, scope, dispatcher) ? { kind: 'holds', held: held.value } : { kind: 'replaced', by: held.value }
 }
 
 /**
@@ -110,10 +118,11 @@ export async function isOwnAgent($: EngineInterface, agentId: string): Promise<b
   return (await findStarted($, agentId)).kind !== 'missing'
 }
 
-/** An agent of orchestra's that runs: Claude Code's id of it, and its name. */
+/** An agent of orchestra's that runs: Claude Code's id of it, its name, and the conversation that sent it out. */
 interface Running {
   readonly agentId: string
   readonly name: string
+  readonly dispatcher: string
 }
 
 /**
@@ -134,7 +143,7 @@ export async function findRunning(
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)
     if (record.kind === 'unreadable') unreadable.push(record.file)
-    if (record.kind === 'found') agents.push({ agentId: id, name: record.value.name })
+    if (record.kind === 'found') agents.push({ agentId: id, name: record.value.name, dispatcher: started.value.conversation })
   }
   return { agents, unreadable }
 }
@@ -148,14 +157,19 @@ export interface Stopped {
 }
 
 /**
- * Stops each agent of orchestra's of this work that runs, as `findRunning` finds them, with Claude Code's `TaskStop`. Its
- * tree stays as it is. `folder` is the work's.
+ * Stops each agent of orchestra's of this work that runs, as `findRunning` finds them, with Claude Code's `TaskStop`, or
+ * those alone that `isMeant` takes. Its tree stays as it is. `folder` is the work's.
  */
-export async function stopRunning($: EngineInterface, work: string, folder: string): Promise<Stopped> {
+export async function stopRunning(
+  $: EngineInterface,
+  work: string,
+  folder: string,
+  isMeant: (agent: Running) => boolean = () => true,
+): Promise<Stopped> {
   const { agents, unreadable } = await findRunning($, work, folder)
   const ended: Running[] = []
   const unstopped: { name: string; reason: string }[] = []
-  for (const agent of agents) {
+  for (const agent of agents.filter(isMeant)) {
     const reason = await stopOne($, agent.agentId)
     if (reason === null) ended.push(agent)
     else unstopped.push({ name: agent.name, reason })
