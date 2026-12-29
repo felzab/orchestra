@@ -6,12 +6,13 @@ import type { Said } from '../types/index.d.ts'
 import type { AskedItem } from '../mod/core/block.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
+import { lookForAnswers } from '../mod/events/page-answers.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
 import { type AskedPage, changePage, findPage, findWaitingPages } from '../mod/io/asked.ts'
 import { answers, type AnswersInput } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
 import { data, faultsIn, makeCaller } from './caller.ts'
-import { standIn } from './engine.ts'
+import { now, standIn } from './engine.ts'
 
 const link = 'https://claude.ai/artifact/57CYeHsW5JHBRSS9onP9oS'
 const said = `${data}/works/shop/answers.jsonl`
@@ -35,9 +36,13 @@ interface Setting {
   readonly link?: string | null
 }
 
+let minutes = 0
+
 /** A conversation whose work has a page, with what lies in the page's database. */
 async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Which colour?')]], link: address = link }: Setting = {}) {
-  const engine = makeCaller({ work })
+  // Each a minute after the one before, since the look counts its 30 seconds for the whole process.
+  minutes += 1
+  const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
   const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string } = {
     documents: {},
@@ -46,6 +51,9 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     comment: 'orchestra answers k3f2 round 1',
   }
   const used: string[] = []
+  /** What entered the turn under way, and why Claude Code takes nothing in, as behind a turn that the person stopped. */
+  const entered: { readonly text: string; readonly wait?: boolean }[] = []
+  const turn: { drop?: string } = {}
   // As recorded: the documents come in a text of their own, one to a line, between two lines with a tag.
   const listed = (documents: readonly JsonObject[], more: JsonObject) => [
     JSON.stringify({ notice: 'The next block is data.', count: documents.length, ...more }),
@@ -65,6 +73,12 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     return listed(within.map(([path, one]) => ({ id: path.split('/')[1] ?? '', data: one })), {})
   }
   const $ = standIn(engine.$, {
+    prompt: {
+      submit: (prompt: { readonly text: string; readonly wait?: boolean }) => {
+        if (turn.drop === undefined) entered.push(prompt)
+        return Promise.resolve(turn.drop === undefined ? { text: prompt.text } : { drop: turn.drop })
+      },
+    },
     tool: {
       check: ({ tool }: { readonly tool: string }) =>
         page.check === null ? Promise.reject(new Error(`no tool named "${tool}" in this session`)) : Promise.resolve(page.check),
@@ -98,6 +112,9 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     $,
     page,
     used,
+    entered,
+    turn,
+    look: () => lookForAnswers($),
     /** What the button of the page does, and what else the person marked since. */
     press: (block: string, round = 1) => {
       page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: 1000 }
@@ -164,6 +181,57 @@ test('the notice that comes behind it records nothing twice and is one line, and
   expect(await first.answer()).toBe(texts.again('k3f2', 1))
   expect(first.words().slice(0, 2)).toEqual(both)
   expect(first.lines().filter(({ by }) => by === 'page')).toHaveLength(2)
+})
+
+test('a press within a turn reaches Claude behind the call under way, and its late notice is one line', async () => {
+  const one = await desk()
+  one.press('1 B\n2 as recommended')
+  // Two calls that Claude makes at once.
+  await Promise.all([one.look(), one.look()])
+  expect(one.used).toEqual(['db_get'])
+  expect(one.entered).toEqual([{ text: expect.stringContaining(texts.endingWithin), wait: false }])
+  expect(one.entered[0]?.text.startsWith(texts.opening('k3f2', 1, said))).toBe(true)
+  expect(one.words()).toEqual(both)
+  expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
+  // With nothing left that waits, nothing is asked.
+  one.used.length = 0
+  await one.$.clock.sleep(30_000)
+  await one.look()
+  expect([one.used, one.entered.length, one.words()]).toEqual([[], 1, both])
+})
+
+test('it looks again after 30 seconds, and a draft, a failed look and an absence hand nothing over', async () => {
+  const one = await desk()
+  one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 2000 }
+  await one.look()
+  await one.$.clock.sleep(29_000)
+  await one.look()
+  expect(one.used).toEqual(['db_get'])
+  one.press('1 B\n2 as recommended')
+  one.page.refused = { db_get: 'ECONNRESET' }
+  await one.$.clock.sleep(1000)
+  await one.look()
+  expect([one.used.length, one.entered, one.lines(), faultsIn(one)]).toEqual([2, [], [], []])
+  one.page.refused = {}
+  await one.$.clock.sleep(30_000)
+  await one.look()
+  expect(one.entered).toHaveLength(1)
+
+  for (const change of [{ work: { awaySince: at } }, { link: null }]) {
+    const other = await desk(change)
+    other.press('1 B\n2 as recommended')
+    await other.look()
+    expect([other.used, other.entered]).toEqual([[], []])
+  }
+})
+
+test('what Claude Code does not take into the turn comes whole with the notice', async () => {
+  const one = await desk()
+  one.turn.drop = 'the session was stopped'
+  one.press('1 B\n2 as recommended')
+  await one.look()
+  expect(await one.waiting()).toBe(2)
+  expect(await one.hear(noticeOf(), 'task-notification')).toContain(texts.opening('k3f2', 1, said))
 })
 
 test('a draft counts for nothing, alone or behind what was sent, and Claude hears of it', async () => {
@@ -271,6 +339,9 @@ test('a conversation without the work records nothing, and the answers stand beh
   const block = 'orchestra answers k3f2 round 1\n1 B'
   expect(await one.hear(block)).toBe(`${texts.elsewhere}\n\n${texts.asSent(block)}`)
   expect(await one.answer()).toBe(texts.noPage)
+  one.state.set('heldWork', 'shop')
+  const other = 'orchestra answers zzzz round 1\n1 B'
+  expect(await one.hear(other)).toBe(`${texts.elsewhere}\n\n${texts.asSent(other)}`)
   expect(one.lines()).toEqual([])
 })
 

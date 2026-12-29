@@ -178,6 +178,10 @@ export const answersTexts = {
   unsent: (count: number): string =>
     `Since then they marked or wrote at ${questions(count)} on the page and did not send it, so that counts for nothing yet.`,
   ending: `Reply here from this, and go on with the work. ${leavePage}`,
+  /** Where they come while Claude works. */
+  endingWithin:
+    'They came while you work. Finish the step under way, then do first what they change or stop, and go on with the work. ' +
+    leavePage,
   endingOver: `Reply here from this. The work has ended: what these answers ask for beyond it is a later wish of it. ${leavePage}`,
   again: (page: string, round: number): string =>
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,

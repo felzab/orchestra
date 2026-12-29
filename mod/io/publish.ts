@@ -83,23 +83,24 @@ export const sentCall = (link: string, round: number) => ({
   input: { slug: link, path: `sent/${String(round)}` },
 })
 
-export interface OnPage {
-  /** The block that the button sent last, or `null` where it was not pressed yet. */
-  readonly sent: string | null
-  /** How many questions they marked or wrote at since, which counts for nothing until the button is pressed. */
-  readonly unsent: number
+/** The block that the button of a round sent last, and when, or `null` where it was not pressed yet. */
+export async function readSent(
+  $: EngineInterface,
+  link: string,
+  round: number,
+): Promise<Answered<{ readonly block: string; readonly at: number } | null>> {
+  const { isError, text, value, documents } = await use($, 'db_get', sentCall(link, round).input)
+  if (!isError && value.exists === false) return { kind: 'answered', value: null }
+  const { block, at } = documents[0] ?? {}
+  return typeof block === 'string' && typeof at === 'number'
+    ? { kind: 'answered', value: { block, at } }
+    : { kind: 'failed', why: text }
 }
 
-export async function readAnswers($: EngineInterface, link: string, round: number): Promise<Answered<OnPage>> {
-  const [sent, drafts] = await Promise.all([
-    use($, 'db_get', sentCall(link, round).input),
-    use($, 'db_list', { slug: link, collection: `draft-${String(round)}` }),
-  ])
-  if (sent.isError || typeof sent.value.exists !== 'boolean') return { kind: 'failed', why: sent.text }
-  const { block, at = 0 } = (sent.documents[0] ?? {}) as { readonly block?: string; readonly at?: number }
-  if (sent.value.exists && block === undefined) return { kind: 'failed', why: sent.text }
-  const since = drafts.documents.filter(({ data }) => (data as { readonly changedAt: number }).changedAt > at)
-  return { kind: 'answered', value: { sent: block ?? null, unsent: since.length } }
+/** How many questions of a round they marked or wrote at after `at`, which counts for nothing until the button is pressed. */
+export async function countUnsent($: EngineInterface, link: string, round: number, at: number): Promise<number> {
+  const { documents } = await use($, 'db_list', { slug: link, collection: `draft-${String(round)}` })
+  return documents.filter(({ data }) => (data as { readonly changedAt: number }).changedAt > at).length
 }
 
 /** The first words of the comment that began this thread of the page at this link, or `null` where it cannot be read. */

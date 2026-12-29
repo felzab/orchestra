@@ -9,7 +9,7 @@ import { readFirstComment, ruleOn } from '../io/publish.ts'
 import { readTime } from '../io/scope.ts'
 import { addLines, findOwnWork, workFolder } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
-import { takeAnswers } from '../ops/answers.ts'
+import { handOverAnswers, takeAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/pages.ts'
 
 /**
@@ -39,6 +39,17 @@ async function findSent($: EngineInterface, { text, origin }: PromptSubmitInput)
   const block = findBlock((await readFirstComment($, notice.link, notice.thread)) ?? '')
   // The notice names no author, so the answers themselves are read where the person alone can write.
   return block === null ? null : { ...block, lines: [], words: '' }
+}
+
+const pause = 30_000
+let lookAgainAt = 0
+
+/** Run at each tool call of the main conversation, beside it: looks at most every 30 seconds whether a page was sent. */
+export async function lookForAnswers($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  if (now < lookAgainAt) return
+  lookAgainAt = now + pause
+  await handOverAnswers($)
 }
 
 async function keepWords($: EngineInterface, words: string): Promise<void> {

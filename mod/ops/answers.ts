@@ -5,10 +5,10 @@ import type { Said } from '../../types/index.d.ts'
 import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
-import { type AskedPage, changePage, findPage, type Round } from '../io/asked.ts'
-import { readAnswers, ruleOn, sentCall } from '../io/publish.ts'
+import { type AskedPage, changePage, findPage, findWaitingPages, type Round } from '../io/asked.ts'
+import { countUnsent, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { readTime } from '../io/scope.ts'
-import { addLines, findLastWork, workFolder } from '../io/store.ts'
+import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
 import { answersTexts } from '../text/pages.ts'
 import { secretStrings } from '../text/secrets.ts'
@@ -70,47 +70,78 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   const own = block === null ? asked.rounds.at(-1) : asked.rounds.find(({ round }) => round === block.round)
   if (own === undefined) return refuse(answersTexts.noRound(asked.page, block?.round ?? 1))
 
-  const found = block === null || block.lines.length === 0 ? await readFromPage($, asked, own.round) : { block, unsent: 0 }
-  if (typeof found === 'string') return refuse(found)
-  const { given, faults } = judgeBlock(found.block, own.items)
-  if (faults.length > 0) return refuse(answersTexts.faulty(faults))
-  return record($, work, asked, own, given, found.unsent)
+  if (block !== null && block.lines.length > 0) {
+    const { given, faults } = judgeBlock(block, own.items)
+    if (faults.length > 0) return refuse(answersTexts.faulty(faults))
+    return tell([(await record($, work, asked, own, given)) ?? answersTexts.again(asked.page, own.round)])
+  }
+  const { link } = asked
+  if (link === null) return refuse(answersTexts.noLink)
+  const sent = await readFromPage($, link, own)
+  if (typeof sent === 'string') return refuse(sent)
+  const unsent = await countUnsent($, link, own.round, sent?.at ?? 0)
+  if (sent === null) return refuse(answersTexts.notSent(unsent))
+  return tell([
+    (await record($, work, asked, own, sent.given)) ?? answersTexts.again(asked.page, own.round),
+    unsent === 0 ? null : answersTexts.unsent(unsent),
+  ])
 }
 
-/** The block that the button of a round sent, with how much was changed since, or why there is none. */
+/**
+ * Looks whether the round that waits was sent, and hands it to Claude within the turn under way: Claude Code holds the notice
+ * of a press until that is over, which can take hours. What the look cannot read is left to the notice.
+ */
+export async function handOverAnswers($: EngineInterface): Promise<void> {
+  const work = await findOwnWork($)
+  if (work === null || work.awaySince !== null || (await findWaitingPages($, work.name)).length === 0) return
+  const asked = await findPage($, work.name)
+  const own = asked?.rounds.at(-1)
+  if (asked === null || asked.link === null || own === undefined) return
+  const sent = await readFromPage($, asked.link, own)
+  if (sent === null || typeof sent === 'string') return
+  const text = await record($, work, asked, own, sent.given, answersTexts.endingWithin)
+  if (text === null) return
+  const { drop } = await $.prompt.submit({ text, wait: false }).catch((error: unknown) => ({ drop: String(error) }))
+  // As behind a turn that the person stopped. Counted as new again, all of it comes with the notice.
+  if (drop !== undefined) await changeRound($, work, asked, own.round, { answers: own.answers })
+}
+
+/** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */
 async function readFromPage(
   $: EngineInterface,
-  { link }: AskedPage,
-  round: number,
-): Promise<{ readonly block: Block; readonly unsent: number } | string> {
-  if (link === null) return answersTexts.noLink
+  link: string,
+  { round, items }: Round,
+): Promise<{ readonly given: ReadonlyMap<number, Given>; readonly at: number } | string | null> {
   const unread = (why: string): string => answersTexts.unread(why, sentCall(link, round))
   const rule = await ruleOn($, 'db_get', 'db_list')
   if (rule !== 'none') return unread(answersTexts[rule])
-  const read = await readAnswers($, link, round)
+  const read = await readSent($, link, round)
   if (read.kind === 'failed') return unread(answersTexts.said(read.why))
-  const { sent, unsent } = read.value
-  if (sent === null) return answersTexts.notSent(unsent)
-  const block = findBlock(sent)
-  return block === null ? unread(answersTexts.said(answersTexts.noBlock)) : { block, unsent }
+  if (read.value === null) return null
+  const block = findBlock(read.value.block)
+  if (block === null) return unread(answersTexts.said(answersTexts.noBlock))
+  const { given, faults } = judgeBlock(block, items)
+  return faults.length > 0 ? answersTexts.faulty(faults) : { given, at: read.value.at }
 }
 
-/** Writes down what is new of a round's answers, in the person's words first and then in the record of the page. */
+/**
+ * Writes down what is new of a round's answers, in the person's words first and then in the record of the page, and gives the
+ * text for Claude, or `null` where nothing is new.
+ */
 async function record(
   $: EngineInterface,
   work: Work,
   asked: AskedPage,
   own: Round,
   given: ReadonlyMap<number, Given>,
-  unsent: number,
-): Promise<Answer> {
+  ending = work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
+): Promise<string | null> {
   const { value, fields } = await maskValue($, Object.fromEntries(given) as unknown as JsonObject)
   // A paste that was cut off takes no earlier answer away.
   const kept = { ...own.answers, ...(value as unknown as Readonly<Record<string, Given>>) }
   const isNew = ({ number }: AskedItem): boolean => JSON.stringify(kept[number]) !== JSON.stringify(own.answers?.[number])
   const changed = own.answers === null ? own.items : own.items.filter(isNew)
-  const since = unsent === 0 ? null : answersTexts.unsent(unsent)
-  if (changed.length === 0) return tell([answersTexts.again(asked.page, own.round), since])
+  if (changed.length === 0) return null
 
   /** The later round that asks an item in the same words, whose answer counts, or `undefined`. */
   const laterOf = (item: AskedItem): number | undefined =>
@@ -140,21 +171,18 @@ async function record(
   })
   const last = asked.rounds.at(-1)?.round ?? own.round
   const isUnmarked = changed.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
-  return tell([
+  return joined([
     (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path),
     rows.join('\n'),
     isUnmarked ? answersTexts.unmarked : null,
     last > own.round ? answersTexts.builtAfter(last) : null,
-    since,
     fields.length === 0 ? null : secretStrings.notKept,
-    work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
+    ending,
   ])
 }
 
-const tell = (said: readonly (string | null)[]): Answer => ({
-  isDone: true,
-  text: said.filter((one) => one !== null).join('\n\n'),
-})
+const joined = (said: readonly (string | null)[]): string => said.filter((one) => one !== null).join('\n\n')
+const tell = (said: readonly (string | null)[]): Answer => ({ isDone: true, text: joined(said) })
 
 const labelOf = ({ short, question }: AskedItem): string => short ?? question
 
