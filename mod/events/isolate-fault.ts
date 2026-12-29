@@ -1,7 +1,7 @@
 // A tree for an agent although orchestra's own handler of its making broke.
 import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-code'
+import { makePlainTree } from '../io/make-tree.ts'
 import { makeScope } from '../io/scope.ts'
-import { makePlainTree } from '../io/tree-fallback.ts'
 import { workToLose } from './holder.ts'
 
 /**

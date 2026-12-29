@@ -1,11 +1,11 @@
-// The trees orchestra makes itself.
+// The trees orchestra makes for the agents of a work.
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LogLine, Session } from '../mod/core/records.ts'
 import { beginTurn } from '../mod/events/turn.ts'
+import { makeTree, remakeTree } from '../mod/io/make-tree.ts'
 import { makeScope } from '../mod/io/scope.ts'
-import { makeTree, remakeTree } from '../mod/io/tree-fallback.ts'
 import { gitTexts } from '../mod/text/git.ts'
-import { treeFallbackTexts } from '../mod/text/tree-fallback.ts'
+import { makeTreeTexts } from '../mod/text/make-tree.ts'
 import { agentFiles, data, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -120,7 +120,7 @@ test('where git makes none its words are the answer, and nothing is set up or de
   const adds: unknown[] = []
   for (const [answer, refusal] of [
     [() => Promise.resolve({ exitCode: 128, stdout: '', stderr: `${words}\n` }), words],
-    [() => Promise.reject(new Error(late)), treeFallbackTexts.unfinished(path, late)],
+    [() => Promise.reject(new Error(late)), makeTreeTexts.unfinished(path, late)],
   ] as const) {
     const one = await project({}, (args) => (args[1] === 'add' ? answer() : null))
     const { process } = one.$
@@ -169,15 +169,15 @@ test('a branch that another folder has checked out by now is left there, and the
   const one = await lostTree()
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
   one.git.run('/shop', ['worktree', 'add', '/elsewhere', branch])
-  const refusal = treeFallbackTexts.elsewhere(branch, '/elsewhere')
+  const refusal = makeTreeTexts.elsewhere(branch, '/elsewhere')
   expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toEqual({ refusal })
   expect(one.files.has(`${path}/.git`)).toBe(false)
 })
 
 test('a lost tree that stood on another branch, or on a commit no branch holds, is not made anew over that work', async () => {
   for (const [away, refusal] of [
-    [['switch', '-c', 'own'], () => treeFallbackTexts.otherBranch('own', branch)],
-    [['switch', '--detach', branch], (commit: string) => treeFallbackTexts.noBranch(commit)],
+    [['switch', '-c', 'own'], () => makeTreeTexts.otherBranch('own', branch)],
+    [['switch', '--detach', branch], (commit: string) => makeTreeTexts.noBranch(commit)],
   ] as const) {
     const one = await lostTree()
     one.git.run(path, away)
@@ -187,7 +187,7 @@ test('a lost tree that stood on another branch, or on a commit no branch holds, 
     one.lose()
     expect(await remakeTree(one.$, one.scope, one.recordNow(), asIs)).toEqual({ refusal: refusal(commit) })
     // Claude Code tells the coordinator nothing of a refusal's reason, so orchestra does.
-    const text = treeFallbackTexts.notContinued('CHECK', refusal(commit))
+    const text = makeTreeTexts.notContinued('CHECK', refusal(commit))
     expect(one.appended).toEqual([{ message: { type: 'user', content: [{ type: 'text', text }] } }])
     expect(one.git.run('/shop', ['worktree', 'list', '--porcelain']).stdout).toContain(commit)
   }
@@ -216,7 +216,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
     ],
     ['for-each-ref', () => Promise.reject(new Error('git failed to start')), gitTexts.missing],
     ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'git worktree list --porcelain: fatal: damaged'],
-    ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
+    ['add', () => Promise.reject(new Error(cut)), makeTreeTexts.unfinishedAgain(path, cut)],
   ] as const) {
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
     const record = one.recordNow()
@@ -248,7 +248,7 @@ test('an agent is told of its new tree where the log cannot be written', async (
     () => false,
     () => true,
   )
-  expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
+  expect([broke, JSON.stringify(await one.told('a7')).includes(makeTreeTexts.anew(branch))]).toEqual([true, true])
 })
 
 test('the ignored files .worktreeinclude names come from the main checkout, also behind one that fails', async () => {
@@ -286,15 +286,15 @@ test('the ignored files .worktreeinclude names come from the main checkout, also
     await (isGone ? remakeTree(one.$, one.scope, one.recordNow(), asIs) : makeTree(windows, one.scope, 'a7', asIs))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
-    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied('/shop/gone.txt is gone'))
+    expect(JSON.stringify(await one.told('a7'))).toContain(makeTreeTexts.notCopied('/shop/gone.txt is gone'))
   }
 })
 
 test("the agent's next turn begins once with a note on its new tree and its set-up, and no other agent's does", async () => {
   const command = '"pnpm install": it did not run'
   for (const [hasLanded, said] of [
-    [true, [treeFallbackTexts.anew(branch)]],
-    [false, [treeFallbackTexts.again(branch), command]],
+    [true, [makeTreeTexts.anew(branch)]],
+    [false, [makeTreeTexts.again(branch), command]],
   ] as const) {
     const one = await lostTree({ hasCommand: !hasLanded })
     // The cases above left a note in memory for the same id.

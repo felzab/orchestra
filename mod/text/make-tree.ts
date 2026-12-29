@@ -1,10 +1,10 @@
-// What is said where orchestra makes an agent's copy of the project itself, or makes one anew.
+// What is said where orchestra makes an agent's copy of the project, or makes one anew.
 
 const unfinished = (path: string, reason: string): string =>
   `Git did not finish the agent's copy of the project at ${path} within ten minutes, or was stopped. What was ` +
   `reported: ${reason}`
 
-export const treeFallbackTexts = {
+export const makeTreeTexts = {
   /** Why there is none, for the coordinator. Where git itself refuses, its own words stand in place of these. */
   unfinished,
   /** A message after it would find the folder and set the agent to work in it. */

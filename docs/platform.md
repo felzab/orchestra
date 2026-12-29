@@ -346,7 +346,7 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
   command with a hash it was given: `mod/events/check.ts`.
 
 The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/isolate.ts`,
-`mod/io/tree-fallback.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
+`mod/io/make-tree.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
 
 ### D27: The limit on agents at once
 
@@ -371,14 +371,14 @@ first at its `turn.step` (2.1.352 on Windows). Used in: `mod/core/model.ts`, `mo
   where its tree is gone (2.1.358 on Windows). The agent works in the recorded tree while it stands, and otherwise only
   in one the mod makes anew at that path. A `deny` there reaches nobody with its reason (2.1.354 on Windows).
 
-Used in: `mod/events/isolate.ts`, `mod/io/tree-fallback.ts`.
+Used in: `mod/events/isolate.ts`, `mod/io/make-tree.ts`.
 
 ### What makes Claude Code see new git
 
 After `git init` and a first commit in the middle of a session Claude Code goes on refusing: "Cannot create agent
 worktree: not in a git repository". A compaction changes nothing, although `$.vcs.detect` then answers git. A `/clear`
 or a new process does. A tree that the mod makes with `git worktree add` where `next(e)` refuses, and answers at
-`vcs.isolate`, is used at once. Used in: `mod/io/history.ts`, `mod/io/tree-fallback.ts`.
+`vcs.isolate`, is used at once. Used in: `mod/io/history.ts`, `mod/io/make-tree.ts`.
 
 ### D84: The main checkout
 
@@ -399,7 +399,7 @@ Used in: `mod/io/agents.ts`, `mod/ops/stop.ts`.
 ### D88: What a tree lacks, and a hook that fails
 
 - **`.worktreeinclude`:** the ignored files it names stand in the tree Claude Code makes and not in one the mod makes,
-  so there the program copies them. Used in: `mod/io/tree-fallback.ts`.
+  so there the program copies them. Used in: `mod/io/make-tree.ts`.
 - **A hook that throws** hands over to its `.catch`, which can make the agent's tree and answer it. Where the `.catch`
   throws as well, both are skipped and Claude Code goes on (2.1.352 and 2.1.354 on Windows). Used in:
   `mod/events/isolate-fault.ts`, `mod/io/fault.ts`, `checks/surface.check.ts`.
@@ -419,7 +419,7 @@ at work, and its notice starts a turn in the new conversation (2.1.346 in WSL). 
   "Agent terminated early due to an API error:" and the error's words. So orchestra's records and its log hold none of
   them.
 
-Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/tree-fallback.ts`, `mod/events/end.ts`.
+Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`, `mod/events/end.ts`.
 
 ### Git as a mod starts it
 
@@ -480,7 +480,7 @@ nothing of a junction, and without it the target's files as real ones.
 **Times and rights.** `robocopy`, `cp -Rp` and `$.fs.copy` keep a file's time, and `cp -R` does not. In WSL `$.fs.copy`
 turned mode 644 into 600.
 
-Used in: `mod/text/folder.ts`, `mod/io/tree-fallback.ts`.
+Used in: `mod/text/folder.ts`, `mod/io/make-tree.ts`.
 
 ### D23: One path for each folder
 
@@ -586,7 +586,7 @@ back (2.1.354 on Windows, 2.1.352 in WSL). Used in: `mod/events/command.ts`, `mo
 The main conversation's first request does not wait for `turn.start`: a row appended there came with the second, and one
 appended at `prompt.submit` with the first. An agent's first request waits up to 3 seconds, so a row appended at its
 `turn.start` is in it (2.1.347 and 2.1.352 on Windows and in WSL). A prompt that the mod sends raises no `prompt.submit`
-in that mod. Used in: `mod/events/turn.ts`, `mod/io/tree-fallback.ts`.
+in that mod. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`.
 
 ### Claude Code's reminder after silent steps
 
