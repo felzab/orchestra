@@ -12,21 +12,10 @@ export interface Said {
   readonly key: string | null
   /** The question, or the last lines of the reply that a prompt answers. */
   readonly question: string | null
-  /** Their words, or `null` for a question that stands open. */
+  /** Their words, an empty text where they closed or passed over the question, or `null` where it stands open and they have not seen it. */
   readonly words: string | null
-}
-
-/** One message on the stop at the person's share of the week that this conversation had. */
-export interface ToldWeek {
-  /** When the week it speaks of ends, or `null` where Claude Code gave no time. */
-  resetsAt: string | null
-  /** The stop it was held to, since a person who raises theirs has to hear of the new one. */
-  stop: number
-  /**
-   * `stopped`: the week holds new agents. `far`: it does, and the reset lies too far ahead to go on by itself after it.
-   * `waits`: the week began anew, and the work waits for the person.
-   */
-  said: 'stopped' | 'far' | 'waits'
+  /** Of an open question of a dialog, what it offered, each with what it means, so that it can be asked again. */
+  readonly options?: readonly string[]
 }
 
 declare module 'claude-code' {
@@ -41,7 +30,7 @@ declare module 'claude-code' {
       heldWork: string | null
       /**
        * What the person typed and answered since a typed start, or since the end of the last work, which `open` writes down. It
-       * is missing where nobody typed a start, and then nothing is kept.
+       * is missing where nobody typed a start in this process.
        */
       saidBefore: Said[]
       /** Whether the last page of orchestra's that was typed came from a script, so that nobody can answer a question. */
@@ -56,7 +45,8 @@ declare module 'claude-code' {
       refusedCommands: StateFamily<boolean | null>
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
-      toldWeek: ToldWeek[]
+      /** The week, the stop and what follows after the reset, as the last message on the stop named them. */
+      toldWeek: string
       /**
        * The share at the last reading at or above the stop, where the week held new agents then; `null` where it held none
        * then, or once the person has written a message since.

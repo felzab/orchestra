@@ -114,7 +114,8 @@ test('the plan gives the share of a week, and without it nothing is said of one'
 })
 
 test('a folder without Git history has the yes to it asked before a new work, and not for one that goes on', async () => {
-  const { $ } = makeCaller({ work: { conversations: ['another'] } })
+  const { $, made } = inProject(makeCaller({ work: { conversations: ['another'] } }))
+  made.run('/shop', ['update-ref', '-d', 'refs/heads/main', made.commitOf('main') ?? ''])
   const words = await wordGitSetUp($, '/shop')
   expect((await begin($, { new: true })).text).toContain(words)
   expect((await begin($, {})).text).not.toContain(words)
