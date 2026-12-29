@@ -31,6 +31,7 @@ In the folder of a work lie:
 | `answers.jsonl` | What you wrote and answered, in your own words, a line each |
 | `reports/` | What each agent that checked answered |
 | `pages/` | What each page asked you |
+| `refused.jsonl` | What asked for your permission while you were away and was refused, a line each |
 | `gate.txt` | What the project's own check printed last |
 
 Nothing of this is deleted by itself. A file with `.tmp-` in its name is left over from a write that was cut short: delete it.
