@@ -650,10 +650,12 @@ function tellCounts() {
     const openThere = of.filter(isOpen).length
     place.textContent = openThere > 0 ? say('openCount', openThere) : ''
   }
-  bar.next.hidden = open === 0
+  // What is open went out as recommended, so nothing is left to do.
+  const isSent = canSend && sent === writeBlock()
+  bar.next.hidden = open === 0 || isSent
   bar.next.replaceChildren(say('openCount', open), sign('down'))
-  bar.button.classList.toggle('ready', open === 0)
-  bar.button.textContent = canSend ? words.send : words.copy
+  bar.button.classList.toggle('ready', open === 0 && !isSent)
+  bar.button.replaceChildren(...(isSent ? [sign('tick'), words.sent] : [canSend ? words.send : words.copy]))
 }
 
 /** Says what a tap on the button did, and shows the block where the person has to copy it. */
@@ -666,6 +668,8 @@ function tell(text, block = '') {
 // The page's runtime on claude.ai, which a local file does not have. It can take a minute to say that it has no comments.
 let comments = null
 let canSend = false
+// The block that went out last. As long as the answers are still those, the button says that they have gone.
+let sent = null
 
 function allowSending(isAllowed) {
   canSend = isAllowed
@@ -745,9 +749,10 @@ async function giveBack() {
   try {
     const anchor = await comments.anchorFor(title.querySelector('h1'))
     await comments.sendToClaude({ anchor, text: block })
+    sent = block
     allowSending(true)
     // An answer that changed meanwhile was not sent.
-    if (writeBlock() === block) tell(words.sent)
+    if (writeBlock() === block) tell(words.gone)
   } catch {
     await copy(writeBlock(), words.copied)
   }

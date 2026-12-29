@@ -20,6 +20,7 @@ export const fixedWords = {
   close: 'Close',
   sending: 'Sending',
   sent: 'Sent',
+  gone: 'Your answers have gone to Claude, and you can close this page. Claude may ask you in the conversation whether they are yours.',
   copied: 'Not sent yet. Your answers are copied: paste them into the conversation.',
   copyByHand: 'Not sent yet. Copy the text below and paste it into the conversation.',
   tooLong: 'Too long to send, so it was copied. Paste it into the conversation.',
