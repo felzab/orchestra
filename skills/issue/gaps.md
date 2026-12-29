@@ -15,8 +15,8 @@ Orchestra keeps a folder for each work, with a `work.json`, in `works/` in its d
 - on Windows, Linux and WSL `~/.local/share/orchestra`, on macOS `~/Library/Application Support/orchestra`;
 - `orchestra` under the path in the variable `XDG_DATA_HOME`, where that is set.
 
-Take the works whose `folder` is this folder or the project's folder above it. Each names every conversation
-that worked on it, by its id.
+Take the works whose `folder` is this folder or the project's above it. `conversations` in each holds the
+id of all that worked on it.
 
 - **They named a work:** that one. Where none has the name, name those there are and stop.
 - **They named none:** the work that was worked on last, by `workedAt`, also where it still goes on or is the

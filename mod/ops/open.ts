@@ -49,6 +49,7 @@ export const openForm: ToolForm = {
         minLength: 1,
         description: 'What they said yes to and did not write themselves, such as a plan, whole.',
       },
+      notSynced: { type: 'boolean', description: 'True once they said that no service syncs this folder.' },
     },
     required: ['work'],
     additionalProperties: false,
@@ -62,6 +63,7 @@ export interface OpenInput {
   readonly unchecked?: boolean
   readonly wish?: boolean
   readonly agreed?: string
+  readonly notSynced?: boolean
 }
 
 const refuse = (text: string): Answer => ({ isDone: false, text })
@@ -74,8 +76,8 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const kind = input.kind ?? old?.kind ?? 'build'
   const said: (string | null)[] = []
   if (kind === 'build') {
-    const stand = await judgeFolder($, folder)
-    if (stand.kind === 'refused') return refuse(stand.why)
+    const stand = await judgeFolder($, folder, input.notSynced)
+    if (stand.kind === 'refused' || stand.kind === 'unsettled') return refuse(stand.why)
     if (stand.kind === 'needsGit') {
       const made = await setUpGit($, folder)
       if (!made.isDone) return refuse(made.why)
@@ -122,8 +124,9 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       stoodOn: stoodOn === '' ? null : stoodOn,
       checks: [],
       gateAt: null,
+      gateSeconds: null,
       settings: {},
-      mayUseCredits: false,
+      mayUseCredits: null,
       told: [],
       weekAt: week.kind === 'read' ? week.percent : null,
     }

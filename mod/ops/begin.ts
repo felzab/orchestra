@@ -1,7 +1,7 @@
 // Says what waits in the folder and what a new work has to settle first. It takes nothing over: `open` does.
 import type { EngineInterface } from 'claude-code'
 import type { Answer, ToolForm } from '../core/types.ts'
-import { judgeFolder } from '../io/folder.ts'
+import { judgeFolder, wordGitSetUp } from '../io/folder.ts'
 import { findFolder } from '../io/scope.ts'
 import { readWorks } from '../io/store.ts'
 import { workTexts } from '../text/work.ts'
@@ -36,7 +36,7 @@ export async function begin($: EngineInterface, { work: name, new: isNew = false
   const stand = isNew ? await judgeFolder($, folder) : null
   const said = [
     await offerSetUp($),
-    stand?.kind === 'needsGit' ? workTexts.needsGit : stand?.kind === 'refused' ? stand.why : null,
+    stand === null || stand.kind === 'ready' ? null : stand.kind === 'needsGit' ? await wordGitSetUp($, folder) : stand.why,
     ...waiting.map((work) => workTexts.waits(work.name, work.workedAt)),
     waiting.length === 0 && !isNew ? workTexts.noneWaits : null,
     ...stages,

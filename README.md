@@ -23,7 +23,7 @@ Open a folder in Claude Code, type one command and say what you want:
 
 1. **Claude asks** what your words leave open, and whether to begin.
 2. **Claude does the work** after your yes.
-3. **A second Claude checks it.** It did none of the work and looks for mistakes, which the first corrects.
+3. **A second Claude checks it.** It did none of the work and looks for mistakes, and the first corrects them.
 4. **You read** what you have, what is left for you to do and what nobody checked.
 
 Orchestra is made for whole tasks: a program, a report, a design, a review, research or data to analyse. For
@@ -73,10 +73,11 @@ type `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
 - **Where it runs:** on Windows, macOS and Linux, in a terminal and in the desktop app's **Code** tab. It does
   not run in cloud sessions, in Cowork or in the app's
   [WSL sessions](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run).
-- **Your files:** Claude changes files in the folder you open. If it finds no Git there, it sets it up first, so
-  that earlier versions can come back. What it reads goes to Anthropic: keep out what it should not see.
-- **What it uses:** the second Claude counts towards your Claude limit too. Orchestra begins nothing new once a
-  share of your week is used, which you can set.
+- **Your files:** Claude changes files in the folder you open. If the folder has no Git yet, your yes to the work
+  also sets that up, so that earlier versions can come back. What Claude reads goes to Anthropic: keep out what it
+  should not see.
+- **What it uses:** the second Claude counts towards your Claude limit too. Once a share of your weekly limit is
+  used, which you can set, orchestra begins no new work.
 - **Its limits:** orchestra guards against mistakes, not against people who mean harm.
   [What it guards](docs/safety.md#what-orchestra-guards-and-what-it-does-not)
 - **Removing it:** type `/orchestra:remove`. [What else to do, and what stays](docs/safety.md#remove-orchestra)

@@ -47,10 +47,12 @@ export interface Work {
   readonly checks: readonly Check[]
   /** The commit at which the project's own check last passed. */
   readonly gateAt: string | null
+  /** How long it took then. */
+  readonly gateSeconds: number | null
   /** What the person set for this work alone, which comes before their settings. */
   readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent' | 'continueAfterReset'>>
-  /** Whether they said yes to paid use above the weekly limit. */
-  readonly mayUseCredits: boolean
+  /** Whether they said yes to paid use above the weekly limit, or `null` before they were asked. */
+  readonly mayUseCredits: boolean | null
   readonly awaySince: string | null
   /** What a person who is away was told already. */
   readonly told: readonly string[]
@@ -73,6 +75,8 @@ export const answersFile = (folder: string): string => `${folder}/answers.jsonl`
 export const reportFile = (folder: string, agentId: string, look: number): string =>
   `${folder}/reports/${agentId}.${String(look)}.md`
 export const pageFile = (folder: string, page: string): string => `${folder}/pages/${page}.json`
+/** The permission prompts that were refused while the person was away, a line each. */
+export const refusedFile = (folder: string): string => `${folder}/refused.jsonl`
 /** What the project's own check printed last. */
 export const gateFile = (folder: string): string => `${folder}/gate.txt`
 

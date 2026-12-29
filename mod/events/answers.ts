@@ -10,8 +10,14 @@ export function noteWords(): Promise<void> {
 
 /**
  * The result of a dialog, which `goOn` opens once, after each question with its answer was written down. While the person is away
- * none opens.
+ * none opens. `opener` is the plugin that opened it: orchestra's own dialogs come through here too, and are no question of Claude's.
  */
+export function takeDialog<E extends ToolCallInput>(
+  $: EngineInterface,
+  e: E,
+  goOn: (e: E) => Promise<ToolCallResult>,
+  opener: string,
+): Promise<ToolCallResult>
 export async function takeDialog<E extends ToolCallInput>(
   $: EngineInterface,
   e: E,
