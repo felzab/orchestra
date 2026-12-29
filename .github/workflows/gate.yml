@@ -97,7 +97,7 @@ jobs:
         run: pnpm run "$PART"
         env:
           PART: ${{ matrix.part }}
-      # The runners bring Chrome or Edge. The two proofs that need a browser end with an error where none is found.
+      # The runners bring Chrome or Edge. The proof that needs a browser ends with an error where none is found.
       - name: proofs
         if: matrix.part == 'proofs' || runner.os == 'macOS'
         run: bash scripts/drive.sh "$RUNNER_TEMP/proofs" all
