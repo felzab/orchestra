@@ -339,6 +339,7 @@ test('a key outside a commit stops the call without a question, and the answer n
     // Of a review this option says its kind.
     [`gh pr review 4 --comment --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     ['gh pr create --title x --body-file notes.md', `${notes}, line 3 holds what looks like a key of Stripe's`],
+    ['gh pr comment 4 -F=notes.md', `${notes}, line 3 holds what looks like a key of Stripe's`],
     ['gh gist create --desc x notes.md', `in this gist ${notes}, line 3 holds what looks like a key of Stripe's`],
     [`git push origin shop-1:${key}`, pushTexts.inName],
   ]

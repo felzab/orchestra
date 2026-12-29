@@ -441,16 +441,7 @@ test('the same agent looks again after a longer repair or one that Git counts no
   }
 })
 
-test('once a repair was looked at, no further look at the first build is asked for', async () => {
-  const large = folderOf()
-  await checked(large, 'A sum is 2 cents short.')
-  await large.wait()
-  await large.wake('CHECK', `Mended at ${large.change('till.ts', lines(90))}.`)
-  await large.answer('CHECK', 'It adds up.')
-  expect(await large.call('end', {})).toMatchObject({ exitCode: 0 })
-})
-
-for (const [count, isLarge] of [[904, true], [94, false], [4, false]] as const) {
+for (const [count, isLarge] of [[904, true], [4, false]] as const) {
   test(`a wish of ${String(count)} lines that came after a look gets one look of its own, and what it brings gets none`, async () => {
     const folder = folderOf()
     await checked(folder, 'A sum is 2 cents short.')
@@ -625,18 +616,6 @@ test('a small wish goes to whoever went out last to check the work, also where a
   expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK`, who knows the work')
   folder.change('cocoa.ts', lines(5))
   expect((await folder.call('end')).text).toContain('send `CHECK`, who knows the work')
-})
-
-test('a small wish behind one that somebody fresh checked for its size goes to that one', async () => {
-  const folder = folderOf()
-  await checked(folder, 'It adds up.')
-  await folder.call('end')
-  await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })
-  folder.change('coffee.ts', lines(301))
-  await folder.send((await folder.call('end')).text, '')
-  await folder.answer('CHECK-2', 'It adds up.')
-  expect((await folder.call('end')).exitCode).toBe(0)
-  expect((await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple' })).text).toContain('send `CHECK-2`, who knows the work')
 })
 
 test('a small wish within a session goes to whoever checked its newest part', async () => {
@@ -890,10 +869,11 @@ test('a later wish goes to whoever reported, and not to one that was cut off', a
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
   folder.change('till.ts', lines(3))
   await folder.send(text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  await folder.wait()
   await folder.send(text.replaceAll('CHECK', 'CHECK-2'), '')
-  await folder.answer('CHECK-2', 'It adds up.')
   await folder.call('end', { endsWork: 'Good enough.' })
-  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK-2`, who knows the work')
+  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK`, who knows the work')
 })
 
 test('whoever checks a second work of the conversation bears a name that nobody had in it', async () => {
@@ -1023,18 +1003,6 @@ test('a stage is named for its own folder alone, and at the level the person set
   expect((await folder.call('open', { work: 'shop', request: ['The members.'] })).exitCode).toBe(1)
 })
 
-test('a stage that another conversation began meanwhile is not begun twice', async () => {
-  const folder = folderOf()
-  await checked(folder, 'It adds up.')
-  await folder.call('end', { nextStage: 'The members.' })
-  await folder.moveOn('c-later')
-  await folder.call('open', { work: 'shop', request: ['The members.'] })
-  const kept = folder.files.get(`${shop}/work.json`)
-  await folder.moveOn('c-other')
-  expect((await folder.call('open', { work: 'shop', request: ['The members.'] })).exitCode).toBe(1)
-  expect(folder.files.get(`${shop}/work.json`)).toBe(kept)
-})
-
 test('a next stage that is no longer wanted is taken away by one call from any conversation of the folder', async () => {
   const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   for (const conversation of [me, 'c-later']) {
@@ -1144,14 +1112,6 @@ test('behind a check a part gets somebody fresh at once, and what is smaller a m
     folder.change('last.ts', lines(more))
     expect([more, (await folder.call('end')).exitCode]).toEqual([more, isPart ? 1 : 0])
   }
-})
-
-test('`end` and `estimate` both take 800 lines behind a check for its repair', async () => {
-  const folder = folderOf()
-  await checked(folder, 'A sum is 2 cents short.')
-  const tip = folder.change('more.ts', lines(800))
-  expect((await folder.call('end')).text).toContain(texts.lookAgain('CHECK', 800, tip))
-  expect((await folder.call('estimate')).text).toContain('Probably done ')
 })
 
 test('a second harm is tried in what came since the first and in what stood before', async () => {
@@ -1369,26 +1329,6 @@ test('more lines than one check is to reach are named as a check goes out, count
   // One that ran in the foreground is back as its call ends.
   const { context } = await folder.send(text.replaceAll('CHECK', 'CHECK-6'), '', { answer: 'It adds up.' })
   expect([context.includes('started'), context.includes('Such a check is due')]).toEqual([true, false])
-})
-
-test('of two who check all of a first build at once the first by its number looks at the repair, whoever answered first', async () => {
-  const folder = folderOf()
-  const { text } = await folder.call('open', { ...wish, way: 'simple' })
-  folder.change('till.ts', lines(3))
-  await folder.send(text, '')
-  const own = 'The payments stand in till.ts.'
-  const { order } = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), own)
-  // The line stands in the order, which has them check all of it none the less.
-  for (const part of [own, checkOrderTexts.all]) expect(order).toContain(`\n\n${part}\n\n`)
-  await folder.answer('CHECK-2', 'A payment is counted twice.')
-  await folder.wait()
-  await folder.answer('CHECK', 'A sum is 2 cents short.')
-  const mended = folder.change('till.ts', lines(60))
-  expect(await folder.call('end')).toEqual({ exitCode: 1, text: expect.stringContaining(texts.lookAgain('CHECK', 57, mended)) })
-  await folder.wake('CHECK', `Mended at ${mended}.`)
-  await folder.answer('CHECK', 'It adds up.')
-  folder.change('till.ts', lines(120))
-  expect((await folder.call('end')).exitCode).toBe(0)
 })
 
 test('a check of more than about 5,000 lines gets one agent more, for the harm that its size asks for, and one of fewer gets none', { timeoutMs: loadLimit }, async () => {

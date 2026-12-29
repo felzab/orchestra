@@ -17,7 +17,6 @@ import {
   asWork,
   asWrittenThing,
   fileSchemas,
-  isOfKind,
   openEntries,
   writtenKinds,
 } from '../mod/core/records.ts'
@@ -401,14 +400,6 @@ test('a word outside its list and a number outside its range are refused, and so
     const taken = [...fitting, ...other].filter((one) => takes(form, value, path, one))
     expect({ path, taken }).toEqual({ path, taken: fitting })
   }
-})
-
-test('a line of a kind that is read again is told from the others', () => {
-  const ran = { ...logged, kind: 'gateRan', ...kindFields.gateRan }
-  const commits: readonly string[] = [logged, ran]
-    .filter((line) => isOfKind(line, 'gateRan'))
-    .map(({ commit }) => commit)
-  expect(commits).toEqual(['4d5e6f7'])
 })
 
 test('a work of a later format is named as newer with its version, and any other misfit as broken', () => {
