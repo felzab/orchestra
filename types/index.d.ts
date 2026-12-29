@@ -44,6 +44,8 @@ declare module 'claude-code' {
        * is missing where nobody typed a start, and then nothing is kept.
        */
       saidBefore: Said[]
+      /** Whether the last page of orchestra's that was typed came from a script, so that nobody can answer a question. */
+      isScripted: boolean
       /** Whether this conversation was told that another one went on with its work. */
       isReplaced: boolean
       /**
