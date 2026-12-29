@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { refusedFile, type Work } from '../core/work.ts'
 import { awayTexts } from '../text/away.ts'
 import { hasEnded } from './agents.ts'
-import { findWaitingPages } from './asked.ts'
+import { findWaitingPage } from './asked.ts'
 import { orFault } from './fault.ts'
 import { findOpenQuestions } from './said.ts'
 import { readTime } from './scope.ts'
@@ -39,18 +39,18 @@ export async function noteRefused($: EngineInterface, { name }: Work, refused: O
 }
 
 /**
- * What waits for a person who is away, each a sentence for them: their questions, the pages, and what was refused since they
+ * What waits for a person who is away, each a sentence for them: their questions, the page, and what was refused since they
  * left. A file that cannot be read is named to them and costs no other sentence.
  */
 export async function wordWaiting($: EngineInterface, work: AwayWork): Promise<readonly string[]> {
   const place = { event: 'away' }
   const questions = (await orFault($, place, () => findOpenDialogs($, work))) ?? []
-  const pages = (await orFault($, place, () => findWaitingPages($, work.name))) ?? []
+  const page = await findWaitingPage($, work.name)
   const refused = (await orFault($, place, async () => (await readLines($, refusedFile(await workFolder($, work.name)))).lines)) ?? []
   const prompts = countAlike((refused as readonly Refused[]).filter(({ at }) => at >= work.awaySince))
   return [
     ...(questions.length === 0 ? [] : [awayTexts.questions(questions.length)]),
-    ...pages.map(({ title, count, at }) => awayTexts.page(title, count, at)),
+    ...(page === null ? [] : [awayTexts.page(page.title, page.count, page.at)]),
     ...(prompts.length === 0 ? [] : [awayTexts.refused(prompts)]),
   ]
 }

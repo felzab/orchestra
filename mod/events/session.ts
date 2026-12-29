@@ -2,7 +2,7 @@
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
 import { answersFile, holderOf } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
-import { findWaitingPages } from '../io/asked.ts'
+import { findWaitingPage } from '../io/asked.ts'
 import { settleLooks } from '../io/looks.ts'
 import { setOffered } from '../io/offered.ts'
 import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
@@ -80,6 +80,6 @@ export async function nameFiles($: EngineInterface, { trigger, agentId }: Sessio
   if (work === null) return
   const start = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
   const said = sessionTexts.compacted(work.name, start, answersFile(await workFolder($, work.name)))
-  const pages = await findWaitingPages($, work.name)
-  await tellModel($, [said, ...pages.map(workTexts.pageWaits)].join('\n'))
+  const page = await findWaitingPage($, work.name)
+  await tellModel($, page === null ? said : `${said}\n${workTexts.pageWaits(page)}`)
 }

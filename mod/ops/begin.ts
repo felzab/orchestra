@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Work, worksIn } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
-import { findWaitingPages } from '../io/asked.ts'
+import { findWaitingPage } from '../io/asked.ts'
 import { sayStanding } from '../io/branches.ts'
 import { judgeFolder, wordGitSetUp } from '../io/folder.ts'
 import { looseFiles } from '../io/git.ts'
@@ -83,8 +83,9 @@ async function sayLeft($: EngineInterface, here: readonly Work[]): Promise<reado
 async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
   const isChecking = await Promise.all(work.checks.map(({ agentId }) => runs($, agentId)))
   const isCutOff = work.checks.some(({ looks }, index) => looks.at(-1)?.answeredAt === null && isChecking[index] !== true)
-  const pages = await findWaitingPages($, work.name)
-  return [workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff), ...pages.map(workTexts.pageWaits)].join('\n')
+  const page = await findWaitingPage($, work.name)
+  const said = workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff)
+  return page === null ? said : `${said}\n${workTexts.pageWaits(page)}`
 }
 
 /** The question or the sentence on another conversation that worked on this work, or `null`. */

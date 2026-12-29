@@ -8,7 +8,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
 import { bringAnswers } from '../mod/events/page-answers.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
-import { type AskedPage, changePage, findPage, findWaitingPages } from '../mod/io/asked.ts'
+import { type AskedPage, changePage, findPage, findWaitingPage } from '../mod/io/asked.ts'
 import { answers, type AnswersInput } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
 import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
@@ -90,7 +90,6 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     link: address,
     rounds: rounds.map((items, index) => ({
       round: index + 1,
-      at,
       title: 'The shop',
       file: `/pages/k3f2-${String(index + 1)}.html`,
       items: items.map((item, place) => ({ ...item, number: place + 1 })),
@@ -120,7 +119,7 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     lines,
     words: () => lines().map(({ question, words }) => [question, words]),
     record: () => findPage($, 'shop'),
-    waiting: async () => (await findWaitingPages($, 'shop'))[0]?.count ?? 0,
+    waiting: async () => (await findWaitingPage($, 'shop'))?.count ?? 0,
   }
 }
 
@@ -349,7 +348,7 @@ test('a secret in an answer reaches no file and no answer, which names the item'
 
 test('where the recording breaks, the same block once more makes good what is missing', async () => {
   const one = await desk()
-  const path = [...one.files.keys()].find((name) => name.endsWith('/k3f2.json')) ?? ''
+  const path = [...one.files.keys()].find((name) => name.endsWith('/pages/page.json')) ?? ''
   // Another program holds the record of the page.
   const rename = (from: string, to: string) =>
     to === path ? Promise.reject(new Error(`$.fs.rename(${from}) failed: EPERM`)) : one.$.fs.rename(from, to)

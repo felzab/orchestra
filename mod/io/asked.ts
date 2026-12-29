@@ -1,4 +1,4 @@
-// The pages of a work that put questions to the person. A work has one, whose rounds follow each other under one address: its
+// The page of a work that puts questions to the person. A work has one, whose rounds follow each other under one address: its
 // record keeps each round's questions, with the paths of their pictures, and what was answered, and the file of each round
 // stays beside it.
 import type { EngineInterface } from 'claude-code'
@@ -18,7 +18,6 @@ export interface AskedPage {
 
 export interface Round {
   readonly round: number
-  readonly at: string
   readonly title: string
   /** The page on this computer. */
   readonly file: string
@@ -35,11 +34,7 @@ export async function pagesFolder($: EngineInterface, work: string): Promise<str
 
 /** The page of a work, by its name, or `null` where it has none. */
 export async function findPage($: EngineInterface, work: string): Promise<AskedPage | null> {
-  const folder = await pagesFolder($, work)
-  if (!(await $.fs.exists(folder))) return null
-  const file = (await $.fs.list(folder)).find(({ name }) => /^[a-z0-9]{4}\.json$/.test(name))
-  if (file === undefined) return null
-  const path = `${folder}/${file.name}`
+  const path = pageFile(await workFolder($, work))
   const read = await readText($, path)
   if (read.kind === 'missing') return null
   if (read.kind === 'unreadable') throw new FileTrouble(read.why)
@@ -61,7 +56,7 @@ export async function changePage(
   page: AskedPage,
   change: (old: AskedPage) => Partial<AskedPage>,
 ): Promise<void> {
-  const path = pageFile(await workFolder($, work), page.page)
+  const path = pageFile(await workFolder($, work))
   await changeText($, path, (text) => {
     const old = text === null ? page : pageIn(path, text)
     return toText({ ...old, ...change(old) })
@@ -69,7 +64,6 @@ export async function changePage(
 }
 
 export interface WaitingPage {
-  readonly page: string
   readonly title: string
   /** How many of its questions have no answer yet. */
   readonly count: number
@@ -78,13 +72,13 @@ export interface WaitingPage {
 }
 
 /**
- * The pages of a work, by its name, on which a question waits for the person, the newest last. One that they left open as they
+ * The page of a work, by its name, where a question on it waits for the person, or `null`. One that they left open as they
  * answered the others waits too. A record that cannot be read is named to the person and hides nothing else.
  */
-export async function findWaitingPages($: EngineInterface, work: string): Promise<readonly WaitingPage[]> {
+export async function findWaitingPage($: EngineInterface, work: string): Promise<WaitingPage | null> {
   const page = await orFault($, { event: 'pages' }, () => findPage($, work))
   const last = page?.rounds.at(-1)
-  if (page === null || last === undefined || last.isSettled) return []
+  if (page === null || last === undefined || last.isSettled) return null
   const count = last.items.filter((item) => decisionOn(item, last.answers?.[item.number]) === null).length
-  return count === 0 ? [] : [{ page: page.page, title: last.title, count, at: page.link ?? last.file }]
+  return count === 0 ? null : { title: last.title, count, at: page.link ?? last.file }
 }
