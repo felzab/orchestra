@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { numberedName, refuseName } from '../mod/core/names.ts'
-import { nameTexts } from '../mod/text/names.ts'
+import { nameTexts } from '../mod/text/store.ts'
 
-test('a name is one to three words of small letters and digits, and none orchestra uses itself', () => {
+test('a name is one to three words of small letters and digits', () => {
   for (const name of ['shop2', 'price-list', 'price-list-2026']) expect(refuseName(name), name).toBe(null)
   const malformed = [
     '',
@@ -18,7 +18,6 @@ test('a name is one to three words of small letters and digits, and none orchest
     'a\n',
   ]
   for (const name of malformed) expect(refuseName(name), JSON.stringify(name)).toBe(nameTexts.form)
-  for (const name of ['issues', 'started']) expect(refuseName(name)).toBe(nameTexts.own(name))
 })
 
 test('a name with a number is a name again, and reads neither as a session nor as another number', () => {

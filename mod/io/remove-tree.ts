@@ -1,112 +1,62 @@
-// The one way an agent's copy of the project goes, which no handler of an event takes.
+// The one way an agent's copy of the project goes.
 import type { EngineInterface } from 'claude-code'
-import { branchOf, treeFolder } from '../core/agent-tree.ts'
-import { messageOf } from '../core/fault.ts'
-import { takeInGroups } from '../core/groups.ts'
-import type { AgentTree, Scope } from '../core/types.ts'
-import { treeReasons, treeTexts } from '../text/remove-tree.ts'
+import { branchOf, copyOf } from '../core/agent-tree.ts'
+import type { Work } from '../core/work.ts'
+import { copyTexts } from '../text/folder.ts'
 import { runs } from './agents.ts'
-import { commitAt, tell } from './git.ts'
-import { mainCheckoutOf } from './own-places.ts'
-import { reach } from './store.ts'
-import { listTrees } from './tree-record.ts'
-import { spellPath } from './workspace.ts'
+import { ask, commitAt, git } from './git.ts'
+import { mainCheckoutOf } from './scope.ts'
 
-/** The most `$.process.run` takes, in milliseconds: a tree with its packages holds tens of thousands of files. */
-const gitLimit = 600_000
-
-/** Why the tree stays, in a sentence of the program's own. Any other error holds the words of git or of Claude Code. */
-class Stays extends Error {}
+/** Ten minutes, the most Claude Code gives a call: a copy with its packages holds tens of thousands of files. */
+const longest = { timeoutMs: 10 * 60 * 1000 }
 
 /**
- * Removes the tree of an agent that only checked, and its branch, with all that either holds: it is told to build nothing,
- * so nothing there is work. Whether an agent is such a one is asked by whoever calls this. It gives a text on what stays,
- * or `null`. What is gone already is no fault, so that a call cut short is finished by the next. It throws nothing: each
- * error is a tree that stays.
+ * Removes the copy and the branch of each check of this work, with all that either holds: a check builds nothing. It gives a
+ * sentence for each that stays, and for each copy of another agent that stands. What is gone already is no fault.
  */
-export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<string | null> {
-  try {
-    const left = await takeAway($, scope, tree.agentId)
-    return left.length === 0 ? null : left.join('\n')
-  } catch (error) {
-    const words = messageOf(error)
-    return treeTexts.stays(tree.path, error instanceof Stays ? words : treeReasons.failed(words))
+export async function removeCopies($: EngineInterface, { folder, checks }: Work): Promise<readonly string[]> {
+  const root = await mainCheckoutOf($, folder)
+  const said: string[] = []
+  for (const { agentId } of checks) {
+    const words = await removeCopy($, folder, copyOf(root, agentId), agentId)
+    if (words !== null) said.push(copyTexts.stays(copyOf(root, agentId), words))
   }
+  const others = (await listCopies($, folder, root)).filter(
+    (path) => !checks.some(({ agentId }) => path === copyOf(root, agentId)),
+  )
+  return others.length === 0 ? said : [...said, copyTexts.others(others)]
 }
 
-/** Looks first and takes away then. It gives a text for each thing that stays although the tree is off git's list. */
-async function takeAway($: EngineInterface, scope: Scope, agentId: string): Promise<readonly string[]> {
-  // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
-  const { workspace } = scope.place
-  // By the agent's id and never by its record, which somebody may have changed to name the person's own checkout. Git's
-  // list names a folder within `.git` for a project that is itself a submodule, so it does not give the main checkout.
-  const path = treeFolder(await mainCheckoutOf($, workspace), agentId)
+/** Why it stays, or `null`. It is found by the agent's id, so no file names the folder that is deleted. */
+async function removeCopy($: EngineInterface, folder: string, path: string, agentId: string): Promise<string | null> {
+  if (await $.fs.exists(path)) {
+    if (await runs($, agentId)) return copyTexts.runs
+    // `git worktree remove` empties what a junction of Windows leads to, such as linked packages (docs/platform.md, D81).
+    const isCut = (await $.session.info()).platform !== 'windows' || (await cutLinks($, path))
+    if (!isCut) return copyTexts.unlisted
+    const removed = await git($, folder, ['-c', 'core.longpaths=true', 'worktree', 'remove', '--force', path], longest)
+    if (removed.kind !== 'done') return removed.words
+  }
   const branch = branchOf(agentId)
-  let entry: Awaited<ReturnType<typeof listTrees>>[number] | undefined
-  for (const one of await listTrees($, workspace)) {
-    if (one.path.endsWith(`/agent-${agentId}`) && (await spellPath($, one.path)) === path) entry = one
+  if ((await commitAt($, folder, `refs/heads/${branch}`)) === null) return null
+  const deleted = await git($, folder, ['branch', '-D', branch])
+  return deleted.kind === 'done' ? null : deleted.words
+}
+
+/** Takes each link out of a folder and leaves what it leads to. It gives `false` where a folder cannot be looked through. */
+async function cutLinks($: EngineInterface, folder: string): Promise<boolean> {
+  const listed = await $.fs.list(folder).catch(() => null)
+  if (listed === null) return false
+  for (const { name, kind, isLink } of listed) {
+    if (isLink) await $.fs.remove(`${folder}/${name}`)
+    else if (kind === 'dir' && !(await cutLinks($, `${folder}/${name}`))) return false
   }
-  // Claude Code locks no tree of orchestra's making, so a lock is somebody's own.
-  const lock = entry?.lock ?? null
-  if (lock !== null) throw new Stays(treeReasons.locked(lock))
-  const links = entry !== undefined && (await $.fs.exists(path)) ? await linksIn($, path) : []
-
-  // Directly before the first thing goes: a message may have started the agent again while its folders were looked through.
-  if (await runs($, { agentId })) throw new Stays(treeReasons.runs)
-  scope.signal.throwIfAborted()
-  // An error ends the removal, since git must never meet a link that stayed.
-  await takeInGroups(links, (link) => $.fs.remove(`${path}/${link}`))
-  const words = entry === undefined ? null : await removeListed($, workspace, entry.path)
-  const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
-  if ((await commitAt($, workspace, `refs/heads/${branch}`)) === null) return left
-  const refusal = await tellLong($, workspace, ['branch', '-D', branch])
-  return refusal === null ? left : [...left, treeTexts.branchLeft(branch, refusal)]
+  return true
 }
 
-/**
- * Each link in the tree, by its way from there, on Windows alone: there `git worktree remove` empties what a junction
- * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system. The listing's `isLink`
- * tells one, and nothing behind it is looked at. It throws where a folder cannot be looked through.
- */
-async function linksIn($: EngineInterface, tree: string): Promise<readonly string[]> {
-  if ((await $.session.info()).platform !== 'windows') return []
-  const links: string[] = []
-  // Installed packages hold thousands of folders, and one after another they keep the person waiting for a minute.
-  let folders: readonly string[] = ['']
-  while (folders.length > 0) {
-    const deeper: string[] = []
-    await takeInGroups(folders, async (below) => {
-      const folder = `${tree}/${below}`.replace(/\/$/, '')
-      const listed = await reach($, folder, $.fs.list(folder))
-      // One that is not there may be there for git, as with a path Claude Code cannot follow.
-      if (listed.kind !== 'found') {
-        throw new Stays(treeReasons.unlisted(folder, listed.kind === 'missing' ? null : listed.file.reason))
-      }
-      for (const { name, kind, isLink } of listed.value) {
-        if (isLink) links.push(`${below}${name}`)
-        else if (kind === 'dir') deeper.push(`${below}${name}/`)
-      }
-    })
-    folders = deeper
-  }
-  return links
-}
-
-/**
- * Has git remove the tree. Once git has begun it takes the tree off its list whatever fails then: that gives git's words,
- * and an error before it began is thrown.
- */
-async function removeListed($: EngineInterface, workspace: string, path: string): Promise<string | null> {
-  // By force, since git keeps a tree with a changed or a new file otherwise, and each tree with submodules.
-  const refusal = await tellLong($, workspace, ['worktree', 'remove', '--force', path])
-  if (refusal !== null && (await listTrees($, workspace)).some((one) => one.path === path)) throw new Error(refusal)
-  return refusal
-}
-
-/**
- * As `tell`, for what works on the files of a whole tree, which takes longer than the 30 seconds a call has by itself. On
- * Windows, unless it is set so, git opens no path of more than 260 signs, and a removal stops half way there.
- */
-function tellLong($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
-  return tell($, folder, ['-c', 'core.longpaths=true', ...args], { timeoutMs: gitLimit })
+async function listCopies($: EngineInterface, folder: string, root: string): Promise<readonly string[]> {
+  const printed = (await ask($, folder, ['worktree', 'list', '--porcelain'])) ?? ''
+  return printed
+    .split('\n')
+    .flatMap((row) => (row.startsWith(`worktree ${copyOf(root, '')}`) ? [row.slice('worktree '.length)] : []))
 }

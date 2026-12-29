@@ -1,249 +1,48 @@
-// The trees of the agents: a new one, and one made anew where a recorded one is gone.
+// The copy of the project that an agent works in, a Git worktree under the main checkout. The program makes each one itself:
+// Claude Code's own begins at the remote's state, and is not to be had after a `git init` in the same conversation
+// (docs/platform.md, D24).
 import type { EngineInterface } from 'claude-code'
-import { branchOf, treeFolder } from '../core/agent-tree.ts'
-import { messageOf } from '../core/fault.ts'
-import type { Helper } from '../core/records.ts'
-import type { AgentTree, Scope } from '../core/types.ts'
-import { isolateSteps } from '../text/isolate.ts'
-import { makeTreeTexts } from '../text/make-tree.ts'
-import { readAtHand } from './at-hand.ts'
-import { orFault } from './fault.ts'
-import { commitAt, git, tell } from './git.ts'
-import { mainCheckoutOf } from './own-places.ts'
-import { tellModel } from './tell-model.ts'
-import { listTrees, noteTree } from './tree-record.ts'
-import { setUpNote, setUpTree } from './tree-setup.ts'
-import { spellPath } from './workspace.ts'
+import { branchOf, copyOf } from '../core/agent-tree.ts'
+import { copyTexts } from '../text/folder.ts'
+import { commitAt, git } from './git.ts'
+import { mainCheckoutOf } from './scope.ts'
 
-/** Ten minutes, the most Claude Code gives a call. */
-const longest = { timeoutMs: 10 * 60 * 1000 }
+export interface Copy {
+  readonly path: string
+  readonly branch: string
+  /** The commit it stands on. */
+  readonly commit: string
+}
 
-/** Why git made no tree, in its own words. */
-interface NoTree {
+/** Why there is no copy, or none at the right commit, for whoever sends the agent. */
+export interface NoCopy {
   readonly refusal: string
 }
 
-/** What is done in a fresh tree before its set-up. */
-type BeforeSetUp = (tree: AgentTree) => Promise<void>
+/** Ten minutes, the most Claude Code gives a call. */
+const longest = { timeoutMs: 10 * 60 * 1000 }
+/** On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project. */
+const longPaths = ['-c', 'core.longpaths=true']
 
-/** What an agent whose tree was made anew is still to be told, by its id. */
-const notes = new Map<string, string>()
-
-/**
- * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log, where that can be written,
- * and set up.
- */
-export async function makeTree(
-  $: EngineInterface,
-  scope: Scope,
-  agentId: string,
-  beforeSetUp: BeforeSetUp,
-): Promise<AgentTree | NoTree> {
-  const planned = await planTree($, scope, agentId)
-  const place = { event: 'vcs.isolate', agentId, scope, signal: scope.signal }
-  await orFault($, place, isolateSteps.noteTree, () => noteTree($, scope, planned.tree))
-  const made = await addPlanned($, scope, planned)
-  if ('refusal' in made) return made
-  const uncopied = await copyIncluded($, scope, made)
-  if (uncopied !== null) notes.set(agentId, uncopied)
-  await beforeSetUp(made)
-  await setUpTree($, scope, made)
-  return made
-}
-
-/** The same tree, neither noted nor set up, for past a fault. One that stands already, as where its set-up broke, is it. */
-export async function makePlainTree($: EngineInterface, scope: Scope, agentId: string): Promise<AgentTree | NoTree> {
-  const planned = await planTree($, scope, agentId)
-  if (await $.fs.exists(`${planned.tree.path}/.git`)) return planned.tree
-  return addPlanned($, scope, planned)
-}
-
-/**
- * Makes the agent's recorded tree anew at its path and on its branch, or on a new branch of that name where that is gone,
- * as after the end of a session. It too comes back noted in the log and set up, and the agent's next turn begins with a note on it.
- * Where none is made, the coordinator reads why.
- */
-export async function remakeTree(
-  $: EngineInterface,
-  scope: Scope,
-  agent: Helper,
-  beforeSetUp: BeforeSetUp,
-): Promise<AgentTree | NoTree> {
-  const made = await remake($, scope, agent, beforeSetUp)
-  if ('refusal' in made) {
-    // Claude Code answers such a message in words of its own, and hands the reason of a `deny` to nobody.
-    const text = makeTreeTexts.notContinued(agent.name, made.refusal)
-    await tellModel($, text)
+/** Makes the copy of a new agent at the folder's last commit, or gives the one that stands there already, as it is. */
+export async function makeCopy($: EngineInterface, folder: string, agentId: string): Promise<Copy | NoCopy> {
+  const path = copyOf(await mainCheckoutOf($, folder), agentId)
+  const branch = branchOf(agentId)
+  if (!(await $.fs.exists(`${path}/.git`))) {
+    // A project of many files git writes with one worker for each core.
+    const args = [...longPaths, '-c', 'checkout.workers=0', 'worktree', 'add', '-b', branch, path, 'HEAD']
+    const made = await git($, folder, args, longest)
+    if (made.kind !== 'done') return { refusal: made.words }
   }
-  return made
+  const commit = await commitAt($, path, 'HEAD')
+  return commit === null ? { refusal: copyTexts.gone } : { path, branch, commit }
 }
 
-async function remake(
-  $: EngineInterface,
-  scope: Scope,
-  agent: Helper,
-  beforeSetUp: BeforeSetUp,
-): Promise<AgentTree | NoTree> {
-  const { agentId = null, tree: path = null } = agent
-  if (agentId === null || path === null) throw new Error('no tree is recorded')
-  const branch = agent.branch ?? branchOf(agentId)
-  const found = await git($, scope.place.workspace, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`], longest)
-  if (found.kind !== 'done') return { refusal: found.words }
-  const hasBranch = found.printed.split('\n').includes(`refs/heads/${branch}`)
-  const bar = await whatBars($, scope, path, branch)
-  if (bar !== null) return bar
-  const tree: AgentTree = { agentId, path, branch, commit: null }
-  const note = hasBranch ? makeTreeTexts.again(branch) : makeTreeTexts.anew(branch)
-  // Before the tree stands, so that it is told of one made past a fault too.
-  notes.set(agentId, note)
-  const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, tree)
-  if ('refusal' in made) {
-    notes.delete(agentId)
-    return made
-  }
-  const uncopied = await copyIncluded($, scope, made)
-  notes.set(agentId, wordNote([note, uncopied]))
-  await beforeSetUp(made)
-  await setUpTree($, scope, made)
-  // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
-  notes.set(agentId, wordNote([note, uncopied, await setUpNote($, agentId)]))
-  return made
-}
-
-const wordNote = (said: readonly (string | null)[]): string => said.filter((one) => one !== null).join('\n\n')
-
-/** The note for the agent of this id whose turn begins, or `null`. It is given once. */
-export function takeNote(agentId: string): string | null {
-  const note = notes.get(agentId) ?? null
-  notes.delete(agentId)
-  return note
-}
-
-/**
- * Why no tree may be made at this path on this branch, though its folder is gone. `--force` is for a folder Git still
- * lists. It would also give one branch to two checkouts, and lose the last name of a commit the gone one stood on.
- */
-async function whatBars($: EngineInterface, scope: Scope, path: string, branch: string): Promise<NoTree | null> {
-  const listed = await listTrees($, scope.place.workspace).catch((error: unknown): NoTree => ({
-    refusal: messageOf(error),
-  }))
-  if ('refusal' in listed) return listed
-  // Git lists where a path leads, and the record may hold it through a link.
-  const real = await spellPath($, path)
-  const name = path.slice(path.lastIndexOf('/'))
-  let own: (typeof listed)[number] | null = null
-  for (const one of listed) if (one.path.endsWith(name) && (await spellPath($, one.path)) === real) own = one
-  const holder = listed.find((one) => one.branch === branch && one !== own)
-  if (holder !== undefined) return { refusal: makeTreeTexts.elsewhere(branch, holder.path) }
-  if (own === null || own.branch === branch) return null
-  if (own.branch !== null) return { refusal: makeTreeTexts.otherBranch(own.branch, branch) }
-  const names = ['for-each-ref', '--format=%(refname)', '--contains', own.head, 'refs/heads']
-  const holding = await git($, scope.place.workspace, names, longest)
-  if (holding.kind !== 'done') return { refusal: holding.words }
-  return holding.printed === '' ? { refusal: makeTreeTexts.noBranch(own.head) } : null
-}
-
-/** On its own branch, whose log line and record stand from before. */
-async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Promise<AgentTree | NoTree> {
-  const { path, branch } = tree
-  return add($, scope, tree, ['--force', path, branch], makeTreeTexts.unfinishedAgain)
-}
-
-/** On a new branch, at the commit the session's checkout stands on, which the log then names. */
-async function addAnew($: EngineInterface, scope: Scope, gone: AgentTree): Promise<AgentTree | NoTree> {
-  const { path, branch } = gone
-  const head = await git($, scope.place.workspace, ['rev-parse', '--verify', 'HEAD'], longest)
-  if (head.kind !== 'done') return { refusal: head.words }
-  const commit = head.printed.trim()
-  const tree = { ...gone, commit }
-  await noteTree($, scope, tree)
-  return add($, scope, tree, ['--force', '-b', branch, path, commit], makeTreeTexts.unfinishedAgain)
-}
-
-interface Planned {
-  readonly tree: AgentTree
-  /** What git is to start it from: the commit, and where the name stands for none that name, which git then refuses. */
-  readonly start: string
-}
-
-/** The tree of a new agent under the main checkout, at the last commit of the session's branch. */
-async function planTree($: EngineInterface, scope: Scope, agentId: string): Promise<Planned> {
-  const { workspace } = scope.place
-  const root = await mainCheckoutOf($, workspace)
-  const found = await readAtHand($, scope)
-  const branch = found.kind === 'found' ? (found.session?.branch ?? null) : null
-  // Without a recorded branch, what the session's checkout stands on.
-  const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
-  const commit = await commitAt($, workspace, start).catch(() => null)
-  const path = treeFolder(root, agentId)
-  return { tree: { agentId, path, branch: branchOf(agentId), commit }, start: commit ?? start }
-}
-
-function addPlanned($: EngineInterface, scope: Scope, { tree, start }: Planned): Promise<AgentTree | NoTree> {
-  return add($, scope, tree, ['-b', tree.branch, tree.path, start])
-}
-
-async function add(
-  $: EngineInterface,
-  scope: Scope,
-  tree: AgentTree,
-  args: readonly string[],
-  unfinished = makeTreeTexts.unfinished,
-): Promise<AgentTree | NoTree> {
-  try {
-    // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
-    // A project of many files it writes with one worker for each core.
-    const set = ['-c', 'core.longpaths=true', '-c', 'checkout.workers=0']
-    const refusal = await tell($, scope.place.workspace, [...set, 'worktree', 'add', ...args], longest)
-    return refusal === null ? tree : { refusal }
-  } catch (error) {
-    // It outlasted its time. What it left stands noted, and nothing is deleted here.
-    return { refusal: unfinished(tree.path, messageOf(error)) }
-  }
-}
-
-/**
- * Copies the ignored files that the project's `.worktreeinclude` names from the main checkout into the tree, as
- * Claude Code does for its own trees (https://code.claude.com/docs/en/worktrees), before the set-up needs them. It gives
- * the sentence on why some were not copied, or `null`, and never throws.
- */
-async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): Promise<string | null> {
-  const list = '.worktreeinclude'
-  try {
-    const main = await mainCheckoutOf($, scope.place.workspace)
-    if (!(await $.fs.exists(`${main}/${list}`))) return null
-    const named = await git($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'], longest)
-    if (named.kind !== 'done') return makeTreeTexts.notCopied(named.words)
-    // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
-    const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
-    if (paths.length === 0) return null
-    // Claude Code copies none that git does not ignore. It ends with 1 where it ignores none of them.
-    const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
-    if (ignored.kind === 'refused' && ignored.code === 1) return null
-    if (ignored.kind !== 'done') return makeTreeTexts.notCopied(ignored.words)
-    let failed: string | null = null
-    for (const path of ignored.printed.split('\0').filter((one) => one !== '')) {
-      try {
-        if (!(await $.fs.exists(`${tree.path}/${path}`))) await copyFile($, `${main}/${path}`, `${tree.path}/${path}`)
-      } catch (error) {
-        // Those behind it still come.
-        failed ??= messageOf(error)
-      }
-    }
-    return failed === null ? null : makeTreeTexts.notCopied(failed)
-  } catch (error) {
-    return makeTreeTexts.notCopied(messageOf(error))
-  }
-}
-
-/**
- * Copies a file into a folder that may not stand yet. Outside Windows `$.fs.copy` gives each copy the mode 600
- * (docs/platform.md, "Times and rights"), so a script could not be run there. `cp -p` keeps the mode, by POSIX.
- */
-async function copyFile($: EngineInterface, from: string, to: string): Promise<void> {
-  const { platform } = await $.session.info()
-  if (platform === 'windows') return $.fs.copy(from, to)
-  const command = 'mkdir -p "$(dirname "$2")" && cp -p "$1" "$2"'
-  const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], longest)
-  if (exitCode !== 0) throw new Error(stderr.trim())
+/** Brings the copy of an agent that is asked again to the folder's last commit, by force: what lies in it is its own trial. */
+export async function bringCopy($: EngineInterface, folder: string, agentId: string): Promise<Copy | NoCopy> {
+  const path = copyOf(await mainCheckoutOf($, folder), agentId)
+  const commit = await commitAt($, folder, 'HEAD')
+  if (commit === null || !(await $.fs.exists(`${path}/.git`))) return { refusal: copyTexts.gone }
+  const moved = await git($, path, [...longPaths, 'switch', '--force', '--detach', commit], longest)
+  return moved.kind === 'done' ? { path, branch: branchOf(agentId), commit } : { refusal: moved.words }
 }

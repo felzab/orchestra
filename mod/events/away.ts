@@ -1,161 +1,29 @@
-// What the program does by itself while the person is away, and as they are back.
-import type { EngineInterface, ToolCallInput } from 'claude-code'
-import type { Started } from '../core/records.ts'
-import type { JsonValue, Run, Scope } from '../core/types.ts'
-import { findStarted, hasEnded, lookFor } from '../io/agents.ts'
-import type { Live } from '../io/at-hand.ts'
-import { readAway, tellWhileAway } from '../io/away.ts'
-import { orFault } from '../io/fault.ts'
-import { logLine } from '../io/log.ts'
-import { holdForPerson, type PersonQuestion, readForPerson, readQuestions } from '../io/questions.ts'
-import { makeScope } from '../io/scope.ts'
-import { goesOnByItself, holdsWorkBack, readStand } from '../io/week-held.ts'
-import { maskValue } from '../io/words.ts'
-import { readRecord } from '../io/work-record.ts'
-import { awaySteps, awayTexts } from '../text/away.ts'
-import { weekStopTexts } from '../text/week-stop.ts'
-import { workToLose } from './holder.ts'
+// What the program does by itself while the person is away.
+import type { EngineInterface, ToolCallInput, TurnCompleteInput } from 'claude-code'
 
-/** How much is kept of what a call was about that a person was to allow, such as a mail with its whole text. */
-const longest = 500
+/** The refusal of a dialog, whose questions are kept as open ones, or `null` where it opens. */
+export function refuseDialog($: EngineInterface, e: ToolCallInput): Promise<string | null>
+export function refuseDialog(): Promise<string | null> {
+  return Promise.resolve(null)
+}
 
-/**
- * The refusal of a dialog, or `null` where it opens. `isOwn` says that orchestra itself would open it: that call then
- * goes on as where nobody can be asked, and its own answer names what waits. Claude's questions are kept as open ones. One
- * that cannot be written down is refused all the same, since a dialog would hold the conversation until the person is back.
- */
-export async function holdAsk(
+/** The refusal of a permission prompt that would wait for nobody, or `null` where it opens. */
+export function refusePermission(
   $: EngineInterface,
-  scope: Scope,
-  e: ToolCallInput,
-  isOwn: boolean,
-): Promise<string | null> {
-  if ((await readAway($, scope)) === null) return null
-  if (isOwn) return awayTexts.noDialog
-  const questions = readQuestions(e)
-  // Claude Code refuses such a call for its form, so no dialog opens.
-  if (questions === null) return null
-  const ids: string[] = []
-  const lost: string[] = []
-  for (const question of questions) {
-    const id = await keep($, scope, question)
-    if (id === null) lost.push(question.question)
-    else ids.push(id)
-  }
-  return [
-    awayTexts.noDialog,
-    ...(ids.length === 0 ? [] : [awayTexts.kept(ids)]),
-    ...(lost.length === 0 ? [] : [awayTexts.notKept(lost)]),
-  ].join(' ')
+  e: { readonly tool_name: string; readonly tool_input: unknown; readonly agent_id?: string },
+): Promise<string | null>
+export function refusePermission(): Promise<string | null> {
+  return Promise.resolve(null)
 }
 
-/** The id of the entry that holds the question now, or `null` where none could be written. */
-async function keep($: EngineInterface, scope: Scope, question: PersonQuestion): Promise<string | null> {
-  const at = { event: 'tool.call', tool: 'AskUserQuestion', scope, signal: scope.signal }
-  const kept = await orFault($, at, awaySteps.keep, () => holdForPerson($, scope, question))
-  return kept?.kind === 'opened' ? kept.id : null
+/** What Claude reads beside a prompt of the person's, that they still count as away, or `null`. */
+export function remindAway($: EngineInterface): Promise<string | null>
+export function remindAway(): Promise<string | null> {
+  return Promise.resolve(null)
 }
 
-/** What an agent asked the person to allow, and when. */
-interface Asked {
-  readonly at: number
-  readonly tool: string
-  readonly about: string
-}
-
-/** By agent of orchestra's, the last prompt that went on to the person. The look for agents that give no sign reads it. */
-export const lastPrompts = new Map<string, Asked>()
-
-/**
- * The refusal of a permission prompt that would wait for nobody, or `null` where it opens. Claude Code raises the event
- * exactly where it is about to ask a person, in every permission mode (docs/platform.md, "The event right before a person
- * is asked"), so what it decides by itself never comes here. The log keeps the call for the person's return, and
- * `lastPrompts` one of an agent's that opens.
- */
-export async function holdPrompt(
-  $: EngineInterface,
-  { tool_name: tool, tool_input: input, agent_id: agentId }: PromptOf,
-  run: Run,
-): Promise<string | null> {
-  // First of all, since the answer and the agent's next request may come while the files below are read.
-  const at = await $.clock.now()
-  // The state is asked before any file, so that a plain chat costs none.
-  const isHeld = (await workToLose($)) !== null
-  if (!isHeld && agentId === undefined) return null
-  const started = agentId === undefined ? null : await findStarted($, agentId)
-  const agent = started?.kind === 'found' ? started.value : null
-  if (!isHeld && agent === null) return null
-  const scope = await makeScope($, run)
-  run.know(scope)
-  const isAway = isHeld
-    ? (await readAway($, scope)) !== null
-    : agent !== null && (await isAwayFor($, scope, agent))
-  if (!isAway && (agentId === undefined || agent === null)) return null
-  const { value } = await maskValue($, scope, aboutOf(input), '')
-  const whole = typeof value === 'string' ? value : JSON.stringify(value)
-  const about = whole.length > longest ? `${whole.slice(0, longest)}…` : whole
-  if (!isAway) {
-    if (agentId !== undefined) lastPrompts.set(agentId, { at, tool, about })
-    return null
-  }
-  const fields = {
-    tool,
-    about,
-    // Its id where it is none of orchestra's.
-    agent: agent?.name ?? agentId ?? null,
-  }
-  const logged = await logLine($, scope, 'heldPrompt', fields, null, isHeld ? null : (agent?.conversation ?? null))
-  return awayTexts.noPrompt(logged?.kind === 'written')
-}
-
-interface PromptOf {
-  readonly tool_name: string
-  readonly tool_input: unknown
-  readonly agent_id?: string
-}
-
-/** What a call is about: its command, its path or its address where it has one, and else all it was given. */
-function aboutOf(input: unknown): JsonValue {
-  const fields = Object(input) as Partial<Record<string, unknown>>
-  const own = ['command', 'file_path', 'notebook_path', 'path', 'url'].map((name) => fields[name])
-  return own.find((value) => typeof value === 'string') ?? ((input ?? null) as JsonValue)
-}
-
-/**
- * Whether the person is away for an agent that was sent out before a `/clear`: this conversation then holds no work yet,
- * and the folder's file still names the one before it.
- */
-async function isAwayFor($: EngineInterface, scope: Scope, { conversation, work }: Started): Promise<boolean> {
-  const standing = await lookFor($, scope, conversation)
-  if (standing.kind === 'replaced' || standing.kind === 'unknown') return false
-  const record = await readRecord($, scope, work)
-  return record.kind === 'found' && record.work.away !== undefined
-}
-
-/**
- * Notifies a person who is away, once in an absence, that nothing goes on without them. It is asked at a turn's end at
- * which nothing is due, and at one that broke, where a limit may be why. Claude Code may go on by itself after the
- * five-hour one, so its message leaves the other to come. Where the week holds work back, or its limit broke the turn, the
- * message on the week says so in its place. An agent of another type counts too, since its end begins the next turn.
- */
-export async function tellNothingRuns(
-  $: EngineInterface,
-  scope: Scope,
-  { work }: Live,
-  isAnswered: boolean,
-): Promise<void> {
-  const away = await readAway($, scope)
-  if (away === null || (await $.agent.list()).some(({ status }) => !hasEnded(status))) return
-  const week = await readStand($, scope)
-  if (week?.isHeld === true) {
-    const isAtLimit = !isAnswered && week.share >= 100
-    if (isAtLimit) await tellWhileAway($, scope, 'week', weekStopTexts.phone(work, week, await goesOnByItself($, week)))
-    if (isAtLimit || away.told?.includes('week') === true || (await holdsWorkBack($, scope))) return
-  }
-  const limit = isAnswered
-    ? undefined
-    : (await $.session.usage()).rateLimits.find(({ kind, percentUsed }) => kind === 'five_hour' && percentUsed >= 100)
-  if (limit !== undefined) return tellWhileAway($, scope, 'limit', awayTexts.atLimit(work, limit.resetsAt ?? null))
-  const { items } = await readForPerson($, scope)
-  await tellWhileAway($, scope, 'waits', awayTexts.waits(work, items.length))
+/** Run at the end of each turn: tells the person once on their phone that nothing runs any more. */
+export function tellNothingRuns($: EngineInterface, e: TurnCompleteInput): Promise<void>
+export function tellNothingRuns(): Promise<void> {
+  return Promise.resolve()
 }

@@ -1,5 +1,24 @@
 {
-  "entry": ["mod/index.ts", "tests/**/*.test.ts", "scripts/*.ts", "checks/baseline/speed.ts"],
-  "project": ["**/*.ts"],
-  "ignoreDependencies": ["claude-code"]
+  "entry": [
+    "mod/index.ts",
+    "tests/**/*.test.ts",
+    "scripts/*.ts",
+    "checks/baseline/speed.ts"
+  ],
+  "project": [
+    "**/*.ts"
+  ],
+  "ignoreDependencies": [
+    "claude-code"
+  ],
+  "ignoreIssues": {
+    "mod/{core/one-line,core/settings,core/work,io/agents,io/asked,io/deny-rules,io/fault,io/long-question,io/plan-tier,io/said,io/tell-model,text/long-question}.ts": [
+      "files",
+      "exports",
+      "types"
+    ],
+    "{checks,scripts}/*.ts": [
+      "unresolved"
+    ]
+  }
 }

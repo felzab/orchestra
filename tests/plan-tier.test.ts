@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { readSettings } from '../mod/io/config.ts'
+import { readSettings } from '../mod/io/settings.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
-import { data, scopeOf } from './caller.ts'
+import { data } from './caller.ts'
 import { makeEngine, standIn } from './engine.ts'
 
 const running = '/opt/claude-app/claude'
@@ -13,7 +13,7 @@ type Answers = Readonly<Record<string, string>>
 
 /** A computer with these programs, of which `CLAUDE_CODE_EXECPATH` names `running` where it is there. */
 function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
-  const engine = makeEngine({ files, env: running in programs ? { CLAUDE_CODE_EXECPATH: running } : {} })
+  const engine = makeEngine({ files, env: { HOME: '/home/ada', ...(running in programs ? { CLAUDE_CODE_EXECPATH: running } : {}) } })
   const started: string[] = []
   const run = ([name = '', ...args]: readonly string[]) => {
     const answer = programs[name]
@@ -26,20 +26,19 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
   return { $: standIn(engine.$, { process: { run } }), files: engine.files, started }
 }
 
-const scope = scopeOf()
-const stopIn = async ($: EngineInterface) => (await readSettings($, scope)).inForce.usageStopPercent
+const stopIn = async ($: EngineInterface) => (await readSettings($, '/shop', null)).values.usageStopPercent
 
 // It stands first, since only before the first answer does a read show whether it asks.
 test('the plan is asked for where no stop is stored, and once, but for a call that was broken off', async () => {
   const mine = `${data}/my-settings.json`
   const { $, files, started } = sit({ claude: ultra }, { [mine]: '{"usageStopPercent": 80}' })
-  expect(await stopIn($)).toEqual({ value: 80, source: 'person' })
+  expect(await stopIn($)).toBe(80)
   expect(started).toEqual([])
 
-  expect((await stopIn(sit({ claude: 'broken off' }).$)).value).toBe(80)
+  expect(await stopIn(sit({ claude: 'broken off' }).$)).toBe(80)
   files.delete(mine)
-  expect(await Promise.all([stopIn($), stopIn($)])).toEqual(Array(2).fill({ value: 95, source: 'default' }))
-  expect((await stopIn($)).value).toBe(95)
+  expect(await Promise.all([stopIn($), stopIn($)])).toEqual([95, 95])
+  expect(await stopIn($)).toBe(95)
   expect(started).toEqual(['claude auth status'])
 })
 
@@ -63,7 +62,7 @@ test('the weekly stop is 95 on Ultra alone, and an earlier plan stands where non
       const tier = readTier($, true)
       if (programs.claude === 'late') await $.clock.sleep(5000)
       await tier
-      found.push((await stopIn($)).value)
+      found.push(await stopIn($))
     }
     expect([name, ...found]).toEqual([name, ...stops])
   }
@@ -75,6 +74,6 @@ test('where no plan came back the next read does not ask again', async () => {
     await readTier(sit({ claude: '{}' }).$, true)
     await readTier(sit(programs).$, true)
     const next = sit({ claude: ultra })
-    expect([(await stopIn(next.$)).value, next.started]).toEqual([80, []])
+    expect([await stopIn(next.$), next.started]).toEqual([80, []])
   }
 })

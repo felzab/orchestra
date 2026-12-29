@@ -6,7 +6,9 @@
 // It is simpler than git in three ways. A file's change on one side of a merge is one stretch of lines, from the first that
 // differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
 // `*` alone as a sign. And a remote is no repository of its own: it holds what was pushed to it from here.
-import { refForm } from '../mod/core/push-log.ts'
+
+/** How a push is looked through for keys: each ref with what it points to, and a tag's message. */
+const refForm = '--format=%(objectname) %(refname)%00%(if:equals=tag)%(objecttype)%(then)%(contents)%(end)%00'
 
 interface GitAnswer {
   readonly exitCode: number
@@ -654,7 +656,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   /** Checks another branch out, a new one, or by "--detach" a commit alone. */
   const switchTo = (at: Checkout, args: readonly string[]): GitAnswer => {
     const isNew = args.includes('-c')
-    allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', '--no-overwrite-ignore'], isNew ? 2 : 1)
+    allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', '--no-overwrite-ignore', '--force'], isNew ? 2 : 1)
     const words = wordsOf(args)
     const [name = '', base = 'HEAD'] = words
     if (at.open !== null) {
@@ -674,8 +676,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     // A new branch where the checkout stands touches no file, so git asks for no lock.
     const locked = isNew && words.length === 1 ? null : lockedBy(at)
     if (locked !== null) return locked
-    const from = treeOf(headOf(at))
-    const ways = inTheWay(at, from, treeOf(to), args.includes('--no-overwrite-ignore'))
+    // By force each file is written anew, whatever stands in it.
+    const isForced = args.includes('--force')
+    const from = isForced ? new Map([...at.index.keys()].map((path) => [path, '\0'])) : treeOf(headOf(at))
+    const ways = isForced ? [] : inTheWay(at, from, treeOf(to), args.includes('--no-overwrite-ignore'))
     if (ways.length > 0) return overwritten(at, ways, 1)
     const kept = lay(at, from, treeOf(to)).filter((path) => treeOf(to).has(path) && isHeld(at, path))
     at.branch = args.includes('--detach') ? null : name

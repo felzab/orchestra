@@ -1,9 +1,7 @@
-// How an agent's tree is named: by the agent's id, as Claude Code does it and orchestra after it.
+// Where an agent's copy of the project stands and how it is named: by the agent's id, as Claude Code does it for its own.
 
-/** The folder of the project in which the trees stand. */
-export const treesFolder = '.claude/worktrees'
-/** The line that keeps them out of the project's history. */
-export const treesLine = `${treesFolder}/`
-/** The tree of the agent of this id. `root` is the main checkout's. */
-export const treeFolder = (root: string, agentId: string): string => `${root}/${treesFolder}/agent-${agentId}`
+/** The folder of the project in which the copies stand. As a line of an ignore file it keeps them out of the history. */
+export const copiesFolder = '.claude/worktrees/'
+/** `root` is the main checkout, under which the copies of a linked worktree lie too. */
+export const copyOf = (root: string, agentId: string): string => `${root}/${copiesFolder}agent-${agentId}`
 export const branchOf = (agentId: string): string => `worktree-agent-${agentId}`

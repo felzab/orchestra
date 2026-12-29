@@ -29,8 +29,7 @@ export interface Given {
   readonly links?: Readonly<Record<string, string | null>>
   /** What the clock shows, by default `now`. */
   readonly now?: number
-  readonly cwd?: string
-  /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
+  /** The folder the session was started in, which stays where a shell's `cd` leads elsewhere. */
   readonly root?: string
   readonly conversation?: string
   readonly platform?: 'macos' | 'windows' | 'wsl' | 'linux'
@@ -38,8 +37,6 @@ export interface Given {
   readonly env?: Readonly<Record<string, string>>
   /** The answers of the dialog in their order. A question with none left is rejected, as where nobody can answer. */
   readonly answers?: readonly string[]
-  /** The conversations `claude agents --json` lists, by default none. */
-  readonly listed?: readonly { readonly sessionId: string; readonly status: string; readonly name?: string }[]
 }
 
 /** A value of the state, as `$.state` names it: a member of a family has an `id` beside its key. */
@@ -229,25 +226,18 @@ export function makeEngine(given: Given = {}): Engine {
       },
     },
     state: {
-      // Unless a test says otherwise the conversation has had its one whole report of a fault, and tells each by its sentence.
-      get: (ref: StateRef) =>
-        answer(() => ({ value: ref.key === 'reportShown' ? (state.get(ref.key) ?? true) : state.get(keyOf(ref)), version: 0 })),
+      get: (ref: StateRef) => answer(() => ({ value: state.get(keyOf(ref)), version: 0 })),
       set: (ref: StateRef, value: unknown) =>
         answer(() => {
           state.set(keyOf(ref), value)
           return { isSet: true, version: 1 }
         }),
     },
-    // No checkout, as git is missing here.
-    vcs: {
-      detect: () => answer(() => null),
-    },
     process: {
-      // The list of the conversations that run, and no other program.
-      run: ([program = '', ...args]: readonly string[]) =>
+      // No program is there.
+      run: ([program = '']: readonly string[]) =>
         answer(() => {
-          if (args.join(' ') !== 'agents --json') throw new Error(`$.process.run(${program}) failed to start: ENOENT`)
-          return { exitCode: 0, stdout: JSON.stringify(given.listed ?? []), stderr: '' }
+          throw new Error(`$.process.run(${program}) failed to start: ENOENT`)
         }),
     },
     plugin: { name: 'orchestra', root: '/plugin' },
@@ -259,8 +249,8 @@ export function makeEngine(given: Given = {}): Engine {
     },
     session: {
       info: () => answer(() => ({ transcriptPath: '', platform: given.platform ?? 'linux' })),
+      version: () => answer(() => ({ version: '2.1.358' })),
       id: () => answer(() => given.conversation ?? 'this-conversation'),
-      cwd: () => answer(() => given.cwd ?? '/shop'),
       root: () => answer(() => given.root ?? '/shop'),
       // No figure of the week yet, as before the first reply.
       usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
