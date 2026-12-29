@@ -237,7 +237,7 @@ Used in: `mod/io/file-rules.ts`, `mod/io/deny-rules.ts`.
 A tool that the mod answers at `tool.call` ran in all six permission modes with nobody asked. Answered at `tool.run`, it
 is asked about in `default`, `acceptEdits` and `plan`, and refused in `dontAsk`. The model cannot type a mod's command:
 the `Skill` tool refuses it, and a scheduled one arrives as a plain prompt (2.1.352 on Windows). Used in:
-`mod/events/tool.ts`, `mod/ops/config.ts`.
+`mod/events/tool.ts`.
 
 ### D41: `isReadOnly`
 
@@ -253,6 +253,7 @@ and in plan mode with the classifier. The plugin's own pages count as such files
 
 - **A mod's `allow` at `tool.check`** ends the question for the `Read`, `Grep` and `Glob` tools, and not for a shell
   command. A rule of the settings names itself in the verdict beneath, and stands (2.1.354 on Windows, 2.1.352 in WSL).
+  `$.tool.check` asked by the mod itself passes that handler too, so its `allow` counts there (2.1.358 on Windows).
 - **A `Write` into an agent's scratch folder** is let through in the same way in accept-edits and `dontAsk` mode, and
   refused in plan mode (2.1.353 and 2.1.354 on Windows). Under `permissions.blockWritesOutsideWorkingDirectories` no
   `allow` passes it (2.1.358 on Windows).
@@ -687,7 +688,7 @@ Seen with 2.1.354 on Windows and 2.1.352 in WSL, and in the desktop app only wha
 - **Beside a dialog from a timer** other turns run to their end. Beside the ask tool's a submitted prompt waits.
 - **In the desktop app and on the phone** nobody has looked at a dialog that a typed command opens.
 
-Used in: `mod/events/questions.ts`, `mod/io/long-question.ts`, `mod/io/command-approval.ts`.
+Used in: `mod/events/questions.ts`, `mod/io/long-question.ts`, `mod/io/command-approval.ts`, `mod/ops/render.ts`.
 
 ### D40: The `preview` of an option
 
