@@ -698,6 +698,11 @@ async function noteResume(
 /** What the last start of each agent of orchestra's writes, by the agent's id, settled whether it went through or not. */
 const startWrites = new Map<string, Promise<unknown>>()
 
+/** Waits until the last start of the agent of this id is written down, where this process started it. */
+export async function startWritten(agentId: string): Promise<void> {
+  await startWrites.get(agentId)
+}
+
 /**
  * Each agent of orchestra's that this process started, anew or by a message, by its id, and whether its first request,
  * which writes that it runs, is still to come.
@@ -723,7 +728,7 @@ async function hear($: EngineInterface, agentId: string, at: string, isFirstDue:
 export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
   const { agentId } = e
   if (agentId === undefined) return
-  await startWrites.get(agentId)
+  await startWritten(agentId)
   const isFirstDue = heard.get(agentId)
   if (isFirstDue === undefined) return
   const now = timeAt(await $.clock.now())

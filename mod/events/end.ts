@@ -25,6 +25,7 @@ import { checkTexts } from '../text/check.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { stopTexts } from '../text/stop.ts'
 import { watchTexts } from '../text/watch.ts'
+import { startWritten } from './dispatch.ts'
 import { endMoved } from './search-limit.ts'
 
 /** The agent whose end this is, in its own work. */
@@ -51,6 +52,8 @@ export async function answerReport(
   e: AgentReportInput,
   run: GoingOn<AgentReportInput, AgentReportResult>,
 ): Promise<AgentReportResult> {
+  // One that is stopped before its first request ends while its start may still be written down.
+  await startWritten(e.agentId)
   const found = await findStarted($, e.agentId)
   if (found.kind === 'unreadable') throw new StepFailed(endSteps.findAgent, new Error(found.file.cause))
   if (found.kind === 'missing') return run.goOn(e)

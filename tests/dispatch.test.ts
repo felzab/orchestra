@@ -461,12 +461,12 @@ async function end($: EngineInterface, agentId: string, status: AgentReportInput
   await answerReport($, { agentId, subagentType: 'general-purpose', status, provider, text }, { ...run, goOn })
 }
 
-/** The folder with a record that is written slowly, and the agent of this id, which answers at its first request. */
+/** The folder in which a start is written down slowly, and the agent of this id, which answers at its first request. */
 function quickAgent(agentId: string, files: Readonly<Record<string, string>> = {}) {
   const folder = folderOf({ files })
   const rename = async (from: string, to: string): Promise<void> => {
     // The handlers wait for such a digest themselves, which no number of turns outlasts.
-    if (to === recordOf) for (let wait = 0; wait < 50; wait += 1) await keyOf(to)
+    if ([recordOf, `${data}/started/${agentId}.json`].includes(to)) for (let wait = 0; wait < 50; wait += 1) await keyOf(to)
     return folder.$.fs.rename(from, to)
   }
   const $ = standIn(folder.$, { fs: { rename } })
@@ -499,6 +499,23 @@ test('the answer to a message is filed in a round of its own, however slowly tha
   expect(readRecord(files)).toMatchObject({ state: 'reported', rounds: 2 })
   expect(answers()).toEqual([first, `${shop}/reports/CHECK.2.json`])
   expect(JSON.parse(files.get(first) ?? '')).toEqual(answered)
+})
+
+test('an agent stopped before its first request ends as stopped, however slowly its start is written down', async () => {
+  const agentId = 'a9'
+  const { $, files } = quickAgent(agentId)
+  const live = () => end($, agentId, 'stopped', '')
+  const beneath = async (): Promise<ToolCallResult> => {
+    await spawn($, { agentId, live })
+    return { result: 'started' }
+  }
+  await dispatch($, ordered, { beneath })
+  expect(readRecord(files)).toMatchObject({ state: 'stopped', agentId, rounds: 1 })
+
+  // The answer to the start before is none to the message.
+  files.set(`${shop}/reports/CHECK.1.json`, JSON.stringify({ name: 'CHECK', round: 1, at, unstructured: 'No.' }))
+  await spawn($, { resume: agentId, agentId, live })
+  expect(readRecord(files)).toMatchObject({ state: 'stopped', report: null, rounds: 2 })
 })
 
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {
