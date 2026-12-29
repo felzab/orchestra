@@ -72,7 +72,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `turn.step` and `turn.complete` | [Follow a turn][events] |
 | `command.run` | [Add a command][api] |
 | `classic.PermissionRequest` and `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [PermissionRequest decision control, UserPromptSubmit decision control][hooks] |
-| `agent.report`, `prompt.submit`, `prompt.attachment`, `turn.start`, `session.start`, `session.end`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
+| `agent.report`, `prompt.submit`, `prompt.attachment`, `turn.start`, `session.start`, `session.end`, `session.load`, `state.set`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
 
 ### Calls a mod makes
 
@@ -131,6 +131,8 @@ Each of these was tried and failed, or gives something up.
   in a headless session or in the desktop app (2.1.346 in WSL, 2.1.352 in the app).
 - **Call `$.session.compact()`:** a headless session and a command's handler reject it (D73).
 - **Know the account by `$.session.identity()`:** it answers `deny` to a person's mod (2.1.352 on Windows).
+- **Register a tool at a typed command:** where tools are searched for, as by default, the first request of that turn
+  leaves out its name. So the tools are registered at the start, also in a chat that is offered none (2.1.358 on Windows).
 - **Register a handler after `register` has returned:** the declarations allow it, and Claude Code refuses it (2.1.358
   on Windows).
 - **Put `timeout` in front of a search:** in WSL `grep`, `find` and `rg` are functions of the shell, which it cannot
@@ -519,14 +521,24 @@ both done in 70 of 70 endings, but not over a file that is held open. Used in: `
 
 ### What outlives a reload, a clear and a resume
 
-- **`$.state`** outlasts a reload of the mod, and is empty after `/clear`, `/resume`, `/branch` and `--resume`.
+- **`$.state`** outlasts a reload of the mod and a rewind, and is empty after `/clear`, `/resume`, `/branch` and
+  `--resume`.
+- **A value written with `lasts: 'transcript'`** comes back after `/resume`, `/branch`, `--resume` and
+  `--fork-session`, as a `state.set` of the engine's own. By then `$.session.id()` is the new one, and what a handler of
+  that event writes stays. In a new process it comes before `session.start`.
+- **Such a value joins the transcript with a turn,** so it is lost where a typed command wrote it and the process ended
+  without one. A rewind behind the point where it was written empties it and raises no `state.set`. What the mod writes
+  after `next(e)` of `session.load` stays, and is kept.
+- **A `$.state.get` after `next(e)` of `session.load`** still reads what stood there before the swap.
+- **`classic.SessionStart`** is raised before the value is back, and with the old id after `/resume` and `/branch`.
 - **A variable of the module** outlasts a `/clear` and is lost at a reload.
-- **`session.start`** is raised for a new process, `--resume` among them, and at a reload. `/clear`, `/resume` and
-  `/branch` raise `session.end` alone, so a typed `/orchestra:start` finds the work again there.
-- **After `/branch`** the tools stay offered until `$.ui.invalidate('tool.offer')`.
+- **`session.start`** is raised for a new process, `--resume` among them, and at a reload, and not by `/clear`, `/resume`
+  or `/branch`. The file at `transcriptPath` is there by then only where the conversation goes on.
+- **After `/clear` and `/branch`** the tools stay offered until `$.ui.invalidate('tool.offer')`.
+- **An agent** runs on after `/clear`, `/resume` and `/branch`, and reports to whichever conversation is open then.
 
-Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `types/index.d.ts`, `mod/events/session.ts`,
-`mod/events/title.ts`, `mod/events/offer.ts`, `mod/io/holder.ts`.
+Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`, `mod/events/holder.ts`,
+`mod/io/holder.ts`, `mod/io/offered.ts`, `mod/io/agents.ts`.
 
 ### What a mod learns of its session
 
