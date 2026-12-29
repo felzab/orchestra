@@ -30,7 +30,6 @@ export const isHeld = ({ share, stop, mayUseCredits, continueAfterReset, waitsFo
 
 /**
  * Whether the check of a work that is built to its end still goes out: up to two points above the stop, since the work would
- * else wait for that alone until the week begins anew.
+ * else wait for that alone until the week begins anew. It is asked only where the stop is reached.
  */
-export const hasRoomForCheck = ({ share, stop }: Pick<WeekFacts, 'share' | 'stop'>): boolean =>
-  share >= stop && share <= stop + 2 && share < 100
+export const hasRoomForCheck = ({ share, stop }: Pick<WeekFacts, 'share' | 'stop'>): boolean => share <= stop + 2 && share < 100
