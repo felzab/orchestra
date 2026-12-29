@@ -54,7 +54,6 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `claude -p`, a bare run, and `--permission-prompts none` | [Start faster with bare mode, Turn off permission prompts in unattended runs][headless] |
 | The `exitCode` of a mod's command | [Set the exit code of a non-interactive run][api] |
 | `claude auth status`, for the plan, and `claude -p /usage`, for usage credits | [Log in to Claude Code][auth], [Check your usage-credits spend][costs] |
-| `claude agents --json`, for the conversations that run | [List sessions as JSON][agent-view] |
 | `--safe-mode`, `--no-session-persistence` | [CLI flags][cli] |
 
 ### Events a mod handles
@@ -204,7 +203,8 @@ tried.
   Claude Code's reminder, and naming the files of a work after a compaction. With a hook for `WorktreeCreate` that hook
   makes the agents' copies, and at which commit they stand is its own matter.
 
-Used in: `mod/ops/away.ts`, `mod/events/away.ts`, `types/index.d.ts`.
+Used in: `mod/events/title.ts`, `mod/ops/away.ts`,
+`mod/events/away.ts`, `types/index.d.ts`.
 
 ### D9: A deny rule and the copy of a file
 
@@ -294,7 +294,8 @@ Documented under [PreToolUse `updatedInput` in auto mode][hooks]. Seen besides:
 - **`SendMessage` and `Bash`.** In `auto` a changed message is refused, at the repeat too. A command with a lowered
   `timeout` ran, and the call beside it in the same reply was refused (2.1.358 on Windows).
 
-So orchestra hands on each call as it came there. Used in: `mod/events/search-limit.ts`.
+So orchestra hands on each call as it came there. Used in: `mod/events/checks.ts`,
+`mod/events/search-limit.ts`.
 
 ### A push held by a dialog
 
@@ -330,8 +331,8 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
   So a lock on one of the program's is somebody's own, and the program never opens it.
 - **An agent's own `git checkout --detach <commit>`** draws a permission prompt in default and accept-edits mode, and
   refused, as `dontAsk` does by itself, it leaves `HEAD` where it was. A mod's `allow` ends the prompt in these three
-  modes, and in plan mode it stays (2.1.358 on Windows and in WSL). So the program brings the copy of an agent that is asked again to
-  the new commit itself, and allows that one command where a review names the commit.
+  modes, and in plan mode it stays (2.1.358 on Windows and in WSL). So the program brings the copy of an agent that is
+  asked again to the new commit itself, and allows that one command where a review names the commit.
 
 Used in: `mod/events/isolate.ts`, `mod/events/allow.ts`, `mod/io/make-tree.ts`, `mod/io/remove-tree.ts`,
 `mod/core/agent-tree.ts`.
@@ -340,7 +341,8 @@ Used in: `mod/events/isolate.ts`, `mod/events/allow.ts`, `mod/io/make-tree.ts`, 
 
 The `model` of an `Agent` call has to be one of the four aliases: with a full id no agent starts.
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` with `CLAUDE_CODE_SUBAGENT_MODEL` beats it, and `CLAUDE_CODE_EFFORT_LEVEL` the
-effort on the call; the effort in the header of an agent's page was not tried (2.1.352 on Windows). Used in: `mod/core/settings.ts`, `agents/check.md`.
+effort on the call; the effort in the header of an agent's page was not tried (2.1.352 on Windows). Used in:
+`mod/core/settings.ts`, `mod/io/check-call.ts`, `agents/check.md`.
 
 ### D77: Whose tree it is, and an agent that goes on
 
@@ -374,29 +376,28 @@ or a new process does. A tree that the mod makes with `git worktree add` where `
 - **A command page typed during a turn** waits until the turn ends, in the desktop app too (2.1.358).
 - **`Esc`** in a terminal ends the turn, and the page then runs at once. It stops no agent in the background.
 
-Used in: `mod/io/agents.ts`, `mod/ops/stop.ts`.
+Used in: `mod/io/agents.ts`, `mod/ops/stop.ts`, `mod/events/session.ts`.
 
 ### The list of agents
 
-`$.agent.list()` gives an agent as `completed` right after its answer, or as `waiting` while a command of its own runs
-(2.1.358 on Windows), and as `idle` from 6 to 46 seconds after its end on. A new process lists no agent of an earlier
-one until a message has started it again (2.1.354 on Windows). A `/clear` leaves an agent in the background at work, and
-its notice starts a turn in the new conversation (2.1.346 in WSL).
+- **After its answer** `$.agent.list()` gives an agent as `completed`, or as `waiting` while a command of its own runs.
+  It is gone at the latest 65 seconds later, so the list tells neither which agents a conversation has started nor how
+  much one has read; `tokenCount` is there at `agent.report`. One that was stopped stands as `killed` (2.1.358 on
+  Windows).
+- **A new process** lists no agent of an earlier one until a message has started it again (2.1.354 on Windows).
+- **A `/clear`** leaves an agent in the background at work, and its notice starts a turn in the new conversation
+  (2.1.346 in WSL).
+- **A command of an agent's own** that ends while the agent still works raises no `agent.spawn`. One that ends after the
+  agent has answered raises it, with `resume` and an empty `tool_use_id` (2.1.358 on Windows).
 
-A command of an agent's own that ends while the agent still works raises no `agent.spawn`. One that ends after the agent
-has answered raises it, with `resume` and an empty `tool_use_id` (2.1.358 on Windows).
+Used in: `mod/io/agents.ts`, `mod/io/looks.ts`, `mod/events/checks.ts`, `mod/ops/end.ts`, `mod/ops/stop.ts`.
 
-Used in: `mod/io/agents.ts`, `mod/io/looks.ts`, `mod/events/checks.ts`.
+### An agent that ends without a report
 
-### The words that reach an agent, and those of its error
-
-- **At `agent.spawn` with `resume`** a mod cannot change the message, as the declarations say. A row appended at the
-  agent's `turn.start` with its `agentId` stands in its first request.
-- **An API error** that ends an agent is told to the main conversation beside the text that `agent.report` may change:
-  "Agent terminated early due to an API error:" and the error's words. So orchestra's records and its log hold none of
-  them.
-
-Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`, `mod/events/end.ts`.
+Claude Code hands an answer of its own to `agent.report` then, in auto mode "The subagent ended without delivering a
+report". An API error that ended the agent is told to the main conversation beside the text that `agent.report` may
+change, "Agent terminated early due to an API error:", so orchestra's records hold none of its words (2.1.354 on
+Windows). Used in: `mod/events/checks.ts`.
 
 ### Git as a mod starts it
 
@@ -483,7 +484,7 @@ in WSL). Used in: `mod/io/git.ts`, `mod/io/plan-tier.ts`, `mod/io/fault.ts`,
 
 `next.budget.remainingMs` says what is left. A loop without a pause is stopped after 20 seconds. A promise that was
 given up can run on, so code looks at `next.signal` before it writes. Used in: `mod/io/fault.ts`, `mod/io/store.ts`,
-`mod/io/folder.ts`, `mod/events/push.ts`.
+`mod/io/folder.ts`, `mod/events/push.ts`, `mod/ops/end.ts`.
 
 ### What outlives a reload, a clear and a resume
 
@@ -504,32 +505,18 @@ given up can run on, so code looks at `next.signal` before it writes. Used in: `
 - **An agent** runs on after `/clear`, `/resume` and `/branch`, and reports to whichever conversation is open then.
 
 Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`,
-`mod/io/offered.ts`.
+`mod/io/offered.ts`, `mod/io/store.ts`.
 
 ### What a mod learns of its session
 
 - **`$.session.root()`** stays the folder the session was started in, until the person's `/cd`. `$.session.cwd()`
   follows the shell, and in an agent with a tree gives that tree.
+- **`$.plugin.root`** has backslashes on Windows (2.1.358).
 - **`$.session.id()`** is the name of the transcript. `platform` in `$.session.info()` is `wsl` in WSL. `scratchpadDir`
   is missing in a headless run.
 
 Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/io/scope.ts`, `mod/io/folder.ts`,
-`mod/events/allow.ts`, `mod/events/shell.ts`.
-
-### The list of the conversations that run
-
-- **A conversation of the desktop app** stands in what `claude agents --json` prints, with `pid`, `cwd`, `kind`,
-  `startedAt`, `sessionId`, `name` and `status`, and with `waitingFor` while it waits for the person. `sessionId` is
-  what `$.session.id()` gives. In a terminal one that nobody named has a `name` too, made of its folder's, such as
-  `work-e7`.
-- **`status`** stayed `busy` after the turn had ended for as long as an agent worked in the background, and was `idle`
-  from then on (with the stand-in). A shell command in the background alone counts as `idle`, as `SessionState` in
-  [the declarations][types] says.
-- **The time** was 0.4 to 1.1 seconds in 15 runs, and 2 to 6 in WSL.
-- **It ends with 1** and prints no list where `CLAUDE_CODE_DISABLE_AGENT_VIEW` switches the agent view off.
-
-Seen with 2.1.358 on Windows. In WSL 2.1.346, 2.1.352 and 2.1.358 gave the same fields for a conversation of their own.
-2.1.347 itself was not tried. Used in: `mod/io/holder.ts`.
+`mod/events/allow.ts`, `mod/events/shell.ts`, `mod/events/session.ts`.
 
 ### D29: Who sent a prompt
 
@@ -539,7 +526,7 @@ Seen with 2.1.358 on Windows. In WSL 2.1.346, 2.1.352 and 2.1.358 gave the same 
 - **A prompt that a handler of `prompt.submit` replaces** stands nowhere: the request, the transcript, the screen and
   the history hold the mod's text (not tried in the desktop app).
 
-Used in: `mod/events/answers.ts`, `mod/events/prompt.ts`.
+Used in: `mod/events/answers.ts`, `mod/events/prompt.ts`, `mod/events/command.ts`.
 
 ### A line beside a prompt
 
@@ -553,8 +540,9 @@ back (2.1.354 on Windows, 2.1.352 in WSL). Used in: `mod/events/prompt.ts`, `mod
 The main conversation's first request does not wait for `turn.start`: a row appended there came with the second, and one
 appended at `prompt.submit` with the first. An agent's first request waits up to 3 seconds, so a row appended at its
 `turn.start` is in it (2.1.347 and 2.1.352 on Windows and in WSL). A prompt that the mod sends raises no `prompt.submit`
-in that mod. Used in: `mod/io/tell-model.ts`, `mod/events/week.ts`,
-`mod/events/prompt.ts`, `mod/ops/away.ts`.
+in that mod. A row added behind `next(e)` at `session.compact` reaches the next request too, as a "Note from the
+orchestra plugin, not from the user" (2.1.358 on Windows). Used in: `mod/io/tell-model.ts`, `mod/events/week.ts`,
+`mod/events/prompt.ts`, `mod/events/session.ts`, `mod/ops/away.ts`.
 
 ### Claude Code's reminder after silent steps
 
@@ -594,7 +582,8 @@ Used in: `mod/events/title.ts`.
 
 What a mod's command prints enters the transcript and the model's next request, and so does what the person types behind
 the command's name, a secret too. The model receives a tool's result whole up to 50,000 characters. Of one of 50,892 it
-received 83 lines and the path of the file that holds the rest (2.1.352 on Windows). Used in: `mod/io/said.ts`.
+received 83 lines and the path of the file that holds the rest (2.1.352 on Windows). Used in: `mod/events/command.ts`,
+`mod/io/said.ts`.
 
 ## The account and the week
 
@@ -774,7 +763,6 @@ and macOS:
 Used in: `mod/core/browser.ts`, `mod/io/render.ts`, `mod/ops/render.ts`, `scripts/page-test.ts`.
 
 [admin]: https://code.claude.com/docs/en/plugins/mods/admin
-[agent-view]: https://code.claude.com/docs/en/agent-view
 [api]: https://code.claude.com/docs/en/plugins/mods/api
 [artifacts]: https://code.claude.com/docs/en/artifacts
 [auth]: https://code.claude.com/docs/en/authentication
