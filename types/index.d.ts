@@ -12,7 +12,10 @@ export interface Said {
   readonly key: string | null
   /** The question, or the last lines of the reply that a prompt answers. */
   readonly question: string | null
-  /** Their words, an empty text where they closed or passed over the question, or `null` where it stands open and they have not seen it. */
+  /**
+   * Their words, or `null` where the question stands open and they have not seen it. An empty text where they closed or passed
+   * over it, or where a kept one was put to them again.
+   */
   readonly words: string | null
   /** Of an open question of a dialog, what it offered, each with what it means, so that it can be asked again. */
   readonly options?: readonly string[]

@@ -22,7 +22,7 @@ export const checkTexts = {
     ].join('\n'),
   /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
   furtherPart: 'What stood before was checked. Read first what came since, and then try whether each thing they asked for before still works.',
-  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake.*/
+  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake. */
   inPlace: (agentId: string, reports: readonly string[], message: string | null): string =>
     `${placeLine(agentId)} What that one found stands in ${listed(reports)}. ` +
     (message === null ? '' : `The message to it is yours now: ${message}. `) +
