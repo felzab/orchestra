@@ -6,19 +6,15 @@ import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, withWorks, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
 const answersOf = (name: string): string => `${data}/works/${name}/answers.jsonl`
 
 /** What it says in a project that holds these works, and the engine behind it. */
-function folder(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
-  const records = works.map((change) => {
-    const work = workRecord(change)
-    return [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const
-  })
-  const engine = inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
+function folder(works: readonly Partial<Work>[], files?: Readonly<Record<string, string>>) {
+  const engine = withWorks(works, files)
   const say = async (input: BeginInput = {}): Promise<string> => (await begin(engine.$, input)).text
   return { ...engine, say }
 }

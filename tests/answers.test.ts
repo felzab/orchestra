@@ -12,7 +12,7 @@ import { type AskedPage, changePage, findPage, findWaitingPages } from '../mod/i
 import { answers, type AnswersInput } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
 import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
-import { loadLimit, now, standIn } from './engine.ts'
+import { loadLimit, now, settle, standIn } from './engine.ts'
 
 const link = 'https://claude.ai/artifact/57CYeHsW5JHBRSS9onP9oS'
 const said = `${data}/works/shop/answers.jsonl`
@@ -115,8 +115,8 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: 1000 }
     },
     answer: async (input: AnswersInput = {}) => (await answers($, input)).text,
-    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer') =>
-      (await takePrompt($, { text, wait: false, origin: { kind } } as PromptSubmitInput)).text,
+    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) =>
+      (await takePrompt(own, { text, wait: false, origin: { kind } } as PromptSubmitInput)).text,
     lines,
     words: () => lines().map(({ question, words }) => [question, words]),
     record: () => findPage($, 'shop'),
@@ -201,7 +201,7 @@ test('it looks again after 30 seconds, and a draft, a failed look, a slow one an
   one.page.refused = {}
   one.page.isSlow = true
   const slow = one.look(30_000)
-  for (let step = 0; step < 500; step += 1) await Promise.resolve()
+  await settle(one.$)
   await one.$.clock.sleep(3000)
   expect([await slow, one.lines()]).toEqual([nothing, []])
   one.page.isSlow = false
@@ -350,11 +350,12 @@ test('a secret in an answer reaches no file and no answer, which names the item'
 test('where the recording breaks, the same block once more makes good what is missing', async () => {
   const one = await desk()
   const path = [...one.files.keys()].find((name) => name.endsWith('/k3f2.json')) ?? ''
-  one.holdFile(path, 'EPERM', 1000)
+  // Another program holds the record of the page.
+  const rename = (from: string, to: string) =>
+    to === path ? Promise.reject(new Error(`$.fs.rename(${from}) failed: EPERM`)) : one.$.fs.rename(from, to)
   const block = 'orchestra answers k3f2 round 1\n1 B\n2 as recommended'
-  expect(await one.hear(block)).toBe(`${texts.broke}\n\n${texts.asSent(block)}`)
+  expect(await one.hear(block, 'composer', standIn(one.$, { fs: { rename } }))).toBe(`${texts.broke}\n\n${texts.asSent(block)}`)
   expect(faultsIn(one).length).toBeLessThan(2)
-  one.holdFile(path, 'EPERM', 0)
   expect(await one.answer({ block })).toContain(texts.opening('k3f2', 1, said))
   expect(await one.waiting()).toBe(0)
 })

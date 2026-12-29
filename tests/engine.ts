@@ -23,6 +23,12 @@ export function standIn($: Partial<EngineInterface>, calls: Calls): EngineInterf
   return { ...$, ...(Object.fromEntries(groups) as EngineInterface) }
 }
 
+/** Lets what a timer or a call beside the test began come to its end. */
+export async function settle($: Pick<EngineInterface, 'clock'>): Promise<void> {
+  await $.clock.sleep(0)
+  for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
+}
+
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
@@ -54,8 +60,6 @@ export interface Engine {
   readonly files: Map<string, string>
   /** Each symbolic link by its path, as `Given.links` names it. */
   readonly links: Map<string, string | null>
-  /** When a file was last changed, in milliseconds. One that was given stands at 0 until a test says otherwise. */
-  readonly changedAt: Map<string, number>
   /** Each value of the state by its key, and a member of a family by `<key>#<id>`. */
   readonly state: Map<string, unknown>
   /** The questions that were asked. */
@@ -68,8 +72,6 @@ export interface Engine {
   readonly appended: { readonly text: string; readonly agentId?: string }[]
   /** The prompts that were sent. */
   readonly submitted: string[]
-  /** The next `times` writes of a path and renames onto it fail with this code, as where another program holds the file. */
-  readonly holdFile: (path: string, code: 'EPERM' | 'EBUSY' | 'EACCES', times: number) => void
 }
 
 export function makeEngine(given: Given = {}): Engine {
@@ -77,14 +79,12 @@ export function makeEngine(given: Given = {}): Engine {
   const links = new Map(Object.entries(given.links ?? {}))
   /** The folders whose last entry was removed, which stand until they are removed too. */
   const emptied = new Set<string>()
-  const changedAt = new Map<string, number>()
   const state = new Map<string, unknown>()
   const asked: string[] = []
   const steps: string[] = []
   const logged: { text: string; to: string }[] = []
   const appended: { text: string; agentId?: string }[] = []
   const submitted: string[] = []
-  const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
   const timers = new Set<{ at: number; run: () => void }>()
   let time = given.now ?? now
@@ -106,7 +106,6 @@ export function makeEngine(given: Given = {}): Engine {
   }
   const put = (path: string, text: string): void => {
     files.set(landed(path), text)
-    changedAt.set(landed(path), time)
   }
   const take = (path: string): string => {
     const text = files.get(landed(path))
@@ -122,11 +121,11 @@ export function makeEngine(given: Given = {}): Engine {
     const isLink = links.has(path)
     const real = follow(path)
     if (real === null) {
-      if (isLink) return { kind: 'other', size: 0, mtimeMs: 0, isLink }
+      if (isLink) return { kind: 'other', size: 0, isLink }
       throw missing(path)
     }
-    if (isFolder(real)) return { kind: 'dir', size: 0, mtimeMs: 0, isLink, realPath: real }
-    return { kind: 'file', size: take(real).length, mtimeMs: changedAt.get(real) ?? 0, isLink, realPath: real }
+    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, realPath: real }
+    return { kind: 'file', size: take(real).length, isLink, realPath: real }
   }
   const list = (path: string) => {
     const folder = landed(path)
@@ -136,7 +135,7 @@ export function makeEngine(given: Given = {}): Engine {
     // A link is listed as what it is, and not as what it leads to.
     return [...names].map((name) =>
       links.has(`${inside(folder)}${name}`)
-        ? { name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }
+        ? { name, kind: 'other', size: 0, isLink: true }
         : { name, ...stat(`${inside(folder)}${name}`) },
     )
   }
@@ -155,14 +154,7 @@ export function makeEngine(given: Given = {}): Engine {
     const folder = at.slice(0, at.lastIndexOf('/'))
     if (folder !== '' && !isFolder(folder)) emptied.add(folder)
   }
-  const meetHold = (path: string, call: string): void => {
-    const hold = held.get(path)
-    if (hold === undefined || hold.left <= 0) return
-    hold.left -= 1
-    throw new Error(refusal(hold.code, `operation not permitted, ${call}`))
-  }
   const rename = (from: string, to: string): void => {
-    meetHold(to, `rename '${from}' -> '${to}'`)
     const text = take(from)
     steps.push(`rename ${from} ${to}`)
     files.delete(landed(from))
@@ -181,7 +173,6 @@ export function makeEngine(given: Given = {}): Engine {
         }),
       write: (path: string, text: string) =>
         answer(() => {
-          meetHold(path, `open '${path}'`)
           steps.push(`write ${path}`)
           put(path, text)
         }),
@@ -214,19 +205,6 @@ export function makeEngine(given: Given = {}): Engine {
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
         const timer = { at: time + milliseconds, run }
-        timers.add(timer)
-        return { cancel: () => timers.delete(timer) }
-      },
-      // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
-      every: (milliseconds: number, run: () => void) => {
-        const timer = {
-          at: time + milliseconds,
-          run: () => {
-            timer.at = time + milliseconds
-            timers.add(timer)
-            run()
-          },
-        }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
@@ -301,15 +279,11 @@ export function makeEngine(given: Given = {}): Engine {
     $,
     files,
     links,
-    changedAt,
     state,
     asked,
     steps,
     logged,
     appended,
     submitted,
-    holdFile: (path, code, times) => {
-      held.set(path, { code, left: times })
-    },
   }
 }

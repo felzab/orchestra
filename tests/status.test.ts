@@ -4,16 +4,12 @@ import type { Work } from '../mod/core/work.ts'
 import { wordWaiting } from '../mod/io/away.ts'
 import { status } from '../mod/ops/status.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
+import { checkRecord, data, lookRecord, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
 
 const at = '2026-01-02T04:00:00.000Z'
 
-function folder(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
-  const records = works.map((change) => {
-    const work = workRecord(change)
-    return [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const
-  })
-  const engine = inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
+function folder(works: readonly Partial<Work>[], files?: Readonly<Record<string, string>>) {
+  const engine = withWorks(works, files)
   const say = async (): Promise<readonly string[]> => (await status(engine.$)).text.split('\n')
   return { ...engine, say }
 }

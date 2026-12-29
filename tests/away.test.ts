@@ -11,7 +11,7 @@ import { open } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { opening, weekTexts } from '../mod/text/week.ts'
 import { data, inProject, makeCaller, pageThatWaits, recordPath, shownIn, workRecord } from './caller.ts'
-import { now, standIn } from './engine.ts'
+import { now, settle, standIn } from './engine.ts'
 
 const since = workRecord().beganAt
 const refusedPath = `${data}/works/shop/refused.jsonl`
@@ -52,12 +52,6 @@ function sit({ work, settings = {}, week = 10, fiveHours = 10, mode = 'auto', su
     prompt: { submit: (args: Parameters<typeof submit>[0]) => (consents.push(args.consent), submit(args)) },
   })
   return { ...engine, $, notices, consents, push }
-}
-
-/** Lets what a timer began come to its end. */
-async function settle($: { readonly clock: { readonly sleep: (milliseconds: number) => Promise<void> } }): Promise<void> {
-  await $.clock.sleep(0)
-  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve()
 }
 
 const ended: TurnCompleteInput = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }
