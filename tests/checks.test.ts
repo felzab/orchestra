@@ -2,7 +2,7 @@
 import type { AgentReportInput, AgentSpawnInput, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { errandLines, placeLine } from '../mod/core/check.ts'
-import type { Look, Work } from '../mod/core/work.ts'
+import type { Check, Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
@@ -114,7 +114,7 @@ const messaged: AgentSpawnInput = { ...spawned, prompt: 'Try the till again.', r
 const at = '2026-01-02T03:04:00.000Z'
 
 /** A project whose last commit came behind the look of an agent that has its copy. */
-function corrected(errand: 'all' | 'harm', change: Partial<Look>) {
+function corrected(errand: Check['errand'], change: Partial<Look>) {
   const engine = checked()
   const { made, files } = engine
   made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
@@ -157,6 +157,28 @@ test('a message to an agent that costs more to wake is kept for a new one, whose
     await sendAgent($, { ...spawned, prompt }, () => Promise.resolve({ model: 'claude-opus-5-6', agentId: 'a2' }))
     expect(record().checks.at(-1)).toMatchObject({ agentId: 'a2', errand: 'all', inPlaceOf: 'a1' })
   }
+})
+
+test('an agent whose copy cannot be brought to the new commit is not left asked for: somebody fresh goes out', async () => {
+  for (const errand of ['all', 'harm', 'made'] as const) {
+    const { $, files, made } = corrected(errand, {})
+    const copy = '/shop/.claude/worktrees/agent-a1'
+    // The copy went, and something was left where the new one is to stand.
+    made.run('/shop', ['worktree', 'remove', '--force', copy])
+    files.set(`${copy}/held.log`, '1')
+    const { deny = '' } = await sendAgent($, messaged, started)
+    // Somebody in the place of one who read how it is made would count as one who checked it.
+    expect([errand, deny.includes(placeLine('a1')), deny.includes(checkTexts.sameHarm)]).toEqual([errand, errand !== 'made', errand === 'harm'])
+  }
+})
+
+test('an agent that reviewed without Git has no copy, so somebody fresh looks at what is built behind it', async () => {
+  const { $, record } = corrected('all', { commit: null })
+  expect((await sendAgent($, messaged, started)).deny).toContain(placeLine('a1'))
+  expect(record().checks.flatMap(({ looks }) => looks).length).toBe(1)
+  // A review that goes on needs none.
+  const review = checked({ kind: 'question', checks: [checkRecord()] })
+  expect(await sendAgent(review.$, messaged, started)).toMatchObject({ agentId: 'a1' })
 })
 
 test('a question on what an agent found goes to it, since nothing changed that anybody else could look at', async () => {

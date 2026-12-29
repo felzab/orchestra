@@ -60,12 +60,15 @@ export async function sendAgent(
     // The answer to a message puts a new look behind the last one, which has to be told as answered before.
     const { checks } = await settleLooks($, work)
     const asked = checks.find(({ agentId }) => agentId === again)
-    const instead = asked === undefined ? null : await sendInPlace($, work, asked, e.prompt)
-    if (instead !== null) return { deny: instead }
+    if (asked !== undefined && (await goesInstead($, work, asked))) return { deny: await wordInstead($, work, asked, e.prompt) }
     // In a review of two commits the agent itself has taken its copy to the later one.
     if (work.kind === 'build') {
       const brought = await bringCopy($, work.folder, again)
-      if ('refusal' in brought) return { deny: brought.refusal }
+      if ('refusal' in brought) {
+        // What it was asked is how the work is made, and somebody in its place would count as one who checked it.
+        const isAlone = asked === undefined || asked.errand === 'made'
+        return { deny: isAlone ? brought.refusal : await wordInstead($, work, asked, e.prompt) }
+      }
       commit = brought.commit
     }
   }
@@ -79,12 +82,16 @@ export async function sendAgent(
 }
 
 /**
- * The call of somebody fresh in place of an agent that costs more to wake, with the message kept for that one, or `null` where
- * the message goes out: also where nothing changed since that agent looked, since it is then a question on what it found.
+ * Whether somebody fresh goes out in place of an agent that gets a message. Where nothing changed since that agent looked, the
+ * message is a question on what it found.
  */
-async function sendInPlace($: EngineInterface, work: Work, check: Check, message: string): Promise<string | null> {
-  if (work.kind !== 'build' || check.looks.at(-1)?.commit === (await commitAt($, work.folder, 'HEAD'))) return null
-  if (!(await isToBeReplaced($, check))) return null
+async function goesInstead($: EngineInterface, work: Work, check: Check): Promise<boolean> {
+  if (work.kind !== 'build' || check.looks.at(-1)?.commit === (await commitAt($, work.folder, 'HEAD'))) return false
+  return isToBeReplaced($, work, check)
+}
+
+/** The call of somebody fresh in place of an agent that has checked, with the message kept for that one. */
+async function wordInstead($: EngineInterface, work: Work, check: Check, message: string): Promise<string> {
   const { text } = await maskWords($, message)
   await changeText($, messageFile(await workFolder($, work.name), check.agentId), () => `${text.trim()}\n`)
   const said = checkTexts.rests(check.agentId, await callInPlace($, work, check, true))

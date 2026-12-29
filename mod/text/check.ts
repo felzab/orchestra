@@ -44,8 +44,7 @@ export const checkTexts = {
   nothingToCheck:
     'This check has nothing to look at, since no commit changed anything. Commit the result, or write behind the prompt where it stands, and make the same call again.',
   rests: (agentId: string, call: string): string =>
-    `The message was not sent: ${agentId} answered more than five minutes ago and has read much, so waking it costs more than a fresh agent. ` +
-    `Make this call in its place, which holds your message:\n${call}`,
+    `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */
   sameHarm: `Put the line "${harmLine}" of its first call behind the prompt.`,
 

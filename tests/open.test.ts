@@ -28,8 +28,8 @@ test('a wish on the way moves the wish, and the state before stays until somebod
 test('a wish lowers the level of nothing that nobody has looked at', async () => {
   expect((await reopen({ level: 'thorough' }, { wish: true })).level).toBe('thorough')
   expect((await reopen({}, { wish: true, unchecked: true })).level).toBe('simple')
-  expect((await reopen({ checks: looked }, { wish: true, unchecked: true })).level).toBe('unchecked')
   expect((await reopen({}, { wish: true, way: 'thorough' })).level).toBe('thorough')
+  expect((await reopen({ checks: looked }, { wish: true, unchecked: true })).level).toBe('unchecked')
 })
 
 test('going on after a break changes no more than whose work it is', async () => {
@@ -86,6 +86,10 @@ test('a later wish goes by one message to the check that this conversation start
   expect(await wish(true)).toContain(message)
   const call = await wish(false)
   expect([call.includes(message), call.includes('This check takes the place of a1.')]).toEqual([false, true])
+  // Without Git nobody has a copy. Who only answers needs none, and what is built is tried by somebody who has one.
+  const review = { checks: [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later })] })] }
+  expect(await wish(true, { ...review, kind: 'question' })).toContain(message)
+  expect(await wish(true, review)).not.toContain(message)
   // A stage is far more than a wish: somebody fresh looks at all of it.
   const stage = await wish(true, { nextStage: 'The letters.' })
   expect([stage.includes(message), stage.includes('takes the place'), stage.includes('"orchestra:check"')]).toEqual([false, false, true])
@@ -93,7 +97,7 @@ test('a later wish goes by one message to the check that this conversation start
 
 test('a dear agent is woken within five minutes of its answer and no later', async () => {
   const asked = async (minutes: number, tokens: number | null) => {
-    const checks = [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later, tokens })] })]
+    const checks = [checkRecord({ looks: [lookRecord({ askedAt: later, commit: 'c2', answeredAt: later, tokens })] })]
     const { $ } = inProject(makeCaller({ now: Date.parse(later) + minutes * 60_000, work: { endedAt: later, checks } }))
     return (await open($, { work: 'shop' })).text.includes('send a1')
   }
