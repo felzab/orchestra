@@ -1043,8 +1043,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     // "checkout -- <path>", from the index; the paths may come as those of "add".
     checkout: (at, args, stdin, folder, isLiteral) => {
+      if (args.join(' ').startsWith('--force --detach ')) return switchTo(at, args)
       const { before, paths } = pathsOf(args, stdin)
-      if (paths === null) throw new Error('The made-up git checks out paths alone, behind "--".')
+      if (paths === null) throw new Error('The made-up git checks out paths behind "--", or a commit by force.')
       allow('checkout', before, fromInput, 0)
       return bringBack(at, paths.map((path) => nameOf(at, folder, path, isLiteral)))
     },

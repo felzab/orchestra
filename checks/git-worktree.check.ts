@@ -97,7 +97,7 @@ const forcing: readonly Step[] = [
   // A file of the new commit that stands here untracked goes too, and one that belongs to no commit stays.
   write(tree, 'new.txt', 'mine\n'),
   write(tree, 'own.txt', 'own\n'),
-  call(tree, 'switch', '--force', '--detach', '<commit 0>'),
+  call(tree, 'checkout', '--force', '--detach', '<commit 0>'),
   read(tree, 'rev-parse', 'HEAD', 'copy'),
   read(tree, 'branch', '--show-current'),
 ]
