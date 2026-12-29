@@ -2,9 +2,9 @@
 // down here, so that no word of the conversation's own says that somebody looked.
 import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput } from 'claude-code'
 import { branchOf } from '../core/agent-tree.ts'
-import { uncheckedFrom } from '../core/check.ts'
+import { errandLines, placeLine, uncheckedFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
-import { type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
+import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
 import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
 import { commitAt } from '../io/git.ts'
@@ -48,7 +48,7 @@ export async function sendAgent(
   const isCheck = e.subagentType === checkType
   const again = e.resume?.agentId
   if (again !== undefined && e.tool_use_id === '') {
-    if (isCheck) await changeLook($, work, again, () => ({ answeredAt: null, status: null }))
+    if (isCheck) await changeLook($, work, again, { answeredAt: null, status: null })
     return goOn(e)
   }
   const bar = (await refusalWhileStopped($)) ?? (await whyHeld($, work, isCheck ? 'check' : 'agent'))
@@ -120,9 +120,10 @@ async function startCheck(
 
 /** What the lines behind the order of a new agent send it out for. */
 function errandIn(prompt: string, checks: readonly Check[]): Pick<Check, 'errand' | 'inPlaceOf'> {
-  const errand = /^How is it made\?/m.test(prompt) ? 'made' : /^Make this happen:/m.test(prompt) ? 'harm' : 'all'
-  const [, before] = /^This check takes the place of (\S+)\. /m.exec(prompt) ?? []
-  return { errand, inPlaceOf: checks.find(({ agentId }) => agentId === before)?.agentId ?? null }
+  const lines = prompt.split('\n')
+  const holds = (opening: string): boolean => lines.some((line) => line.startsWith(opening))
+  const errand = holds(errandLines.made) ? 'made' : holds(errandLines.harm) ? 'harm' : 'all'
+  return { errand, inPlaceOf: checks.find(({ agentId }) => holds(placeLine(agentId)))?.agentId ?? null }
 }
 
 /** So Claude Code opens its own note in auto mode where an agent ended without handing its report over. */
@@ -159,17 +160,10 @@ export async function takeReport($: EngineInterface, { agentId, subagentType, st
   // Claude Code takes an agent off its list about a minute after its end, and the figure goes with it.
   const tokens = (await findAgent($, agentId))?.tokenCount || null
   noteAnswer(agentId)
-  await changeLook($, work, agentId, () => ({ status: kept, tokens }))
+  await changeLook($, work, agentId, { status: kept, tokens })
 }
 
 /** Changes the last look of an agent, where the work has one of it. */
-async function changeLook($: EngineInterface, work: Work, agentId: string, change: () => Partial<Look>): Promise<void> {
-  await changeWork($, work.name, ({ checks }) => ({
-    checks: checks.map((one) => {
-      const last = one.looks.at(-1)
-      return one.agentId !== agentId || last === undefined
-        ? one
-        : { ...one, looks: [...one.looks.slice(0, -1), { ...last, ...change() }] }
-    }),
-  }))
+async function changeLook($: EngineInterface, work: Work, agentId: string, change: Partial<Look>): Promise<void> {
+  await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, (id) => id === agentId, change) }))
 }

@@ -1,6 +1,7 @@
 // What is written down of an agent that checks, as Claude Code tells of it.
 import type { AgentReportInput, AgentSpawnInput, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { errandLines, placeLine } from '../mod/core/check.ts'
 import type { Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
 import { settleLooks } from '../mod/io/looks.ts'
@@ -94,8 +95,10 @@ test('an agent has answered once it ended, also where Claude Code lists it no lo
 test('the errand of an agent is told by the line behind its order, and no other agent is written down', async () => {
   for (const [line, errand] of [
     ['', 'all'],
-    ['\nMake this happen: the till loses money.', 'harm'],
-    ['\nHow is it made?', 'made'],
+    [`\n${errandLines.harm} the till loses money.`, 'harm'],
+    [`\n${errandLines.made}`, 'made'],
+    // A line that only speaks of one.
+    [`\nThey asked "${errandLines.made}" and wrote "${errandLines.harm} it breaks", and ${placeLine('a1')}`, 'all'],
   ] as const) {
     const { $, record } = checked()
     await sendAgent($, { ...spawned, prompt: `Look at it.${line}` }, started)

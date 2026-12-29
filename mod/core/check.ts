@@ -24,6 +24,11 @@ const linesOfLargeCheck = 5000
  */
 const linesForOwnHarm = 20_000
 
+/** What a line behind the order of a new agent opens with, by which it is told what that one is sent out for. */
+export const errandLines = { made: 'How is it made?', harm: 'Make this happen:' } as const
+/** What the line opens with that has it take somebody's place. */
+export const placeLine = (agentId: string): string => `This check takes the place of ${agentId}.`
+
 /** What keeps a work open until somebody has looked. */
 export type Due =
   /** Nobody has looked at all of it since the last wish, and somebody fresh is to: all that came since the commit `from`. */

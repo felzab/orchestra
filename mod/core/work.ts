@@ -72,6 +72,18 @@ export interface Work {
   readonly leftToDo: string | null
 }
 
+/** The checks with this change in the last look of each whose last look is meant. */
+export const changeLastLooks = (
+  checks: readonly Check[],
+  isMeant: (agentId: string, last: Look) => boolean,
+  change: Partial<Look>,
+): readonly Check[] =>
+  checks.map((check) => {
+    const last = check.looks.at(-1)
+    if (last === undefined || !isMeant(check.agentId, last)) return check
+    return { ...check, looks: [...check.looks.slice(0, -1), { ...last, ...change }] }
+  })
+
 /** The conversation that holds a work. */
 export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
 
