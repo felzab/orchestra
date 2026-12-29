@@ -49,10 +49,13 @@ const block = [
   '6 to 18 as recommended',
 ].join('\n')
 
-/** The message of prompt.submit.artifact-comment around another comment, with its orders cut short. */
-const commented = (comment: string): string => `[Artifact comment sent to Claude]
+let threads = 1
+const threadOf = (number: number): string => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
+
+/** The message of prompt.submit.artifact-comment around another comment, with its orders cut short, in a thread of its own. */
+const commented = (comment: string, thread = threadOf((threads += 1))): string => `[Artifact comment sent to Claude]
 Artifact: https://claude.ai/code/artifact/00000000-0000-4000-8000-000000000001
-Comment thread: 00000000-0000-4000-8000-000000000002
+Comment thread: ${thread}
 Sent to Claude at: 2026-01-01T12:00:00Z
 
 I sent you this comment from the artifact's comment thread. It is quoted below with ">" on every line.
@@ -75,9 +78,9 @@ async function submit(
   change: Partial<PromptSubmitInput> = {},
   state: Readonly<Record<string, unknown>> = { heldWork: 'shop' },
   given: Given = worked(me),
-  asked = page,
+  asked: string | null = page,
 ) {
-  const engine = makeCaller({ files: { ...given.files, [`${data}/shop/asked/k3f2.json`]: asked } })
+  const engine = makeCaller({ files: { ...given.files, ...(asked === null ? {} : { [`${data}/shop/asked/k3f2.json`]: asked }) } })
   for (const [name, value] of Object.entries(state)) engine.state.set(name, value)
   const shown: unknown[] = []
   let touches = 0
@@ -156,6 +159,15 @@ test('a conversation without the work records nothing, and the text says where t
   expect(never.text).toContain('/orchestra:start')
   expect([never.isSame, never.touches]).toEqual([true, 0])
 
+  // The button reaches a conversation beside the one that gave the page out, which has the answers too.
+  for (const [name, state, others] of [
+    ['without a work', {}, page],
+    ['with another work', { heldWork: 'shop' }, null],
+  ] as const) {
+    const beside = await submit(commented(block), {}, state, worked(me), others)
+    expect([name, beside.text, beside.isSame, beside.faults]).toEqual([name, `${answersTexts.opening('k3f2', 2)}\n\n${answersTexts.elsewhere}`, true, []])
+  }
+
   // The first prompt after another conversation took the folder, and a later one.
   for (const isReplaced of [false, true]) {
     const lost = await submit(commented(block), {}, { heldWork: 'shop', isReplaced }, worked('another'))
@@ -168,6 +180,13 @@ test('a conversation without the work records nothing, and the text says where t
     )
     expect([lost.isSame, lost.faults]).toEqual([true, []])
   }
+})
+
+test('one press of the button counts once, and its second message says so in one line', async () => {
+  const pressed = commented(block)
+  expect((await submit(pressed)).stored).toHaveLength(18)
+  const second = await submit(pressed)
+  expect([second.text, second.stored, second.isSame]).toEqual([`${answersTexts.opening('k3f2', 2)}\n\n${answersTexts.again}`, [], true])
 })
 
 test('what was not recorded stands behind the text without its secrets, with the reason and what to do', async () => {

@@ -612,7 +612,7 @@ test('whichever write is cut off, the same block once more makes good what is mi
   // As the handler of a prompt calls it, for each of two taps.
   const scope = await makeScope(twice.$, run)
   const tapped = findBlock(['orchestra answers k3f2 round 1', ...lines].join('\n'))
-  if (tapped !== null) await Promise.all([1, 2].map(() => recordAnswers(twice.$, scope, tapped)))
+  if (tapped !== null) await Promise.all([1, 2].map(() => recordAnswers(twice.$, scope, tapped, null)))
   expect(await whole(twice)).toEqual(wanted)
   expect(faultsIn(twice)).toEqual([])
 })

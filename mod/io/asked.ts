@@ -189,17 +189,7 @@ export async function addRound(
   }))
 }
 
-/** Keeps the address the session's page was published at. `null` where the session has no page of this id. */
-export async function keepLink(
-  $: EngineInterface,
-  scope: Scope,
-  { folder, session }: Live,
-  page: string,
-  link: string,
-): Promise<Written | null> {
-  const path = askedFile(folder, page)
-  const found = await readJson($, path, asAsked)
-  if (found.kind === 'unreadable') return found
-  if (found.kind === 'missing' || found.value.session !== session.name) return null
-  return changeJson($, scope, path, asAsked, () => ({ link }))
+/** Keeps the address a page was published at. */
+export function keepLink($: EngineInterface, scope: Scope, folder: string, page: string, link: string): Promise<Written> {
+  return changeJson($, scope, askedFile(folder, page), asAsked, (old) => (old === null || old.link === link ? null : { link }))
 }
