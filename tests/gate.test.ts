@@ -51,6 +51,16 @@ test('a check that passes is kept with its commit and its seconds, and one that 
   expect(ill.files.get(printedTo)).toBe(lines)
 })
 
+test('a key that the check prints reaches neither the file nor the answer, also where the cut of a long output lies in it', async () => {
+  // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  for (const printed of [`token ${key}\n`, `${key}${'\n'.repeat(999_990)}`]) {
+    const { $, files } = project({ code: 1, printed })
+    const { text } = await gate($)
+    expect([text, files.get(printedTo) ?? key].map((one) => one.includes(key.slice(-9)))).toEqual([false, false])
+  }
+})
+
 test('a check that takes twice as long as before is told, and one of some seconds is not', async () => {
   const told = async (before: number, seconds: number) =>
     (await gate(project({ work: { gateSeconds: before }, seconds }).$)).text.includes(`${String(before)} when it last passed`)
