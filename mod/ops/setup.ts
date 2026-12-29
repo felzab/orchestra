@@ -36,7 +36,7 @@ export async function offerSetUp($: EngineInterface): Promise<string | null> {
 async function isInStart($: EngineInterface): Promise<boolean> {
   const { value: said } = await $.state.get({ plugin: 'orchestra', key: 'saidBefore' })
   const { value: isScripted = false } = await $.state.get({ plugin: 'orchestra', key: 'isScripted' })
-  return said !== undefined && !isScripted && !(await readGiven($, 'person', await findFolder($))).isThere
+  return said !== undefined && !isScripted && !(await readGiven($, 'person')).isThere
 }
 
 /** The first dialog of the set-up. In a start it holds every question that is asked there. */
@@ -44,7 +44,7 @@ export async function giveQuestions($: EngineInterface, week: Week): Promise<Ans
   if (week.kind === 'notReadYet') return { isDone: true, text: texts.onceMore }
   const inStart = await isInStart($)
   const names = (await findApplying($, week)).filter((name) => !inStart || !notInStart.includes(name))
-  await changeSettings($, 'person', await findFolder($), {})
+  await changeSettings($, 'person', {})
   // The account may be another by now than when its plan was asked for.
   await readTier($, true)
   const rest = names.slice(inOneDialog)

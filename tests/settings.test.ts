@@ -45,15 +45,15 @@ test('a file cut in half or without an object gives every setting its default, i
     const { $, files } = sit({ [mine]: text })
     const { values, person } = await readSettings($, '/shop', null)
     expect([values.usageStopPercent, person.wrong.length, person.wrong[0]?.includes(mine)]).toEqual([80, 1, true])
-    await expect(changeSettings($, 'person', '/shop', { faultReports: 'never' })).rejects.toThrow(mine)
+    await expect(changeSettings($, 'person', { faultReports: 'never' })).rejects.toThrow(mine)
     expect(files.get(mine)).toBe(text)
   }
 })
 
 test('a change keeps whatever else stands in the file, and null takes a value out', async () => {
   const { $, files } = sit({ [mine]: '\uFEFF{"usageStopPercent":60,"colour":1}' })
-  await changeSettings($, 'person', '/shop', { faultReports: 'never', usageStopPercent: null })
+  await changeSettings($, 'person', { faultReports: 'never', usageStopPercent: null })
   expect(JSON.parse(files.get(mine) ?? '')).toEqual({ colour: 1, faultReports: 'never' })
-  await changeSettings($, 'project', '/shop', {})
+  await changeSettings($, { project: '/shop' }, {})
   expect(files.get(projects)).toBe('{}\n')
 })

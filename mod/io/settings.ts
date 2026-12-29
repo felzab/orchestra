@@ -31,13 +31,17 @@ export interface SettingsInForce {
   readonly project: Given
 }
 
-async function pathOf($: EngineInterface, owner: Owner, folder: string): Promise<string> {
-  return owner === 'person' ? `${await dataFolder($)}/my-settings.json` : `${folder}/.claude/orchestra/config.json`
+/** Whose file of settings it is: the person's own, or that of the project in this folder. */
+type Whose = 'person' | { readonly project: string }
+
+async function pathOf($: EngineInterface, whose: Whose): Promise<string> {
+  return whose === 'person' ? `${await dataFolder($)}/my-settings.json` : `${whose.project}/.claude/orchestra/config.json`
 }
 
-/** What one file of settings holds, `folder` being the project's. It asks no other program, so a fault can be recorded by it. */
-export async function readGiven($: EngineInterface, owner: Owner, folder: string): Promise<Given> {
-  const path = await pathOf($, owner, folder)
+/** What one file of settings holds. It asks no other program, so a fault can be recorded by it. */
+export async function readGiven($: EngineInterface, whose: Whose): Promise<Given> {
+  const owner: Owner = whose === 'person' ? 'person' : 'project'
+  const path = await pathOf($, whose)
   const read = await readText($, path)
   if (read.kind === 'missing') return { path, isThere: false, values: {}, wrong: [] }
   const given = read.kind === 'found' ? objectIn(read.value) : null
@@ -75,7 +79,7 @@ export async function readSettings(
   folder: string,
   work: Pick<Work, 'settings'> | null,
 ): Promise<SettingsInForce> {
-  const [person, project] = await Promise.all([readGiven($, 'person', folder), readGiven($, 'project', folder)])
+  const [person, project] = await Promise.all([readGiven($, 'person'), readGiven($, { project: folder })])
   const given = { ...project.values, ...person.values, ...work?.settings }
   const tier = given.usageStopPercent === undefined ? await readTier($) : null
   return { values: { ...defaultsOn(tier), ...given }, person, project }
@@ -87,11 +91,10 @@ export async function readSettings(
  */
 export async function changeSettings(
   $: EngineInterface,
-  owner: Owner,
-  folder: string,
+  whose: Whose,
   values: Readonly<Partial<Record<SettingName, Settings[SettingName]>>>,
 ): Promise<void> {
-  const path = await pathOf($, owner, folder)
+  const path = await pathOf($, whose)
   await changeText($, path, (text) => {
     const old = text === null ? {} : objectIn(text)
     if (typeof old === 'string') throw new FileTrouble(`${path}: ${old}`)
