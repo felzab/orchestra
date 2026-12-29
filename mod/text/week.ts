@@ -1,6 +1,6 @@
 // What is said of the person's stop for the week.
 import type { PersonSettings } from '../core/settings.ts'
-import { hasRoomForCheck } from '../core/week-stop.ts'
+import { hasRoomForCheck, type WeekStand } from '../core/week-stop.ts'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -13,14 +13,8 @@ export function momentOf(moment: string, between = ' '): string {
 /** In front of each prompt the program submits, which the person sees in the conversation. */
 export const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
 
-/** How the week stands, as `WeekStand` of `mod/io/usage.ts` holds it. */
-interface Stand {
-  readonly share: number
-  readonly stop: number
-  readonly resetsAt: string | null
-  readonly continueAfterReset: boolean
-  readonly untilReset: number | null
-}
+/** Whether it holds is settled before anything is said. */
+type Stand = Omit<WeekStand, 'isHeld'>
 
 const onceAnew = (resetsAt: string | null): string =>
   `once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`

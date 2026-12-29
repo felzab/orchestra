@@ -1,4 +1,4 @@
-// Whether the week holds new agents back.
+// How the week stands to the person's stop, and whether it holds new agents back.
 
 export interface WeekFacts {
   /** The share of the week that is used, in percent. */
@@ -10,6 +10,15 @@ export interface WeekFacts {
   readonly continueAfterReset: boolean
   /** The share at which the week last held new agents, or `null` once the person has written since. */
   readonly waitsForPerson: number | null
+}
+
+/** How the week stands to the stop of a work. */
+export interface WeekStand extends Pick<WeekFacts, 'share' | 'stop' | 'continueAfterReset'> {
+  /** `null` where Claude Code gives none. */
+  readonly resetsAt: string | null
+  readonly isHeld: boolean
+  /** Milliseconds to the reset, or `null` where it lies further ahead than the program waits for it. */
+  readonly untilReset: number | null
 }
 
 /**
