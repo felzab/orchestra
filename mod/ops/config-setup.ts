@@ -10,15 +10,13 @@ import { changeSettings, entryNames, isSame, readSettings, type Settings } from 
 import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { readTier } from '../io/plan-tier.ts'
+import { publishTool } from '../io/publish.ts'
 import { readUsage, type Week } from '../io/usage.ts'
 import { endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { ruleSteps } from '../text/rule.ts'
 import { type Group, groupHeadings } from '../text/config-setup.ts'
 import { askable, type AskedName, setUpTexts as texts } from '../text/setup.ts'
-
-/** The one tool that says that a session can publish a page (docs/platform.md, D36). */
-const publishTool = 'mcp__claude-artifacts__publish_files'
 
 /** How many questions the ask tool takes in one dialog. */
 const inOneDialog = 4
