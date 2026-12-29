@@ -1,13 +1,34 @@
-// The person's own deny and ask rules, kept in force on a file's copy in an agent's tree.
+// What Claude Code says of a file that orchestra opens by itself, and the person's own rules, kept in force on a file's copy in
+// an agent's tree.
 import type { EngineInterface } from 'claude-code'
 import { treesFolder } from '../core/agent-tree.ts'
+import { isFromPerson } from '../core/holder.ts'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
-import type { Scope } from '../core/types.ts'
-import { mayHoldRules, ruleFor } from './deny-rules.ts'
+import type { Call, Scope } from '../core/types.ts'
+import { mayHoldRules, ruleFor, verdictOn } from './deny-rules.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { spellOrNull, spellPath, wholePath } from './workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
+
+/**
+ * What Claude Code would say if Claude read this file, for an operation that opens one by itself: by the path that was asked
+ * for and by the one it leads to, as Claude Code's own rules go
+ * (https://code.claude.com/docs/en/permissions, "How rules match a symlinked path"), and where it is a copy in an agent's
+ * tree, by the rules on the original. The question comes by `answerCheck` too, which lets Claude read what orchestra keeps
+ * for this project. Nobody has to be asked about what they typed.
+ */
+export async function verdictOnRead($: EngineInterface, call: Call, asked: string): Promise<'allow' | 'ask' | 'deny'> {
+  const real = await spellOrNull($, asked)
+  const verdicts = await Promise.all(
+    [...new Set([asked, real ?? asked])].flatMap((path) => [
+      verdictOn($, { tool: 'Read', input: { file_path: path } }),
+      judgeFile($, call, { tool: 'Read', path, isWrite: false, agentId: call.agentId }).then((copy) => copy?.decision),
+    ]),
+  )
+  if (verdicts.includes('deny')) return 'deny'
+  return verdicts.includes('ask') && !isFromPerson(call.origin) ? 'ask' : 'allow'
+}
 
 /**
  * What a rule of the person's says of an agent's call on a copied file, with the sentence for it, or `null` for none. A

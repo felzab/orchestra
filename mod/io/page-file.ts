@@ -2,9 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { isAbsoluteOn, pagesFolder } from '../core/paths.ts'
 import { digestOf, randomHex } from '../core/time.ts'
-import type { JsonObject, Scope, Written } from '../core/types.ts'
+import type { Call, JsonObject, Scope, Written } from '../core/types.ts'
 import { pictureTexts } from '../text/page-file.ts'
-import { ruleFor } from './deny-rules.ts'
+import { verdictOnRead } from './file-rules.ts'
 import { reach, writeText } from './store.ts'
 
 const mebibyte = 1024 * 1024
@@ -22,15 +22,17 @@ export interface Picture {
 }
 
 /**
- * Reads a picture by its path, or says in a clause why it cannot stand on a page. A file that a rule of the person's
- * denies to Claude is not opened: a mod's own reading passes those rules by.
+ * Reads a picture by its path, or says in a clause why it cannot stand on a page. A file that Claude Code would not let
+ * Claude read without a question is not opened: a mod's own reading passes that by.
  */
 export async function readPicture(
   $: EngineInterface,
+  call: Call,
   path: string,
 ): Promise<Picture | { readonly kind: 'fault'; readonly why: string }> {
   const fault = (why: string) => ({ kind: 'fault', why }) as const
-  if ((await ruleFor($, 'read', path)) === 'deny') return fault(pictureTexts.denied(path))
+  const verdict = await verdictOnRead($, call, path)
+  if (verdict !== 'allow') return fault(verdict === 'deny' ? pictureTexts.denied(path) : pictureTexts.asks(path))
   let data = ''
   for (let offset = 0; ; offset += pieceRead) {
     const piece = await reach($, path, $.fs.read(path, { as: 'bytes', offset, length: pieceRead }))

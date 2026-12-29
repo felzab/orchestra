@@ -167,26 +167,27 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
   }
 })
 
-test("a rule of the person's bars a file by each of its paths, and nobody is asked", async () => {
+test('a file is drawn only where Claude Code lets Claude read it, by each of its paths, or where the person typed the call', async () => {
   const files = { '/shop/closed.html': '' }
   const links = { '/shop/link.html': '/shop/closed.html' }
   for (const [decision, ruled, view, caller, isDrawn] of [
     ['deny', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
     ['deny', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
     ['deny', '/shop/link.html', '/shop/link.html', 'coordinator', false],
+    ['deny', '/shop/closed.html', '/shop/closed.html', 'person', false],
     ['deny', '/shop/closed.html', '/shop/home.html', 'coordinator', true],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
+    ['ask', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'person', true],
   ] as const) {
     const shop = computer({ files, links })
-    shop.state.set('rules', { rules: [{ behavior: decision, rule: 'Read(./closed.html)' }], directories: [] })
     Object.assign(shop.$.tool, {
-      check: ({ input }: { readonly input: { readonly file_path?: string; readonly url?: string } }) =>
-        Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'ask' }),
+      check: ({ input }: { readonly input: { readonly file_path: string } }) =>
+        Promise.resolve({ decision: input.file_path === ruled ? decision : 'allow' }),
     } satisfies Calls['tool'])
     const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
     const row = [decision, ruled, view, caller]
-    expect([...row, exitCode, shop.started.length]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0])])
+    expect([...row, exitCode, shop.started.length, shop.asked]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0]), []])
     expect(faultsIn(shop)).toEqual([])
   }
 })

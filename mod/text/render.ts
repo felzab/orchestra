@@ -28,8 +28,8 @@ export const renderTexts = {
   denied: (path: string): string =>
     `A permission rule of the person's keeps Claude from reading ${path}, so no picture was taken of the page.`,
   asks: (path: string): string =>
-    `A rule of the person's says that Claude asks before it reads ${path}, and \`render\` cannot ask, so no picture ` +
-    'was taken. Read the file first, or have the person type the command.',
+    `Claude Code asks the person before Claude reads ${path}, and \`render\` cannot ask, so no picture was taken. Have the ` +
+    'person type the command, or copy the page into the project or your scratchpad, for which Claude Code asks them.',
   /** Where nobody could be asked, as while they are away, and where they closed the question. */
   asksToOpen: (address: string): string =>
     `Claude Code asks the person before Claude opens ${address}, and they gave no answer now, so no picture was taken. Make ` +
