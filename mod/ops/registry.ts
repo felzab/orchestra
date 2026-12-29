@@ -6,14 +6,12 @@ import { answers } from './answers.ts'
 import { away, back } from './away.ts'
 import { begin } from './begin.ts'
 import { config } from './config.ts'
-import { doctor } from './doctor.ts'
 import { end } from './end.ts'
 import { estimate } from './estimate.ts'
 import { gate } from './gate.ts'
 import { issue } from './issue.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
-import { remove } from './remove.ts'
 import { render } from './render.ts'
 import { rule } from './rule.ts'
 import { settle } from './settle.ts'
@@ -27,7 +25,6 @@ function operations($: EngineInterface): readonly Operation[] {
     begin($),
     open($),
     status($),
-    doctor($),
     config($),
     override($),
     estimate($),
@@ -40,7 +37,6 @@ function operations($: EngineInterface): readonly Operation[] {
     stop($),
     gate($),
     end($),
-    remove($),
     render($),
     issue($),
   ]

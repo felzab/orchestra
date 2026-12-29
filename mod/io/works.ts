@@ -11,7 +11,7 @@ import { spellPath } from './workspace.ts'
 
 /**
  * The works that wait in this folder. Of the events only the start of a session may call it, and only where
- * the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
+ * the folder has a file in `held/`, since it reads every work there is; `begin` and `status` call it too.
  * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
  * of a work's folder, and the data root itself where it cannot be listed.
  */

@@ -18,7 +18,7 @@ export const faultTexts = {
   recorded: (operation: string | null, signature: string, isAnswered = false) =>
     `${broke(operation, isAnswered)} To report it, type /orchestra:issue (fault ${signature}).`,
   unsaved: (operation: string | null, isAnswered = false) =>
-    `${broke(operation, isAnswered)} What a report needs could not be saved. Type /orchestra:do doctor to test orchestra's files.`,
+    `${broke(operation, isAnswered)} What a report needs could not be saved. Type /orchestra:status full to see which of its files orchestra cannot read.`,
   /** Claude reads it too, so it asks nobody to free space: Claude could delete files for that. */
   full: 'The disk is full, so orchestra could not save something. It saves again once there is space.',
   /** `call` is Claude Code's own name for it, such as `$.process.run`. */

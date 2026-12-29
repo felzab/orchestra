@@ -1,4 +1,4 @@
-/** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
+/** What a person reads of `status` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { onOneLine } from '../core/one-line.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
@@ -232,34 +232,6 @@ export const statusTexts = {
   passesNext: (isLogged: boolean): string =>
     `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. ` +
     'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until you clear or leave it, or close Claude Code.',
-
-  // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
-  testedIn: (folder: string, data: string): string =>
-    `The self-test ran in ${folder}, and its first step in ${data} too:`,
-  passed: (step: string, tried: readonly string[] = []): string =>
-    `- passed: ${step}${tried.length === 0 ? '' : ` (tried: ${tried.join(', ')})`}`,
-  failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
-  replaces: 'a file is written, and a newer one takes its place',
-  replacesOpen: 'a file that another program is reading is replaced',
-  onePath: 'each way to write the path of a folder leads to the one folder',
-  clearsUp: "the test's own files are removed",
-  notRun: 'The other steps were not run, since each begins with this one.',
-
-  // The ways that were tried, behind "tried:"
-  slashAtEnd: 'with a slash at the end',
-  withDots: 'with dots',
-  withBackslashes: 'with backslashes',
-  startingWith: (start: string): string => `starting with ${start}`,
-  throughLink: 'through a link',
-  inCapitals: 'in capitals',
-  accentApart: 'with the accent as a sign of its own',
-
-  // Why a step failed
-  threw: (folder: string, reason: string): string =>
-    `Orchestra cannot use the folder ${folder} as it needs to (${reason}).`,
-  otherContent: (path: string): string => `${path} does not hold what was written into it.`,
-  noReader: 'No program opened the file to read it, so nothing was tried.',
-  otherPath: (spelling: string, found: string): string => `"${spelling}" leads to ${found}.`,
 
   // The health block
   health: 'Health:',

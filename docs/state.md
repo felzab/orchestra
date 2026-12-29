@@ -56,9 +56,8 @@ A part of a name in angle brackets differs from file to file:
 
 ### Beside the works
 
-`/orchestra:remove`, typed alone, deletes all of these and every work, once you said yes. Its question
-can show you the whole list first. `my-settings.json` and `policies/` go only with "Delete everything".
-The note in `written/` on a repository that orchestra set up stays while that repository stands.
+`/orchestra:remove`, typed alone, deletes all of these and every work, once you said yes. `my-settings.json`,
+`policies/` and `written/` go only with "Delete everything".
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
@@ -69,7 +68,6 @@ The note in `written/` on a repository that orchestra set up stays while that re
 | `held/<workspace>.json` | The conversation that works in a folder. It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | Which work an agent belongs to, by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | One fault of orchestra's own and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
-| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
 
 ### In the folder of a work
 
@@ -114,7 +112,6 @@ Orchestra never deletes it there.
 
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Orchestra, for each page Claude has rendered | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
@@ -252,22 +249,12 @@ $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UT
 
 ## A work is to go altogether
 
-Type `/orchestra:remove work=<work>`, or `/orchestra:remove` alone for everything orchestra keeps on this
-computer. It shows what would go and what stays, asks once, and deletes nothing while an agent of the work
-is at work. Nothing brings back what is deleted. Where something could not be deleted, type the same
-command again: the work's `work.json` goes last, so orchestra still finds the rest.
+Type `/orchestra:remove <work>`, or `/orchestra:remove` alone for everything orchestra keeps on this computer. Claude
+shows you what would go and what stays, asks once, and then deletes it. Nothing brings it back. Where something
+could not be deleted, type the same command again.
 
-Without the command, as where you have uninstalled orchestra:
-
-1. Close the work's conversations.
-2. Delete the file in `held/` whose `work` is this work, and each file in `started/` whose `work` is this
-   work.
-3. Delete the folder of the work's name under the cache root, and at last the one under the data root.
-
-What agents left in the project stays either way. `git worktree list`, typed in the project's folder, names
-their copies of it, and `git branch` their branches, each named `worktree-agent-` and an id. The command says how
-to delete each of them. Without it, look for them before you delete the work, since its folder `agents/` says which
-are its own.
+Where you have uninstalled orchestra already, the steps are the same: they stand in
+[the page the command gives Claude](../skills/remove/SKILL.md). Follow them yourself, or have Claude follow them.
 
 ## Where orchestra does not load
 

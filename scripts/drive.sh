@@ -13,10 +13,7 @@
 #   beside      `open` ends with 0 in a free folder, and with 1 beside the session another conversation has open there
 #   workspace   a run further down in a checkout works in the checkout, and in a linked worktree in that worktree; two
 #               checkouts whose names differ in case alone stay two, where the disk tells them apart
-#   doctor      `doctor` passes its four steps and ends with 0. It names the spellings of a path that it tried: a link
-#               among them on every system, and on macOS capitals and the accent as a sign of its own
-#   blocked     where nothing can be written into orchestra's cache folder, or into its data folder alone, `doctor` names
-#               that folder and ends with 1
+#   blocked     where nothing can be written into orchestra's data folder, `open` names that folder and ends with 1
 #   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
 #               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
 #               neither the browser's folder nor, where `pgrep` can tell, a process of it
@@ -28,9 +25,9 @@
 set -euo pipefail
 
 case $#:${2:-} in
-  2:all | 2:install | 2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render | 2:work) ;;
+  2:all | 2:install | 2:beside | 2:workspace | 2:blocked | 2:render | 2:work) ;;
   *)
-    echo "usage: drive.sh <folder> all|install|beside|workspace|doctor|blocked|render|work" >&2
+    echo "usage: drive.sh <folder> all|install|beside|workspace|blocked|render|work" >&2
     exit 64
     ;;
 esac
@@ -65,15 +62,6 @@ open() {
   run "$1" "/orchestra:do open work=$2 kind=research request='[\"Look at it.\"]'"
 }
 
-doctor() {
-  run "$folder" '/orchestra:do doctor'
-}
-
-# tried <spelling>, in the words of mod/text/status.ts
-tried() {
-  grep '^- passed: .*(tried: ' "$folder/said.txt" | grep -qF "$1" || fail "doctor did not try a path $1"
-}
-
 # A run starts in the folder `work` of the one it is given, so here it starts further down in the checkout.
 works_in() {
   expect 0 open "$1" first
@@ -89,7 +77,7 @@ case $2 in
     # In the same folder, since each run works in `work` of its own, which here is the proof of that name.
     expect 0 run "$folder/loaded" '/orchestra:do status'
     # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
-    for proof in install beside workspace doctor blocked render work; do
+    for proof in install beside workspace blocked render work; do
       echo "== $proof"
       expect 0 bash "$here/drive.sh" "$folder/$proof" "$proof"
     done
@@ -132,26 +120,12 @@ case $2 in
       works_in "$folder/CASE"
     fi
     ;;
-  doctor)
-    expect 0 doctor
-    passed=$(grep -c '^- passed: ' "$folder/said.txt" || true)
-    [ "$passed" -eq 4 ] || fail "doctor printed $passed passed steps and not 4"
-    tried 'through a link'
-    if [ "$(uname -s)" = Darwin ]; then
-      tried 'in capitals'
-      tried 'with the accent as a sign of its own'
-    fi
-    ;;
   blocked)
     # A file where orchestra's folder would stand stops an administrator too, whose Git Bash passes over access lists.
-    for root in cache data; do
-      rm -rf "$folder/cache" "$folder/data"
-      mkdir "$folder/$root"
-      : >"$folder/$root/orchestra"
-      expect 1 doctor
-      grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/$root/orchestra/doctor/" ||
-        fail "no failed step of doctor names $folder/$root"
-    done
+    mkdir "$folder/data"
+    : >"$folder/data/orchestra"
+    expect 1 open "$folder" first
+    grep -qF "$folder/data/orchestra cannot be read" "$folder/said.txt" || fail "open does not name $folder/data/orchestra"
     ;;
   render)
     expect 0 open "$folder" first

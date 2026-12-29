@@ -745,19 +745,17 @@ test('a data folder that does not open ends begin with its name, and not as if n
   }
 })
 
-test('status and doctor run and name a data folder that cannot be listed', async () => {
+test('status runs and names a data folder that cannot be listed', async () => {
   for (const code of ['EACCES', 'ENOTDIR']) {
     const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
     const folder = withFiles(plain, {
       list: (path: string) =>
         path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: ${code}`)) : plain.$.fs.list(path),
     })
-    for (const [operation, input] of [['status', { full: true }], ['doctor', {}]] as const) {
-      const { text } = await call(folder, operation, input)
-      expect(text).toContain(statusTexts.health)
-      expect(text).toContain(`- ${data} cannot be read: `)
-      expect(text).toContain(`(${code})`)
-    }
+    const { text } = await call(folder, 'status', { full: true })
+    expect(text).toContain(statusTexts.health)
+    expect(text).toContain(`- ${data} cannot be read: `)
+    expect(text).toContain(`(${code})`)
   }
 })
 

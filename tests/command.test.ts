@@ -28,9 +28,9 @@ const measured: SessionMeasureInput = {
   changed: ['rateLimits'],
 }
 
-test('/orchestra:remove is the operation of this name, whose field it takes', { timeoutMs: loadLimit }, async ($) => {
-  const { text, exitCode } = await $.command.run(typed('orchestra:remove', '?'))
-  expect([exitCode, text?.includes('- work: ')]).toEqual([0, true])
+test('/orchestra:remove goes on to its page, whose steps Claude follows', { timeoutMs: loadLimit }, async ($, on) => {
+  on('command.run', () => ({ text: 'the page' }))
+  expect(await $.command.run(typed('orchestra:remove', 'shop'))).toMatchObject({ text: 'the page' })
 })
 
 test('a tool and an agent of another plugin are left as they are', { timeoutMs: loadLimit }, async ($, on) => {
@@ -156,7 +156,6 @@ test('no command but `back` ends being away, and the answer to each other one th
   const still = awayTexts.stillAway(at)
   for (const [command, args, kind, says] of [
     ['orchestra:status', '', 'composer', true],
-    ['orchestra:remove', '', 'composer', true],
     ['orchestra:do', 'config', 'composer', true],
     // A script is nobody's return, and a page for a model leaves it to its prompt.
     ['orchestra:status', '', 'sdk', false],

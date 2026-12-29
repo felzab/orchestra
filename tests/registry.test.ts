@@ -28,7 +28,6 @@ test('each operation touches and is called by what the design says', () => {
     ['begin', 'outside the work', ['coordinator'], true],
     ['open', 'the work', ['coordinator'], true],
     ['status', 'nothing', ['coordinator'], true],
-    ['doctor', 'nothing', ['coordinator'], true],
     ['config', 'nothing', ['coordinator'], true],
     ['override', 'the work', ['coordinator'], true],
     ['estimate', 'nothing', ['coordinator'], true],
@@ -41,7 +40,6 @@ test('each operation touches and is called by what the design says', () => {
     ['stop', 'outside the work', ['coordinator'], true],
     ['gate', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
-    ['remove', 'outside the work', ['person'], false],
     ['render', 'nothing', ['coordinator'], true],
     ['issue', 'nothing', ['coordinator'], true],
   ])

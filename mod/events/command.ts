@@ -26,7 +26,7 @@ interface Page {
   readonly short?: Readonly<Record<string, string>>
 }
 
-/** Every command page. */
+/** Every command page but that of `/orchestra:remove`, which goes to a model that needs none of orchestra's tools. */
 const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
   { command: 'orchestra:status', words: 'status ', short: { full: 'full=true' } },
@@ -34,7 +34,6 @@ const pages: readonly Page[] = [
   { command: 'orchestra:away', words: 'away ', alone: awayTexts.howToType('away') },
   { command: 'orchestra:back', words: 'back ', alone: awayTexts.howToType('back') },
   { command: 'orchestra:estimate', words: 'estimate ' },
-  { command: 'orchestra:remove', words: 'remove ' },
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:issue', words: null },

@@ -178,11 +178,6 @@ test('the conversation that works here is named by its title, as this one, or as
   expect(await works('other', null)).toStartWith('another conversation. ')
 })
 
-test('what a kill left of the self-test is no work and no file that cannot be read', async () => {
-  const left = { [`${data}/doctor/old/a.txt`]: 'old', [`${data}/doctor/work.json`]: '{"cut' }
-  expect(await printStatus(makeStatus({ ...oneOfEach, ...left }))).not.toContain(`${data}/doctor`)
-})
-
 test('a finished work and one of another folder do not stand in the folder', async () => {
   const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
   const text = await printStatus(makeStatus(finished))

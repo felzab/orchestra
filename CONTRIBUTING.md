@@ -70,10 +70,10 @@ in and counts against your usage.
 
 `scripts/drive.sh` runs one of the proofs in real runs of Claude Code, and ends with exit code 0 where it holds.
 Give it a folder that does not exist yet. Its heading lists the proofs. None needs a sign-in or counts against your
-usage. This one tests that orchestra can keep its files on your computer:
+usage. This one tests that a run further down in a project finds the project:
 
 ```sh
-scripts/drive.sh ../orchestra-doctor doctor
+scripts/drive.sh ../orchestra-workspace workspace
 ```
 
 `node scripts/claude.ts` runs Claude Code with whatever arguments follow it. Where Windows has no `claude`

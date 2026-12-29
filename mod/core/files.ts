@@ -2,7 +2,7 @@
 // nothing, so that a check can read it.
 
 /** The folders beside the works. No work may bear one of these names. */
-export const ownFolders: readonly string[] = ['policies', 'written', 'waiting', 'held', 'started', 'issues', 'doctor']
+export const ownFolders: readonly string[] = ['policies', 'written', 'waiting', 'held', 'started', 'issues']
 
 /** Under the data root. What stands in angle brackets differs from one file to the next. */
 export const dataFiles: readonly string[] = [
@@ -13,7 +13,6 @@ export const dataFiles: readonly string[] = [
   'held/<workspace>.json',
   'started/<agentId>.json',
   'issues/<signature>.json',
-  'doctor/',
   '<work>/work.json',
   '<work>/request.md',
   '<work>/rulings.jsonl',
@@ -31,7 +30,6 @@ export const dataFiles: readonly string[] = [
 
 /** Under the cache root. */
 export const cacheFiles: readonly string[] = [
-  'doctor/',
   '<work>/<session>/scratch/<NAME>/',
   '<work>/<session>/scratch/agent-<id>/set-up.txt',
   '<work>/<session>/captures/',

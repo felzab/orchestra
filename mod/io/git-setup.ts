@@ -4,7 +4,7 @@ import { treesLine } from '../core/agent-tree.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
-import { askGit, commitOwn, eachFile, isPrivateName, listStatus } from './commit-own.ts'
+import { askGit, commitOwn, eachFile, isPrivateName, listStatus, privateNames } from './commit-own.ts'
 import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
 import { spellPath } from './workspace.ts'
@@ -14,7 +14,7 @@ const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
 /** Office lays the last beside each open document, and Git cannot read it. */
-const excluded = [treesLine, '.env*', '*.pem', '~$*']
+const excluded = [treesLine, ...privateNames, '~$*']
 
 /**
  * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that
