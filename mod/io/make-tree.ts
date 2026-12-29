@@ -1,11 +1,13 @@
-// The trees orchestra makes itself: where Claude Code can make none, and where a recorded one is gone.
+// The trees of the agents: a new one, and one made anew where a recorded one is gone.
 import type { EngineInterface } from 'claude-code'
 import { branchOf, treeFolder } from '../core/agent-tree.ts'
 import { messageOf } from '../core/fault.ts'
 import type { Helper } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
-import { treeFallbackTexts } from '../text/tree-fallback.ts'
+import { isolateSteps } from '../text/isolate.ts'
+import { makeTreeTexts } from '../text/make-tree.ts'
 import { readAtHand } from './at-hand.ts'
+import { orFault } from './fault.ts'
 import { commitAt, git, tell } from './git.ts'
 import { mainCheckoutOf } from './own-places.ts'
 import { tellModel } from './tell-model.ts'
@@ -28,22 +30,23 @@ type BeforeSetUp = (tree: AgentTree) => Promise<void>
 const notes = new Map<string, string>()
 
 /**
- * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log and set up, so its caller
- * calls neither `noteTree` nor `setUpTree` for it.
+ * Makes a tree for the agent of this id at the session's commit. It comes back noted in the log, where that can be written,
+ * and set up.
  */
 export async function makeTree(
   $: EngineInterface,
   scope: Scope,
   agentId: string,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const planned = await planTree($, scope, agentId)
-  await noteTree($, scope, planned.tree)
+  const place = { event: 'vcs.isolate', agentId, scope, signal: scope.signal }
+  await orFault($, place, isolateSteps.noteTree, () => noteTree($, scope, planned.tree))
   const made = await addPlanned($, scope, planned)
   if ('refusal' in made) return made
   const uncopied = await copyIncluded($, scope, made)
   if (uncopied !== null) notes.set(agentId, uncopied)
-  await beforeSetUp?.(made)
+  await beforeSetUp(made)
   await setUpTree($, scope, made)
   return made
 }
@@ -64,12 +67,12 @@ export async function remakeTree(
   $: EngineInterface,
   scope: Scope,
   agent: Helper,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const made = await remake($, scope, agent, beforeSetUp)
   if ('refusal' in made) {
     // Claude Code answers such a message in words of its own, and hands the reason of a `deny` to nobody.
-    const text = treeFallbackTexts.notContinued(agent.name, made.refusal)
+    const text = makeTreeTexts.notContinued(agent.name, made.refusal)
     await tellModel($, text)
   }
   return made
@@ -79,7 +82,7 @@ async function remake(
   $: EngineInterface,
   scope: Scope,
   agent: Helper,
-  beforeSetUp?: BeforeSetUp,
+  beforeSetUp: BeforeSetUp,
 ): Promise<AgentTree | NoTree> {
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
@@ -89,8 +92,8 @@ async function remake(
   const hasBranch = found.printed.split('\n').includes(`refs/heads/${branch}`)
   const bar = await whatBars($, scope, path, branch)
   if (bar !== null) return bar
-  const tree: AgentTree = { agentId, path, branch, commit: null, isOurs: true }
-  const note = hasBranch ? treeFallbackTexts.again(branch) : treeFallbackTexts.anew(branch)
+  const tree: AgentTree = { agentId, path, branch, commit: null }
+  const note = hasBranch ? makeTreeTexts.again(branch) : makeTreeTexts.anew(branch)
   // Before the tree stands, so that it is told of one made past a fault too.
   notes.set(agentId, note)
   const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, tree)
@@ -100,7 +103,7 @@ async function remake(
   }
   const uncopied = await copyIncluded($, scope, made)
   notes.set(agentId, wordNote([note, uncopied]))
-  await beforeSetUp?.(made)
+  await beforeSetUp(made)
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
   notes.set(agentId, wordNote([note, uncopied, await setUpNote($, agentId)]))
@@ -131,19 +134,19 @@ async function whatBars($: EngineInterface, scope: Scope, path: string, branch: 
   let own: (typeof listed)[number] | null = null
   for (const one of listed) if (one.path.endsWith(name) && (await spellPath($, one.path)) === real) own = one
   const holder = listed.find((one) => one.branch === branch && one !== own)
-  if (holder !== undefined) return { refusal: treeFallbackTexts.elsewhere(branch, holder.path) }
+  if (holder !== undefined) return { refusal: makeTreeTexts.elsewhere(branch, holder.path) }
   if (own === null || own.branch === branch) return null
-  if (own.branch !== null) return { refusal: treeFallbackTexts.otherBranch(own.branch, branch) }
+  if (own.branch !== null) return { refusal: makeTreeTexts.otherBranch(own.branch, branch) }
   const names = ['for-each-ref', '--format=%(refname)', '--contains', own.head, 'refs/heads']
   const holding = await git($, scope.place.workspace, names, longest)
   if (holding.kind !== 'done') return { refusal: holding.words }
-  return holding.printed === '' ? { refusal: treeFallbackTexts.noBranch(own.head) } : null
+  return holding.printed === '' ? { refusal: makeTreeTexts.noBranch(own.head) } : null
 }
 
 /** On its own branch, whose log line and record stand from before. */
 async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Promise<AgentTree | NoTree> {
   const { path, branch } = tree
-  return add($, scope, tree, ['--force', path, branch], treeFallbackTexts.unfinishedAgain)
+  return add($, scope, tree, ['--force', path, branch], makeTreeTexts.unfinishedAgain)
 }
 
 /** On a new branch, at the commit the session's checkout stands on, which the log then names. */
@@ -154,7 +157,7 @@ async function addAnew($: EngineInterface, scope: Scope, gone: AgentTree): Promi
   const commit = head.printed.trim()
   const tree = { ...gone, commit }
   await noteTree($, scope, tree)
-  return add($, scope, tree, ['--force', '-b', branch, path, commit], treeFallbackTexts.unfinishedAgain)
+  return add($, scope, tree, ['--force', '-b', branch, path, commit], makeTreeTexts.unfinishedAgain)
 }
 
 interface Planned {
@@ -173,7 +176,7 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   const start = branch === null ? 'HEAD' : `refs/heads/${branch}`
   const commit = await commitAt($, workspace, start).catch(() => null)
   const path = treeFolder(root, agentId)
-  return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
+  return { tree: { agentId, path, branch: branchOf(agentId), commit }, start: commit ?? start }
 }
 
 function addPlanned($: EngineInterface, scope: Scope, { tree, start }: Planned): Promise<AgentTree | NoTree> {
@@ -185,12 +188,13 @@ async function add(
   scope: Scope,
   tree: AgentTree,
   args: readonly string[],
-  unfinished = treeFallbackTexts.unfinished,
+  unfinished = makeTreeTexts.unfinished,
 ): Promise<AgentTree | NoTree> {
   try {
     // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
-    const long = ['-c', 'core.longpaths=true']
-    const refusal = await tell($, scope.place.workspace, [...long, 'worktree', 'add', ...args], longest)
+    // A project of many files it writes with one worker for each core.
+    const set = ['-c', 'core.longpaths=true', '-c', 'checkout.workers=0']
+    const refusal = await tell($, scope.place.workspace, [...set, 'worktree', 'add', ...args], longest)
     return refusal === null ? tree : { refusal }
   } catch (error) {
     // It outlasted its time. What it left stands noted, and nothing is deleted here.
@@ -209,14 +213,14 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
     const main = await mainCheckoutOf($, scope.place.workspace)
     if (!(await $.fs.exists(`${main}/${list}`))) return null
     const named = await git($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'], longest)
-    if (named.kind !== 'done') return treeFallbackTexts.notCopied(named.words)
+    if (named.kind !== 'done') return makeTreeTexts.notCopied(named.words)
     // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
     const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
     if (paths.length === 0) return null
     // Claude Code copies none that git does not ignore. It ends with 1 where it ignores none of them.
     const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
     if (ignored.kind === 'refused' && ignored.code === 1) return null
-    if (ignored.kind !== 'done') return treeFallbackTexts.notCopied(ignored.words)
+    if (ignored.kind !== 'done') return makeTreeTexts.notCopied(ignored.words)
     let failed: string | null = null
     for (const path of ignored.printed.split('\0').filter((one) => one !== '')) {
       try {
@@ -226,9 +230,9 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
         failed ??= messageOf(error)
       }
     }
-    return failed === null ? null : treeFallbackTexts.notCopied(failed)
+    return failed === null ? null : makeTreeTexts.notCopied(failed)
   } catch (error) {
-    return treeFallbackTexts.notCopied(messageOf(error))
+    return makeTreeTexts.notCopied(messageOf(error))
   }
 }
 

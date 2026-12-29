@@ -19,7 +19,6 @@ import {
   undeliveredLine,
 } from '../io/messages.ts'
 import { makeScope } from '../io/scope.ts'
-import { remakeTree } from '../io/tree-fallback.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { orderFreshCheck } from '../ops/fresh-check.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
@@ -80,7 +79,7 @@ function partyOf(found: Found<Party>, missed: Missed): Party | null {
  * line at the end of the coordinator's turn names the question.
  *
  * A message that would wake whoever checked the work, where that costs more than a fresh agent, does not go on:
- * its answer gives the call of that agent. It is asked for here and not at the start, before which a copy would be made anew.
+ * its answer gives the call of that agent.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
@@ -140,9 +139,6 @@ export async function answerMessage<E extends ToolCallInput>(
   const open = await findQuestions($, scope, receiver)
   const [shut] = open.unreadable
   if (shut !== undefined) missed.unread(messageSteps.close, shut)
-  // The end of a session takes the copy of whoever checked the work, and Claude Code wakes no agent without its copy. A later
-  // wish goes to them all the same.
-  const { tree = null } = receiver.record
   // An answer to a question of its own is for the one who asked.
   if (recorded.written.kind === 'written' && open.items.length === 0 && shut === undefined) {
     const fresh = await orderFreshCheck($, scope, receiver, text).catch((error: unknown) => {
@@ -152,13 +148,6 @@ export async function answerMessage<E extends ToolCallInput>(
     if (fresh !== null) {
       await recordUndelivered($, scope, receiver, recorded, undeliveredLine(at, fresh.reason))
       return { deny: fresh.text }
-    }
-  }
-  if (tree !== null) {
-    try {
-      if (!(await $.fs.exists(`${tree}/.git`))) await remakeTree($, scope, receiver.record)
-    } catch (error) {
-      missed.first ??= new StepFailed(messageSteps.copy, error)
     }
   }
   const answer = await run.goOn(e)

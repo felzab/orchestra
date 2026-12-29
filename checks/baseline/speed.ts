@@ -72,7 +72,7 @@ async function run(name: string, isOn: boolean): Promise<Times> {
     came[at] ??= cameAt
     for (const { id, isError } of answered) if (isError) failed.add(id)
     sent[at] = performance.now()
-    return Promise.resolve(steps[at] ?? 'Done.')
+    return steps[at] ?? 'Done.'
   })
   // Orchestra reads every work there as a session starts, so in a shared folder each run would start later.
   const data = join(base, 'data', name)

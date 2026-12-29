@@ -9,7 +9,7 @@
 import { newerRecord } from '../text/records.ts'
 import type { FaultReport } from './fault.ts'
 import { findMisfit, typesOf } from './json-schema.ts'
-import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
+import type { AgentTree, Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
 
@@ -336,18 +336,6 @@ export type LogKind =
   | 'away'
   | 'ending'
 
-/** An agent's tree, noted by the agent's id before its set-up starts, since no record knows it yet. */
-interface TreeMade {
-  /** Claude Code's id of the agent. */
-  readonly agentId: string
-  readonly path: string
-  readonly branch: string
-  /** The commit it began at, `null` where nobody knew it. */
-  readonly commit: string | null
-  /** Whether orchestra made it, and not Claude Code. Only such a one is removed though no agent's record names it. */
-  readonly isOurs: boolean
-}
-
 interface GateRan {
   /** The commit it ran on. */
   readonly commit: string
@@ -387,7 +375,7 @@ interface KindFields {
   readonly heldPrompt: HeldPrompt
   readonly away: AwaySet
   readonly ending: EndStepDone
-  readonly treeMade: TreeMade
+  readonly treeMade: AgentTree
   readonly gateRan: GateRan
 }
 
@@ -616,12 +604,11 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   heldPrompt: object<HeldPrompt>({ tool: text, about: text, agent: textOrNull }),
   away: object<AwaySet>({ isOn: { type: 'boolean' } }),
   ending: object<EndStepDone>({ step: text, words: text }),
-  treeMade: object<TreeMade>({
+  treeMade: object<AgentTree>({
     agentId: text,
     path: text,
     branch: text,
     commit: textOrNull,
-    isOurs: { type: 'boolean' },
   }),
   gateRan: object<GateRan>({
     commit: text,

@@ -159,7 +159,7 @@ test('a line in a file that another program holds stays and is named', async () 
 })
 
 test('what is the person\u2019s to delete is named, each with its command, and nothing of another work', async () => {
-  const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null, isOurs: false }
+  const noted = { agentId: 'a3', path: treeOf('a3'), branch: 'worktree-agent-a3', commit: null }
   const inLog = { at, session: 'shop-1', conversation: 'other' }
   const config = '/shop/.claude/orchestra/config.json'
   const { $: whole } = project({
@@ -370,7 +370,7 @@ test('the name orchestra wrote into the repository it set up is said while new c
 
 test('of a work whose linked worktree is gone, all is named that its agents left in the main checkout', async () => {
   const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
-  const inLog = { at, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
+  const inLog = { at, session: 'shop-1', conversation: 'other', ...made }
   for (const noted of [
     agentFiles('a1', 'CHECK'),
     { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },

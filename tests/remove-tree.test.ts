@@ -128,12 +128,6 @@ test('a tree goes with all that was left in it and with its branch, and no commi
             : undefined
       },
     ],
-    [
-      'locked by an agent that was killed',
-      (one) => {
-        one.inMain('worktree', 'lock', '--reason', 'claude agent agent-a7 (pid 19520)', inTree)
-      },
-    ],
     ['the list of agents still names it', (one) => one.agents.push({ id: 'a7', status: 'completed' })],
     [
       'its folder is gone, and git still lists it',

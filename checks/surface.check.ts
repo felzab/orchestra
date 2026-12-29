@@ -87,7 +87,7 @@ test('each hook runs through guard and has a catch that lets the action go on', 
    */
   const pastFault = {
     event: "'vcs.isolate'",
-    opening: ['const made = await isolatePastFault($, e, next)', 'if (made === null && next.called) return undefined'],
+    opening: ['const made = await isolatePastFault($, e)', 'if (made === null && next.called) return undefined'],
     answer: 'made',
   }
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */

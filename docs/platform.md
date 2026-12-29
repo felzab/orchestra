@@ -35,7 +35,6 @@ What orchestra builds on is chosen in this order:
 | Giving the project's hooks back to a Git that a mod starts ([Git as a mod starts it](#git-as-a-mod-starts-it)) | The declarations say only that its hooks are off | Nobody by itself | The hooks stay off, and a commit passes them over |
 | `log.showsignature=false`, which such a Git gets ([the same](#git-as-a-mod-starts-it)) | Orchestra reads the time of a commit from `git log` with no switch of its own | Nobody by itself | With that setting of the person's, a line on the signature is read as the time |
 | The words of a call that fails ([the entry](#the-words-of-a-call-that-fails)) | Nothing else tells a missing program from one that ran too long | The person, at once. The mod's tests write the words themselves and stay green | A missing Git, or a late hook, is told as a fault |
-| The reason on Claude Code's lock of an agent's worktree (D24) | It tells the lock from one the person set, which orchestra never opens | The person: orchestra names the copy as locked | The copy of a killed agent stays until somebody unlocks it |
 
 ## The surfaces orchestra uses
 
@@ -69,10 +68,9 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `tool.offer` and `$.ui.invalidate` | [Send a changed tool list][reference] |
 | `agent.spawn` | [Subagent starts][reference] |
 | `turn.step` and `turn.complete` | [Follow a turn][events] |
-| `settings.read` | [Change one setting from a `settings.read` hook][events] |
 | `command.run` | [Add a command][api] |
 | `classic.PermissionRequest` and `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [PermissionRequest decision control, UserPromptSubmit decision control][hooks] |
-| `agent.report`, `prompt.submit`, `prompt.attachment`, `turn.start`, `session.start`, `session.end`, `session.compact`, `session.measure`, `vcs.isolate` and `vcs.release` | [the declarations][types] alone, under each event's name |
+| `agent.report`, `prompt.submit`, `prompt.attachment`, `turn.start`, `session.start`, `session.end`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
 
 ### Calls a mod makes
 
@@ -96,7 +94,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 
 | Surface | Documentation |
 | --- | --- |
-| `isolation: "worktree"` on the `Agent` call, `worktree.baseRef`, `.worktreeinclude` and the refusal of a write to the main checkout | [Isolate subagents with worktrees, Choose the base branch, Copy gitignored files into worktrees, How Claude Code enforces isolation][worktrees] |
+| `isolation: "worktree"` on the `Agent` call, `.worktreeinclude` and the refusal of a write to the main checkout | [Isolate subagents with worktrees, Choose the base branch, Copy gitignored files into worktrees, How Claude Code enforces isolation][worktrees] |
 | `model` and `effort` on the `Agent` call, agents in the background, `SendMessage` to an agent, the limit on agents at once | [Choose an effort level, Run subagents in foreground or background, Resume subagents, Concurrent subagent limit][subagents] |
 | The model aliases, `ANTHROPIC_DEFAULT_OPUS_MODEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | [Model aliases, Environment variables, Set the auto-compact window][models] |
 | Deny and ask rules, the permission modes and the sandbox | [How path patterns match, Wildcard patterns][permissions], [Available modes][modes], [Commands that Bash sandboxing covers][sandbox] |
@@ -124,7 +122,7 @@ Each of these was tried and failed, or gives something up.
 - **Change an `Agent`, `SendMessage` or `Bash` call in `auto` or `plan` mode:** it can be refused.
 - **Answer `deny` for each `ask` at `tool.check`:** in `auto` and `plan` that refuses calls nobody would have been asked
   about.
-- **Refuse or throw at `vcs.isolate` after `next(e)`:** it is skipped, and the agent starts all the same (D24).
+- **Refuse or throw at `vcs.isolate` after `next(e)`:** it is skipped, and the agent starts all the same.
 - **Append at `turn.start` what the main conversation's first request needs:** it comes one request late.
 - **Declare options of the plugin:** one with choices and no default stops the load, and `$.config.set` finds no options
   in a headless session or in the desktop app (2.1.346 in WSL, 2.1.352 in the app).
@@ -308,26 +306,33 @@ is rejected (2.1.347 and 2.1.352 on Windows and in WSL). Used in: `mod/io/words.
 
 ## Agents and their trees
 
-### D24: The tree Claude Code makes for an agent
+### D24: Why orchestra makes an agent's tree
 
-- **The base.** With `worktree.baseRef: "head"` from a handler of `settings.read` the tree stands on the session's
-  commit, over the person's own `"fresh"` too. Without it, or where the handler throws, it stands on the remote's
-  `main`. The event's `base` says which. The settings are read before `session.start` and again only where they or the
-  plugins have changed, so a session that is opened later in the conversation reads `fresh`.
-- **Place and name.** `.claude/worktrees/agent-<agentId>` under the main checkout, also for a session in a linked
-  worktree, on the branch `worktree-agent-<agentId>`. `git status` shows `.claude/` until `.git/info/exclude` names the
-  folder.
-- **The lock** stands while the agent runs, with the reason `claude agent agent-<agentId> (pid <number>)` (Windows).
-- **At the agent's end** a tree with no change goes with its branch, also where ignored files are left in it.
-- **`next(e)`** has made the tree once it returns, and the agent's first turn waits for the handler. Where Claude Code
-  can make no tree, it answers `{ deny: <reason> }` and does not throw.
+- **Claude Code's own** stands on the remote's default branch, or with `worktree.baseRef: "head"` on the commit of the
+  folder the call came from. A handler of `settings.read` can lay `"head"` over the person's setting, but the settings
+  are read before `session.start` and again only where they or the plugins have changed. So it came too late for a work
+  opened later in the conversation, and in WSL for one that a new process went on with (2.1.358). Where Claude Code can
+  make no tree, as after a `git init` in the middle of a session, it answers `{ deny: <reason> }`. So the program makes
+  each tree itself, at `vcs.isolate`, and the agent's first turn waits for the handler.
+- **Place and name** are those Claude Code gives its own: `.claude/worktrees/agent-<agentId>` under the main checkout,
+  also for a session in a linked worktree, on the branch `worktree-agent-<agentId>`. `git status` shows `.claude/` until
+  `.git/info/exclude` names the folder.
+- **The lock** that Claude Code sets while an agent runs stands on trees of its own making alone (2.1.358 on Windows).
+  So a lock on one of the program's is somebody's own, and the program never opens it.
+- **At the agent's end** Claude Code takes a tree of its own with no change, and its branch. A mod's stays, changed or
+  not, whether the agent ended or was stopped, and once the process has ended too: `vcs.status` is asked once and
+  `vcs.release` never (2.1.358 on Windows).
+- **The clean-up of old worktrees** goes by the folder's name and asks no hook, so it can take a tree the program made,
+  once that is older than `cleanupPeriodDays`. It took those whose commit lay on the remote and that held nothing but
+  what Git ignores. It left each with a new file, with a commit of its own, also on no branch, or with a commit that lay
+  on no remote (2.1.358 on Windows).
 - **An agent's own `git checkout --detach <commit>`** draws a permission prompt in accept-edits mode, and refused, it
   leaves `HEAD` where it was (2.1.354 on Windows, 2.1.352 in WSL). So the program brings a new agent's tree to its
   commit, before the set-up. An agent that is sent a later commit makes the call itself, and the program allows that one
   command with a hash it was given: `mod/events/check.ts`.
 
-The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/settings.ts`,
-`mod/events/isolate.ts`, `mod/io/tree-record.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
+The lines on a linked worktree and a later session were seen with 2.1.354 on Windows. Used in: `mod/events/isolate.ts`,
+`mod/io/make-tree.ts`, `mod/io/remove-tree.ts`, `mod/io/file-rules.ts`.
 
 ### D27: The limit on agents at once
 
@@ -347,21 +352,19 @@ first at its `turn.step` (2.1.352 on Windows). Used in: `mod/core/model.ts`, `mo
 - **`vcs.isolate`** carries `{ name, from, for, agentId, base }`, and neither the agent's type nor its order. The
   agent's id is known only once `agent.spawn` has answered, so one start goes on at a time.
 - **A mod's own tree**, answered as `{ path, vcs, branch }`, is where the agent works. `Write` and `Edit` into the
-  session's folder are refused there, and a shell redirect is not. Claude Code neither locks nor removes such a tree.
-- **In a new process** (`--resume`) a message to an agent raises the event again. The agent works in the recorded tree
-  while it stands, and otherwise only in one the mod makes anew at that path. Where Claude Code had made the lost tree
-  the mod is not asked: "This agent cannot be resumed: its worktree no longer exists". A `deny` there reaches nobody
-  with its reason (2.1.354 on Windows).
-- **`vcs.release`** is asked only for a tree with no change and nothing unpublished.
+  session's folder are refused there, and a shell redirect is not.
+- **A message to an agent that has ended** raises the event again in a new process (`--resume`), and within the same one
+  where its tree is gone (2.1.358 on Windows). The agent works in the recorded tree while it stands, and otherwise only
+  in one the mod makes anew at that path. A `deny` there reaches nobody with its reason (2.1.354 on Windows).
 
-Used in: `mod/events/isolate.ts`, `mod/events/release.ts`, `mod/io/tree-fallback.ts`.
+Used in: `mod/events/isolate.ts`, `mod/io/make-tree.ts`.
 
 ### What makes Claude Code see new git
 
 After `git init` and a first commit in the middle of a session Claude Code goes on refusing: "Cannot create agent
 worktree: not in a git repository". A compaction changes nothing, although `$.vcs.detect` then answers git. A `/clear`
 or a new process does. A tree that the mod makes with `git worktree add` where `next(e)` refuses, and answers at
-`vcs.isolate`, is used at once. Used in: `mod/io/history.ts`, `mod/io/tree-fallback.ts`.
+`vcs.isolate`, is used at once. Used in: `mod/io/history.ts`, `mod/io/make-tree.ts`.
 
 ### D84: The main checkout
 
@@ -382,7 +385,7 @@ Used in: `mod/io/agents.ts`, `mod/ops/stop.ts`.
 ### D88: What a tree lacks, and a hook that fails
 
 - **`.worktreeinclude`:** the ignored files it names stand in the tree Claude Code makes and not in one the mod makes,
-  so there the program copies them. Used in: `mod/io/tree-fallback.ts`.
+  so there the program copies them. Used in: `mod/io/make-tree.ts`.
 - **A hook that throws** hands over to its `.catch`, which can make the agent's tree and answer it. Where the `.catch`
   throws as well, both are skipped and Claude Code goes on (2.1.352 and 2.1.354 on Windows). Used in:
   `mod/events/isolate-fault.ts`, `mod/io/fault.ts`, `checks/surface.check.ts`.
@@ -402,7 +405,7 @@ at work, and its notice starts a turn in the new conversation (2.1.346 in WSL). 
   "Agent terminated early due to an API error:" and the error's words. So orchestra's records and its log hold none of
   them.
 
-Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/tree-fallback.ts`, `mod/events/end.ts`.
+Seen with 2.1.354 on Windows. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`, `mod/events/end.ts`.
 
 ### Git as a mod starts it
 
@@ -463,7 +466,7 @@ nothing of a junction, and without it the target's files as real ones.
 **Times and rights.** `robocopy`, `cp -Rp` and `$.fs.copy` keep a file's time, and `cp -R` does not. In WSL `$.fs.copy`
 turned mode 644 into 600.
 
-Used in: `mod/text/folder.ts`, `mod/io/tree-fallback.ts`.
+Used in: `mod/text/folder.ts`, `mod/io/make-tree.ts`.
 
 ### D23: One path for each folder
 
@@ -569,7 +572,7 @@ back (2.1.354 on Windows, 2.1.352 in WSL). Used in: `mod/events/command.ts`, `mo
 The main conversation's first request does not wait for `turn.start`: a row appended there came with the second, and one
 appended at `prompt.submit` with the first. An agent's first request waits up to 3 seconds, so a row appended at its
 `turn.start` is in it (2.1.347 and 2.1.352 on Windows and in WSL). A prompt that the mod sends raises no `prompt.submit`
-in that mod. Used in: `mod/events/turn.ts`, `mod/io/tree-fallback.ts`.
+in that mod. Used in: `mod/events/turn.ts`, `mod/io/make-tree.ts`.
 
 ### Claude Code's reminder after silent steps
 
