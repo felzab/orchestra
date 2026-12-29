@@ -2,8 +2,7 @@
   "entry": [
     "mod/index.ts",
     "tests/**/*.test.ts",
-    "scripts/*.ts",
-    "checks/baseline/speed.ts"
+    "scripts/*.ts"
   ],
   "project": [
     "**/*.ts"
