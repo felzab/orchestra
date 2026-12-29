@@ -229,6 +229,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
       branch: 'shop-1',
       base: 'main',
       isBranchOurs: true,
+      stoodOn: 'main',
       beganAt: tip,
       carried: ['.env', 'a.txt', '.env.local', 'closed.txt', 'my.key', 'n/ä b.txt'],
     }),

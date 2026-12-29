@@ -128,6 +128,7 @@ const work: Required<Work> = {
       stoppedAt: at,
       isSwitching: true,
       isBranchOurs: true,
+      stoodOn: 'main',
       beganAt: '0123abc',
       carried: ['src/price.ts'],
       sweptAt: at,
@@ -265,7 +266,7 @@ const cases: readonly Case[] = [
       'sessions.0.stoppedAt',
     ],
     optional: [
-      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'].map(
+      ...['isSwitching', 'isBranchOurs', 'stoodOn', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'nextStage'].map(
         (name) => `sessions.0.${name}`,
       ),
       'away',

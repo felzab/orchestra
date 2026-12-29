@@ -27,8 +27,8 @@ const stops = (...said: readonly (string | undefined)[]): Phase => ({
 
 /**
  * Sees to it that the session of this name stands on its branch: it makes that branch and checks it out, or checks out the
- * one an earlier call made. It writes `branch`, `base` and `isBranchOurs` into the session's record itself, before the
- * switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
+ * one an earlier call made. It writes `branch`, `base`, `isBranchOurs` and `stoodOn` into the session's record itself, before
+ * the switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
  * `isBranchOurs` is false for the branch a linked worktree stands on already and for the one branch of a folder orchestra
  * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own. Where the branch
  * stays that is checked out, it has to hold that base already, and the call that records it says so.
@@ -51,7 +51,7 @@ export async function cutBranch(
   }
 
   const history = await historyOf($, workspace)
-  const { branch: standing, mainCheckout } = history.git === 'yes' ? history : { branch: null, mainCheckout: null }
+  const { branch: standing, mainCheckout, commit } = history.git === 'yes' ? history : { branch: null, mainCheckout: null, commit: null }
   const named = recorded?.branch ?? null
   if (standing !== null && standing === named) return goes
   const made = named !== null && (await commitAt($, workspace, `refs/heads/${named}`)) !== null ? named : null
@@ -71,7 +71,7 @@ export async function cutBranch(
   const from = made === null ? await findBase($, scope, base ?? recorded?.base ?? null, baseBelow(work.sessions, standing)) : null
   // Without a base the new branch begins at the commit that is checked out, and holds it.
   const isLeft = standing === null && (made !== null || from !== null)
-  if (isLeft && history.git === 'yes' && !(await isReachable($, workspace, history.commit))) {
+  if (isLeft && !(await isReachable($, workspace, commit))) {
     return stops(sessionCutTexts.onNoBranch)
   }
   if (made !== null) {
@@ -80,7 +80,7 @@ export async function cutBranch(
     return switched.kind === 'refused' ? stops(sessionCutTexts.notSwitched(made, switched.words)) : endOf(switched)
   }
 
-  const unwritten = await note({ branch: session, base: from?.name ?? null, isBranchOurs: true })
+  const unwritten = await note({ branch: session, base: from?.name ?? null, isBranchOurs: true, stoodOn: standing ?? commit ?? undefined })
   if (unwritten !== undefined) return stops(unwritten)
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
   if (switched.kind !== 'refused') {
@@ -91,7 +91,7 @@ export async function cutBranch(
       : sessionCutTexts.isCut(standing, session)
     return endOf(switched, told)
   }
-  const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
+  const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined, stoodOn: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
 }
 

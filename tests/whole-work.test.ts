@@ -10,7 +10,7 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
-import { endTexts as closeTexts } from '../mod/text/end.ts'
+import { endTexts as closeTexts, wayBack } from '../mod/text/end.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -856,6 +856,35 @@ test('a later wish builds on the work that is not merged, wherever the folder st
   folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), sessions: [first, { ...second, branch: null, base: null, isBranchOurs: undefined }] }))
   await folder.call('open', again)
   expect([beganAt, folder.git('rev-parse', 'shop-2')]).toEqual([built, built])
+})
+
+test('a work that is given up leaves the files as they were, by the command that the end names', async () => {
+  for (const from of ['main', 'side', '--detach']) {
+    const folder = folderOf()
+    folder.git('switch', '-c', 'side')
+    const stoodOn = from === '--detach' ? folder.git('rev-parse', 'HEAD') : from
+    folder.git('switch', ...(from === '--detach' ? [from, stoodOn] : [from]))
+    const files = (): unknown => [...folder.files].filter(([path]) => path.startsWith('/shop/') && !path.includes('/.git/'))
+    const before = files()
+    await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    folder.change('a.txt', 'new\n')
+    const { exitCode, text } = await folder.call('end', { endsWork: 'Forget it.' })
+    expect([from, exitCode, text]).toEqual([from, 0, expect.stringContaining(closeTexts.giveUp(wayBack.to(stoodOn), 'shop-1'))])
+    folder.git(...wayBack.to(stoodOn).split(' ').slice(1))
+    expect([from, folder.git('branch', '--show-current'), files()]).toEqual([from, from === '--detach' ? '' : from, before])
+  }
+  // Without a branch of its own the commits since the start are taken back, and an end that nobody gave up says nothing of it.
+  const folder = folderOf()
+  await folder.call('open', { ...wish, way: 'simple', unchecked: true })
+  const { beganAt = '', stoodOn, ...session } = folder.work().sessions[0] ?? {}
+  folder.git('switch', 'main')
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), sessions: [{ ...session, beganAt, branch: 'main', base: null, isBranchOurs: false }] }))
+  folder.change('till.ts', lines(3))
+  const kept = folder.files.get(`${shop}/work.json`) ?? ''
+  expect([stoodOn, (await folder.call('end', { endsWork: 'Forget it.' })).text]).toEqual(['main', expect.stringContaining(closeTexts.giveUp(wayBack.over(beganAt), null))])
+  folder.files.set(`${shop}/work.json`, kept)
+  expect((await folder.call('end')).text).not.toContain('give the work up')
 })
 
 test('what the work had left for the project is its own again with a later wish, and is not left twice', async () => {
