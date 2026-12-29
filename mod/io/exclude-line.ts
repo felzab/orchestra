@@ -84,7 +84,7 @@ export async function noteWritten(
   const { roots } = scope.place
   const { items } = await readEntries($, writtenFolder(roots), asWrittenThing)
   const isNoted = items.some(
-    ({ value: one }) => one.kind === kind && one.target === target && one.value === value && one.takenBack === null,
+    ({ value: one }) => one.kind === kind && one.target === target && one.value === value,
   )
   if (isNoted) return { kind: 'written' }
   const held = await readHeld($, scope)
@@ -95,7 +95,6 @@ export async function noteWritten(
     value,
     work: held.kind === 'found' ? held.value.work : null,
     at: timeAt(now),
-    takenBack: null,
   }
   return writeJson($, scope, `${writtenFolder(roots)}/${entryId(now)}.json`, thing)
 }

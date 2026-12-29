@@ -195,7 +195,7 @@ test("a repository of the person's without a commit is left to them, and one tha
     at,
   }
   shop.files.delete('/shop/n\uFFFD.key')
-  shop.files.set(`${data}/written/0001.json`, JSON.stringify({ ...made, takenBack: null }))
+  shop.files.set(`${data}/written/0001.json`, JSON.stringify(made))
   expect((await open(shop, asked('build'))).exitCode).toBe(0)
   expect(shop.made.commitOf('main')).not.toBeNull()
 })
@@ -404,7 +404,7 @@ test('a second call leaves where the session began, and one that was cut short f
 
 test('open brings the base up to what was fetched before it cuts the branch, and nowhere else', async () => {
   const written = { kind: 'git', target: '/shop/.git', value: null, work: 'shop', session: 'shop-1' }
-  const own = JSON.stringify({ ...written, at, takenBack: null })
+  const own = JSON.stringify({ ...written, at })
   const cut = sessionOf('shop-1', { branch: 'shop-1', base: 'main', isBranchOurs: true })
   const begun = JSON.stringify(workRecord({ sessions: [cut] }))
   const cases: readonly {

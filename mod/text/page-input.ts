@@ -20,6 +20,7 @@ export const fixedWords = {
   close: 'Close',
   sending: 'Sending',
   sent: 'Sent',
+  gone: 'Your answers have gone to Claude, and you can close this page. Claude may ask you in the conversation whether they are yours.',
   copied: 'Not sent yet. Your answers are copied: paste them into the conversation.',
   copyByHand: 'Not sent yet. Copy the text below and paste it into the conversation.',
   tooLong: 'Too long to send, so it was copied. Paste it into the conversation.',
@@ -34,8 +35,6 @@ export const fixedWords = {
 }
 
 export const pageInputTexts = {
-  pageAndLink: 'give "page" and "link" together and nothing beside them, or neither and the content of a page',
-  titleAndItems: 'a page needs "title" and "items"; the link of a published one needs "page" and "link"',
   notFor: (field: string, kind: string): string => `"${field}" is no field of an item of the kind ${kind}`,
   notForExhibit: (field: string): string =>
     `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where", "meaning" and "language" to a text without one`,

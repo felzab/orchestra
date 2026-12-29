@@ -53,7 +53,6 @@ function project({ session, work, files = {}, answers = [] }: Given = {}) {
     },
   }
   const $ = standIn(engine.$, {
-    settings: { read: () => Promise.resolve({ orchestra: { autoUpdate: true } }) },
     agent: { list: () => Promise.resolve(listed) },
     tool: {
       call: (call: JsonObject & { readonly task_id?: string }) => {

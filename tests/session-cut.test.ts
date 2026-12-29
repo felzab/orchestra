@@ -82,7 +82,6 @@ const setUp: WrittenThing = {
   value: null,
   work: 'shop',
   at,
-  takenBack: null,
 }
 
 const remote = 'remote add origin https://example.com/shop.git'

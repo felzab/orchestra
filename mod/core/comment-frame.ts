@@ -1,5 +1,6 @@
-// The frame Claude Code puts around a comment that a page sent, as recorded with 2.1.352.
-import { commentFrame } from '../text/comment-frame.ts'
+// What Claude Code makes of a comment that a page sent: a message with a frame around it, as recorded with 2.1.352, or a
+// notice that it waits, with 2.1.358.
+import { commentFrame, commentNotice } from '../text/comment-frame.ts'
 
 /**
  * The comment within a message of that form, as the page sent it, or `null` for any other message. Each line of the comment
@@ -16,4 +17,17 @@ export function readComment(message: string): string | null {
     .slice(begin + 1, end)
     .map((line) => line.replace(/^> ?/, ''))
     .join('\n')
+}
+
+/** The id of the comment's thread, which that frame names above the comment, or `null` for any other message. */
+export function threadOf(message: string): string | null {
+  if (readComment(message) === null) return null
+  const line = message.split('\n').find((one) => one.startsWith(commentFrame.thread))
+  return line?.slice(commentFrame.thread.length).trim() ?? null
+}
+
+/** The thread and the page's link that a notice names, or `null` for any other text. */
+export function readNotice(text: string): { readonly thread: string; readonly link: string } | null {
+  const [, thread, link] = (text.includes(commentNotice.type) && commentNotice.place.exec(text)) || []
+  return thread === undefined || link === undefined ? null : { thread, link }
 }

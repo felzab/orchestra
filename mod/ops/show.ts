@@ -1,5 +1,5 @@
-// Builds the page a person decides on. It refuses questions that need none, and names all that is wrong with the pictures
-// and the entries in one answer, before anything is written.
+// Builds the page a person decides on, and publishes it where they want that. It refuses questions that need none, and
+// names all that is wrong with the pictures and the entries in one answer, before anything is written.
 import type { EngineInterface } from 'claude-code'
 import {
   type Exhibit,
@@ -7,7 +7,6 @@ import {
   findAlike,
   findPageMisfit,
   needsPage,
-  pageInputOf,
   type PageContent,
   type PageItem,
   pageSchema,
@@ -15,7 +14,7 @@ import {
 import { sessionCacheFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import type { Call, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
-import { addRound, findPage, keepLink } from '../io/asked.ts'
+import { addRound, findPage } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/at-hand.ts'
 import { readAway } from '../io/away.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -26,7 +25,7 @@ import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { fixedWords } from '../text/page-input.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { showSteps, showTexts } from '../text/show.ts'
-import { publishWay } from './show-publish.ts'
+import { publish } from './show-publish.ts'
 
 export function show($: EngineInterface): Operation {
   return {
@@ -41,15 +40,8 @@ export function show($: EngineInterface): Operation {
 }
 
 async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passable> {
-  const input = pageInputOf(call.input)
   const live = await step(showSteps.findSession, () => findLiveSession($, call))
   if (live === null) return { kind: 'failed', text: showTexts.noSession }
-  if (input.page !== undefined) {
-    const { page, link } = input
-    const kept = await step(showSteps.keepLink, () => keepLink($, call, live, page, link))
-    if (kept === null) return { kind: 'failed', text: showTexts.otherPage(page) }
-    return endUnwritten(kept) ?? ran([showTexts.linkKept(page)])
-  }
 
   // The record stays with the work, and the page may be published. A path is masked too, and then names no file.
   const { value, fields, fault } = await step(showSteps.maskTexts, () => maskValue($, call, call.input, ''))
@@ -167,6 +159,6 @@ async function build(
   const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, named, left)))
   if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`
-  const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link }))
-  return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...masked, ...told])
+  const told = await step(showSteps.publish, () => publish($, call, live, { page, path, link, content }))
+  return ran([showTexts.built(page, round), ...masked, ...told])
 }

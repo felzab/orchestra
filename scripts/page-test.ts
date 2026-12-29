@@ -68,7 +68,7 @@ function type(folder: string, command: string, ...flags: readonly string[]): str
 /** Has `show` build the next round of the page in the conversation that `open` began, and gives the page. */
 function show(folder: string, items: readonly PageItem[]): string {
   const told = type(folder, `/orchestra:do show title="The new website" language=en-GB items='${JSON.stringify(items)}'`, '-c')
-  const path = / is built: (.+\.html)$/m.exec(told)?.[1]
+  const path = / by its whole path, (.+?\.html),/.exec(told)?.[1]
   if (path === undefined) throw new Error(`show named no page:\n${told}`)
   // Each fixed word becomes a planted one, so that a word written into the template is told from it.
   const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])

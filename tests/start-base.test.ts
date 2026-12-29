@@ -76,7 +76,6 @@ const setUp = {
   value: null,
   work: 'shop',
   at,
-  takenBack: null,
 }
 
 test('begin fetches the base of a new work, moves nothing, and says what stands between it and the server', async () => {

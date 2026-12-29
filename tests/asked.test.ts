@@ -4,6 +4,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { digestOf } from '../mod/core/time.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/at-hand.ts'
+import { keepLink } from '../mod/io/asked.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { closeByRuling, readForPerson } from '../mod/io/questions.ts'
 import { makeScope } from '../mod/io/scope.ts'
@@ -45,7 +46,7 @@ interface AskedFile {
   }[]
 }
 
-/** A session with four open questions to the person, whose pages are published. `files` stand over those given here. */
+/** A session with four open questions to the person. `files` stand over those given here. */
 function shop(files: Readonly<Record<string, string>> = {}) {
   const engine = makeCaller({
     files: {
@@ -54,7 +55,6 @@ function shop(files: Readonly<Record<string, string>> = {}) {
       '/shop/a.png': `${png}a`,
       '/shop/copy.png': `${png}a`,
       '/shop/b.png': `${png}b`,
-      [`${data}/my-settings.json`]: JSON.stringify({ publishPages: 'always' }),
       [`${asked}/aaaa.json`]: JSON.stringify(earlier),
       [ledger]: questions,
       ...files,
@@ -142,20 +142,8 @@ test('a session has one page, whose rounds follow each other under one link, and
   })
   expect(await first.put()).toEqual(['L-1', 'L-2', 'L-3'])
 
-  // The link, while the round waits. That of a page of another session is not taken, nor that of none.
-  const before = new Map(first.files)
-  for (const other of ['aaaa', 'zzzz']) {
-    const { exitCode, text } = await first.ask({ page: other, link: 'https://claude.ai/x' })
-    expect([exitCode, text.includes(`"${other}" is not the page of this session`)]).toEqual([1, true])
-  }
-  expect(first.files).toEqual(before)
-  first.holdFile(`${asked}/${page}.json`, 'EPERM', Infinity)
-  expect((await first.ask({ page, link: 'https://claude.ai/x' })).exitCode).toBe(1)
-  first.holdFile(`${asked}/${page}.json`, 'EPERM', 0)
-  for (const link of ['https://claude.ai/one', 'https://claude.ai/two']) {
-    expect((await first.ask({ page, link })).exitCode).toBe(0)
-    expect(first.kept().map((one) => [one.link, statesOf(one)])).toEqual([[link, [[1, 'waiting']]]])
-  }
+  await keepLink(first.$, await makeScope(first.$, run), `${data}/shop`, page, 'https://claude.ai/one')
+  expect(first.kept().map((one) => [one.link, statesOf(one)])).toEqual([['https://claude.ai/one', [[1, 'waiting']]]])
   expect(first.built()).toEqual([`${pages}/${page}-1.html`])
 
   // A call that is refused puts no question.
@@ -165,11 +153,10 @@ test('a session has one page, whose rounds follow each other under one link, and
   // A new process, as after a reload. L-3 was answered in the chat meanwhile.
   const second = shop(Object.fromEntries(first.files))
   await closeByRuling(second.$, await makeScope(second.$, run), [{ id: 'L-3', ruling: 1 }])
-  const { exitCode, text } = await second.ask(pageOf('L-4', 'L-1'))
-  expect([exitCode, text.includes('https://claude.ai/two')]).toEqual([0, true])
+  expect((await second.ask(pageOf('L-4', 'L-1'))).exitCode).toBe(0)
   const [now] = second.kept()
   expect(second.kept()).toHaveLength(1)
-  expect(now && [now.page, now.link, statesOf(now)]).toEqual([page, 'https://claude.ai/two', [[1, 'replaced'], [2, 'waiting']]])
+  expect(now && [now.page, now.link, statesOf(now)]).toEqual([page, 'https://claude.ai/one', [[1, 'replaced'], [2, 'waiting']]])
   expect(now?.rounds[1]?.items.map(({ number, entry }) => [number, entry])).toEqual([[1, 'L-4'], [2, 'L-1']])
   expect(second.built()).toEqual([`${pages}/${page}-1.html`, `${pages}/${page}-2.html`])
   expect(await second.put()).toEqual(['L-1', 'L-4'])

@@ -125,7 +125,8 @@ case $2 in
     mkdir "$folder/data"
     : >"$folder/data/orchestra"
     expect 1 open "$folder" first
-    grep -qF "$folder/data/orchestra cannot be read" "$folder/said.txt" || fail "open does not name $folder/data/orchestra"
+    # Windows says that the folder cannot be read, and the others that a file in it cannot.
+    grep -F "$folder/data/orchestra" "$folder/said.txt" | grep -qF ' cannot be read' || fail "open does not name $folder/data/orchestra"
     ;;
   render)
     expect 0 open "$folder" first

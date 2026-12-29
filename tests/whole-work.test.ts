@@ -31,23 +31,14 @@ const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
 const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${String(index)}\n`).join('')
 
-const plugins = '/home/ada/.claude/plugins'
-/** What decides whether new versions come by themselves: `autoUpdate` in the settings, and in Claude Code's list where one stands. */
-interface Updates {
-  readonly inSettings?: boolean
-  readonly inList?: boolean
-}
-
 /**
  * A folder in which nothing is open yet, and where each command of the project's ends with 0. `mode` is Claude Code's
  * permission mode, and `push` gets each message to the person's phone.
  */
-function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }, push: (message: string) => void = () => undefined) {
-  const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
+function folderOf(mode = 'default', answers: readonly string[] = [], push: (message: string) => void = () => undefined) {
+  const plugin = '/home/ada/.claude/plugins/cache/orchestra/orchestra/1.0.0'
   const pages = Object.fromEntries(['guide/asking', 'guide/look'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
-  const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
-  const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
-  const engine = inProject(makeCaller({ answers, env: { HOME: '/home/ada', PATH: '/usr/bin' }, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
+  const engine = inProject(makeCaller({ answers, env: { HOME: '/home/ada', PATH: '/usr/bin' }, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
   engine.state.set('mode', mode)
   const here = { conversation: me }
   const listed: { id: string; name: string; status: string; tokenCount?: number; lastRequest?: { at: number } }[] = []
@@ -58,7 +49,7 @@ function folderOf(mode = 'default', answers: readonly string[] = [], updates: Up
   const $ = standIn(engine.$, {
     process: { spawn },
     plugin: { name: 'orchestra', root: plugin },
-    settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
+    settings: { read: () => Promise.resolve(undefined) },
     agent: { list: () => Promise.resolve(listed) },
     tool: { call: ({ message }: { message: string }) => (push(message), Promise.resolve({ result: { pushSent: true } })) },
     session: { id: () => Promise.resolve(here.conversation), usage: () => Promise.resolve({ rateLimits: [] }) },
@@ -637,19 +628,6 @@ test('a small wish within a session goes to whoever checked its newest part', as
   expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
 })
 
-test("whoever checks all of it holds the work against the project's goals, and whoever has one harm does not", async () => {
-  const path = '/shop/.claude/orchestra/goals.md'
-  for (const hasGoals of [true, false]) {
-    const folder = folderOf()
-    if (hasGoals) folder.files.set(path, 'No cookies.\n')
-    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
-    folder.change('till.ts', lines(3))
-    const whole = await folder.send(text, '')
-    const harm = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
-    expect([hasGoals, whole.order.includes(checkOrderTexts.goals(path)), harm.order.includes(path)]).toEqual([hasGoals, hasGoals, false])
-  }
-})
-
 test('the order names the browser that stands here, so that nobody looks for one', async () => {
   const folder = folderOf()
   folder.files.set('/usr/bin/google-chrome', '')
@@ -1010,7 +988,7 @@ test('a stage that was named at the end is begun in another conversation, and ch
 
 test('a person who is away hears of the end of each stage, and of none twice', async () => {
   const messages: string[] = []
-  const folder = folderOf('default', [], { inSettings: true }, (message) => messages.push(message))
+  const folder = folderOf('default', [], (message) => messages.push(message))
   await checked(folder, 'It adds up.')
   folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), away: { since: folder.work().createdAt, told: ['week'] } }))
   await folder.call('end', { nextStage: 'The members.' })
@@ -1289,34 +1267,6 @@ test('a file in no commit counts as looked at by nobody only where no order and 
   }
 })
 
-test('the first end on this computer alone says how new versions come, and only where they do not come by themselves', async () => {
-  const cases: readonly (readonly [string, Updates, boolean])[] = [
-    ['nothing set', {}, true],
-    ['on in the settings', { inSettings: true }, false],
-    ['on in the list', { inList: true }, false],
-    ['off in the list', { inList: false }, true],
-    // The settings come first.
-    ['off in the settings', { inSettings: false, inList: true }, true],
-  ]
-  const words = 'Orchestra can update itself from now on.'
-  for (const [name, updates, isSaid] of cases) {
-    const folder = folderOf('default', [], updates)
-    await folder.call('open', { ...wish, unchecked: true })
-    const { exitCode, text } = await folder.call('end')
-    expect([name, exitCode, text.includes(words)]).toEqual([name, 0, isSaid])
-    if (isSaid) expect(text).toContain('Say too, in one sentence and wholly in their language, how new versions come')
-    // Once: neither the same end again nor that of the next work says it.
-    expect([name, (await folder.typed('end')).text.includes(words)]).toEqual([name, false])
-    await folder.call('open', { ...wish, work: 'cart', unchecked: true })
-    expect([name, (await folder.call('end')).text.includes(words)]).toEqual([name, false])
-  }
-  // The person who typed it reads the sentence alone.
-  const typed = folderOf('default', [], {})
-  await typed.call('open', { ...wish, unchecked: true })
-  const { text } = await typed.typed('end')
-  expect([text.includes(`\n\n${words}`), text.includes('Say too')]).toEqual([true, false])
-})
-
 test("the order says that orchestra takes its own settings where the work changed that file, and else what of them it does not take", async () => {
   const file = '.claude/orchestra/config.json'
   const cases: readonly (readonly [string, string | null, readonly string[], boolean])[] = [
@@ -1562,7 +1512,6 @@ test('a message goes to whoever read how the work is made, however dear they are
 test('whoever reads how the work is made gets an order of its own, also where nothing changed yet', async () => {
   for (const isBuilt of [true, false]) {
     const folder = folderOf()
-    folder.files.set('/shop/.claude/orchestra/goals.md', 'No second currency.\n')
     const { text } = await folder.call('open', { ...wish, way: 'simple' })
     await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'work' })
     const began = folder.git('rev-parse', 'HEAD')
@@ -1574,7 +1523,6 @@ test('whoever reads how the work is made gets an order of its own, also where no
       checkOrderTexts.opening(isBuilt ? checkOrderTexts.commit(folder.git('rev-parse', 'HEAD'), began) : checkOrderTexts.noCommit('/shop', false), null),
       checkOrderTexts.request(folder.files.get(`${shop}/request.md`) ?? ''),
       checkOrderTexts.answers([{ question: 'With tax?', answer: 'Yes.', note: null }]),
-      checkOrderTexts.goals('/shop/.claude/orchestra/goals.md'),
       checkOrderTexts.howMade,
       checkOrderTexts.closing(null),
     ]

@@ -124,11 +124,9 @@ Puts decisions to the person on a page. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `title` | a text that is not empty | no | The page's title. |
+| `title` | a text that is not empty | yes | The page's title. |
 | `language` | a text | no | A language tag such as de, for the language the questions are written in. en where it is left out. |
-| `items` | a list of at least 1 entry, each an object, with `kind`, `question`, `short`, `heading`, `recommended`, `reason`, `entry`, `options`, `line`, `problem`, `example`, `exhibits` | no | The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. One of the kind approve has no options and needs line, exhibits or both. An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). Up to eight items get a page only where one has a picture, a drafted text to approve or more than four options: ask others in the dialog. |
-| `page` | a text | no | The id of a page, four letters or digits, beside link alone. |
-| `link` | a text | no | The https address the page was published at, beside page alone. |
+| `items` | a list of at least 1 entry, each an object, with `kind`, `question`, `short`, `heading`, `recommended`, `reason`, `entry`, `options`, `line`, `problem`, `example`, `exhibits` | yes | The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. One of the kind approve has no options and needs line, exhibits or both. An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). Up to eight items get a page only where one has a picture, a drafted text to approve or more than four options: ask others in the dialog. |
 
 ### answers
 
@@ -136,7 +134,9 @@ Records the answers the person gave on a page. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `block` | a text that is not empty | yes | The whole message with the answers from a page, as the person sent it: the lines from "orchestra answers \<page> round \<round>" on, or the message of the page's button with all that Claude Code put around it. |
+| `page` | a text | no | The id of the page whose button sent answers, as the notice on them names it. It needs thread beside it. |
+| `thread` | a text that is not empty | no | The id of the thread in which they stand, as the same notice names it. |
+| `block` | a text that is not empty | no | The whole message with the answers from a page, as the person sent it: the lines from "orchestra answers \<page> round \<round>" on, or the message of the page's button with all that Claude Code put around it. |
 
 ### away
 

@@ -30,7 +30,7 @@ import { endSteps, endTexts, wayBack } from '../text/end.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { workSteps } from '../text/work.ts'
-import { askCheck, sayUnchecked, sayStage, sayPages, sayUpdates } from './end-check.ts'
+import { askCheck, sayUnchecked, sayStage, sayPages } from './end-check.ts'
 import { askAboutAgents } from './end-agents.ts'
 import { clearTrees } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
@@ -172,7 +172,6 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
     isStopped && call.caller !== 'person' ? await say(endSteps.sayWayBack, () => sayWayBack($, call.place.workspace, session)) : null,
     await say(checkSteps.nameStage, () => sayStage($, facts)),
     await say(checkSteps.namePages, async () => (await sayPages($, facts)).join('\n')),
-    await say(checkSteps.sayUpdates, () => sayUpdates($, facts)),
   ]
   // At a later call the week has gone on without the session.
   if (session.end === null) closing.push((await attempt($, call, 'end', estimateSteps.noteWeek, () => noteWeek($, call, 'end'))).fault)

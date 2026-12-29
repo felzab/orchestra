@@ -95,7 +95,7 @@ pnpm run gate
 `pnpm run gate` runs side by side the type check, the linter, knip, which finds code and packages nothing uses,
 the checks in `checks/`, Claude Code's own validation of the plugin, and the tests in `tests/`. What each one
 printed comes whole when the others beside it have ended too, and all run to their end where one fails. While you
-work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a change in
+work, [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says under "Checks" which of them your change needs. For a change in
 `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
 It must also pass the proofs: orchestra installed from the marketplace's file, its commands in real runs of Claude
@@ -130,8 +130,7 @@ The plugin takes no third-party runtime dependency: it runs on Claude Code alone
 that changes files. The packages in `package.json` are development tools, and one more needs a job that
 none of them does; pnpm refuses a release younger than seven days. The repository also takes no feature
 that leaves out Windows, macOS or Linux, no message that interrupts a person who has nothing to act on,
-and no check, document or option that nobody would miss. The goals behind this stand in
-[`.claude/orchestra/goals.md`](.claude/orchestra/goals.md).
+and no check, document or option that nobody would miss.
 
 ## What the repository publishes
 
@@ -198,9 +197,20 @@ A change to `skills/start/SKILL.md`, to `guide/waiting.md` or `guide/other-work.
 need an evaluation, which runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it,
 say so in the pull request.
 
-A change to a page in `guide/`, or to a page in `skills/` that has tasks in `evals/pages/`, needs the two-reader
-test, which is no evaluation.
-[`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes. If you cannot run it, say so in the pull request.
+Claude works by the words of the pages in `guide/` and `skills/`, so a small change of wording can change what it does, and
+no check sees that. A change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore
+merged only after the two-reader test, which is no evaluation:
+
+1. The page's tasks stand in `evals/pages/<page>.md` under "Situations", those of a page in `skills/` under its folder's
+   name, such as `start.md`, and those of `guide/look.md` in `other-work.md`. The actions expected of the reader stand below
+   them in the same file. Where the change asks for another task, commit it before the readers start.
+2. Two fresh agents each get a copy of the page and of its situations in a folder outside the repository, and no path into
+   it, since the file of the tasks holds the answers too.
+3. The page passes when both give the expected action for every task. After a miss, change the page and test it again with
+   two new readers. A question a reader asks about the page is a finding: repair the page, or say why it stays.
+
+Where you can start no agents, say in the pull request that the test is due. The other pages of `skills/` have no such
+test: say there which wording changed.
 
 ## Releasing
 

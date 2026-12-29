@@ -40,17 +40,10 @@ export interface PageItem {
 }
 
 export interface PageContent {
-  readonly page?: undefined
   readonly title: string
   readonly language?: string
   readonly items: readonly PageItem[]
 }
-
-/** The page's content, or `page` and `link` of one that was published. */
-export type PageInput = { readonly page: string; readonly link: string } | PageContent
-
-/** The fields of a call that the schema and `findPageMisfit` have let through. */
-export const pageInputOf = (input: JsonObject): PageInput => input as unknown as PageInput
 
 const text: Schema = { type: 'string', minLength: 1 }
 const oneLine: Schema = { type: 'string', pattern: '^[^\\r\\n]+$' }
@@ -171,17 +164,8 @@ export const pageSchema: InputSchema = {
         additionalProperties: false,
       },
     },
-    page: {
-      type: 'string',
-      pattern: '^[a-z0-9]{4}$',
-      description: 'The id of a page, four letters or digits, beside link alone.',
-    },
-    link: {
-      type: 'string',
-      pattern: '^https://\\S+$',
-      description: 'The https address the page was published at, beside page alone.',
-    },
   },
+  required: ['title', 'items'],
   additionalProperties: false,
 }
 
@@ -201,16 +185,8 @@ export function exhibitsOf(
 
 /** Everything that is wrong between the fields, as a clause, or `null`. The schema has let each field through by then. */
 export function findPageMisfit(input: JsonObject): string | null {
-  const { page, link, ...content } = input
-  if (page !== undefined || link !== undefined) {
-    const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
-    return isWhole ? null : pageInputTexts.pageAndLink
-  }
-  const { title, items } = content as unknown as Partial<PageContent>
-  const misfits = [
-    ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
-    ...(items ?? []).flatMap(misfitsOf),
-  ]
+  const { items } = input as unknown as PageContent
+  const misfits = items.flatMap(misfitsOf)
   return misfits.length === 0 ? null : misfits.join('; ')
 }
 

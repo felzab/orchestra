@@ -81,8 +81,7 @@ test('only questions the dialog cannot put get a page', async () => {
     const { exitCode, text } = await folder.ask(input)
     expect([name, exitCode, folder.pages().length]).toEqual([name, hasPage ? 0 : 1, hasPage ? 1 : 0])
     expect([name, text.includes(noPage)]).toEqual([name, !hasPage])
-    // Behind the path stands what `publishWay` gives.
-    if (hasPage) expect(text).toContain(`: ${folder.pages()[0] ?? ''}\n\nWhat is to be done with it: file.`)
+    if (hasPage) expect(text).toContain(folder.pages()[0] ?? '')
     expect(faultsIn(folder)).toEqual([])
   }
 })
@@ -104,15 +103,13 @@ test('a conversation without a session gets no page', async () => {
   for (const given of [worked(me, { end: at }), {}]) {
     const folder = shop(given)
     const before = new Map(folder.files)
-    for (const input of [several(9), { page: 'k3f9', link: 'https://claude.ai/x' }]) {
-      const { exitCode, text } = await folder.ask(input)
-      expect([exitCode, text.includes('No session of a work is open in this conversation, so nothing was built or kept')]).toEqual([1, true])
-    }
+    const { exitCode, text } = await folder.ask(several(9))
+    expect([exitCode, text.includes('No session of a work is open in this conversation, so nothing was built')]).toEqual([1, true])
     expect(folder.files).toEqual(before)
   }
 })
 
-/** An input in which every field is given, but `page` and `link`. */
+/** An input in which every field is given. */
 const whole: JsonObject = {
   title: 'The header',
   language: 'de-AT',
@@ -140,9 +137,6 @@ test('each fault of one kind is named with its place in one answer, and nothing 
   const folder = shop()
   expect((await folder.ask(whole)).exitCode).toBe(0)
   expect(folder.files.get(folder.pages()[0] ?? '')).toContain('"language":"de-AT"')
-  // Well formed, though this session has no page of that name.
-  expect((await folder.ask({ page: 'k3f9', link: 'https://claude.ai/x' })).exitCode).not.toBe(2)
-
   expect(faultsIn(folder)).toEqual([])
 
   const before = new Map(folder.files)
@@ -152,7 +146,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, title: '' }, 2, ['"title" takes']],
     [{ ...whole, language: 'German, please' }, 2, ['"language" takes']],
     [{ ...whole, items: [] }, 2, ['"items" takes']],
-    [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
+    [{}, 2, ['"title" is missing', '"items" is missing']],
     [
       page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo', language: 'Dutch, please' }] }),
       2,
@@ -176,15 +170,6 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       ],
     ],
     // What lies between the fields.
-    [{ page: 'k3f9' }, 2, ['give "page" and "link" together']],
-    [{ ...whole, link: 'https://claude.ai/x' }, 2, ['give "page" and "link" together']],
-    [{ ...whole, page: 'k3f9', link: 'https://claude.ai/x' }, 2, ['give "page" and "link" together']],
-    [{}, 2, ['a page needs "title" and "items"']],
-    [
-      { items: [{ ...choice, recommended: 'D', reason: 'It is short.' }] },
-      2,
-      ['a page needs "title" and "items"', '"items[0].recommended" takes A, B, C'],
-    ],
     [
       page({ ...choice, recommended: 'D', reason: 'It is short.' }, { ...choice, recommended: 'fits', reason: 'It is short.' }),
       2,
@@ -263,7 +248,7 @@ test('the list of the fields names those inside an item too', async () => {
   const { $ } = shop()
   const { text } = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
   const inside = 'kind question short heading recommended reason entry options name line problem example exhibits file text caption scale where meaning'
-  for (const field of ['title', 'language', 'items', 'page', 'link', ...inside.split(' ')]) {
+  for (const field of ['title', 'language', 'items', ...inside.split(' ')]) {
     expect([field, new RegExp(`\\b${field}\\b`).test(text)]).toEqual([field, true])
   }
 })

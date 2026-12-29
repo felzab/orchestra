@@ -172,7 +172,10 @@ async function sends(check, data) {
     return [name, sent.length - before[0], clipboard.copied.length - before[1], foot().told, isFocused]
   }
   const copying = [word('copy'), 0, 1, word('copied'), true]
-  const sending = [word('send'), 1, 0, word('sent'), true]
+  const sending = [word('send'), 1, 0, word('gone'), true]
+  const sendingAgain = [word('sent'), ...sending.slice(1)]
+  /** The button's name, and whether anything asks for another tap: its own green, or the way to the next open question. */
+  const button = () => [tidy(foot().button.textContent), isGreen(foot().button) || foot().next.checkVisibility()]
 
   const states = [asked.map(({ name }) => name), tidy(foot().button.textContent)]
   check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy')])
@@ -189,6 +192,12 @@ async function sends(check, data) {
   await new Promise((resolve) => setTimeout(resolve, 2000))
   check('then one tap sends', await use(), sending)
   check('the block and nothing else', sent, [[{ anchor: { on: data.title }, text: answered.block }]])
+  check('the button itself then says that they have gone, and nothing asks for a tap', button(), [word('sent'), false])
+  readWords(check, data)
+  pickAnswer(1, 'A')
+  check('a changed answer can be sent', button(), [word('send'), true])
+  pickAnswer(1, 'B')
+  check('and what was sent still counts as sent once it is back', button(), [word('sent'), false])
 
   let allow
   send = () => new Promise((resolve) => (allow = resolve))
@@ -199,7 +208,7 @@ async function sends(check, data) {
   check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
   allow()
   await moment()
-  check('once it went through, the page says so', foot().told, word('sent'))
+  check('once it went through, the page says so', foot().told, word('gone'))
   readWords(check, data)
   await tap()
   pickAnswer(1, 'A')
@@ -211,7 +220,7 @@ async function sends(check, data) {
 
   answer = () => never
   await comeBack()
-  check('back in view, the button sends as before until another answer is there', await use(), sending)
+  check('back in view, the button sends as before until another answer is there', await use(), sendingAgain)
   for (const [name, other] of [
     ['"writers_only"', async () => 'writers_only'],
     ['"no_session"', async () => 'no_session'],
@@ -226,7 +235,7 @@ async function sends(check, data) {
   answer = async () => 'available'
   await comeBack()
   send = async () => Promise.reject(new Error('consent_required'))
-  check('a refused sending copies', await use(), [word('send'), 1, 1, word('copied'), true])
+  check('a refused sending copies', await use(), [word('sent'), 1, 1, word('copied'), true])
   check('and the button is no longer called "Send"', tidy(foot().button.textContent), word('copy'))
   await comeBack()
   let refuse
@@ -246,6 +255,12 @@ async function sends(check, data) {
     check('whole', clipboard.copied.at(-1).includes(`1 B: ${note}\n`), true)
   }
   readWords(check, data)
+
+  writeNote(1, 'x')
+  for (const card of cards) if (stateOf(card) !== 'answered') card.querySelector('input').click()
+  check('with all answered the button is green', button(), [word('send'), true])
+  await tap()
+  check('and no more once they have gone', button(), [word('sent'), false])
 }
 
 /**
