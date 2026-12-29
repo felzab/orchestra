@@ -16,19 +16,21 @@ const ledger = [
   { event: 'close', id: 'L-3', at, how: 'answered', evidence: '1' },
 ]
 
-/**
- * A folder with a session, in which a rule of the person's keeps Claude from `/shop/closed.png` and another has it ask
- * before it reads any other file.
- */
+/** What Claude Code says of a picture outside the project, which it asks about without any rule, and of one that a rule denies. */
+const verdicts: Readonly<Record<string, 'deny' | 'ask'>> = { '/shop/closed.png': 'deny', '/home/ada/private.png': 'ask' }
+
+/** A folder with a session. */
 function shop(given: Given = worked(me)) {
   const engine = makeCaller({
     ...given,
+    links: { '/shop/link.png': '/home/ada/private.png' },
     files: {
       '/plugin/pages/decide.html': '<script type="application/json" id="data"></script>',
       '/shop/a.png': `${png}a`,
       '/shop/b.jpg': '\xff\xd8\xff',
       '/shop/c.webp': 'RIFF....WEBPVP8 ',
       '/shop/closed.png': `${png}closed`,
+      '/home/ada/private.png': `${png}private`,
       '/shop/empty.png': '',
       '/shop/words.png': 'no picture',
       '/shop/folder/a.txt': '',
@@ -39,7 +41,7 @@ function shop(given: Given = worked(me)) {
   const $ = standIn(engine.$, {
     tool: {
       check: ({ input }: { readonly input: { readonly file_path: string } }) =>
-        Promise.resolve({ decision: input.file_path === '/shop/closed.png' ? 'deny' : 'ask', rule: 'Read' }),
+        Promise.resolve({ decision: verdicts[input.file_path] ?? 'allow' }),
     },
   })
   const ask = (input: JsonObject) =>
@@ -220,7 +222,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     // What the files and the ledger show.
     [
       page(
-        { ...approval, exhibits: ['/shop/closed.png', '/shop/empty.png', '/shop/words.png', '/shop/none.png', '/shop/folder'].map(picture) },
+        { ...approval, exhibits: ['/shop/closed.png', '/home/ada/private.png', '/shop/link.png', '/shop/empty.png', '/shop/words.png', '/shop/none.png', '/shop/folder'].map(picture) },
         { ...choice, entry: 'L-2', options: options(2).map((one) => ({ ...one, exhibits: [picture('/shop/none.png')] })) },
         { ...choice, entry: 'L-1' },
         { ...choice, entry: 'L-1' },
@@ -230,10 +232,12 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       1,
       [
         `"items[0].exhibits[0].file": a permission rule of the person's keeps Claude from reading /shop/closed.png`,
-        '"items[0].exhibits[1].file": /shop/empty.png is no PNG',
-        '"items[0].exhibits[2].file": /shop/words.png is no PNG',
-        '"items[0].exhibits[3].file": there is no file /shop/none.png',
-        '"items[0].exhibits[4].file": ',
+        '"items[0].exhibits[1].file": Claude Code asks the person before Claude reads /home/ada/private.png, and a page cannot ask',
+        '"items[0].exhibits[2].file": Claude Code asks the person before Claude reads /shop/link.png, and a page cannot ask',
+        '"items[0].exhibits[3].file": /shop/empty.png is no PNG',
+        '"items[0].exhibits[4].file": /shop/words.png is no PNG',
+        '"items[0].exhibits[5].file": there is no file /shop/none.png',
+        '"items[0].exhibits[6].file": ',
         '"items[1].options[0].exhibits[0].file": there is no file',
         '"items[1].options[1].exhibits[0].file": there is no file',
         '"items[1].entry": L-2 is no open question',

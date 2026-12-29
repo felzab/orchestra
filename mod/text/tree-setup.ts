@@ -1,7 +1,7 @@
 // What an agent, the coordinator and a person read of the command that sets up an agent's tree.
 import type { Approval } from '../core/types.ts'
 
-/** How the command ended: with its exit code, by its time (`null`), or not run at all, for want of the person's yes. */
+/** How the command ended: with its exit code, by its time (`null`), or not run at all, as the person has it. */
 export type Ending = number | null | Exclude<Approval, 'allowed'>
 
 function wordEnding(ending: Ending): string {
@@ -10,6 +10,7 @@ function wordEnding(ending: Ending): string {
   if (ending === 'refused') {
     return 'it did not run, since the person said no to it; the next conversation, or a changed command, asks again'
   }
+  if (ending === 'barred') return "it did not run, since a permission rule of the person's keeps Claude from running it"
   return `it ended with exit code ${String(ending)}`
 }
 

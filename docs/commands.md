@@ -82,11 +82,9 @@ Prints the settings in force, or changes some. Who may call it: Claude and you.
 
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
-| `set` | an object, with `usageStopPercent`, `continueAfterReset`, `faultReports`, `publishPages`, `thoroughness`, `agentModel`, `keepWorkingFilesDays`, `base`, `gate`, `tree.setup` | no | The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. [docs/configuration.md](configuration.md) says what each is for. Say in your reply what each value was and what it is now. |
+| `set` | an object, with `usageStopPercent`, `continueAfterReset`, `faultReports`, `publishPages`, `thoroughness`, `agentModel`, `keepWorkingFilesDays`, `base`, `gate`, `tree.setup` | no | The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. [docs/configuration.md](configuration.md) says what each is for. Say in your reply what each value was and what it is now. A command in gate or tree.setup is committed at once and runs once the person has said yes to it in a dialog, which orchestra opens itself. |
 | `setup` | questions or done | no | For the set-up: questions gives what to ask the person, and done saves their answers. |
 | `answers` | an object | no | With setup at done, what the person chose in the dialog just answered, by the names and values of "set"; leave out what they did not answer. |
-| `project` | an object | no | The project's commands the person has said yes to, each as it was named to them, in the entries gate and tree.setup as "set" takes them: they are saved and committed in the project's file, and nobody is asked again. Of a list give only the entries they agreed to; the others stay in the file. |
-| `words` | a text that is not empty | no | With project, the yes they gave after each command was named to them, or in the request where they named the command themselves as it stands, in their own words. Any other yes given before that covers no command: write the commands with "set" instead, and orchestra shows each to the person at once, and commits them after a yes. Where the person is away it shows them before the first one runs; once they have said yes there, make this call without "words", which commits them. Leave it out too where they said yes in an earlier session. |
 
 ### override
 

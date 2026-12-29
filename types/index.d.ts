@@ -65,7 +65,7 @@ declare module 'claude-code' {
       passOnce: string | null
       /** The signatures of the faults this conversation was told of. */
       toldFaults: string[]
-      /** The calls of Claude Code's that were refused to orchestra in this conversation, such as `$.env.set`. */
+      /** The calls of Claude Code's that were refused to orchestra in this conversation, such as `$.process.run`. */
       refusedCalls: string[]
       /** Whether this conversation has stepped back since another one took its folder. */
       isReplaced: boolean
@@ -88,6 +88,8 @@ declare module 'claude-code' {
        * taken back, so that the command is shown again.
        */
       refusedCommands: StateFamily<boolean | null>
+      /** Whether the person lets Claude open the pages of a site in this conversation, by the name of its host. */
+      openedSites: StateFamily<boolean>
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**
@@ -102,8 +104,6 @@ declare module 'claude-code' {
        * still due.
        */
       told: Told
-      /** Whether the person typed `/autocompact` with a value in this conversation. */
-      choseWindow: boolean
       /**
        * The share at the last reading at or above the stop, where the week held new agents then; `null` where it held none
        * then, or once the person has written a message since.

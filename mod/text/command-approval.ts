@@ -8,6 +8,10 @@ import { asOneLine } from '../core/one-line.ts'
 export const shownAs = (command: string): string =>
   command.replace(/[^\P{C}\n\t]/gu, (sign) => `\\u{${(sign.codePointAt(0) ?? 0).toString(16)}}`)
 
+/** The commands by their text, each on one line. */
+export const named = (commands: readonly string[]): string =>
+  commands.map((command) => `\`${asOneLine(shownAs(command))}\``).join(', ')
+
 export const approvalTexts = {
   yes: (count: number): string => (count === 1 ? 'Run it' : 'Run them'),
   no: (count: number): string => (count === 1 ? 'Do not run it' : 'Do not run them'),
@@ -27,7 +31,9 @@ export const approvalTexts = {
   /** Behind a no to what Claude itself has just set, for Claude. */
   refused: (commands: readonly string[]): string =>
     `The person said no to this, so it does not run in this conversation, though it stands in the project's file: ` +
-    `${commands.map((command) => `\`${asOneLine(shownAs(command))}\``).join(', ')}. The next conversation asks again, and so does this one once the command is changed.`,
+    `${named(commands)}. The next conversation asks again, and so does this one once the command is changed.`,
+  barred: (commands: readonly string[]): string =>
+    `A permission rule of the person's keeps Claude from running this, so orchestra does not run it either, though it stands in the project's file: ${named(commands)}.`,
   /** `reason` is Claude Code's own words. */
   notAsked: (count: number, reason: string): string => {
     const isOne = count === 1

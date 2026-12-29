@@ -14,6 +14,14 @@ const quoteShort = (text: string): string =>
 const listed = (paths: readonly string[]): string =>
   `${paths.slice(0, 20).map((path) => `\`${path}\``).join(', ')}${paths.length > 20 ? ` and ${String(paths.length - 20)} more` : ''}`
 
+const whyNot: Readonly<Record<Exclude<Approval, 'allowed'>, string>> = {
+  refused:
+    'the person said no to it, so nothing here waits for it, and the closing message has to say that it did not run. The next conversation asks again, and so does this one once the command is changed.',
+  barred:
+    "a permission rule of the person's keeps Claude from running it. So nothing here waits for it, and the closing message has to say that it did not run.",
+  unasked: 'the person has not said yes to it yet. The next call of "gate" asks them again.',
+}
+
 export const gateTexts = {
   notSet:
     'This project has no check of its own set, so none was run. The setting `gate` in the file .claude/orchestra/config.json names one. If the project has tests, run them yourself.',
@@ -30,11 +38,7 @@ export const gateTexts = {
     `- \`${command}\` ${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)}` +
     ` after ${String(seconds)} seconds${before === null ? '' : `, ${String(before)} when it last passed`}. What it printed: ${output}`,
   lastLines: (tail: string): string => `Its last lines:\n${quoteShort(tail)}`,
-  notRun: (command: string, why: Exclude<Approval, 'allowed'>): string =>
-    `- \`${command}\` was not allowed to run: ` +
-    (why === 'refused'
-      ? 'the person said no to it, so nothing here waits for it, and the closing message has to say that it did not run. The next conversation asks again, and so does this one once the command is changed.'
-      : 'the person has not said yes to it yet. Where they named it themselves in their request and said yes to it, give it to "config" in "project" with those words in "words". Otherwise the next call of "gate" asks again.'),
+  notRun: (command: string, why: Exclude<Approval, 'allowed'>): string => `- \`${command}\` was not allowed to run: ${whyNot[why]}`,
   /** Behind `nothingDue`, which goes by commits alone. */
   notCounted: (paths: readonly string[]): string =>
     `These files are in no Git commit, so that says nothing of them: ${listed(paths)}. Commit what belongs to this work, and call "gate" again.`,
@@ -45,7 +49,7 @@ export const gateTexts = {
     'Commit what belongs to this work, have Git ignore what no commit needs, and ask the person about a change of theirs',
   /** In the closing message, for the person. */
   saidNo: (commands: readonly string[]): string =>
-    `Not run, since you said no to it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
+    `Not run, since you said no to it or a permission rule of yours bars it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
   // Why `end` keeps the session open
   failed: (command: string, exitCode: number | null): string =>
     `The project's own check \`${command}\` ${exitCode === null ? 'was broken off' : `ended with ${String(exitCode)}`} on the ` +

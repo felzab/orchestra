@@ -21,6 +21,10 @@ to you goes to your Claude account only if you
 Orchestra guards against mistakes, not against people who mean harm, and only in conversations where you
 typed `/orchestra:start`. Only the newest release is mended.
 
+**It is no way around Claude Code's questions.** A command that is set for your project runs, a web page elsewhere is
+opened for a picture of it, and a picture of yours goes on a page only where Claude Code allows it or you said yes. A
+page on your own computer can still load something from the internet.
+
 **Its refusals are no boundary.** They and your own deny rules look at how a command is written, and the
 same command written differently can pass: one that holds a file's name in a variable, for example. Claude
 Code itself has two settings that are stricter:

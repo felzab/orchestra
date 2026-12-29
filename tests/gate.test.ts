@@ -41,10 +41,12 @@ interface Shop {
   /** The exit code of each command, where it is another than 0. */
   readonly codes?: Readonly<Record<string, number>>
   readonly answers?: readonly string[]
+  /** The command that a permission rule of the person's denies to `Bash`. */
+  readonly denied?: string
 }
 
 /** The session's checkout, on its branch, with this check and this log. */
-function shop({ changes = [], gate, file, lines = () => [], prints, codes = {}, answers = ['Run them'] }: Shop) {
+function shop({ changes = [], gate, file, lines = () => [], prints, codes = {}, answers = ['Run them'], denied }: Shop) {
   const given = worked(me, cutAt('0a1b2c3'))
   const text = file ?? (gate === undefined ? undefined : JSON.stringify({ gate }))
   const files = {
@@ -90,6 +92,10 @@ function shop({ changes = [], gate, file, lines = () => [], prints, codes = {}, 
   const engine = standIn($, {
     process: { spawn },
     settings: { read: () => Promise.resolve({}) },
+    tool: {
+      check: ({ input }: { readonly input: { readonly command?: string } }) =>
+        Promise.resolve({ decision: denied !== undefined && input.command === denied ? 'deny' : 'ask' }),
+    },
   })
   return {
     ...made,
@@ -308,6 +314,14 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   expect(await refused.stand()).toEqual({ kind: 'notAsked', refused: [till] })
   refused.files.delete(log)
   expect(await refused.stand()).toEqual({ kind: 'due', commands: [books] })
+})
+
+test("a command that a permission rule of the person's denies does not run, and nothing waits for it", async () => {
+  const made = shop({ gate: twoProjects, changes: ['till/a.ts', 'books/b.ts'], answers: ['Run it'], denied: till })
+  const { text, exitCode } = await made.call()
+  expect([exitCode, made.commands(), made.asked.length]).toEqual([1, [books], 1])
+  expect(text).toContain(gateTexts.notRun(till, 'barred'))
+  expect(await made.stand()).toEqual({ kind: 'notAsked', refused: [till] })
 })
 
 test('nothing runs on another branch or without an open session, and the answer says why', async () => {

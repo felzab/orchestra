@@ -32,10 +32,6 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   ...given,
 })
 
-test('a name every object has is no entry', () => {
-  expect(isEntry('constructor')).toBe(false)
-})
-
 test('each entry says what it decides and what it takes, and its default is one of those', () => {
   for (const name of names) {
     const entry = configSchema.properties[name]

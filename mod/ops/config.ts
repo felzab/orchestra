@@ -20,7 +20,7 @@ import { configProjectTexts } from '../text/config-project.ts'
 import { faultTexts } from '../text/faults.ts'
 import { askable } from '../text/setup.ts'
 import { storeTexts } from '../text/store.ts'
-import { askAtOnce, holdKey, isFileChanged, saveProject } from './config-project.ts'
+import { commitAndAsk, holdKey, isFileChanged } from './config-project.ts'
 import { answerSetUp } from './config-setup.ts'
 
 /** What `set` takes, so that a wrong name or value is refused before anybody's folder is taken. */
@@ -43,24 +43,18 @@ export function config($: EngineInterface): Operation {
         },
         setup: { type: 'string', enum: ['questions', 'done'], description: configTexts.setup },
         answers: { type: 'object', description: configTexts.answers },
-        project: { type: 'object', description: configTexts.project },
-        words: { type: 'string', minLength: 1, description: configTexts.words },
       },
       additionalProperties: false,
     },
     // What is passed over in silence would read as saved.
-    findMisfit: ({ set, setup, answers, project, words }) => {
-      const wrong =
-        findWrongIn('answers', answers, askable) ??
-        findWrongIn('project', project, ['gate', 'tree.setup'])
+    findMisfit: ({ set, setup, answers }) => {
+      const wrong = findWrongIn('answers', answers, askable)
       if (wrong !== null) return wrong
-      if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
-      if (words !== undefined && project === undefined) return configTexts.wordsAlone
+      if (set !== undefined && setup !== undefined) return configTexts.oneAlone
       return answers !== undefined && setup !== 'done' ? configTexts.answersAlone : null
     },
     callers: ['coordinator'],
-    changes: ({ set, setup, project }) => {
-      if (project !== undefined) return 'the work'
+    changes: ({ set, setup }) => {
       if (setup !== undefined) return "the person's values"
       const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
       return names.length === 0 ? 'nothing' : touchOf(names)
@@ -79,7 +73,6 @@ async function runAndAsk($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
-  if (call.input.project !== undefined) return saveProject($, call)
   if (call.input.setup !== undefined) return answerSetUp($, call)
   const set = (call.input.set ?? {}) as JsonObject
   const names = Object.keys(set).filter(isEntry)
@@ -171,7 +164,7 @@ async function change(
   const kept = commandsOf(after.inForce).filter((command) => commands.includes(command))
   const { said, fault } =
     setsCommands && kept.length > 0
-      ? await askAtOnce($, call, await withoutYes($, call, [...new Set(kept)]), wasChanged)
+      ? await commitAndAsk($, call, [...new Set(kept)], wasChanged)
       : { said: [], fault: null }
   if (fault !== null) unsaved.push(fault)
   return {
