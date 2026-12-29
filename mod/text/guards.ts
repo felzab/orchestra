@@ -32,7 +32,7 @@ const lost: Readonly<Record<Loss, string>> = {
 }
 
 export const guardTexts = {
-  /** At the first try. */
+  /** At the first try, unless no dialog can open. */
   refused: (harms: readonly Harm[]): string => {
     const said = harms.map((harm) => reasons[harm])
     if (harms.includes('environment')) return said.join(' ')
@@ -41,7 +41,7 @@ export const guardTexts = {
       : 'Where it is meant as it stands, make the same call again, and it runs.'
     return [...said, again].join(' ')
   },
-  /** At a further try, where a rule of the person's denies it or no dialog can open. */
+  /** Where no dialog can open, or where a rule of the person's denies it at a further try. */
   stays: (harms: readonly Loss[]): string =>
     [...harms.map((harm) => reasons[harm]), 'Nobody can say yes to it here, so it stays refused.'].join(' '),
   /** Stands in Claude Code's own dialog, beside the command and the answers. */

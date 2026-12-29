@@ -233,13 +233,13 @@ test('a wait for a keyboard and a backtick run at the second try, and what print
   }
 })
 
-test('the person is not asked where a rule of theirs denies the command or no dialog can open', async () => {
-  for (const [setting, fields] of [
-    [{ denies: true }, {}],
-    [{}, { approver: undefined } as unknown as Partial<ToolCheckInput>],
+test('the person is not asked where a rule of theirs denies the command or no dialog can open, and then no first try promises it', async () => {
+  for (const [setting, fields, first] of [
+    [{ denies: true }, {}, guardTexts.refused(['clean'])],
+    [{}, { approver: undefined } as unknown as Partial<ToolCheckInput>, guardTexts.stays(['clean'])],
   ] as const) {
-    const { ask, judge } = shop(setting)
-    expect(await judge('git clean -fd', fields)).toBe('deny')
+    const { ask } = shop(setting)
+    expect(await ask('git clean -fd', fields)).toEqual({ decision: 'deny', reason: first })
     expect(await ask('git clean -fd', fields)).toEqual({ decision: 'deny', reason: guardTexts.stays(['clean']) })
   }
 })

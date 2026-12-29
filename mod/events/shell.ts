@@ -33,12 +33,15 @@ export async function judgeCommand($: EngineInterface, e: ToolCheckInput): Promi
   const key = JSON.stringify([await $.session.id(), e.agentId ?? null, command])
   const isAgain = refused.has(key)
   refused.add(key)
-  if (!isAgain || harms.has('environment')) return { decision: 'deny', reason: guardTexts.refused([...harms]) }
   const losses = [...harms].filter(isLoss)
+  const canAsk = e.approver !== undefined
+  if (harms.has('environment') || (!isAgain && (canAsk || losses.length === 0))) {
+    return { decision: 'deny', reason: guardTexts.refused([...harms]) }
+  }
   if (losses.length === 0) return null
   // An `ask` of a mod's would come before a rule of the person's that denies the command.
   const isDenied = (await verdictOn($, { tool: e.tool, input: e.input })) === 'deny'
-  return isDenied || e.approver === undefined
+  return isDenied || !canAsk
     ? { decision: 'deny', reason: guardTexts.stays(losses) }
     : { decision: 'ask', reason: guardTexts.question(losses) }
 }

@@ -6,9 +6,10 @@ import { expect, test } from 'claude-code/testing'
 import { logArgs, refForm } from '../mod/core/push-log.ts'
 import { publishingIn } from '../mod/core/pushed.ts'
 import { refusePush, refuseUnread } from '../mod/events/push.ts'
+import { gateTexts } from '../mod/text/gate.ts'
 import { partTexts } from '../mod/text/long-question.ts'
 import { pushTexts } from '../mod/text/push.ts'
-import { answerFrom, inProject, makeCaller } from './caller.ts'
+import { answerFrom, inProject, makeCaller, recordPath } from './caller.ts'
 import { type Calls, type Given, loadLimit, standIn } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
@@ -30,6 +31,8 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
   readonly log?: string
   readonly logEnds?: number
   readonly isOffered?: boolean
+  /** Whether the conversation holds an open work here. */
+  readonly hasWork?: boolean
   /** The message of the one tag `v2`, and whether `origin` has it. */
   readonly tag?: { readonly message: string; readonly isThere: boolean }
   /** What somebody does with git while a question is open. */
@@ -43,9 +46,9 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
  */
 function shop(setting: Setting = {}) {
   const { answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
-  const { temp } = setting
+  const { temp, hasWork = false } = setting
   const windows = temp === undefined ? {} : ({ platform: 'windows', env: { USERPROFILE: 'C:/Users/ada', TEMP: temp } } as const)
-  const engine = inProject(makeCaller({ files, ...windows, ...(answers === undefined ? {} : { answers }) }))
+  const engine = inProject(makeCaller({ files, ...windows, ...(hasWork ? { work: {} } : {}), ...(answers === undefined ? {} : { answers }) }))
   const { made } = engine
   for (const args of [
     ['remote', 'add', 'origin', 'https://example.com/shop.git'],
@@ -420,6 +423,17 @@ test("a check of orchestra's publishes nothing, and another agent goes on as the
     expect([command, await call(command, 'Bash', 'a1')]).toEqual([command, { deny: pushTexts.byCheck, look: null }])
   expect([(await call('git status', 'Bash', 'a1')).deny, asked]).toEqual([null, []])
   expect([(await call('git push', 'Bash', 'a2')).deny, asked.length]).toEqual([null, 1])
+})
+
+test("a push of the commit on which the work stands waits for the project's own check, and one of another commit does not", async () => {
+  const files = { '/shop/.claude/orchestra/config.json': '{"gate":"make check"}' }
+  const engine = shop({ hasWork: true, files })
+  const { call, made, record } = engine
+  const waits = { deny: pushTexts.ungated(gateTexts.due('make check')), look: null }
+  for (const command of ['git push', 'git push origin HEAD', 'git push --all']) expect([command, await call(command)]).toEqual([command, waits])
+  expect((await call('git push fork main')).deny).toBeNull()
+  engine.files.set(recordPath, JSON.stringify({ ...record(), gateAt: made.commitOf('shop-1') }))
+  expect((await call('git push')).deny).toBeNull()
 })
 
 test('several keys are asked about in one question, with one line for each text and service that names every line', async () => {
