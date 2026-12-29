@@ -129,6 +129,7 @@ test('each question of a dialog stands with what came of it', async () => {
   const offered = [['Red: As the door', 'Blue'], ['Monday', 'Friday']]
   const cases: readonly (readonly [string, ToolCallResult, readonly (string | null)[], number])[] = [
     ['answered', answered({ answers: { [colour]: 'Red', [days]: ['Monday', 'Friday'] } }), ['Red', 'Monday, Friday'], 0],
+    ['with a comma in a pick', answered({ answers: { [days]: ['Monday, early', 'Friday'] } }), ['', '"Monday, early", Friday'], 0],
     ['with a note', answered({ answers: { [colour]: 'Red' }, annotations: { [colour]: { notes: 'but dark' } } }), ['Red\nbut dark', ''], 0],
     ['passed over', answered({ answers: { [colour]: '[No preference]' }, annotations: { [days]: { unanswered: 'skipped' } } }), ['', ''], 0],
     ['one reply to all', answered({ answers: {}, response: 'You choose' }), ['You choose', 'You choose'], 0],
