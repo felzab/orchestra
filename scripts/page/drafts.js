@@ -133,12 +133,17 @@ async function drafts(check, data) {
 async function reloaded(check, data) {
   const { marks } = documents.get('seen/marks')
   check('after a reload all answers are there at once', seeMarks(), marks)
+  const [one, , , four] = data.items.filter(({ options }) => options).map(({ number }) => number)
+  const path = `draft-${data.round}/${one}`
+  const { changedAt, ...old } = documents.get(path)
   const database = makeDatabase()
+  database.change(path, { ...old, note: 'Later, from the phone', changedAt: changedAt + 1000 })
+  marks[one - 1][1] = 'Later, from the phone'
+  documents.set('seen/marks', { marks })
   await give('db', database.api)
   database.answer()
   await pauseOver()
-  check('and the database changes none, and gets nothing it has', [seeMarks(), database.writes], [marks, []])
-  const four = data.items.filter(({ options }) => options)[3].number
+  check('of the database only what is later shows, in its own words, and it gets nothing it has', [seeMarks(), database.writes], [marks, []])
   await tap(cards[four - 1].querySelector('.add'))
   check('a note that was taken back comes back with its words', marksOf(four), ['C', 'Taken back'])
 }
