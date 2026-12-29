@@ -99,7 +99,7 @@ export const reportFile = (folder: string, agentId: string, look: number): strin
   `${folder}/reports/${agentId}.${String(look)}.md`
 /** The last message to an agent that was too dear to wake, for whoever goes out in its place. */
 export const messageFile = (folder: string, agentId: string): string => `${folder}/reports/${agentId}.message.md`
-export const pageFile = (folder: string, page: string): string => `${folder}/pages/${page}.json`
+export const pageFile = (folder: string): string => `${folder}/pages/page.json`
 /** The permission prompts that were refused while the person was away, a line each. */
 export const refusedFile = (folder: string): string => `${folder}/refused.jsonl`
 /** What the project's own check printed last. */

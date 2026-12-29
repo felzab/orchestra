@@ -5,7 +5,7 @@ import type { Said } from '../../types/index.d.ts'
 import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
-import { type AskedPage, changePage, findPage, findWaitingPages, type Round } from '../io/asked.ts'
+import { type AskedPage, changePage, findPage, findWaitingPage, type Round } from '../io/asked.ts'
 import { countUnsent, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
@@ -65,8 +65,8 @@ function changeRound($: EngineInterface, work: Work, asked: AskedPage, round: nu
 export async function takeAnswers($: EngineInterface, block: Block | null): Promise<Answer> {
   const work = await findLastWork($)
   const asked = work === null ? null : await findPage($, work.name)
-  if (work === null || (asked === null && block === null)) return refuse(block === null ? answersTexts.noPage : answersTexts.elsewhere)
-  if (asked === null || (block !== null && block.page !== asked.page)) return refuse(answersTexts.elsewhere)
+  if (work === null || asked === null) return refuse(block === null ? answersTexts.noPage : answersTexts.elsewhere)
+  if (block !== null && block.page !== asked.page) return refuse(answersTexts.elsewhere)
   const own = block === null ? asked.rounds.at(-1) : asked.rounds.find(({ round }) => round === block.round)
   if (own === undefined) return refuse(answersTexts.noRound(asked.page, block?.round ?? 1))
 
@@ -96,7 +96,7 @@ const lookLimit = 3000
  */
 export async function findNews($: EngineInterface): Promise<string | null> {
   const work = await findOwnWork($)
-  if (work === null || work.awaySince !== null || (await findWaitingPages($, work.name)).length === 0) return null
+  if (work === null || work.awaySince !== null || (await findWaitingPage($, work.name)) === null) return null
   const asked = await findPage($, work.name)
   const own = asked?.rounds.at(-1)
   if (asked === null || asked.link === null || own === undefined) return null

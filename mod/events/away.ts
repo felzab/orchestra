@@ -1,8 +1,8 @@
 // What the program does by itself while the person is away.
 import type { EngineInterface, ToolCallInput, TurnCompleteInput } from 'claude-code'
-import { areAgentsAtWork, findAwayWork, findOpenDialogs, noteNews, noteRefused, notify } from '../io/away.ts'
+import { areAgentsAtWork, findAwayWork, noteNews, noteRefused, notify } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
-import { keepWords, type Words } from '../io/said.ts'
+import { findOpenQuestions, keepWords, type Words } from '../io/said.ts'
 import { readStand } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
@@ -105,5 +105,5 @@ export async function tellNothingRuns($: EngineInterface, { agentId, reason }: T
     void orFault($, { event: 'turn.complete' }, () => $.prompt.submit({ text: `${opening} ${awayTexts.alone}` }))
     return
   }
-  return notify($, work, 'waits', awayTexts.waits(work.name, (await findOpenDialogs($, work)).length))
+  return notify($, work, 'waits', awayTexts.waits(work.name, (await findOpenQuestions($, work.name)).length))
 }
