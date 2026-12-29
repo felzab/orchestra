@@ -7,19 +7,18 @@ import {
   hasNotReported,
   isTakenUp,
   isTypedCall,
-  judge,
-  minutesBetween,
   typePage,
 } from '../core/holder.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
-import { holderStrings } from '../text/holder.ts'
+import { holderStrings, type Stand } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { isUnderWay, recordFile, runs } from './agents.ts'
 import { orFault } from './fault.ts'
 import { setOffered } from './offered.ts'
+import { findClaude } from './plan-tier.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 import { readRecord } from './work-record.ts'
 
@@ -107,67 +106,89 @@ async function settleBeside(
 
   const open = work === null ? null : findOpenSession(work)
   const isOpen = work === null || open !== null
+  if (!call.isTyped && (isOpen || hasHeld)) {
+    return decline(isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title))
+  }
   const session = open ?? work?.sessions.at(-1)
-  const lines = await readLines($, logFolder(folder), asLogLine, 1)
   const agents = await readEntries($, agentsFolder(folder), asHelper)
   const all = agents.items.map((entry) => entry.value)
   const helpers = all.filter((helper) => helper.session === session?.name)
-  const running = helpers.filter((helper) => helper.state === 'running').map((helper) => helper.name)
-  const lastLine = lines.items.at(-1)
-  const lastLineAt = lastLine === undefined ? null : Date.parse(lastLine.at)
   const { value: yes = null } = await $.state.get({ plugin: 'orchestra', key: 'folderYes' })
-  const now = await $.clock.now()
-
-  const verdict = judge({
-    now,
-    isTyped: call.isTyped,
-    hasHeld,
-    clearedFrom,
-    yesFor: yes?.workspaceKey === call.place.workspaceKey ? yes.conversation : null,
-    named: held.conversation,
-    isOpen,
-    lastLineAt,
-    running,
-    isStopped: (open?.stoppedAt ?? null) !== null,
-  })
-  if (verdict === 'declined') {
-    return decline(isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title))
-  }
-  if (verdict === 'asks' && lastLineAt !== null) {
-    const question = holderStrings.question(held.work, held.title, minutesBetween(lastLineAt, now), running)
-    return askPerson($, call, goal, held, question)
+  const hasYes = yes?.workspaceKey === call.place.workspaceKey && yes.conversation === held.conversation
+  const isSettled = !isOpen || hasYes || isClearedFrom(held.conversation)
+  const other = isSettled ? null : await findListed($, held.conversation)
+  const title = other?.name ?? held.title
+  if (other !== null && other.status !== 'idle') {
+    const running = helpers.filter((helper) => helper.state === 'running').map((helper) => helper.name)
+    return askPerson($, call, goal, { ...held, title }, other.status ?? 'unknown', running)
   }
   // Nobody steps back from a finished work.
   if (isFinished) return free(goal, null)
-  const at = lastLine?.at ?? null
+  const lines = await readLines($, logFolder(folder), asLogLine, 1)
+  const at = lines.items.at(-1)?.at ?? null
   // The window of a cleared conversation is this one, and its agents go on and report here.
   const note = isClearedFrom(held.conversation)
     ? holderStrings.cleared(held.work, at)
     : holderStrings.lastWorkedOn({
         work: held.work,
-        title: held.title,
+        title,
         at,
         helpers: helpers.filter((helper) => hasNotReported(helper) && !isTakenUp(helper, all)).map((helper) => helper.name),
       })
   return { ...free(goal, held.work), note }
 }
 
-async function askPerson($: EngineInterface, call: Call, goal: Goal, held: Held, question: string): Promise<Settled> {
+/** In milliseconds. The list took 0.4 to 1.1 seconds on Windows and up to 6 in WSL. */
+const limit = 10_000
+
+/** What Claude Code lists of a conversation that runs. Without an answer from it every field is missing. */
+interface Listed {
+  readonly sessionId?: string
+  readonly name?: string
+  /** `busy` also while an agent works in the background, and `waiting` while a question to the person stands open. */
+  readonly status?: 'busy' | 'waiting' | 'idle'
+}
+
+/**
+ * The conversation in the list Claude Code gives of those that run, or `null` where it is over:
+ * https://code.claude.com/docs/en/agent-view, "List sessions as JSON".
+ */
+async function findListed($: EngineInterface, conversation: string): Promise<Listed | null> {
+  try {
+    const { exitCode, stdout } = await $.process.run([await findClaude($), 'agents', '--json'], { timeoutMs: limit })
+    if (exitCode !== 0) return {}
+    return (JSON.parse(stdout) as readonly Listed[]).find(({ sessionId }) => sessionId === conversation) ?? null
+  } catch {
+    return {}
+  }
+}
+
+async function askPerson(
+  $: EngineInterface,
+  call: Call,
+  goal: Goal,
+  held: Held,
+  stand: Stand,
+  helpers: readonly string[],
+): Promise<Settled> {
+  const isNew = goal.kind === 'new'
+  const question = holderStrings.question({ work: held.work, title: held.title, stand, helpers, isNew })
+  const { goOnHere, leaveIt } = holderStrings
   let words = ''
   try {
-    words = await $.ui.ask(question, [holderStrings.goOnHere, holderStrings.leaveIt])
+    words = await $.ui.ask(question, isNew ? [leaveIt, goOnHere] : [goOnHere, leaveIt])
   } catch {
     // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
   }
-  if (words === holderStrings.goOnHere) {
+  if (words === goOnHere) {
     const yes = { workspaceKey: call.place.workspaceKey, conversation: held.conversation }
     await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, yes)
     // The dialog may have stood open for long. A conversation that came meanwhile gets a question of its own.
     return settleFolder($, call, goal)
   }
   const answer = [holderStrings.goesOnThere(held.work, held.title)]
-  if (isForOther(goal, held)) answer.push(holderStrings.ownFolder)
-  if (words.trim() !== '' && words !== holderStrings.leaveIt) answer.push(holderStrings.yourWords(words))
+  if (isNew) answer.push(holderStrings.ownFolder)
+  if (words.trim() !== '' && words !== leaveIt) answer.push(holderStrings.yourWords(words))
   return { kind: 'no', answer: answer.join(' ') }
 }
 

@@ -1,4 +1,4 @@
-// Who typed a call, and whether it may go on in a folder where another conversation is named. Both from plain facts.
+// Who typed a call, and what the record of a work says of its sessions and agents.
 import type { TypedStart } from '../../types/index.d.ts'
 import type { Conversation, Helper, Session, Work } from './records.ts'
 
@@ -25,49 +25,9 @@ export function isTypedCall(origin: string | null, typed: TypedStart | null, ope
   return typed !== null && (typed.page === 'start' || operation === 'config')
 }
 
-// Going on beside another conversation
-
-/** What decides about a call in a folder where another conversation is named. */
-export interface Facts {
-  readonly now: number
-  readonly isTyped: boolean
-  /** Whether this conversation has held the folder. */
-  readonly hasHeld: boolean
-  /** The conversation that was cleared right before this one began, or `null`. */
-  readonly clearedFrom: string | null
-  /** The conversation whose place the person has said yes to taking in this folder, or `null`. */
-  readonly yesFor: string | null
-  readonly named: string
-  /** Whether the session of the named conversation's work has no recorded end. */
-  readonly isOpen: boolean
-  /** When the last line of that work's log was written, or `null` where none can be read. */
-  readonly lastLineAt: number | null
-  /** The names of that session's helpers that are recorded as running. */
-  readonly running: readonly string[]
-  /** Whether the person's stop stands in that session, so that nobody is at work there but a helper still running. */
-  readonly isStopped: boolean
-}
-
-export type Verdict = 'goesOn' | 'asks' | 'declined'
-
-const minute = 60_000
-const quietAfter = 5 * minute
-/** Longer, since a takeover ends a check that is under way. */
-const quietAfterWithHelpers = 60 * minute
-
-export function judge(facts: Facts): Verdict {
-  if (!facts.isTyped) return facts.isOpen || facts.hasHeld ? 'declined' : 'goesOn'
-  const isSettled = facts.named === facts.clearedFrom || facts.named === facts.yesFor
-  if (!facts.isOpen || isSettled) return 'goesOn'
-  if (facts.lastLineAt === null) return 'goesOn'
-  if (facts.isStopped && facts.running.length === 0) return 'goesOn'
-  const limit = facts.running.length > 0 ? quietAfterWithHelpers : quietAfter
-  return facts.now - facts.lastLineAt < limit ? 'asks' : 'goesOn'
-}
-
-export const minutesBetween = (from: number, to: number): number => Math.max(0, Math.floor((to - from) / minute))
-
 // What a work's record says
+
+export const minutesBetween = (from: number, to: number): number => Math.max(0, Math.floor((to - from) / 60_000))
 
 export function findOpenSession(work: Work): Session | null {
   return work.end === null ? (work.sessions.findLast((session) => session.end === null) ?? null) : null

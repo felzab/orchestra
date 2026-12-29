@@ -56,6 +56,7 @@ async function started({
       ...Object.fromEntries(files),
     },
     answers,
+    listed: [{ sessionId: 'old', status: 'busy' }],
   })
   for (const [key, value] of state) engine.state.set(key, value)
   const shown: string[] = []
