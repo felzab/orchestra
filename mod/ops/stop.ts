@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { checkType } from '../core/names.ts'
 import type { Answer } from '../core/types.ts'
-import type { Work } from '../core/work.ts'
+import { type Work, worksIn } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { changeWork, findOwnWork, readWorks, takeWork, wasClearedHere } from '../io/store.ts'
@@ -32,10 +32,8 @@ export async function stop($: EngineInterface, isFinishing: boolean): Promise<An
 
 /** The unfinished work of this folder that was worked on last. */
 async function findHere($: EngineInterface): Promise<Work | null> {
-  const folder = await findFolder($)
   const { works } = await readWorks($)
-  const waiting = works.filter((work) => work.folder === folder && work.endedAt === null)
-  return waiting.toSorted((one, other) => one.workedAt.localeCompare(other.workedAt)).at(-1) ?? null
+  return worksIn(works, await findFolder($)).find(({ endedAt }) => endedAt === null) ?? null
 }
 
 /**

@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { looksAtWish } from '../core/check.ts'
 import type { Answer } from '../core/types.ts'
-import { holderOf, type Work } from '../core/work.ts'
+import { holderOf, type Work, worksIn } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
 import { findWaitingPages } from '../io/asked.ts'
 import { findAwayWork, findOpenDialogs, wordWaiting } from '../io/away.ts'
@@ -20,7 +20,7 @@ export async function status($: EngineInterface): Promise<Answer> {
   const folder = await findFolder($)
   const own = await $.session.id()
   const { works, unreadable } = await readWorks($)
-  const here = works.filter((work) => work.folder === folder).toSorted((one, other) => other.workedAt.localeCompare(one.workedAt))
+  const here = worksIn(works, folder)
   const open = here.filter(({ endedAt }) => endedAt === null)
   const work = open.find((one) => holderOf(one) === own) ?? open[0]
   const isHere = work !== undefined && (holderOf(work) === own || wasClearedHere(work.name))
