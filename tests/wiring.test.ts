@@ -1,6 +1,7 @@
 // The registered mod as a whole: what it passes on, what it does where a handler of its own breaks, and a work from its opening
-// over the check to its end. A table holds that each other event reaches its handler, and that its answer comes back. The first cases go red where mod/index.ts does not pass an event on as it came, runs what lies
-// beneath twice, or records a failure that is Claude Code's own.
+// over the check to its end. A table holds that each other event reaches its handler, and that its answer comes back. The first
+// cases go red where mod/index.ts does not pass an event on as it came, runs what lies beneath twice, or records a failure that
+// is Claude Code's own.
 import { type Engine, expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { awayTexts } from '../mod/text/away.ts'
