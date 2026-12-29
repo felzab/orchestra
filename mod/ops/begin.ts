@@ -26,7 +26,7 @@ import {
   refuse,
   step,
 } from '../io/work.ts'
-import { readRecord } from '../io/work-record.ts'
+import { findLost, readRecord } from '../io/work-record.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
 import { startViewTexts } from '../text/start-view.ts'
@@ -124,13 +124,17 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first !== undefined && waiting.length === 1 && newer === null && standingShut === null) {
     return goOn($, call, first.name, found)
   }
+  const sayNone = async (): Promise<string> => {
+    const lost = await step(workSteps.findWorks, () => findLost($, call, both.all.items))
+    return lost.map((work) => workTexts.folderGone(work.name, work.workspace)).join('\n') || workTexts.noneWaits
+  }
   const swept = await sweepUp($, call)
   const shown = await show(
     [
       standingShut !== null
         ? statusTexts.workNotKnown(standingShut)
         : first === undefined
-          ? stages.length === 0 ? workTexts.noneWaits : null
+          ? stages.length === 0 ? await sayNone() : null
           : workTexts.severalWait,
     ],
     standingShut === null && first === undefined ? [browserSection($), levelSection($), pastSection($)] : [],

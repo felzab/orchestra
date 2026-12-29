@@ -10,7 +10,7 @@ import { mayDeleteWorkingFiles, readSettings } from './config.ts'
 import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
-import { baseBelow } from './session-cut.ts'
+import { rootOf } from './session-cut.ts'
 import { reach } from './store.ts'
 import { changeSession } from './work-record.ts'
 import { findAllWorks } from './works.ts'
@@ -72,15 +72,6 @@ export async function sweep($: EngineInterface, call: Call, isStart = false): Pr
     if (sentence !== null) said.push(sentence)
   }
   return said
-}
-
-/**
- * The base below the sessions that were cut one from the other, as a later wish is from work that is not merged. Work goes
- * into that one, and the branch of an earlier session is deleted once it is merged.
- */
-function rootOf(sessions: readonly Session[], base: string | null): string | null {
-  const below = baseBelow(sessions, base)
-  return below === base ? base : rootOf(sessions, below)
 }
 
 interface Cleared {

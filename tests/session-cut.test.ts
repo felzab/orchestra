@@ -196,6 +196,16 @@ test('the record names the branch before git makes it, and git has ten minutes a
   })
 })
 
+test('the record keeps where the folder stood, a branch or the commit where it stood on none', async () => {
+  for (const [steps, standing] of [[['switch -c side'], 'side'], [['switch --detach HEAD'], null]] as const) {
+    const shop = shopOn('main', steps)
+    const commit = shop.call('rev-parse HEAD')
+    await shop.cut()
+    const { sessions } = JSON.parse(shop.files.get(record) ?? '') as Work
+    expect(sessions[0]?.stoodOn).toBe(standing ?? commit)
+  }
+})
+
 test('where git makes no branch the call stops with its words, and neither checkout nor record name one', async () => {
   const shop = shopOn('main', ['switch -c side'])
   shop.files.set('/shop/a.txt', 'side')

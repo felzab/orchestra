@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { refuseName, refuseTaken } from '../mod/core/names.ts'
+import { numberedName, refuseName } from '../mod/core/names.ts'
 import { nameTexts } from '../mod/text/names.ts'
 
 test('a name is one to three words of small letters and digits, and none orchestra uses itself', () => {
@@ -21,8 +21,9 @@ test('a name is one to three words of small letters and digits, and none orchest
   for (const name of ['issues', 'started']) expect(refuseName(name)).toBe(nameTexts.own(name))
 })
 
-test('the name of another work is refused, and that of a folder that is no work, in any case', () => {
-  const work = { name: 'booking-page', value: 'work' } as const
-  expect(refuseTaken('booking-page', [work])).toBe(nameTexts.work('booking-page'))
-  expect(refuseTaken('old-shop', [{ name: 'Old-Shop', value: 'other' }])).toBe(nameTexts.other('Old-Shop'))
+test('a name with a number is a name again, and reads neither as a session nor as another number', () => {
+  const cases = [['shop', 'shop2'], ['full-check-two', 'full-check-two2'], ['taxes-2026', 'taxes-2026v2']] as const
+  for (const [name, second] of cases) {
+    expect([numberedName(name, 1), numberedName(name, 2), refuseName(second)]).toEqual([name, second, null])
+  }
 })

@@ -10,7 +10,7 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dispatchRefusals, dispatchTexts, holdTexts } from '../mod/text/dispatch.ts'
-import { endTexts as closeTexts } from '../mod/text/end.ts'
+import { endTexts as closeTexts, wayBack } from '../mod/text/end.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -757,7 +757,7 @@ test('where a mistake does harm a second agent is asked for, and where only word
   expect((await more.call('end')).exitCode).toBe(1)
 })
 
-test('that only words change covers that wish alone, and nobody checks it whatever level the person set', async () => {
+test('that only words change covers that wish alone, and nobody checks it unless the person set the level thorough', async () => {
   for (const way of ['simple', 'thorough']) {
     const folder = folderOf()
     await folder.call('open', { ...wish, way })
@@ -774,6 +774,17 @@ test('that only words change covers that wish alone, and nobody checks it whatev
   await folder.call('open', { work: 'shop', request: ['Write Members in place of People.'], unchecked: true })
   expect(folder.work().sessions[1]?.way).toBe('quick')
   expect((await folder.call('end')).exitCode).toBe(0)
+
+  // Such a wish keeps the level its session has.
+  for (const [set, exitCode] of [['auto', 0], ['thorough', 1]] as const) {
+    const under = folderOf()
+    under.files.set(`${data}/my-settings.json`, JSON.stringify({ thoroughness: set }))
+    await checked(under, 'It adds up.')
+    await under.wait()
+    await under.call('open', { work: 'shop', request: ['Make the button blue.'], way: 'simple', unchecked: true })
+    under.change('till.ts', lines(4))
+    expect([set, under.work().sessions[0]?.way, (await under.call('end')).exitCode]).toEqual([set, 'simple', exitCode])
+  }
 })
 
 test('a later wish goes on with a work that ended here at a level of its own, and in one message to whoever checked it', async () => {
@@ -847,6 +858,35 @@ test('a later wish builds on the work that is not merged, wherever the folder st
   expect([beganAt, folder.git('rev-parse', 'shop-2')]).toEqual([built, built])
 })
 
+test('a work that is given up leaves the files as they were, by the command that the end names', async () => {
+  for (const from of ['main', 'side', '--detach']) {
+    const folder = folderOf()
+    folder.git('switch', '-c', 'side')
+    const stoodOn = from === '--detach' ? folder.git('rev-parse', 'HEAD') : from
+    folder.git('switch', ...(from === '--detach' ? [from, stoodOn] : [from]))
+    const files = (): unknown => [...folder.files].filter(([path]) => path.startsWith('/shop/') && !path.includes('/.git/'))
+    const before = files()
+    await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    folder.change('a.txt', 'new\n')
+    const { exitCode, text } = await folder.call('end', { endsWork: 'Forget it.' })
+    expect([from, exitCode, text]).toEqual([from, 0, expect.stringContaining(closeTexts.giveUp(wayBack.to(stoodOn), 'shop-1'))])
+    folder.git(...wayBack.to(stoodOn).split(' ').slice(1))
+    expect([from, folder.git('branch', '--show-current'), files()]).toEqual([from, from === '--detach' ? '' : from, before])
+  }
+  // Without a branch of its own the commits since the start are taken back, and an end that nobody gave up says nothing of it.
+  const folder = folderOf()
+  await folder.call('open', { ...wish, way: 'simple', unchecked: true })
+  const { beganAt = '', stoodOn, ...session } = folder.work().sessions[0] ?? {}
+  folder.git('switch', 'main')
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), sessions: [{ ...session, beganAt, branch: 'main', base: null, isBranchOurs: false }] }))
+  folder.change('till.ts', lines(3))
+  const kept = folder.files.get(`${shop}/work.json`) ?? ''
+  expect([stoodOn, (await folder.call('end', { endsWork: 'Forget it.' })).text]).toEqual(['main', expect.stringContaining(closeTexts.giveUp(wayBack.over(beganAt), null))])
+  folder.files.set(`${shop}/work.json`, kept)
+  expect((await folder.call('end')).text).not.toContain('give the work up')
+})
+
 test('what the work had left for the project is its own again with a later wish, and is not left twice', async () => {
   const folder = folderOf()
   const listed = (): readonly string[] => [...folder.files.keys()].filter((path) => path.startsWith(`${data}/waiting/`)).map((path) => path.split('/').at(-1) ?? '')
@@ -893,11 +933,11 @@ test('no other conversation goes on with a work that ended here', async () => {
   // Another conversation has not seen the work, so its wish is a new one under a name of its own.
   const kept = folder.files.get(`${shop}/work.json`) ?? ''
   folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
-  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
-  const { text } = await folder.call('open', { work: 'shop', request: ['And cake.'] })
-  expect([text.includes(workTexts.newWork('shop')), text.includes('begin')]).toEqual([true, false])
+  const { exitCode, text } = await folder.call('open', { work: 'shop', request: ['And cake.'] })
+  expect([exitCode, text]).toEqual([1, expect.stringContaining(workTexts.notOpenHere('shop'))])
   const began = await folder.call('begin')
   expect([began.text.includes(workTexts.noneWaits), began.text.includes('goes in stages')]).toEqual([true, false])
+  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain(workTexts.nameTaken('shop', 'shop2'))
 })
 
 const list = 'It is built in stages:\n1. The till.\n2. The members.\n3. The loans.'

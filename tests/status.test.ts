@@ -192,9 +192,11 @@ test('a finished work and one of another folder do not stand in the folder', asy
   expect(text).toContain('Ask for the logo')
   const away = change(`${data}/menu/work.json`, { workspace: '/copy' })
   expect(await printStatus(makeStatus(away))).not.toContain('menu')
-  const moved = await printStatus(makeStatus(change(`${data}/cart/work.json`, { workspace: '/copy' })))
-  expect(moved).toStartWith(`${workTexts.elsewhere('cart', '/copy')}\n\n`)
-  expect(moved).not.toContain('delete the folder')
+  for (const [there, said] of [[{ '/copy/a.txt': '' }, workTexts.elsewhere], [{}, workTexts.folderGone]] as const) {
+    const moved = await printStatus(makeStatus({ ...change(`${data}/cart/work.json`, { workspace: '/copy' }), ...there }))
+    expect(moved).toStartWith(`${said('cart', '/copy')}\n\n`)
+    expect(moved).not.toContain('delete the folder')
+  }
 })
 
 test('between two stages status names the work, what the next stage builds and how it begins, in both versions', async () => {

@@ -41,8 +41,8 @@ export const sessionCutTexts = {
   /** `standing` is the branch that was checked out before the session's was cut from `base`. */
   leftBehind: (standing: string, branch: string, base: string): string =>
     `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +
-    `only "${standing}" holds is not in this folder now; "${standing}" keeps it. If this work builds on it, merge ` +
-    `"${standing}" into "${branch}" before you build.`,
+    `only "${standing}" holds is not in this folder now; "${standing}" keeps it. Merge it into "${branch}" only where the ` +
+    `person says that this work builds on it, since it comes into "${base}" with the work then.`,
   /** `branch` is that of the session before a later wish. */
   onUnmerged: (branch: string, base: string): string =>
     `The work so far is not merged into "${base}", so this wish builds on its Git branch "${branch}".`,
