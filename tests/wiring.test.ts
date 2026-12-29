@@ -1,0 +1,178 @@
+// The registered mod as a whole: what it passes on, what it does where a handler of its own breaks, and a work from its opening
+// over the check to its end. The first cases go red where mod/index.ts does not pass an event on as it came, runs what lies
+// beneath twice, or records a failure that is Claude Code's own.
+import { type Engine, expect, test } from 'claude-code/testing'
+import { copyTexts } from '../mod/text/folder.ts'
+import { answerFrom, data, faultsIn, inProject, makeCaller, me, started } from './caller.ts'
+import { loadLimit } from './engine.ts'
+
+const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+const model = 'claude-opus-5-6'
+const spawned = {
+  tool_use_id: 'u1',
+  prompt: 'Look at it.',
+  description: 'Check',
+  subagentType: 'orchestra:check',
+  provider,
+  parentModel: model,
+  background: true,
+  fork: false,
+} as const
+const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
+const reported = { agentId: 'a1', subagentType: 'orchestra:check', provider, status: 'completed', text: 'All is well.' } as const
+const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
+const question = {
+  tool: 'AskUserQuestion',
+  questions: [
+    { question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Red', description: 'The first' }] },
+  ],
+} as const
+
+test(
+  "what breaks beneath a hook is Claude Code's own: it is run once and is no fault",
+  { timeoutMs: loadLimit },
+  async ($, on) => {
+    const engine = makeCaller()
+    answerFrom(engine, on, ['session.start', 'session.end'])
+    const runs: Record<string, number> = {}
+    const broken = (event: string) => () => {
+      runs[event] = (runs[event] ?? 0) + 1
+      return Promise.reject(new Error(`${event} broke beneath`))
+    }
+    on('session.start', broken('session.start'))
+    on('session.end', broken('session.end'))
+    on('session.compact', broken('session.compact'))
+    on('tool.call', broken('tool.call'))
+    on('tool.check', broken('tool.check'))
+    on('classic.PermissionRequest', broken('classic.PermissionRequest'))
+    on('classic.UserPromptSubmit', broken('classic.UserPromptSubmit'))
+    on('turn.complete', broken('turn.complete'))
+    on('agent.spawn', broken('agent.spawn'))
+    on('agent.report', broken('agent.report'))
+    on('vcs.isolate', broken('vcs.isolate'))
+
+    const raised: readonly (readonly [string, () => Promise<unknown>])[] = [
+      ['session.start', () => $.session.start(started)],
+      ['tool.call', () => $.tool.call({ tool: 'Agent', description: 'Build', prompt: 'Look at it.' })],
+      ['tool.call', () => $.tool.call({ tool: 'Bash', command: 'ls' })],
+      ['tool.call', () => $.tool.call(question as unknown as Parameters<Engine['tool']['call']>[0])],
+      ['tool.check', () => $.tool.check({ tool: 'Read', input: { file_path: '/shop/a.txt' }, agentId: 'a1' })],
+      ['tool.check', () => $.tool.check({ tool: 'Bash', input: { command: 'ls' } })],
+      ['classic.PermissionRequest', () => $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} })],
+      ['classic.UserPromptSubmit', () => $.classic.UserPromptSubmit({ prompt: 'go on' })],
+      ['turn.complete', () => $.turn.complete(turnEnd)],
+      [
+        'session.compact',
+        () => $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'Before.', toolUses: [] }] }),
+      ],
+      ['agent.spawn', () => $.agent.spawn(spawned)],
+      ['vcs.isolate', () => $.vcs.isolate(isolated)],
+      ['agent.report', () => $.agent.report(reported)],
+      ['session.end', () => $.session.end({ reason: 'clear', sessionId: me, resume: { id: me } })],
+    ]
+    for (const [event, raise] of raised) {
+      runs[event] = 0
+      const isFailed = await raise().then(
+        () => false,
+        () => true,
+      )
+      expect([event, isFailed, runs[event], faultsIn(engine)]).toEqual([event, true, 1, []])
+    }
+  },
+)
+
+test(
+  'an action goes on once past a handler that breaks, but for the copy of an agent',
+  { timeoutMs: loadLimit },
+  async ($, on) => {
+    const engine = makeCaller({ work: {} })
+    // What the look for the work of this conversation needs.
+    engine.$.session.id = () => Promise.reject(new Error('planted'))
+    answerFrom(engine, on)
+    const reached: string[] = []
+    on('tool.call', (_$, e) => (reached.push(e.tool), { result: 'done' }))
+    on('agent.spawn', () => (reached.push('agent.spawn'), { model, agentId: 'a1' }))
+    on('vcs.isolate', () => (reached.push('vcs.isolate'), { deny: 'It makes none.' }))
+    expect(
+      (await $.tool.call({ tool: 'Agent', description: 'Check', prompt: 'Look.', subagent_type: 'orchestra:check' })).result,
+    ).toBe('done')
+    expect(await $.agent.spawn(spawned)).toMatchObject({ agentId: 'a1' })
+    expect(await $.vcs.isolate(isolated)).toEqual({ deny: copyTexts.broke })
+    expect(reached).toEqual(['Agent', 'agent.spawn'])
+  },
+)
+
+test(
+  'a work goes from its opening over a check in a copy of its own, and a second look at a new commit, to its end',
+  { timeoutMs: loadLimit },
+  async ($, on) => {
+    const engine = inProject(makeCaller())
+    const { made, agents, record } = engine
+    answerFrom(engine, on)
+    const copy = '/shop/.claude/worktrees/agent-a1'
+    on('tool.call', { tool: 'Agent' }, () => ({ result: 'started' }))
+    on('agent.report', (_$, e) => ({ text: e.text }))
+    // As Claude Code does, which asks for the copy as it starts an agent, and not as one goes on.
+    on('agent.spawn', async (_$, e) => {
+      if (e.resume === undefined) expect(await $.vcs.isolate(isolated)).toMatchObject({ path: copy, branch: 'worktree-agent-a1' })
+      agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'running' })
+      return { model, agentId: 'a1' }
+    })
+    const call = async (name: string, fields: object = {}) => {
+      const { result, deny } = await $.tool.call({ tool: `mcp__orchestra__${name}`, ...fields } as unknown as Parameters<
+        Engine['tool']['call']
+      >[0])
+      return deny ?? String(result)
+    }
+    const answer = async (text: string) => {
+      await $.agent.report({ ...reported, text })
+      agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'idle' })
+      await $.turn.start({ text: '', turnId: 't2' })
+    }
+
+    const first = made.commitOf('main')
+    const opened = await call('open', { work: 'shop', agreed: 'Build a till.' })
+    const order = JSON.parse(opened.slice(opened.indexOf('{'), opened.lastIndexOf('}') + 1)) as { readonly isolation?: string }
+    expect(order).toMatchObject({ subagent_type: 'orchestra:check', isolation: 'worktree' })
+    expect(engine.files.get(`${data}/works/shop/answers.jsonl`)).toContain('Build a till.')
+
+    engine.files.set('/shop/till.ts', 'one')
+    made.run('/shop', ['add', '-A'])
+    made.run('/shop', ['commit', '-m', 'till'])
+    const second = made.commitOf('main')
+    expect(await call('end')).toContain('Nobody has checked this work')
+    expect(
+      (await $.tool.call({ tool: 'Agent', description: 'Check', prompt: 'Look.', subagent_type: 'orchestra:check' })).deny,
+    ).toContain('worktree')
+
+    await $.agent.spawn(spawned)
+    expect(await call('end')).toContain('still checking')
+    await answer('The till is wrong.')
+    engine.files.set('/shop/till.ts', 'two')
+    made.run('/shop', ['commit', '-am', 'mended'])
+    const third = made.commitOf('main')
+    await $.agent.spawn({ ...spawned, tool_use_id: 'u2', resume: { agentId: 'a1' } })
+    expect(engine.files.get(`${copy}/till.ts`)).toBe('two')
+    await answer('All is well.')
+
+    const [check] = record().checks
+    expect(record().from).toBe(first)
+    expect(check).toMatchObject({
+      agentId: 'a1',
+      errand: 'all',
+      looks: [
+        { commit: second, status: 'completed' },
+        { commit: third, status: 'completed' },
+      ],
+    })
+    expect(check?.looks.map(({ answeredAt }) => answeredAt === null)).toEqual([false, false])
+    expect(engine.files.get(`${data}/works/shop/reports/a1.1.md`)).toBe('The till is wrong.\n')
+    expect(await call('end')).toContain('One fresh agent checked it')
+    expect([record().endedAt === null, engine.files.has(`${copy}/till.ts`), made.commitOf('worktree-agent-a1')]).toEqual([
+      false,
+      false,
+      null,
+    ])
+    expect(faultsIn(engine)).toEqual([])
+  },
+)
