@@ -62,7 +62,8 @@ A project can have a command that says whether all is well, such as its tests. I
 ```
 
 - **It runs only after your yes** in a dialog that shows it as it stands. The yes counts for this folder and until the command
-  is changed; to take it back, tell Claude. After a no the work ends without it, and Claude tells you so.
+  is changed; to take it back, delete its entry in [`approvals.json`](state.md#where-the-files-are). After a no the work ends
+  without it, and Claude tells you so.
 - **It runs with your rights** in your folder, on Windows through the Bash of Git for Windows, and in Claude Code's
   [sandbox](https://code.claude.com/docs/en/sandboxing) where that is on. A permission rule of yours that forbids the command
   counts here too. It has no time limit.

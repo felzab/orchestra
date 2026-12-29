@@ -163,7 +163,7 @@ conversation.
 
 **On another computer** a work is not there by itself. Copy two folders to the same places there: your project's, and
 the work's own in `works`, [where orchestra keeps its files](state.md#where-the-files-are). If the project lies in another
-place there, [tell orchestra the new one](state.md#the-projects-folder-was-moved-or-renamed). Then type `/orchestra:start`.
+place there, [write the new one into the work](state.md#the-projects-folder-was-moved-or-renamed). Then type `/orchestra:start`.
 
 **With another Claude account** the work stays yours:
 

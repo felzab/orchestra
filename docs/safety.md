@@ -4,7 +4,7 @@
 
 Claude changes files in the folder you open, after your yes; a change of a few words needs none. Where the folder has no Git
 yet, orchestra sets it up first, once you said yes to that, so that earlier versions can come back. Files that look
-private, such as `.env`, those you forbade Claude and very large ones are left out of it, and Claude names them to you.
+private, such as `.env`, those you forbade Claude and those above 100 MB are left out of it, and Claude names them to you.
 
 Orchestra keeps its own notes [outside your project](state.md#where-the-files-are), in plain text: what you wrote and
 answered while it worked, in your own words, and what the agents reported. They stay until you delete them. Keys of a known

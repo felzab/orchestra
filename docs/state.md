@@ -19,7 +19,7 @@ folder of its own, and so a folder of orchestra's of its own. The folder stays w
 | File | What it holds |
 | --- | --- |
 | `my-settings.json` | The settings you changed. [What each does](configuration.md#the-settings) |
-| `approvals.json` | Your yes to the command of a project. Without the file you are asked again |
+| `approvals.json` | Your yes to the command of a project, an entry for each. Without its entry you are asked again |
 | `faults.jsonl` | The faults orchestra had itself, a line each, for a report you may want to send |
 | `works/<name>/` | One folder for each work, a task you gave with `/orchestra:start` |
 
@@ -45,7 +45,9 @@ Nothing of this is deleted by itself. A file with `.tmp-` in its name is left ov
 - **Copies of the project in `.claude/worktrees/`,** one for each agent that checks. They go when the work ends, and Claude
   names one that stays. Have Claude remove it, together with its Git branch: on Windows, deleting such a copy by hand can
   empty a folder that a link in it leads to.
-- **The line `.claude/worktrees/` in `.git/info/exclude`,** which keeps those copies out of your versions. You can delete it.
+- **Lines in `.git/info/exclude`,** which keep files out of your versions: `.claude/worktrees/` for those copies, and where
+  orchestra set Git up, the names of files that hold passwords or keys and each file it left out. Delete the line of a file
+  that you want in your versions.
 - **`.claude/orchestra/config.json`,** if the project was given [a check of its own](configuration.md#the-projects-own-check).
   Delete the file, and the project has none.
 
@@ -74,11 +76,12 @@ named, and save it as UTF-8, the usual form of a text file.
 
 ## The project's folder was moved or renamed
 
-Orchestra knows a work by the folder it belongs to. Open a conversation in the new place, type `/orchestra:start` and tell
-Claude where the folder was. Claude then writes the new place into the work.
+Orchestra knows a work by the folder it belongs to. Type `/orchestra:start` in the new place, and Claude names the work whose
+folder is gone. Give the folder its old name and place back, or have a new work go on in the new one with what you asked for
+and answered.
 
-By hand: in the `work.json` of each work of that folder, write the new path behind `"folder"`, whole and with forward slashes,
-as in `"C:/Users/ada/shop"`, with upper and lower case as the folders have them.
+To go on with the old work itself in the new place, write the new path behind `"folder"` in its `work.json`, whole and with
+forward slashes, as in `"C:/Users/ada/shop"`, with upper and lower case as the folders have them.
 
 ## Take a work away
 
