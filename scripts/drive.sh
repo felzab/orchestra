@@ -133,7 +133,8 @@ case $2 in
   all)
     # First, since without the mod a command of orchestra's would reach a model as a prompt.
     expect 0 bash "$here/candidate.sh" "$folder/loaded" loaded
-    expect 0 run "$folder" '/orchestra:do status'
+    # In the same folder, since each run works in `work` of its own, which here is the proof of that name.
+    expect 0 run "$folder/loaded" '/orchestra:do status'
     # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
     for proof in install beside workspace doctor blocked render work; do
       echo "== $proof"
