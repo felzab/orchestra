@@ -68,7 +68,7 @@ async function takeAway($: EngineInterface, scope: Scope, agentId: string): Prom
  * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system. The listing's `isLink`
  * tells one, and nothing behind it is looked at. It throws where a folder cannot be looked through.
  */
-export async function linksIn($: EngineInterface, tree: string): Promise<readonly string[]> {
+async function linksIn($: EngineInterface, tree: string): Promise<readonly string[]> {
   if ((await $.session.info()).platform !== 'windows') return []
   const links: string[] = []
   // Installed packages hold thousands of folders, and one after another they keep the person waiting for a minute.

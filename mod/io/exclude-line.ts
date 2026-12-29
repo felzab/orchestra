@@ -42,28 +42,22 @@ async function addLines($: EngineInterface, scope: Scope, lines: readonly string
     const noted = await noteWritten($, scope, 'excludeLine', path, line)
     if (noted.kind !== 'written') return noted
   }
-  return changeExclude($, path, (before) => {
-    const added = missingIn(before, lines).map((line) => `${line}\n`)
-    return added.length === 0 ? null : [before, before === '' || before.endsWith('\n') ? '' : '\n', ...added].join('')
-  })
+  return writeLines($, path, lines)
 }
 
 /**
- * Changes a repository's exclude file, where `change` gets an empty text for none and answers `null` to leave it. It is
- * written in its place, since the rename by which orchestra's own files are changed would leave it to its owner alone,
- * and git then warns in each call of another user of the repository.
+ * Reads the file anew, since somebody may have changed it while the lines were noted. It is written in its place: the
+ * rename by which orchestra's own files are changed would leave it to its owner alone, and git then warns in each call of
+ * another user of the repository.
  */
-export async function changeExclude(
-  $: EngineInterface,
-  path: string,
-  change: (old: string) => string | null,
-): Promise<Written> {
+async function writeLines($: EngineInterface, path: string, lines: readonly string[]): Promise<Written> {
   const old = await readText($, path)
   if (old.kind === 'unreadable') return old
-  const text = change(old.kind === 'found' ? old.value : '')
-  if (text === null) return { kind: 'written' }
+  const before = old.kind === 'found' ? old.value : ''
+  const added = missingIn(before, lines).map((line) => `${line}\n`)
+  if (added.length === 0) return { kind: 'written' }
   try {
-    await $.fs.write(path, text)
+    await $.fs.write(path, [before, before === '' || before.endsWith('\n') ? '' : '\n', ...added].join(''))
     return { kind: 'written' }
   } catch (error) {
     if (!/ failed: (?:EPERM|EBUSY|EACCES)/.test(String(error))) throw error

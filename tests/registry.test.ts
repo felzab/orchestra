@@ -40,7 +40,6 @@ test('each operation touches and is called by what the design says', () => {
     ['stop', 'outside the work', ['coordinator'], true],
     ['gate', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
-    ['remove', 'outside the work', ['person'], false],
     ['render', 'nothing', ['coordinator'], true],
     ['issue', 'nothing', ['coordinator'], true],
   ])

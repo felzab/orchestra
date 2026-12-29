@@ -22,7 +22,7 @@ export async function removeFolder($: EngineInterface, path: string): Promise<re
 }
 
 /** Deletes a file, a link or an empty folder, and finds `full` for a folder that holds something, which stays. */
-export function removeAlone($: EngineInterface, path: string): Promise<Found<'gone' | 'full'>> {
+function removeAlone($: EngineInterface, path: string): Promise<Found<'gone' | 'full'>> {
   const removal = $.fs.remove(path).then(
     () => 'gone' as const,
     (error: unknown) => {

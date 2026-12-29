@@ -56,9 +56,8 @@ A part of a name in angle brackets differs from file to file:
 
 ### Beside the works
 
-`/orchestra:remove`, typed alone, deletes all of these and every work, once you said yes. Its question
-can show you the whole list first. `my-settings.json` and `policies/` go only with "Delete everything".
-The note in `written/` on a repository that orchestra set up stays while that repository stands.
+`/orchestra:remove`, typed alone, deletes all of these and every work, once you said yes. `my-settings.json`,
+`policies/` and `written/` go only with "Delete everything".
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
@@ -250,22 +249,12 @@ $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UT
 
 ## A work is to go altogether
 
-Type `/orchestra:remove work=<work>`, or `/orchestra:remove` alone for everything orchestra keeps on this
-computer. It shows what would go and what stays, asks once, and deletes nothing while an agent of the work
-is at work. Nothing brings back what is deleted. Where something could not be deleted, type the same
-command again: the work's `work.json` goes last, so orchestra still finds the rest.
+Type `/orchestra:remove <work>`, or `/orchestra:remove` alone for everything orchestra keeps on this computer. Claude
+shows you what would go and what stays, asks once, and then deletes it. Nothing brings it back. Where something
+could not be deleted, type the same command again.
 
-Without the command, as where you have uninstalled orchestra:
-
-1. Close the work's conversations.
-2. Delete the file in `held/` whose `work` is this work, and each file in `started/` whose `work` is this
-   work.
-3. Delete the folder of the work's name under the cache root, and at last the one under the data root.
-
-What agents left in the project stays either way. `git worktree list`, typed in the project's folder, names
-their copies of it, and `git branch` their branches, each named `worktree-agent-` and an id. The command says how
-to delete each of them. Without it, look for them before you delete the work, since its folder `agents/` says which
-are its own.
+Where you have uninstalled orchestra already, the steps are the same: they stand in
+[the page the command gives Claude](../skills/remove/SKILL.md). Follow them yourself, or have Claude follow them.
 
 ## Where orchestra does not load
 

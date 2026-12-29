@@ -119,8 +119,8 @@ orchestra, and the answer says so. Of a large work both say when it began and ho
 and Claude names a rough end: by itself after `/orchestra:estimate`, otherwise when you ask how long it
 still takes.
 
-What a command prints itself is English, also the question of `/orchestra:remove`. Ask Claude in your own
-words, such as "How far is the work?", and it answers in your language.
+What a command prints itself is English. Ask Claude in your own words, such as "How far is the work?", and it answers
+in your language.
 
 A command that you type while Claude is working waits until it has finished its turn. To know sooner, just
 ask. Your phone shows no list of commands, so type each one out whole.

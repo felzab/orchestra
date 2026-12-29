@@ -481,8 +481,9 @@ in WSL; a Mac whose disk tells case apart was not tried). Used in: `mod/io/works
 `$.fs.list` gives `isLink: true` for a junction, and `$.fs.stat` calls it a folder. A walk that went by the list left
 the target's 5 files, and one that went by `stat` emptied it. `$.fs.remove` takes the junction alone, and rejects on a
 folder that holds something. `git worktree remove` empties the target of an ignored junction, as `node_modules` can be,
-and ends with 0. Claude Code's own removal of a worktree leaves it whole (2.1.352 on Windows). Used in:
-`mod/io/remove-folder.ts`, `mod/io/remove-tree.ts`, `mod/ops/remove.ts`.
+and ends with 0. Claude Code's own removal of a worktree leaves it whole, and so do `rm -rf` in Git Bash and
+`Remove-Item -Recurse` in PowerShell 5.1 (2.1.352 on Windows). Used in: `mod/io/remove-folder.ts`,
+`mod/io/remove-tree.ts`, `skills/remove/SKILL.md`.
 
 ### The words of a call that fails
 

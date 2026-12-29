@@ -12,7 +12,6 @@ import { gate } from './gate.ts'
 import { issue } from './issue.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
-import { remove } from './remove.ts'
 import { render } from './render.ts'
 import { rule } from './rule.ts'
 import { settle } from './settle.ts'
@@ -38,7 +37,6 @@ function operations($: EngineInterface): readonly Operation[] {
     stop($),
     gate($),
     end($),
-    remove($),
     render($),
     issue($),
   ]

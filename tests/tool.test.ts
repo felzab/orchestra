@@ -16,9 +16,9 @@ test('an agent is refused every tool of orchestra', async () => {
 })
 
 test('the coordinator is refused what the person alone may call', async () => {
-  const remove = { ...fromCoordinator, tool: toolOf('remove') } as ToolCallInput
-  const { deny = '' } = (await answerTool(makeCaller().$, remove, run)) ?? {}
-  expect(deny).toContain('The person can type /orchestra:do remove.')
+  const away = { ...fromCoordinator, tool: toolOf('away') } as ToolCallInput
+  const { deny = '' } = (await answerTool(makeCaller().$, away, run)) ?? {}
+  expect(deny).toContain('The person can type /orchestra:do away.')
 })
 
 test('a tool answers with the text, also where another plugin gives the words that consent to it', async () => {
