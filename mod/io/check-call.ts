@@ -4,7 +4,6 @@ import { isAnswered, reportsOf } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { answersFile, type Check, messageFile, type Work } from '../core/work.ts'
 import { checkTexts } from '../text/check.ts'
-import { findAgent } from './agents.ts'
 import { commitAt } from './git.ts'
 import { readSettings } from './settings.ts'
 import { workFolder } from './store.ts'
@@ -40,17 +39,13 @@ export async function callToCheck(
   return JSON.stringify(call, null, 2)
 }
 
-/**
- * Whether somebody fresh goes out in place of an agent that has checked: where its conversation costs more to wake, and where
- * Claude Code does not list it, as in a conversation that never started it, where nobody has seen a message arrive.
- */
-export async function isToBeReplaced($: EngineInterface, { agentId, errand, looks }: Check): Promise<boolean> {
-  const answeredAt = looks.at(-1)?.answeredAt ?? null
+/** Whether somebody fresh goes out in place of an agent that has checked: where it costs more to wake, or cannot be reached. */
+export async function isToBeReplaced($: EngineInterface, { errand, startedIn, looks }: Check): Promise<boolean> {
+  const { answeredAt = null, tokens = null } = looks.at(-1) ?? {}
   // Whoever read how the work is made is asked about their own points, which nobody else knows.
   if (errand === 'made' || answeredAt === null) return false
-  const listed = await findAgent($, agentId)
-  if (listed === undefined) return true
-  return listed.tokenCount > mostToWake && (await $.clock.now()) - Date.parse(answeredAt) > staysFor
+  if (startedIn !== (await $.session.id())) return true
+  return (tokens ?? 0) > mostToWake && (await $.clock.now()) - Date.parse(answeredAt) > staysFor
 }
 
 /** The call of somebody fresh in place of one who has checked, who takes its reports. `hasMessage` is whether a message to that one was kept. */

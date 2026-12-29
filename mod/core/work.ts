@@ -10,6 +10,8 @@ export interface Check {
   readonly errand: 'all' | 'harm' | 'made'
   /** The agent whose place this one took, whose next look is this one's first, or `null`. */
   readonly inPlaceOf: string | null
+  /** The conversation that sent it out. In another one nobody has seen a message reach it. */
+  readonly startedIn: string
   readonly looks: readonly Look[]
 }
 
@@ -21,6 +23,8 @@ export interface Look {
   readonly answeredAt: string | null
   /** How its last turn ended, or `null` before that. One that failed or was stopped has looked at nothing. */
   readonly status: 'completed' | 'failed' | 'stopped' | null
+  /** How many tokens its conversation held at its answer, or `null` before that and where Claude Code named none. */
+  readonly tokens: number | null
 }
 
 export type Level = 'simple' | 'thorough' | 'unchecked'

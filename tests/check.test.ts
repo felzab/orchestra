@@ -3,23 +3,20 @@ import { expect, test } from 'claude-code/testing'
 import type { Changes } from '../mod/core/changed-lines.ts'
 import { type Due, dueOf } from '../mod/core/check.ts'
 import type { Check, Work } from '../mod/core/work.ts'
-import { workRecord } from './caller.ts'
+import { checkRecord, lookRecord, workRecord } from './caller.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 0, 2, 4, minute)).toISOString()
 
 /** When it was asked, the commit it stood on, and whether it answered. */
 type Asked = readonly [minute: number, commit: string, isAnswered?: false]
 
-const check = (agentId: string, errand: Check['errand'], looks: readonly Asked[], inPlaceOf: string | null = null): Check => ({
-  agentId,
-  errand,
-  inPlaceOf,
-  looks: looks.map(([minute, commit, isAnswered]) =>
-    isAnswered === false
-      ? { askedAt: at(minute), commit, answeredAt: null, status: 'failed' }
-      : { askedAt: at(minute), commit, answeredAt: at(minute + 1), status: 'completed' },
-  ),
-})
+const check = (agentId: string, errand: Check['errand'], asked: readonly Asked[], inPlaceOf: string | null = null): Check => {
+  const looks = asked.map(([minute, commit, isAnswered]) => {
+    const ended = isAnswered === false ? ({ answeredAt: null, status: 'failed' } as const) : { answeredAt: at(minute + 1) }
+    return lookRecord({ askedAt: at(minute), commit, ...ended })
+  })
+  return checkRecord({ agentId, errand, inPlaceOf, looks })
+}
 const changes = (lines: number): Changes => ({ files: lines === 0 ? 0 : 1, lines, hasUncounted: false })
 
 /** `since` is what nobody has looked at, and `checked` what the last fresh check had to look at, in lines. */

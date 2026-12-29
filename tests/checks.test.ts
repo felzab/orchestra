@@ -1,12 +1,13 @@
 // What is written down of an agent that checks, as Claude Code tells of it.
 import type { AgentReportInput, AgentSpawnInput, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Work } from '../mod/core/work.ts'
+import type { Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
+import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { data, inProject, makeCaller } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller } from './caller.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const spawned: AgentSpawnInput = {
@@ -75,6 +76,21 @@ test('an agent that failed, was stopped or handed over nothing has looked at not
   }
 })
 
+test('an agent has answered once it ended, also where Claude Code lists it no longer, and one of an earlier process has not', async () => {
+  const { $, agents, report, looks, record } = checked()
+  await sendAgent($, spawned, started)
+  agents.push({ id: 'a1', type: 'orchestra:check', status: 'running', tokenCount: 120_000 })
+  await report('The till is right.')
+  expect((await settleLooks($, record())).checks[0]?.looks).toMatchObject([{ answeredAt: null, tokens: 120_000 }])
+  agents.splice(0)
+  await settleLooks($, record())
+  expect(looks()[0]?.answeredAt).not.toBe(null)
+
+  const earlier = checked({ checks: [checkRecord({ agentId: 'a9', looks: [lookRecord({ answeredAt: null })] })] })
+  await settleLooks(earlier.$, earlier.record())
+  expect(earlier.looks()[0]?.answeredAt).toBe(null)
+})
+
 test('the errand of an agent is told by the line behind its order, and no other agent is written down', async () => {
   for (const [line, errand] of [
     ['', 'all'],
@@ -92,15 +108,14 @@ test('the errand of an agent is told by the line behind its order, and no other 
 
 /** A message of Claude's to an agent that has ended. */
 const messaged: AgentSpawnInput = { ...spawned, prompt: 'Try the till again.', resume: { agentId: 'a1' } }
-const at = '2026-01-02T03:05:00.000Z'
-const lookAt = (commit: string | null) => ({ askedAt: at, commit, answeredAt: at, status: 'completed' }) as const
+const at = '2026-01-02T03:04:00.000Z'
 
 /** A project whose last commit came behind the look of an agent that has its copy. */
-function corrected(errand: 'all' | 'harm' = 'all', answeredAt: string | null = at) {
+function corrected(errand: 'all' | 'harm', change: Partial<Look>) {
   const engine = checked()
   const { made, files } = engine
   made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
-  const checks = [{ agentId: 'a1', errand, inPlaceOf: null, looks: [{ ...lookAt(made.commitOf('main')), answeredAt }] }]
+  const checks = [checkRecord({ errand, looks: [lookRecord({ commit: made.commitOf('main'), ...change })] })]
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...engine.record(), checks }))
   files.set('/shop/till.ts', 'one')
   made.run('/shop', ['add', 'till.ts'])
@@ -110,8 +125,8 @@ function corrected(errand: 'all' | 'harm' = 'all', answeredAt: string | null = a
 
 test('a message has the agent look again at the last commit, which its copy stands on by then', async () => {
   // Nobody has written down yet that it answered, which only its last look can be told.
-  const { $, agents, looks, made } = corrected('all', null)
-  agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle', tokenCount: 90_000 })
+  const { $, agents, looks, made } = corrected('all', { answeredAt: null })
+  agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
   const copy = () => made.run('/shop/.claude/worktrees/agent-a1', ['rev-parse', 'HEAD']).stdout.trim()
   let seen = ''
   await sendAgent($, messaged, () => {
@@ -125,7 +140,7 @@ test('a message has the agent look again at the last commit, which its copy stan
 
 test('a message to an agent that costs more to wake is kept for a new one, whose call takes its place', async () => {
   for (const errand of ['all', 'harm'] as const) {
-    const { $, files, record } = corrected(errand)
+    const { $, files, record } = corrected(errand, { answeredAt: '2026-01-02T02:00:00.000Z', tokens: 200_000 })
     const isStarted: string[] = []
     const answer = await sendAgent($, messaged, () => {
       isStarted.push('a1')
@@ -144,7 +159,7 @@ test('a message to an agent that costs more to wake is kept for a new one, whose
 test('a question on what an agent found goes to it, since nothing changed that anybody else could look at', async () => {
   const { $, files, record, made } = checked()
   made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
-  const checks = [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [lookAt(made.commitOf('main'))] }]
+  const checks = [checkRecord({ looks: [lookRecord({ commit: made.commitOf('main'), answeredAt: '2026-01-02T02:00:00.000Z', tokens: 200_000 })] })]
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), checks }))
   expect(await sendAgent($, messaged, started)).toMatchObject({ agentId: 'a1' })
 })

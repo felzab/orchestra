@@ -3,12 +3,12 @@ import { expect, test } from 'claude-code/testing'
 import { makeCopy } from '../mod/io/make-tree.ts'
 import { removeCopies } from '../mod/io/remove-tree.ts'
 import { copyTexts } from '../mod/text/folder.ts'
-import { inProject, makeCaller, workRecord } from './caller.ts'
+import { checkRecord, inProject, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const copyOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 const workOf = (...ids: readonly string[]) =>
-  workRecord({ checks: ids.map((agentId) => ({ agentId, errand: 'all', inPlaceOf: null, looks: [] })) })
+  workRecord({ checks: ids.map((agentId) => checkRecord({ agentId })) })
 
 /** A project on Windows with the copies of these agents, each with a link to installed packages in it. */
 async function project(...ids: readonly string[]) {

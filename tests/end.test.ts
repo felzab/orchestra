@@ -4,7 +4,7 @@ import type { Check, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { data, inProject, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 0, 2, 4, minute)).toISOString()
@@ -26,13 +26,10 @@ function built(counts: readonly number[], make: (commits: readonly string[]) => 
   state.set('heldWork', 'shop')
   return { ...engine, commits }
 }
-const check = (agentId: string, change: Partial<Check>, ...commits: readonly (string | undefined)[]): Check => ({
-  agentId,
-  errand: 'all',
-  inPlaceOf: null,
-  looks: commits.map((commit = '', index) => ({ askedAt: at(index), commit, answeredAt: at(index), status: 'completed' })),
-  ...change,
-})
+const check = (agentId: string, change: Partial<Check>, ...commits: readonly (string | undefined)[]): Check => {
+  const looks = commits.map((commit = '', index) => lookRecord({ askedAt: at(index), commit, answeredAt: at(index) }))
+  return checkRecord({ agentId, looks, ...change })
+}
 /** The call in a text, as Claude makes it. */
 const callIn = (text: string) =>
   JSON.parse(text.slice(text.indexOf('{'))) as { readonly prompt: string; readonly isolation?: string; readonly model?: string }
@@ -66,19 +63,19 @@ test('each thing that is still to be looked at is asked for in its own way', asy
   expect(callIn(missing.text).prompt.endsWith(checkTexts.missingHarm)).toBe(true)
 })
 
-test('whoever knows the work gets one message, and somebody fresh goes in the place of one that is not listed', async () => {
-  const ways = [
-    ['correction', built([3, 60], ([, one]) => ({ checks: [check('a1', {}, one)] }))],
-    ['wish', built([3, 60], ([, one]) => ({ wishAt: at(5), checks: [check('a1', {}, one)] }))],
-  ] as const
-  for (const [kind, { $, agents, commits }] of ways) {
+test('whoever knows the work gets one message, and somebody fresh goes in the place of one that another conversation sent', async () => {
+  for (const [kind, wish] of [
+    ['correction', {}],
+    ['wish', { wishAt: at(5) }],
+  ] as const) {
+    const sentBy = (startedIn: string) => built([3, 60], ([, one]) => ({ ...wish, checks: [check('a1', { startedIn }, one)] }))
+    const { $, commits } = sentBy('another')
     const fresh = (await end($, {})).text
     expect(callIn(fresh).prompt.split('\n').at(-1)).toBe(
       checkTexts.inPlace('a1', [`${data}/works/shop/reports/a1.1.md`], null),
     )
     expect(callIn(fresh).prompt).toContain(`commit ${commits[1] ?? ''}.`)
-    agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle', tokenCount: 90_000 })
-    const { text } = await end($, {})
+    const { text } = await end(sentBy(me).$, {})
     expect(text).toBe(
       kind === 'correction'
         ? checkTexts.correctionNotSeen('a1', 60)

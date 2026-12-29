@@ -3,10 +3,9 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { status } from '../mod/ops/status.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { data, inProject, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 
 const at = '2026-01-02T04:00:00.000Z'
-const look = { askedAt: at, commit: 'c1', answeredAt: at, status: 'completed' } as const
 
 function folder(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
   const records = works.map((change) => {
@@ -36,8 +35,8 @@ test('it says how the work stands, what the person has to do and what comes next
 test('a stop stands among what the person has to do, and an agent at work among what comes next', async () => {
   const stopped = await folder([{ stoppedAt: at }]).say()
   expect([stopped.includes(`1. ${statusTexts.isStopped}`), stopped.at(-1)]).toEqual([true, statusTexts.onceDone])
-  const open = { ...look, answeredAt: null, status: null } as const
-  const { agents, say } = folder([{ checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [open] }] }])
+  const looks = [lookRecord({ answeredAt: null, status: null })]
+  const { agents, say } = folder([{ checks: [checkRecord({ looks })] }])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
   expect((await say()).slice(-2)).toEqual([statusTexts.checking(1), statusTexts.onceChecked])
 })
@@ -45,7 +44,7 @@ test('a stop stands among what the person has to do, and an agent at work among 
 test('who checked the work is said with what changed since, and a check that found nobody as none', async () => {
   const { made, files, say } = folder([])
   const checked = (commit: string | null) =>
-    workRecord({ checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [{ ...look, commit }] }] })
+    workRecord({ checks: [checkRecord({ looks: [lookRecord({ askedAt: at, commit, answeredAt: at })] })] })
   const path = `${data}/works/shop/work.json`
   files.set(path, JSON.stringify(checked(made.commitOf('main'))))
   expect(await say()).toContain(statusTexts.checked(1, at, 0, 0))

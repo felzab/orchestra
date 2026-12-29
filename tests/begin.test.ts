@@ -5,7 +5,7 @@ import { wordGitSetUp } from '../mod/io/folder.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { data, inProject, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
@@ -35,8 +35,8 @@ test('a work that waits is named with the file of the answers, and of several no
 })
 
 test('a check that was cut off is said, and one that still runs is not', async () => {
-  const looks = [{ askedAt: ago(5), commit: 'c1', answeredAt: null, status: null }] as const
-  const { say, agents } = folder([{ checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks }] }])
+  const looks = [lookRecord({ answeredAt: null, status: null })]
+  const { say, agents } = folder([{ checks: [checkRecord({ looks })] }])
   expect(await say()).toContain('was cut off before it answered')
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
   expect(await say()).not.toContain('was cut off')

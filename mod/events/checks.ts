@@ -5,9 +5,10 @@ import { branchOf } from '../core/agent-tree.ts'
 import { uncheckedFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
+import { findAgent } from '../io/agents.ts'
 import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
 import { commitAt } from '../io/git.ts'
-import { settleLooks } from '../io/looks.ts'
+import { noteAnswer, settleLooks } from '../io/looks.ts'
 import { bringCopy } from '../io/make-tree.ts'
 import { readTime } from '../io/scope.ts'
 import { changeText, changeWork, findLastWork, findOwnWork, readText, workFolder } from '../io/store.ts'
@@ -107,10 +108,11 @@ async function startCheck(
   if (agentId === undefined) return started
   // The branch of a new copy stands where `makeCopy` began it, also once the agent has moved on.
   const commit = brought ?? (await commitAt($, work.folder, `refs/heads/${branchOf(agentId)}`))
-  const look: Look = { askedAt, commit, answeredAt: null, status: null }
+  const look: Look = { askedAt, commit, answeredAt: null, status: null, tokens: null }
+  const startedIn = await $.session.id()
   await changeWork($, work.name, ({ checks }) => {
     const known = checks.find((one) => one.agentId === agentId)
-    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), looks: [] }
+    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), startedIn, looks: [] }
     return { checks: [...checks.filter((one) => one !== known), { ...check, looks: [...check.looks, look] }] }
   })
   return started
@@ -153,7 +155,11 @@ export async function takeReport($: EngineInterface, { agentId, subagentType, st
   }
   // One that a command of its own woke again may have nothing to add to the report it has given, or be stopped then.
   const hasAnswered = (await readText($, path)).kind === 'found'
-  await changeLook($, work, agentId, () => ({ status: hasAnswered ? 'completed' : status === 'completed' ? 'failed' : status }))
+  const kept = hasAnswered ? 'completed' : status === 'completed' ? 'failed' : status
+  // Claude Code takes an agent off its list about a minute after its end, and the figure goes with it.
+  const tokens = (await findAgent($, agentId))?.tokenCount || null
+  noteAnswer(agentId)
+  await changeLook($, work, agentId, () => ({ status: kept, tokens }))
 }
 
 /** Changes the last look of an agent, where the work has one of it. */

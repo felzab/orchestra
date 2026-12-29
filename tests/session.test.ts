@@ -5,7 +5,7 @@ import type { Work } from '../mod/core/work.ts'
 import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from '../mod/events/session.ts'
 import { wasClearedHere } from '../mod/io/store.ts'
 import { sessionTexts } from '../mod/text/work.ts'
-import { data, makeCaller, me, shownIn } from './caller.ts'
+import { checkRecord, data, lookRecord, makeCaller, me, shownIn } from './caller.ts'
 import { now } from './engine.ts'
 
 const taken: Partial<Work> = { conversations: [me, 'another'], title: 'the till' }
@@ -62,9 +62,8 @@ test('once another conversation has the work, this one says so a single time and
 })
 
 test('a turn of the conversation that holds the work says nothing, and writes down which looks are answered', async () => {
-  const look = { askedAt: '2026-01-02T03:05:00.000Z', commit: 'c1', answeredAt: null, status: 'completed' } as const
   const { $, agents, logged, appended, record } = makeCaller({
-    work: { checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [look] }] },
+    work: { checks: [checkRecord({ looks: [lookRecord({ answeredAt: null })] })] },
   })
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'completed' })
   await beginTurn($)

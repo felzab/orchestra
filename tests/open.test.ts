@@ -4,12 +4,11 @@ import type { Check, Work } from '../mod/core/work.ts'
 import { open, type OpenInput } from '../mod/ops/open.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { data, inProject, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const later = new Date(now + 3_600_000).toISOString()
-const look = { askedAt: later, commit: 'c2', answeredAt: later, status: 'completed' } as const
-const looked: readonly Check[] = [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [look] }]
+const looked: readonly Check[] = [checkRecord({ looks: [lookRecord({ askedAt: later, commit: 'c2', answeredAt: later })] })]
 
 /** What the record holds after `open` was called so, two hours after the work began, and the commit the folder stands on. */
 async function reopen(work: Partial<Work>, input: Omit<OpenInput, 'work'> = {}) {
@@ -79,8 +78,8 @@ test("a name that somebody else's ended work has gets the next number, and one t
 
 test('a later wish goes by one message to the check that this conversation started, and in any other a new one goes out', async () => {
   const wish = async (isStarted: boolean, work: Partial<Work> = {}) => {
-    const { $, agents } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', endedAt: later, checks: looked, ...work } }))
-    if (isStarted) agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle', tokenCount: 90_000 })
+    const checks = looked.map((check) => ({ ...check, startedIn: isStarted ? me : 'another' }))
+    const { $ } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', endedAt: later, checks, ...work } }))
     return (await open($, { work: 'shop' })).text
   }
   const message = checkTexts.sendWish('a1', `${data}/works/shop/answers.jsonl`)
@@ -93,12 +92,14 @@ test('a later wish goes by one message to the check that this conversation start
 })
 
 test('a dear agent is woken within five minutes of its answer and no later', async () => {
-  const asked = async (minutes: number, tokenCount: number) => {
-    const { $, agents } = inProject(makeCaller({ now: Date.parse(later) + minutes * 60_000, work: { endedAt: later, checks: looked } }))
-    agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle', tokenCount })
+  const asked = async (minutes: number, tokens: number | null) => {
+    const checks = [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later, tokens })] })]
+    const { $ } = inProject(makeCaller({ now: Date.parse(later) + minutes * 60_000, work: { endedAt: later, checks } }))
     return (await open($, { work: 'shop' })).text.includes('send a1')
   }
   expect([await asked(4, 200_000), await asked(6, 200_000), await asked(6, 90_000)]).toEqual([true, false, true])
+  // Without a figure it is asked, since it alone knows what it found.
+  expect(await asked(6, null)).toBe(true)
 })
 
 test('what they agreed to is written down', async () => {
