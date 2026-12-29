@@ -172,14 +172,15 @@ export const answersTexts = {
     return note === null ? answer : `${answer}\nNote: ${note}`
   },
   anew: (later: number): string => `not recorded, since round ${String(later)} asks it anew`,
-  unmarked: 'What they left as recommended does not outweigh what they said of it in this conversation.',
+  unmarked: 'What they left as recommended is answered too, unless they said something else of it in this conversation.',
   builtAfter: (later: number): string =>
     `Round ${String(later)} was built since, so look whether something there rests on an earlier answer.`,
   unsent: (count: number): string =>
     `Since then they marked or wrote at ${questions(count)} on the page and did not send it, so that counts for nothing yet.`,
   ending: `Reply here from this, and go on with the work. ${leavePage}`,
   endingOver: `Reply here from this. The work has ended: what these answers ask for beyond it is a later wish of it. ${leavePage}`,
-  again: `These answers are recorded already, so there is nothing to do. ${leavePage}`,
+  again: (page: string, round: number): string =>
+    `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded
@@ -196,8 +197,8 @@ export const answersTexts = {
   /** `call` is what Claude can do in the program's place, and `why` one of the four below. */
   unread: (why: string, call: { readonly tool: string; readonly input: object }): string =>
     `Nothing is recorded yet. The person's answers are kept on their page, and orchestra could not read them there: ${why} Call ` +
-    `${call.tool} with ${JSON.stringify(call.input)}, and then answers with what its field "block" holds. Where that fails ` +
-    `too, tell the person that nothing is lost, and ask for their answers here. ${leavePage}`,
+    `${call.tool} with ${JSON.stringify(call.input)}. What it reads has a text under "block": then call answers with that text, ` +
+    `unchanged, in its field "block". Where that fails too, tell the person that nothing is lost, and ask for their answers here. ${leavePage}`,
   missing: "this conversation has none of Claude Code's page tools.",
   deny: "a permission rule of the person's keeps Claude from reading them.",
   ask: 'a permission rule of theirs wants them to be asked first.',

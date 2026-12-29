@@ -110,7 +110,7 @@ async function record(
   const isNew = ({ number }: AskedItem): boolean => JSON.stringify(kept[number]) !== JSON.stringify(own.answers?.[number])
   const changed = own.answers === null ? own.items : own.items.filter(isNew)
   const since = unsent === 0 ? null : answersTexts.unsent(unsent)
-  if (changed.length === 0) return tell([answersTexts.again, since])
+  if (changed.length === 0) return tell([answersTexts.again(asked.page, own.round), since])
 
   /** The later round that asks an item in the same words, whose answer counts, or `undefined`. */
   const laterOf = (item: AskedItem): number | undefined =>
