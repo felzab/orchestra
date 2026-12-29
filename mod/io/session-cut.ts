@@ -115,6 +115,34 @@ async function isHeldBy($: EngineInterface, folder: string, branch: string, base
 export const baseBelow = (sessions: readonly Session[], standing: string | null): string | null =>
   sessions.find(({ branch, base }) => base !== null && branch === standing)?.base ?? standing
 
+/**
+ * The base below the sessions that were cut one from the other, as a later wish is from work that is not merged. Work goes
+ * into that one, and the branch of an earlier session is deleted once it is merged.
+ */
+export function rootOf(sessions: readonly Session[], base: string | null): string | null {
+  const below = baseBelow(sessions, base)
+  return below === base ? base : rootOf(sessions, below)
+}
+
+/** A branch with commits that the project's own base, `main`, lacks. */
+export interface Ahead {
+  readonly branch: string
+  readonly main: string
+}
+
+/** This branch where it is such a one, and else `null`. */
+export async function findAhead($: EngineInterface, scope: Scope, branch: string | null): Promise<Ahead | null> {
+  const { workspace } = scope.place
+  const main = await findBase($, scope, null, null)
+  if (branch === null || main === null || branch === main.name || (await commitAt($, workspace, `refs/heads/${branch}`)) === null) return null
+  return (await isHeldBy($, workspace, branch, main.ref)) ? null : { branch, main: main.name }
+}
+
+/** The branch that the work of these sessions began on where it was such a one, so that what is built goes back into it. */
+export function findOwnBase($: EngineInterface, scope: Scope, sessions: readonly Session[]): Promise<Ahead | null> {
+  return findAhead($, scope, rootOf(sessions, sessions.findLast(({ base }) => base !== null)?.base ?? null))
+}
+
 /** What became of a switch, with git's words where it did not do all of it. */
 type Switched =
   | { readonly kind: 'done' }

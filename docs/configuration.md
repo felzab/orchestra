@@ -43,7 +43,7 @@ default one.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list that `/orchestra:setup` gives leaves this entry out | a branch's name | the repository's default branch | `project` |
+| `base` | The branch sessions start from, but where your folder stands on one of your own with commits that this one lacks: Claude then says so and starts there. In a repository without a remote its default branch is not known, and the list that `/orchestra:setup` gives leaves this entry out | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on what the work has made | a command, or a list of commands with their paths | none | `project` |
 | `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
 

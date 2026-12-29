@@ -23,7 +23,7 @@ import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readManifest } from '../io/manifest.ts'
-import { findBase, baseBelow } from '../io/session-cut.ts'
+import { type Ahead, baseBelow, findBase, findOwnBase } from '../io/session-cut.ts'
 import { askPull, checkedOut, isOf, isInBase } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
 import { changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
@@ -318,9 +318,10 @@ async function takeBackLeft($: EngineInterface, call: Call, work: string): Promi
 /**
  * The branch of the last session that had one, where its work is not merged, with the base it was cut from. A squashed merge
  * leaves none of its commits in the base, so GitHub is asked first. A branch that is gone from here counts as merged unless
- * GitHub says otherwise, since it is deleted only then.
+ * GitHub says otherwise, since it is deleted only then. `own` is the person's branch that the work goes into, or `null` for
+ * the project's base.
  */
-async function findUnmerged($: EngineInterface, call: Call, sessions: readonly Session[]): Promise<{ readonly branch: string; readonly base: string } | null> {
+async function findUnmerged($: EngineInterface, call: Call, sessions: readonly Session[], own: Ahead | null): Promise<{ readonly branch: string; readonly base: string } | null> {
   const { workspace } = call.place
   const before = sessions.findLast(({ branch }) => branch !== null)
   // The one branch of a project has nothing to be merged into.
@@ -331,7 +332,7 @@ async function findUnmerged($: EngineInterface, call: Call, sessions: readonly S
   const remote = await remoteName($, workspace)
   const pull = remote === null ? null : await askPull($, workspace, branch)
   const tip = await commitAt($, workspace, `refs/heads/${branch}`)
-  const base = (await findBase($, call, null, baseBelow(sessions, await checkedOut($, workspace))))?.name ?? before.base
+  const base = own?.branch ?? (await findBase($, call, null, baseBelow(sessions, await checkedOut($, workspace))))?.name ?? before.base
   if (tip === null) return pull === null || pull.state === 'MERGED' ? null : { branch, base }
   // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
   const isMerged = (pull?.state === 'MERGED' && isOf(pull, tip)) || (await isInBase($, workspace, tip, base, remote))
@@ -345,7 +346,8 @@ function judge($: EngineInterface, call: Call, wanted: Wanted): Promise<Outcome 
 
 /**
  * The workspace of a session whose record is written, or `null` where a write before it did not go through. `before` are the
- * sessions a later wish goes on behind, whose work it builds on where that is not merged and the call names no other base.
+ * sessions a later wish goes on behind. Where the call names no other base, it builds on their work where that is not
+ * merged, and else on the branch it went into.
  */
 async function setUp(
   $: EngineInterface,
@@ -358,11 +360,14 @@ async function setUp(
   if (unsaved !== null) return null
   return step(workSteps.makeWorkspace, async () => {
     const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
-    const unmerged = isOpen ? await findUnmerged($, call, before) : null
-    if (unmerged === null) return makeWorkspace($, call, work, judged)
-    const { branch, base } = unmerged
-    const made = await makeWorkspace($, { ...call, input: { ...call.input, base: branch } }, work, judged)
-    return made.kind === 'goes' ? { ...made, said: [sessionCutTexts.onUnmerged(branch, base), ...made.said] } : made
+    const own = isOpen ? await findOwnBase($, call, before) : null
+    const unmerged = isOpen ? await findUnmerged($, call, before, own) : null
+    const base = unmerged?.branch ?? own?.branch
+    if (base === undefined) return makeWorkspace($, call, work, judged)
+    const made = await makeWorkspace($, { ...call, input: { ...call.input, base } }, work, judged)
+    return made.kind === 'goes' && unmerged !== null
+      ? { ...made, said: [sessionCutTexts.onUnmerged(unmerged.branch, unmerged.base), ...made.said] }
+      : made
   })
 }
 
