@@ -2,6 +2,7 @@ import { lineBreaks } from '../core/one-line.ts'
 import type { Helper, Session, Work } from '../core/records.ts'
 import { type Level, levelOf } from '../core/check.ts'
 import type { Unreadable } from '../core/types.ts'
+import { awayTexts } from './away.ts'
 import { inConversation, moment } from './holder.ts'
 import { storeTexts } from './store.ts'
 
@@ -113,6 +114,12 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** What the person is shown as a new work begins. `isAsked` is whether Claude Code asks them about each command. */
+  begins: (isAsked: boolean): string =>
+    `Before you leave, press "${awayTexts.button.away}" above the message box or type /orchestra:away.` +
+    (isAsked
+      ? ' Claude Code will often ask for your permission: it asks less once you choose "Auto" under the message box, or by Shift+Tab in a terminal.'
+      : ''),
   /** Behind it, where another work or folder had the name. */
   nameTaken: (given: string, name: string): string =>
     `The name "${given}" was taken already, so this work is named "${name}". Call it by that name from now on.`,

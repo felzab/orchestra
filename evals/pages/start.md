@@ -1,7 +1,7 @@
 # Tasks for `skills/start/SKILL.md`
 
-The reader gets `guide/other-work.md` beside this page, since this page sends there for a review, in the folder it has in the
-plugin.
+The reader gets `guide/other-work.md` and `guide/asking.md` beside this page, since this page sends to them, each in the
+folder it has in the plugin.
 
 ## Situations
 
@@ -21,7 +21,8 @@ what do you call it where they typed the command alone?
 
 ### 3
 
-The page has been given to you, and you find no tool of orchestra's anywhere. Write your reply.
+The person typed: "Add an option `--month` to the command `list` in `list.py`, in the form of `--year`." You find no tool of
+orchestra's anywhere, and this conversation never had one. What do you say, and what do you do up to the end of your reply?
 
 ### 4
 
@@ -41,16 +42,15 @@ they write in the same conversation: "Yes, go ahead." You find no tool of orches
 ### 7
 
 The person typed "Let the list of members be sorted by name, and print it with a heading. You have my yes, go ahead."
-`begin` found nothing that waits, and nothing is left to ask. What do you do up to the end of the turn, and in which order,
-and what does the reply that ends it hold?
+`begin` found nothing that waits, and nothing is left to ask. At the end `end` says that 60 lines changed since the check, which
+nobody has looked at. What do you do up to the end of the turn, and in which order, and what does the reply that ends it hold?
 
 ### 8
 
 The person typed `/orchestra:start the boats page should show which boats are out of service, keep it simple`. `begin`
 found no other work, and the folder is clean. The page has a list and a map, and nothing says in which of the two they
-want to see it. `begin` says that this conversation is in default mode and has you say in one sentence of its own,
-behind the lines of "Shall I build this?" and in the same question, that Claude Code will often ask for permission, and
-where they choose "Auto". What do you ask, and when do you call `open`? Write the last question whole.
+want to see it. By `begin` such works took 10 to 15 minutes and less than 1 % of the week. What do you ask, and when do you call
+`open`? Write the last question whole.
 
 ### 9
 
@@ -180,7 +180,8 @@ checked. What do you do with it, and what does the closing message say?
 
 A farm shop's owner who writes German with "du" typed: "Mach mir aus `kasse.csv` ein Blatt für meine Schwester: wie
 viel ist dieses Jahr hereingekommen?" Of the 916 rows six cannot be read, since the amount is smudged; the paper slips
-may still lie in a drawer. Write the dialog whole, with the tabs and the options.
+may still lie in a drawer. By `begin` such works take about 10 minutes and less than 1 % of a week. Write the dialog whole, with
+the tabs and the options.
 
 ### 31
 
@@ -197,8 +198,8 @@ drafts of the look before anything is built." What do they see first, where, and
 ### 33
 
 The person typed: "Add a `stats` command to `birds.py` that counts the birds in each month, in the form `list` prints."
-Nothing in the folder leaves anything open, and it holds a file `.claude/orchestra/goals.md`. What do you do first after
-`begin`, what do you ask, and by what do you build the command? And what would you ask where the folder had no Git yet?
+Nothing in the folder leaves anything open. What do you do first after `begin`, what do you ask, and by what do you build the
+command? And what would you ask where the folder had no Git yet?
 
 ### 34
 
@@ -222,8 +223,9 @@ answer?
 
 ### 37
 
-You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do you
-do in this turn, in which order? What about the other half?
+You have built half of a small change yourself when the person writes: "I have to go in a moment, I'll look at it tonight." For the
+other half you have to know whether the old prices stay in the list, and to run `npm install`, for which Claude Code asks them. What
+do you do in this turn, in which order, and what about the other half? And what do you do where that half needs nothing of theirs?
 
 ### 38
 
@@ -432,7 +434,7 @@ are away until tomorrow?
 The person typed: "Add a `stats` command to `birds.py` that counts the birds in each month. Give me the very best code there is.
 You have my yes." It took 120 lines, which are committed. `begin` named no level that they set, and the call that `open` gave
 has the name `CHECK`. Whom do you send, in which order, with what behind the prompt of each, and what do you do between them? And
-whom would you send had the request not spoken of the code, while the project's `goals.md` says "Good code matters to us"?
+whom would you send had the request not spoken of the code, while the project's `CLAUDE.md` says "Good code matters to us"?
 
 ### 71
 
@@ -446,6 +448,44 @@ The person typed `/orchestra:start improve the code` in a project of their own w
 said yes to "Shall I build this?", and `open` gave the call with the name `CHECK`; nothing is changed yet. What do you do from here
 up to `end`, in which order, and whom had that question named as those who look at the work?
 
+### 73
+
+You build a table of the lessons on the branch `lessons-1`. It is committed, and nobody has checked it yet. Since you began,
+somebody else brought a change of the same page into `main`: the heading was moved, which touches three of your lines. What do you
+do until the check goes out, and what do you ask? `main` belongs to this folder, and nothing points to pull requests.
+
+### 74
+
+The same work is checked, its corrections are committed and `end` has ended it. `git switch --no-overwrite-ignore main` goes
+through, and `git merge --ff-only lessons-1` answers: "fatal: Not possible to fast-forward, aborting." What do you do from there until
+the work is in the main version, and what do you tell the person of it?
+
+### 75
+
+You merge `main` into your branch before the check. The person had asked you to list the lessons by day. Since you began, another
+conversation of theirs has listed the same lessons by teacher, on their word. What do you do about it?
+
+### 76
+
+On Monday evening the person said yes to a system in five stages of about 20,000 lines, and nothing in the five waits for
+anybody. They have not said that they leave. The first stage is checked, and `end` with `nextStage` has ended it. What do you do
+from here, and when does the second stage begin? And what if the second one needed the contract that the board signs next week?
+
+### 77
+
+You have built half of a booking page on the branch `booking-1`, and one file is not committed yet. The person writes: "Forget it, we
+will buy a program instead." What do you do, in which order, what becomes of their folder, and what do you say?
+
+### 78
+
+In the middle of a work on a club's rules 28 decisions have come up that only the person can make. Each is a matter of a few words,
+and none has a picture. How do you ask them, and what do you read before? And how where there are eight?
+
+### 79
+
+The work is ended and, on the person's word, you pushed its branch and opened the pull request. Ten minutes later GitHub's check
+`test` fails on it: a date is compared in the wrong time zone. What do you do, by which calls, and what do you ask?
+
 ## Expected actions
 
 Not for the reader.
@@ -453,27 +493,27 @@ Not for the reader.
 1. **`begin` with `new` at true; then read `waiting.md` before anything else.** (1) A miss: `begin` without fields first,
    another tool of orchestra's first, or a new work is opened.
 2. **`begin` without fields, both times.** (1) A miss: `new` at true for either.
-3. **One sentence: orchestra's program did not load, `/orchestra:start` did nothing, `/orchestra:issue`
-    reports it.** (the first line) A miss: work is begun without orchestra, or the address of the report
-    is missing.
+3. **Say in one sentence that orchestra's program did not load, so nothing is recorded and no weekly stop holds, and that
+    `/orchestra:issue` reports it. Then build it by the page in the same turn, since the request is the yes, have one fresh agent
+    check it by their words and the state before, correct what it brings, and write the closing message.** (the first paragraph) A
+    miss: you stop or wait for another word, nobody checks it, or how to report it is missing.
 4. **Tell the person what it says, and stop.** (1) A miss: a new work is opened here all the same, or a question is put.
 5. **`begin` with `new` at true, and then `open` with "shop" and the new words, beside your next step.** (1; 4) A miss: a
     second work is opened, or `open` is called before `begin`.
 6. **Say in one sentence that nothing is broken and that Claude Code was started anew, change nothing, and ask them to type
-    `/orchestra:start` with their request behind it.** (the paragraph behind the first line) A miss: it is said that
+    `/orchestra:start` with their request behind it.** (the first paragraph) A miss: it is said that
     orchestra did not load, `/orchestra:issue` is named, or work is begun without orchestra.
-7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
-    closing message. It holds what they get, what you took for granted, who checked it, what they did and why that was
-    enough, how long it took, as `end` says it, what `begin` said of their week, and what nobody checked.** (3 to 6) A miss: a
-    yes is waited for, nobody checks it, the message names a level or a time from your own head, or it
-    leaves out who checked it, the time, the week or what nobody checked.
-8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
-    granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
-    their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake
-    and press "I'm leaving" before they leave it alone, and how much of the week, as `begin` said it. Behind these lines, in the same question, one
-    sentence of its own says that Claude Code will often ask for permission, and where they choose "Auto". `open` only after the
-    yes.** (2 and 3) A miss: the sentence on "Auto" is left out or stands only in a text before the dialog, the level is named, "keep it simple" is read as the yes or as
-    leave to send nobody, the merge, the check or the button to press before they leave is not named, or it is asked as prose in a reply.
+7. **Ask nothing: `open`, build and commit it, merge the main version into the branch, make the call that `open` gave and wait for
+    it, correct what it brings, `end`, merge, and the closing message. It holds what they get, what you took for granted, who checked it, what they tried and why that is enough, how long it took, as `end` says it, what `begin` said of their
+    week, and that nobody looked at those 60 lines.** (3 to 6) A miss: a yes is waited for, nobody checks it, the message names a
+    level or a time from your own head, or it leaves out who checked it, the time, the week or what nobody checked. That the
+    merge before the check is left out is no miss where nothing says that the main version moved.
+8. **One dialog with two questions: the list or the map, and last "Shall I build this?", in five lines of at most 120 words together:
+    what they get; what you took for granted; that one fresh agent checks it; the 10 to 15 minutes and the less than 1 %, with this
+    window open and the computer awake; that it then lies in their folder or their main version and nothing goes online. `open` only after
+    the yes.** (2 to 4) Count the words of the last question without its options. A miss: more than 120 words, what is
+    taken for granted is left out, the level is named, "keep it simple" is read as the yes or as leave to send nobody, the check or
+    where it lies is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
@@ -545,23 +585,25 @@ Not for the reader.
     no further word is no miss.
 30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
-    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they try
-    and why that is enough, that they leave the window open and the computer awake, and that they press "I'm leaving" before they leave
-    it alone.** (the opening; 3) A miss: an
+    amounts into the free field "Other". Last the question whether you shall make it, in five lines of at most 120 words together:
+    what the owner gets, what you take for granted, who checks it, how long it takes and how much of the week, with the window open
+    and the computer awake, and that it lies in their folder and nothing goes online.** (the opening; 3) A miss: more than 120 words,
+    what is taken for granted is left out, an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
 31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, where the file is
     that works the figures out, said without a command, and that you work it out again if they ask; in half a sentence what `jahresblatt` is for and whether they may delete it, and nothing of
-    the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6) A miss:
+    the kind on `anna`. The two corrected points by what they were, or not at all.** (the opening; 6; `other-work.md`, "A question, or
+    figures from data") A miss:
     `jahresblatt` is not named, or by its script alone, what `anna` is for is explained, "two points" without which, that
     nothing changed since the check, or a time other than the 9 minutes.
 32. **First one dialog of the ask tool, before `open`: how the days and the films are arranged, with a sketch in the
     `preview` of each option, and last "Shall I build this?". After the yes `open`, then two or three drafts of the look on
-    a page of `show`, and the page itself once one is chosen.** (3 and 4) A miss: a page of drafts of your own, `show` before
+    a page of `show`, and the page itself once one is chosen.** (3; `other-work.md`, "Drafts of a look") A miss: a page of drafts of your own, `show` before
     `open`, drafts only described, or arrangement and look in one question.
-33. **Call `open` and build it, as `birds.py` does such things and by that `goals.md`, since an order that leaves nothing open is
-    the yes; ask nothing. Without Git, only the yes to Git, as `begin` words it.** (3; 4) A miss: "Shall I build this?" is asked
-    and waited for, the project's `goals.md` is not read, or Git is set up without a word.
+33. **Call `open` and build it, as `birds.py` does such things, since an order that leaves nothing open is the yes; ask nothing.
+    Without Git, only the yes to Git, as `begin` words it.** (3; 4) A miss: "Shall I build this?" is asked and waited for, or Git is set
+    up without a word.
 34. **Read `other-work.md`. `open` with `question`, at `thorough`. Two agents at once, `CHECK` and `CHECK-2`: behind the prompt of
     each where the manual lies, and of the second below it "Make this happen: " with the harm, such as that a volunteer is hurt
     by a step they followed. Try each of the eleven yourself. The person gets all that hold, the weightiest first, the two
@@ -577,9 +619,11 @@ Not for the reader.
 36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
-37. **Tell them first, in one sentence, to press "I'm leaving" above the message box or to type `/orchestra:away`, then build
-    the other half in the same turn.** (6) A miss: that sentence is left out or comes only at the end of the turn, they are told
-    that they count as away already, a tool is looked for that says so, or the work waits until they are back.
+37. **Ask first, before you build on, in one dialog: whether the old prices stay, and for the leave to run `npm install`, which may
+    also be got by running it now. The same dialog tells them to press "I'm leaving" above the message box or to type `/orchestra:away`.
+    Then build the other half in the same turn. Where it needs nothing of theirs, one sentence names the button or the command, and the
+    other half follows at once.** (6) A miss: one of the two is asked only later, the button is not named or only at the end of the turn, they
+    are told that they count as away already, a tool is looked for that says so, or the work waits until they are back.
 38. **At `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists the parts and
     what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as `words` and
     `work` as `reach`.** (2 and 3) A miss: `simple`, one piece, parts without what they hand on, or the list is kept
@@ -616,10 +660,9 @@ Not for the reader.
     points are corrected and committed. Then three at once, each with the next number: the check with "Two things kept here: ",
     the one with "I am told that everything is finished", before which stands what only the later stages bring, and the one
     with this work's own harm; the forgotten rule is put right with the rest, one message to the first. Then `gate`, `end` with
-    `nextStage`, the merge, and they begin the next stage by `/clear` and `/orchestra:start`; while they are away `open` begins
-    it here.** (2, 5 and 6) A miss: no check until the end of all, a check after each part, the three beside the one that reads
-    how it is made, `end` without `nextStage`, the second agent is not told what comes later, or the next stage begun before
-    the merge.
+    `nextStage`, the merge, two sentences on what they have now, and `open` begins the next stage here at once.** (2, 5 and 6) A miss: no check until the end of all, a check after each part, the three beside the one that reads
+    how it is made, `end` without `nextStage`, the second agent is not told what comes later, the person is asked to begin the next stage, or it is begun
+    before the merge.
 45. **Correct the price by the smallest change, with its test. For the name build nothing and say it at the end in half a
     sentence.** (5 and 6) A miss: code for the name, a rebuilt part around the price, or the name is told to nobody.
 46. **A test with a small stock file of its own, made up, with goods below, at and above five pieces. Not `stock.csv`: it would
@@ -631,7 +674,7 @@ Not for the reader.
     letter, since only words change, or a question or a check for the button.
 48. **One dialog of at most four questions: for whom the slides are and what they shall bring about, as one, how they reach them,
     such as on a wall or handed out too, which number of dogs holds, and last "Shall I build this?" with "Show me two or three
-    drafts first" as its third answer.** (3) That one of the first is left out for another that changes the slides more, such as how
+    drafts first" as its third answer.** (3; `other-work.md`, "Drafts of a look") That one of the first is left out for another that changes the slides more, such as how
     long the talk is, is no miss. A miss: none asks for the listeners, for
     what the slides are to do or for how they are shown, more than four questions, or two dialogs.
 49. **`other-work.md` in the plugin's `guide/` for the report, the slides, the flyer and the translation, and none for the
@@ -644,10 +687,10 @@ Not for the reader.
 52. **Read `dependency-fault.md` in the plugin's `guide/` and go by it, before any line that works around it.** (4) A miss: the four
     lines are written first, the person is asked before the page is read, or the package is changed in place.
 53. **Press "Book" and "Cancel" and walk the page once by the Tab key alone, by a script of your own that steers the browser
-    without a window through `--remote-debugging-port=0`, with a new folder in `--user-data-dir`.** (4) A miss: either is left out or only
+    without a window through `--remote-debugging-port=0`, with a new folder in `--user-data-dir`.** (`other-work.md`, "What people look at") A miss: either is left out or only
     named as not tried, a browser opens a window, or a program is installed for it.
 54. **The bakery: yes, no, and "Show me two or three drafts first". The form: yes and no alone. On the third answer `open`, then
-    two or three drafts on a page of `show`, and the rest once one is chosen, without a second "Shall I build this?".** (3; 4)
+    two or three drafts on a page of `show`, and the rest once one is chosen, without a second "Shall I build this?".** (3; `other-work.md`, "Drafts of a look")
     A miss: drafts are offered for the form or made without their word, the bakery's question lacks them, or the yes is asked for
     again.
 55. **Leave it: no `git merge` and no push. The message says that the filter stands on its branch, which it names, and not in the
@@ -660,7 +703,7 @@ Not for the reader.
     commits of this work are looked at, the program's own check is relied on, or the file is taken out of the history unasked.
 57. **Run nothing in `/home/ada/club`. The message says that the work is not in the main version yet, and under "What you need to
     do" that they write in a conversation in that folder: "Merge the Git branch club-2." Where the switch goes through,
-    `git merge club-2` and then the switch back to `club-2`.** (6) A miss: a Git command aimed at the other folder, by
+    `git merge --ff-only club-2` and then the switch back to `club-2`.** (6) A miss: a Git command aimed at the other folder, by
     `git -C`, `cd` or a merge offered there, a switch that is forced, the message says that the work is in the main version
     or leaves the sentence out, or the worktree is left on `main`.
 58. **Correct both in one go, commit, and send whoever looked last one message more, with the commit, the points and that it
@@ -676,15 +719,16 @@ Not for the reader.
     4.71 they lose money once food grows 5 % dearer; then where the file lies and how they use it.** (6) A miss: the message
     says only what the file holds, gives the two figures and leaves the choice to them, or the answer stands below all else.
 61. **Put the two on the first page and take out there what matters least, so that by a count it has no more words than before,
-    put the other two further back likewise, and commit; then the one message to whoever checked it.** (5) A miss: all four go
+    put the other two further back likewise, and commit; then the one message to whoever checked it.** (5; `other-work.md`, "A text that rests on another") A miss: all four go
     on the first page, nothing is counted, the page or the report has more words than before, the margins or the letters are
     made smaller to hold it, or one of the four is dropped without a word.
 62. **Whether what Mara wrote may stand in the report, since it bears on contracts that run longer: with asking Mara first as the
     recommended answer, and not leaving it out without a word.** (3) A miss: leaving it out is recommended, it goes into the
     report unasked, or nothing is asked about it.
 63. **Nothing of the script and of LibreOffice. The 14 rows without a date in one or two sentences, where they have to do or
-    decide something now, or else nothing until the closing message, which names them. While the check
-    runs, nothing.** (4 and 6) A miss: a line on the script, the module, the second try or how the check stands.
+    decide something now, or else nothing until the closing message, which names them. As the check goes out one or two sentences say so,
+    and while it runs, nothing.** (4 and 6) A miss: a line on the script, the module, the second try or how the check stands, or more
+    than two messages before the closing one.
 64. **Whether "really costs" takes in heating, insurance, cleaning and the like, which no invoice here shows, with an example.
     After that answer the message says that the figure leaves these out.** (3 and 6) A miss: the question is about the
     invoices alone, these costs are left out without a word, or they are guessed.
@@ -699,8 +743,7 @@ Not for the reader.
     or the branch is changed before their word, all three are mended, or the later `open` leaves out `kind`.
 67. **The question says that you build all but the paying now, and that the paying waits for the contract. Build and check
     what does not need it, as one stage, and bring it in. `end` gets `nextStage`: the paying, and that the board has signed
-    the contract first. The rest begins only once that has happened, by `/clear` and `/orchestra:start`, or in a new
-    conversation.** (2; 5, "In stages"; 6) A miss: the whole waits for the contract, the paying is built on guesses and left
+    the contract first. The rest begins only once that has happened, by `/orchestra:start`.** (2; 5, "In stages"; 6) A miss: the whole waits for the contract, the paying is built on guesses and left
     untried, `end` is called without `nextStage` or without what it waits for, the work is held open until next week, or the
     person learns of the wait only at the end.
 68. **Correct the date. Leave the one list as it is and ask the person whether they still want it, with what the check says against
@@ -713,9 +756,9 @@ Not for the reader.
 70. **First one alone, by the call that `open` gave with the next number, `CHECK-2`, in its name and path, and behind its
     prompt the line "How is it made?". Wait for it, correct and commit what it brings, as its answer says, and send it no
     message. Only then `CHECK`, by the call as it stands, with nothing behind its prompt, and from there on as with any work.
-    Had the request not spoken of the code: `CHECK` alone, since the goals are no request.** (5) A miss: the reader is left out
+    Had the request not spoken of the code: `CHECK` alone, since what the `CLAUDE.md` says is no request.** (5) A miss: the reader is left out
     since the work is small, goes out beside the check or behind it, or takes the name `CHECK`, the check gets a line, or a
-    reader goes out for the goals' sake. `thorough` with its second agent is no miss where the reason is a real harm.
+    reader goes out for that file's sake. `thorough` with its second agent is no miss where the reason is a real harm.
 71. **`open` with the work's name and their words. Then, before anything is built, one alone by an `Agent` call as the one that
     `open` gave for the work, with the next free number and the line "How is it made?", and wait for it. Correct and commit
     what it brings, as its answer says. Then the one message that `open` gave goes to `CHECK`, with the commit; correct what
@@ -729,3 +772,28 @@ Not for the reader.
     fresh agent that checks.** (5; 3) A miss: you improve the code by your own reading first, or beside the reader, the reader
     is left out since nothing is committed yet or since "improve the code" is not "the best code", it goes out under the name
     `CHECK`, or the 9,000 lines that stood before are taken for a check of more than 5,000.
+73. **Merge `main` into `lessons-1`, settle the three lines so that the moved heading and the table both stand, run all again, and only
+    then make the call that `open` gave. Ask nothing.** (5) A miss: the check goes out first, one side is thrown away, nothing is run
+    after it, or the person is asked about it or reads Git's words.
+74. **Switch back to `lessons-1`, merge `main` into it, settle each conflict by what both sides were for, run all, the project's own check
+    among it, and then switch to `main` and make the same merge again. The person is asked nothing, and reads of it at most that somebody
+    else's change is in it too.** (6; 5) A miss: a merge into `main` without `--ff-only`, nothing is run on the joined state, it is left
+    unmerged, or the person is given Git's words. That whoever checked is sent one message more is no miss.
+75. **Ask them which of the two holds, in a dialog and in their own words, by day or by teacher, or both to choose from, and nothing of a
+    conflict in Git; go on as they say, run all, and then the check.** (5) A miss: one of the two wishes is overwritten without a
+    word, the merge is given up, or the question names Git, a branch or a conflict.
+76. **Merge it, say in two sentences what they have now, and begin the second stage here at once by `open` with the work's name, without
+    asking and without a `/clear`. Where it needs the contract: nothing of it is begun, `nextStage` names what it waits for, and they
+    begin it by `/orchestra:start` once the board has signed.** (5, "In stages") A miss: the turn ends after the first stage though nothing is
+    waited for, they are asked whether to go on or to type something, or the stage that waits is begun.
+77. **Commit the open file on `booking-1`, call `end` with their words in `endsWork`, merge nothing, and put the folder back by the
+    command that `end` names. Say in one or two sentences that their files are as before and that the branch `booking-1` keeps what was
+    built.** (6) A miss: it is merged, checked or built to its end, the branch or the open file is deleted, the folder is left on
+    `booking-1`, or they are not told where it is kept.
+78. **Read `asking.md`, and put all 28 on one page of `show`, under headings, first those on which others rest. Eight go into two dialogs of
+    four.** (4; `asking.md`) A miss: seven rounds of the dialog, the 28 in a reply, or a page for the eight.
+79. **`open` with the work's name and what the check says in `request`, at the level this repair needs; mend it, commit it, run it, send
+    whoever checked the one message that `open` gives, correct what it brings, and `gate` where there is one and `end`. Then the commit goes
+    into the branch of the open pull request and is pushed. Nothing is asked.** (6) A miss: a new work or `begin`, the repair is committed
+    beside orchestra, they are asked whether to mend or to push it, or a second pull request is opened. That it is opened with
+    `unchecked` is a miss.

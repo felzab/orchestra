@@ -45,7 +45,6 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
     ...works,
     folderSection($, states.map(({ work }) => work), goesOn),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
-    { name: 'permission mode', lines: () => nameMode($) },
   ]
 }
 
@@ -64,13 +63,6 @@ function listWorks(scope: Scope, { states }: View): readonly string[] {
     describeWork(state, scope),
     startViewTexts.filesOf(state.work.name, workFolder(scope.place.roots, state.work.name)),
   ])
-}
-
-/** Default mode asks the person about edits and commands, and accept-edits mode about commands alone. */
-async function nameMode($: EngineInterface): Promise<readonly string[]> {
-  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  if (mode === 'default') return [startViewTexts.defaultMode]
-  return mode === 'acceptEdits' ? [startViewTexts.acceptEditsMode] : []
 }
 
 // The start view

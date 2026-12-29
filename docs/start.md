@@ -20,11 +20,12 @@ each question with a recommended answer. Your very first start asks a few questi
 > Shall I build this?
 > 1. You get one page that shows who owes how much, who gets money back and how each sum comes about.
 > 2. I take for granted that nobody has paid anything back yet.
-> 3. An agent that made none of it works out every sum once more. That is enough, as the sums are few and
->    you see them all on one page.
-> 4. The finished page then lies in your folder on this computer, and nothing goes online.
+> 3. An agent that made none of it checks it.
+> 4. It takes about ten minutes and less than 1 % of your week. This window stays open and the computer awake.
+> 5. The page then lies in your folder, and nothing goes online. I also set up Git here, a free program already on
+>    your computer, so that earlier versions of your files can come back. It changes none of them.
 
-A last point says how long such works took, at first in trials of orchestra itself.
+The time comes from trials of orchestra itself until a few works of your own have ended.
 
 **What your yes means:**
 
@@ -36,7 +37,7 @@ A last point says how long such works took, at first in trials of orchestra itse
   folder beside your files, keeps earlier states of them and changes none.
 
 After a no your folder stays as it is. At the end comes the closing message: what you have now, what you
-need to do, and what is good to know, such as what nobody checked.
+need to do, and what is good to know, such as why the check is enough and what nobody checked.
 
 ## When Claude Code alone is the better choice
 
@@ -75,12 +76,13 @@ your yes.
 after the last part. Before each part Claude reads again what you agreed, so that nothing is forgotten on the way.
 
 **A work of more than about 25,000 lines** goes in stages of about 20,000. Each is checked and finished by itself, and
-the next begins in a new conversation: type `/clear` and then `/orchestra:start`, which finds what you agreed and what
-comes next. `/orchestra:status` names it too. A part that has to wait, such as for an answer from somebody else or
-until you have used what comes before it, is such a stage too, and you begin it once that has happened.
+Claude begins the next one right after it. A part that has to wait, such as for an answer from somebody else or
+until you have used what comes before it, is a stage too. You begin that one once it can: type `/orchestra:start`,
+which finds what you agreed and what comes next. `/orchestra:status` names it too.
 
 **A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest
-first. Nothing is mended before you say so.
+first. Nothing is mended before you say so. Of a very large project Claude asks which areas come first, and the list
+says what was read and what was not.
 
 ## How thoroughly it is checked
 
@@ -90,7 +92,7 @@ first. Nothing is mended before you say so.
 - **`simple`:** one agent checks everything. This is for all other work.
 
 Where only a few words or a single thing of the look change and a mistake shows at once, nobody else checks it,
-and the closing message says so.
+and the closing message says so. Once you have set `thorough` for all your works, such a change is checked too.
 
 In a large work, above about 5,000 lines, one more agent joins. The first then follows each thing the result keeps,
 such as a payment, to every place that uses it. At `simple` the second looks for the mistake that would do the most
@@ -106,9 +108,9 @@ Claude chooses and tells you why. To change it, say "check it thoroughly" or "si
 
 ## While Claude works
 
-You need not do anything. Claude writes when it goes on to the next step, such as the check, and may be silent
-for a quarter of an hour before that. To know how far it is, just ask: a plain question is answered while the work
-goes on, as soon as the step that runs is done.
+You need not do anything. As the work begins, orchestra shows how to tell it that you leave. Claude writes when the
+check begins and where it needs you, and is silent in between, in a large work for hours. To know how far it is,
+just ask: a plain question is answered while the work goes on, as soon as the step that runs is done.
 
 Claude Code may ask for your permission at many steps. Its auto mode spares you most of that: choose it under
 the prompt box or, in a terminal, with `Shift+Tab`.
@@ -138,9 +140,12 @@ That ends what Claude is doing, and in some places its agents too. Then type `/o
 all of them. What is built stays as it is, and nothing new starts until you type `/orchestra:start` or tell Claude
 to go on. The check then goes on too.
 
+To give a work up, say so. Claude puts your folder back as it was before and tells you where Git keeps what was built.
+
 ## When you leave
 
-Choose auto mode first, since in the other modes much of the work needs your permission. Press **I'm leaving**
+Choose auto mode first, since in the other modes much of the work needs your permission. If you tell Claude that you
+are about to go, it asks at once for what it will still need from you. Press **I'm leaving**
 above the message box, and the work goes on without you, as long as this computer stays awake and the conversation
 stays open. Questions are kept. Where it can be undone, Claude builds on by what it recommends and names that to you
 afterwards. Requests for permission are refused and listed. Until you press **I'm back** you count as away, whatever
@@ -156,8 +161,8 @@ says what to do, the first time you leave.
 
 ## After the closing message
 
-Write in the same conversation what should be different. To take something back, tell Claude what, and it does
-so with Git.
+Write in the same conversation what should be different, or ask what exactly was checked. To take something back,
+tell Claude what, and it does so with Git.
 
 ## Another day, computer or account
 

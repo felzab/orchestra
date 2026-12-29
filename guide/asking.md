@@ -2,11 +2,12 @@
 
 A question takes the smallest form that shows what is judged:
 
-- **The ask tool,** where words tell the options apart. Of "Three suggestions would add something new. Build which?"
-  several may be picked. On a page each is a `choose` item, yes or no.
+- **The ask tool,** where words tell the options apart, four questions at a time: up to eight go into two dialogs.
+  Of "Three suggestions would add something new. Build which?" several may be picked. On a page each is a `choose` item, yes or no.
 - **The ask tool with a quick sketch,** for an arrangement, such as "Filters above the table or beside it?", drawn below.
-- **A page of `show`,** for the real look, texts they may edit, or more than eight items, such as fourteen decisions of a
-  review, none with a picture: a `heading` for each category, first what others rest on.
+- **A page of `show`,** for the real look, texts they may edit, or more than eight items, also without any picture: a
+  `heading` for each category, first what others rest on. An item whose options hang on an answer waits for the next
+  page.
 
 An answer that decides a second thing names it, or that is its own question.
 
@@ -15,7 +16,7 @@ An answer that decides a second thing names it, or that is its own question.
 - Boxes of text characters in a fenced block, at most eight an option on two levels, every line equally
   long, at most 34 characters.
 - The options are drawn alike, a double line marking the part in question, or the parts that move where the
-  whole order is. Labels only; a short text stands as it is.
+  whole order is. Labels only; a short text stands as it is, in that width.
 - It stands in the option's `preview`. Where the tool lacks that field, put it in the question's text, a
   fenced block under each option's label.
 - Each description says the arrangement in words too, since a phone shows no drawing, and "rough layout,
@@ -49,7 +50,10 @@ An answer that decides a second thing names it, or that is its own question.
 - Today's look is an option too, with its picture. Drafts of a look they ask for: two or three that differ in
   kind, not shade.
 - A text in a language the person partly reads, an option's `name` too, gets its `meaning` in theirs, line
-  for line. List no translation in `line`.
+  for line, and its `language` beside that. List no translation in `line`.
+- An item can hold several drafted texts that are decided together.
+- Before a page goes out, open each picture that goes on it, and read the texts once against the project as it is. Its
+  layout needs no look of yours.
 - While a page waits, build no other unasked.
 - "Show me that" raises the form: where `show` refuses, call `override` with their words, then
   `show` again.

@@ -5,7 +5,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { at, callOf, data, held, inProject, logged, makeCaller, me, run, sessionRecord, worked, workRecord } from './caller.ts'
+import { at, callOf, data, held, inProject, logged, makeCaller, me, run, sessionRecord, shownIn, worked, workRecord } from './caller.ts'
 
 const shop = `${data}/shop`
 const fresh = { work: 'shop', kind: 'research', request: ['Which till fits us?'] }
@@ -42,6 +42,34 @@ test('a new level for the open session is written with its reason and said, and 
     const session = (JSON.parse(engine.files.get(`${shop}/work.json`) ?? 'null') as Work).sessions.at(-1)
     expect([way, exitCode, session?.way, session?.wayReason]).toEqual([way, 0, way, isNew ? 'You asked for it.' : null])
     expect([way, text.includes(workTexts.levelNow(way))]).toEqual([way, isNew])
+  }
+})
+
+test('as a new work begins the person is shown how they leave, and how they are asked less only where the mode asks', async () => {
+  const shows = async (input: JsonObject, files: Readonly<Record<string, string>>, mode = 'auto') => {
+    const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files } }))
+    engine.state.set('mode', mode)
+    expect((await answerCall(engine.$, makeRegistry(engine.$), callOf('open', 'coordinator', input), run)).exitCode).toBe(0)
+    return shownIn(engine)
+  }
+  const leaving = 'Before you leave, press "I\'m leaving" above the message box or type /orchestra:away.'
+  for (const [mode, isAsked] of [['default', true], ['acceptEdits', true], ['auto', false], ['bypassPermissions', false]] as const) {
+    const shown = await shows(fresh, {}, mode)
+    expect([mode, shown.length, shown[0]?.startsWith(leaving), shown[0]?.includes('"Auto"')]).toEqual([mode, 1, true, isAsked])
+  }
+
+  const wish = { work: 'shop', request: ['And the tills of tomorrow?'] }
+  const over = (change: object, session: object = {}) => ({
+    [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+    [`${shop}/work.json`]: JSON.stringify(workRecord({ sessions: [sessionRecord({ end: at, ...session })], end: { at, how: 'done' }, ...change })),
+  })
+  for (const [name, input, files] of [
+    ['a wish in the open session', wish, worked(me).files ?? {}],
+    ['a wish behind the end', wish, over({})],
+    ['the next stage', wish, over({}, { nextStage: 'The tills of tomorrow.' })],
+    ['a new work while they are away', { ...fresh, work: 'till' }, over({ away: { since: at } })],
+  ] as const) {
+    expect([name, await shows(input, files, 'default')]).toEqual([name, []])
   }
 })
 

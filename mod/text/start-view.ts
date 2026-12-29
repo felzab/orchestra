@@ -5,13 +5,6 @@ import { moment } from './holder.ts'
 
 const counted = (count: number, path: string): string => `${String(count)}, named in ${path}`
 
-/** One mode is named, since it spares them the questions about edits and those about commands. */
-const askedLess =
-  'Say in one sentence of its own, behind the lines of "Shall I build this?" and in the same question, and where nothing is ' +
-  'asked, in one line before you build, that Claude Code will often ask for their permission while you work, and that it asks less once ' +
-  'they choose "Auto" in the mode selector under the input box; in a terminal ' +
-  'Shift+Tab switches it.'
-
 export const startViewTexts = {
   // How it was started
   nobodyThere:
@@ -20,12 +13,6 @@ export const startViewTexts = {
     'and then as `open` says. Otherwise open no session and send out no agent: say in the reply what "Shall I ' +
     'build this?" would say, and, in that case alone, as its last line /orchestra:start and nothing else.',
   levelSet: (level: string): string => `The person set the level "${level}" for their works.`,
-  defaultMode:
-    'This conversation is in default mode, where Claude Code asks the person about each edit and each command ' +
-    `they have not allowed. ${askedLess}`,
-  acceptEditsMode:
-    'This conversation is in accept-edits mode, where Claude Code asks the person about each command ' +
-    `they have not allowed. ${askedLess}`,
 
   // A work that waits and is not gone on with
   /** Without it Claude searches the whole data root for them. */
