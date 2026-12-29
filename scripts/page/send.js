@@ -112,6 +112,13 @@ async function copies(check, data) {
   const { note } = answered.cases[open - 1].mark
   writeNote(open, note)
   check('a note alone is enough there, and counts as an answer', [stateOf(cards[open - 1]), figures()], ['answered', wanted(1)])
+  const [button, field] = [cards[open - 1].querySelector('.add'), noteOf(cards[open - 1])]
+  check('while its field is open, the button above it takes it back', tidy(button.textContent), word('removeNote'))
+  readWords(check, data)
+  await tap(button)
+  check('a note that is taken back leaves the question open, its field closed and the focus on the button', [stateOf(cards[open - 1]), figures(), field.checkVisibility(), tidy(button.textContent), document.activeElement === button], ['open', wanted(0), false, word('note'), true])
+  await tap(button)
+  check('and the button brings it back with its words', [figures(), field.checkVisibility(), field.value, document.activeElement === field], [wanted(1), true, note, true])
   await tap()
   const lines = [`1 to ${open - 1} as recommended`, `${open} note: ${note}`, `${open + 1} to ${last} as recommended`]
   check('and the others are given as recommended', clipboard.copied.pop()?.split('\n').slice(1), lines)
@@ -124,8 +131,12 @@ async function copies(check, data) {
   check('the button shows its focus and is large enough', visit(foot().button), [])
   readWords(check, data)
   pickAnswer(1, 'A')
-  check('with the next change that no longer stands there', foot().told, '')
+  check('that stands there until the next tap, also where an answer changes', foot().told, word('copied'))
   pickAnswer(1, 'B')
+  radioOf(3, 'none').click()
+  check('under "None of these" the note is part of the answer, so nothing takes it back', [noteOf(cards[2]).checkVisibility(), cards[2].querySelector('.add').checkVisibility()], [true, false])
+  radioOf(3, 'none').click()
+  check('and it goes with that answer', noteOf(cards[2]).checkVisibility(), false)
 
   clipboard.isRefused = true
   // As in a browser where selecting a field does not move the focus there.
@@ -138,6 +149,8 @@ async function copies(check, data) {
   check('where copying is refused, the block stands selected in a field', [byHand.checkVisibility(), selected, told], [true, answered.block, word('copyByHand')])
   check('a key can copy it there at once', document.activeElement === byHand, true)
   readWords(check, data)
+  pickAnswer(1, 'A')
+  check('the text to copy follows a changed answer', byHand.value, answered.block.replace('1 B', '1 A'))
   check('the bar does not make the page scroll sideways', document.documentElement.scrollWidth, innerWidth)
 }
 
@@ -156,13 +169,8 @@ async function sends(check, data) {
       return send()
     },
   }
-  const comeBack = async () => {
-    for (const state of ['hidden', 'visible']) {
-      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
-      document.dispatchEvent(new Event('visibilitychange'))
-    }
-    await moment()
-  }
+  const database = makeDatabase()
+  const kept = `sent/${data.round}`
   /** What a tap does: the button's name before it, how many blocks it sent and copied, and what the page says then. */
   const use = async () => {
     const before = [sent.length, clipboard.copied.length]
@@ -178,24 +186,30 @@ async function sends(check, data) {
   const button = () => [tidy(foot().button.textContent), isGreen(foot().button) || foot().next.checkVisibility()]
 
   const states = [asked.map(({ name }) => name), tidy(foot().button.textContent)]
-  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy')])
+  check('at load the page asks for the comments and its database, and waits for nothing', states, [['comments', 'db'], word('copy')])
   for (const [at, { mark }] of answered.cases.entries()) if (mark) markItem(at + 1, mark)
   check('while the runtime has not answered, every item can be answered and the button copies', await use(), copying)
-  asked.pop().answer(null)
-  await moment()
-  check('so it does where the runtime gives no comments', await use(), copying)
+  await give('comments', null)
+  await give('db', null)
+  check('so it does where the runtime gives neither', await use(), copying)
 
   await comeBack()
-  asked.pop().answer(comments)
-  await moment()
+  await give('comments', comments)
   check('and until it is known whether the page can send', await use(), copying)
   await new Promise((resolve) => setTimeout(resolve, 2000))
+  check('and as long as the database is not there', await use(), copying)
+  await give('db', database.api)
+  check('or has not said what another device wrote', await use(), copying)
+  database.answer()
   check('then one tap sends', await use(), sending)
-  check('the block and nothing else', sent, [[{ anchor: { on: data.title }, text: answered.block }]])
+  check('the whole block goes into the database', documents.get(kept)?.block, answered.block)
+  check('later than every draft', data.items.every(({ number }) => !(documents.get(`draft-${data.round}/${number}`)?.changedAt > documents.get(kept).at)), true)
+  check('and the comment says where it is', sent, [[{ anchor: { on: data.title }, text: answered.block.split('\n')[0] }]])
   check('the button itself then says that they have gone, and nothing asks for a tap', button(), [word('sent'), false])
   readWords(check, data)
   pickAnswer(1, 'A')
   check('a changed answer can be sent', button(), [word('send'), true])
+  readWords(check, data)
   pickAnswer(1, 'B')
   check('and what was sent still counts as sent once it is back', button(), [word('sent'), false])
 
@@ -249,12 +263,24 @@ async function sends(check, data) {
   send = async () => {}
 
   await comeBack()
-  for (const note of ['x'.repeat(4100), 'ü'.repeat(2100)]) {
-    writeNote(1, note)
-    check(`a block with ${note.length} letters "${note[0]}" is copied and not sent`, await use(), [word('send'), 0, 1, word('tooLong'), true])
-    check('whole', clipboard.copied.at(-1).includes(`1 B: ${note}\n`), true)
-  }
-  readWords(check, data)
+  database.set = async () => Promise.reject(new Error('quota_exceeded'))
+  check('where the database refuses, nobody is called and the answers are copied', await use(), [word('sent'), 0, 1, word('copied'), true])
+  await comeBack()
+  let lose
+  database.set = () => new Promise((_, reject) => (lose = reject))
+  await tap()
+  check('while the database takes its time, the page says so', foot().told, word('sending'))
+  await tap()
+  check('and a second tap copies', foot().told, word('copied'))
+  lose(new Error('unavailable'))
+  await moment()
+  check('where it fails then, nothing says that they have gone', [foot().told, tidy(foot().button.textContent)], [word('copied'), word('copy')])
+  database.set = async () => {}
+
+  await comeBack()
+  const long = 'ü'.repeat(20_000)
+  writeNote(1, long)
+  check('a long answer is sent as any other', [await use(), documents.get(kept).block.includes(`1 B: ${long}\n`)], [sending, true])
 
   writeNote(1, 'x')
   for (const card of cards) if (stateOf(card) !== 'answered') card.querySelector('input').click()

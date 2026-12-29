@@ -168,6 +168,8 @@ figcaption { margin-bottom: 0.5rem; }
 .folded .answer:not(.recommended), .folded:not(:has(:checked)) .add, .item:not(.folded) .others { display: none; }
 /* The note decides nothing, so its button has no fill. */
 .add { display: flex; align-items: center; gap: 0.5rem; margin-bottom: -0.5rem; padding-inline: 0; background: none; }
+/* The button that takes a note back stands close above its field, and in view with it. */
+.add:not([hidden]) ~ textarea { margin-top: 0.75rem; scroll-margin-top: calc(var(--strip) + 3.25rem); }
 
 /* The bar stands clear of a phone's round lower corners. What it says after a tap stands above its buttons. */
 .bar { position: sticky; bottom: 0; z-index: 2; padding: 0.5rem 1.5rem 1rem; background: var(--ground); }
@@ -308,7 +310,8 @@ const picturesOf = ({ exhibits = [] }) => exhibits.filter(isPicture)
 const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(exhibit))
 
 // The controls of a question hold its answer: its radio buttons, its note, and where a text is judged the field for
-// another wording. The browser's storage keeps a copy by the item's number. Without it an answer lasts until a reload.
+// another wording. The browser's storage keeps a copy by the item's number, also of a page that is a file, and on claude.ai
+// the page's database another, so that the person can go on at another device. Without both it lasts until a reload.
 const key = `orchestra ${data.page} ${data.round}`
 function readStored() {
   try {
@@ -318,27 +321,42 @@ function readStored() {
   }
 }
 
-/** Stores this question alone over what is there, since another tab may have stored others meanwhile, and tells it. */
-function save(question) {
-  const { number, note, wording } = question
-  const answer = { pick: pickOf(question), note: note.value, text: wording?.value }
+/** Stores this question alone over what is there, since another tab may have stored others meanwhile. */
+function store(question) {
   try {
-    localStorage.setItem(key, JSON.stringify({ ...readStored(), [number]: answer }))
+    localStorage.setItem(key, JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
   } catch {}
+}
+
+/** Keeps what the person just changed on a question, and tells it. */
+function save(question) {
+  question.changedAt = timeAfter(question)
+  tellChange(question)
+  clearTimeout(pause)
+  pause = setTimeout(writeDrafts, 1000)
+}
+
+function tellChange(question) {
+  store(question)
   tellAnswer(question)
   tellCounts()
-  // What the bar said of the answers before no longer holds.
-  tell('')
+  // What the bar said of the answers before no longer holds. That they were copied does, and the person has to act on it.
+  if (!isCopied) tell('')
 }
 
 const pickOf = ({ radios }) => radios.find((radio) => radio.checked)?.value
+
+/** Under these two the note is part of the answer, so its field stays open. */
+const asksNote = (pick) => pick === 'change' || pick === 'none'
+/** Whether the field of a note is open. One that the person closed keeps its text and counts for nothing. */
+const isNoteOpen = (question) => asksNote(pickOf(question)) || (question.isNoted ?? question.note.value !== '')
 
 /** What the block says of a question. A note of spaces alone is none, and an emptied draft is a change without a wording. */
 function answerOf(question) {
   const { note, wording } = question
   const pick = pickOf(question)
   const isWritten = pick === 'change' && wording !== undefined && wording.value.trim() !== '' && wording.value !== wording.defaultValue
-  return { pick, note: note.value.trim(), text: isWritten ? wording.value : '' }
+  return { pick, note: isNoteOpen(question) ? note.value.trim() : '', text: isWritten ? wording.value : '' }
 }
 
 /** A question is open until the person has answered it, also where one answer is recommended. */
@@ -551,11 +569,11 @@ function showQuestion(item, stored) {
   const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], tabs: [], states: [state] }
 
   question.note = make('textarea', { name: nameOf(item, 'note') })
-  question.add = make('button', { className: 'add' }, sign('plus'), words.note)
+  question.add = make('button', { className: 'add' })
   question.add.onclick = () => {
-    question.isNoted = true
-    tellAnswer(question)
-    question.note.focus()
+    question.isNoted = !isNoteOpen(question)
+    save(question)
+    if (question.isNoted) question.note.focus()
   }
   // An answer holds one other wording. Beside a second draft the note says what is to change.
   const [draft, second] = item.kind === 'approve' ? textsOf(item) : []
@@ -582,12 +600,28 @@ function showQuestion(item, stored) {
   if (about?.id) body.setAttribute('aria-describedby', about.id)
   question.card.append(make('div', { className: 'strip' }, head), body)
 
-  const { pick, note = '', text } = stored[item.number] ?? {}
-  for (const radio of question.radios) radio.checked = radio.value === pick
-  question.note.value = note
-  if (text !== undefined && question.wording) question.wording.value = text
+  fill(question, stored[item.number] ?? {})
   return question
 }
+
+/** Puts a draft into the controls of a question. */
+function fill(question, { pick, note = '', text, isClosed, changedAt = 0, savedAt = 0 }) {
+  for (const radio of question.radios) radio.checked = radio.value === pick
+  question.note.value = note
+  question.isNoted = isClosed ? false : undefined
+  if (question.wording) question.wording.value = text ?? question.wording.defaultValue
+  // When the person changed it last, and which change the database held last as far as this page knows.
+  Object.assign(question, { changedAt, savedAt })
+}
+
+/** The answer of a question as it is kept, half-finished as it may be. The database takes no `undefined`. */
+const draftOf = (question) => ({
+  pick: pickOf(question) ?? null,
+  note: question.note.value,
+  text: question.wording?.value ?? null,
+  isClosed: question.isNoted === false,
+  changedAt: question.changedAt,
+})
 
 /** The answers as plain text, the form `answers` reads. */
 function writeBlock() {
@@ -628,9 +662,10 @@ function tellAnswer(question) {
   const asked = { none: words.askOther, change: wording ? undefined : words.askChange }[pick] ?? words.note
   note.placeholder = asked
   note.ariaLabel = asked
-  const isNoted = question.isNoted || note.value !== '' || pick === 'change' || pick === 'none'
+  const isNoted = isNoteOpen(question)
   note.hidden = !isNoted
-  add.hidden = isNoted
+  add.hidden = asksNote(pick)
+  add.replaceChildren(sign(isNoted ? 'cross' : 'plus'), isNoted ? words.removeNote : words.note)
   if (wording) wording.hidden = pick !== 'change'
   for (const field of [note, wording]) if (field && !field.hidden) fit(field)
   if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
@@ -651,49 +686,126 @@ function tellCounts() {
     place.textContent = openThere > 0 ? say('openCount', openThere) : ''
   }
   // What is open went out as recommended, so nothing is left to do.
-  const isSent = canSend && sent === writeBlock()
+  const isSent = canSend() && sent === writeBlock()
   bar.next.hidden = open === 0 || isSent
   bar.next.replaceChildren(say('openCount', open), sign('down'))
   bar.button.classList.toggle('ready', open === 0 && !isSent)
-  bar.button.replaceChildren(...(isSent ? [sign('tick'), words.sent] : [canSend ? words.send : words.copy]))
+  bar.button.replaceChildren(...(isSent ? [sign('tick'), words.sent] : [canSend() ? words.send : words.copy]))
+  if (!bar.byHand.hidden) bar.byHand.value = writeBlock()
 }
+
+// Whether the bar says that the answers were copied.
+let isCopied = false
 
 /** Says what a tap on the button did, and shows the block where the person has to copy it. */
 function tell(text, block = '') {
+  isCopied = false
   bar.told.textContent = text
   bar.byHand.value = block
   bar.byHand.hidden = block === ''
 }
 
-// The page's runtime on claude.ai, which a local file does not have. It can take a minute to say that it has no comments.
+// The page's runtime on claude.ai, which a local file does not have. The answers go into the page's database, and a comment
+// then calls Claude, so sending takes both. Either can take a minute to say that it is not there.
+let db = null
 let comments = null
-let canSend = false
+let canCall = false
+/** Without what the database holds, a press could send a page on which answers of another device are missing. */
+const canSend = () => canCall && db !== null
 // The block that went out last. As long as the answers are still those, the button says that they have gone.
 let sent = null
 
-function allowSending(isAllowed) {
-  canSend = isAllowed
+function allowCall(isAllowed) {
+  canCall = isAllowed
   tellCounts()
 }
 
-async function askRuntime() {
+async function askForComments() {
   try {
     comments ??= await window.claude?.use('comments')
-    allowSending((await comments?.canSendToClaude()) === 'available')
+    allowCall((await comments?.canSendToClaude()) === 'available')
   } catch {
-    allowSending(false)
+    allowCall(false)
   }
 }
 
-async function copy(block, told) {
+// The drafts: one document for each question, so that two devices do not write over each other's other answers.
+
+let asking = null
+function askForDatabase() {
+  asking ??= listen().catch(forgetDatabase)
+}
+function forgetDatabase() {
+  asking = null
+  db = null
+  tellCounts()
+}
+
+/** The database gives what it holds at once and then each change of another device, until it says that it ends. */
+async function listen() {
+  const found = await window.claude?.use('db')
+  if (!found) return forgetDatabase()
+  found.collection(`draft-${data.round}`).onSnapshot(({ docs, metadata }) => {
+    // The browser's own copy can be older than what another device wrote.
+    if (metadata.fromCache) return
+    for (const doc of docs) if (!doc.metadata.hasPendingWrites) takeDraft(questions[doc.id - 1], doc.data())
+    db = found
+    tellCounts()
+    writeDrafts()
+  }, forgetDatabase)
+}
+
+/** By the clocks of two devices a later change could else count as the earlier one. */
+const timeAfter = ({ changedAt }) => Math.max(Date.now(), changedAt + 1)
+
+/** Shows what another device wrote. Where both changed a question since, the later answer counts and both notes stay. */
+function takeDraft(question, draft) {
+  const { changedAt, savedAt } = question
+  // What this page itself wrote is confirmed by the write, and the person may have gone on since.
+  if (draft.changedAt <= savedAt || draft.changedAt === question.writtenAt) return
+  const isChangedHere = changedAt > savedAt && changedAt !== draft.changedAt
+  fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: draft.changedAt })
+  tellChange(question)
+  showPicked(question)
+}
+
+function join(question, draft) {
+  const both = [draftOf(question), draft].sort((one, other) => other.changedAt - one.changedAt)
+  const { pick, text } = both.find(({ pick }) => pick !== null) ?? both[0]
+  const [later, earlier] = both.map(({ note, isClosed }) => (isClosed ? '' : note))
+  const note = later.includes(earlier) ? later : [later, earlier].filter(Boolean).join('\n')
+  return { pick, text, note, changedAt: timeAfter(both[0]) }
+}
+
+let pause
+let isWriting = false
+
+/** Writes each question that changed since the database last had it. One that fails waits for the next change. */
+async function writeDrafts() {
+  if (db === null || isWriting) return
+  isWriting = true
+  try {
+    for (let question; (question = questions.find(({ changedAt, savedAt }) => changedAt > savedAt)); ) {
+      const draft = draftOf(question)
+      question.writtenAt = draft.changedAt
+      await db.doc(`draft-${data.round}/${question.number}`).set(draft)
+      question.savedAt = Math.max(question.savedAt, draft.changedAt)
+      store(question)
+    }
+  } catch {}
+  isWriting = false
+}
+
+async function copy(block) {
   try {
     await navigator.clipboard.writeText(block)
-    tell(told)
+    tell(words.copied)
   } catch {
     tell(words.copyByHand, block)
     bar.byHand.focus()
     bar.byHand.select()
   }
+  isCopied = true
 }
 
 // The question last gone to, and how far the page was scrolled then. At the page's end its strip does not reach the top edge.
@@ -740,21 +852,22 @@ async function giveBack() {
     return
   }
   const block = writeBlock()
-  // The most a comment may hold.
-  const isTooLong = new TextEncoder().encode(block).length > 4096
-  if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
+  if (!canSend()) return copy(block)
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
-  allowSending(false)
+  allowCall(false)
   tell(words.sending)
   try {
+    // A draft that was changed later than this is not sent.
+    await db.doc(`sent/${data.round}`).set({ block, at: Math.max(Date.now(), ...questions.map(({ changedAt }) => changedAt)) })
     const anchor = await comments.anchorFor(title.querySelector('h1'))
-    await comments.sendToClaude({ anchor, text: block })
+    // A comment holds 4 KiB, which many answers do not fit into. So it says where they are, by the first line alone.
+    await comments.sendToClaude({ anchor, text: block.split('\n')[0] })
     sent = block
-    allowSending(true)
+    allowCall(true)
     // An answer that changed meanwhile was not sent.
     if (writeBlock() === block) tell(words.gone)
   } catch {
-    await copy(writeBlock(), words.copied)
+    await copy(writeBlock())
   }
 }
 
@@ -810,13 +923,15 @@ function layOut() {
     if (isWide.matches) body.append(shown)
     else body.querySelector('.about, .question:not(:has(+ .about))').after(shown)
   }
-  // The pictures stand at the person's choice, or at the recommended option.
-  for (const question of questions) {
-    const pick = pickOf(question)
-    question.showOption?.((pick === 'none' ? undefined : pick) ?? question.recommended ?? 'A')
-  }
+  questions.forEach(showPicked)
   offerFullSize()
   tellRead()
+}
+
+/** Has the pictures stand at the person's choice, or at the recommended option. */
+function showPicked(question) {
+  const pick = pickOf(question)
+  question.showOption?.((pick === 'none' ? undefined : pick) ?? question.recommended ?? 'A')
 }
 
 document.documentElement.lang = data.language
@@ -858,8 +973,13 @@ function tellAll() {
   tellCounts()
 }
 tellAll()
+function askRuntime() {
+  askForComments()
+  askForDatabase()
+}
 askRuntime()
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && askRuntime())
+// Whoever leaves the page may go on at another device at once.
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? askRuntime() : writeDrafts()))
 // By then a browser that goes back to the page has filled in what stood there.
 addEventListener('pageshow', tellAll)
 addEventListener('resize', offerFullSize)

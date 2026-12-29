@@ -174,11 +174,12 @@ function kept(check, data) {
   const mark = () => write(noteOf(cards[0]), 'Changed')
   localStorage.setItem(key, JSON.stringify({ [second]: { pick: 'A', note: 'From another tab' } }))
   mark()
-  const mine = { pick: plan[first].pick, note: 'Changed' }
-  check('a mark leaves what another tab has stored of the other items', JSON.parse(localStorage.getItem(key)), { [first]: mine, [second]: { pick: 'A', note: 'From another tab' } })
+  const mine = [plan[first].pick, 'Changed']
+  const storedOf = () => Object.entries(JSON.parse(localStorage.getItem(key))).map(([number, { pick, note }]) => [Number(number), pick, note])
+  check('a mark leaves what another tab has stored of the other items', storedOf(), [[first, ...mine], [second, 'A', 'From another tab']])
   localStorage.setItem(key, '{')
   mark()
-  check('and takes the place of what cannot be read', JSON.parse(localStorage.getItem(key)), { [first]: mine })
+  check('and takes the place of what cannot be read', storedOf(), [[first, ...mine]])
 }
 
 function fresh(check, data) {
