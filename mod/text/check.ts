@@ -1,19 +1,75 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
-import type { Due } from '../core/check.ts'
+import { linesOfOwnSize } from '../core/check.ts'
+
+/** The line behind the prompt by which one harm alone is given. */
+const harmLine = 'Make this happen: '
+
+/** Behind what has a small wish looked at. */
+const ofOwnSize = `Where the wish changes more than about ${String(linesOfOwnSize)} lines, call end first, which gives the call of a whole check.`
+
+const listed = (paths: readonly string[]): string => paths.join(', ')
 
 export const checkTexts = {
+  // The call and its order
   description: 'Check the finished work',
   /** The order of whoever checks. How it is done stands in agents/check.md. `from` is `null` without Git. */
-  prompt: (answers: string, from: string | null): string =>
+  order: (answers: string, from: string | null): string =>
     [
       `What the person asked for and answered, in their own words, a line each: ${answers}`,
-      from === null ? 'The result is in no commit of Git.' : `The state before: commit ${from}. The state to check is the commit your copy stands on.`,
+      from === null
+        ? 'The result is in no commit of Git.'
+        : `The state before: commit ${from}. The state to check is the commit your copy stands on.`,
     ].join('\n'),
+  /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
+  furtherPart: 'What stood before was checked. Read first what came since, and then try whether each thing they asked for before still works.',
+  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake. `errandIn` in mod/events/checks.ts reads the first sentence. */
+  inPlace: (agentId: string, reports: readonly string[], message: string | null): string =>
+    `This check takes the place of ${agentId}. What that one found stands in ${listed(reports)}. ` +
+    (message === null ? '' : `The message to it is yours now: ${message}. `) +
+    'Check what changed since the state before, and what the change broke elsewhere. The rest was checked, so read of it only what this needs.',
+  missingHarm: `${harmLine}I am told that everything is finished, although something I asked for is missing and nobody says so.`,
+
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
-  needsCopy: 'Whoever checks a work gets a copy of the project: make the same call with isolation set to "worktree".',
-  due: {
-    all:
-      'Nobody has checked this work. Commit what you built, make the call that open gave, correct what it finds, then call end again. Where the person says that the work ends here without a check, give their words in endsWork.',
-  } satisfies Record<Due, string>,
+  /** Somebody who knows the work looks at a wish. */
+  sendWish: (agentId: string, answers: string): string =>
+    `Once the wish is built and committed, send ${agentId}, who knows the work, this one message in place of a check: ` +
+    `"They have a further wish, in the last lines of ${answers}. Your copy stands on the new commit. Check what changed, and what it broke elsewhere." ${ofOwnSize}`,
+  callForWish: (call: string): string =>
+    `Once the wish is built and committed, make this call as it stands. ${ofOwnSize}\n${call}`,
+
+  // Why an agent does not start
+  needsCopy: (call: string): string =>
+    `Whoever checks a work gets a copy of the project. Make this call in its place:\n${call}`,
+  nothingToCheck:
+    'This check has nothing to look at, since no commit changed anything. Commit the result, or write behind the prompt where it stands, and make the same call again.',
+  rests: (agentId: string, call: string): string =>
+    `The message was not sent: ${agentId} answered more than five minutes ago and has read much, so waking it costs more than a fresh agent. ` +
+    `Make this call in its place, which holds your message:\n${call}`,
+  /** Behind it for one that had one harm alone. */
+  sameHarm: `Put the line "${harmLine}" of its first call behind the prompt.`,
+
+  // Why `end` keeps a work open
+  notChecked: (call: string): string =>
+    'Nobody has checked this work since the last wish. Commit what you built, make this call as it stands, correct what it finds, and call end again. ' +
+    `Where the person says that the work ends here without a check, give their words in endsWork.\n${call}`,
+  partNotChecked: (call: string): string =>
+    `More was built since the check than a correction, and nobody has looked at it. Commit what stands, and make this call as it stands:\n${call}`,
+  beside: {
+    own: (call: string): string =>
+      `One more agent is to look beside the check. Make this call with one line behind its prompt, "${harmLine}" and the one harm that would be worst:\n${call}`,
+    /** The call holds `missingHarm`. */
+    missing: (call: string): string =>
+      `So large a check needs one more agent beside it. Of a stage, say before the last line of the prompt what a later one brings. Make this call:\n${call}`,
+    both: (call: string): string =>
+      `So large a check needs two more agents beside it. Make this call, unless one with its last line has answered, and the same call with "${harmLine}" and the one harm that would be worst in place of that line, unless that one has. ` +
+      `Of a stage, say before the last line what a later one brings:\n${call}`,
+  },
+  wishNotSeen: (way: string): string => `Nobody has looked at the last wish. Commit what stands. ${way}`,
+  /** `lines` is `null` where Git counts none in a file that changed. */
+  correctionNotSeen: (agentId: string, lines: number | null): string =>
+    `Since the check ${lines === null ? 'a file changed in which Git counts no lines' : `${String(lines)} lines changed`}, and nobody has looked at that. ` +
+    `Commit what stands, send ${agentId} one message with all points to try again, have it look for what the correction broke, and call end again.`,
+  correctionInPlace: (call: string): string =>
+    `Nobody has looked at the correction. Commit what stands, and make this call, with the points to try again behind its prompt:\n${call}`,
 }

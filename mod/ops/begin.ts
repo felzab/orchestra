@@ -1,9 +1,16 @@
 // Says what waits in the folder and what a new work has to settle first. It takes nothing over: `open` does.
 import type { EngineInterface } from 'claude-code'
 import type { Answer, ToolForm } from '../core/types.ts'
+import { answersFile, holderOf, type Work } from '../core/work.ts'
+import { runs } from '../io/agents.ts'
+import { sayStanding } from '../io/branches.ts'
 import { judgeFolder, wordGitSetUp } from '../io/folder.ts'
+import { looseFiles } from '../io/git.ts'
+import { readTier } from '../io/plan-tier.ts'
 import { findFolder } from '../io/scope.ts'
-import { readWorks } from '../io/store.ts'
+import { readSettings } from '../io/settings.ts'
+import { changeWork, readWorks, wasClearedHere, workFolder } from '../io/store.ts'
+import { readWeek } from '../io/usage.ts'
 import { workTexts } from '../text/work.ts'
 import { offerSetUp } from './setup.ts'
 
@@ -25,24 +32,97 @@ export interface BeginInput {
   readonly new?: boolean
 }
 
+/** Within so many milliseconds of its last call another conversation counts as at work. */
+const isAtWorkFor = 5 * 60_000
+
 export async function begin($: EngineInterface, { work: name, new: isNew = false }: BeginInput): Promise<Answer> {
   const folder = await findFolder($)
   const { works, unreadable } = await readWorks($)
-  const here = works.filter((work) => work.folder === folder)
-  const waiting = here.filter((work) => work.endedAt === null && (name === undefined || work.name === name))
-  const stages = here.flatMap(({ name: ended, endedAt, nextStage }) =>
-    endedAt === null || nextStage === null ? [] : [workTexts.nextStage(ended, nextStage)],
-  )
-  const stand = isNew ? await judgeFolder($, folder) : null
-  const said = [
-    await offerSetUp($),
-    stand === null || stand.kind === 'ready' ? null : stand.kind === 'needsGit' ? await wordGitSetUp($, folder) : stand.why,
-    ...waiting.map((work) => workTexts.waits(work.name, work.workedAt)),
-    waiting.length === 0 && !isNew ? workTexts.noneWaits : null,
-    ...stages,
-    ...here.flatMap((work) => (work.leftToDo === null ? [] : [workTexts.leftToDo(work.name, work.leftToDo)])),
-    ...unreadable,
-  ]
+  const here = works.filter((work) => work.folder === folder).toSorted((one, other) => other.workedAt.localeCompare(one.workedAt))
+  const waiting = here.filter(({ endedAt }) => endedAt === null)
+  const stages = here.filter(({ endedAt, nextStage }) => endedAt !== null && nextStage !== null)
+  const names = [...waiting, ...stages].map((work) => work.name)
+  if (name !== undefined && !names.includes(name)) return { isDone: false, text: workTexts.notWaiting(name, names) }
+
+  const said: (string | null)[] = []
+  if ((await $.state.get({ plugin: 'orchestra', key: 'isScripted' })).value === true) said.push(workTexts.nobodyThere)
+  if (isNew) {
+    const stand = await judgeFolder($, folder)
+    if (stand.kind === 'refused') return { isDone: false, text: stand.why }
+    if (stand.kind !== 'ready') said.push(stand.kind === 'needsGit' ? await wordGitSetUp($, folder) : stand.why)
+  }
+  said.push(await offerSetUp($), ...(await sayLeft($, here)))
+  if (isNew) said.push(...(await sayBeforeNew($, folder, here, waiting)))
+  else {
+    const chosen = waiting.filter((work) => name === undefined || work.name === name)
+    const [one] = chosen
+    if (one === undefined && stages.length === 0) said.push(workTexts.noneWaits, ...(await sayGone($, works, folder)))
+    if (chosen.length > 1) said.push(workTexts.severalWait(chosen.map((work) => work.name)))
+    else if (one !== undefined) said.push(await sayOther($, one, false), await sayWaiting($, one))
+  }
+  for (const stage of stages) {
+    if (name === undefined || stage.name === name) said.push(workTexts.nextStage(stage, answersFile(await workFolder($, stage.name))))
+  }
+  said.push(...unreadable.map(workTexts.unreadable))
   const text = said.filter((one) => one !== null).join('\n')
-  return { isDone: stand?.kind !== 'refused', text: text === '' ? workTexts.nothingFirst : text }
+  return { isDone: true, text: text === '' ? workTexts.nothingFirst : text }
+}
+
+/** What earlier works left for the person, once: the first `begin` behind each says it. */
+async function sayLeft($: EngineInterface, here: readonly Work[]): Promise<readonly string[]> {
+  const said: string[] = []
+  for (const { name, endedAt, leftToDo } of here) {
+    if (endedAt === null || leftToDo === null) continue
+    said.push(workTexts.leftToDo(name, leftToDo))
+    await changeWork($, name, () => ({ leftToDo: null }))
+  }
+  return said
+}
+
+async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
+  const isChecking = await Promise.all(work.checks.map(({ agentId }) => runs($, agentId)))
+  const isCutOff = work.checks.some(({ looks }, index) => looks.at(-1)?.answeredAt === null && isChecking[index] !== true)
+  return workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff)
+}
+
+/** The question or the sentence on another conversation that worked on this work, or `null`. */
+async function sayOther($: EngineInterface, work: Work, isNew: boolean): Promise<string | null> {
+  if (holderOf(work) === (await $.session.id()) || wasClearedHere(work.name)) return null
+  const isAtWork = (await $.clock.now()) - Date.parse(work.workedAt) < isAtWorkFor
+  return isAtWork ? workTexts.atWork(work, isNew) : isNew ? null : workTexts.lastWorkedOn(work)
+}
+
+async function sayBeforeNew(
+  $: EngineInterface,
+  folder: string,
+  here: readonly Work[],
+  waiting: readonly Work[],
+): Promise<readonly (string | null)[]> {
+  const own = await $.session.id()
+  const isOpenHere = (work: Work): boolean => holderOf(work) === own
+  const others = waiting.filter((work) => !isOpenHere(work))
+  const last = here.find(({ endedAt, isGivenUp }) => endedAt !== null && !isGivenUp)
+  const loose = await looseFiles($, folder)
+  const { values } = await readSettings($, folder, null)
+  const week = await readWeek($)
+  return [
+    ...(await Promise.all(others.map((work) => sayOther($, work, true)))),
+    ...waiting.filter(isOpenHere).map(({ name }) => workTexts.isOpenHere(name)),
+    others.length === 0 ? null : workTexts.goesOnWaiting(others.map(({ name }) => name)),
+    await sayStanding($, folder, last?.name ?? null),
+    loose.length === 0 ? null : workTexts.loose(loose),
+    values.thoroughness === 'auto' ? null : workTexts.levelSet(values.thoroughness),
+    workTexts.figures(await readTier($)),
+    week.kind === 'read' ? workTexts.leftOfWeek(week.percent, values.usageStopPercent) : null,
+  ]
+}
+
+/** The unfinished works whose folder is gone, of which this one may be the folder under another name. */
+async function sayGone($: EngineInterface, works: readonly Work[], folder: string): Promise<readonly string[]> {
+  const said: string[] = []
+  for (const work of works) {
+    if (work.endedAt !== null || work.folder === folder || (await $.fs.exists(work.folder))) continue
+    said.push(workTexts.folderGone(work, answersFile(await workFolder($, work.name))))
+  }
+  return said
 }

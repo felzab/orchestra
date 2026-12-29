@@ -28,3 +28,20 @@ test('a command with a word it does not take does nothing and says so, and a pag
   }
   expect(await typed('start', 'a till')).toBe(null)
 })
+
+test('a start tells whether a person typed it, and that this conversation needs no word on who has its work', async () => {
+  for (const [kind, isScripted] of [
+    ['composer', false],
+    ['bridge', false],
+    ['sdk', true],
+  ] as const) {
+    const { $, state } = makeCaller()
+    await answerCommand($, {
+      command: 'orchestra:start',
+      args: '',
+      origin: { kind },
+      presentation: { isFullscreen: false, columns: 80 },
+    })
+    expect([state.get('isScripted'), state.get('isReplaced'), state.get('offered')]).toEqual([isScripted, true, true])
+  }
+})

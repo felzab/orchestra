@@ -68,7 +68,7 @@ const ask = {
 const neverOpens = () => Promise.reject(new Error('the dialog opened'))
 
 test('nobody leaves or comes back where this conversation holds no work, and an absence goes on from its beginning', async () => {
-  for (const { $ } of [sit(), sit({ work: { conversation: 'another' } }), sit({ work: { endedAt: since } })]) {
+  for (const { $ } of [sit(), sit({ work: { conversations: ['another'] } }), sit({ work: { endedAt: since } })]) {
     expect(await leave($)).toEqual({ isDone: false, text: awayTexts.noWork })
   }
   expect(await comeBack(sit().$)).toEqual({ isDone: false, text: awayTexts.noWork })
