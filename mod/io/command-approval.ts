@@ -80,11 +80,11 @@ async function ask($: EngineInterface, scope: Noting, command: string): Promise<
     if (words.trim() !== '') scope.notes?.push(approvalTexts.ownWords((await maskWords($, scope, words)).text))
     return
   }
-  if (words === yes) {
-    await keepYes($, scope, shown, words)
-    return
+  for (const one of shown) {
+    if (words === no) await noteAnswer($, scope, one, true)
+    // One that cannot be stored counts in this conversation, and the next one asks again.
+    else if (!(await storeYes($, scope, one, words))) await noteAnswer($, scope, one, false)
   }
-  for (const one of shown) await noteAnswer($, scope, one, true)
 }
 
 /** Every command of the project's file, in the order they come to run. */
@@ -109,40 +109,17 @@ export async function withoutYes(
 }
 
 /**
- * Stores the yes to each of these commands for this folder, given in these words. One that is stored stands in its file
- * alone, so that whoever deletes the file takes it back. One that cannot be stored counts in this conversation, and the
- * next one asks again. It answers which are not stored, and whether a secret was taken out of the words.
+ * Stores the yes to a command for this folder, in the words of the dialog, and answers whether it could. One that is stored
+ * stands in its file alone, so that whoever deletes the file takes it back.
  */
-export async function keepYes(
-  $: EngineInterface,
-  scope: Scope,
-  commands: readonly string[],
-  words: string,
-): Promise<{ readonly unstored: readonly string[]; readonly isMasked: boolean }> {
+async function storeYes($: EngineInterface, scope: Scope, command: string, words: string): Promise<boolean> {
   const standing = await look($, scope)
-  const { text: said, isMasked } = await maskWords($, scope, words)
-  const unstored: string[] = []
-  for (const command of commands) {
-    const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
-    if (!isStored) unstored.push(command)
-    // An older no would count again once the stored yes is taken back.
-    await noteAnswer($, scope, command, isStored ? null : false)
-  }
-  return { unstored, isMasked }
-}
-
-async function storeYes(
-  $: EngineInterface,
-  scope: Scope,
-  work: string,
-  command: string,
-  words: string,
-): Promise<boolean> {
+  if (standing.kind !== 'holds') return false
   const { roots, workspace } = scope.place
   const now = await $.clock.now()
   const { text: question } = await maskWords($, scope, shownAs(command))
   const digest = await digestOf(command)
-  const policy: Policy = { words, question, work, at: timeAt(now), workspace, digest }
+  const policy: Policy = { words, question, work: standing.held.work, at: timeAt(now), workspace, digest }
   // It throws where the disk is full.
   const written = await writeJson($, scope, `${policiesFolder(roots)}/${entryId(now)}.json`, policy).catch(() => null)
   return written?.kind === 'written'

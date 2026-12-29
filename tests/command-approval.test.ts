@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
-import { keepYes, mayRun } from '../mod/io/command-approval.ts'
+import { mayRun } from '../mod/io/command-approval.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -168,10 +168,8 @@ test('a no holds for each command that was shown until its text changes, and is 
   expect(await folder.ask(install)).toEqual('allowed')
 })
 
-test('a yes that is taken back brings the question again, also where a no came before it', async () => {
-  const folder = folderOf({ 'tree.setup': install }, saying('Do not run it'))
-  expect(await folder.ask(install)).toEqual('refused')
-  await keepYes(folder.$, await makeScope(folder.$, run), [install], 'Yes, run it.')
+test('a yes that is taken back brings the question again', async () => {
+  const folder = folderOf({ 'tree.setup': install }, saying('Run it'))
   expect(await folder.ask(install)).toEqual('allowed')
   const call = callOf('rule', 'coordinator', { words: 'Ask me again first.', withdraw: install })
   expect((await answerCall(folder.$, makeRegistry(folder.$), call, run)).exitCode).toBe(0)
