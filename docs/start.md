@@ -140,20 +140,19 @@ to go on. The check then goes on too.
 
 ## When you leave
 
-Choose auto mode first, since in the other modes much of the work needs your permission. Type
-`/orchestra:away`, and the work goes on without you, as long as this computer stays awake and the
-conversation stays open. While Claude is working, write "I'm leaving" as a message instead, and wait for the
-answer before you go, since a command waits until Claude's turn has ended. Questions are kept. Where it can
-be undone, Claude builds on by what it recommends and names that to you afterwards. Requests for permission
-are refused and listed. Your next message ends this, unless it says that you stay away or wishes a good
-night. Orchestra starts nothing at a set hour; Claude Code's own
+Choose auto mode first, since in the other modes much of the work needs your permission. Press **I'm leaving**
+above the message box, and the work goes on without you, as long as this computer stays awake and the conversation
+stays open. Questions are kept. Where it can be undone, Claude builds on by what it recommends and names that to you
+afterwards. Requests for permission are refused and listed. Until you press **I'm back** you count as away, whatever
+you write. The button acts at once; `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is
+working. Orchestra starts nothing at a set hour; Claude Code's own
 [scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To make your phone ring, type `/remote-control`. Then type `/config` in a terminal and switch on **Push when
 Claude decides**, for when nothing goes on without you, and **Push when actions required**, for questions and
 permissions. Outside the desktop app Claude Code does not go on by itself after your five-hour limit while
-`/remote-control` is on: a message of yours after the reset lets it go on. In the desktop app the first
-answer to `/orchestra:away` says what to do.
+`/remote-control` is on: a message of yours after the reset lets it go on. In the desktop app the answer
+says what to do, the first time you leave.
 
 ## After the closing message
 
