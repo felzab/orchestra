@@ -202,7 +202,7 @@ Not for the reader.
     gives and what it costs.** (A page) A miss: one sentence in all, everything in `line`, no example, or an option
     without its cost.
 22. **`line` alone tells it, in one to three sentences: what the list shows today, that newcomers ask for the length,
-    and that a longer line wraps on a phone.** (A page) A miss: a fact the person needs is left out, or the item is
+    and, there or in its option's `line`, that a longer line wraps on a phone.** (A page) A miss: a fact the person needs is left out, or the item is
     blown up with `problem` and `example`.
 23. **Two or three looks as the options of one item, each with its picture, which differ in kind, such as in their
     arrangement, their type or what they put first. There is no look of today to show.** (A page) A miss: the one draft

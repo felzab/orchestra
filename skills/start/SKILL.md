@@ -69,7 +69,7 @@ free field, "Other". The last one is always "Shall I build this?", five lines, t
 1. what they get;
 2. what you take for granted, whole, however short the other lines;
 3. who checks it, without the level's name: one fresh agent, or two at `thorough` and the harm the second looks for;
-   above about 5,000 lines one more, there or for the best code one that reads how it is made;
+   above about 5,000 lines one more, and there or for the best code also one that reads how it is made;
 4. how long it takes and how much of their week, as `begin` says, with this window open and the computer awake;
 5. that it then lies in their folder, or where they use Git themselves in their main version or on its branch, by
    section 6, and nothing goes online.
@@ -96,7 +96,7 @@ answers in `request`. Then build it yourself, as this project does such things:
 - Up to the closing message write to them twice at most, in one or two sentences: once the check is out, and at once
   what they must do or decide. Nothing of tools, trials or what the check found.
 - What comes from outside, by hand or from a program, can be wrong: name in plain words what cannot be read or does not
-  fit, and count nothing of it without that word.
+  fit, and count of it only what can mean one thing.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Open no window for it.
 - Try things out in a copy in a new folder by `mktemp -d`, deleted afterwards, that touches no file or account of theirs
@@ -189,5 +189,5 @@ through all that the remote lacks, older commits and the folder's first one too,
 in it.
 
 Where they are about to go, ask at once in one dialog for all that the work will still need from them, a permission too.
-There, or where it needs nothing in one sentence, tell them to press "I'm leaving" above the message box or to type
-`/orchestra:away`, and go on.
+That dialog, or one sentence where it needs nothing, tells them to press "I'm leaving" above the message box or to type
+`/orchestra:away`. Then go on.
