@@ -175,7 +175,6 @@ export const workSteps = {
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',
   takeFolder: 'name this conversation for the folder',
-  endAway: 'count the person as back',
   sweep: 'delete what ended sessions left',
   seeToBranch: "check out the session's branch",
   judgeWorkspace: "look at the project's folder",

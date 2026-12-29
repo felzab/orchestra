@@ -328,11 +328,17 @@ test('where what waited or the record cannot be read, the person hears of it', a
   expect([(await folder.call(back)).exitCode, folder.record().away]).toEqual([1, isAway])
 })
 
-test('a start the person types in a second conversation ends being away, and its answer opens with that', async () => {
-  const folder = shopWith({ holder: 'other', session: { stoppedAt: at } })
-  folder.state.delete('heldWork')
-  expect((await folder.call(begin)).text).toStartWith('You count as back')
-  expect(folder.record()).not.toHaveProperty('away')
+test('a start in a second conversation leaves the person away, as the answer to the one who called it says once', async () => {
+  for (const [caller, notes] of [
+    ['coordinator', [awayTexts.forClaude(at)]],
+    ['person', []],
+  ] as const) {
+    const folder = shopWith({ holder: 'other', session: { stoppedAt: at } })
+    folder.state.delete('heldWork')
+    folder.state.set('typedStart', { page: 'start', turnId: null })
+    const { text } = await folder.call(begin, caller)
+    expect([caller, text.split('\n\n').filter((part) => part === awayTexts.forClaude(at)), folder.record().away]).toEqual([caller, notes, isAway])
+  }
 })
 
 // On the phone

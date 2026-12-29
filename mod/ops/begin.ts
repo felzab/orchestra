@@ -5,7 +5,6 @@ import { requestFile, rulingsFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { levelOf } from '../core/check.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
-import { endAway } from '../io/away.ts'
 import { stagesOf } from '../core/stages.ts'
 import { readSettings } from '../io/config.ts'
 import { findUnreadable } from '../io/health.ts'
@@ -189,16 +188,13 @@ async function goOn(
   const isHolder = standing.kind === 'holds' && standing.held.work === name
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, settled.note)))
   if (taken !== null) return taken
-  // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
-  if (call.isTyped) {
-    const back = await sayOrFault($, call, 'begin', workSteps.endAway, () => endAway($, call))
-    if (back !== null) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), back)
-  }
   await step(workSteps.seeToBranch, () => takeBranch($, call))
   const found = await readRecord($, call, name)
   if (found.kind === 'unreadable') return endUnreadable(found.file)
   if (found.kind !== 'found') return refuse(workTexts.noWork(name))
   const { work, session: open } = found
+  // Where this conversation held no work as the person's prompt came, nothing has told Claude so yet.
+  if (work.away !== undefined && !isHolder && call.caller === 'coordinator') call.notes.unshift(awayTexts.forClaude(work.away.since))
   if (open === null) return refuse(workTexts.workEnded(name))
 
   const [state, files] = await Promise.all([readState($, call, work), findUnreadable($, call, { works: here })])

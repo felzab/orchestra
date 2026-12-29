@@ -54,8 +54,6 @@ export const awayTexts = {
   howToType: (command: keyof typeof button): string =>
     `Type /orchestra:${command} alone, and write what you want to say besides as a message.`,
 
-  tell: 'Tell the person this in your reply:',
-
   // The answer as they leave. The button shows each paragraph as a line, which shows the signs of Markdown as they are.
   goesOn: `You count as away now. The work goes on, and what is finished is kept in Git. ${needs}`,
   /** In a session without a Git branch, such as one that researches. */
@@ -98,10 +96,10 @@ export const awayTexts = {
   // While they are away
   /** Behind the answer to any other command they type. */
   stillAway: (since: string): string => `You still count as away, since ${momentOf(since, ' at ')}. To be asked again, ${howBack}.`,
-  /** The same for Claude, beside each message of theirs. */
+  /** The same for Claude, beside each message of theirs and where a conversation takes their work up. */
   forClaude: (since: string): string =>
-    `The person counts as away since ${momentOf(since, ' at ')}, whatever this message says, so no dialog opens: ` +
-    'answer it, and where you have not told them so in this absence yet, say that they stay away until they ' +
+    `The person counts as away since ${momentOf(since, ' at ')}, whatever they have written since, so no dialog opens: ` +
+    'answer them, and where you have not told them so in this absence yet, say that they stay away until they ' +
     `${howBack}.`,
   /** For Claude, which is told of neither by a button or a command. */
   hasLeft:
