@@ -497,8 +497,8 @@ interface Starting {
  * The steps of every start. The holds are asked, and where one holds, nothing starts. Nothing before `goOn` throws, since
  * a hook's `.catch` would start the agent with nothing written: a look at the folder or a hold that throws is a fault that
  * keeps nothing from being written down, and is thrown once the rest is done. The agent starts by `goOn`; with the id
- * Claude Code gives it, `write` writes its index and record. A fault after `goOn` leaves the start as Claude Code made it,
- * and the first is thrown, as one.
+ * Claude Code gives it, `write` writes its index and record, for which its first request waits. A fault after `goOn` leaves
+ * the start as Claude Code made it, and the first is thrown, as one.
  */
 async function start(
   $: EngineInterface,
@@ -524,6 +524,7 @@ async function start(
       () => null,
       (error: unknown) => ({ error }),
     )
+    startWrites.set(agentId, written)
     const setUp = written.then(() => (onStarted === undefined ? null : setUpNote($, agentId)))
     onStarted?.(
       setUp.then(
@@ -694,6 +695,9 @@ async function noteResume(
   failOn([record, ...(logged === null ? [] : [logged])])
 }
 
+/** What the last start of each agent of orchestra's writes, by the agent's id, settled whether it went through or not. */
+const startWrites = new Map<string, Promise<unknown>>()
+
 /**
  * Each agent of orchestra's that this process started, anew or by a message, by its id, and whether its first request,
  * which writes that it runs, is still to come.
@@ -712,13 +716,16 @@ async function hear($: EngineInterface, agentId: string, at: string, isFirstDue:
 
 /**
  * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at the first
- * request of a new agent that it runs, at the effort the request carries, which alone writes its record. A loop that is
- * no agent's of orchestra's started in this process costs one look in memory.
+ * request of a new agent that it runs, at the effort the request carries, which alone writes its record. No request goes
+ * out before the agent's start is written down: an answer that came sooner would be filed in the round before. A loop that
+ * is no agent's of orchestra's started in this process costs two looks in memory.
  */
 export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
   const { agentId } = e
-  const isFirstDue = agentId === undefined ? undefined : heard.get(agentId)
-  if (agentId === undefined || isFirstDue === undefined) return
+  if (agentId === undefined) return
+  await startWrites.get(agentId)
+  const isFirstDue = heard.get(agentId)
+  if (isFirstDue === undefined) return
   const now = timeAt(await $.clock.now())
   await hear($, agentId, now, isFirstDue)
   if (!isFirstDue) return

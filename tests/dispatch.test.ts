@@ -11,7 +11,7 @@ import type {
   TurnStepInput,
 } from 'claude-code'
 import { type Engine as Mod, expect, test } from 'claude-code/testing'
-import { briefFile } from '../mod/core/paths.ts'
+import { briefFile, keyOf } from '../mod/core/paths.ts'
 import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
@@ -227,12 +227,15 @@ async function spawn(
     agentId = 'a7',
     name,
     fails = false,
+    live,
   }: {
     resume?: string
     holds?: readonly DispatchHold[]
     agentId?: string
     name?: string
     fails?: boolean
+    /** What the agent does once it has started, beside the spawn's writes. */
+    live?: () => Promise<void>
   } = {},
 ) {
   const e = {
@@ -248,11 +251,17 @@ async function spawn(
     ...(resume === undefined ? {} : { resume: { agentId: resume } }),
   } as AgentSpawnInput
   const starts: AgentSpawnInput[] = []
+  let life: Promise<void> | undefined
   const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
     starts.push(input)
-    return fails ? Promise.reject(new Error('did not start')) : Promise.resolve({ model: 'claude-opus-5-5', agentId })
+    if (fails) return Promise.reject(new Error('did not start'))
+    // Its first request comes behind the spawn's answer.
+    life = live === undefined ? undefined : turns(20).then(live)
+    return Promise.resolve({ model: 'claude-opus-5-5', agentId })
   }
-  return { result: await answerSpawn($, e, { ...run, goOn }, holds), starts }
+  const result = await answerSpawn($, e, { ...run, goOn }, holds)
+  await life
+  return { result, starts }
 }
 
 /** One request of the agent's loop through the handler. */
@@ -420,12 +429,13 @@ test('a record that another program holds after a call that started nothing is a
   )
 })
 
+/** Lets other work run for this many turns of the queue of promises. */
+async function turns(count: number): Promise<void> {
+  for (let turn = 0; turn < count; turn += 1) await Promise.resolve()
+}
+
 test("the call answers only once the spawn's writes are done, so that the record holds the agent's id", async () => {
   const folder = folderOf()
-  /** Lets other work run for this many turns of the queue of promises. */
-  const turns = async (count: number): Promise<void> => {
-    for (let turn = 0; turn < count; turn += 1) await Promise.resolve()
-  }
   // The index is written slowly, as where the disk is busy, and Claude Code answers the call once the agent has started.
   const write = async (path: string, text: string): Promise<void> => {
     if (path.includes('/started/')) await turns(200)
@@ -442,6 +452,53 @@ test("the call answers only once the spawn's writes are done, so that the record
   const { result } = await dispatch($, ordered, { beneath })
   expect(result).toEqual({ result: 'started' })
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+})
+
+/** The end of the agent with this answer through the handler. */
+async function end($: EngineInterface, agentId: string, status: AgentReportInput['status'], text: string): Promise<void> {
+  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+  const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
+  await answerReport($, { agentId, subagentType: 'general-purpose', status, provider, text }, { ...run, goOn })
+}
+
+/** The folder with a record that is written slowly, and the agent of this id, which answers at its first request. */
+function quickAgent(agentId: string, files: Readonly<Record<string, string>> = {}) {
+  const folder = folderOf({ files })
+  const rename = async (from: string, to: string): Promise<void> => {
+    // The handlers wait for such a digest themselves, which no number of turns outlasts.
+    if (to === recordOf) for (let wait = 0; wait < 50; wait += 1) await keyOf(to)
+    return folder.$.fs.rename(from, to)
+  }
+  const $ = standIn(folder.$, { fs: { rename } })
+  const live = async (): Promise<void> => {
+    await step($, agentId, 'high')
+    await end($, agentId, 'completed', 'The till adds up.')
+  }
+  const answers = () => [...folder.files.keys()].filter((path) => /\/reports\/.*\.json$/.test(path))
+  return { ...folder, $, live, answers }
+}
+
+test("an agent's first answer comes once its record is whole, however slowly that is written", async () => {
+  // No other case starts an agent of this id, since what the handlers remember of one outlasts the case.
+  const agentId = 'a8'
+  const { $, files, live, answers } = quickAgent(agentId)
+  const beneath = async (): Promise<ToolCallResult> => {
+    await spawn($, { agentId, live })
+    return { result: 'started' }
+  }
+  await dispatch($, ordered, { beneath })
+  expect(readRecord(files)).toMatchObject({ state: 'reported', agentId, effort: 'high', rounds: 1 })
+  expect(answers()).toEqual([`${shop}/reports/CHECK.1.json`])
+})
+
+test('the answer to a message is filed in a round of its own, however slowly that round is written down', async () => {
+  const first = `${shop}/reports/CHECK.1.json`
+  const answered = { name: 'CHECK', round: 1, at, unstructured: 'No.' }
+  const { $, files, live, answers } = quickAgent('a7', { ...sentOutBy(me, me), [first]: JSON.stringify(answered) })
+  await spawn($, { resume: 'a7', live })
+  expect(readRecord(files)).toMatchObject({ state: 'reported', rounds: 2 })
+  expect(answers()).toEqual([first, `${shop}/reports/CHECK.2.json`])
+  expect(JSON.parse(files.get(first) ?? '')).toEqual(answered)
 })
 
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {
@@ -609,15 +666,7 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
   const submitted: string[] = []
   const submit = ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text }))
   const $ = standIn(folder.$, { prompt: { submit } })
-  const e = {
-    agentId: 'a7',
-    subagentType: 'general-purpose',
-    status: 'stopped',
-    provider: { plugin: 'orchestra@inline', tier: 'user' },
-    text: '',
-  }
-  const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
-  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
+  await end($, 'a7', 'stopped', '')
   expect(submitted).toEqual([])
   expect(readRecord(folder.files)).toMatchObject({ state: 'stopped' })
 })
