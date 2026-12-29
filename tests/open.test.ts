@@ -148,6 +148,18 @@ test('the person is shown once how they leave, and where Claude Code asks for ea
   expect(await shown('default', { endedAt: later })).toEqual([])
 })
 
+test('what they said for one work alone holds in its next stage, and ends with it', async () => {
+  const settings = { usageStopPercent: 90 }
+  const kept = async (work: Partial<Work>) => {
+    const { $, record } = inProject(makeCaller({ work: { settings, ...work } }))
+    await open($, { work: 'shop' })
+    return record().settings
+  }
+  expect(await kept({ endedAt: later })).toEqual({})
+  expect(await kept({ endedAt: later, nextStage: 'The letters.' })).toEqual(settings)
+  expect(await kept({})).toEqual(settings)
+})
+
 test("a name that somebody else's ended work has gets the next number, and one that is open or waits for its stage is meant", async () => {
   const taken = async (work: Partial<Work>) => {
     const { $, state } = inProject(makeCaller({ work }))

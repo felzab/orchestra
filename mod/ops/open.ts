@@ -122,6 +122,8 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       ...start,
       level: levelOf(input, set),
       wishAt: now,
+      // What they said for the work alone ends with it, and a next stage is the same work.
+      settings: was !== null && was.nextStage !== null ? was.settings : {},
       awaySince,
       told: [],
       mayUseCredits: null,
@@ -133,7 +135,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     }
     if (was !== null) return { ...was, ...begun }
     const unlooked = { checks: [], gateAt: null, gateSeconds: null }
-    return { format: 2, name, folder, conversations: [], title: null, beganAt: now, settings: {}, ...unlooked, ...begun }
+    return { format: 2, name, folder, conversations: [], title: null, beganAt: now, ...unlooked, ...begun }
   })
   await writeSaidBefore($, name)
   const path = answersFile(await workFolder($, name))
