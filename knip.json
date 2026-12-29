@@ -1,5 +1,5 @@
 {
-  "entry": ["mod/index.ts", "tests/**/*.test.ts", "scripts/*.ts"],
+  "entry": ["mod/index.ts", "tests/**/*.test.ts", "scripts/*.ts", "checks/baseline/speed.ts"],
   "project": ["**/*.ts"],
   "ignoreDependencies": ["claude-code"]
 }
