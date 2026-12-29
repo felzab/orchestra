@@ -10,7 +10,10 @@
 // The parts run in a copy of the page, and no test code stands in the page itself.
 
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
@@ -183,7 +186,7 @@ function addParts(page: string, { parts, state }: Opening): string {
     const texts = [JSON.stringify(seen), JSON.stringify(wanted)]
     if (texts[0] !== texts[1]) misses.push({ name, seen: String(texts[0]), wanted: String(texts[1]) })
   }
-  const width = innerWidth
+  const size = [innerWidth, innerHeight]
   addEventListener('error', ({ message }) => misses.push({ name: 'no script of the page fails', seen: message, wanted: '' }))
   addEventListener('unhandledrejection', ({ reason }) => misses.push({ name: 'no script of the page fails', seen: String(reason), wanted: '' }))
   try {
@@ -191,7 +194,7 @@ function addParts(page: string, { parts, state }: Opening): string {
   } catch (error) {
     misses.push({ name: 'the parts run to their end', seen: String(error), wanted: '' })
   }
-  document.body.dataset.found = encodeURIComponent(JSON.stringify({ width, count, misses, words: [...seenWords] }))
+  document.body.dataset.found = encodeURIComponent(JSON.stringify({ size, count, misses, words: [...seenWords] }))
 }, { once: true })</script>`
 }
 
@@ -216,9 +219,9 @@ function findBrowser(): string {
 
 /** What the parts found at one width. The exit code of the browser says nothing of it, so a missing result is a miss. */
 function open(browser: string, folder: string, file: string, { width, state }: Opening): readonly Finding[] {
+  const height = 900
   const flags = [
-    ...browserFlags(system, join(folder, `profile-${String(width)}`), { width, height: 900, scale: 1 }),
-    '--host-resolver-rules=MAP * ~NOTFOUND',
+    ...browserFlags(system, join(folder, `profile-${String(width)}`), { width, height, scale: 1 }),
     // Without a budget the page is printed before anything that is written later than at once.
     '--virtual-time-budget=10000',
     '--dump-dom',
@@ -231,16 +234,16 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   })
   const found = /data-found="([^"]+)"/.exec(stdout)?.[1]
   if (found === undefined) return [{ name: 'the page gives a result within 30 seconds', seen: 'none', wanted: 'one' }]
-  const result = JSON.parse(decodeURIComponent(found)) as { width: number; count: number; misses: readonly Finding[]; words: readonly string[] }
+  const result = JSON.parse(decodeURIComponent(found)) as { size: readonly number[]; count: number; misses: readonly Finding[]; words: readonly string[] }
   for (const word of result.words) shownWords.add(word)
   console.log(`${String(width)} pixels${state === undefined ? '' : `, ${state}`}: ${String(result.count)} checks, ${String(result.misses.length)} missed`)
-  if (result.width === width) return result.misses
-  return [{ name: 'the page has the width asked for', seen: String(result.width), wanted: String(width) }, ...result.misses]
+  const [seen, wanted] = [result.size.join(' by '), `${String(width)} by ${String(height)}`]
+  return seen === wanted ? result.misses : [{ name: 'the page has the size asked for', seen, wanted }, ...result.misses]
 }
 
 /** Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. */
 function connect(browser: string, folder: string) {
-  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--host-resolver-rules=MAP * ~NOTFOUND', '--remote-debugging-pipe', 'about:blank']
+  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--remote-debugging-pipe', 'about:blank']
   const child = spawn(browser, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const [, , , commands, answers] = child.stdio as unknown as readonly [null, null, null, Writable, Readable]
   const waiting = new Map<number, (answer: Answer) => void>()
@@ -285,7 +288,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Page.navigate', { url: pathToFileURL(file).href })
 
   const evaluate = async (expression: string): Promise<unknown> => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true })
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
     if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
     return (result as { readonly value?: unknown }).value
   }
@@ -321,6 +324,23 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     const [one = '', other = ''] = [seen, wanted].map((value) => JSON.stringify(value))
     if (one !== other) findings.push({ name, seen: one, wanted: other })
   }
+
+  // A browser that no longer knows a flag of `browserFlags` says nothing, and a file that `render` draws could then tell a
+  // stranger that it was opened.
+  const server = createServer((_, response) => response.end()).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
+  const reached = await evaluate(`Promise.all([
+    fetch('${address}', { mode: 'no-cors' }).then(() => 'by a request', () => null),
+    new Promise((resolve) => {
+      const peer = new RTCPeerConnection()
+      peer.onicecandidate = ({ candidate }) => resolve(candidate?.candidate || null)
+      peer.createDataChannel('')
+      peer.setLocalDescription()
+    }),
+  ])`)
+  server.close()
+  check('a page in a file reaches no address, neither by a request nor by WebRTC', reached, [null, null])
 
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)

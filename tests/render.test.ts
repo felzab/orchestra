@@ -115,6 +115,18 @@ test('a picture bears the name of its view, and an earlier one stays as it is', 
   expect(shop.pictures().length).toBe(8)
 })
 
+test('a file is drawn cut off from the network, which its answer says, and a page at an address is not', async () => {
+  for (const [view, isCutOff] of [['/shop/home.html', true], ['http://localhost:3000/', false]] as const) {
+    const shop = computer({}, { 500: 'leaves nothing' })
+    const { text } = await shop.ask({ view, widths: [390] })
+    const kept = ['--host-resolver-rules=MAP * ~NOTFOUND', '--webrtc-ip-handling-policy=disable_non_proxied_udp']
+    expect([view, kept.map((flag) => shop.started[0]?.includes(flag))]).toEqual([view, [isCutOff, isCutOff]])
+    expect([view, text.includes(renderTexts.offline)]).toEqual([view, isCutOff])
+    // Without a picture nothing can be missing from it.
+    expect((await shop.ask({ view, widths: [500] })).text).not.toContain(renderTexts.offline)
+  }
+})
+
 test('a picture is called light or dark only where the browser gives that look, which is asked until it says yes', async () => {
   // A test page that does not end in time says nothing of the look.
   const busy = computer({}, { 320: 'hangs' })
@@ -259,6 +271,8 @@ test('a width without a true picture is named, the others stand, and only what w
     'No picture at width 400: Chrome had not',
     'No picture at width 500: Chrome ended',
     'No picture at width 600: Chrome gave',
+    // That the page was cut off from the network.
+    undefined,
   ])
   expect(shop.closed).toEqual([shop.started.findIndex((argv) => argv.join(' ').includes('{400x'))])
   expect(shop.pictures()).toEqual([...Object.keys(earlier), `${cache}/captures/home-390-2.png`].sort())
