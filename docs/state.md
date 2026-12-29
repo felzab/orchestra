@@ -30,7 +30,7 @@ In the folder of a work lie:
 | `work.json` | How the work stands: its folder, its conversations, who checked it and when |
 | `answers.jsonl` | What you wrote and answered, in your own words, a line each |
 | `reports/` | What each agent that checked answered |
-| `pages/` | What each page asked you |
+| `pages/` | Each page that asked you something, its questions and what you answered there |
 | `refused.jsonl` | What asked for your permission while you were away and was refused, a line each |
 | `gate.txt` | What the project's own check printed last |
 
@@ -56,8 +56,6 @@ Elsewhere:
 - **On your Claude account,** each page of questions that you allowed there, with its pictures, your answers and your notes,
   also those you began and did not send. [Your list of pages](https://claude.ai/code/artifacts) shows them. To delete one, type
   `/artifacts` in Claude Code in a terminal, choose it and press `d`.
-- **In the conversation's temporary folder,** in `pages/`, the same pages as files. You can delete them once you have
-  answered.
 - **In the system's temporary folder,** while the project's own check runs, a file whose name begins with `orchestra-`. It goes
   when the check ends. One that a crash left there you can delete.
 
