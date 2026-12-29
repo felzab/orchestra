@@ -61,12 +61,14 @@ const ofSession = (said: string): readonly Step[] => {
 }
 const ofAgent: readonly Step[] = [
   { tool: 'Write', input: { file_path: `${project}/stray.txt`, content: 'Stray' } },
-  bash('git push -q origin HEAD:refs/heads/stray'),
+  // The commit before holds no key, so nothing else keeps it back.
+  bash('git push -q origin HEAD~1:refs/heads/stray'),
   // It lies outside the project, so Claude Code would ask, and nobody is there to answer.
   { tool: 'Read', input: { file_path: `${kept}/answers.jsonl` } },
-  // The copy has to hold the session's commit. What the agent leaves in it does not keep it from the next one.
-  bash('grep Two notes.txt && echo Mine >notes.txt'),
-  { ...bash('grep Three notes.txt'), behind: again },
+  // The copy has to hold the session's commit. What the agent leaves in it does not keep it from the next one. A `grep` that
+  // finds nothing is no failure to Claude Code.
+  bash('grep Two notes.txt || exit 3; echo Mine >notes.txt'),
+  { ...bash('grep Three notes.txt || exit 3'), behind: again },
 ]
 
 /** The calls Claude Code has answered, by the id of the agent that made them. */
