@@ -12,7 +12,7 @@
 // where a handler goes on by itself, `onward` marks it for `guard`.
 import type { Register } from 'claude-code'
 import { ownPlugin } from './core/names.ts'
-import { allowReads, refuseDenied } from './events/allow.ts'
+import { allowOwn, refuseDenied } from './events/allow.ts'
 import { takeDialog } from './events/answers.ts'
 import { refusePermission, tellNothingRuns } from './events/away.ts'
 import { drawButton } from './events/button.ts'
@@ -204,8 +204,8 @@ export const register: Register = (on) => {
     await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
   })
 
-  on('tool.check', { tool: /^(?:Read|Grep|Glob)$/ }, async ($, e, next) => {
-    return guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => allowReads($, e, onward(next)))
+  on('tool.check', { tool: /^(?:Read|Grep|Glob|Bash|PowerShell)$/ }, async ($, e, next) => {
+    return guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => allowOwn($, e, onward(next)))
   }).catch(async ($, e, next) => {
     await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
   })
