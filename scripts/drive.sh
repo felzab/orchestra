@@ -39,8 +39,8 @@ mkdir "$1"
 folder=$(cd "$1" && pwd -P)
 # Orchestra answers with a path as Windows writes it.
 if command -v cygpath >/dev/null; then folder=$(cygpath -m "$folder"); fi
-# What the runs keep of their conversations goes with the folder, and nobody is signed in there.
-export CLAUDE_CONFIG_DIR="$folder/config"
+# What the runs keep of their conversations and their temporary files go with the folder, and nobody is signed in there.
+export CLAUDE_CONFIG_DIR="$folder/config" CLAUDE_CODE_TMPDIR="$folder"
 
 fail() {
   echo "drive.sh: $1" >&2
