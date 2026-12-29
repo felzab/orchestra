@@ -515,8 +515,8 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
 
 /**
  * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where a further wish came, since
- * `end` counts from there who has looked, and where another conversation wrote the last one: by that line the next
- * conversation sees that somebody is at work here.
+ * `end` counts from there who has looked, and where another conversation wrote the last one: that line names the
+ * conversation in which the work was last worked on.
  */
 async function logOpened(
   $: EngineInterface,

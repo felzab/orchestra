@@ -9,14 +9,26 @@ export const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.sli
 
 const when = (at: string | null): string => (at === null ? 'at a time that cannot be read' : moment(at))
 
-const ago = (minutes: number): string => {
-  if (minutes === 0) return 'less than a minute ago'
-  return minutes === 1 ? '1 minute ago' : `${String(minutes)} minutes ago`
+/** What Claude Code said of the other conversation, or `unknown` where it gave no answer. */
+export type Stand = 'busy' | 'waiting' | 'unknown'
+
+const stands: Readonly<Record<Stand, string>> = {
+  busy: 'Claude is at work there right now.',
+  waiting: 'Claude waits there for an answer from you.',
+  unknown: 'Whether Claude is still at work there is not known.',
 }
 
-const helpersAtWork = (names: readonly string[]): string =>
-  `${String(names.length)} of its agents ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
-  'The check stops there and is made again here.'
+const checkAgain = 'A check they had begun is made again when that work goes on.'
+
+export interface AtWork {
+  readonly work: string
+  readonly title: string | null
+  readonly stand: Stand
+  /** The agents at work there. */
+  readonly helpers: readonly string[]
+  /** Whether something new is to begin here. */
+  readonly isNew: boolean
+}
 
 export interface LastWork {
   readonly work: string
@@ -34,14 +46,19 @@ export const holderStrings = {
   goOnHere: 'Go on here',
   leaveIt: 'Leave it there',
 
-  question: (work: string, title: string | null, minutes: number, helpers: readonly string[]): string =>
-    `'${work}' was last worked on in ${inConversation(title)}, ${ago(minutes)}. Go on here instead? ` +
-    `${thenStops} Nothing it has saved is lost.` +
-    (helpers.length === 0 ? '' : ` ${helpersAtWork(helpers)}`),
+  question: ({ work, title, stand, helpers, isNew }: AtWork): string =>
+    [
+      `'${work}' was last worked on in ${inConversation(title)}. ${stands[stand]}`,
+      'If you go on here, that conversation finishes what it is doing now and then stops. Nothing it has saved is lost.',
+      ...(helpers.length === 0 ? [] : [`Its agents stop too: ${helpers.join(', ')}. ${checkAgain}`]),
+      isNew ? `${holderStrings.ownFolder} Go on here all the same?` : 'Go on here?',
+    ].join(' '),
 
   goesOnThere: (work: string, title: string | null): string =>
     `'${work}' stays with ${inConversation(title)}. Nothing was changed.`,
-  ownFolder: "For a different piece of work, the Worktree switch in Claude Code's app gives it a folder of its own.",
+  ownFolder:
+    'For a different piece of work, open a conversation with a folder of its own: switch on Worktree in ' +
+    "Claude Code's app, or start `claude --worktree <name>` in a terminal.",
   yourWords: (words: string): string => `You answered: "${words}". Type /orchestra:start to be asked again.`,
 
   lastWorkedOn: ({ work, title, at, helpers }: LastWork): string =>

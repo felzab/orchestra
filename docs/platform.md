@@ -60,6 +60,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | The `exitCode` of a mod's command | [Set the exit code of a non-interactive run][api] |
 | `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN` | [Generate a long-lived token][auth] |
 | `claude auth status`, for the plan, and `claude -p /usage`, for usage credits | [Log in to Claude Code][auth], [Check your usage-credits spend][costs] |
+| `claude agents --json`, for the conversations that run | [List sessions as JSON][agent-view] |
 | `--safe-mode`, `--no-session-persistence` | [CLI flags][cli] |
 
 ### Events a mod handles
@@ -543,6 +544,21 @@ Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `types/index.d.ts`
 Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/events/session.ts`, `mod/io/workspace.ts`,
 `mod/io/history.ts`, `mod/events/seam.ts`.
 
+### The list of the conversations that run
+
+- **A conversation of the desktop app** stands in what `claude agents --json` prints, with `pid`, `cwd`, `kind`,
+  `startedAt`, `sessionId`, `name` and `status`, and with `waitingFor` while it waits for the person. `sessionId` is
+  what `$.session.id()` gives. In a terminal one that nobody named has a `name` too, made of its folder's, such as
+  `work-e7`.
+- **`status`** stayed `busy` after the turn had ended for as long as an agent worked in the background, and was `idle`
+  from then on (with the stand-in). A shell command in the background alone counts as `idle`, as `SessionState` in
+  [the declarations][types] says.
+- **The time** was 0.4 to 1.1 seconds in 15 runs, and 2 to 6 in WSL.
+- **It ends with 1** and prints no list where `CLAUDE_CODE_DISABLE_AGENT_VIEW` switches the agent view off.
+
+Seen with 2.1.358 on Windows. In WSL 2.1.346, 2.1.352 and 2.1.358 gave the same fields for a conversation of their own.
+2.1.347 itself was not tried. Used in: `mod/io/holder.ts`.
+
 ### D29: Who sent a prompt, and the frame of a paste
 
 - **The origin.** What the person types has the origin `composer`, in a terminal, in the desktop app and in the editor
@@ -745,6 +761,7 @@ and macOS:
 Used in: `mod/core/browser.ts`, `mod/io/render.ts`, `mod/ops/render.ts`, `scripts/page-test.ts`.
 
 [admin]: https://code.claude.com/docs/en/plugins/mods/admin
+[agent-view]: https://code.claude.com/docs/en/agent-view
 [api]: https://code.claude.com/docs/en/plugins/mods/api
 [artifacts]: https://code.claude.com/docs/en/artifacts
 [auth]: https://code.claude.com/docs/en/authentication

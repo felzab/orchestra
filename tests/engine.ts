@@ -38,6 +38,8 @@ export interface Given {
   readonly env?: Readonly<Record<string, string>>
   /** The answers of the dialog in their order. A question with none left is rejected, as where nobody can answer. */
   readonly answers?: readonly string[]
+  /** The conversations `claude agents --json` lists, by default none. */
+  readonly listed?: readonly { readonly sessionId: string; readonly status: string; readonly name?: string }[]
 }
 
 /** A value of the state, as `$.state` names it: a member of a family has an `id` beside its key. */
@@ -241,7 +243,12 @@ export function makeEngine(given: Given = {}): Engine {
       detect: () => answer(() => null),
     },
     process: {
-      run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')),
+      // The list of the conversations that run, and no other program.
+      run: ([program = '', ...args]: readonly string[]) =>
+        answer(() => {
+          if (args.join(' ') !== 'agents --json') throw new Error(`$.process.run(${program}) failed to start: ENOENT`)
+          return { exitCode: 0, stdout: JSON.stringify(given.listed ?? []), stderr: '' }
+        }),
     },
     plugin: { name: 'orchestra', root: '/plugin' },
     agent: {

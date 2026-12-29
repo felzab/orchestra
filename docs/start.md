@@ -165,10 +165,10 @@ so with Git.
 **On another day,** open a conversation in the same folder and type `/orchestra:start` alone. Claude goes on
 with what waits there. Where several works wait, type the name of one behind it. For something new, type your
 wish there. One conversation works in a folder at a time: the one in which you last typed `/orchestra:start`.
-For a second piece of work beside it, open one with a folder of its own: switch on **Worktree** in the app, or
-start `claude --worktree <name>` in a terminal. Where that work cannot go into your main version from there,
-Claude gives you the one sentence to write in the first folder. Write it there before you close the second
-conversation.
+Where Claude is still at work in another one, orchestra asks you before it takes the folder. For a second piece
+of work beside it, open one with a folder of its own: switch on **Worktree** in the app, or start
+`claude --worktree <name>` in a terminal. Where that work cannot go into your main version from there, Claude
+gives you the one sentence to write in the first folder. Write it there before you close the second conversation.
 
 **On another computer,** a work is not there by itself. Copy the whole folder of your project and the work's
 own folder, which lies [where orchestra keeps its files](state.md#where-the-files-are), to the same places. If

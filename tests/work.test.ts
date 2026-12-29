@@ -48,7 +48,7 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
         ran.push(argv)
         const answer = programs(argv)
         return answer === null
-          ? Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
+          ? engine.$.process.run([...argv])
           : Promise.resolve({ stderr: '', ...answer })
       },
     },
@@ -403,7 +403,7 @@ test('who opens a work again after another conversation took it is told of that 
 
 test('a work that another conversation opens meanwhile keeps the folder', async () => {
   const overtaken = (answers: readonly string[]): { folder: Folder; plain: Folder } => {
-    const plain = folderOf({}, { answers })
+    const plain = folderOf({}, { answers, listed: atWork })
     const manifest = '/plugin/.claude-plugin/plugin.json'
     const read = (path: string) => {
       // The names are read by now, and the folder is not taken yet.
@@ -468,6 +468,9 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
 // `begin`
 
 const minutesAgo = (minutes: number): string => timeAt(now - minutes * 60_000)
+
+/** The conversation `old`, listed as one in which Claude is at work. */
+const atWork = [{ sessionId: 'old', status: 'busy' }]
 
 /** The open session of a conversation, `old` by default, whose last line in the log is so many minutes old. */
 const stopped = (minutes: number, sessions = [session('shop-1', 'old')]): Record<string, string> => {
@@ -623,7 +626,7 @@ test('with several works begin names them and takes none, until it is given a na
 
 test('for new work begin asks and writes nothing, and open then asks no more', async () => {
   const given = stopped(1)
-  const folder = folderOf(given, { answers: ['Go on here'] })
+  const folder = folderOf(given, { answers: ['Go on here'], listed: atWork })
   const { text, exitCode } = await call(folder, 'begin', { new: true })
   expect(exitCode).toBe(0)
   expect(text).toContain('"shop" (build)')
@@ -636,7 +639,7 @@ test('for new work begin asks and writes nothing, and open then asks no more', a
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   expect(folder.files.get(`${shop}/work.json`)).toBe(given[`${shop}/work.json`])
 
-  const refused = folderOf(given, { answers: ['Leave it there'] })
+  const refused = folderOf(given, { answers: ['Leave it there'], listed: atWork })
   expect((await call(refused, 'begin', { new: true })).exitCode).toBe(1)
   expect(refused.steps).toEqual([])
   expect((await call(refused, 'begin', { new: true, work: 'shop' })).exitCode).toBe(2)
