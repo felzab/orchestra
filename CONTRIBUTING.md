@@ -193,17 +193,16 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 ## Evaluations
 
-A change to `skills/start/SKILL.md`, to `guide/waiting.md` or `guide/other-work.md`, or to how a work is checked can also
-need an evaluation, which runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it,
-say so in the pull request.
+A change to `skills/start/SKILL.md`, to `guide/waiting.md`, or to how a work is checked can also need an evaluation, which
+runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it, say so in the pull request.
 
 Claude works by the words of the pages in `guide/` and `skills/`, so a small change of wording can change what it does, and
 no check sees that. A change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore
 merged only after the two-reader test, which is no evaluation:
 
 1. The page's tasks stand in `evals/pages/<page>.md` under "Situations", those of a page in `skills/` under its folder's
-   name, such as `start.md`, and those of `guide/look.md` in `other-work.md`. The actions expected of the reader stand below
-   them in the same file. Where the change asks for another task, commit it before the readers start.
+   name, such as `start.md`. The actions expected of the reader stand below them in the same file. Where the change asks
+   for another task, commit it before the readers start.
 2. Two fresh agents each get a copy of the page and of its situations in a folder outside the repository, and no path into
    it, since the file of the tasks holds the answers too.
 3. The page passes when both give the expected action for every task. After a miss, change the page and test it again with
