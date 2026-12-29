@@ -225,12 +225,13 @@ test('the agents of whoever holds the folder go on in a branch, and their ends a
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   const branch = await started({ conversation: 'branch', files: old.files, listed: bothRun() })
   branch.state.set('heldWork', await takeUp(branch.$, branch.scope, 'shop'))
-  for (const [turn, agentId] of ['a1', 'a2'].entries()) {
-    // The first ends before the branch has heard who holds the folder, and the second after it.
-    await endOf(branch.$, agentId)
-    await branch.turn()
-    expect([turn, branch.stops, branch.shown]).toEqual([turn, [], [goesOn('another conversation')]])
-  }
+  await branch.turn()
+  expect([branch.stops, branch.shown]).toEqual([[], [goesOn('another conversation')]])
+  await endOf(branch.$, 'a1')
+  expect(statesIn(branch)).toEqual(['stopped', 'running'])
+  // Once the branch has taken the folder over, the other agent works for it.
+  await takeFolder(branch.$, branch.scope, 'shop')
+  await endOf(branch.$, 'a2')
   expect(statesIn(branch)).toEqual(['stopped', 'stopped'])
 })
 
