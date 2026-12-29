@@ -28,7 +28,7 @@ What orchestra builds on is chosen in this order:
 | Mods in a `claude -p` run (D79) | A bare run, in which no mod loads, is announced as the default, and no flag is named against it | The first step of both workflows that drive Claude Code | No driven run starts until it is repaired |
 | Which surfaces draw an option's `preview` (D40) | Pictures side by side in the desktop app | The session: the question comes back as an error | It is put again without it |
 | A timer that fires after the machine slept (D74) | Nothing else begins a session at the weekly reset | The person | They type `/orchestra:start` |
-| The installed Edge, its folder and its flags (D25) | Pages are rendered on a machine without another browser | The daily run. That Edge signs a new profile in, nobody notices | Orchestra says once that it cannot render |
+| The installed Edge, its folder and its flags (D25) | Pages are rendered on a machine without another browser | The daily run. That Edge signs a new profile in, or that a page reaches the network because a browser no longer knows a flag, nobody notices | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | `sendToClaude` on a page, and the frame the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
 | The fence that reads a shell command's text | Windows has no sandbox | Nobody by itself. With Git, `git status` shows a stray write | The write is not stopped |
@@ -66,6 +66,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `tool.call` | [Guard or change a tool call][events] |
 | `tool.check` and `isReadOnly` | [Check whether a tool call is read-only][events] |
 | `tool.offer` and `$.ui.invalidate` | [Send a changed tool list][reference] |
+| `ui.render` of `AbovePrompt`, with a `Button` and its `onPress` | [Change what Claude Code already draws][interface] |
 | `agent.spawn` | [Subagent starts][reference] |
 | `turn.step` and `turn.complete` | [Follow a turn][events] |
 | `command.run` | [Add a command][api] |
@@ -154,6 +155,12 @@ itself. Used in: `mod/index.ts`, `scripts/candidate.sh`.
 it, and over a header that is no valid YAML, such as `description: Runs: one`. In its report `gatingHooks` has one entry
 for each hook that can refuse, with `hasCatch` (2.1.347 and 2.1.352, on Windows and in WSL). Used in:
 `checks/pages.check.ts`, `checks/surface.check.ts`.
+
+### An imported function that gets `$`
+
+A mod loads only where every function it imports from another file and hands `$` to is written as a function declaration.
+With an arrow function in a constant Claude Code would not load the mod, and neither the type check nor a test showed it
+(2.1.358 on Windows). Used in: every file in `mod/`.
 
 ### D79: Headless runs
 
@@ -649,6 +656,19 @@ where Remote Control is off or the person is at the keyboard. With `CLAUDE_CODE_
 is missing and the call is rejected (2.1.352 and 2.1.354 on Windows). That one of a mod's reaches a phone was not seen;
 an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: `mod/io/away.ts`, `mod/events/end.ts`.
 
+### A button above the message box
+
+- **A press acts at once,** also while Claude's turn goes on, and `$.ui.log` shows its line during the turn.
+- **Behind a turn that the person stopped** with Esc, `$.prompt.submit` is dropped: "the session was stopped and nobody has
+  sent input since". With `consent`, called within the press and before it returns, it begins a turn.
+- **A press that takes over 10 seconds** is reported as "ui.press: orchestra did not answer within 10000ms". What it began
+  goes on to its end, and only a `consent` no longer counts.
+- **While a dialog is open,** of the ask tool or for a permission, the terminal hides the row with the button.
+- **`$.ui.log`** shows the signs of Markdown as they are.
+
+Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/away-button.ts`,
+`mod/events/turn-end.ts`, `mod/text/away.ts`.
+
 ## Questions to the person
 
 ### D11: What the ask tool gives back
@@ -734,6 +754,10 @@ and macOS:
 - **A picture higher than 16,384 pixels** is cut there, with exit code 0.
 - **`--blink-settings=preferredColorScheme=`** gives the light look with 1 and the dark one with 0. A browser that does
   not know it draws the computer's look and ends with 0, so `render` tries it on a test page first. Not seen on macOS.
+- **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it by,
+  and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has no
+  flag.
+- **`--test-type`** keeps away the bar with which Edge warns of such a flag, and which takes 43 pixels of the page's height.
 - **`EdgeCore`** holds a copy of Edge that renders, where Edge itself was taken away.
 - **`--dump-dom`** prints what a script wrote at once, and with `--virtual-time-budget` what it wrote within that time.
   Animation frames do not run (Edge on Windows).
