@@ -12,15 +12,14 @@ export const startBaseTexts = {
   beginsThere: ({ branch, main }: { readonly branch: string; readonly main: string }): string =>
     `This folder stands on the Git branch ${quoted(branch)}, which holds commits that ${quoted(main)} lacks. For work that builds ` +
     `something, call open with "base" at ${quoted(branch)}, so that it begins with them, unless the request says otherwise. ` +
-    'Say in "Shall I build this?" what stands there that the work starts from, that the result goes back into that branch ' +
-    `and not into ${quoted(main)}, and that it can begin at ${quoted(main)} instead. Where nothing is asked, say so in one ` +
-    'sentence before you build.',
+    'The last of the five lines of "Shall I build this?" says that the work begins with them, that the result goes back into ' +
+    `that branch, and that it can begin at ${quoted(main)} instead. Where nothing is asked, the closing message says so.`,
   /** Behind it. `level` says how `main` stands to the remote's. */
   instead: (main: string, level: string): string => `Only where the work is to begin at ${quoted(main)} after all: ${level}`,
   offer: (level: Level): string =>
     `${isBehind(level)}. For work that builds something, ask nothing about it: call open with "base" at ${quoted(level.name)}, so that the ` +
-    'work begins on the newest state and that branch stays as it is. Say so in one sentence in "Shall I build ' +
-    'this?", and that the branch gets those commits too once the work is merged into it.',
+    'work begins on the newest state and that branch stays as it is. Say in one sentence in the closing message ' +
+    'that it did, and that the branch got those commits too where the work was merged into it.',
   /** The same in a folder where the session works on that branch itself. */
   offerOwn: (level: Level): string =>
     `${isBehind(level)}. For work that builds something, ask beside "Shall I build this?": "Your work goes on in the Git branch ` +

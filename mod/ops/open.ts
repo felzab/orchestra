@@ -15,6 +15,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { nextCheckName } from '../io/agents.ts'
 import { fetchBase } from '../io/base-level.ts'
+import { readAway } from '../io/away.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { commitAt } from '../io/git.ts'
@@ -196,6 +197,8 @@ async function openWork($: EngineInterface, call: Call, { name, known, result: k
   if (settled.kind !== 'free') return endUnsettled(settled)
   if (isAgain) return goOn($, call, { work: name, kind }, given, await mask(), settled.note)
   const isStage = known?.sessions.at(-1)?.nextStage !== undefined
+  // Read of the work this conversation held until now, since a new one has no record of it.
+  const isAway = known === null && (await readAway($, call)) !== null
   const number = (known?.sessions.length ?? 0) + 1
   const session = `${name}-${String(number)}`
   const judged = await judge($, call, { work: name, kind })
@@ -246,7 +249,8 @@ async function openWork($: EngineInterface, call: Call, { name, known, result: k
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   const workspace = await setUp($, call, name, judged, unsaved, known?.sessions)
-  const followed = unsaved === null ? await followOpened($, call, true, known === null ? null : name) : []
+  const isToTell = known === null && call.caller === 'coordinator' && !isAway
+  const followed = unsaved === null ? await followOpened($, call, { isNew: true, takenUp: known === null ? null : name, isToTell }) : []
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? (known === null ? workTexts.opened(session, name, folder) : workTexts.takenUp(name)) : unsaved.text,
@@ -288,9 +292,13 @@ async function sayNext(
  * What follows once the session stands in the record and in the log and its workspace is set up. It gives the sentences
  * for the answer. What breaks in it is told as a fault among them, since the session is open all the same. A yes to paid
  * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own. `takenUp` is a work that had
- * ended.
+ * ended. `isToTell` is whether the person is shown how they leave: in nine of nine trials Claude, told to, said nothing of it.
  */
-async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
+async function followOpened(
+  $: EngineInterface,
+  call: Call,
+  { isNew, takenUp, isToTell }: { readonly isNew: boolean; readonly takenUp: string | null; readonly isToTell: boolean },
+): Promise<readonly string[]> {
   const said: string[] = []
   const { fault } = await attempt($, call, 'open', null, async () => {
     const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
@@ -300,6 +308,10 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean, take
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
     const credits = isToLimit ? await step(workSteps.askCredits, () => askCredits($, call)) : null
     if (credits !== null) said.push(credits)
+    if (isToTell) {
+      const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+      $.ui.log(workTexts.begins(mode === 'default' || mode === 'acceptEdits'))
+    }
   })
   return fault === null ? said : [...said, fault]
 }
@@ -428,7 +440,7 @@ async function goOn(
   // A call that was cut short before the branch was made begins it where the first would have.
   const before = session.branch === null ? work.sessions.slice(0, -1) : []
   const workspace = await setUp($, call, name, judged, unsaved, before)
-  const followed = unsaved === null ? await followOpened($, call, false) : []
+  const followed = unsaved === null ? await followOpened($, call, { isNew: false, takenUp: null, isToTell: false }) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
     levelOf(way) === levelOf(session.way) ? null : workTexts.levelNow(levelOf(way)),

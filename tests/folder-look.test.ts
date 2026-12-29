@@ -75,7 +75,7 @@ test('with git begin says in a sentence what is not committed, each file by its 
   expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths }])
   const [found, git, said] = await linesIn($)
   expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
-  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "old.txt", "Für Ada.txt". "Shall I build this?" says')
+  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "old.txt", "Für Ada.txt". The closing message says')
   expect(said).toContain('Before you change one of them, commit that file alone by its path')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
@@ -102,7 +102,7 @@ test('of many files in no commit begin names the first five and how many more gi
   ] as const) {
     add(count)
     const said = (await linesIn($)).at(-1) ?? ''
-    expect([count, said]).toEqual([count, expect.stringContaining(`no Git commit yet: ${says}. "Shall I build this?" says`)])
+    expect([count, said]).toEqual([count, expect.stringContaining(`no Git commit yet: ${says}. The closing message says`)])
   }
 })
 
@@ -128,7 +128,7 @@ test('without git the look names each repository further down, past a folder nob
   const { $ } = makeCaller({ files })
   const list = (path: string) => (path === '/shop/shut' ? Promise.reject(new Error('EACCES')) : $.fs.list(path))
   const without = outsideGit({ files }, list).$
-  expect((await linesIn(without)).at(-1)).toContain('projects of their own: "/shop/one/two", "/shop/one/tree". "Shall I')
+  expect((await linesIn(without)).at(-1)).toContain('projects of their own: "/shop/one/two", "/shop/one/tree". Where the request')
   expect(await look(without)).toEqual({
     ...plain,
     git: 'no',
@@ -185,9 +185,9 @@ test('begin says how a folder without a commit gets Git, and offers none where n
   const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }
   const text = 'x'.repeat(2_300_000)
   const inSynced = { [`${synced}/a.txt`]: text }
-  const offer = 'I set up a version history here with your yes. It is made with Git'
+  const offer = 'I also set up Git here, a free program already on your computer'
   for (const [name, folder, given, says, isOffered] of [
-    ['no repository', '/shop', {}, 'in a hidden folder named `.git` here', true],
+    ['no repository', '/shop', {}, 'so that earlier versions of your files can come back', true],
     ["the person's own", '/shop', { begun: true }, folderTexts.firstCommit, false],
     ['one orchestra began', '/shop', { begun: true, files: entry }, folderTexts.begun, false],
     ['one that may be synced', '/shop', { files: { '/shop/.stfolder/a': '' } }, '> Your folder may be in Syncthing.', true],
@@ -221,10 +221,10 @@ test('begin says how a folder without a commit gets Git, and offers none where n
 test('begin says where the question whether to build puts what the person has to know of the folder', async () => {
   const said = (await linesIn(outsideGit({ files: { '/shop/a.txt': '' } }).$)).join('\n')
   const inOrder = [
-    'What "Shall I build this?" is to hold stands there whole, above its five lines',
-    '"Shall I build this?" holds this word for word',
-    '> So that I can bring back an earlier state of your files, I set up a version history here with your yes.',
-    'The option for a no says this:\n> I set nothing up and stop.',
+    'What "Shall I build this?" is to hold counts within the 120 words of its five lines',
+    'The last of the five lines of "Shall I build this?" says this too',
+    '> I also set up Git here, a free program already on your computer',
+    'The option for a no says this:\n> I change nothing and stop.',
     'A wish that needs no other question still needs this yes.',
     'After a no the reply is this:\n> Then I stop here',
   ].map((words) => said.indexOf(words))
@@ -259,7 +259,7 @@ test('the walk stops at 7.5 GB and after 15 seconds, and begin says that not all
 test('begin says how long and how much space Git takes from 1.1 GB on, and from 7.5 GB on offers a subfolder alone', async () => {
   // Nine files in all, and one folder in the other, so the walk goes to the end below 7.5 GB.
   for (const [size, wait, figure, isLarge, isOffered] of [
-    [120_000_000, 1, 'I set up a version history here', false, true],
+    [120_000_000, 1, 'I also set up Git here', false, true],
     [125_000_000, 1, 'takes about 1 minute and about 1.2 GB of space', true, true],
     [800_000_000, 1, 'takes about 7 minutes and about 7.2 GB of space', true, true],
     [600_000_000, 6000, 'takes at least 2 minutes and at least 2.4 GB of space', true, true],
@@ -268,7 +268,7 @@ test('begin says how long and how much space Git takes from 1.1 GB on, and from 
     const said = (await linesIn(deep(size, wait).$)).join('\n')
     expect([size, said]).toEqual([size, expect.stringContaining(figure)])
     expect([size, said.includes('Setting Git up here takes')]).toEqual([size, isLarge])
-    expect([size, said.includes('I set up a version history here with your yes')]).toEqual([size, isOffered])
+    expect([size, said.includes('I also set up Git here')]).toEqual([size, isOffered])
   }
 })
 

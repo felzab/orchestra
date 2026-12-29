@@ -111,9 +111,8 @@ function note(found: Note, size: string | null): string {
       ].join('\n')
     case 'innerRepository':
       return (
-        `- These folders in this one are Git projects of their own: ${listed(found.paths)}. "Shall I build ` +
-        'this?" names each by its path as a project of its own, and not as left out. Where the request concerns one, that is the folder to ' +
-        'open.'
+        `- These folders in this one are Git projects of their own: ${listed(found.paths)}. Where the request ` +
+        'concerns one, that is the folder to open. Else the closing message names each by its path, as a project of its own that stayed as it was.'
       )
     case 'ignoredByOuter':
       return (
@@ -124,7 +123,7 @@ function note(found: Note, size: string | null): string {
     case 'uncommitted':
       return (
         `- These files hold changes of the person that are in no Git commit yet: ${listedInGit(found.paths)}. ` +
-        '"Shall I build this?" says in one sentence that they come along uncommitted, and that whoever checks does not see ' +
+        'The closing message says in one sentence that they stayed uncommitted, and that whoever checked did not see ' +
         'them, since each starts from the last commit. Before you change one of them, commit that file alone by its path in ' +
         'your own shell. One that Git does not know ' +
         'yet you move or rename instead, and one that `open` names as fit for no commit you never commit.'
@@ -157,8 +156,8 @@ export const folderTexts = {
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something: for a ' +
-    'question or research leave all of it out. What "Shall I build this?" is to hold stands there whole, above ' +
-    'its five lines, and where nothing is asked, in the closing message.',
+    'question or research leave all of it out. What "Shall I build this?" is to hold counts within the 120 words of ' +
+    'its five lines, and where nothing is asked, it goes into the closing message.',
   git: (git: FolderLook['git']): string =>
     ({
       yes: '- This folder has Git.',
@@ -169,22 +168,20 @@ export const folderTexts = {
 
   // How a folder gets Git, behind the sentence that it has no commit
   setUp: [
-    '  "Shall I build this?" holds this word for word, and puts no question of its own about it:',
-    '> So that I can bring back an earlier state of your files, I set up a version history here with your yes. It is made ' +
-      'with Git, a free program that is already on your computer. Setting it up changes none of your files and uploads ' +
-      'nothing. Git keeps it in a hidden folder named `.git` here, which you leave alone. Files that Git leaves out, ' +
-      'such as one that may hold a password, I name to you afterwards.',
+    '  The last of the five lines of "Shall I build this?" says this too, and it is no question of its own:',
+    '> I also set up Git here, a free program already on your computer, so that earlier versions of your files can come ' +
+      'back. It changes none of them.',
     '  The option for a no says this:',
-    '> I set nothing up and stop. Claude can do it without orchestra: write your wish without `/orchestra:start`.',
-    '  Where their yes to Git stands already, in the request itself, leave out "with your yes", and say at the end of the turn ' +
-      'that it is done. A wish that needs no other question still needs this yes.',
+    '> I change nothing and stop.',
+    '  Where their yes to Git stands already, in the request itself, say at the end of the turn that it is set up. A wish ' +
+      'that needs no other question still needs this yes.',
     '  After a no the reply is this:',
     '> Then I stop here; nothing in your folder was changed. Orchestra works only where an earlier state of your files can ' +
       'be brought back. Claude can do it without orchestra: just write your wish, without `/orchestra:start`.',
   ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: ' +
-    '"Shall I build this?" says so in one sentence, and asks the person for no commit.',
+    'say so in one sentence in the closing message, and ask the person for no commit.',
   firstCommit:
     '  A Git repository of the person stands here that has no commit. "Shall I build this?" says in one sentence that their ' +
     'first Git commit is needed before anything is built here, and does not offer to set Git up.',
@@ -195,7 +192,7 @@ export const folderTexts = {
       '  "Shall I build this?" holds this too:',
       `> Setting Git up here takes ${amount(isCut)} ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} and ` +
         `${folderTexts.size(bytes, isCut)} of space, and the copy each agent works in takes as much again. If you mean ` +
-        'only a part of this folder, open that subfolder instead. With your yes I take the whole folder.',
+        'only a part of this folder, open that subfolder instead.',
     ].join('\n')
   },
   tooLarge: (size: string): string =>

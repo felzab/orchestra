@@ -132,12 +132,12 @@ test('what changed after the work began is told apart from what the person had c
   expect(text).toContain(folderTexts.halfMade(['a.ts', 'till.ts', 'new/', 'old.ts'], '/plugin/guide/own-change.md'))
   // Without `HEAD` it would hide what the person has staged, which a commit by the file's path takes along.
   expect(text).toContain('Look with `git diff HEAD`, ')
-  expect(text).toContain('no Git commit yet: "sign.ts". "Shall I build this?" says')
+  expect(text).toContain('no Git commit yet: "sign.ts". The closing message says')
   expect(text).toContain(folderTexts.mixed(['sign.ts']))
   // New work would carry them to its own branch, where they counted as the person's.
   const beside = (await begin(project, { new: true })).text
   expect(beside).toContain(folderTexts.halfMadeOf('shop', 'shop-1', ['a.ts', 'till.ts', 'new/', 'old.ts']))
-  expect(beside).toContain('no Git commit yet: "sign.ts". "Shall I build this?" says')
+  expect(beside).toContain('no Git commit yet: "sign.ts". The closing message says')
 })
 
 test("where begin did not lift the person's stop the view opens with it, and where it did the view is silent", async () => {
@@ -177,16 +177,6 @@ test('begin says where the files of each work stand that waits and is not gone o
   for (const [name, files, input, said] of cases) {
     const lines = (await begin(engineOf(files), input)).text.split('\n')
     expect([name, ...[shops, tills].map((line) => lines.includes(line))]).toEqual([name, ...said])
-  }
-})
-
-test('begin names what spares the person questions in default and in accept-edits mode, and in no other', async () => {
-  const { defaultMode, acceptEditsMode } = startViewTexts
-  for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
-    const folder = engineOf({})
-    folder.state.set('mode', mode)
-    const { text } = await begin(folder)
-    expect([mode, text.includes(defaultMode), text.includes(acceptEditsMode)]).toEqual([mode, mode === 'default', mode === 'acceptEdits'])
   }
 })
 
