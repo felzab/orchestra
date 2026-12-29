@@ -61,6 +61,13 @@ test('the first refusal hands on the message for the person, a second one does n
   expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.held('shop', { ...stand, share: 83, stop: 82 }))
 })
 
+test('whoever was told that a reset is too far ahead to go on by itself is told once it is near enough', async () => {
+  const { $, record } = sit({ settings: { continueAfterReset: true }, resetsAt: inHours(25) })
+  expect(await whyHeld($, record(), 'agent')).toContain('so I do not go on by myself')
+  await $.clock.sleep(2 * 3_600_000)
+  expect(await whyHeld($, record(), 'agent')).toContain('I go on by myself once the week has begun anew')
+})
+
 test('at the limit itself nobody is offered to run to it, and no check is sent first', async () => {
   const { $, record } = sit({ share: 100 })
   const text = await whyHeld($, record(), 'check')
