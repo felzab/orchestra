@@ -904,11 +904,11 @@ test('no other conversation goes on with a work that ended here', async () => {
   // Another conversation has not seen the work, so its wish is a new one under a name of its own.
   const kept = folder.files.get(`${shop}/work.json`) ?? ''
   folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))
-  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain('There is already a work named "shop"')
-  const { text } = await folder.call('open', { work: 'shop', request: ['And cake.'] })
-  expect([text.includes(workTexts.newWork('shop')), text.includes('begin')]).toEqual([true, false])
+  const { exitCode, text } = await folder.call('open', { work: 'shop', request: ['And cake.'] })
+  expect([exitCode, text]).toEqual([1, expect.stringContaining(workTexts.notOpenHere('shop'))])
   const began = await folder.call('begin')
   expect([began.text.includes(workTexts.noneWaits), began.text.includes('goes in stages')]).toEqual([true, false])
+  expect((await folder.call('open', { ...wish, request: ['And cake.'] })).text).toContain(workTexts.nameTaken('shop', 'shop2'))
 })
 
 const list = 'It is built in stages:\n1. The till.\n2. The members.\n3. The loans.'

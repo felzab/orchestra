@@ -2,12 +2,6 @@
 import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
 
-/** A folder in the data root, and whether it holds a work or other files. */
-export interface NamedFolder {
-  readonly name: string
-  readonly value: 'work' | 'other'
-}
-
 /** Why no work can have this name, whatever there is already, or `null`. Asked before the name becomes a path. */
 export function refuseName(name: string): string | null {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,2}$/.test(name)) return nameTexts.form
@@ -15,13 +9,11 @@ export function refuseName(name: string): string | null {
 }
 
 /**
- * Why a new work cannot have this name beside the folders of that name, or `null` where it can. Upper and lower case count
- * as one here, since on Windows and on a Mac a folder `Shop` stands in the way of `shop`.
+ * The name for a work whose own one is taken: the second of `shop` is `shop2`, without a hyphen, since `shop-2` is the second
+ * session of `shop`. Behind a digit a letter keeps the two numbers apart, as in `taxes-2026v2`.
  */
-export function refuseTaken(name: string, [folder]: readonly NamedFolder[]): string | null {
-  if (folder === undefined) return null
-  return folder.value === 'work' ? nameTexts.work(name) : nameTexts.other(folder.name)
-}
+export const numberedName = (name: string, number: number): string =>
+  number === 1 ? name : `${name}${/\d$/.test(name) ? 'v' : ''}${String(number)}`
 
 /** Orchestra's own plugin as Claude Code names it, with where it came from, as `orchestra@inline`. */
 export const ownPlugin = /^orchestra(@|$)/

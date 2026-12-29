@@ -1,7 +1,6 @@
 // The works of a folder, and all there are. No list of them is kept, so they are read anew.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
-import type { NamedFolder } from '../core/names.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
@@ -71,19 +70,16 @@ export function findShut(scope: Scope, name: string, unreadable: readonly Unread
 }
 
 /**
- * The folders of the data root that bear this name in any case, and hold a work or another file. One among `unreadable`
- * could not be looked into, or the data root could not be listed, so whether the name is taken is not known.
+ * The folders of the data root that take this name from a new work: those of this name in any case, since on Windows and on a
+ * Mac a folder `Shop` stands in the way of `shop`, that hold a work or another file. One among `unreadable` could not be
+ * looked into, or the data root could not be listed, so whether the name is taken is not known.
  */
-export function findNames($: EngineInterface, roots: Roots, name: string): Promise<Gathered<NamedFolder>> {
-  const look = async ({ name: folder, astray }: Folder): Promise<Found<NamedFolder['value']>> => {
-    const path = workFolder(roots, folder)
-    // A link bears its name wherever it leads.
-    if (astray !== null) return { kind: 'found', value: 'other' }
-    const work = await reach($, path, $.fs.exists(workFile(path)))
-    if (work.kind === 'unreadable') return work
-    return work.kind === 'found' && work.value ? { kind: 'found', value: 'work' } : findFile($, path)
-  }
-  return readFolders($, roots, (one) => one.toLowerCase() === name, look)
+export async function findNames($: EngineInterface, roots: Roots, name: string): Promise<Gathered<string>> {
+  // A link bears its name wherever it leads.
+  const look = ({ name: folder, astray }: Folder): Promise<Found<true>> =>
+    astray === null ? findFile($, workFolder(roots, folder)) : Promise.resolve({ kind: 'found', value: true })
+  const { items, unreadable } = await readFolders($, roots, (one) => one.toLowerCase() === name, look)
+  return { items: items.map((folder) => folder.name), unreadable }
 }
 
 interface Folder {
@@ -150,11 +146,11 @@ async function findTarget($: EngineInterface, path: string): Promise<{ isFile: b
 }
 
 /** Finds a file anywhere below, but for what a write that was cut short leaves. `missing` says that there is none. */
-async function findFile($: EngineInterface, folder: string): Promise<Found<'other'>> {
+async function findFile($: EngineInterface, folder: string): Promise<Found<true>> {
   const listed = await reach($, folder, $.fs.list(folder))
   if (listed.kind !== 'found') return listed
   for (const { name, kind } of listed.value) {
-    if (kind !== 'dir' && !isTemporary(name)) return { kind: 'found', value: 'other' }
+    if (kind !== 'dir' && !isTemporary(name)) return { kind: 'found', value: true }
     const below = kind === 'dir' ? await findFile($, `${folder}/${name}`) : null
     if (below !== null && below.kind !== 'missing') return below
   }

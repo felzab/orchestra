@@ -1,6 +1,5 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { refuseTaken } from '../mod/core/names.ts'
 import type { Work } from '../mod/core/records.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
@@ -93,19 +92,17 @@ test('a name is taken by a work, and by another folder of it with a file anywher
   const { $, files } = holding(held, { linked: '/outside' })
   const before = [...files]
   const cases = {
-    shop: { name: 'shop', value: 'work' },
-    garden: { name: 'garden', value: 'other' },
-    'old-shop': { name: 'old-shop', value: 'other' },
-    till: { name: 'Till', value: 'other' },
-    linked: { name: 'linked', value: 'other' },
-    'cut-short': null,
-    shed: null,
-  } as const
-  for (const [name, folder] of Object.entries(cases)) {
-    expect(await findNames($, roots, name)).toEqual({ items: folder === null ? [] : [folder], unreadable: [] })
+    shop: ['shop'],
+    garden: ['garden'],
+    'old-shop': ['old-shop'],
+    till: ['Till'],
+    linked: ['linked'],
+    'cut-short': [],
+    shed: [],
   }
-  const { items } = await findNames($, roots, 'old-shop')
-  expect(refuseTaken('old-shop', items)).toBe(nameTexts.other('old-shop'))
+  for (const [name, items] of Object.entries(cases)) {
+    expect(await findNames($, roots, name)).toEqual({ items, unreadable: [] })
+  }
   expect([...files]).toEqual(before)
 })
 
@@ -163,5 +160,5 @@ test('a look for one name waits for no folder of another name', async () => {
       path.startsWith(lost) ? new Promise<T>(() => undefined) : read(path)
   const slow = standIn($, { fs: { list: unlessLost($.fs.list), exists: unlessLost($.fs.exists) } })
   const names = await findNames(slow, roots, 'garden')
-  expect(names).toEqual({ items: [{ name: 'garden', value: 'other' }], unreadable: [] })
+  expect(names).toEqual({ items: ['garden'], unreadable: [] })
 })
