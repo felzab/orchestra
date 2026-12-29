@@ -320,9 +320,7 @@ export const checkTexts = {
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
-  /** `line` is one of `updateTexts`. */
-  howUpdatesCome: (line: string): string => `Say too, in one sentence and wholly in their language, how new versions come, and by the one way for where they write now, since no end on this computer has said it yet. ${line}`,
-  /** In its place for the person who typed the command. */
+  /** For the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
     `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at and what they name as unchecked.`,
@@ -336,6 +334,5 @@ export const checkSteps = {
   sayOutcome: 'say what came of the session',
   nameStage: 'name the next stage of the work',
   namePages: "say what is the person's to do",
-  sayUpdates: 'say how updates come',
   giveFresh: 'order a fresh agent in place of one that rests',
 }

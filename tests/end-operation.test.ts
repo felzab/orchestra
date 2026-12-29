@@ -58,8 +58,6 @@ function shop(change: Partial<Session> = {}) {
     // The made-up disk keeps a folder whose last file git took.
     fs: { exists: (path: string) => Promise.resolve(standsAt(path)) },
     process: { run: runGit },
-    // New versions come by themselves, so nothing is said of them.
-    settings: { read: () => Promise.resolve({ orchestra: { autoUpdate: true } }) },
     agent: { list: () => Promise.resolve(listed) },
   })
   const standsAt = (path: string): boolean => [...files.keys()].some((one) => `${one}/`.startsWith(`${path}/`))

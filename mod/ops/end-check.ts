@@ -13,7 +13,6 @@ import { ask, commitAt } from '../io/git.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
-import { findAllWorks } from '../io/works.ts'
 import { gateTexts } from '../text/gate.ts'
 import { entryTexts, sentence } from '../text/entries.ts'
 import { checkOrderTexts, checkTexts as texts, wishTexts } from '../text/check.ts'
@@ -22,7 +21,6 @@ import { gateStand, whysOfGate } from './gate-stand.ts'
 import { sayWeekAtEnd } from './likely-end.ts'
 import { type EndFacts, readCheckFacts, type Progress } from './progress.ts'
 import { statusTexts } from '../text/status.ts'
-import { updateTexts } from '../text/updates.ts'
 
 export async function askCheck($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, session } = facts
@@ -144,14 +142,6 @@ export async function sayStage($: EngineInterface, facts: EndFacts): Promise<str
 /** Whether a text that was put to the person lists several things, by its lines or its numbers, since it comes in any language. */
 const isList = (text: string): boolean => text.trim().split(/\n\s*/).length > 1 || (text.match(/(?:^|\s)\d+[.):]\s/g) ?? []).length > 1
 
-/** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
-export async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const [line] = facts.isAgain ? [] : await findUpdates($, facts)
-  if (line === undefined) return null
-  const plain = line.replace(/^- /, '')
-  return facts.call.caller === 'person' ? plain : texts.howUpdatesCome(plain)
-}
-
 /** That the work has ended, and what of it nobody checked, for the closing message. */
 export async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
@@ -210,34 +200,6 @@ export async function sayPages($: EngineInterface, { call, folder, files, work, 
     }),
   )
   return [...unreadable.map((file) => `- ${sentence(nameFile(file))}`), ...pages.flat()]
-}
-
-/** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
-async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
-  const { call, work, session } = facts
-  const { items: works } = await findAllWorks($, call.place.roots)
-  const isFirst = works.every((one) =>
-    one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
-  )
-  return isFirst && !(await areUpdatesOn($)) ? [`- ${updateTexts[await findWay($)]}`] : []
-}
-
-/**
- * Whether new versions come by themselves, as Claude Code decides it: by `autoUpdate` at the marketplace in the settings,
- * else in its own list of marketplaces, else not (https://code.claude.com/docs/en/plugins/loading, "Which marketplaces and
- * plugins auto-update"). Where that cannot be read they are told how, which costs a sentence alone.
- */
-async function areUpdatesOn($: EngineInterface): Promise<boolean> {
-  try {
-    // An installed copy lies in `<plugins>/cache/<marketplace>/<plugin>/<version>`, and one loaded for a session anywhere.
-    const [, plugins, marketplace = 'orchestra'] = /^(.*)\/cache\/([^/]+)\/[^/]+\/[^/]+$/.exec($.plugin.root.replaceAll('\\', '/')) ?? []
-    const switchIn = (list: unknown): unknown => (list as Partial<Record<string, { readonly autoUpdate?: unknown } | null>> | null | undefined)?.[marketplace]?.autoUpdate
-    const set = switchIn(await $.settings.read({ key: 'extraKnownMarketplaces' }))
-    if (typeof set === 'boolean' || plugins === undefined) return set === true
-    return switchIn(JSON.parse(await $.fs.read(`${plugins}/known_marketplaces.json`))) === true
-  } catch {
-    return false
-  }
 }
 
 /** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
