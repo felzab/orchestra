@@ -65,8 +65,6 @@ export function isInWork(roots: Roots, path: string): boolean {
   const [first = '', ...below] = path.slice(roots.data.length + 1).split('/')
   return below.length > 0 && !ownFolders.includes(first)
 }
-/** Where `doctor` tries the data root. What it tries first, it tries in `doctorFolder` as well. */
-export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
 export const requestFile = (folder: string): string => `${folder}/request.md`
 export const rulingsFile = (folder: string): string => `${folder}/rulings.jsonl`
@@ -90,7 +88,6 @@ export const askedFile = (folder: string, page: string): string => `${askedFolde
 
 // Under the cache root
 
-export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
   `${roots.cache}/${work}/${session}`

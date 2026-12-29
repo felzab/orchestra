@@ -474,7 +474,7 @@ Used in: `mod/text/folder.ts`, `mod/io/make-tree.ts`.
 refuses the long-path prefix, and reads Git Bash's `/c/...` as `C:\c\...`. In WSL it gives a Windows drive back in the
 case that was typed. A network spelling is refused, for a local folder too. `Real` and `real` are two folders on Linux
 and can be on Windows, so each name is taken as its folder lists it (2.1.352 on Windows and the hosted systems, 2.1.346
-in WSL; a Mac whose disk tells case apart was not tried). Used in: `mod/io/workspace.ts`, `mod/ops/doctor.ts`.
+in WSL; a Mac whose disk tells case apart was not tried). Used in: `mod/io/workspace.ts`.
 
 ### D81: A junction while deleting
 

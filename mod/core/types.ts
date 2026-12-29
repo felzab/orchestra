@@ -141,7 +141,7 @@ export interface GoingOn<E, R> extends Run {
 /** What a handler answers. No call with wrong fields reaches one. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
-  /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
+  /** It did its work and the answer is no, as where `end` finds something that is still open. */
   | { readonly kind: 'failed'; readonly text: string }
   /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass is `Passable`. */
   | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }

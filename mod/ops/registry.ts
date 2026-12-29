@@ -6,7 +6,6 @@ import { answers } from './answers.ts'
 import { away, back } from './away.ts'
 import { begin } from './begin.ts'
 import { config } from './config.ts'
-import { doctor } from './doctor.ts'
 import { end } from './end.ts'
 import { estimate } from './estimate.ts'
 import { gate } from './gate.ts'
@@ -27,7 +26,6 @@ function operations($: EngineInterface): readonly Operation[] {
     begin($),
     open($),
     status($),
-    doctor($),
     config($),
     override($),
     estimate($),
