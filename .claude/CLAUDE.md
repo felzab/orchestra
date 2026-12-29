@@ -49,7 +49,7 @@ outside every checkout. Never install it.
   reaches a model as a prompt and can still end with 0.
 - `scripts/candidate.sh <folder> "<prompt>" </dev/null` runs one prompt and ends with Claude Code's own exit code. Put no
   `MSYS_NO_PATHCONV=1` before it: the script itself keeps a prompt that opens with `/orchestra:` as it is. What orchestra
-  wrote lies under `<folder>/data` and `<folder>/cache`.
+  wrote lies under `<folder>/data`.
 
 What a command of orchestra's prints is the program's own text and counts as a result. Where a model answered, take the
 result from the exit code and from what orchestra wrote, never from the model's words.
