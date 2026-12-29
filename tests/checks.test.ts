@@ -182,6 +182,41 @@ test('an agent that reviewed without Git has no copy, so somebody fresh looks at
   expect(await sendAgent(review.$, messaged, started)).toMatchObject({ agentId: 'a1' })
 })
 
+/** A look that `agentId` was asked for at this minute, which has given its answer but is not told as ended yet. */
+const asked = (agentId: string, minute: number, commit: string | null, change: Partial<Check> = {}): Check =>
+  checkRecord({ agentId, looks: [lookRecord({ askedAt: `2026-01-02T03:0${String(minute)}:00.000Z`, commit, answeredAt: null })], ...change })
+
+test('a look that ends behind a later wish has seen all up to its commit, so that only what came since is still to be checked', async () => {
+  const { made, files, record, $, agents } = checked()
+  const commits = [made.commitOf('main')]
+  for (const name of ['one', 'two', 'three']) {
+    files.set(`/shop/${name}.ts`, name)
+    made.run('/shop', ['add', '-A'])
+    made.run('/shop', ['commit', '-m', name])
+    commits.push(made.commitOf('main'))
+  }
+  const [zero = '', one = '', two = '', three = ''] = commits
+  const settle = async (work: Partial<Work>, ended: readonly string[]) => {
+    files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: zero, wishAt: '2026-01-02T03:05:00.000Z', ...work }))
+    agents.splice(0, agents.length, ...ended.map((id) => ({ id, type: 'orchestra:check', status: 'completed' as const })))
+    await settleLooks($, record())
+    return record().from
+  }
+  expect(await settle({ checks: [asked('a1', 1, two)] }, ['a1'])).toBe(two)
+  expect(await settle({ checks: [asked('a1', 6, two)] }, ['a1'])).toBe(zero)
+  expect(await settle({ checks: [asked('a1', 1, two, { errand: 'harm' })] }, ['a1'])).toBe(zero)
+  const failed = lookRecord({ askedAt: '2026-01-02T03:01:00.000Z', commit: two, answeredAt: null, status: 'failed' })
+  expect(await settle({ checks: [asked('a1', 1, two, { looks: [failed] })] }, ['a1'])).toBe(zero)
+  // Two that end in the other order than they were asked for, and a review that ends behind the start of what is built.
+  const both = [asked('a1', 1, one), asked('a2', 2, three)]
+  expect(await settle({ checks: both }, ['a2'])).toBe(three)
+  expect(await settle({ checks: both, from: three }, ['a1'])).toBe(three)
+  expect(await settle({ checks: both }, ['a1', 'a2'])).toBe(three)
+  // Behind it one message is asked for, and nobody goes out for all of it once more.
+  await settle({ checks: [asked('a1', 1, two)] }, ['a1'])
+  expect((await end($, {})).text).toBe(checkTexts.wishNotSeen(checkTexts.sendWish('a1', `${data}/works/shop/answers.jsonl`)))
+})
+
 test('a question on what an agent found goes to it, since nothing changed that anybody else could look at', async () => {
   const { $, files, record, made } = checked()
   made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])

@@ -29,7 +29,39 @@ test('a wish lowers the level of nothing that nobody has looked at', async () =>
   expect((await reopen({ level: 'thorough' }, { wish: true })).level).toBe('thorough')
   expect((await reopen({}, { wish: true, unchecked: true })).level).toBe('simple')
   expect((await reopen({}, { wish: true, way: 'thorough' })).level).toBe('thorough')
-  expect((await reopen({ checks: looked }, { wish: true, unchecked: true })).level).toBe('unchecked')
+  expect((await reopen({ level: 'thorough' }, { wish: true, way: 'simple' })).level).toBe('thorough')
+  expect((await reopen({ level: 'thorough', checks: looked }, { wish: true, way: 'simple' })).level).toBe('simple')
+  expect((await reopen({ level: 'unchecked' }, { wish: true })).level).toBe('simple')
+})
+
+test('a wish that nobody checks leaves what was due as it was, and is told as unchecked where no check is to come', async () => {
+  const wish = async (work: Partial<Work>) => {
+    const engine = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...work } }))
+    const before = engine.record()
+    const { text } = await open(engine.$, { work: 'shop', wish: true, unchecked: true })
+    const { wishAt, from, level } = engine.record()
+    expect({ wishAt, from, level }).toEqual({ wishAt: before.wishAt, from: before.from, level: before.level })
+    return text.split('\n')[0]
+  }
+  const unseen = workTexts.wishTaken('shop', 'unchecked')
+  expect(await wish({ level: 'thorough', checks: looked })).toBe(unseen)
+  expect(await wish({ level: 'unchecked' })).toBe(unseen)
+  // The check that is still to go out sees it too: the first one, or the look at an earlier wish.
+  expect(await wish({})).toBe(workTexts.wishTaken('shop', 'simple'))
+  const earlier = [checkRecord({ looks: [lookRecord({ askedAt: '2026-01-02T00:00:00.000Z' })] })]
+  expect(await wish({ checks: earlier })).toBe(workTexts.wishTaken('shop', 'simple'))
+})
+
+test('while an agent checks all of the work, a wish sends nobody else out', async () => {
+  const wish = async (errand: Check['errand']) => {
+    const checks = [checkRecord({ errand, looks: [lookRecord({ answeredAt: null, status: null })] })]
+    const { $, agents } = inProject(makeCaller({ work: { from: 'c1', checks } }))
+    agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
+    const { text } = await open($, { work: 'shop', wish: true })
+    return [text.includes(checkTexts.isChecking), text.includes('"orchestra:check"')]
+  }
+  expect(await wish('all')).toEqual([true, false])
+  expect(await wish('harm')).toEqual([false, true])
 })
 
 test('going on after a break changes no more than whose work it is', async () => {
@@ -62,6 +94,7 @@ test('a work that builds goes on doing so, and one that only answered begins to 
   // What was reviewed is no part of what is built, and the state before it is the one at which its branch begins.
   const built = await reopen({ kind: 'question', checks: looked }, { kind: 'build' })
   expect([built.from, built.level]).toEqual([built.head, 'simple'])
+  expect((await reopen({ kind: 'question' }, { kind: 'build', unchecked: true })).level).toBe('unchecked')
   expect((await reopen({ kind: 'question', level: 'thorough' }, { kind: 'build' })).level).toBe('thorough')
 })
 

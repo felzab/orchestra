@@ -6,6 +6,7 @@ import { looksAtWish, reportsOf, wholeLooks } from '../core/check.ts'
 import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
+import { runs } from '../io/agents.ts'
 import { isBranch, placeWork } from '../io/branches.ts'
 import { callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
@@ -140,14 +141,21 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     await addLines($, path, [line])
   }
   if (old?.stoppedAt != null) $.ui.log(workTexts.goesOnShown, { to: 'transcript' })
+  const isChecking = await isWholeChecked($, work)
+  // A check that is still to go out covers such a wish too.
+  const isUnseen = levelOf(input, set) === 'unchecked' && (isChecking || looksAtWish(work).length > 0)
   said.push(
-    isOpen ? (isWish ? workTexts.wishTaken(name, work.level) : workTexts.goesOn(name)) : workTexts.opened(name, work.level),
+    isOpen
+      ? isWish
+        ? workTexts.wishTaken(name, isUnseen ? 'unchecked' : work.level)
+        : workTexts.goesOn(name)
+      : workTexts.opened(name, work.level),
     name === input.work ? null : workTexts.nameTaken(input.work, name),
     workTexts.answers(path),
     place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
     // A stage is far larger than a wish that somebody who knows the work looks at.
-    await sayCheck($, work, old !== null && old.nextStage !== null),
+    isChecking ? checkTexts.isChecking : await sayCheck($, work, old !== null && old.nextStage !== null),
   )
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
 }
@@ -161,17 +169,21 @@ function levelOf({ way, unchecked }: OpenInput, set: Level): Level {
 }
 
 /**
- * What a wish on the way changes. The state before stays until somebody has looked at all of it, and is then that look's commit.
- * What still has to be looked at keeps its level, also where the wish alone would need less.
+ * What a wish on the way changes. One that nobody checks changes nothing, so that what was due before it stays due. The state
+ * before stays until somebody has looked at all of it, and is then that look's commit (`settleLooks` moves it for a look that
+ * ends behind the wish). What still has to be looked at keeps its level, also where the wish alone would need less.
  */
 function takeWish(work: Work, input: OpenInput, set: Level, now: string): Partial<Work> {
+  const level = levelOf(input, set)
+  const hasBuilt = work.kind === 'build'
+  if (hasBuilt && level === 'unchecked') return {}
   const seen = looksAtWish(work).at(-1)
-  const isGiven = input.way !== undefined || input.unchecked === true
-  const level = isGiven || work.level === 'unchecked' ? levelOf(input, set) : higherOf(work.level, set)
+  const isFree = !hasBuilt || seen !== undefined
+  const isGiven = input.way !== undefined || level === 'unchecked'
   return {
     wishAt: now,
     from: seen?.commit ?? work.from,
-    level: seen === undefined ? higherOf(level, work.level) : level,
+    level: isFree && isGiven ? level : higherOf(work.level, level),
   }
 }
 
@@ -197,6 +209,13 @@ async function findMeant(
     const { folder: its, endedAt, nextStage, conversations } = read.value
     if (its === folder && (endedAt === null || nextStage !== null || conversations.includes(own))) return { name, old: read.value }
   }
+}
+
+/** Whether an agent checks all of the work now. */
+async function isWholeChecked($: EngineInterface, { checks }: Work): Promise<boolean> {
+  const whole = checks.filter(({ errand }) => errand === 'all')
+  const running = await Promise.all(whole.map(({ agentId }) => runs($, agentId)))
+  return running.includes(true)
 }
 
 /** Who checks what is built next: a new agent, or one who knows the work, by a message. */

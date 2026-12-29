@@ -92,9 +92,9 @@ export const workTexts = {
     `The work "${name}" is open${level === 'unchecked' ? ', and nobody checks it, so say that in the closing message' : `, at the level ${level}`}.`,
   nameTaken: (given: string, name: string): string => `The name "${given}" was taken, so this work is named "${name}" from now on.`,
   goesOn: (name: string): string => `The work "${name}" goes on in this conversation.`,
-  /** `level` is that of the whole work from now on. */
+  /** `level` is that of the check that covers the wish. */
   wishTaken: (name: string, level: Level): string =>
-    `The work "${name}" takes the wish in${level === 'unchecked' ? ', and nobody checks it, so say that in the closing message' : `, and its check at the level ${level} covers it`}.`,
+    `The work "${name}" takes the wish in${level === 'unchecked' ? '. Nobody checks this wish, so say that in the closing message' : `, and its check at the level ${level} covers it`}.`,
   answers: (path: string): string =>
     `What they asked for, each answer of theirs and what they agreed to is written down by itself in ${path}, so copy nothing there.`,
   /** For a work that somebody has checked by now, whose further check `end` asks for. */

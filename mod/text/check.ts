@@ -31,6 +31,8 @@ export const checkTexts = {
 
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
+  isChecking:
+    'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */
   sendWish: (agentId: string, answers: string): string =>
     `Once the wish is built and committed, send ${agentId}, who knows the work, this one message in place of a check: ` +
