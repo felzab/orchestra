@@ -141,12 +141,9 @@ export function dueOf(work: Work, since: Changes | null, checked: number | null)
   if (since === null || last.commit === null) return null
   if (isNewPart(work, looks, size)) return { kind: 'part', from: last.commit }
   // Each check, a look at a wish among them, gets one further look at its correction, by the first of those who went out at
-  // once. A question on what somebody found leaves the commit as it was, and is no such look.
-  const isFurther = ({ agentId, askedAt, commit }: Seen): boolean =>
-    looks.some(
-      (one) =>
-        one.askedAt < askedAt && one.commit !== commit && firstOf(one.agentId, checks) === firstOf(agentId, checks),
-    )
+  // once.
+  const isFurther = ({ agentId, askedAt }: Seen): boolean =>
+    looks.some((one) => one.askedAt < askedAt && firstOf(one.agentId, checks) === firstOf(agentId, checks))
   const checker = looks.find((look) => look.commit === last.commit && !isFurther(look))
   if (checker === undefined || (!since.hasUncounted && size <= linesToLookAt)) return null
   return { kind: 'correction', agentId: checker.agentId }

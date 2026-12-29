@@ -70,6 +70,17 @@ test('a file that another program holds is changed once it is free, with what st
   expect([...engine.files]).toEqual([[file, 'theirs and mine']])
 })
 
+test('a change waits for a file that another program holds while it is read, too', async () => {
+  const { $, files } = makeEngine({ files: { [file]: 'old' } })
+  let tries = 0
+  const read = (path: string) => {
+    tries += 1
+    return tries < 3 ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)) : $.fs.read(path)
+  }
+  await changeText(standIn($, { fs: { read } }), file, (old) => `${old ?? ''} and new`)
+  expect([...files]).toEqual([[file, 'old and new']])
+})
+
 test('a file that is never freed is named after 10 seconds, and no later change carries the refused one', async () => {
   const engine = makeEngine({ files: { [file]: 'old' } })
   const $ = holdUntil(engine, now + 11_000)
@@ -156,4 +167,12 @@ test('a damaged record is named, never written over, and hides no other work', a
     const { works, unreadable } = await readWorks($)
     expect([works.map(({ name }) => name), unreadable.length, unreadable[0]?.includes(recordPath)]).toEqual([['till'], 1, true])
   }
+})
+
+test('a file that the Finder left among the works is no damaged work', async () => {
+  const { $ } = makeCaller({ work: {}, files: { [`${data}/works/.DS_Store`]: '' } })
+  const read = (path: string) =>
+    path.includes('.DS_Store/') ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: ENOTDIR`)) : $.fs.read(path)
+  const { works, unreadable } = await readWorks(standIn($, { fs: { read } }))
+  expect([works.map(({ name }) => name), unreadable]).toEqual([['shop'], []])
 })

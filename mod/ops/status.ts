@@ -1,6 +1,6 @@
 // What stands: the work of this folder, who checked it, what waits for the person, the week and what is wrong with orchestra.
 import type { EngineInterface } from 'claude-code'
-import { isAnswered, looksAtWish } from '../core/check.ts'
+import { looksAtWish } from '../core/check.ts'
 import type { Answer } from '../core/types.ts'
 import { holderOf, type Work } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
@@ -76,7 +76,7 @@ async function sayChecked($: EngineInterface, work: Work, checking: number): Pro
     return work.level === 'unchecked' ? statusTexts.isUnchecked : statusTexts.nobodyYet
   }
   const { since } = await readUnchecked($, work)
-  const agents = new Set(looksAtWish(work).filter(isAnswered).map(({ agentId }) => agentId)).size
+  const agents = new Set(looksAtWish(work).map(({ agentId }) => agentId)).size
   return statusTexts.checked(agents, last.answeredAt ?? last.askedAt, since?.hasUncounted === true ? null : (since?.lines ?? null), since?.files ?? null)
 }
 

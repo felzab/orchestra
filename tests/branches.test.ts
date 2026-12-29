@@ -25,9 +25,11 @@ function project(calls: readonly string[], { files = {}, work = {} }: { files?: 
 }
 const server = ['remote add origin https://example.org/shop.git', 'push -u origin main', 'remote set-head origin main']
 
-/** The commands in a text, without the option that every switch has. */
+/** The commands in a text. Every switch spares the files that Git ignores, so that option is taken out, and one without it is marked. */
 const commandsIn = (text: string | null): readonly string[] =>
-  [...(text ?? '').matchAll(/`((?:git|gh) [^`]+)`/g)].map(([, command = '']) => command.replace(' --no-overwrite-ignore', ''))
+  [...(text ?? '').matchAll(/`((?:git|gh) [^`]+)`/g)].map(([, command = '']) =>
+    command.replace(/^git switch(?! --no-overwrite-ignore)/, 'unsafe git switch').replace(' --no-overwrite-ignore', ''),
+  )
 
 /** What `open` gives in this state. */
 async function opening(calls: readonly string[], begins: 'new' | 'again' | 'no' = 'new', given: Parameters<typeof project>[1] = {}) {
@@ -120,6 +122,8 @@ test('the end brings the branch in and takes it away, or leaves that to a pull r
     'git push origin --delete shop',
   ])
   const merged = project([...built, 'switch main', 'merge --no-ff shop'])
+  expect(await sayEnding(merged.$, merged.work, false)).toBe(null)
+  merged.made.run('/shop', ['switch', 'shop'])
   expect(await sayEnding(merged.$, merged.work, false)).toBe(null)
 })
 

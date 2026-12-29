@@ -52,7 +52,6 @@ async function findBranch($: EngineInterface, folder: string, name: string, remo
 
 /** The branches of a folder, or `null` where Git has no commit there or no main version is to be told. */
 async function readBranches($: EngineInterface, folder: string): Promise<Branches | null> {
-  if (!(await isThere($, folder, 'HEAD'))) return null
   const here = line(await ask($, folder, ['branch', '--show-current']))
   const remotes = ((await ask($, folder, ['remote'])) ?? '').split('\n').filter((one) => one !== '')
   const remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] ?? null) : null

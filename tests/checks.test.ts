@@ -47,8 +47,10 @@ test('an agent that waited for a command goes on with the same look, and the lon
 test('an answer that comes before the start is written down belongs to that look', async () => {
   const { $, report, filed, looks } = checked()
   let answered: Promise<void> | undefined
-  await sendAgent($, spawned, () => {
+  await sendAgent($, spawned, async () => {
     answered = report('The till is right.')
+    // Long enough for the report to be filed, had it not waited for this start.
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
     return started()
   })
   await answered
@@ -94,11 +96,11 @@ const at = '2026-01-02T03:05:00.000Z'
 const lookAt = (commit: string | null) => ({ askedAt: at, commit, answeredAt: at, status: 'completed' }) as const
 
 /** A project whose last commit came behind the look of an agent that has its copy. */
-function corrected(errand: 'all' | 'harm' = 'all') {
+function corrected(errand: 'all' | 'harm' = 'all', answeredAt: string | null = at) {
   const engine = checked()
   const { made, files } = engine
   made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
-  const checks = [{ agentId: 'a1', errand, inPlaceOf: null, looks: [lookAt(made.commitOf('main'))] }]
+  const checks = [{ agentId: 'a1', errand, inPlaceOf: null, looks: [{ ...lookAt(made.commitOf('main')), answeredAt }] }]
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...engine.record(), checks }))
   files.set('/shop/till.ts', 'one')
   made.run('/shop', ['add', 'till.ts'])
@@ -107,7 +109,8 @@ function corrected(errand: 'all' | 'harm' = 'all') {
 }
 
 test('a message has the agent look again at the last commit, which its copy stands on by then', async () => {
-  const { $, agents, looks, made } = corrected()
+  // Nobody has written down yet that it answered, which only its last look can be told.
+  const { $, agents, looks, made } = corrected('all', null)
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle', tokenCount: 90_000 })
   const copy = () => made.run('/shop/.claude/worktrees/agent-a1', ['rev-parse', 'HEAD']).stdout.trim()
   let seen = ''
@@ -117,6 +120,7 @@ test('a message has the agent look again at the last commit, which its copy stan
   })
   const head = made.commitOf('main')
   expect([seen, looks().map(({ commit }) => commit === head)]).toEqual([head, [false, true]])
+  expect(looks()[0]?.answeredAt).not.toBe(null)
 })
 
 test('a message to an agent that costs more to wake is kept for a new one, whose call takes its place', async () => {
