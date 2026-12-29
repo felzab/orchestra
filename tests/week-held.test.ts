@@ -37,6 +37,8 @@ test('an agent is held from the stop on, and a check of the finished work goes o
     [{ share: 82 }, true, false],
     [{ share: 83 }, true, true],
     [{ share: 'none' }, false, false],
+    // A yes to paid use counts at the limit alone.
+    [{ share: 90, work: { mayUseCredits: true } }, true, true],
     [{ share: 90, work: { settings: { usageStopPercent: 100 } } }, false, false],
     [{ share: 100, work: { settings: { usageStopPercent: 100 } } }, true, true],
     [{ share: 100, work: { settings: { usageStopPercent: 100 }, mayUseCredits: true } }, false, false],
@@ -59,6 +61,9 @@ test('the first refusal hands on the message for the person, a second one does n
   expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.stillHeld({ ...stand, share: 83 }))
   files.set(`${data}/my-settings.json`, '{"usageStopPercent": 82}')
   expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.held('shop', { ...stand, share: 83, stop: 82 }))
+  // Raised above the share, the stop holds nothing, though it was reached before.
+  files.set(`${data}/my-settings.json`, '{"usageStopPercent": 90}')
+  expect(await whyHeld($, record(), 'agent')).toBe(null)
 })
 
 test('whoever was told that a reset is too far ahead to go on by itself is told once it is near enough', async () => {

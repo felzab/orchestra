@@ -89,7 +89,7 @@ export const publishTexts = {
   /** `pictures` say what each picture shows. */
   question: (title: string, count: number, pictures: readonly string[], isShared: boolean) => ({
     above:
-      `May orchestra put the page "${asOneLine(title)}" with ${count === 1 ? 'one question' : `${String(count)} questions`} ` +
+      `May orchestra put the page "${asOneLine(title)}" with ${questions(count)} ` +
       "on your Claude account, so that you can open it on your phone too? It is then stored on Anthropic's servers, and so are " +
       'your answers. ' +
       (isShared

@@ -1,4 +1,5 @@
 // The Git commands of a work, exact for its folder. Claude runs them; the program only looks.
+import { counted } from './words.ts'
 
 /** Without the option git writes over a file of the person's that it ignores, and says nothing: git-switch, "--no-overwrite-ignore". */
 const switchTo = 'git switch --no-overwrite-ignore'
@@ -39,7 +40,7 @@ export const branchTexts = {
       : `To merge it first, before open: ${commands([`${switchTo} ${base}`, `git merge ${branch}`, `git branch -d ${branch}`])}. `) +
     `To build on it, before open: ${commands([`${switchTo} --detach ${branch}`])}.`,
   ownBranch: (own: string, count: number, main: string): string =>
-    `This folder stands on the Git branch "${own}", which holds ${count === 1 ? '1 commit' : `${String(count)} commits`} that "${main}" lacks. ` +
+    `This folder stands on the Git branch "${own}", which holds ${counted(count, 'commit')} that "${main}" lacks. ` +
     'A work begins with them and goes back into that branch: say so in "Shall I build this?", and that it can begin at ' +
     `"${main}" instead, by ${commands([`${switchTo} ${main}`])} before open. Where nothing is asked, the closing message says so.`,
 

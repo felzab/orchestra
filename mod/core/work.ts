@@ -87,6 +87,10 @@ export const changeLastLooks = (
 /** The conversation that holds a work. */
 export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
 
+/** The works of a folder, the one that was worked on last first. */
+export const worksIn = (works: readonly Work[], folder: string): readonly Work[] =>
+  works.filter((work) => work.folder === folder).toSorted((one, other) => other.workedAt.localeCompare(one.workedAt))
+
 // The files of a work. `folder` is what `workFolder` in mod/io/store.ts gives.
 
 export const answersFile = (folder: string): string => `${folder}/answers.jsonl`

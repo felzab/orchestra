@@ -1,7 +1,5 @@
 // What Claude reads where a call of one of orchestra's tools does not run.
-
-const listed = (parts: readonly string[], joint: string): string =>
-  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ${joint} ${parts.slice(-1).join('')}`
+import { counted, joined } from './words.ts'
 
 const ranged = (kind: string, least?: number, most?: number): string => {
   if (least !== undefined && most !== undefined) return `${kind} from ${String(least)} to ${String(most)}`
@@ -21,9 +19,9 @@ export const fieldTexts = {
     known.length === 0
       ? `there is no field ${JSON.stringify(field)}, and none is taken here`
       : `there is no field ${JSON.stringify(field)}; ` +
-        (known.length === 1 ? `the only one is ${JSON.stringify(known[0])}` : `the fields are ${listed(known, 'and')}`),
+        (known.length === 1 ? `the only one is ${JSON.stringify(known[0])}` : `the fields are ${joined(known)}`),
   anything: 'any value',
-  either: (allowed: readonly string[]) => listed(allowed, 'or'),
+  either: (allowed: readonly string[]) => joined(allowed, 'or'),
   text: (least: number) => {
     if (least === 0) return 'a text'
     return least === 1 ? 'a text that is not empty' : `a text of at least ${String(least)} characters`
@@ -39,7 +37,7 @@ export const fieldTexts = {
   nothing: 'null',
   object: 'an object',
   list: (least: number, entry: string | null) => {
-    const list = least === 0 ? 'a list' : `a list of at least ${String(least)} ${least === 1 ? 'entry' : 'entries'}`
+    const list = least === 0 ? 'a list' : `a list of at least ${counted(least, 'entry', 'entries')}`
     return entry === null ? list : `${list}, each ${entry}`
   },
 }

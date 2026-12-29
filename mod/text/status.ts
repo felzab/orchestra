@@ -1,7 +1,6 @@
 // What the person reads of `/orchestra:status`: what is true, what waits for them, what comes next, and what is wrong.
-import { inConversation, moment } from './work.ts'
-
-const lines = (count: number): string => (count === 1 ? '1 line' : `${String(count)} lines`)
+import { changed, counted } from './words.ts'
+import { inConversation, moment, quoted } from './work.ts'
 
 export const statusTexts = {
   // The work
@@ -9,7 +8,7 @@ export const statusTexts = {
   ended: (name: string, at: string): string => `The work "${name}" ended ${moment(at)}. Type /orchestra:start for something new.`,
   isOpen: (name: string): string => `The work "${name}" is not finished yet.`,
   others: (names: readonly string[]): string =>
-    `Also not finished in this folder: ${names.map((name) => `"${name}"`).join(', ')}. To go on with ${names.length === 1 ? 'it' : 'one of them'}, type /orchestra:start and its name.`,
+    `Also not finished in this folder: ${quoted(names)}. To go on with ${names.length === 1 ? 'it' : 'one of them'}, type /orchestra:start and its name.`,
   nextStage: (name: string, stage: string): string => `The next stage of "${name}" waits: ${stage} To begin it, type /orchestra:start.`,
 
   // Who checked it
@@ -20,13 +19,13 @@ export const statusTexts = {
     const who = `${agents === 1 ? 'One fresh agent' : `${String(agents)} fresh agents`} checked it, last ${moment(at)}.`
     if (files === null) return who
     if (files === 0) return `${who} No commit changed anything since.`
-    return `${who} Since then ${count === null ? '' : `${lines(count)} in `}${files === 1 ? '1 file' : `${String(files)} files`} changed, which nobody has looked at yet.`
+    return `${who} Since then ${changed(count, files)}, which nobody has looked at yet.`
   },
 
   needs: '**What I need from you**',
   nothing: 'Nothing.',
   need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
-  page: (count: number, at: string): string => `${count === 1 ? '1 question waits' : `${String(count)} questions wait`} for you on this page: ${at}`,
+  page: (count: number, at: string): string => `${counted(count, 'question waits', 'questions wait')} for you on this page: ${at}`,
   question: (question: string): string => `Answer this: ${question}`,
   isStopped: 'Type /orchestra:start to go on: you stopped the work, and nothing new starts before.',
 

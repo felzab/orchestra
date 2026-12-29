@@ -1,5 +1,5 @@
 // The person's own words as the program writes them down: whoever checks a work reads them and nothing Claude says of them.
-import type { EngineInterface, PromptSubmitInput, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { PromptSubmitInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Said } from '../types/index.d.ts'
 import { noteWords, takeDialog } from '../mod/events/answers.ts'
@@ -12,7 +12,7 @@ import { answerTexts } from '../mod/text/answers.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, faultsIn, inProject, makeCaller, shownIn } from './caller.ts'
-import { type Calls, standIn } from './engine.ts'
+import { type Calls, settle, standIn } from './engine.ts'
 
 /** Made up and put together as the test runs, so that no scanner takes this file for a leak. */
 const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
@@ -39,12 +39,6 @@ const ask = {
   ],
 } as unknown as ToolCallInput
 const answered = (result: unknown): ToolCallResult => ({ result })
-
-/** Lets what a timer began come to its end. */
-async function settle($: EngineInterface): Promise<void> {
-  await $.clock.sleep(0)
-  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve()
-}
 
 test('what is typed from a start on stands in the work that is opened then, and a chat without a start keeps nothing', async () => {
   const { $, says, wordsIn, state, linesOf, replies } = sit()

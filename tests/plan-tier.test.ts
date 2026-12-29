@@ -8,7 +8,7 @@ import { makeEngine, standIn } from './engine.ts'
 const running = '/opt/claude-app/claude'
 const ultra = '{"loggedIn": true, "planTier": "max_20x"}'
 
-/** What a program answers to `auth status`: a text, or `late` for none at all and `broken off` as where the person stops the call. */
+/** What a program answers to `auth status`: a text, or `late` for none in time and `broken off` as where the person stops the call. */
 type Answers = Readonly<Record<string, string>>
 
 /** A computer with these programs, of which `CLAUDE_CODE_EXECPATH` names `running` where it is there. */
@@ -19,7 +19,7 @@ function sit(programs: Answers, files: Readonly<Record<string, string>> = {}) {
     const answer = programs[name]
     if (answer === undefined) return Promise.reject(new Error(`$.process.run(${name}) failed to start: ENOENT`))
     started.push([name, ...args].join(' '))
-    if (answer === 'late') return new Promise(() => undefined)
+    if (answer === 'late') return Promise.reject(new Error(`$.process.run(${name}) aborted: still running after 5000ms`))
     if (answer === 'broken off') return Promise.reject(new Error(`$.process.run(${name}) was aborted`))
     return Promise.resolve({ exitCode: 0, stdout: answer, stderr: '' })
   }
@@ -59,9 +59,7 @@ test('the weekly stop is 95 on Ultra alone, and an earlier plan stands where non
     for (const earlier of ['{}', ultra]) {
       await readTier(sit({ claude: earlier }).$, true)
       const { $ } = sit(programs)
-      const tier = readTier($, true)
-      if (programs.claude === 'late') await $.clock.sleep(5000)
-      await tier
+      await readTier($, true)
       found.push(await stopIn($))
     }
     expect([name, ...found]).toEqual([name, ...stops])
@@ -69,7 +67,7 @@ test('the weekly stop is 95 on Ultra alone, and an earlier plan stands where non
 })
 
 test('where no plan came back the next read does not ask again', async () => {
-  const none: readonly Answers[] = [{}, { claude: 'error: unknown command' }, { claude: '{}' }]
+  const none: readonly Answers[] = [{}, { claude: 'late' }, { claude: 'error: unknown command' }, { claude: '{}' }]
   for (const programs of none) {
     await readTier(sit({ claude: '{}' }).$, true)
     await readTier(sit(programs).$, true)

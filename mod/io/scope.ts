@@ -7,6 +7,18 @@ export async function readTime($: EngineInterface): Promise<string> {
   return new Date(await $.clock.now()).toISOString()
 }
 
+/** What `call` gives, or `late` where it takes longer than `limit`, in milliseconds. The call itself runs on. */
+export function inTime<T, L>($: EngineInterface, call: Promise<T>, limit: number, late: L): Promise<T | L> {
+  return new Promise((resolve, reject) => {
+    const timer = $.clock.after(limit, () => {
+      resolve(late)
+    })
+    call.then(resolve, reject).finally(() => {
+      timer.cancel()
+    })
+  })
+}
+
 /**
  * The folder this conversation works in, in the one spelling by which a work is found again: the top of its checkout, in a
  * linked worktree that one's, and else the folder it was started in. `$.session.cwd()` would follow the shell's `cd`.

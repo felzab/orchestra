@@ -4,7 +4,7 @@ import { takeInGroups } from '../core/groups.ts'
 import { gitSetUpTexts } from '../text/folder.ts'
 import { makeRuleSieve, verdictOn } from './deny-rules.ts'
 import { excludeLines } from './exclude-line.ts'
-import { git } from './git.ts'
+import { git, longest } from './git.ts'
 
 /** `said` holds the sentences for Claude's reply, such as which files were left out; `why` says what stopped it. */
 export type SetUp = { readonly isDone: true; readonly said: readonly string[] } | { readonly isDone: false; readonly why: string }
@@ -102,9 +102,9 @@ async function makeFirstCommit($: EngineInterface, folder: string): Promise<read
   ]
 }
 
-/** What git prints. It has the ten minutes that are the most Claude Code gives a call, since a large folder takes minutes. */
+/** What git prints. */
 async function run($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
-  const answer = await git($, folder, args, { timeoutMs: 10 * 60 * 1000 }).catch((error: unknown) => {
+  const answer = await git($, folder, args, longest).catch((error: unknown) => {
     if (String(error).includes('still running')) throw new Stopped(gitSetUpTexts.tooLong)
     if (String(error).includes('more than 4 MiB')) throw new Stopped(gitSetUpTexts.tooMany)
     throw error

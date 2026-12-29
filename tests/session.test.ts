@@ -4,8 +4,8 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from '../mod/events/session.ts'
 import { wasClearedHere } from '../mod/io/store.ts'
-import { sessionTexts } from '../mod/text/work.ts'
-import { checkRecord, data, lookRecord, makeCaller, me, shownIn } from './caller.ts'
+import { sessionTexts, workTexts } from '../mod/text/work.ts'
+import { checkRecord, data, lookRecord, makeCaller, me, pageThatWaits, shownIn } from './caller.ts'
 import { now } from './engine.ts'
 
 const taken: Partial<Work> = { conversations: [me, 'another'], title: 'the till' }
@@ -87,15 +87,17 @@ test('the time of the last call is written at most once a minute, and by nobody 
   }
 })
 
-test('behind a compaction Claude is told where the words and the page of the work stand', async () => {
-  const compact = async (e: Partial<SessionCompactInput>, work: Partial<Work> = {}) => {
-    const { $, appended } = makeCaller({ work })
+test('behind a compaction Claude is told where the words of the work stand, and which page waits for the person', async () => {
+  const compact = async (e: Partial<SessionCompactInput>, work: Partial<Work> = {}, files = {}) => {
+    const { $, appended } = makeCaller({ work, files })
     await nameFiles($, { trigger: 'auto', messages: [], ...e })
     return appended.map(({ text }) => text)
   }
   const said = sessionTexts.compacted('shop', '/plugin/skills/start/SKILL.md', `${data}/works/shop/answers.jsonl`)
   expect(await compact({})).toEqual([said])
   expect(await compact({ trigger: 'manual' })).toEqual([said])
+  const page = { title: 'The shop', count: 1, at: 'https://claude.ai/artifact/k3f2' }
+  expect(await compact({}, {}, pageThatWaits)).toEqual([`${said}\n${workTexts.pageWaits(page)}`])
   // One that is only prepared, or an agent's own, changes nothing here.
   expect(await compact({ trigger: 'precompute' })).toEqual([])
   expect(await compact({ agentId: 'a1' })).toEqual([])

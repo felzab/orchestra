@@ -136,6 +136,12 @@ export function inProject<E extends Pick<Engine, '$' | 'files'>>(engine: E): E &
   return { ...withGit(engine, made), made }
 }
 
+/** A project in whose folder these works stand, with these files beside their records. */
+export function withWorks(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
+  const records = works.map(workRecord).map((work) => [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const)
+  return inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
+}
+
 export const faultsIn = ({ files }: Pick<Engine, 'files'>): readonly Fault[] =>
   (files.get(`${data}/faults.jsonl`) ?? '')
     .split('\n')

@@ -1,15 +1,17 @@
 // The person leaves and comes back, and what the program does by itself meanwhile.
-import type { ToolCallInput, TurnCompleteInput } from 'claude-code'
+import type { PromptSubmitInput, ToolCallInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { takeDialog } from '../mod/events/answers.ts'
 import { refusePermission, tellNothingRuns } from '../mod/events/away.ts'
+import { takePrompt } from '../mod/events/prompt.ts'
+import { titleOf } from '../mod/events/title.ts'
 import { comeBack, leave, type Press } from '../mod/ops/away.ts'
 import { open } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { opening, weekTexts } from '../mod/text/week.ts'
 import { data, inProject, makeCaller, pageThatWaits, recordPath, shownIn, workRecord } from './caller.ts'
-import { now, standIn } from './engine.ts'
+import { now, settle, standIn } from './engine.ts'
 
 const since = workRecord().beganAt
 const refusedPath = `${data}/works/shop/refused.jsonl`
@@ -50,12 +52,6 @@ function sit({ work, settings = {}, week = 10, fiveHours = 10, mode = 'auto', su
     prompt: { submit: (args: Parameters<typeof submit>[0]) => (consents.push(args.consent), submit(args)) },
   })
   return { ...engine, $, notices, consents, push }
-}
-
-/** Lets what a timer began come to its end. */
-async function settle($: { readonly clock: { readonly sleep: (milliseconds: number) => Promise<void> } }): Promise<void> {
-  await $.clock.sleep(0)
-  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve()
 }
 
 const ended: TurnCompleteInput = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }
@@ -103,10 +99,12 @@ test('the answer says what goes on and what is held, and the way to hear of it o
 })
 
 test('where Claude Code brings no permission prompt to orchestra the answer says that one still waits', async () => {
-  const { $, state } = sit({ work: {} })
-  state.set('waitsForPerson', null)
+  const { $ } = sit({ work: {} })
+  const typed: PromptSubmitInput = { text: 'Go on.', wait: false, origin: { kind: 'composer' } }
+  await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.heldQuestions)
-  state.set('hearsClassic', true)
+  await titleOf($, {})
+  await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.held)
 })
 

@@ -12,7 +12,10 @@ export interface Said {
   readonly key: string | null
   /** The question, or the last lines of the reply that a prompt answers. */
   readonly question: string | null
-  /** Their words, an empty text where they closed or passed over the question, or `null` where it stands open and they have not seen it. */
+  /**
+   * Their words, or `null` where the question stands open and they have not seen it. An empty text where they closed or passed
+   * over it, or where a kept one was put to them again.
+   */
   readonly words: string | null
   /** Of an open question of a dialog, what it offered, each with what it means, so that it can be asked again. */
   readonly options?: readonly string[]
@@ -39,10 +42,9 @@ declare module 'claude-code' {
       isReplaced: boolean
       /**
        * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
-       * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows the
-       * command here. `null` where a yes was taken back.
+       * path, a line break and the command. A `yes` stands here only where it could not be stored for later conversations.
        */
-      refusedCommands: StateFamily<boolean | null>
+      commandAnswers: StateFamily<'yes' | 'no'>
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
       /** The week, the stop and what follows after the reset, as the last message on the stop named them. */
@@ -53,8 +55,9 @@ declare module 'claude-code' {
        */
       waitsForPerson: number | null
       /**
-       * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
-       * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).
+       * Whether Claude Code brings the prompts of this conversation to `classic.UserPromptSubmit`, missing before the first one.
+       * Where its built-in guard loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's
+       * (docs/platform.md, D2).
        */
       hearsClassic: boolean
     }

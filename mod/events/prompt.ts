@@ -20,7 +20,16 @@ export async function takePrompt($: EngineInterface, e: PromptSubmitInput): Prom
   if (!holdsAnswers(e.text)) await orFault($, place, () => noteWords($, e))
   const text = await orFault($, place, () => takePageAnswers($, e))
   const isFromPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
-  if (isFromPerson) await orFault($, place, () => liftHold($))
+  if (isFromPerson) {
+    await orFault($, place, () => noteUnheard($))
+    await orFault($, place, () => liftHold($))
+  }
   const reminder = isFromPerson ? await orFault($, place, () => remindAway($)) : null
   return { ...e, text: text ?? e.text, ...(reminder === null ? {} : { context: [...(e.context ?? []), reminder] }) }
+}
+
+/** `classic.UserPromptSubmit` comes behind this one, and takes it back where it comes at all. */
+async function noteUnheard($: EngineInterface): Promise<void> {
+  const hearsClassic = { plugin: 'orchestra', key: 'hearsClassic' } as const
+  if ((await $.state.get(hearsClassic)).value === undefined) await $.state.set(hearsClassic, false)
 }

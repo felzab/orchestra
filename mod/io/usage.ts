@@ -1,6 +1,6 @@
 // How much of the weekly limit is used, as Claude Code itself says it in the session, and how that stands to the person's stop.
 import type { EngineInterface } from 'claude-code'
-import { isHeld } from '../core/week-stop.ts'
+import { isHeld, type WeekStand } from '../core/week-stop.ts'
 import type { Work } from '../core/work.ts'
 import { readSettings } from './settings.ts'
 
@@ -23,18 +23,6 @@ export async function readWeek($: EngineInterface): Promise<Week> {
   // Without a limit the list stays empty after the first reply too. That reply is what brings `promptCache`.
   const hasReply = rateLimits.length > 0 || promptCache !== undefined
   return { kind: hasReply ? 'noWeeklyWindow' : 'notReadYet' }
-}
-
-/** How the week stands to the stop of a work. */
-export interface WeekStand {
-  readonly share: number
-  readonly stop: number
-  /** `null` where Claude Code gives none. */
-  readonly resetsAt: string | null
-  readonly isHeld: boolean
-  readonly continueAfterReset: boolean
-  /** Milliseconds to the reset, or `null` where it lies further ahead than the program waits for it. */
-  readonly untilReset: number | null
 }
 
 /** How far ahead a reset may lie for the work to go on by itself, in milliseconds. */

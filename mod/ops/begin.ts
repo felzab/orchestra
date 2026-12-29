@@ -1,8 +1,9 @@
 // Says what waits in the folder and what a new work has to settle first. It takes nothing over: `open` does.
 import type { EngineInterface } from 'claude-code'
 import type { Answer, ToolForm } from '../core/types.ts'
-import { answersFile, holderOf, type Work } from '../core/work.ts'
+import { answersFile, holderOf, type Work, worksIn } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
+import { findWaitingPages } from '../io/asked.ts'
 import { sayStanding } from '../io/branches.ts'
 import { judgeFolder, wordGitSetUp } from '../io/folder.ts'
 import { looseFiles } from '../io/git.ts'
@@ -38,7 +39,7 @@ const isAtWorkFor = 5 * 60_000
 export async function begin($: EngineInterface, { work: name, new: isNew = false }: BeginInput): Promise<Answer> {
   const folder = await findFolder($)
   const { works, unreadable } = await readWorks($)
-  const here = works.filter((work) => work.folder === folder).toSorted((one, other) => other.workedAt.localeCompare(one.workedAt))
+  const here = worksIn(works, folder)
   const waiting = here.filter(({ endedAt }) => endedAt === null)
   const stages = here.filter(({ endedAt, nextStage }) => endedAt !== null && nextStage !== null)
   const names = [...waiting, ...stages].map((work) => work.name)
@@ -82,7 +83,8 @@ async function sayLeft($: EngineInterface, here: readonly Work[]): Promise<reado
 async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
   const isChecking = await Promise.all(work.checks.map(({ agentId }) => runs($, agentId)))
   const isCutOff = work.checks.some(({ looks }, index) => looks.at(-1)?.answeredAt === null && isChecking[index] !== true)
-  return workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff)
+  const pages = await findWaitingPages($, work.name)
+  return [workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff), ...pages.map(workTexts.pageWaits)].join('\n')
 }
 
 /** The question or the sentence on another conversation that worked on this work, or `null`. */

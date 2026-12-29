@@ -7,7 +7,7 @@ import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, findWaitingPages, type Round } from '../io/asked.ts'
 import { countUnsent, readSent, ruleOn, sentCall } from '../io/publish.ts'
-import { readTime } from '../io/scope.ts'
+import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
 import { answersTexts } from '../text/pages.ts'
@@ -100,15 +100,7 @@ export async function findNews($: EngineInterface): Promise<string | null> {
   const asked = await findPage($, work.name)
   const own = asked?.rounds.at(-1)
   if (asked === null || asked.link === null || own === undefined) return null
-  const reading = readFromPage($, asked.link, own)
-  const sent = await new Promise<Awaited<typeof reading>>((resolve, reject) => {
-    const timer = $.clock.after(lookLimit, () => {
-      resolve(null)
-    })
-    reading.then(resolve, reject).finally(() => {
-      timer.cancel()
-    })
-  })
+  const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
   return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, answersTexts.endingWithin)
 }
 

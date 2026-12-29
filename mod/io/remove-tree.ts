@@ -5,11 +5,8 @@ import { takeInGroups } from '../core/groups.ts'
 import type { Work } from '../core/work.ts'
 import { copyTexts } from '../text/folder.ts'
 import { runs } from './agents.ts'
-import { ask, commitAt, git } from './git.ts'
+import { commitAt, git, listCheckouts, longest, longPaths } from './git.ts'
 import { mainCheckoutOf } from './scope.ts'
-
-/** Ten minutes, the most Claude Code gives a call: a copy with its packages holds tens of thousands of files. */
-const longest = { timeoutMs: 10 * 60 * 1000 }
 
 /**
  * Removes the copy and the branch of each check of this work, with all that either holds: a check builds nothing. It gives a
@@ -31,9 +28,10 @@ export async function removeCopies($: EngineInterface, { folder, checks }: Work)
 
 /** Why something of it stays, or `null`. It is found by the agent's id, so no file names the folder that is deleted. */
 async function removeCopy($: EngineInterface, folder: string, path: string, agentId: string): Promise<string | null> {
-  const findListed = async (): Promise<Listed | undefined> => (await listCheckouts($, folder)).find((one) => one.path === path)
+  const findListed = async () => (await listCheckouts($, folder)).find((one) => one.path === path)
   let left: string | null = null
   if (await $.fs.exists(path)) {
+    // Claude Code locks no copy of orchestra's making, so a lock on one is somebody's own.
     if ((await findListed())?.isLocked === true) return copyTexts.stays(path, copyTexts.locked)
     const links = (await $.session.info()).platform === 'windows' ? await linksIn($, path) : []
     if (links === null) return copyTexts.stays(path, copyTexts.unlisted)
@@ -41,7 +39,7 @@ async function removeCopy($: EngineInterface, folder: string, path: string, agen
     if (await runs($, agentId)) return copyTexts.stays(path, copyTexts.runs)
     // An error ends the removal here, since git must never meet a link that stayed.
     await takeInGroups(links, (link) => $.fs.remove(link))
-    const removed = await git($, folder, ['-c', 'core.longpaths=true', 'worktree', 'remove', '--force', path], longest)
+    const removed = await git($, folder, [...longPaths, 'worktree', 'remove', '--force', path], longest)
     if (removed.kind !== 'done') {
       if ((await findListed()) !== undefined) return copyTexts.stays(path, removed.words)
       // Where a program holds a file in it, git takes the copy off its list and stops half way.
@@ -73,19 +71,4 @@ async function linksIn($: EngineInterface, copy: string): Promise<readonly strin
     folders = entries.flatMap(({ path, kind, isLink }) => (kind === 'dir' && !isLink ? [path] : []))
   }
   return links
-}
-
-/** A checkout as Git lists it. */
-interface Listed {
-  readonly path: string
-  /** Claude Code locks no copy of orchestra's making, so a lock on one is somebody's own. */
-  readonly isLocked: boolean
-}
-
-async function listCheckouts($: EngineInterface, folder: string): Promise<readonly Listed[]> {
-  const printed = (await ask($, folder, ['worktree', 'list', '--porcelain'])) ?? ''
-  return printed.split('\n\n').flatMap((entry) => {
-    const path = /^worktree (.+)$/m.exec(entry)?.[1]
-    return path === undefined ? [] : [{ path, isLocked: /^locked/m.test(entry) }]
-  })
 }

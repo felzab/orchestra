@@ -11,6 +11,7 @@ import { end } from '../mod/ops/end.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { checkRecord, data, inProject, lookRecord, makeCaller } from './caller.ts'
+import { settle } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const spawned: AgentSpawnInput = {
@@ -54,7 +55,7 @@ test('an answer that comes before the start is written down belongs to that look
   await sendAgent($, spawned, async () => {
     answered = report('The till is right.')
     // Long enough for the report to be filed, had it not waited for this start.
-    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+    await settle($)
     return started()
   })
   await answered
@@ -209,24 +210,24 @@ test('a look that ends behind a later wish has seen all up to its commit, so tha
     commits.push(made.commitOf('main'))
   }
   const [zero = '', one = '', two = '', three = ''] = commits
-  const settle = async (work: Partial<Work>, ended: readonly string[]) => {
+  const fromAfter = async (work: Partial<Work>, ended: readonly string[]) => {
     files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: zero, wishAt: '2026-01-02T03:05:00.000Z', ...work }))
     agents.splice(0, agents.length, ...ended.map((id) => ({ id, type: 'orchestra:check', status: 'completed' as const })))
     await settleLooks($, record())
     return record().from
   }
-  expect(await settle({ checks: [asked('a1', 1, two)] }, ['a1'])).toBe(two)
-  expect(await settle({ checks: [asked('a1', 6, two)] }, ['a1'])).toBe(zero)
-  expect(await settle({ checks: [asked('a1', 1, two, { errand: 'harm' })] }, ['a1'])).toBe(zero)
+  expect(await fromAfter({ checks: [asked('a1', 1, two)] }, ['a1'])).toBe(two)
+  expect(await fromAfter({ checks: [asked('a1', 6, two)] }, ['a1'])).toBe(zero)
+  expect(await fromAfter({ checks: [asked('a1', 1, two, { errand: 'harm' })] }, ['a1'])).toBe(zero)
   const failed = lookRecord({ askedAt: '2026-01-02T03:01:00.000Z', commit: two, answeredAt: null, status: 'failed' })
-  expect(await settle({ checks: [asked('a1', 1, two, { looks: [failed] })] }, ['a1'])).toBe(zero)
+  expect(await fromAfter({ checks: [asked('a1', 1, two, { looks: [failed] })] }, ['a1'])).toBe(zero)
   // Two that end in the other order than they were asked for, and a review that ends behind the start of what is built.
   const both = [asked('a1', 1, one), asked('a2', 2, three)]
-  expect(await settle({ checks: both }, ['a2'])).toBe(three)
-  expect(await settle({ checks: both, from: three }, ['a1'])).toBe(three)
-  expect(await settle({ checks: both }, ['a1', 'a2'])).toBe(three)
+  expect(await fromAfter({ checks: both }, ['a2'])).toBe(three)
+  expect(await fromAfter({ checks: both, from: three }, ['a1'])).toBe(three)
+  expect(await fromAfter({ checks: both }, ['a1', 'a2'])).toBe(three)
   // Behind it one message is asked for, and nobody goes out for all of it once more.
-  await settle({ checks: [asked('a1', 1, two)] }, ['a1'])
+  await fromAfter({ checks: [asked('a1', 1, two)] }, ['a1'])
   expect((await end($, {})).text).toBe(checkTexts.wishNotSeen(checkTexts.sendWish('a1', `${data}/works/shop/answers.jsonl`)))
 })
 

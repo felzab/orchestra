@@ -1,9 +1,9 @@
 // What the week holds back, and whether this conversation was told of it.
 import type { EngineInterface } from 'claude-code'
 import type { Work } from '../core/work.ts'
-import { hasRoomForCheck } from '../core/week-stop.ts'
+import { hasRoomForCheck, type WeekStand } from '../core/week-stop.ts'
 import { momentOf, weekTexts } from '../text/week.ts'
-import { readStand, type WeekStand } from './usage.ts'
+import { readStand } from './usage.ts'
 
 /**
  * Why no agent may start at the person's share of the week, or `null`. A `check` of a work that is built to its end may start up

@@ -106,9 +106,9 @@ async function changeForGood(
   if (typeof set.gate === 'string' && (await holdsKey($, set.gate))) return configTexts.holdsKey
   const folder = await findFolder($)
   const { values: before } = await readSettings($, folder, null)
-  for (const owner of ['project', 'person'] as const) {
+  for (const [owner, whose] of [['project', { project: folder }], ['person', 'person']] as const) {
     const mine = names.filter((name) => ownerOf(name) === owner)
-    if (mine.length > 0) await changeSettings($, owner, folder, Object.fromEntries(mine.map((name) => [name, set[name] ?? null])))
+    if (mine.length > 0) await changeSettings($, whose, Object.fromEntries(mine.map((name) => [name, set[name] ?? null])))
   }
   const { values: after } = await readSettings($, folder, null)
   const own: Partial<Settings> = work?.settings ?? {}

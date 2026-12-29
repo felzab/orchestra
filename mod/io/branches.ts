@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { refuseName } from '../core/names.ts'
 import type { Work } from '../core/work.ts'
 import { branchTexts } from '../text/branches.ts'
-import { ask, commitAt, git, unasked } from './git.ts'
+import { ask, commitAt, git, listCheckouts, unasked, usualRemote } from './git.ts'
 import { mainCheckoutOf } from './scope.ts'
 import { readWork } from './store.ts'
 
@@ -50,10 +50,8 @@ async function findBranch($: EngineInterface, folder: string, name: string, remo
   return { name, ref: isBehind ? there : name }
 }
 
-/** `origin`, or the only other remote, or `null`. */
 async function findRemote($: EngineInterface, folder: string): Promise<string | null> {
-  const remotes = ((await ask($, folder, ['remote'])) ?? '').split('\n').filter((one) => one !== '')
-  return remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] ?? null) : null
+  return usualRemote(await ask($, folder, ['remote']))
 }
 
 /**
@@ -91,17 +89,13 @@ async function readBranches(
     await fetchBranch($, folder, remote, main.name)
     main = (await findBranch($, folder, main.name, remote)) ?? main
   }
-  const blocks = ((await ask($, folder, ['worktree', 'list', '--porcelain'])) ?? '').split('\n\n')
-  const checkouts = blocks.flatMap((block) => {
-    const [, path = '', branch = ''] = /^worktree (.+)\n(?:.*\n)*?branch refs\/heads\/(.+)/.exec(block) ?? []
-    return path === '' ? [] : [{ path, branch }]
-  })
+  const others = (await listCheckouts($, folder)).filter(({ path }) => path !== folder)
   return {
     here,
     main,
     remote,
     isLinked: (await mainCheckoutOf($, folder)) !== folder,
-    elsewhere: new Map(checkouts.filter(({ path }) => path !== folder).map(({ path, branch }) => [branch, path])),
+    elsewhere: new Map(others.flatMap(({ path, branch }) => (branch === null ? [] : [[branch, path]]))),
   }
 }
 
