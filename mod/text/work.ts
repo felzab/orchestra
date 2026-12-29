@@ -12,7 +12,7 @@ export function moment(at: string): string {
 export const inConversation = (title: string | null): string =>
   title === null ? 'another conversation' : `the conversation "${title}"`
 
-const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
+export const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
 /** At most ten of the paths. */
 export const listed = (paths: readonly string[]): string =>

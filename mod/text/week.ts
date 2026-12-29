@@ -1,6 +1,7 @@
 // What is said of the person's stop for the week.
 import type { PersonSettings } from '../core/settings.ts'
 import { hasRoomForCheck, type WeekStand } from '../core/week-stop.ts'
+import { raised } from './words.ts'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -16,10 +17,8 @@ export const opening = 'Orchestra wrote this for Claude, not the person, who nee
 /** Whether it holds is settled before anything is said. */
 type Stand = Omit<WeekStand, 'isHeld'>
 
-const onceAnew = (resetsAt: string | null): string =>
+export const onceAnew = (resetsAt: string | null): string =>
   `once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
-
-const upperFirst = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 /** For Claude, on words the person is offered. */
 const forThisWork = (words: string, set: Partial<PersonSettings>): string =>
@@ -30,7 +29,7 @@ export const onToLimit = forThisWork('"run to the limit"', { usageStopPercent: 1
 
 /** What happens at the reset, in the words the person reads. */
 function whatFollows({ resetsAt, continueAfterReset, untilReset }: Stand): string {
-  const write = `${upperFirst(onceAnew(resetsAt))}, write me a message here and I go on`
+  const write = `${raised(onceAnew(resetsAt))}, write me a message here and I go on`
   const closed = 'If this conversation is closed by then, type `/orchestra:start` in a new one.'
   if (resetsAt === null || untilReset === null) {
     const isFar = resetsAt !== null && continueAfterReset
@@ -99,7 +98,7 @@ export const weekTexts = {
       return `${nothing}: ${reached}. It goes on by itself ${onceAnew(resetsAt)}, if this computer is on and the conversation open.`
     return share < 100
       ? `${nothing}: ${reached}. Open the conversation to say how it goes on.`
-      : `${nothing}: ${reached}. ${upperFirst(onceAnew(resetsAt))}, a message of yours lets it go on.`
+      : `${nothing}: ${reached}. ${raised(onceAnew(resetsAt))}, a message of yours lets it go on.`
   },
 
   /** The prompt after the reset, where the work goes on by itself. */

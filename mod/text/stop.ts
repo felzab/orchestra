@@ -1,7 +1,6 @@
 // What is said of the person's stop.
+import { counted } from './words.ts'
 import { inConversation } from './work.ts'
-
-const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
 const howToGoOn = 'To go on, type /orchestra:start, or tell Claude to go on.'
 
@@ -21,7 +20,7 @@ export const stopTexts = {
   stopped: (count: number, refusals: readonly string[]): string =>
     [
       count > 0
-        ? `Stopped ${agents(count)}. Nothing it wrote is deleted, and its check is made again once you go on.`
+        ? `Stopped ${counted(count, 'agent')}. Nothing it wrote is deleted, and its check is made again once you go on.`
         : refusals.length === 0
           ? "No agent of orchestra's was running, so none was stopped."
           : null,
@@ -36,7 +35,7 @@ export const stopTexts = {
 
   /** With `finish`. */
   finishing: (count: number): string =>
-    `Nothing new starts now. ${agents(count)} still ${count === 1 ? 'works and finishes by itself' : 'work, and each finishes by itself'}: ` +
+    `Nothing new starts now. ${counted(count, 'agent')} still ${count === 1 ? 'works and finishes by itself' : 'work, and each finishes by itself'}: ` +
     'keep this conversation open. To learn whether you can change the account, type /orchestra:stop finish once more. You need not wait if your usage limit comes first: nothing saved is lost. ' +
     `To end ${count === 1 ? 'it' : 'them'} at once, type /orchestra:stop. Then:\n${steps}`,
   canChange: `Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.\n${steps}`,

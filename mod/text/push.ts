@@ -1,6 +1,7 @@
 // What the person is asked and Claude reads where a call would publish a key, or may not publish yet.
 import type { Hit, Place } from '../core/push-log.ts'
 import type { Post } from '../core/pushed.ts'
+import { joined } from './words.ts'
 
 const things: Readonly<Record<Post['thing'], string>> = {
   pr: 'pull request',
@@ -17,9 +18,8 @@ function keyOf(kind: string, word = 'key'): string {
 
 /** `line 3`, or `lines 3, 9 and 14`. */
 function linesOf(lines: readonly number[]): string {
-  const [first, ...others] = [...new Set(lines)].sort((one, other) => one - other).map(String)
-  const last = others.pop()
-  return last === undefined ? `line ${first ?? ''}` : `lines ${[first, ...others].join(', ')} and ${last}`
+  const each = [...new Set(lines)].sort((one, other) => one - other).map(String)
+  return `${each.length < 2 ? 'line' : 'lines'} ${joined(each)}`
 }
 
 /** The place, or those of the same text that differ in the line alone. */

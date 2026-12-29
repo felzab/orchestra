@@ -1,7 +1,6 @@
 // What `end` says.
+import { changed } from './words.ts'
 import { listed } from './work.ts'
-
-const lines = (count: number): string => (count === 1 ? '1 line' : `${String(count)} lines`)
 
 export const endTexts = {
   noWork: 'This conversation holds no open work, so nothing ends.',
@@ -22,7 +21,7 @@ export const endTexts = {
   nothingSince: 'No commit changed anything since.',
   /** `count` is `null` where Git counts no lines in a file that changed. */
   since: (count: number | null, files: number, isChecked: boolean): string =>
-    `Since ${isChecked ? 'then' : 'the start'} ${count === null ? '' : `${lines(count)} in `}${files === 1 ? '1 file' : `${String(files)} files`} changed, which nobody has looked at. Say so.`,
+    `Since ${isChecked ? 'then' : 'the start'} ${changed(count, files)}, which nobody has looked at. Say so.`,
   page: (title: string, at: string): string => `the page "${title}" at ${at}`,
   /** What they have not answered yet. */
   waiting: (asked: readonly string[]): string => `Still waiting for an answer of theirs, so name it: ${asked.join('; ')}`,
