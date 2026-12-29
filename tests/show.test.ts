@@ -4,6 +4,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
+import { englishWords } from '../mod/text/page-input.ts'
 import { at, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { type Given, standIn } from './engine.ts'
 
@@ -256,6 +257,30 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     ])
   }
   expect(folder.files).toEqual(before)
+})
+
+test('a page speaks one language in all its fixed words, or the call is told which are missing', async () => {
+  const most = Object.keys(englishWords).filter((key) => key !== 'rest' && key !== 'none')
+  const french = Object.fromEntries(most.map((key) => [key, `${key} en français`]))
+  // `english` counts the words that stand there as in English.
+  for (const [language, words, shown, english] of [
+    [undefined, undefined, { send: 'Send', none: 'None of these' }, 28],
+    ['en-GB', { none: 'Neither' }, { send: 'Send', none: 'Neither' }, 27],
+    ['de', undefined, { send: 'Senden', none: 'Keine davon' }, 0],
+    ['de-AT', { send: 'Abschicken' }, { send: 'Abschicken', none: 'Keine davon' }, 0],
+    ['fr', { ...french, rest: 'Sinon', none: 'Aucune' }, { send: 'send en français', none: 'Aucune' }, 0],
+  ] as const) {
+    const folder = shop()
+    await folder.ask({ ...several(9), ...(language && { language }), ...(words && { words }) })
+    const page = folder.files.get(folder.pages()[0] ?? '') ?? ''
+    const { words: given } = JSON.parse(/{.*}/.exec(page)?.[0] ?? '{}') as { readonly words: Record<string, string> }
+    expect([language, given]).toMatchObject([language, shown])
+    expect([language, Object.entries(englishWords).filter(([key, word]) => given[key] === word).length]).toEqual([language, english])
+  }
+  const folder = shop()
+  const { exitCode, text } = await folder.ask({ ...several(9), language: 'fr', words: french })
+  expect(text).toContain('a page in "fr" needs each of its fixed words in "words", and these are missing: rest, none')
+  expect([exitCode, folder.pages()]).toEqual([2, []])
 })
 
 test('the list of the fields names those inside an item too', async () => {

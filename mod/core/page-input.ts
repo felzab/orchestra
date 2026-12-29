@@ -1,5 +1,5 @@
 // What `show` is given: the fields of a page and of each item on it, and which items need a page at all.
-import { fixedWords, pageInputTexts } from '../text/page-input.ts'
+import { englishWords, germanWords, pageInputTexts } from '../text/page-input.ts'
 import type { InputSchema, JsonObject, Schema } from './types.ts'
 
 /** A picture where it has a `file`, and otherwise a drafted text. */
@@ -90,9 +90,9 @@ export const pageSchema: InputSchema = {
     },
     words: {
       type: 'object',
-      properties: Object.fromEntries(Object.keys(fixedWords).map((key) => [key, text])),
+      properties: Object.fromEntries(Object.keys(englishWords).map((key) => [key, text])),
       additionalProperties: false,
-      description: `The page's own fixed words in another language, each under its key; {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(fixedWords)}.`,
+      description: `The page's own fixed words, each under its key. A page in English or German has them, and one given here takes the place of its own; a page in any other language needs all of them. {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(englishWords)}.`,
     },
     items: {
       type: 'array',
@@ -201,6 +201,14 @@ export function exhibitsOf(
   ]
 }
 
+const ownWords: Readonly<Record<string, Readonly<Record<string, string>>>> = { en: englishWords, de: germanWords }
+
+/** The fixed words of a page: orchestra's own where it has them in the page's language, and in their place those of the call. */
+export function wordsOf({ language = 'en', words }: Partial<PageContent>): Readonly<Record<string, string>> {
+  const [main = ''] = language.toLowerCase().split('-')
+  return { ...ownWords[main], ...words }
+}
+
 /** Everything that is wrong between the fields, as a clause, or `null`. The schema has let each field through by then. */
 export function findPageMisfit(input: JsonObject): string | null {
   const { page, link, ...content } = input
@@ -208,9 +216,13 @@ export function findPageMisfit(input: JsonObject): string | null {
     const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
     return isWhole ? null : pageInputTexts.pageAndLink
   }
-  const { title, items } = content as unknown as { readonly title?: string; readonly items?: readonly PageItem[] }
+  const given = content as unknown as Partial<PageContent>
+  const { title, items, language } = given
+  const words = wordsOf(given)
+  const missing = Object.keys(englishWords).filter((key) => !(key in words))
   const misfits = [
     ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
+    ...(language === undefined || missing.length === 0 ? [] : [pageInputTexts.words(language, missing)]),
     ...(items ?? []).flatMap(misfitsOf),
   ]
   return misfits.length === 0 ? null : misfits.join('; ')

@@ -19,7 +19,7 @@ import { pathToFileURL } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
 import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
 import type { PageItem } from '../mod/core/page-input.ts'
-import { fixedWords } from '../mod/text/page-input.ts'
+import { englishWords } from '../mod/text/page-input.ts'
 import { block, blockCases } from '../tests/blocks.ts'
 
 /** One start of the browser on the page. Those of one width share a profile, and so what the page has stored. */
@@ -65,7 +65,7 @@ function type(folder: string, command: string, ...flags: readonly string[]): str
 /** Has `show` build the next round of the page in the conversation that `open` began, and gives the page. */
 function show(folder: string, items: readonly PageItem[]): string {
   // Each fixed word is a planted one, so that a word written into the template is told from it.
-  const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
+  const words = Object.entries(englishWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
   const fields = `words='${JSON.stringify(Object.fromEntries(words))}' items='${JSON.stringify(items)}'`
   const told = type(folder, `/orchestra:do show title="The new website" language=de ${fields}`, '-c')
   const path = / is built: (.+\.html)$/m.exec(told)?.[1]
@@ -460,7 +460,7 @@ try {
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
     }
   }
-  for (const word of Object.keys(fixedWords).filter((key) => !shownWords.has(key))) {
+  for (const word of Object.keys(englishWords).filter((key) => !shownWords.has(key))) {
     missed += 1
     console.error(`the word "${word}" shows nowhere`)
   }

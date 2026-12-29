@@ -1,8 +1,8 @@
 // What is said where the fields of `show` do not fit together, and the fixed words of a page. Each sentence on a field is a
 // clause without a full stop, as those of mod/text/fields.ts are.
 
-/** The words that stand on every page, in English. A page in another language gets its own by the field `words`. */
-export const fixedWords: Readonly<Record<string, string>> = {
+/** The words that stand on every page. One in a language other than these two brings its own in the field `words`. */
+export const englishWords = {
   send: 'Send',
   copy: 'Copy answers',
   rest: 'Where you tap nothing, the recommendation counts.',
@@ -33,9 +33,43 @@ export const fixedWords: Readonly<Record<string, string>> = {
   overview: 'Overview',
 }
 
+/** They say "du" to the person. A page that says "Sie" brings those that differ. */
+export const germanWords: typeof englishWords = {
+  send: 'Senden',
+  copy: 'Antworten kopieren',
+  rest: 'Wo du nichts antippst, gilt die Empfehlung.',
+  background: 'Hintergrund',
+  problem: 'Das Problem',
+  example: 'Beispiel',
+  recommended: 'Empfohlen',
+  fits: 'Passt',
+  change: 'Ändern',
+  none: 'Keine davon',
+  note: 'Notiz hinzufügen',
+  askChange: 'Was soll sich ändern?',
+  askOther: 'Was stattdessen?',
+  fullSize: 'Volle Größe',
+  close: 'Schließen',
+  sending: 'Wird gesendet',
+  sent: 'Gesendet',
+  copied: 'Noch nicht gesendet. Deine Antworten sind kopiert: Füge sie in die Unterhaltung ein.',
+  copyByHand: 'Noch nicht gesendet. Kopiere den Text unten und füge ihn in die Unterhaltung ein.',
+  tooLong: 'Zu lang zum Senden, darum sind deine Antworten kopiert. Füge sie in die Unterhaltung ein.',
+  open: 'Offen',
+  openCount: '{n} offen',
+  given: 'Beantwortet',
+  answered: '{n} beantwortet',
+  needsYou: 'Hier gibt es keine Empfehlung, darum braucht es deine Antwort.',
+  choose: '{n} wählen',
+  chosen: '{n} gewählt',
+  overview: 'Übersicht',
+}
+
 export const pageInputTexts = {
   pageAndLink: 'give "page" and "link" together and nothing beside them, or neither and the content of a page',
   titleAndItems: 'a page needs "title" and "items"; the link of a published one needs "page" and "link"',
+  words: (language: string, missing: readonly string[]): string =>
+    `a page in "${language}" needs each of its fixed words in "words", and these are missing: ${missing.join(', ')}`,
   notFor: (field: string, kind: string): string => `"${field}" is no field of an item of the kind ${kind}`,
   notForExhibit: (field: string): string =>
     `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where" and "meaning" to a text without one`,
