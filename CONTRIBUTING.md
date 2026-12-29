@@ -99,8 +99,9 @@ work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them y
 `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
 It must also pass the proofs that need no sign-in: orchestra installed from the marketplace's file, its commands in
-real runs of Claude Code, and the page of questions in a browser. CI runs them, so run them yourself only after a
-change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
+real runs of Claude Code, a whole work with two agents, and the page of questions in a browser. CI runs them, so run
+them yourself only after a change they could notice. They take one to two minutes and need Edge or Chrome, and on
+Windows Git Bash:
 
 ```sh
 scripts/drive.sh ../orchestra-proofs all
@@ -108,6 +109,14 @@ scripts/drive.sh ../orchestra-proofs all
 
 Delete the folder afterwards. The proof of the installation takes your last commit, and every other one the files as
 they stand.
+
+The proof `work` is there because the tests in `tests/` run against a made-up Claude Code, and stay green where the real
+one changes how an agent starts, gets its copy or reports, or how a call is refused. It has the real one take a small
+work to its end, and a local server asks for the calls in the model's place. Where it is red, it prints what it saw
+beside what it wanted. Red in your pull request and green on `main` with the same release of Claude Code, your change
+broke something. Red in the daily run, where nothing changed here, a new release of Claude Code did: mend what rests on
+the old way, in `mod/` or among the calls in `scripts/work-test.ts`, and then what the tests and
+[`docs/platform.md`](docs/platform.md) say of it.
 
 On each pull request into `main`, and again after its merge, CI runs all of this with the latest release of Claude
 Code: the checks, the validation, the tests and the proofs on Windows, macOS and Linux, and the type check, the
