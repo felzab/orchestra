@@ -40,8 +40,8 @@ let minutes = 0
 
 /** A conversation whose work has a page, with what lies in the page's database. */
 async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Which colour?')]], link: address = link }: Setting = {}) {
-  // Each a minute after the one before, since the look counts its 30 seconds for the whole process.
-  minutes += 1
+  // Each later than all that the one before did, since the look counts its 30 seconds for the whole process.
+  minutes += 10
   const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
   const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; isSlow: boolean } = {

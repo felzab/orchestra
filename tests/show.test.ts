@@ -343,4 +343,10 @@ test('a record that cannot be read lets no second page out', async () => {
   const one = desk({ files: { [`${data}/works/shop/pages/bbbb.json`]: '{' } })
   await expect(one.ask(choose)).rejects.toThrow('bbbb.json')
   expect(one.done).toEqual([])
+  // One that another program holds is there all the same.
+  const held = desk({ files: { [`${data}/works/shop/pages/bbbb.json`]: '{}' } })
+  const read = (path: string) => (path.endsWith('bbbb.json') ? Promise.reject(new Error('failed: EBUSY')) : held.$.fs.read(path))
+  const $ = standIn(held.$, { fs: { read } })
+  await expect(show($, { title: 'The header', items: [choose] })).rejects.toThrow('EBUSY')
+  expect(held.done).toEqual([])
 })
