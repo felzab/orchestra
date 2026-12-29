@@ -3,34 +3,49 @@
 // is kept and the button gives it back word for word:
 // node scripts/page-test.ts
 //
-// `/orchestra:do show` builds it in real runs of Claude Code, in a throwaway work with a configuration folder of its own,
-// which calls no model and needs no sign-in. On Windows start it in Git Bash, whose `bash` runs scripts/candidate.sh.
-// The page has one item for each thing the parts in scripts/page/ look at. What the button gives back is seen on its next
-// round, with the items of tests/blocks.ts.
-// The parts run in a copy of the page, and no test code stands in the page itself.
+// `show` itself builds it, with the stand-in for Claude Code that the tests of the mod have. The page has one item for each
+// thing the parts in scripts/page/ look at. What the button gives back is seen on its next round, with the items of
+// tests/blocks.ts.
+// The parts run in a copy of the page, and no test code stands in the page itself. What claude.ai gives a published page, its
+// database and its comments, is made up there.
 
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
-import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
 import type { PageItem } from '../mod/core/page-input.ts'
-import { fixedWords } from '../mod/text/page-input.ts'
+import { fixedWords } from '../mod/text/pages.ts'
 import { block, blockCases } from '../tests/blocks.ts'
+import { browserFlags, findBrowser } from './page/browser.ts'
+
+// By their addresses, since Node's types, by which this file is checked, and Claude Code's declare some of the same names.
+const load = (path: string): Promise<unknown> => import(new URL(path, import.meta.url).href)
+const { show } = (await load('../mod/ops/show.ts')) as {
+  readonly show: ($: object, input: object) => Promise<{ readonly isDone: boolean; readonly text: string }>
+}
+const { makeEngine, standIn } = (await load('../tests/engine.ts')) as {
+  readonly makeEngine: (given: object) => Engine
+  readonly standIn: ($: object, calls: object) => object
+}
+interface Engine {
+  readonly $: object
+  readonly files: Map<string, string>
+  readonly state: Map<string, unknown>
+}
 
 /** One start of the browser on the page. Those of one width share a profile, and so what the page has stored. */
 interface Opening {
   readonly width: number
   /** Functions of the files in scripts/page/, which run in this order. */
   readonly parts: readonly string[]
-  readonly state?: 'opened again' | 'the next round' | 'without storage' | 'a local file with answers' | 'a published page with answers'
+  readonly state?: 'opened again' | 'the next round' | 'without storage' | 'a local file with answers' | 'a published page with answers' | 'a published page on another device'
 }
 
 const openings: readonly Opening[] = [
@@ -41,8 +56,14 @@ const openings: readonly Opening[] = [
   // Widths whose profiles hold no marks of the second round.
   { width: 320, parts: ['copies'], state: 'a local file with answers' },
   { width: 360, parts: ['sends'], state: 'a published page with answers' },
+  // What the first one leaves in the database, the others find there.
+  { width: 1440, parts: ['drafts'], state: 'a published page with answers' },
+  { width: 1440, parts: ['reloaded'], state: 'a published page with answers' },
+  { width: 768, parts: ['elsewhere'], state: 'a published page on another device' },
 ]
-const files = ['look', 'marks', 'send']
+const files = ['look', 'marks', 'send', 'drafts']
+/** The documents of the page's database, by their paths, as the last opening left them. */
+let documents: Readonly<Record<string, unknown>> = {}
 /** The fixed words that some opening has shown. */
 const shownWords = new Set<string>()
 
@@ -52,27 +73,35 @@ interface Finding {
   readonly wanted: string
 }
 
-/** Runs a command of orchestra's in Claude Code and gives its answer. All that the run leaves stands in the folder. */
-function type(folder: string, command: string, ...flags: readonly string[]): string {
-  const { error, status, stdout, stderr } = spawnSync('bash', ['candidate.sh', join(folder, 'run'), command, ...flags], {
-    cwd: import.meta.dirname,
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CONFIG_DIR: join(folder, 'config') },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  if (error !== undefined) throw error
-  if (status !== 0) throw new Error(`"${command.slice(0, 40)}" ended with ${String(status)}:\n${stdout}${stderr}`)
-  return stdout
+/** Claude Code as `show` needs it, in a conversation that holds a work whose pages stay files. */
+function openWork(template: string): Engine {
+  const at = '2026-01-02T03:04:05.000Z'
+  const work = {
+    format: 2, name: 'website', folder: '/shop', kind: 'build', conversations: ['mine'], title: null, level: 'simple',
+    beganAt: at, wishAt: at, workedAt: at, from: null, stoodOn: null, checks: [], gateAt: null, gateSeconds: null,
+    settings: {}, mayUseCredits: null, awaySince: null, told: [], stoppedAt: null, weekAt: null,
+    endedAt: null, isGivenUp: false, nextStage: null, leftToDo: null,
+  }
+  const data = '/home/ada/.local/share/orchestra'
+  const files = {
+    '/plugin/pages/decide.html': template,
+    [`${data}/my-settings.json`]: '{"publishPages":"never"}',
+    [`${data}/works/website/work.json`]: JSON.stringify(work),
+  }
+  const engine = makeEngine({ conversation: 'mine', env: { HOME: '/home/ada' }, files })
+  engine.state.set('heldWork', 'website')
+  return { ...engine, $: standIn(engine.$, { tool: { check: () => Promise.resolve({ decision: 'allow' }) } }) }
 }
 
-/** Has `show` build the next round of the page in the conversation that `open` began, and gives the page. */
-function show(folder: string, items: readonly PageItem[]): string {
-  const told = type(folder, `/orchestra:do show title="The new website" language=en-GB items='${JSON.stringify(items)}'`, '-c')
-  const path = / by its whole path, (.+?\.html),/.exec(told)?.[1]
-  if (path === undefined) throw new Error(`show named no page:\n${told}`)
+/** Has `show` build the next round of the page, and gives the page. */
+async function build({ $, files }: Engine, items: readonly PageItem[]): Promise<string> {
+  const { isDone, text } = await show($, { title: 'The new website', language: 'en-GB', items })
+  const path = / by its whole path, (.+?\.html),/.exec(text)?.[1] ?? ''
+  const page = files.get(path)
+  if (!isDone || page === undefined) throw new Error(`show named no page:\n${text}`)
   // Each fixed word becomes a planted one, so that a word written into the template is told from it.
   const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
-  return readFileSync(path, 'utf8').replace(JSON.stringify(fixedWords), JSON.stringify(Object.fromEntries(words)))
+  return page.replace(JSON.stringify(fixedWords), JSON.stringify(Object.fromEntries(words)))
 }
 
 /** The items whose answers are the block of tests/blocks.ts. */
@@ -90,8 +119,8 @@ function planAnswers(): readonly PageItem[] {
   }))
 }
 
-/** Writes a black picture into the folder, as a PNG (https://www.w3.org/TR/png-3/), and gives its path. */
-function draw(folder: string, width: number, height: number): string {
+/** Puts a black picture into the made-up project, as a PNG (https://www.w3.org/TR/png-3/), and gives its path. */
+function draw({ files }: Engine, width: number, height: number): string {
   const number = (value: number) => {
     const bytes = Buffer.alloc(4)
     bytes.writeUInt32BE(value)
@@ -104,16 +133,17 @@ function draw(folder: string, width: number, height: number): string {
   // One byte of grey for each pixel, and before each row one that says it is not filtered.
   const head = Buffer.concat([number(width), number(height), Buffer.from([8, 0, 0, 0, 0])])
   const rows = deflateSync(Buffer.alloc((width + 1) * height))
-  // Git Bash makes one backslash of two in what it is started with, and JSON writes two for each of a path.
-  const path = join(folder, `${String(width)}-${String(height)}.png`).replaceAll('\\', '/')
+  const path = `/shop/${String(width)}-${String(height)}.png`
   const signature = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')
-  writeFileSync(path, Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))]))
+  const png = Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
+  files.set(path, png.toString('latin1'))
   return path
 }
 
-function planItems(folder: string): readonly PageItem[] {
+function planItems(engine: Engine): readonly PageItem[] {
   // `show` refuses options with the same picture, so each has a height of its own.
-  const picture = (text: string, caption: string, height = 400) => ({ file: draw(folder, 720, height), text, caption, scale: 2 }) as const
+  const picture = (text: string, caption: string | null, height = 400, width = 600) =>
+    ({ file: draw(engine, width, height), text, ...(caption === null ? {} : { caption }), scale: 2 }) as const
   return [
     {
       kind: 'choose',
@@ -124,9 +154,9 @@ function planItems(folder: string): readonly PageItem[] {
       reason: 'It names the prices.',
       options: [
         { name: 'The view', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', 'Phone, further down', 403)] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', null, 403)] },
         { name: 'Nothing', line: 'The search leads to the rooms.' },
-        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone', 402)] },
+        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone, dark', 402)] },
       ],
     },
     {
@@ -135,7 +165,7 @@ function planItems(folder: string): readonly PageItem[] {
       options: [
         { name: 'Per Formular', meaning: 'With a form', language: 'de', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.', language: 'de-AT' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
-        { name: 'By phone', line: 'In the hours named.' },
+        { name: 'By phone in the hours that stand on the door and on the first page of the shop', line: 'In the hours named.' },
       ],
     },
     {
@@ -145,7 +175,7 @@ function planItems(folder: string): readonly PageItem[] {
       line: 'Eight entries became three.',
       recommended: 'fits',
       reason: 'Five were never opened.',
-      exhibits: [{ file: draw(folder, 1440, 1400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After <img src=x onerror=x()>')],
+      exhibits: [{ file: draw(engine, 1440, 1400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After <img src=x onerror=x()>')],
     },
     {
       kind: 'approve',
@@ -154,6 +184,11 @@ function planItems(folder: string): readonly PageItem[] {
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.`, problem: 'A guest who has booked stands in the cold.', example: 'A family books in October.\nhttps://example.org/heating' },
+    {
+      kind: 'choose',
+      question: 'Which way does the path go?',
+      options: ['Left', 'Right', 'Over', 'Under the old railway bridge and then past the pond', 'Round'].map((name, at) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000 + at, 500)] })),
+    },
     { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
       kind: 'approve',
@@ -172,11 +207,12 @@ function addParts(page: string, { parts, state }: Opening): string {
   let opened = page
   if (state === 'without storage') opened = page.replace('<head>', `<head>${refusal}`)
   if (state === 'the next round') opened = page.replace(/"round":(\d+)/, (_, round) => `"round":${String(Number(round) + 1)}`)
-  if (state === 'a published page with answers') opened = page.replace('<head>', `<head>${runtime}`)
+  if (state?.startsWith('a published page') === true) opened = page.replace('<head>', `<head>${runtime}`)
   // The id is a new one for each work.
   const id = /"page":"(\w+)"/.exec(page)?.[1] ?? ''
   return `${opened}<script>addEventListener('pageshow', async () => {
   const answered = ${JSON.stringify({ block: block.replace('k3f2', id), cases: blockCases }).replaceAll('<', '\\u003c')}
+  const documents = new Map(Object.entries(${JSON.stringify(documents).replaceAll('<', '\\u003c')}))
   const seenWords = new Set()
   ${sources.join('\n')}
   const misses = []
@@ -194,36 +230,17 @@ function addParts(page: string, { parts, state }: Opening): string {
   } catch (error) {
     misses.push({ name: 'the parts run to their end', seen: String(error), wanted: '' })
   }
-  document.body.dataset.found = encodeURIComponent(JSON.stringify({ size, count, misses, words: [...seenWords] }))
+  document.body.dataset.found = encodeURIComponent(JSON.stringify({ size, count, misses, words: [...seenWords], documents: Object.fromEntries(documents) }))
 }, { once: true })</script>`
-}
-
-const system = ({ win32: 'windows', darwin: 'macos' } as const)[process.platform as string] ?? 'linux'
-
-function findBrowser(): string {
-  const folders = {
-    windows: [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA],
-    macos: ['/Applications', join(homedir(), 'Applications')],
-    linux: (process.env.PATH ?? '').split(delimiter),
-  }[system].flatMap((folder) => folder ?? [])
-  for (const { path } of browserPlaces(system, folders)) {
-    const [before = '', after] = path.split('*')
-    if (after === undefined && existsSync(path)) return path
-    if (after === undefined || !existsSync(before)) continue
-    const versions = readdirSync(before).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    const found = versions.map((version) => before + version + after).find((program) => existsSync(program))
-    if (found !== undefined) return found
-  }
-  throw new Error('No Chrome, Chromium or Edge was found on this computer')
 }
 
 /** What the parts found at one width. The exit code of the browser says nothing of it, so a missing result is a miss. */
 function open(browser: string, folder: string, file: string, { width, state }: Opening): readonly Finding[] {
   const height = 900
   const flags = [
-    ...browserFlags(system, join(folder, `profile-${String(width)}`), { width, height, scale: 1 }),
+    ...browserFlags(join(folder, `profile-${String(width)}`), width, height),
     // Without a budget the page is printed before anything that is written later than at once.
-    '--virtual-time-budget=10000',
+    '--virtual-time-budget=30000',
     '--dump-dom',
   ]
   const { stdout } = spawnSync(browser, [...flags, pathToFileURL(file).href], {
@@ -234,7 +251,8 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   })
   const found = /data-found="([^"]+)"/.exec(stdout)?.[1]
   if (found === undefined) return [{ name: 'the page gives a result within 30 seconds', seen: 'none', wanted: 'one' }]
-  const result = JSON.parse(decodeURIComponent(found)) as { size: readonly number[]; count: number; misses: readonly Finding[]; words: readonly string[] }
+  const result = JSON.parse(decodeURIComponent(found)) as { size: readonly number[]; count: number; misses: readonly Finding[]; words: readonly string[]; documents: typeof documents }
+  documents = result.documents
   for (const word of result.words) shownWords.add(word)
   console.log(`${String(width)} pixels${state === undefined ? '' : `, ${state}`}: ${String(result.count)} checks, ${String(result.misses.length)} missed`)
   const [seen, wanted] = [result.size.join(' by '), `${String(width)} by ${String(height)}`]
@@ -243,7 +261,7 @@ function open(browser: string, folder: string, file: string, { width, state }: O
 
 /** Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. */
 function connect(browser: string, folder: string) {
-  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--remote-debugging-pipe', 'about:blank']
+  const flags = [...browserFlags(join(folder, 'profile-touch'), 390, 844), '--remote-debugging-pipe', 'about:blank']
   const child = spawn(browser, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const [, , , commands, answers] = child.stdio as unknown as readonly [null, null, null, Writable, Readable]
   const waiting = new Map<number, (answer: Answer) => void>()
@@ -325,8 +343,8 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     if (one !== other) findings.push({ name, seen: one, wanted: other })
   }
 
-  // A browser that no longer knows a flag of `browserFlags` says nothing, and a file that `render` draws could then tell a
-  // stranger that it was opened.
+  // A browser that no longer knows a flag of `browserFlags` says nothing, and the page would then not be seen to do without
+  // an address.
   const server = createServer((_, response) => response.end()).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
@@ -344,26 +362,40 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
 
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
-  check("a screen reader gets an answer's letter and its name as two words", spoken.includes('A Per Formular'), true)
+  check("a screen reader gets an answer's letter and its name once, as two words", [spoken.slice(0, 5), spoken.includes('A Per Formular')], [['A The view', 'B The rooms', 'C Nothing', 'D The dates', '~none~'], true])
 
   const cards = "document.querySelectorAll('.item')"
-  const pictures = `${cards}[0].querySelector('.pictures')`
-  const inView = () => evaluate(`Math.round(${pictures}.scrollLeft / ${pictures}.clientWidth)`)
-  await evaluate(`${cards}[0].querySelector('.tabs button').click(); ${pictures}.scrollIntoView({ block: 'center' })`)
+  const shown = `${cards}[0].querySelector('.pictures:not([hidden])')`
+  const figure = (at: number) => `${shown}.children[${String(at)}]`
+  // The pictures come to rest at the way from the card's edge to its text.
+  const inView = () => evaluate(`[...${shown}.children].findIndex((each) => Math.round(each.getBoundingClientRect().left - ${cards}[0].getBoundingClientRect().left) === 16)`)
+  await evaluate(`${shown}.scrollIntoView({ block: 'center' })`)
   await wait(100)
-  await touch(pictures, -50)
+  await touch(shown, -50)
   check('a light swipe ends at the next picture', await inView(), 1)
   const chosen = (card: string) => evaluate(`${card}.querySelector(':checked')?.value ?? null`)
   check('looking chooses nothing', await chosen(`${cards}[0]`), null)
 
-  // The option's name, where its button lies, has left the window above, and "Choose" stands at half its height.
-  const act = `[...${cards}[0].querySelectorAll('.act')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
-  await evaluate(`scrollBy(0, ${act}.closest('.answer').getBoundingClientRect().top + 80)`)
+  // The button that this chooses lies below the window.
+  await evaluate(`scrollBy(0, ${figure(1)}.getBoundingClientRect().top - 700)`)
   await wait(100)
   const placed = await evaluate('scrollY')
-  await touch(act)
-  check('a tap on "Choose" chooses, and the page stays where it is', [await chosen(`${cards}[0]`), (await evaluate('scrollY')) === placed], ['B', true])
-  await evaluate(`${cards}[0].querySelector(':checked').click()`)
+  await touch(`${figure(1)}.querySelector('.name')`)
+  check("a tap on the name above a picture chooses it, and the page stays where it is", [await chosen(`${cards}[0]`), (await evaluate('scrollY')) === placed], ['B', true])
+  await touch(`${figure(1)}.querySelector('.name')`)
+
+  await evaluate(`${shown}.scrollIntoView({ block: 'center' })`)
+  await touch(`${figure(1)}.querySelector('.picture')`)
+  const large = "document.querySelector('.slide:not([inert])')"
+  const seen = [await evaluate(`${large}.querySelector('img').alt`)]
+  await touch(large, -50)
+  seen.push(await evaluate(`${large}.querySelector('img').alt`))
+  check('a tap opens a picture large, and a light swipe leads to that of the next option', seen, ['A list of rooms', 'A calendar'])
+  await touch("document.querySelector('.choose')")
+  check('and its button chooses that one', await chosen(`${cards}[0]`), 'D')
+  await touch("document.querySelector('.choose')")
+  await touch("document.querySelector('.shut')")
+  check('closed, nothing of it is left', await evaluate("document.querySelector('dialog:modal')"), null)
 
   const last = `${cards}[${cards}.length - 1]`
   const first = `${last}.querySelector('.answer')`
@@ -383,12 +415,12 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   // The keyboard of a phone with the line above it takes 381 pixels, of which a page in a frame is not told.
   const stands = `(() => {
     const field = document.activeElement
-    const [box, strip] = [field, ${last}.querySelector('.strip')].map((element) => element.getBoundingClientRect())
+    const [box, strip, button] = [field, ...['.strip', '.add'].map((part) => ${last}.querySelector(part))].map((element) => element.getBoundingClientRect())
     // A browser leaves the field's lower padding out of view.
     const isEndSeen = field.scrollTop + field.clientHeight >= field.scrollHeight - 16
-    return [field.matches('textarea'), Math.round(strip.top), box.top >= strip.bottom, box.bottom <= 844 - 381, isEndSeen]
+    return [field.matches('textarea'), Math.round(strip.top), button.top >= strip.bottom, box.top >= button.bottom, box.bottom <= 844 - 381, isEndSeen]
   })()`
-  check('a note opened after an answer stands below its strip and above the keyboard, with its last line', await evaluate(stands), [true, 0, true, true, true])
+  check('a note opened after an answer stands with its button below its strip and above the keyboard, with its last line', await evaluate(stands), [true, 0, true, true, true, true])
   await evaluate('document.activeElement.blur()')
   await wait(400)
   // Whether a field is written in, and the distances from the last card to the bar and from the bar to the lower edge.
@@ -421,7 +453,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await touch(`${last}.querySelector('textarea[name^="note-"]')`)
   const besides = `(() => {
     const [side, field] = ['.side', ':focus'].map((element) => document.querySelector(element).getBoundingClientRect())
-    return [document.activeElement.matches('textarea'), Math.round(side.top), field.top < 100]
+    return [document.activeElement.matches('textarea'), Math.round(side.top), field.top < 110]
   })()`
   check('on a wide touch screen a note is written near the top, and the list stays beside it', await evaluate(besides), [true, 0, true])
   await evaluate('document.activeElement.blur()')
@@ -432,8 +464,8 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false })
   const washes: unknown[] = []
-  for (const element of ['.add', '.zoom:not([hidden])']) {
-    const one = `[...document.querySelectorAll('.item ${element}')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+  for (const element of ['.add', '.zoom']) {
+    const one = `[...document.querySelectorAll('.item ${element}')].find((each) => each.checkVisibility())`
     await evaluate(`${one}.scrollIntoView({ block: 'center' })`)
     const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${one}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
@@ -442,10 +474,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   }
   check('under a mouse neither a picture nor "Add a note" is shaded', washes, [[true, 'none'], [true, 'none']])
 
-  // Narrower than the columns, where the name of the option in view lies free of its button.
-  await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 820, deviceScaleFactor: 1, mobile: false })
-  await wait(400)
-  const name = `${act}.closest('.answer').querySelector('.name')`
+  const name = `${figure(1)}.querySelector('.name')`
   const before = await chosen(`${cards}[0]`)
   await evaluate(`${name}.scrollIntoView({ block: 'center' })`)
   const [left = 0, right = 0, y = 0] = (await evaluate(`(() => { const { left, right, top, height } = ${name}.getBoundingClientRect(); return [left, right, top + height / 2] })()`)) as number[]
@@ -457,30 +486,25 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
 
   await turn(390, 844)
-  const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
-  check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
+  check('narrow again, the list is away', await evaluate(`${row('2')}.checkVisibility()`), false)
   console.log(`by touch, mouse and keys: ${String(count)} checks, ${String(findings.length)} missed`)
   return findings
 }
 
-// Elsewhere on Windows `bash` is the one of WSL, which would run the script in Linux, with a path it cannot read.
-if (system === 'windows' && process.env.MSYSTEM === undefined) throw new Error('Start this in Git Bash')
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
 const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer)\w*|['"](touch|pointer)\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
-// By its real name: Windows can give a short one, such as RUNNER~1, and a Mac a link, and Claude Code then takes the pictures
-// for files outside the project.
-const folder = mkdtempSync(join(realpathSync.native(tmpdir()), 'orchestra-page-'))
+const folder = mkdtempSync(join(tmpdir(), 'orchestra-page-'))
 let missed = forbidden.length
 try {
   const file = join(folder, 'page.html')
   const browser = findBrowser()
-  type(folder, `/orchestra:do open work=website kind=research request='["Look at the website."]'`)
-  // Inside the project, since `show` takes no picture that Claude Code would ask about.
-  const page = show(folder, planItems(join(folder, 'run', 'work')))
-  const answers = show(folder, planAnswers())
+  const engine = openWork(template)
+  const page = await build(engine, planItems(engine))
+  const answers = await build(engine, planAnswers())
   for (const opening of openings) {
-    writeFileSync(file, addParts(opening.state?.endsWith('with answers') === true ? answers : page, opening))
+    const hasAnswers = opening.state !== undefined && / with answers$|^a published page/.test(opening.state)
+    writeFileSync(file, addParts(hasAnswers ? answers : page, opening))
     for (const { name, seen, wanted } of open(browser, folder, file, opening)) {
       missed += 1
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)

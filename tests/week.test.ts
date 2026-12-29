@@ -6,13 +6,9 @@ import { noteWeek, waitForReset } from '../mod/events/week.ts'
 import { whyHeld } from '../mod/io/week-held.ts'
 import { weekTexts } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
-import { now, standIn } from './engine.ts'
+import { now, settle, standIn } from './engine.ts'
 
 const hour = 3_600_000
-/** Lets what a timer began come to its end. */
-const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
-}
 const ended: TurnCompleteInput = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }
 
 function sit(share: number, { settings = {}, work = {}, hours = 5 }: { settings?: object; work?: Partial<Work>; hours?: number } = {}) {
@@ -88,10 +84,10 @@ test('after the reset the work goes on by itself where the person lets it, and e
     await waitForReset($, { ...ended, agentId: 'a1' })
     meanwhile(engine)
     await $.clock.sleep(5 * hour)
-    await settled()
+    await settle($)
     expect([what, submitted]).toEqual([what, []])
     await $.clock.sleep(60_000 + 20 * hour)
-    await settled()
+    await settle($)
     expect([what, submitted]).toEqual([what, isGoingOn ? [weekTexts.begun] : []])
   }
 })

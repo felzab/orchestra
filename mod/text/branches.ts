@@ -1,4 +1,5 @@
 // The Git commands of a work, exact for its folder. Claude runs them; the program only looks.
+import { counted } from './words.ts'
 
 /** Without the option git writes over a file of the person's that it ignores, and says nothing: git-switch, "--no-overwrite-ignore". */
 const switchTo = 'git switch --no-overwrite-ignore'
@@ -10,22 +11,20 @@ const fetched = (remote: string | null): readonly string[] => (remote === null ?
 export const branchTexts = {
   // What `open` says
   /** `start` is the ref it begins at, or `null` for the commit the folder stands on. `isAnew` is whether a merged branch of the name is there. */
-  begins: (branch: string, start: string | null, remote: string | null, isAnew: boolean): string =>
+  begins: (branch: string, start: string | null, isAnew: boolean): string =>
     `Begin on a Git branch of its own, unless this project names its branches another way: ${commands([
-      ...(start === null ? [] : fetched(remote)),
       `${switchTo} --no-track ${isAnew ? '-C' : '-c'} ${branch}${start === null ? '' : ` ${start}`}`,
     ])}. Where Git refuses since files of theirs are in the way, leave those files as they are and ask them.`,
   /** Behind it where the folder stands on a branch of theirs that holds more than the main version. */
-  goesBack: (own: string, main: string): string =>
-    `It begins with what "${own}" holds and "${main}" lacks, and goes back into "${own}".`,
+  goesBack: (own: string): string => `The work goes back into "${own}".`,
+  /** Of a new work whose branch begins with commits that are not merged. `before` is the commit at which those begin. */
+  beginsBehind: (main: string, before: string): string =>
+    `The work begins with commits that "${main}" lacks, and its check looks only at what follows them. Where nobody has checked those yet, put this line behind the prompt of the check: ` +
+    `"Nobody has checked the state before either: read all since commit ${before}."`,
   /** In a linked worktree, or on a branch that is the work's already. */
   staysOn: (branch: string): string => `Work on the Git branch "${branch}", which this folder stands on, and make no other.`,
-  /** What was built before is not merged. `isPushed` is whether the server has the branch too, where GitHub can have merged it as one commit. */
-  buildsOn: (branch: string, isHere: boolean, main: string, start: string, isPushed: boolean): string =>
-    `What was built before stands on the Git branch "${branch}" and is not merged into "${main}", so build on it${isHere ? ', where this folder stands' : `: ${commands([`${switchTo} ${branch}`])}`}.` +
-    (isPushed
-      ? ` Where \`gh pr view ${branch} --json state\` says MERGED, begin anew in its place: ${commands([`${switchTo} --no-track -C ${branch} ${start}`])}.`
-      : ''),
+  buildsOn: (branch: string, isHere: boolean, main: string): string =>
+    `What was built before stands on the Git branch "${branch}" and is not merged into "${main}", so build on it${isHere ? ', where this folder stands' : `: ${commands([`${switchTo} ${branch}`])}`}.`,
   /** For a work that goes on in a folder that stands elsewhere by now. */
   returns: (branch: string, here: string | null): string =>
     `This work's Git branch is "${branch}", and this folder stands on ${here === null ? 'no branch' : `"${here}"`}: ${commands([`${switchTo} ${branch}`])} first.`,
@@ -34,15 +33,14 @@ export const branchTexts = {
     `Before the check, bring in what is new, and run all again: ${commands([...fetched(remote), `git merge ${from}`])}.`,
 
   // What `begin` says
-  notMerged: (branch: string, base: string, isPushed: boolean, isElsewhere: boolean): string =>
+  notMerged: (branch: string, base: string, isElsewhere: boolean): string =>
     `The Git branch "${branch}" of the last work is not merged into "${base}". A new work begins without it. ` +
-    (isPushed ? `Where \`gh pr view ${branch} --json state\` says MERGED, it is in already, so say nothing of it. ` : '') +
     (isElsewhere
       ? ''
       : `To merge it first, before open: ${commands([`${switchTo} ${base}`, `git merge ${branch}`, `git branch -d ${branch}`])}. `) +
-    `To build on it, name "${branch}" at the end of the command that open gives for the new branch.`,
+    `To build on it, before open: ${commands([`${switchTo} --detach ${branch}`])}.`,
   ownBranch: (own: string, count: number, main: string): string =>
-    `This folder stands on the Git branch "${own}", which holds ${count === 1 ? '1 commit' : `${String(count)} commits`} that "${main}" lacks. ` +
+    `This folder stands on the Git branch "${own}", which holds ${counted(count, 'commit')} that "${main}" lacks. ` +
     'A work begins with them and goes back into that branch: say so in "Shall I build this?", and that it can begin at ' +
     `"${main}" instead, by ${commands([`${switchTo} ${main}`])} before open. Where nothing is asked, the closing message says so.`,
 
@@ -59,9 +57,9 @@ export const branchTexts = {
   /** The branch it goes into is checked out in another folder, where alone git merges into it. */
   mergesElsewhere: (branch: string, base: string, path: string): string =>
     `"${base}" is checked out in ${path}, so this folder cannot merge into it. Tell them to write there, before they close this conversation: "Merge the Git branch ${branch}."`,
-  /** Git does not see that GitHub merged a branch as one commit. */
+  /** Git does not see that GitHub merged a branch as one commit, and `gh` names an earlier pull request of the branch too. */
   byPull: (branch: string, base: string, remote: string, isStaying: boolean): string =>
-    `With a pull request the branch stays until \`gh pr view ${branch} --json state\` says MERGED${
+    `With a pull request the branch stays until \`gh pr view ${branch} --json state,headRefOid\` says MERGED and names the commit that \`git rev-parse ${branch}\` prints${
       isStaying
         ? '.'
         : `. Then: ${commands([`${switchTo} ${base}`, `git pull --ff-only ${remote} ${base}`, `git branch -D ${branch}`, `git push ${remote} --delete ${branch}`])}, the last one only where the server still has it.`

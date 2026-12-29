@@ -4,6 +4,7 @@ import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { PersonSettings, SettingName } from '../core/settings.ts'
 import type { JsonValue } from '../core/types.ts'
 import { projectFile } from './gate.ts'
+import { joined, raised } from './words.ts'
 
 export type PersonSetting = keyof PersonSettings
 
@@ -21,9 +22,6 @@ const said =
   (words: Readonly<Record<string, string>>) =>
   (value: JsonValue): string =>
     words[plain(value)] ?? plain(value)
-
-/** With its first letter in upper case. */
-const raised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
 
 /** What holds by a value, as a part of a sentence. */
 const holds: Readonly<Record<PersonSetting, (value: JsonValue) => string>> = {
@@ -225,9 +223,6 @@ const questions: Readonly<Record<PersonSetting, (own: JsonValue, used: number) =
 const marked = (options: SetUpQuestion['options'], own: JsonValue): SetUpQuestion['options'] =>
   options.map((option) => (option.value === own ? { ...option, label: `${option.label} (current setting)` } : option))
 
-const listed = (parts: readonly string[]): string =>
-  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.slice(-1).join('')}`
-
 /** A value on one line, since a project could word a line of ours in a text of several. */
 const shown = (value: JsonValue): string => {
   if (value === null) return 'none'
@@ -267,7 +262,7 @@ export const setUpTexts = {
     'Open your next message to the person with this, as a paragraph of its own. Where a dialog of yours comes first, open its ' +
     'first question with it, since what you write before a dialog may not reach them:',
   noLimit: 'I cannot read a limit on this account, so nothing stops by itself.',
-  holds: (parts: readonly string[]): string => `Orchestra is set up: ${listed(parts)}. To change any of it, type \`/orchestra:setup\`.`,
+  holds: (parts: readonly string[]): string => `Orchestra is set up: ${joined(parts)}. To change any of it, type \`/orchestra:setup\`.`,
   part: (name: PersonSetting, value: JsonValue): string => holds[name](value),
 }
 

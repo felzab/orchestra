@@ -131,7 +131,7 @@ export async function recordFault($: EngineInterface, place: FaultPlace, error: 
   const { tool = null } = place
   try {
     const report = await describeFault($, place, error)
-    const { values } = await readGiven($, 'person', '')
+    const { values } = await readGiven($, 'person')
     const work = await orNull(async () => (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value ?? null)
     const fault: Fault = { at: await readTime($), conversation: conversation ?? '', work, report }
     // No call stands between these, so that of two faults at the same moment one alone is the first.

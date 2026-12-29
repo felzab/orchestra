@@ -1,5 +1,6 @@
 // What is said of the folder a work is built in, of the set-up of Git there, and of the copies agents have of it. Claude reads
 // it. What stands behind a `>` goes to the person.
+import { counted } from './words.ts'
 
 /** Each path in quotes, so that a line break in a name words no line of its own. Of very many the first ones stand. */
 const listed = (paths: readonly string[]): string =>
@@ -150,7 +151,7 @@ export const folderTexts = {
       ...(minutes === 0
         ? []
         : [
-            `> That takes ${isCut ? 'at least' : 'about'} ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} and ${size} ` +
+            `> That takes ${isCut ? 'at least' : 'about'} ${counted(minutes, 'minute')} and ${size} ` +
               'of space, and the copy each agent works in takes as much again. If you mean only a part of this folder, open that ' +
               'subfolder instead.',
           ]),

@@ -3,7 +3,7 @@ import type { PromptSubmitInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { takePrompt } from '../mod/events/prompt.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { makeCaller, workRecord } from './caller.ts'
+import { data, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const typed: PromptSubmitInput = { text: 'How far are you?', wait: false, origin: { kind: 'composer' } }
@@ -31,4 +31,10 @@ test('where their words cannot be written down, all else of a prompt is still do
   const messages = () => Promise.reject(new Error('planted'))
   const { context } = await takePrompt(standIn($, { session: { messages } }), typed)
   expect([context, state.get('waitsForPerson')]).toEqual([[awayTexts.forClaude(since)], null])
+})
+
+test("a page's answers are none of the person's typed words", async () => {
+  const { $, files } = makeCaller({ work: {} })
+  await takePrompt($, { ...typed, text: 'orchestra answers k3f2 round 1\n1 B' })
+  expect(files.has(`${data}/works/shop/answers.jsonl`)).toBe(false)
 })

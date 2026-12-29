@@ -1,10 +1,13 @@
 // The registered mod as a whole: what it passes on, what it does where a handler of its own breaks, and a work from its opening
-// over the check to its end. The first cases go red where mod/index.ts does not pass an event on as it came, runs what lies
-// beneath twice, or records a failure that is Claude Code's own.
+// over the check to its end. A table holds that each other event reaches its handler, and that its answer comes back. The first
+// cases go red where mod/index.ts does not pass an event on as it came, runs what lies beneath twice, or records a failure that
+// is Claude Code's own.
 import { type Engine, expect, test } from 'claude-code/testing'
+import type { Work } from '../mod/core/work.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { copyTexts } from '../mod/text/folder.ts'
 import { answerFrom, data, faultsIn, inProject, makeCaller, me, started } from './caller.ts'
-import { loadLimit } from './engine.ts'
+import { loadLimit, now, standIn } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const model = 'claude-opus-5-6'
@@ -101,6 +104,117 @@ test(
     expect(reached).toEqual(['Agent', 'agent.spawn'])
   },
 )
+
+type Caller = ReturnType<typeof makeCaller>
+type Call = Parameters<Engine['tool']['call']>[0]
+const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
+const read = { tool: 'Read', input: { file_path: `${data}/works/shop/answers.jsonl` } } as const
+const inCopy = { ...read, input: { file_path: '/shop/.claude/worktrees/agent-a1/a.txt' }, agentId: 'a1' }
+const stash = { tool: 'Bash', input: { command: 'git stash' }, tool_use_id: 'u1' } as const
+const week = { kind: 'seven_day', percentUsed: 99 } as const
+
+/**
+ * What only the handler of this event brings about, `seen` telling it from what Claude Code answers and from the engine. The
+ * state that Claude Code gives back and `session.load` are raised by no test, and are seen in a real run alone.
+ */
+const events: readonly {
+  readonly event: string
+  readonly work?: Partial<Work>
+  readonly seen: ($: Engine, engine: Caller) => Promise<unknown>
+  readonly wanted: unknown
+}[] = [
+  {
+    event: 'session.start',
+    seen: async ($) => {
+      await $.session.start(started)
+      return (await $.tool.offer({ tool: 'mcp__orchestra__begin', provider } as Parameters<Engine['tool']['offer']>[0])).isOffered
+    },
+    wanted: true,
+  },
+  {
+    event: 'session.compact',
+    seen: async ($, { appended }) => {
+      await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'Before.', toolUses: [] }] })
+      return appended.length
+    },
+    wanted: 1,
+  },
+  {
+    event: 'classic.UserPromptSubmit',
+    seen: async ($) => (await $.classic.UserPromptSubmit({ prompt: 'go on' })).sessionTitle,
+    wanted: 'shop',
+  },
+  {
+    event: 'turn.complete',
+    work: { awaySince: ago(9) },
+    seen: async ($, { record }) => {
+      await $.turn.complete(turnEnd)
+      return record().told
+    },
+    wanted: ['alone'],
+  },
+  {
+    event: 'session.measure',
+    seen: async ($, { appended }) => {
+      await $.session.start(started)
+      await $.session.measure({ context: { window: 1_000_000 }, rateLimits: [week], changed: ['rateLimits'] })
+      return appended.length
+    },
+    wanted: 1,
+  },
+  {
+    event: 'tool.call of any tool',
+    work: { workedAt: ago(4) },
+    seen: async ($, { record }) => {
+      await $.tool.call({ tool: 'Read', file_path: '/shop/a.txt' } as Call)
+      return record().workedAt
+    },
+    wanted: ago(0),
+  },
+  { event: 'tool.check of a shell', seen: async ($) => (await $.tool.check(stash)).decision, wanted: 'deny' },
+  { event: 'tool.check in a copy', seen: async ($) => (await $.tool.check(inCopy)).reason, wanted: copyTexts.denied },
+  { event: "tool.check of orchestra's own file", seen: async ($) => (await $.tool.check(read)).decision, wanted: 'allow' },
+  {
+    event: 'tool.call of a dialog',
+    work: { awaySince: ago(9) },
+    seen: async ($) => (await $.tool.call(question as unknown as Call)).deny,
+    wanted: `${awayTexts.noDialog} ${awayTexts.kept}`,
+  },
+  {
+    event: 'classic.PermissionRequest',
+    work: { awaySince: ago(9) },
+    seen: async ($) => (await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} })).decision,
+    wanted: { behavior: 'deny', message: awayTexts.noPrompt(true) },
+  },
+]
+
+for (const { event, work = {}, seen, wanted } of events) {
+  test(`the handler of ${event} is reached, and what it answers comes back`, { timeoutMs: loadLimit }, async ($, on) => {
+    const engine = makeCaller({ work, files: { [read.input.file_path]: '' } })
+    const usage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: event === 'session.measure' ? [week] : [] }
+    answerFrom({ ...engine, $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
+    on('session.cwd', () => ({ value: '/shop' }))
+    on('session.append', (_$, e, next) => {
+      engine.appended.push({ text: JSON.stringify(e.message.content) })
+      return next(e)
+    })
+    on('state.get', { plugin: 'engine', key: 'rules' }, () => ({
+      value: { value: { rules: [{ behavior: 'deny', rule: 'Read(//shop/a.txt)' }], directories: [] }, version: 1 },
+    }))
+    // Claude Code's own verdict: the rule bars the file in the project, and all else is asked about.
+    on('tool.check', (_$, { input }) =>
+      (input as { readonly file_path?: string }).file_path?.endsWith('/shop/a.txt') === true
+        ? { decision: 'deny', rule: 'Read(//shop/a.txt)' }
+        : { decision: 'ask' },
+    )
+    on('tool.call', () => ({ result: 'done' }))
+    on('session.compact', (_$, e) => ({ messages: e.messages }))
+    on('turn.complete', (_$, e) => ({ text: e.answer }))
+    on('classic.UserPromptSubmit', () => ({}))
+    on('classic.PermissionRequest', () => ({}))
+    expect(await seen($, engine)).toEqual(wanted)
+  })
+}
 
 test(
   'a work goes from its opening over a check in a copy of its own, and a second look at a new commit, to its end',

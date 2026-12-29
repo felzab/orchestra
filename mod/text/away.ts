@@ -1,9 +1,7 @@
 // What the person and Claude read while the person is away: as they leave, where something is held for them, on their phone,
 // and as they are back.
-import { momentOf } from './week.ts'
-
-const counted = (count: number, one: string, many: string): string =>
-  count === 1 ? `1 ${one}` : `${String(count)} ${many}`
+import { momentOf, onceAnew } from './week.ts'
+import { counted } from './words.ts'
 
 /** On one line, and no longer than a line of a phone can hold twice. What tells two calls apart stands at their end. */
 const short = (text: string): string => {
@@ -44,10 +42,9 @@ export const awayTexts = {
     'You count as away now. The work goes on, and what is finished is kept for you. Keep this computer on and awake, and this conversation open: otherwise Claude and its agents stop, and nothing goes on until you are back.',
   /** At the weekly stop. `isByItself` says that the work goes on after the reset without a message of theirs. */
   goesOnHeld: (resetsAt: string | null, isByItself: boolean): string => {
-    const once = `once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
     const follows = isByItself
-      ? `It goes on by itself ${once}, if this computer is on and this conversation still open then.`
-      : `It waits for a message of yours ${once}.`
+      ? `It goes on by itself ${onceAnew(resetsAt)}, if this computer is on and this conversation still open then.`
+      : `It waits for a message of yours ${onceAnew(resetsAt)}.`
     return `You count as away now. Agents at work now finish, and your weekly stop holds the rest back. ${follows}`
   },
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
@@ -115,13 +112,13 @@ export const awayTexts = {
   back: 'You count as back, and questions and permission prompts open for you again.',
   questions: (count: number): string => `${counted(count, 'question waits', 'questions wait')} for you, and Claude asks ${count === 1 ? 'it' : 'them'} again.`,
   page: (title: string, count: number, at: string): string =>
-    `The page "${title}" waits for ${counted(count, 'answer', 'answers')} of yours: ${at}`,
+    `The page "${title}" waits for ${counted(count, 'answer')} of yours: ${at}`,
   refused: (prompts: readonly { readonly tool: string; readonly about: string; readonly count: number }[]): string => {
     const list = prompts
       .slice(0, named)
       .map(({ tool, about, count }) => `${tool} (${short(about)})${count === 1 ? '' : `, ${String(count)} times`}`)
     const more = prompts.length - list.length
-    const all = [...list, ...(more === 0 ? [] : [`and ${counted(more, 'other', 'others')}`])].join('; ')
+    const all = [...list, ...(more === 0 ? [] : [`and ${counted(more, 'other')}`])].join('; ')
     return `These needed your permission and were not run: ${all}. Tell Claude which of them may run.`
   },
   isBack,

@@ -108,6 +108,8 @@ test("a read of orchestra's pages, of the settings and of this project's works i
     ['/plugin/guide/way-out/private.txt', 'ask'],
     ['/home/ada/private.txt', 'ask'],
     ['guide/asking.md', 'ask'],
+    // Nothing is there, so where it leads cannot be told.
+    ['/plugin/guide/gone.md', 'ask'],
   ] as const) {
     expect([path, await verdictOf($, checkOf('Read', { file_path: path }, 'a1'))]).toEqual([path, decision])
   }

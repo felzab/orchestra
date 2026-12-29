@@ -71,21 +71,22 @@ function lookAtItem(check, { words, language }, item, card) {
   // Two blocks that follow each other have no space between them in the text of the page, so none is compared.
   const pack = (texts) => tidy(texts.filter(Boolean).join(' ')).replaceAll(' ', '')
   const tell = (elements) => pack(elements.map(read))
-  const isBoxed = options !== undefined && options.every((option) => picturesOf(option).length === 0)
-  const reason = isBoxed ? [words.recommended, item.reason] : [`${words.recommended}: ${words[item.recommended] ?? item.recommended}`, item.reason]
-  // The texts of an answer in their order: letter, name, what it means, line, drafted texts, and in a list why it is recommended.
-  const wanted = answers.map((answer) => pack([options?.includes(answer) && answer.value, answer.name, answer.meaning, answer.line, ...textsOf(answer), ...(isBoxed && item.recommended === answer.value ? reason : [])]))
+  const reason = [`${words.recommended}: ${words[item.recommended] ?? item.recommended}`, item.reason]
+  // The texts of an answer in their order: letter, name, what it means, line, drafted texts.
+  const wanted = answers.map((answer) => pack([options?.includes(answer) && answer.value, answer.name, answer.meaning, answer.line, ...textsOf(answer)]))
   check(`${about}each answer shows all it has`, every('.answer', card).map((answer) => tell([answer])), wanted)
   check(`${about}why one is recommended stands there once`, every('.reason', card).map(read).map((text) => pack([text])), item.recommended ? [pack(reason)] : [])
   const ids = card.querySelector(`input[value="${item.recommended}"]`)?.getAttribute('aria-describedby').split(' ')
   check(`${about}and the recommended answer is described by it`, ids?.some((id) => read(document.getElementById(id)).endsWith(tidy(item.reason))), item.recommended ? true : undefined)
 
-  const pictures = [...(options ?? []), item].flatMap(picturesOf)
-  const judged = every('.shown, .board .pictures', card)
-  check(`${about}what is judged is shown whole`, tell(judged), pack([...pictures.map(({ caption }) => caption), ...textsOf(item)]))
-  check(`${about}with its pictures`, every('img', card).map((img) => img.alt), pictures.map(({ text }) => text))
+  const views = options ? viewsOf(options) : [{ view: picturesOf(item).map((exhibit) => ({ exhibit })) }]
+  const pictures = views.flatMap(({ name, view }) => view.map(({ option, exhibit }) => ({ exhibit, told: [option?.value, option?.name, exhibit.caption !== name && exhibit.caption] })))
+  check(`${about}each picture bears its option and a caption of its own`, every('.exhibit', card).map((figure) => tell([figure])), pictures.map(({ told }) => pack(told)))
+  check(`${about}with its words for those who do not see it`, every('img', card).map((img) => img.alt), pictures.map(({ exhibit }) => exhibit.text))
+  check(`${about}each text to judge is shown whole`, tell(every('.shown > .text', card)), pack(textsOf(item)))
+  lookAtOrder(check, about, card)
   const drafts = [...(options ?? []), item].flatMap(({ exhibits = [] }) => exhibits.filter((exhibit) => !hasFile(exhibit)))
-  const named = [every('.name', card), every('.text', card).map((text) => text.querySelector('.box p'))]
+  const named = [every('.answer .name', card), every('.text', card).map((text) => text.querySelector('.box p'))]
   const tags = [answers, drafts].map((list) => list.map((one) => one.language ?? language))
   check(`${about}each name and each drafted text is marked with its language`, named.map((list) => list.map(spokenIn)), tags)
   lookAtLines(check, about, item, card, language)
@@ -96,6 +97,42 @@ function lookAtItem(check, { words, language }, item, card) {
   check(`${about}all of it unfolded and below each other`, areBelow(lines.map(boxOf)), true)
   const links = described.flatMap(([, text]) => inLines(text)).filter((text) => /^https:\S+$/.test(text))
   check(`${about}an address on a line of its own is a link, and no other`, every('.about a', card).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
+}
+
+/** The pictures of the options by their place in each, which is one view of all of them, named by its first caption. */
+function viewsOf(options) {
+  const count = Math.max(...options.map((option) => picturesOf(option).length))
+  return Array.from({ length: count }, (_, at) => {
+    const view = options.flatMap((option) => (picturesOf(option)[at] ? [{ option, exhibit: picturesOf(option)[at] }] : []))
+    return { view, name: view.find(({ exhibit }) => exhibit.caption)?.exhibit.caption }
+  })
+}
+
+/** The rectangles that the words of an element take. */
+function wordsIn(element) {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return [...range.getClientRects()]
+}
+
+/** The parts of a card follow each other with a line between them, and its answers are one column with room for the tick. */
+function lookAtOrder(check, about, card) {
+  const [asked, first, reason, answers] = ['.question', '.stage, .shown', '.reason', '.answers'].map((part) => card.querySelector(part))
+  const parts = [asked, innerWidth === 1440 && first?.matches('.shown') ? null : first, reason, answers].filter(Boolean)
+  check(`${about}question, pictures, recommendation and answers stand below each other`, areBelow(parts.map(boxOf)), true)
+  const lines = parts.slice(1).map((part) => [part.className, getComputedStyle(part).borderTopStyle])
+  check(`${about}with a line above each, and none between a recommendation and its answers`, lines, parts.slice(1).map((part) => [part.className, reason && part === answers ? 'none' : 'solid']))
+  const all = every('.answer', card)
+  const boxes = all.map(boxOf)
+  check(`${about}the answers are of one width, below each other`, [new Set(boxes.map(({ left, width }) => `${left} ${width}`)).size, areBelow(boxes)], [1, true])
+  const covered = all.filter((answer) => {
+    const tick = answer.querySelector('.tick')
+    tick.style.display = 'block'
+    const { left, right, top, bottom } = boxOf(tick)
+    tick.style.display = ''
+    return wordsIn(answer).some((word) => word.right > left && word.left < right && word.bottom > top && word.top < bottom)
+  })
+  check(`${about}the tick lies over no word`, covered.map(read), [])
 }
 
 const areBelow = (boxes) => boxes.every(({ top, height }, at) => height > 0 && (at === 0 || top >= boxes[at - 1].bottom))
@@ -114,44 +151,34 @@ function lookAtLines(check, about, item, card, language) {
   check(`${about}and below the one before`, areBelow(lines.flat().map(boxOf)), true)
 }
 
-/** The options with pictures: one at a time with letters above on a phone, beside each other on a wide screen. */
+/** One view of the options' pictures at a time: a row to swipe on a phone, and on a wide screen up to four in a row, or two that are wide. */
 function lookAtOptions(check, item, card) {
-  const letters = item.options.map((_, at) => String.fromCharCode(65 + at))
-  const pictures = card.querySelector('.pictures')
-  const groups = every('.option', pictures)
-  const answers = letters.map((letter) => card.querySelector(`input[value=${letter}]`).closest('.answer'))
-  if (innerWidth === 1440) {
-    lookAtColumns(check, card, groups, answers)
-    return
-  }
-  const slides = every('.exhibit', pictures)
-  check('each picture has the whole width of its card', slides.map((slide) => boxOf(slide).width), slides.map(() => pictures.clientWidth))
-  const see = () => {
-    const inView = slides.filter((slide) => Math.round(boxOf(slide).left) === Math.round(boxOf(pictures).left))
-    const told = answers.filter((answer) => answer.checkVisibility({ visibilityProperty: true }))
-    return [inView.map((slide) => groups.findIndex((group) => group.contains(slide))), every('.tabs [aria-current]', card).map((tab) => tab.value), told.map((answer) => letters[answers.indexOf(answer)])]
-  }
-  check('the pictures open at the recommended option', see(), [[letters.indexOf(item.recommended)], [item.recommended], [item.recommended]])
-  const seen = every('.tabs button', card).map((tab) => {
-    tab.click()
+  const options = item.options.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
+  const views = viewsOf(options)
+  const buttons = every('.views button', card)
+  check('buttons name the views where there is more than one', buttons.map((button) => button.textContent), views.length > 1 ? views.map(({ name }, at) => name ?? String(at + 1)) : [])
+  const rows = every('.pictures', card)
+  const see = () => [every('.views [aria-pressed=true]', card).map((button) => buttons.indexOf(button)), rows.filter((row) => row.checkVisibility()).map((row) => every('.exhibit .letter', row).map(read))]
+  const seen = buttons.map((button) => {
+    button.click()
     return see()
   })
-  check('each letter leads to its option, and that one alone is told', seen, letters.map((letter, at) => [[at], [letter], [letter]]))
-  const buttons = answers.map((answer) => boxOf(answer.querySelector('.act')).top)
-  check('the button that chooses stands in one place for all', new Set(buttons).size, 1)
-}
+  check('each shows its view of all options that have one', seen, buttons.map((_, at) => [[at], [views[at].view.map(({ option }) => option.value)]]))
+  buttons[0]?.click()
 
-/** Four options on a wide screen, as two pairs: each is a column of its answer with its pictures right below. */
-function lookAtColumns(check, card, groups, answers) {
-  const boxes = answers.map(boxOf)
-  const [a, b, c, d] = boxes
-  check('two options stand beside each other, and the next two below them', [a.top === b.top && b.left > a.right, c.top === d.top && c.left === a.left && d.left === b.left], [true, true])
-  const isBelow = groups.every((group, at) => {
-    const rows = [boxes[at], ...every('.picture', group).map(boxOf)]
-    return rows.every((row, index) => index === 0 || (row.left === rows[0].left && row.right <= innerWidth && row.top > rows[index - 1].bottom))
-  })
-  check('each answer stands above its pictures', [isBelow, Math.max(...groups.slice(0, 2).map((group) => boxOf(group).bottom)) < c.top], [true, true])
-  check('and no letters lead to them', card.querySelector('.tabs').checkVisibility(), false)
+  const pictures = every('.picture', rows[0]).map(boxOf)
+  const [first, second] = pictures
+  if (innerWidth === 1440) {
+    const isWide = first.width > first.height
+    const columns = Math.min(isWide ? 2 : 4, pictures.length)
+    const lefts = pictures.slice(0, columns).map(({ left }) => left)
+    const wanted = pictures.map((_, at) => [lefts[at % columns], pictures[at - (at % columns)].top])
+    check('the pictures of a row begin at one line, and those of a column at one edge', [new Set(lefts).size, pictures.map(({ left, top }) => [left, top])], [columns, wanted])
+    check('none leaves the card', pictures.every(({ right }) => right <= boxOf(card).right), true)
+    return
+  }
+  const { left, right } = boxOf(rows[0])
+  check('the next picture shows its edge beside the first', [first.left >= left, first.right < second.left, second.left < right - 20, second.right > right], [true, true, true, true])
 }
 
 /** The column at the left of a wide screen, which holds what a phone has above, below and in its overview. */
@@ -171,7 +198,7 @@ function readWords(check, data) {
   // A text with a link in it stands there in its lines.
   const give = (text) => [text, ...text.split('\n')].forEach((part) => given.add(tidy(part)))
   JSON.stringify(data, (_, value) => (typeof value === 'string' && give(value), value))
-  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z]|\d+\/\d+)$/.test(text)
+  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text)
   // A word with its number or letter, a name behind its number or letter, or what is recommended behind the word that says so.
   const parts = (text) => [text.replace(/^(\d+|[A-Z]) /, '{n} ')].concat(/^(?:\d+ ·|[A-Z]) (.+)$/.exec(text)?.[1] ?? [])
   const isMade = (text) => parts(text).some(isGiven) || text.split(': ').every(isGiven)

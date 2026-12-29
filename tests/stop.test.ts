@@ -57,6 +57,8 @@ test('beside the conversation that holds the work a stop changes nothing and nam
   expect(await stop(theirs.$, false)).toEqual({ isDone: true, text: stopTexts.stopped(1, []) })
   expect(theirs.record().conversations).toEqual(['another', me])
   expect(await stop(makeCaller().$, false)).toEqual({ isDone: false, text: stopTexts.noWork })
+  const over = atWork({ conversations: ['another'], endedAt: '2026-01-02T04:00:00.000Z' })
+  expect(await stop(over.$, false)).toEqual({ isDone: false, text: stopTexts.noWork })
 })
 
 test('where the record cannot be read, an agent starts as without orchestra', async () => {

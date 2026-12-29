@@ -5,6 +5,7 @@ import type { Answer } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
 import { areAgentsAtWork, findOpenDialogs, noteNews, wordWaiting } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
+import { closeQuestions } from '../io/said.ts'
 import { readTime } from '../io/scope.ts'
 import { changeWork, findLastWork, findOwnWork } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
@@ -36,6 +37,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
   $.ui.invalidate('ui.render')
 
   const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  const { value: hearsPrompts = true } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const isStopped = left.stoppedAt !== null
   const held = await wordHeld($, left)
   const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && !(await areAgentsAtWork($))
@@ -44,7 +46,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
   if (!isLeftAlone) await tell($, awayTexts.hasLeft)
   const said = [
     isStopped ? awayTexts.goesOnStopped : (held ?? awayTexts.goesOn),
-    (await hearsPrompts($)) ? awayTexts.held : awayTexts.heldQuestions,
+    hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
     isStopped ? null : (awayTexts.modes[mode] ?? null),
     isFirst ? awayTexts.phone[await findWay($)] : null,
@@ -63,15 +65,23 @@ export async function comeBack($: EngineInterface, press?: Press): Promise<Answe
   const questions = (await orFault($, { event: 'away' }, () => findOpenDialogs($, work))) ?? []
   await changeWork($, work.name, () => ({ awaySince: null }))
   $.ui.invalidate('ui.render')
+  // A question that Claude never read stays open.
+  const close = (): Promise<void> => closeQuestions($, questions)
   if (questions.length === 0) await tell($, awayTexts.isBack)
-  else if (press?.isWorking === true) await tell($, awayTexts.asksAgain(questions))
-  else submit($, awayTexts.asksAgain(questions), press)
+  else if (press?.isWorking === true) await tell($, awayTexts.asksAgain(questions), close)
+  else submit($, awayTexts.asksAgain(questions), press, close)
   return { isDone: true, text: [awayTexts.back, ...waited].join('\n\n') }
 }
 
-/** Adds a line that Claude reads with its next request, also within a turn that runs. The record is written by now, and holds what waits also where this breaks. */
-async function tell($: EngineInterface, text: string): Promise<void> {
-  await orFault($, { event: 'session.append' }, () => tellModel($, text))
+/**
+ * Adds a line that Claude reads with its next request, also within a turn that runs. The record is written by now, and holds what
+ * waits also where this breaks. `follow` runs once Claude has the text, here and in `submit`.
+ */
+async function tell($: EngineInterface, text: string, follow?: () => Promise<void>): Promise<void> {
+  await orFault($, { event: 'session.append' }, async () => {
+    await tellModel($, text)
+    await follow?.()
+  })
 }
 
 /**
@@ -79,18 +89,19 @@ async function tell($: EngineInterface, text: string): Promise<void> {
  * that does not name their press. It refuses one while the handler of a command still runs, "it would wait on the turn this hook
  * is holding", and the timer fires before the next answer of Claude Code's to that handler.
  */
-function submit($: EngineInterface, text: string, press: Press | undefined): void {
-  if (press !== undefined) void send($, text, press.label)
+function submit($: EngineInterface, text: string, press: Press | undefined, follow?: () => Promise<void>): void {
+  if (press !== undefined) void send($, text, press.label, follow)
   else
     $.clock.after(0, () => {
-      void send($, text)
+      void send($, text, undefined, follow)
     })
 }
 
-async function send($: EngineInterface, text: string, consent?: string): Promise<void> {
-  await orFault($, { event: 'prompt.submit' }, () =>
-    $.prompt.submit({ text: `${opening} ${text}`, ...(consent === undefined ? {} : { consent }) }),
-  )
+async function send($: EngineInterface, text: string, consent: string | undefined, follow?: () => Promise<void>): Promise<void> {
+  await orFault($, { event: 'prompt.submit' }, async () => {
+    const { drop } = await $.prompt.submit({ text: `${opening} ${text}`, ...(consent === undefined ? {} : { consent }) })
+    if (drop === undefined) await follow?.()
+  })
 }
 
 /**
@@ -105,16 +116,6 @@ async function wordHeld($: EngineInterface, work: Work): Promise<string | null> 
     return null
   }
   return awayTexts.goesOnHeld(stand.resetsAt, stand.continueAfterReset && stand.untilReset !== null)
-}
-
-/**
- * Whether Claude Code brings permission prompts to orchestra. A prompt of the person's sets both values, the first one also as
- * `null`, so before the first prompt nothing is known, and after it a missing `hearsClassic` says that it does not.
- */
-async function hearsPrompts($: EngineInterface): Promise<boolean> {
-  const { value: waits } = await $.state.get({ plugin: 'orchestra', key: 'waitsForPerson' })
-  const { value: hears = waits === undefined } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
-  return hears
 }
 
 async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {

@@ -53,7 +53,7 @@ export interface Work {
   readonly gateAt: string | null
   /** How long it took then. */
   readonly gateSeconds: number | null
-  /** What the person set for this work alone, which comes before their settings. */
+  /** What the person set for this work alone, its stages among it, which comes before their settings. */
   readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent' | 'continueAfterReset'>>
   /** Whether they said yes to paid use above the weekly limit, or `null` before they were asked. */
   readonly mayUseCredits: boolean | null
@@ -72,8 +72,24 @@ export interface Work {
   readonly leftToDo: string | null
 }
 
+/** The checks with this change in the last look of each whose last look is meant. */
+export const changeLastLooks = (
+  checks: readonly Check[],
+  isMeant: (agentId: string, last: Look) => boolean,
+  change: Partial<Look>,
+): readonly Check[] =>
+  checks.map((check) => {
+    const last = check.looks.at(-1)
+    if (last === undefined || !isMeant(check.agentId, last)) return check
+    return { ...check, looks: [...check.looks.slice(0, -1), { ...last, ...change }] }
+  })
+
 /** The conversation that holds a work. */
 export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
+
+/** The works of a folder, the one that was worked on last first. */
+export const worksIn = (works: readonly Work[], folder: string): readonly Work[] =>
+  works.filter((work) => work.folder === folder).toSorted((one, other) => other.workedAt.localeCompare(one.workedAt))
 
 // The files of a work. `folder` is what `workFolder` in mod/io/store.ts gives.
 

@@ -2,22 +2,19 @@
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { wordGitSetUp } from '../mod/io/folder.ts'
+import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
 const answersOf = (name: string): string => `${data}/works/${name}/answers.jsonl`
 
 /** What it says in a project that holds these works, and the engine behind it. */
-function folder(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
-  const records = works.map((change) => {
-    const work = workRecord(change)
-    return [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const
-  })
-  const engine = inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
+function folder(works: readonly Partial<Work>[], files?: Readonly<Record<string, string>>) {
+  const engine = withWorks(works, files)
   const say = async (input: BeginInput = {}): Promise<string> => (await begin(engine.$, input)).text
   return { ...engine, say }
 }
@@ -32,6 +29,12 @@ test('a work that waits is named with the file of the answers, and of several no
   expect(await two.say({ work: 'shop' })).toContain('The work "shop" waits here')
   expect(await begin(two.$, { work: 'old' })).toEqual({ isDone: false, text: workTexts.notWaiting('old', ['till', 'shop']) })
   expect(await folder([]).say()).toBe(workTexts.noneWaits)
+})
+
+test('whoever takes up a work whose page waits for the person is told so, to ask none of it anew', async () => {
+  const page = { title: 'The shop', count: 1, at: 'https://claude.ai/artifact/k3f2' }
+  const { say } = folder([{ conversations: ['another'], workedAt: ago(9) }], pageThatWaits)
+  expect((await say()).split('\n')).toContain(workTexts.pageWaits(page))
 })
 
 test('a check that was cut off is said, and one that still runs is not', async () => {
@@ -119,4 +122,13 @@ test('a folder without Git history has the yes to it asked before a new work, an
   const words = await wordGitSetUp($, '/shop')
   expect((await begin($, { new: true })).text).toContain(words)
   expect((await begin($, {})).text).not.toContain(words)
+})
+
+test('a new work hears what in the two files of settings does not count', async () => {
+  const wrong = { [`${data}/my-settings.json`]: '{"usageStopPercent":"ninety"}', '/shop/.claude/orchestra/config.json': '{"gate":' }
+  const { $, say } = folder([], wrong)
+  const { person, project } = await readSettings($, '/shop', null)
+  expect([person.wrong.length, project.wrong.length]).toEqual([1, 1])
+  expect(await say({ new: true })).toContain(workTexts.wrongSettings([...person.wrong, ...project.wrong]))
+  expect(await folder([]).say({ new: true })).not.toContain('Tell them in your first reply')
 })

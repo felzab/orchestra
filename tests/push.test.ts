@@ -74,6 +74,8 @@ function shop(setting: Setting = {}) {
   const process = {
     spawn,
     run: async (argv: readonly string[], init?: ProcessRunInit) => {
+      // A server that asks for a password gives no answer here.
+      if (argv.includes('ls-remote') && init?.env?.GIT_ASKPASS !== '') throw new Error('$.process.run(git) aborted: still running')
       // Claude Code gives each git of a mod's this setting, in front of what the caller types.
       const args = ['-c', 'submodule.recurse=false', ...argv.slice(1)]
       const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', args, init?.stdin))

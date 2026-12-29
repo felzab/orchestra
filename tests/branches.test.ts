@@ -1,9 +1,10 @@
 // The Git commands that `begin`, `open` and `end` give, for each way a folder can stand. What each command does was seen in the
 // real git; here it is held that the right one is given.
 import { expect, test } from 'claude-code/testing'
-import { sayBranch, sayEnding, sayStanding } from '../mod/io/branches.ts'
+import { placeWork, sayEnding, sayStanding } from '../mod/io/branches.ts'
 import type { Work } from '../mod/core/work.ts'
 import { data, inProject, makeCaller, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 
 const other = (name: string, change: Partial<Work> = {}) => ({
   [`${data}/works/${name}/work.json`]: JSON.stringify(workRecord({ name, endedAt: '2026-01-02T04:00:00.000Z', ...change })),
@@ -31,29 +32,129 @@ const commandsIn = (text: string | null): readonly string[] =>
     command.replace(/^git switch(?! --no-overwrite-ignore)/, 'unsafe git switch').replace(' --no-overwrite-ignore', ''),
   )
 
-/** What `open` gives in this state. */
+/** What `open` gives in this state, and `from` as the name by which `made` finds it. */
 async function opening(calls: readonly string[], begins: 'new' | 'again' | 'no' = 'new', given: Parameters<typeof project>[1] = {}) {
-  const { $, work } = project(calls, given)
-  const text = await sayBranch($, work, begins)
-  return { text, commands: commandsIn(text) }
+  const { $, work, made } = project(calls, given)
+  const { from, said } = await placeWork($, work, begins)
+  const isAt = (name: string): boolean => from !== null && from === made.commitOf(name)
+  return { text: said, commands: commandsIn(said), isAt, from }
 }
+/** The server is one commit ahead of what stands here, and nobody has fetched that. */
+const ahead = [
+  ...server,
+  '+theirs.ts',
+  'push origin main',
+  'switch --detach HEAD~1',
+  'branch -D main',
+  'switch -c main',
+  'update-ref -d refs/remotes/origin/main refs/remotes/origin/main',
+]
 
 test('a new work begins on a branch of its name at the newest state of the main version', async () => {
   expect((await opening([])).commands).toEqual(['git switch --no-track -c shop main', 'git merge main'])
-  const fetched = ['git fetch origin', 'git switch --no-track -c shop origin/main', 'git fetch origin', 'git merge origin/main']
+  const fetched = ['git switch --no-track -c shop origin/main', 'git fetch origin', 'git merge origin/main']
   expect((await opening(server)).commands).toEqual(fetched)
+  // The only remote counts by any other name too.
+  const upstream = server.map((call) => call.replace('origin', 'upstream'))
+  expect((await opening(upstream)).commands).toEqual(fetched.map((command) => command.replace('origin', 'upstream')))
   // Commits that nobody pushed are in it.
-  expect((await opening([...server, '+till.ts'])).commands).toEqual([
-    'git fetch origin',
-    'git switch --no-track -c shop main',
-    'git merge main',
-  ])
+  expect((await opening([...server, '+till.ts'])).commands).toEqual(['git switch --no-track -c shop main', 'git merge main'])
   expect((await opening([...server, 'switch -c old'])).commands).toEqual(fetched)
   expect((await opening(['switch --detach main'])).commands).toEqual(['git switch --no-track -c shop', 'git merge main'])
 })
 
-test('a branch of somebody else that has the name stays, and the work gets the next one', async () => {
-  expect((await opening(['switch -c shop', '+old.ts', 'switch main'])).commands).toContain('git switch --no-track -c shop2 main')
+test('a work begins at the commit at which its branch does, with what the server has by then', async () => {
+  expect((await opening([])).isAt('main')).toBe(true)
+  const { commands, isAt } = await opening(ahead)
+  expect([commands[0], isAt('main'), isAt('origin/main')]).toEqual(['git switch --no-track -c shop origin/main', false, true])
+  expect((await opening(['switch -c hers', '+hers.ts'])).isAt('hers')).toBe(true)
+  // The branch of the last work, which the new one begins without.
+  const till = { files: other('till'), work: { stoodOn: 'till' } }
+  expect((await opening(['switch -c till', '+till.ts'], 'new', till)).isAt('main')).toBe(true)
+  expect((await opening(['switch -c till', '+till.ts', 'switch --detach till'], 'new', till)).isAt('till')).toBe(true)
+  const built = ['switch -c shop', '+till.ts', 'switch main']
+  expect((await opening(built, 'again')).isAt('shop')).toBe(true)
+  expect((await opening([...built, 'merge --no-ff shop'], 'again')).isAt('main')).toBe(true)
+  expect((await opening(built, 'no')).from).toBe(null)
+})
+
+test('a server that does not answer keeps no work from its beginning, and nobody is asked to sign in', async () => {
+  const { $, work, made } = project(server)
+  const asked: unknown[] = []
+  const run: typeof $.process.run = (argv, init) => {
+    if (!argv.includes('fetch')) return $.process.run(argv, init)
+    asked.push(init?.env)
+    return Promise.reject(new Error('$.process.run(git) aborted: still running after 60000ms'))
+  }
+  expect((await placeWork(standIn($, { process: { run } }), work, 'new')).from).toBe(made.commitOf('main'))
+  expect(asked).toEqual([expect.objectContaining({ GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GCM_INTERACTIVE: 'never' })])
+})
+
+test('a new work that begins with commits which are not merged says where those begin, for whoever checks them too', async () => {
+  const named = async (calls: readonly string[], begins: 'new' | 'again' = 'new') => {
+    const { $, work, made } = project(calls)
+    const { said } = await placeWork($, work, begins)
+    return said?.includes(`read all since commit ${made.commitOf('main') ?? ''}.`)
+  }
+  expect(await named(['switch -c hers', '+hers.ts', '+more.ts'])).toBe(true)
+  expect(await named(['switch -c hers', '+hers.ts', 'switch --detach hers'])).toBe(true)
+  expect(await named([])).toBe(false)
+  expect(await named(['switch -c hers'])).toBe(false)
+  // What a later wish finds there, the work itself has built.
+  expect(await named(['switch -c hers', '+hers.ts'], 'again')).toBe(false)
+})
+
+test('without a server and a usual name the branch on which the work began is the main version', async () => {
+  const trunk = ['switch -c trunk', 'branch -D main']
+  const built = [...trunk, 'switch -c shop', '+till.ts']
+  const given = { work: { stoodOn: 'trunk' } }
+  expect((await opening(built, 'no', given)).commands).toEqual(['git merge trunk'])
+  const { $, work } = project(built, given)
+  expect(commandsIn(await sayEnding($, work, false))[0]).toBe('git switch trunk')
+  expect(await sayStanding($, '/shop', work)).toContain('not merged into "trunk"')
+  // A new work that finds the folder on that branch begins where the last one did.
+  const files = other('till', { stoodOn: 'trunk' })
+  const next = await opening([...trunk, 'switch -c till', '+till.ts'], 'new', { files, work: { stoodOn: 'till' } })
+  expect(next.commands[0]).toBe('git switch --no-track -c shop trunk')
+})
+
+test('a branch that GitHub merged as one commit is merged only where that pull request held its last commit', async () => {
+  const { $, work, made } = project([...server, 'switch -c shop', '+till.ts', 'push -u origin shop'])
+  const tip = made.commitOf('shop') ?? ''
+  const asked: (readonly string[])[] = []
+  const answered = (pull: object | null) => {
+    const run: typeof $.process.run = (argv, init) => {
+      if (argv[0] !== 'gh') return $.process.run(argv, init)
+      asked.push(argv)
+      if (pull === null) return Promise.reject(new Error('$.process.run(gh) failed to start: ENOENT'))
+      return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(pull), stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+    }
+    return standIn($, { process: { run } })
+  }
+  const oid = (one: string) => ({ oid: one })
+  for (const [pull, isIn] of [
+    [{ state: 'MERGED', headRefOid: tip, commits: [oid(tip)] }, true],
+    // GitHub has brought the branch up to date before it merged.
+    [{ state: 'MERGED', headRefOid: 'later', commits: [oid(tip), oid('later')] }, true],
+    [{ state: 'MERGED', headRefOid: 'earlier', commits: [oid('earlier')] }, false],
+    [{ state: 'OPEN', headRefOid: tip, commits: [oid(tip)] }, false],
+    [null, false],
+  ] as const) {
+    const engine = answered(pull)
+    const { from, said } = await placeWork(engine, work, 'again')
+    expect([pull, commandsIn(said)[0], from]).toEqual([
+      pull,
+      isIn ? 'git switch --no-track -C shop origin/main' : 'git fetch origin',
+      made.commitOf(isIn ? 'origin/main' : 'shop'),
+    ])
+    expect([pull, await sayStanding(engine, '/shop', work)]).toEqual([pull, isIn ? null : expect.stringContaining('"shop"')])
+  }
+  // A branch that the server never had, or that is in already, is asked about nowhere.
+  asked.splice(0)
+  const local = project([...server, 'switch -c shop', '+till.ts'])
+  const run: typeof $.process.run = (argv, init) => (asked.push(argv), local.$.process.run(argv, init))
+  await placeWork(standIn(local.$, { process: { run } }), local.work, 'again')
+  expect(asked.filter(([program]) => program === 'gh')).toEqual([])
 })
 
 test("on a branch of the person's own a work begins with what it holds, and goes back into it", async () => {
@@ -71,16 +172,20 @@ test("on a branch of the person's own a work begins with what it holds, and goes
 test("the branch of an earlier work is none of the person's own", async () => {
   const files = other('till')
   const state = ['switch -c till', '+till.ts']
-  const { $ } = project(state, { files })
+  const { $, made } = project(state, { files })
   expect((await opening(state, 'new', { files, work: { stoodOn: 'till' } })).commands[0]).toBe('git switch --no-track -c shop main')
   expect(await sayStanding($, '/shop', null)).toBe(null)
-  expect(commandsIn(await sayStanding($, '/shop', 'till'))).toEqual(['git switch main', 'git merge till', 'git branch -d till'])
+  const merges = ['git switch main', 'git merge till', 'git branch -d till', 'git switch --detach till']
+  expect(commandsIn(await sayStanding($, '/shop', workRecord({ name: 'till' })))).toEqual(merges)
+  // A folder that stands on the main version is no other one that has it.
+  made.run('/shop', ['switch', 'main'])
+  expect(commandsIn(await sayStanding($, '/shop', workRecord({ name: 'till' })))).toEqual(merges)
 })
 
 test('a new work hears of its own branch that holds more than the main version, and of nothing where all is merged', async () => {
   expect(await sayStanding(project(['switch -c hers', '+hers.ts']).$, '/shop', null)).toContain('"hers", which holds 1 commit')
   expect(await sayStanding(project(['switch -c hers']).$, '/shop', null)).toBe(null)
-  expect(await sayStanding(project([]).$, '/shop', 'till')).toBe(null)
+  expect(await sayStanding(project([]).$, '/shop', workRecord({ name: 'till' }))).toBe(null)
 })
 
 test('a later wish builds on what is not merged, and begins anew behind what is', async () => {
@@ -90,8 +195,6 @@ test('a later wish builds on what is not merged, and begins anew behind what is'
   expect((await opening([...built, 'switch main', 'merge --no-ff shop'], 'again')).commands[0]).toBe(
     'git switch --no-track -C shop main',
   )
-  const pushed = await opening([...server, ...built, 'push -u origin shop'], 'again')
-  expect(pushed.commands.slice(0, 2)).toEqual(['gh pr view shop --json state', 'git switch --no-track -C shop origin/main'])
 })
 
 test('a work that goes on goes back to its branch, and gets one where it was cut off before that', async () => {
@@ -115,7 +218,7 @@ test('the end brings the branch in and takes it away, or leaves that to a pull r
   const commands = commandsIn(await sayEnding(pushed.$, pushed.work, false))
   expect(commands).toContain('git push origin --delete shop')
   expect(commands.slice(-5)).toEqual([
-    'gh pr view shop --json state',
+    'git rev-parse shop',
     'git switch main',
     'git pull --ff-only origin main',
     'git branch -D shop',
@@ -137,7 +240,7 @@ test('a work that is given up is merged nowhere, and the folder goes back to whe
 test('a Git worktree keeps its branch, and where another folder has the main version the person asks for the merge there', async () => {
   const { $, made, files } = project(['worktree add -b side /side'])
   const work = workRecord({ folder: '/side', stoodOn: 'side' })
-  expect(commandsIn(await sayBranch($, work, 'new'))).toEqual(['git merge main'])
+  expect(commandsIn((await placeWork($, work, 'new')).said)).toEqual(['git merge main'])
   files.set('/side/till.ts', 'one')
   made.run('/side', ['add', '-A'])
   made.run('/side', ['commit', '-m', 'till'])
@@ -150,5 +253,5 @@ test('a Git worktree keeps its branch, and where another folder has the main ver
 
 test('without a commit there is no branch to name', async () => {
   const { $, work } = { ...makeCaller({ work: {} }), work: workRecord() }
-  expect([await sayBranch($, work, 'new'), await sayStanding($, '/shop', null), await sayEnding($, work, false)]).toEqual([null, null, null])
+  expect([await placeWork($, work, 'new'), await sayStanding($, '/shop', null), await sayEnding($, work, false)]).toEqual([{ from: null, said: null }, null, null])
 })

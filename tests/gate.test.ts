@@ -1,9 +1,10 @@
 // The project's own check: when it runs, what is kept of it, and what waits for it.
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
+import { end } from '../mod/ops/end.ts'
 import { gate, whyUngated } from '../mod/ops/gate.ts'
 import { approvalTexts, gateTexts } from '../mod/text/gate.ts'
-import { data, inProject, makeCaller, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const config = '/shop/.claude/orchestra/config.json'
@@ -48,6 +49,16 @@ test('a check that passes is kept with its commit and its seconds, and one that 
   expect([failed.text.includes('> line 21\n'), failed.text.includes('line 20\n')]).toEqual([true, false])
   expect(ill.record()).toMatchObject({ gateAt: 'earlier', gateSeconds: 9 })
   expect(ill.files.get(printedTo)).toBe(lines)
+})
+
+test('a key that the check prints reaches neither the file nor the answer, also where the cut of a long output lies in it', async () => {
+  // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  for (const printed of [`token ${key}\n`, `${key}${'\n'.repeat(999_990)}`]) {
+    const { $, files } = project({ code: 1, printed })
+    const { text } = await gate($)
+    expect([text, files.get(printedTo) ?? key].map((one) => one.includes(key.slice(-9)))).toEqual([false, false])
+  }
 })
 
 test('a check that takes twice as long as before is told, and one of some seconds is not', async () => {
@@ -122,4 +133,14 @@ test("the check runs in the person's sandbox, and outside it only where Claude C
     else expect((await gate($)).isDone).toBe(true)
     expect(asked).toEqual([...runs])
   }
+})
+
+test('a checked work ends only once the check of the project has passed on its last commit', async () => {
+  const { $, head, files, record } = project()
+  const checks = [checkRecord({ looks: [lookRecord({ commit: head })] })]
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: head, checks }))
+  expect(await end($, {})).toEqual({ isDone: false, text: gateTexts.due('make check') })
+  expect(record().endedAt).toBe(null)
+  expect((await gate($)).isDone).toBe(true)
+  expect((await end($, {})).isDone).toBe(true)
 })

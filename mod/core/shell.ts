@@ -7,7 +7,8 @@
 export interface Command {
   /**
    * The words without their quotes, and with the variables in front that are set for this program alone. A NUL stands before
-   * each `$` and each backtick for which the shell puts something else in. It is empty for the redirect of a loop or a group.
+   * each `$` and each backtick for which the shell puts something else in. It is empty for the redirect of a loop, of a group,
+   * and of a value of PowerShell's.
    */
   readonly words: readonly string[]
   /** The folder it runs in, or `null` where the text does not tell it. */
@@ -294,6 +295,13 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
   let heredocs: { readonly end: string; readonly isOpen: boolean; readonly redirect: { readonly operator: string; target: string } }[] = []
   /** In PowerShell, the variable that the command sets. */
   let setting: string | null = null
+  /**
+   * In PowerShell, what the command begins with. A value starts no program, and `text` is one in quotes:
+   * https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing, "Expression mode"
+   */
+  let lead: 'program' | 'value' | 'text' = 'program'
+  /** Whether PowerShell's `&` stands before it, behind which a value names a program. */
+  let isCalled = false
   /** The first command of the group that just closed, since a redirect behind it feeds all of them. */
   let closed: number | null = null
 
@@ -389,14 +397,13 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
   }
 
   const endCommand = (isPipe = false, isParted = false): void => {
-    const isText = isQuoted
     endWord()
     if (setting !== null) {
-      const isAlone = isText && words.length === 1 && !isPipe && !isParted
+      const isAlone = lead === 'text' && words.length === 1 && !isPipe && !isParted
       set(setting, isAlone ? (words[0] ?? '') : '\0')
-      if (isAlone) words = []
       setting = null
     }
+    if (isPowerShell && (lead !== 'program' || (!isCalled && /^\d[\d.,]*$/.test(words[0] ?? '')))) words = []
     const isEmpty = words.length + redirects.length === 0
     if (!isEmpty) {
       const command: Command = { words, folder, redirects, isFed: isAround || isAfterPipe, hasQuotedBacktick, isParted }
@@ -423,6 +430,7 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
     // A line may break behind a pipe, and the name of a function stands before its body.
     isAfterPipe = isPipe || (isEmpty && isAfterPipe)
     ;[words, redirects, hasQuotedBacktick] = [[], [], false]
+    ;[lead, isCalled] = ['program', false]
   }
 
   /** The texts of the heredocs named in the line that ends at `at`, and the last sign of them. */
@@ -444,6 +452,7 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
   for (let at = 0; at < text.length; at += 1) {
     const sign = text[at] ?? ''
     const next = text[at + 1] ?? ''
+    const isFirst = isPowerShell && !isCalled && wordsSoFar().length === 0
     if (sign === escape) {
       // Behind it the end of a line is none.
       if (next === '\r') at += 1
@@ -491,15 +500,20 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
       at += operator.length - 1
     } else if (sign === '&' && next === '>') {
       endWord()
-    } else if (sign === '=' && isPowerShell && setting === null && /^\0\$\S+$/.test(wordsSoFar().join(' '))) {
-      setting = wordsSoFar().join('').slice(2)
-      ;[words, word] = [[], null]
+    } else if (sign === '=' && lead === 'value') {
+      const left = wordsSoFar().join(' ')
+      const [, plain = null] = /^(?:\[[^\]]*\])?\0\$([\w:]+|\{[^}]*\})$/.exec(left) ?? []
+      // Behind `+=`, and where several are set at once, the shell works out what each holds.
+      const others = plain === null ? Array.from(left.matchAll(/\0\$([\w:]+)/g), ([, name = '']) => name) : []
+      for (const name of setting === null ? others : [setting, ...others]) set(name, '\0')
+      ;[setting, words, word, lead] = [plain, [], null, 'program']
     } else if (sign === '\n') {
       endWord()
       at = takeHeredocs(at)
       endCommand()
     } else if (sign === ';' || sign === '|' || sign === '&') {
       endCommand(sign === '|' && next !== '|')
+      isCalled = sign === '&' && next !== sign
       if (next === sign || (sign === '|' && next === '&')) at += 1
     } else if (sign === '(' && !isPowerShell && isAssignment.exec(soFar())?.[3] === '') {
       const end = endOf(closing(text, at + 1, escape))
@@ -510,6 +524,8 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
       ;[words, word, isAfterPipe] = [[], null, true]
       at = text.indexOf(')', at)
     } else if (sign === '(' || (isPowerShell && sign === '{')) {
+      // A method of a value can do anything, as write a file, so it counts as a program.
+      if (/[.:]\w+$/.test(soFar())) lead = 'program'
       endCommand(false, isPowerShell && wordsSoFar().length > 0)
       open(sign)
     } else if (sign === ')' || (isPowerShell && sign === '}')) {
@@ -518,6 +534,7 @@ function readInto(read: Reading, text: string, isPowerShell: boolean, start: str
       if (isPowerShell || groups.at(-1)?.opener === '(') close()
     } else if (/\s/.test(sign)) endWord()
     else add(sign)
+    if (isFirst && wordsSoFar().length > 0) lead = /^@?['"]/.test(sign + next) ? 'text' : /[$@[!+,-]/.test(sign) ? 'value' : 'program'
   }
   endWord()
   endCommand()

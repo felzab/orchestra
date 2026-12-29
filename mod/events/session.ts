@@ -2,21 +2,23 @@
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
 import { answersFile, holderOf } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
+import { findWaitingPages } from '../io/asked.ts'
 import { settleLooks } from '../io/looks.ts'
 import { setOffered } from '../io/offered.ts'
 import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
-import { sessionTexts } from '../text/work.ts'
+import { sessionTexts, workTexts } from '../text/work.ts'
 
 /**
  * Run at each start of a process and wherever Claude Code gives back the work that a transcript held, `kept`: offers the tools
- * where this conversation still holds one.
+ * where this conversation still holds one, also once it has ended: they answer the closing message here, as with a further wish
+ * or "push it", which is looked through where the tools are offered.
  */
 export async function takeUp($: EngineInterface, kept: string | null): Promise<void> {
   if (kept === null) return
   const read = await readWork($, kept)
   if (read.kind === 'unreadable') throw new FileTrouble(read.why)
-  const isHeld = read.kind === 'found' && read.value.endedAt === null && holderOf(read.value) === (await $.session.id())
+  const isHeld = read.kind === 'found' && holderOf(read.value) === (await $.session.id())
   if (isHeld) await setOffered($, true)
 }
 
@@ -68,11 +70,16 @@ export async function noteWorking($: EngineInterface): Promise<void> {
   await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString() }))
 }
 
-/** Run behind a compaction: names the files of the work to Claude. One that is only prepared, or an agent's, changes nothing here. */
+/**
+ * Run behind a compaction: names the files of the work to Claude, and the page that waits for the person. One that is only
+ * prepared, or an agent's, changes nothing here.
+ */
 export async function nameFiles($: EngineInterface, { trigger, agentId }: SessionCompactInput): Promise<void> {
   if (trigger === 'precompute' || agentId !== undefined) return
   const work = await findOwnWork($)
   if (work === null) return
-  const page = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
-  await tellModel($, sessionTexts.compacted(work.name, page, answersFile(await workFolder($, work.name))))
+  const start = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
+  const said = sessionTexts.compacted(work.name, start, answersFile(await workFolder($, work.name)))
+  const pages = await findWaitingPages($, work.name)
+  await tellModel($, [said, ...pages.map(workTexts.pageWaits)].join('\n'))
 }

@@ -12,8 +12,8 @@ import { guardTexts } from '../text/guards.ts'
 const refused = new Set<string>()
 
 /**
- * The refusal of a command that throws work away, prints every variable or waits for a keyboard, or the question to the person
- * at the second try of one that throws work away, or `null`.
+ * The refusal of a command that does one of the harms of mod/core/guards.ts, or the question to the person at the second try of
+ * one that throws work away, or `null`.
  */
 export async function judgeCommand($: EngineInterface, e: ToolCheckInput): Promise<ToolCheckResult | null> {
   const { command } = e.input as { readonly command?: unknown }

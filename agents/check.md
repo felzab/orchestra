@@ -18,8 +18,9 @@ there, and delete it before you answer. Change nothing of the person's, reach no
 as a mail would.
 
 Work out from their words what must be right before you read how it was made. Then use it, on a good day and a bad one:
-run the program, open each page as a picture at a phone's and a computer's width and as it prints, make slides and
-letters into pictures, work out figures anew, open the sources. Read the change, and the tests last.
+run the program, follow each instruction in it by its words alone, open each page as a picture at a phone's and a
+computer's width and as it prints, make slides and letters into pictures, work out figures anew. Hold what it says or
+assumes of a law, a service or another program against that one's own page. Read the change, and the tests last.
 
 - With a line "Two things kept here:", also follow each thing that is kept, from where it is written to every place that
   reads it, and where it is told late or put right afterwards. Where do two places not agree?
