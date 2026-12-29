@@ -112,20 +112,17 @@ and `*` for a folder whose name holds such a character.
 
 ### How the project's commands run
 
-None of these commands runs before you have said yes to it. There are three ways:
+None of these commands runs before you have said yes to it in a dialog, which shows it as it stands, together with every
+other one in the file that has no yes. One that Claude enters is shown at once while you are there, and any other before it
+first runs. What Claude enters is committed at once, that file alone, on the session's Git branch, whatever you answer.
+Where Git ignores the file it is written and not committed.
 
-- **With your own words.** Where your request names a command as it stands and says yes to it, that yes counts.
-- **With your yes to a reply of Claude's.** Where Claude names a command to you as it stands and you agree, that yes
-  counts. Claude then saves the command in `.claude/orchestra/config.json` and commits that file alone on the session's
-  Git branch. Where Git ignores the file it is written and not committed.
-- **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
-  file that has none. One that Claude enters by itself during a session is shown at once while you are there. After your
-  yes, or at once where the command has it already, the file is committed as above.
+The yes counts for this folder and for a command as it stands, so one that was changed is shown to you again. A no counts
+for the conversation. Nothing that Claude writes in a call, and no script, says yes for you. To take a yes back, delete its
+file in [`policies/`](state.md#beside-the-works), or tell Claude.
 
-The yes counts for this folder and for a command as it stands, so one that was changed is shown to you again. The
-conversation shows you each yes that Claude notes for you. To take one back, delete its file in
-[`policies/`](state.md#beside-the-works), or tell Claude. A no in the dialog counts for the conversation. A script cannot say
-yes for you.
+A permission rule of yours goes before any yes where it denies `Bash` the command: orchestra does not run it either. A rule
+that has Claude Code ask about it is met by your yes in the dialog, and you are not asked again at each run.
 
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
 The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do

@@ -324,13 +324,11 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
   }
 })
 
-test('a call for the set-up or a yes to commands is taken for its own touch, and one that would lose a field is refused', () => {
+test('a call for the set-up is taken for its own touch, and one that would lose a field is refused', () => {
   const { changes, findMisfit: findWrong } = config(sit().$)
   for (const [input, touch] of [
     [{ setup: 'questions' }, "the person's values"],
     [{ setup: 'done', answers: { publishPages: 'ask' } }, "the person's values"],
-    [{ project: { gate: 'make' } }, 'the work'],
-    [{ project: { gate: 'make' }, words: 'Yes.' }, 'the work'],
   ] as const) {
     expect([findWrong?.(input), typeof changes === 'function' && changes(input)]).toEqual([null, touch])
   }
@@ -338,23 +336,16 @@ test('a call for the set-up or a yes to commands is taken for its own touch, and
     { set: {}, setup: 'done' },
     { answers: {} },
     { setup: 'questions', answers: {} },
-    { setup: 'questions', words: 'Yes.' },
   ]
   for (const input of wrong) {
     expect(findWrong?.(input)).not.toBeNull()
   }
-  // Their definitions list no setting, so the operation itself holds them to the names and values there are.
-  const refused: readonly (readonly [JsonObject, string])[] = [
-    [
-      { setup: 'done', answers: { publishPages: 'yes', keepWorkingFilesDays: 3 } },
-      'there is no field "answers.keepWorkingFilesDays"; the fields are usageStopPercent, continueAfterReset, thoroughness, ' +
-        'agentModel, faultReports and publishPages; ' +
-        '"answers.publishPages" takes always, ask or never',
-    ],
-    [{ project: { base: 'main' } }, 'there is no field "project.base"; the fields are gate and tree.setup'],
-    [{ project: { gate: [{ command: 'make' }] } }, '"project.gate[0].paths" is missing'],
-  ]
-  for (const [input, says] of refused) expect(findWrong?.(input)).toContain(says)
+  // Its definition lists no setting, so the operation itself holds it to the names and values there are.
+  expect(findWrong?.({ setup: 'done', answers: { publishPages: 'yes', keepWorkingFilesDays: 3 } })).toBe(
+    'there is no field "answers.keepWorkingFilesDays"; the fields are usageStopPercent, continueAfterReset, thoroughness, ' +
+      'agentModel, faultReports and publishPages; ' +
+      '"answers.publishPages" takes always, ask or never',
+  )
 })
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {

@@ -1,11 +1,13 @@
 // Pictures of a page: who may have them, where they go, and what stays behind of the browser.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Caller, JsonObject } from '../mod/core/types.ts'
+import { holdAsk } from '../mod/events/away.ts'
+import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { render } from '../mod/ops/render.ts'
 import { renderTexts } from '../mod/text/render.ts'
-import { agentFiles, at, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, at, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import { type Calls, type Given, standIn } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -165,34 +167,85 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
   }
 })
 
-test("a rule of the person's bars a file by each of its paths and an address elsewhere, and nobody is asked", async () => {
+test('a file is drawn only where Claude Code lets Claude read it, by each of its paths, or where the person typed the call', async () => {
   const files = { '/shop/closed.html': '' }
   const links = { '/shop/link.html': '/shop/closed.html' }
   for (const [decision, ruled, view, caller, isDrawn] of [
     ['deny', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
     ['deny', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
     ['deny', '/shop/link.html', '/shop/link.html', 'coordinator', false],
+    ['deny', '/shop/closed.html', '/shop/closed.html', 'person', false],
     ['deny', '/shop/closed.html', '/shop/home.html', 'coordinator', true],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
+    ['ask', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
     ['ask', '/shop/closed.html', '/shop/closed.html', 'person', true],
-    ['deny', 'https://shop.example/', 'https://shop.example/', 'coordinator', false],
-    ['ask', 'https://shop.example/', 'https://shop.example/', 'coordinator', false],
-    ['ask', 'https://shop.example/', 'https://shop.example/', 'person', true],
-    // Claude Code asks for each address by itself, and names no rule then.
-    ['ask', 'https://shop.example/', 'https://till.example/', 'coordinator', true],
-    ['deny', 'http://localhost:3000/', 'http://localhost:3000/', 'coordinator', true],
   ] as const) {
     const shop = computer({ files, links })
-    shop.state.set('rules', { rules: [{ behavior: decision, rule: 'Read(./closed.html)' }], directories: [] })
     Object.assign(shop.$.tool, {
-      check: ({ input }: { readonly input: { readonly file_path?: string; readonly url?: string } }) =>
-        Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'ask' }),
+      check: ({ input }: { readonly input: { readonly file_path: string } }) =>
+        Promise.resolve({ decision: input.file_path === ruled ? decision : 'allow' }),
     } satisfies Calls['tool'])
     const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
     const row = [decision, ruled, view, caller]
-    expect([...row, exitCode, shop.started.length]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0])])
+    expect([...row, exitCode, shop.started.length, shop.asked]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0]), []])
     expect(faultsIn(shop)).toEqual([])
   }
+})
+
+test('a page elsewhere is opened only where Claude Code allows it or the person says yes, once for each site', async () => {
+  const { yes, no } = renderTexts
+  const [shopPage, tillPage] = ['https://shop.example/a?text=hello', 'https://till.example/']
+  const askOnce = (view: string) => [expect.stringContaining(view)]
+  for (const [name, decision, answers, caller, views, drawn, asked] of [
+    ['allow', 'allow', [], 'coordinator', [shopPage], 1, []],
+    ['deny', 'deny', [yes], 'coordinator', [shopPage], 0, []],
+    ['deny, typed', 'deny', [yes], 'person', [shopPage], 0, []],
+    ['ask, with a yes that holds for the site', 'ask', [yes], 'coordinator', [shopPage, 'https://shop.example/b'], 2, askOnce(shopPage)],
+    ['ask, with a yes that holds for no other site', 'ask', [yes, no], 'coordinator', [shopPage, tillPage], 1, [shopPage, tillPage].flatMap(askOnce)],
+    ['ask, with a no that holds for the site', 'ask', [no, yes], 'coordinator', [shopPage, shopPage], 0, askOnce(shopPage)],
+    ['ask, with words of their own', 'ask', ['What for?'], 'coordinator', [shopPage], 0, askOnce(shopPage)],
+    ['ask, closed', 'ask', [], 'coordinator', [shopPage], 0, askOnce(shopPage)],
+    ['ask, typed', 'ask', [], 'person', [shopPage], 1, []],
+    ['on this computer', 'deny', [], 'coordinator', ['http://localhost:3000/', 'http://127.0.0.1:3000/', 'http://[::1]:3000/'], 3, []],
+    ['by a name that only looks so', 'ask', [no], 'coordinator', ['http://localhost.example/'], 0, askOnce('http://localhost.example/')],
+  ] as const) {
+    const shop = computer({ answers })
+    const checked: string[] = []
+    Object.assign(shop.$.tool, {
+      check: ({ tool }: { readonly tool: string }) => {
+        checked.push(tool)
+        return Promise.resolve({ decision })
+      },
+    } satisfies Calls['tool'])
+    for (const view of views) {
+      const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
+      expect([name, view, exitCode]).toEqual([name, view, shop.started.at(-1)?.at(-1) === view ? 0 : 1])
+    }
+    expect([name, shop.started.length, shop.asked]).toEqual([name, drawn, asked])
+    expect([name, new Set(checked)]).toEqual([name, new Set(name === 'on this computer' ? [] : ['WebFetch'])])
+    expect(faultsIn(shop)).toEqual([])
+  }
+})
+
+test('while the person is away no page elsewhere is opened, and nobody is asked', async () => {
+  const shop = computer()
+  const record = `${data}/shop/work.json`
+  shop.files.set(record, JSON.stringify({ ...(JSON.parse(shop.files.get(record) ?? '') as object), away: { since: at } }))
+  const scope = await makeScope(shop.$, run)
+  const opened: string[] = []
+  // As Claude Code has it: a dialog of orchestra's own comes to its handler of the ask tool first.
+  Object.assign(shop.$.ui, {
+    ask: async (question: string) => {
+      const deny = await holdAsk(shop.$, scope, { tool: 'AskUserQuestion' } as ToolCallInput, true)
+      if (deny !== null) throw new Error(`$.ui.ask: ${deny}`)
+      opened.push(question)
+      return renderTexts.yes
+    },
+  } satisfies Calls['ui'])
+  Object.assign(shop.$.tool, { check: () => Promise.resolve({ decision: 'ask' }) } satisfies Calls['tool'])
+  const view = 'https://shop.example/'
+  expect(await shop.ask({ view, widths: [390] })).toEqual({ exitCode: 1, text: `Orchestra refused "render". ${renderTexts.asksToOpen(view)}` })
+  expect([opened, shop.started]).toEqual([[], []])
 })
 
 test('a width without a true picture is named, the others stand, and only what was started is ended or deleted', async () => {

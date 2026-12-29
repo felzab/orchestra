@@ -1,10 +1,12 @@
 // The person's own rules on a file, kept on its copy in an agent's tree: a call on the copy is judged by what Claude Code
 // answers for the original. Each call goes through both handlers, as Claude Code makes it.
-import type { AgentInfo, ToolCallInput, ToolCheckResult } from 'claude-code'
+import type { AgentInfo, EngineInterface, ToolCallInput, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
-import { agentFiles, broken, faultsIn, logged, makeCaller, me, run, worked } from './caller.ts'
+import { verdictOnRead } from '../mod/io/file-rules.ts'
+import { makeScope } from '../mod/io/scope.ts'
+import { agentFiles, broken, cache, data, faultsIn, logged, makeCaller, me, run, worked, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
@@ -174,4 +176,16 @@ test('a rule that asks is no refusal, and its question reaches the person over a
 test("where the question fails an agent's edit goes through, and one fault is recorded", async () => {
   const { deny, lines, faults } = await make('Edit', `${tree('a1')}/src/a.txt`, { answer: broken })
   expect([deny, lines, faults]).toEqual([null, ['fault'], 1])
+})
+
+test('an operation that opens a file by itself goes by what Claude Code says of it, and by what orchestra adds for the folders of its own works', async () => {
+  const pictures = [`${data}/shop/sketch.png`, `${cache}/shop/shop-1/captures/home-390.png`, `${data}/till/sketch.png`, '/home/ada/private.png']
+  const till = { [`${data}/till/work.json`]: JSON.stringify(workRecord({ name: 'till', workspace: '/till' })) }
+  const engine = makeCaller({ files: { ...worked(me).files, ...till, ...Object.fromEntries(pictures.map((path) => [path, ''])) } })
+  // Claude Code asks about each of them, and no rule of the person's says so.
+  const $: EngineInterface = standIn(engine.$, {
+    tool: { check: (e: ToolCheckInput) => answerCheck($, e, { ...run, goOn: () => Promise.resolve({ decision: 'ask' }) }) },
+  })
+  const call = { ...(await makeScope($, run)), input: {}, caller: 'coordinator', agentId: null, origin: null, isTyped: false } as const
+  expect(await Promise.all(pictures.map((path) => verdictOnRead($, { ...call, notes: [] }, path)))).toEqual(['allow', 'allow', 'ask', 'ask'])
 })

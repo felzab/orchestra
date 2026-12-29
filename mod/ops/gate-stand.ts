@@ -14,7 +14,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 
 export type GateStand =
-  /** The work builds nothing, the project names no check, or the person said no to these, which are all that is due. */
+  /** The work builds nothing, the project names no check, or the person lets none of these run, which are all that is due. */
   | { readonly kind: 'notAsked'; readonly refused?: readonly string[] }
   | { readonly kind: 'passed' }
   /** The newest run of this command did not end with 0. `null` where it was ended before it gave a code. */
@@ -74,10 +74,10 @@ export const lastPassOf = (lines: readonly LogLine[], command: string): { readon
     .flatMap((line) => (isOfKind(line, 'gateRan') ? line.commands.map((ran) => ({ ...ran, commit: line.commit })) : []))
     .findLast((ran) => ran.command === command && ran.exitCode === 0)
 
-/** What is due of these commands. `gate` runs none the person said no to in this conversation, so nothing waits for one. */
+/** What is due of these commands. Nothing waits for one that `gate` does not run, by a no or a permission rule of the person's. */
 async function dueOf($: EngineInterface, scope: Scope, commands: readonly string[]): Promise<GateStand> {
   const answers = await Promise.all(commands.map((command) => mayRun($, scope, command, false)))
-  const left = commands.filter((_command, index) => answers[index] !== 'refused')
+  const left = commands.filter((_command, index) => answers[index] !== 'refused' && answers[index] !== 'barred')
   return left.length === 0 ? { kind: 'notAsked', refused: commands } : { kind: 'due', commands: left }
 }
 

@@ -120,6 +120,7 @@ test('the reply names the agent, the command and how it ended, once, and says no
     [ended(1), 'it ended with exit code 1'],
     [ended(null), 'it was stopped after ten minutes, before it was done'],
     [{ kind: 'notRun', why: 'unasked' }, 'it did not run, since the person has not said yes to it'],
+    [{ kind: 'notRun', why: 'barred' }, "it did not run, since a permission rule of the person's keeps Claude from running it"],
     [
       { kind: 'notRun', why: 'refused' },
       'it did not run, since the person said no to it; the next conversation, or a changed command, asks again',

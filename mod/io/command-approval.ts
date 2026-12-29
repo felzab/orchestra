@@ -6,6 +6,7 @@ import { digestOf, entryId, timeAt } from '../core/time.ts'
 import type { Approval, JsonValue, Noting, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
+import { verdictOn } from './deny-rules.ts'
 import { look } from './holder.ts'
 import { askInParts } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
@@ -80,11 +81,11 @@ async function ask($: EngineInterface, scope: Noting, command: string): Promise<
     if (words.trim() !== '') scope.notes?.push(approvalTexts.ownWords((await maskWords($, scope, words)).text))
     return
   }
-  if (words === yes) {
-    await keepYes($, scope, shown, words)
-    return
+  for (const one of shown) {
+    if (words === no) await noteAnswer($, scope, one, true)
+    // One that cannot be stored counts in this conversation, and the next one asks again.
+    else if (!(await storeYes($, scope, one, words))) await noteAnswer($, scope, one, false)
   }
-  for (const one of shown) await noteAnswer($, scope, one, true)
 }
 
 /** Every command of the project's file, in the order they come to run. */
@@ -109,40 +110,17 @@ export async function withoutYes(
 }
 
 /**
- * Stores the yes to each of these commands for this folder, given in these words. One that is stored stands in its file
- * alone, so that whoever deletes the file takes it back. One that cannot be stored counts in this conversation, and the
- * next one asks again. It answers which are not stored, and whether a secret was taken out of the words.
+ * Stores the yes to a command for this folder, in the words of the dialog, and answers whether it could. One that is stored
+ * stands in its file alone, so that whoever deletes the file takes it back.
  */
-export async function keepYes(
-  $: EngineInterface,
-  scope: Scope,
-  commands: readonly string[],
-  words: string,
-): Promise<{ readonly unstored: readonly string[]; readonly isMasked: boolean }> {
+async function storeYes($: EngineInterface, scope: Scope, command: string, words: string): Promise<boolean> {
   const standing = await look($, scope)
-  const { text: said, isMasked } = await maskWords($, scope, words)
-  const unstored: string[] = []
-  for (const command of commands) {
-    const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
-    if (!isStored) unstored.push(command)
-    // An older no would count again once the stored yes is taken back.
-    await noteAnswer($, scope, command, isStored ? null : false)
-  }
-  return { unstored, isMasked }
-}
-
-async function storeYes(
-  $: EngineInterface,
-  scope: Scope,
-  work: string,
-  command: string,
-  words: string,
-): Promise<boolean> {
+  if (standing.kind !== 'holds') return false
   const { roots, workspace } = scope.place
   const now = await $.clock.now()
   const { text: question } = await maskWords($, scope, shownAs(command))
   const digest = await digestOf(command)
-  const policy: Policy = { words, question, work, at: timeAt(now), workspace, digest }
+  const policy: Policy = { words, question, work: standing.held.work, at: timeAt(now), workspace, digest }
   // It throws where the disk is full.
   const written = await writeJson($, scope, `${policiesFolder(roots)}/${entryId(now)}.json`, policy).catch(() => null)
   return written?.kind === 'written'
@@ -153,8 +131,10 @@ async function answerTo($: EngineInterface, scope: Scope, command: string): Prom
 }
 
 /**
- * What the person said to each of these commands as it stands: in this conversation, or by a yes stored for this folder. An
- * entry that cannot be read counts as none.
+ * What the person said to each of these commands as it stands: by a permission rule of theirs, in this conversation, or by a
+ * yes stored for this folder. An entry that cannot be read counts as none. Of Claude Code's own verdict on the command in a
+ * shell `deny` alone counts, whatever was said before: what an `ask` would ask, the dialog here asks, and its yes says that
+ * the command runs whenever the work needs it.
  */
 async function answersTo(
   $: EngineInterface,
@@ -168,7 +148,8 @@ async function answersTo(
     const { value: isRefused } = await $.state.get({ plugin: 'orchestra', key: 'refusedCommands', id })
     // A command is shown, and so can be refused, only while no yes for it is stored: a stored one is the newer word.
     const isAllowed = stored.has(await digestOf(command)) || isRefused === false
-    answers.set(command, isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
+    const isBarred = (await verdictOn($, { tool: 'Bash', input: { command } })) === 'deny'
+    answers.set(command, isBarred ? 'barred' : isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
   }
   return answers
 }

@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
-import { keepYes, mayRun } from '../mod/io/command-approval.ts'
+import { mayRun } from '../mod/io/command-approval.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -168,15 +168,31 @@ test('a no holds for each command that was shown until its text changes, and is 
   expect(await folder.ask(install)).toEqual('allowed')
 })
 
-test('a yes that is taken back brings the question again, also where a no came before it', async () => {
-  const folder = folderOf({ 'tree.setup': install }, saying('Do not run it'))
-  expect(await folder.ask(install)).toEqual('refused')
-  await keepYes(folder.$, await makeScope(folder.$, run), [install], 'Yes, run it.')
+test('a yes that is taken back brings the question again', async () => {
+  const folder = folderOf({ 'tree.setup': install }, saying('Run it'))
   expect(await folder.ask(install)).toEqual('allowed')
   const call = callOf('rule', 'coordinator', { words: 'Ask me again first.', withdraw: install })
   expect((await answerCall(folder.$, makeRegistry(folder.$), call, run)).exitCode).toBe(0)
   await folder.ask(install)
   expect(folder.shown.length).toEqual(2)
+})
+
+test("a command goes by the person's rules on the shell first: one they deny is in no dialog and runs with no yes, and one they are asked about has the dialog's", async () => {
+  const folder = folderOf(all, saying('Run it'), { files: { [`${data}/policies/y.json`]: yesTo({}) } })
+  const asked: string[] = []
+  const verdicts: Readonly<Record<string, 'deny' | 'ask'>> = { [install]: 'deny', 'pnpm test': 'deny', 'pnpm build': 'ask' }
+  Object.assign(folder.$.tool, {
+    check: ({ tool, input }: { readonly tool: string; readonly input: { readonly command: string } }) => {
+      asked.push(`${tool} ${input.command}`)
+      return Promise.resolve({ decision: verdicts[input.command] })
+    },
+  } satisfies Calls['tool'])
+  expect([await folder.ask('pnpm build'), await folder.ask('pnpm test'), await folder.ask(install)]).toEqual(['allowed', 'barred', 'barred'])
+  expect(folder.shown.map(commandsIn)).toEqual(['- pnpm build'])
+  expect(new Set(asked)).toEqual(new Set([`Bash ${install}`, 'Bash pnpm test', 'Bash pnpm build']))
+  // A session without the tool runs no command by orchestra either.
+  Object.assign(folder.$.tool, { check: failing('no tool named "Bash" in this session') } satisfies Calls['tool'])
+  expect(await folder.ask('pnpm build')).toBe('barred')
 })
 
 test('no answer and words of the person count neither as a yes nor as a no', async () => {

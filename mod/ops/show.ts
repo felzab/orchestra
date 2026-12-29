@@ -57,7 +57,7 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
   const { items } = content
   const masked = [fields.length === 0 ? null : secretStrings.notKept, fault]
 
-  const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, items))
+  const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, call, items))
   const ofEntries = await step(showSteps.readEntries, () => judgeEntries($, call, items))
   if ('kind' in ofEntries) return ofEntries
   const alike = findAlike(items, (file) => pictures.get(file)?.digest)
@@ -78,6 +78,7 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
 /** The pictures of the items by their paths, each file read once, and what is wrong with them. */
 async function readPictures(
   $: EngineInterface,
+  call: Call,
   items: readonly PageItem[],
 ): Promise<{ readonly faults: readonly string[]; readonly pictures: ReadonlyMap<string, Picture> }> {
   const placed = items
@@ -86,7 +87,7 @@ async function readPictures(
   const pictures = new Map<string, Picture>()
   const whys = new Map<string, string>()
   for (const path of new Set(placed.map(({ file }) => file))) {
-    const read = await readPicture($, path)
+    const read = await readPicture($, call, path)
     if (read.kind === 'picture') pictures.set(path, read)
     else whys.set(path, read.why)
   }

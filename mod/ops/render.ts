@@ -6,10 +6,12 @@ import { isFromPerson } from '../core/holder.ts'
 import { capturesFolder, sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
 import { findLiveSession } from '../io/at-hand.ts'
-import { ruleFor } from '../io/deny-rules.ts'
-import { judgeFile } from '../io/file-rules.ts'
+import { verdictOn } from '../io/deny-rules.ts'
+import { verdictOnRead } from '../io/file-rules.ts'
+import { askInParts } from '../io/long-question.ts'
 import { addressOf, type Browser, type BrowserFound, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
 import { reach } from '../io/store.ts'
+import { maskWords } from '../io/words.ts'
 import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { renderSteps, renderTexts } from '../text/render.ts'
@@ -145,18 +147,34 @@ async function findFolder($: EngineInterface, call: Call): Promise<string | Outc
 }
 
 /**
- * The address itself, or the outcome that ends the call where the person's rules bar Claude from it. One of this computer
- * is not asked about, so that a rule against the web leaves the project's own pages.
+ * The address itself, or the outcome that ends the call where Claude may not open it. One of this computer is not asked
+ * about, so that a rule against the web leaves the project's own pages.
  */
 async function findPage($: EngineInterface, call: Call, view: string): Promise<string | Outcome> {
   const { hostname, pathname } = new URL(view)
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
-    const { decision, rule } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
-    if (decision === 'deny') return refuse(renderTexts.barred(view))
-    // Without a rule Claude Code gives `ask` for each address no rule names.
-    if (decision === 'ask' && rule !== undefined && !isFromPerson(call.origin)) return refuse(renderTexts.asksToOpen(view))
-  }
-  return undrawn(pathname) ?? view
+  const isHere = ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  return (isHere ? null : await barOn($, call, view)) ?? undrawn(pathname) ?? view
+}
+
+/**
+ * What keeps Claude from opening an address elsewhere, or `null`. Where Claude Code would ask the person, they are asked here,
+ * and their answer holds for the site in this conversation. Nobody has to be asked about what they typed.
+ */
+async function barOn($: EngineInterface, call: Call, view: string): Promise<Outcome | null> {
+  const verdict = await verdictOn($, { tool: 'WebFetch', input: { url: view, prompt: '' } })
+  if (verdict === 'deny') return refuse(renderTexts.barred(view))
+  if (verdict === 'allow' || isFromPerson(call.origin)) return null
+  const { href, hostname } = new URL(view)
+  const answer = { plugin: 'orchestra', key: 'openedSites', id: hostname } as const
+  const { value: known } = await $.state.get(answer)
+  if (known !== undefined) return known ? null : refuse(renderTexts.saidNo(hostname))
+  const { yes, no } = renderTexts
+  const asked = await askInParts($, { ...renderTexts.mayOpen(href, hostname), options: [yes, no], no })
+  const words = 'words' in asked ? asked.words : ''
+  if (words.trim() === '') return refuse(renderTexts.asksToOpen(view))
+  if (words !== yes && words !== no) return refuse(renderTexts.ownWords(view, (await maskWords($, call, words)).text))
+  await $.state.set(answer, words === yes)
+  return words === yes ? null : refuse(renderTexts.saidNo(hostname))
 }
 
 /**
@@ -170,33 +188,13 @@ function undrawn(path: string): Outcome | null {
 
 /** The address of a local file, or the outcome that ends the call. The browser would open what Claude may not read. */
 async function findFile($: EngineInterface, call: Call, view: string): Promise<string | Outcome> {
+  const verdict = await verdictOnRead($, call, view)
+  if (verdict !== 'allow') return refuse(verdict === 'deny' ? renderTexts.denied(view) : renderTexts.asks(view))
   const path = await spellOrNull($, view)
-  const rules = await rulesOn($, call, path === null ? [view] : [...new Set([view, path])])
-  if (rules.includes('deny')) return refuse(renderTexts.denied(view))
-  // No tool of a mod's draws Claude Code's question, and nobody has to be asked about what they typed.
-  if (rules.includes('ask') && !isFromPerson(call.origin)) return refuse(renderTexts.asks(view))
   const stat = path === null ? null : await reach($, path, $.fs.stat(path))
   if (stat?.kind === 'unreadable') return endUnreadable(stat.file)
   if (path === null || stat?.kind !== 'found' || stat.value.kind !== 'file') return { kind: 'failed', text: renderTexts.noFile(view) }
   return undrawn(path) ?? addressOf(path)
-}
-
-/**
- * What the person's rules say of a file, by the path that was asked for and by the one it leads to, as Claude Code's own do
- * (https://code.claude.com/docs/en/permissions, "How rules match a symlinked path"), and where it is a copy in an agent's
- * tree, of the original.
- */
-async function rulesOn(
-  $: EngineInterface,
-  call: Call,
-  paths: readonly string[],
-): Promise<readonly ('deny' | 'ask' | null)[]> {
-  const found: ('deny' | 'ask' | null)[] = []
-  for (const path of paths) {
-    const copy = await judgeFile($, call, { tool: 'Read', path, isWrite: false, agentId: call.agentId })
-    found.push(await ruleFor($, 'read', path), copy?.decision ?? null)
-  }
-  return found
 }
 
 function tell(picture: Picture, { name, system }: Browser, scheme: Scheme | undefined): string {
