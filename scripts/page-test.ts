@@ -11,7 +11,7 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
@@ -469,7 +469,9 @@ if (system === 'windows' && process.env.MSYSTEM === undefined) throw new Error('
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
 const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer)\w*|['"](touch|pointer)\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
-const folder = mkdtempSync(join(tmpdir(), 'orchestra-page-'))
+// By its real name: Windows can give a short one, such as RUNNER~1, and a Mac a link, and Claude Code then takes the pictures
+// for files outside the project.
+const folder = mkdtempSync(join(realpathSync.native(tmpdir()), 'orchestra-page-'))
 let missed = forbidden.length
 try {
   const file = join(folder, 'page.html')
