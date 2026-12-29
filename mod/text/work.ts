@@ -1,6 +1,7 @@
 // What `begin` and `open` say of a work.
 import type { Level, Work } from '../core/work.ts'
 import { awayTexts } from './away.ts'
+import { counted } from './words.ts'
 
 /** A moment on this computer's clock, for the middle of a sentence. */
 export function moment(at: string): string {
@@ -40,6 +41,9 @@ export const workTexts = {
     (work.stoppedAt === null ? '' : 'They stopped it, and open lifts that stop. ') +
     (isCutOff ? 'Its check was cut off before it answered, so another goes out once all is built. ' : '') +
     `To go on with it, call open with "${work.name}" in work.`,
+  /** Of a page of questions, for whoever takes the work up and behind a compaction, where nothing else names it. */
+  pageWaits: ({ title, count, at }: { readonly title: string; readonly count: number; readonly at: string }): string =>
+    `The page "${title}" at ${at} waits for ${counted(count, 'answer')} of theirs. Ask none of its questions anywhere else, and build no other page meanwhile.`,
   goesOnWaiting: (names: readonly string[]): string => `These works go on waiting here: ${quoted(names)}.`,
   isOpenHere: (name: string): string =>
     `The work "${name}" is open in this conversation. Where their words change it, call open with "${name}" in work and wish at true.`,

@@ -6,7 +6,7 @@ import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, withWorks, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
@@ -29,6 +29,12 @@ test('a work that waits is named with the file of the answers, and of several no
   expect(await two.say({ work: 'shop' })).toContain('The work "shop" waits here')
   expect(await begin(two.$, { work: 'old' })).toEqual({ isDone: false, text: workTexts.notWaiting('old', ['till', 'shop']) })
   expect(await folder([]).say()).toBe(workTexts.noneWaits)
+})
+
+test('whoever takes up a work whose page waits for the person is told so, to ask none of it anew', async () => {
+  const page = { title: 'The shop', count: 1, at: 'https://claude.ai/artifact/k3f2' }
+  const { say } = folder([{ conversations: ['another'], workedAt: ago(9) }], pageThatWaits)
+  expect((await say()).split('\n')).toContain(workTexts.pageWaits(page))
 })
 
 test('a check that was cut off is said, and one that still runs is not', async () => {
