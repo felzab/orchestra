@@ -237,8 +237,6 @@ export const statusTexts = {
   health: 'Health:',
   versions: (plugin: string, claudeCode: string, system: string): string =>
     `- Versions: orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
-  tooOld: (version: string, floor: string): string =>
-    `- Claude Code ${version} is older than ${floor}, the first release orchestra works with. Update Claude Code.`,
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
   toolRefused: (operation: string, reason: string): string =>
     `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
