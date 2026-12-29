@@ -12,7 +12,7 @@
 // where a handler goes on by itself, `onward` marks it for `guard`.
 import type { Register } from 'claude-code'
 import { ownPlugin } from './core/names.ts'
-import { allowReads, refuseDenied } from './events/allow.ts'
+import { allowOwn, refuseDenied } from './events/allow.ts'
 import { takeDialog } from './events/answers.ts'
 import { refusePermission, tellNothingRuns } from './events/away.ts'
 import { drawButton } from './events/button.ts'
@@ -28,7 +28,7 @@ import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from './events/se
 import { judgeCommand } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
-import { noteWeek, tellWeek } from './events/week.ts'
+import { noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
@@ -149,7 +149,7 @@ export const register: Register = (on) => {
   on('turn.complete', async ($, e, next) => {
     const place = { event: 'turn.complete', agentId: e.agentId }
     await guard($, place, next.signal, async () => {
-      await orFault($, place, () => tellWeek($, e))
+      await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })
     return next(e)
@@ -204,8 +204,8 @@ export const register: Register = (on) => {
     await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
   })
 
-  on('tool.check', { tool: /^(?:Read|Grep|Glob)$/ }, async ($, e, next) => {
-    return guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => allowReads($, e, onward(next)))
+  on('tool.check', { tool: /^(?:Read|Grep|Glob|Bash|PowerShell)$/ }, async ($, e, next) => {
+    return guard($, { event: 'tool.check', agentId: e.agentId }, next.signal, () => allowOwn($, e, onward(next)))
   }).catch(async ($, e, next) => {
     await afterFault($, { event: 'tool.check', agentId: e.agentId }, next.error)
   })
@@ -222,7 +222,7 @@ export const register: Register = (on) => {
   })
 
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    return guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => takeDialog($, e, onward(next)))
+    return guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => takeDialog($, e, onward(next), next.origin.plugin))
   }).catch(async ($, e, next) => {
     await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
   })

@@ -30,7 +30,7 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   gateAt: null,
   gateSeconds: null,
   settings: {},
-  mayUseCredits: false,
+  mayUseCredits: null,
   awaySince: null,
   told: [],
   stoppedAt: null,

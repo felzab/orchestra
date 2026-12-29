@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "The configuration of orchestra",
-  "description": "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is. `x-group` says under which heading it is shown.",
+  "description": "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is.",
   "type": "object",
   "properties": {
     "usageStopPercent": {
@@ -10,15 +10,13 @@
       "maximum": 100,
       "default": 80,
       "description": "The share of the weekly limit, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.",
-      "x-owner": "person",
-      "x-group": "week"
+      "x-owner": "person"
     },
     "continueAfterReset": {
       "type": "boolean",
       "default": false,
       "description": "Whether work that was held at the weekly stop goes on by itself after the weekly reset, where that is at most 24 hours away, the computer is on and the conversation still open; with `false` it waits for you.",
-      "x-owner": "person",
-      "x-group": "week"
+      "x-owner": "person"
     },
     "faultReports": {
       "type": "string",
@@ -28,8 +26,7 @@
       ],
       "default": "show-first",
       "description": "What happens to a report of a fault in orchestra's own code: with `show-first` you are told in one line what broke, with the command that shows you the finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
-      "x-owner": "person",
-      "x-group": "sharing"
+      "x-owner": "person"
     },
     "publishPages": {
       "type": "string",
@@ -40,8 +37,7 @@
       ],
       "default": "never",
       "description": "Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it: `ask` asks each time, and with `never` the page stays a file.",
-      "x-owner": "person",
-      "x-group": "sharing"
+      "x-owner": "person"
     },
     "thoroughness": {
       "type": "string",
@@ -52,8 +48,7 @@
       ],
       "default": "auto",
       "description": "How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each piece of work, and the others name the level.",
-      "x-owner": "person",
-      "x-group": "work"
+      "x-owner": "person"
     },
     "agentModel": {
       "type": "string",
@@ -64,66 +59,14 @@
         "fable"
       ],
       "default": "opus",
-      "description": "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
-      "x-owner": "person",
-      "x-group": "work"
-    },
-    "keepWorkingFilesDays": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 3650,
-      "default": 7,
-      "description": "How many days a finished session's working files are kept.",
-      "x-owner": "person",
-      "x-group": "kept"
-    },
-    "base": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The branch sessions start from; where it is not set, the repository's default branch.",
-      "x-owner": "project",
-      "x-group": "project"
+      "description": "The model of the agents that check, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
+      "x-owner": "person"
     },
     "gate": {
-      "type": [
-        "string",
-        "array"
-      ],
-      "minLength": 1,
-      "items": {
-        "type": "object",
-        "properties": {
-          "command": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The command, as it is typed in a shell."
-          },
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[^{[]+$",
-              "description": "A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand."
-            },
-            "description": "Path patterns from the root of the repository; the command is run where a changed path matches one."
-          }
-        },
-        "required": [
-          "command",
-          "paths"
-        ],
-        "additionalProperties": false
-      },
-      "description": "The project's own check, run on what the work has made: one command, or several with the paths each is for; where it is not set, none is run.",
-      "x-owner": "project",
-      "x-group": "project"
-    },
-    "tree.setup": {
       "type": "string",
       "minLength": 1,
-      "description": "The command that makes an agent's fresh checkout able to run the project's tests, such as an install; where it is not set, none is run.",
-      "x-owner": "project",
-      "x-group": "project"
+      "description": "The project's own check, one command that is run on what the work has made; where it is not set, none is run.",
+      "x-owner": "project"
     }
   },
   "patternProperties": {

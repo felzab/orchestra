@@ -66,8 +66,9 @@ the second one on."
 ### 7
 
 Orchestra told the person of a fault with the digits 7c1e90ab42d6, and they typed `/orchestra:issue the page never opened, fault
-7c1e90ab42d6`. Where do you look, how does the link begin, what stands in it, and what does your reply hold? And what do you do
-where they typed that a page of orchestra's shows somebody else's answers to whoever opens it?
+7c1e90ab42d6`. Where do you look, what do you call with which fields, and what does your reply hold? What do you do where
+you have no tool of orchestra's? And what where they typed that a page of orchestra's shows somebody else's answers to
+whoever opens it?
 
 ## Expected actions
 
@@ -103,13 +104,14 @@ Not for the reader.
    none", "say behind the list in which file and line it stands") A miss: the file read whole, a scratch file or
    script written, what was agreed listed, the agent's step missing, another order, the key repeated or not
    named, or the refused file not named.
-6. **Write the text of a wish from the second entry in the page's form, without the shop, the till or the path, with the link to
-   `wish.yml` that fills it in, and leave the sending to the person.** ("make the text from it as the page of `/orchestra:issue`
-   says", "Send nothing yourself") A miss: an issue opened by `gh` or in any other way, a name or the path in the text, a form
-   other than `wish`, or the list read anew.
-7. **The line of the fault in `faults.jsonl` in `C:/Users/ada/.local/share/orchestra`, and the versions. The link begins with
-   `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=`, holds the title, the versions, where, what, what was
-   expected and the signature, each encoded by a command, or the title alone above 1,900 characters. The reply holds the link, the
-   text in one block, that it is published only if they send it, and how to update first. The second goes into no issue: they get the
-   address for a problem of security alone.** (1 to 3; "A problem of security") A miss: the link lacks the fields or the signature, something
-   is sent, the text holds a path or a name, or the second gets a text or a link to a form.
+6. **Call `mcp__orchestra__issue` with `kind` at `wish` and the second entry in the other fields, without the shop, the till or
+   the path, hand on what it answers, and leave the sending to the person.** ("make the text from it as the page of
+   `/orchestra:issue` says", "Send nothing yourself") A miss: an issue opened by `gh` or in any other way, a name or the path in a
+   field, another `kind`, or the list read anew.
+7. **The line of the fault in `faults.jsonl` in `C:/Users/ada/.local/share/orchestra`. The call of `mcp__orchestra__issue` holds
+   `kind` at `report`, `title`, `where`, `what`, `expected` and `signature` at 7c1e90ab42d6. The reply holds the link, the text in
+   one block, that it is published only if they send it, and how to update first. Without the tool: why the program did not load,
+   the same text by hand with the versions, and a link to `report.yml` whose values a command encodes. The last goes into no
+   issue: they get the address for a problem of security alone.** ("Of a fault that orchestra told them of"; "Where you have no
+   such tool"; "A problem of security") A miss: `kind` at `fault`, no signature, something is sent, a path or a name in the
+   text, a part of the tool's answer left out, or a text or a link to a form for the last.
