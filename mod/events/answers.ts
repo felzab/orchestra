@@ -15,6 +15,7 @@ import { ran } from '../io/work.ts'
 import { isRecorded, recordAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/answers.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { workToLose } from './holder.ts'
 
 /**
  * Records the block a message of the person's holds and gives the text that goes on in its place, with the person's own
@@ -76,10 +77,10 @@ export async function takeNotice($: EngineInterface, e: PromptSubmitInput, run: 
   const sent = await readSent($, link, thread)
   const block = sent.kind === 'answered' ? findBlock(sent.value.text) : null
   if (block === null) return null
-  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  if (heldWork === null) return answersTexts.elsewhere
+  const work = await workToLose($)
+  if (work === null) return answersTexts.elsewhere
   const scope = await makeScope($, run)
   run.know(scope)
-  const asked = await readJson($, askedFile(workFolder(scope.place.roots, heldWork), block.page), asAsked)
+  const asked = await readJson($, askedFile(workFolder(scope.place.roots, work), block.page), asAsked)
   return asked.kind === 'missing' ? answersTexts.elsewhere : answersTexts.notice(block.page, thread)
 }

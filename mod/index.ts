@@ -25,7 +25,7 @@ import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
 import { answerCompact } from './events/seam.ts'
-import { findHeldWork, registerTools } from './events/session.ts'
+import { answerLoad, lookUpWork, registerTools, takeUp } from './events/session.ts'
 import { answerShellCall } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool } from './events/tool.ts'
@@ -98,14 +98,38 @@ export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await guard($, placeAt('session.start'), next.signal, async (know) => {
       await registerTools($)
-      const scope = await makeScope($, next)
-      know(scope)
-      await findHeldWork($, scope)
+      await lookUpWork($, { signal: next.signal, budget: next.budget, know })
     })
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('session.start'), next.error)
+    return next(e)
+  })
+
+  // Claude Code itself writes the value where it gives back what the transcript held: ahead of `session.start` in a new
+  // process, and within one once the conversation has its new id.
+  on('state.set', { plugin: 'orchestra', key: 'heldWork' }, async ($, e, next) => {
+    if (next.origin.plugin !== 'engine') return next(e)
+    const value = await guard($, placeAt('state.set'), next.signal, async (know) => {
+      const scope = await makeScope($, next)
+      know(scope)
+      return takeUp($, scope, e.value)
+    })
+    return next({ ...e, value })
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('state.set'), next.error)
+    return next(e)
+  })
+
+  on('session.load', async ($, e, next) =>
+    guard($, placeAt('session.load'), next.signal, (know) =>
+      answerLoad($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('session.load'), next.error)
     return next(e)
   })
 

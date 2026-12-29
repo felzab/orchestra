@@ -1,13 +1,12 @@
-// The start of a session.
-import type { EngineInterface } from 'claude-code'
+// The start of a session, and a conversation that is taken up again, branched or rewound.
+import type { EngineInterface, SessionLoadInput, SessionLoadResult } from 'claude-code'
 import { messageOf, refusedCallIn } from '../core/fault.ts'
-import type { Work } from '../core/records.ts'
-import type { Scope } from '../core/types.ts'
+import type { GoingOn, Run, Scope } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { markGone, readHeld } from '../io/holder.ts'
+import { keepWork, markGone, readHeld } from '../io/holder.ts'
 import { setOffered } from '../io/offered.ts'
 import { noteRefusedTools, type RefusedTool } from '../io/refused-tools.ts'
-import { findWorks } from '../io/works.ts'
+import { makeScope } from '../io/scope.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
 
 // The tools
@@ -16,6 +15,9 @@ import { hasTool, makeRegistry } from '../ops/registry.ts'
  * Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. None is
  * marked `isConcurrencySafe`, so Claude Code runs two calls of one message one after the other, which spares
  * `gate` a queue of its own.
+ *
+ * It is done at the start, though a plain chat is offered none: the first request behind a typed page leaves out the name
+ * of a tool that was registered only then (docs/platform.md, "What orchestra must not do").
  */
 export async function registerTools($: EngineInterface): Promise<void> {
   const found: RefusedTool[] = []
@@ -36,40 +38,52 @@ export async function registerTools($: EngineInterface): Promise<void> {
 // The work this conversation holds
 
 /**
- * Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. `/resume`,
- * `/branch` and `/clear` in a running Claude Code raise none, so there a typed `start` finds the work again:
- * https://code.claude.com/docs/en/plugins/mods/interface
+ * Run at each `session.start`. A new conversation, which has no transcript yet, holds no work, and one whose transcript
+ * held it has it back by now, so neither is looked up. Any other is, since the transcript can lack a work that the folder's
+ * file gives it: Claude Code keeps a value with a turn, and a typed command that opened the work may have had none.
  */
-export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
-  const file = await readHeld($, scope)
-  // Nobody works in a folder without one, so a chat there does not wait until the record of every work has been read.
-  if (file.kind === 'missing') {
-    await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
-    return
-  }
-  const { items } = await findWorks($, scope)
-  const { conversation } = scope.place
-  // Where the file names this conversation, that work is the one. A conversation that went back to an earlier work keeps
-  // its old moment there, so the moments decide among the rest alone.
-  const held = file.kind === 'found' && file.value.conversation === conversation ? file.value.work : null
-  const work = held ?? lastWorkOf(items, conversation)?.name ?? null
-  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
-  const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
-  if (held === null) return
-  // Behind a recorded end too, since the person answers the closing message here.
-  await setOffered($, true)
-  // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
-  if (isLive) await markGone($, scope, held)
+export async function lookUpWork($: EngineInterface, run: Run): Promise<void> {
+  const { value } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (value !== undefined) return
+  const { transcriptPath } = await $.session.info()
+  if (transcriptPath === '' || !(await $.fs.exists(transcriptPath))) return
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const work = await takeUp($, scope, null)
+  if (work !== null) await keepWork($, work)
 }
 
-/** The work a conversation went on with last, or `null`. */
-export function lastWorkOf(works: readonly Work[], conversation: string): Work | null {
-  const since = ({ sessions }: Work): number =>
-    Math.max(
-      ...sessions.flatMap(({ conversations }) =>
-        conversations.filter(({ id }) => id === conversation).map((own) => Date.parse(own.since)),
-      ),
-    )
-  const own = works.filter((work) => since(work) > -Infinity)
-  return own.reduce<Work | null>((last, work) => (last === null || since(work) > since(last) ? work : last), null)
+/**
+ * The work of a conversation that is taken up again or branched. `kept` is what its transcript held, or `null` for none.
+ *
+ * The folder's file decides. Where it names this conversation, the work named there is the one, also once it has ended,
+ * since the person answers the closing message here. The conversation is offered the tools then, and goes on, maybe in a
+ * new process, in which no agent of the old one runs. Where it names another, or cannot be read, `kept` stays, by which
+ * `stepBack` tells the person where the work goes on. A branch is such a conversation, since it has an id of its own.
+ */
+export async function takeUp($: EngineInterface, scope: Scope, kept: string | null): Promise<string | null> {
+  const held = await readHeld($, scope)
+  if (held.kind === 'missing') return null
+  if (held.kind === 'unreadable' || held.value.conversation !== scope.place.conversation) return kept
+  const { work } = held.value
+  await setOffered($, true)
+  await markGone($, scope, work)
+  return work
+}
+
+/**
+ * Whatever puts another conversation in this one's place. A rewind goes on with the same one, and changes what was said
+ * and not who holds the folder. But Claude Code empties a value that was kept behind the point it goes back to, so the
+ * work is kept again.
+ */
+export async function answerLoad(
+  $: EngineInterface,
+  e: SessionLoadInput,
+  run: GoingOn<SessionLoadInput, SessionLoadResult>,
+): Promise<SessionLoadResult> {
+  const { value: work = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  const loaded = await run.goOn(e)
+  const isRewound = e.id !== undefined && e.messages !== undefined && loaded.skip === undefined
+  if (isRewound && work !== null) await keepWork($, work)
+  return loaded
 }

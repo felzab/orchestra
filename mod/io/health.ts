@@ -3,7 +3,7 @@
 // Its parts stand side by side: one that cannot be found out says so, and the others are printed all the same.
 import type { EngineInterface } from 'claude-code'
 import { messageOf } from '../core/fault.ts'
-import { countFaults, releaseIn, isOlder } from '../core/health.ts'
+import { countFaults } from '../core/health.ts'
 import { issuesFolder, logFolder, policiesFolder, workFolder, writtenFolder } from '../core/paths.ts'
 import { asIssue, asPolicy, asWaitingEntry, asWrittenThing, type Work } from '../core/records.ts'
 import type { Form, Gathered, Scope, Unreadable } from '../core/types.ts'
@@ -12,7 +12,6 @@ import { statusTexts } from '../text/status.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
-import { readManifest } from './manifest.ts'
 import { refusedTools } from './refused-tools.ts'
 import { isSandboxed } from './sandbox.ts'
 import { readEntries, readLines } from './store.ts'
@@ -66,11 +65,7 @@ async function partOf(name: string, find: () => Promise<readonly HealthLine[]>):
 
 async function describeVersions($: EngineInterface): Promise<readonly HealthLine[]> {
   const { plugin, claudeCode, system } = await readVersions($)
-  const lines = [of('version')(statusTexts.versions(plugin, claudeCode, system))]
-  const { engines } = await readManifest($)
-  const floor = releaseIn(engines?.['claude-code'] ?? '')
-  if (floor !== null && isOlder(claudeCode, floor)) lines.push(of('unusable')(statusTexts.tooOld(claudeCode, floor)))
-  return lines
+  return [of('version')(statusTexts.versions(plugin, claudeCode, system))]
 }
 
 async function describeRefusals($: EngineInterface): Promise<readonly HealthLine[]> {

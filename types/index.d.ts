@@ -1,6 +1,6 @@
 // The values the mod keeps in `$.state`, each declared here under the plugin's name, or `claude plugin validate` fails.
-// They outlive a reload of the mod and are empty after `--resume`, `/resume` and `/clear`. Claude Code finds this file by
-// its place:
+// They outlive a reload of the mod. After `--resume`, `/resume`, `/branch` and `/clear` they are empty, but for the work a
+// conversation holds, which comes back with its transcript. Claude Code finds this file by its place:
 // https://code.claude.com/docs/en/plugins/mods/reference, "Files"
 
 /** A yes to the question whether to go on in a folder where another conversation works. It counts for that one alone. */
@@ -55,7 +55,10 @@ declare module 'claude-code' {
     orchestra: {
       /** Whether this conversation is offered orchestra's tools and agents. */
       offered: boolean
-      /** The work this conversation holds or held, `null` for none. */
+      /**
+       * The work this conversation holds or held, `null` for none. It is kept in the transcript, so a branch has it too,
+       * which holds nothing: only the folder's file says who does.
+       */
       heldWork: string | null
       typedStart: TypedStart | null
       /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */

@@ -6,7 +6,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Call, JsonObject, Outcome } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { findHeldWork } from '../mod/events/session.ts'
+import { takeUp } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { recordFault } from '../mod/io/fault.ts'
 import { countsAsTyped, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
@@ -221,6 +221,20 @@ test('the person and the model read once which agents of which work orchestra st
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
+test('the agents of whoever holds the folder go on in a branch, and their ends are written down', async () => {
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  const branch = await started({ conversation: 'branch', files: old.files, listed: bothRun() })
+  branch.state.set('heldWork', await takeUp(branch.$, branch.scope, 'shop'))
+  await branch.turn()
+  expect([branch.stops, branch.shown]).toEqual([[], [goesOn('another conversation')]])
+  await endOf(branch.$, 'a1')
+  expect(statesIn(branch)).toEqual(['stopped', 'running'])
+  // Once the branch has taken the folder over, the other agent works for it.
+  await takeFolder(branch.$, branch.scope, 'shop')
+  await endOf(branch.$, 'a2')
+  expect(statesIn(branch)).toEqual(['stopped', 'stopped'])
+})
+
 test('a typed start that still counts and a plain chat stop nobody', async () => {
   const starting = await holding({ files: agentFiles(), listed: bothRun() })
   starting.takeOver('Booking 2')
@@ -246,7 +260,7 @@ test('a conversation taken up in a new process sets its agents to stopped, as no
   const before = await holding({ files: agentFiles(), listed: bothRun() })
   expect(statesIn(before)).toEqual(['running', 'running'])
   const old = await started({ files: before.files })
-  await findHeldWork(old.$, old.scope)
+  expect(await takeUp(old.$, old.scope, 'shop')).toBe('shop')
   expect(statesIn(old)).toEqual(['stopped', 'stopped'])
   expect(old.shown).toEqual([])
 })

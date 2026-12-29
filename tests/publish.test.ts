@@ -12,7 +12,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { showPublishTexts as texts } from '../mod/text/show-publish.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, held, makeCaller, me, run, worked } from './caller.ts'
 import { standIn } from './engine.ts'
 
 type Files = Readonly<Record<string, string>>
@@ -370,6 +370,12 @@ test('a notice of answers names the one call that asks for them, and any other n
     one.state.set('heldWork', heldWork)
     expect([heldWork, await hear(notice)]).toEqual([heldWork, wanted])
   }
+  // A branch knows the work, and the conversation it came from holds it.
+  const branch = await sentDesk([answersTexts.yes], '1 fits', owner, false)
+  branch.state.set('heldWork', 'shop')
+  branch.files.set(held, JSON.stringify({ conversation: 'before', title: null, work: 'shop' }))
+  const text = noticeOf(branch.thread, branch.link)
+  expect((await takePrompt(branch.$, { text, wait: false, origin: { kind: 'task-notification' } }, run))?.text).toBe(answersTexts.elsewhere)
 
   one.account.threads.other = { text: 'Make the header smaller', ...owner }
   expect(await hear(noticeOf('other', one.link))).toBeNull()

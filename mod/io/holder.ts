@@ -26,6 +26,14 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
   return readJson($, heldFile(scope.place), asHeld)
 }
 
+/**
+ * Notes which work this conversation holds, in its transcript too: Claude Code gives it back where the conversation is
+ * taken up again or branched, and there `takeUp` in mod/events/session.ts holds it against the folder's file.
+ */
+export async function keepWork($: EngineInterface, work: string): Promise<void> {
+  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work, { lasts: 'transcript' })
+}
+
 // Who typed a call
 
 /**
@@ -234,7 +242,7 @@ export async function takeFolder(
     if (written.kind !== 'written') return written
     if (note !== null) scope.notes?.push(note)
   }
-  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
+  await keepWork($, work)
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   // A set-up touches no folder, and it ends with its turn.
   if (typed?.page === 'start') await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)

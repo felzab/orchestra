@@ -42,7 +42,7 @@ type Extra = Readonly<Partial<Record<'session' | 'settings' | 'tool', object>>>
 
 /** The made-up `$` with what `status` asks for beside the files, and what a test changes in it. */
 function makeStatus(files: Files = {}, env: Files = {}, extra: Extra = {}): Engine {
-  const manifest = '{"version":"1.0.0","engines":{"claude-code":">=2.1.347"}}'
+  const manifest = '{"version":"1.0.0"}'
   const engine = makeEngine({
     now,
     conversation: me,
@@ -839,13 +839,11 @@ test('what the person reads of agents that ended or wait, of another conversatio
   }
 })
 
-test('a file or a version with a fault is still named to the person', async () => {
-  const older = { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }
+test('a file with a fault is still named to the person', async () => {
   const cut = { [`${data}/policies/b.json`]: '{"id": "b", "wor' }
-  const lines = (await printStatus(makeStatus(cut, {}, older), 'person', true)).split('\n')
+  const lines = (await printStatus(makeStatus(cut), 'person', true)).split('\n')
   expect(lines.slice(0, 3)).toEqual([statusTexts.noWork, '', statusTexts.health])
   expect(lines.slice(3).map((line) => line.slice(0, 40))).toEqual([
-    '- Claude Code 2.1.346 is older than 2.1.347',
     `- ${data}/policies/b.json cannot be read`,
   ].map((line) => line.slice(0, 40)))
 })
@@ -853,10 +851,6 @@ test('a file or a version with a fault is still named to the person', async () =
 // The health block: each line stands where its cause does, and nowhere else
 
 const causes: Readonly<Record<string, { readonly line: string; readonly plant: () => Promise<Engine> | Engine }>> = {
-  'a release below the floor': {
-    line: '- Claude Code 2.1.346 is older than 2.1.347, ',
-    plant: () => makeStatus({}, {}, { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }),
-  },
   'a tool that was refused': {
     line: '- Claude Code did not take the tool "begin", ',
     plant: async () => {
@@ -1032,8 +1026,8 @@ test('the health block names the versions and both folders, and no other variabl
 })
 
 test('a release is compared number by number', () => {
-  expect(isOlder('2.1.99', '2.1.347')).toBe(true)
-  expect(isOlder('2.1.347-dev.20260920', '2.1.347')).toBe(false)
-  expect(isOlder('2.2.0', '2.1.347')).toBe(false)
-  expect(isOlder('unknown', '2.1.347')).toBe(false)
+  expect(isOlder('1.0.99', '1.0.347')).toBe(true)
+  expect(isOlder('1.0.347', '1.0.347')).toBe(false)
+  expect(isOlder('1.1.0', '1.0.347')).toBe(false)
+  expect(isOlder('unknown', '1.0.347')).toBe(false)
 })
