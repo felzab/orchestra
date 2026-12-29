@@ -41,8 +41,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
   const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && !(await areAgentsAtWork($))
   const isFirst = !left.told.includes('phone')
   await noteNews($, left, isLeftAlone ? ['phone', 'alone'] : ['phone'])
-  if (isLeftAlone) submit($, `${awayTexts.hasLeft} ${awayTexts.alone}`, press)
-  else await tell($, awayTexts.hasLeft)
+  if (!isLeftAlone) await tell($, awayTexts.hasLeft)
   const said = [
     isStopped ? awayTexts.goesOnStopped : (held ?? awayTexts.goesOn),
     (await hearsPrompts($)) ? awayTexts.held : awayTexts.heldQuestions,
@@ -50,6 +49,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
     isStopped ? null : (awayTexts.modes[mode] ?? null),
     isFirst ? awayTexts.phone[await findWay($)] : null,
   ]
+  if (isLeftAlone) submit($, `${awayTexts.hasLeft} ${awayTexts.alone}`, press)
   return { isDone: true, text: said.filter((one) => one !== null).join('\n\n') }
 }
 
@@ -75,8 +75,9 @@ async function tell($: EngineInterface, text: string): Promise<void> {
 }
 
 /**
- * Begins a turn with this text. Behind a turn that the person stopped Claude Code drops a prompt that does not name their press,
- * and it refuses one from within the handler of a command: "it would wait on the turn this hook is holding".
+ * Begins a turn with this text, as the last step of an answer. Behind a turn that the person stopped Claude Code drops a prompt
+ * that does not name their press. It refuses one while the handler of a command still runs, "it would wait on the turn this hook
+ * is holding", and the timer fires before the next answer of Claude Code's to that handler.
  */
 function submit($: EngineInterface, text: string, press: Press | undefined): void {
   if (press !== undefined) void send($, text, press.label)

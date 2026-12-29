@@ -112,9 +112,30 @@ test('where Claude Code brings no permission prompt to orchestra the answer says
 
 test('whoever leaves while nothing runs sets the work going, and else Claude reads of it', async () => {
   const typed = sit({ work: {} })
-  await leave(typed.$)
-  // Claude Code refuses a prompt from within the handler of a command.
-  expect(typed.submitted).toEqual([])
+  // Claude Code refuses a prompt while the handler of a command still runs, so nothing is asked of it behind the timer.
+  const calls: string[] = []
+  const noted = standIn(typed.$, {
+    clock: {
+      after: (...args: Parameters<typeof typed.$.clock.after>) => {
+        calls.push('timer')
+        return typed.$.clock.after(...args)
+      },
+    },
+    session: {
+      surfaces: () => {
+        calls.push('surfaces')
+        return Promise.resolve([])
+      },
+    },
+    state: {
+      get: (ref: Parameters<typeof typed.$.state.get>[0]) => {
+        calls.push('state')
+        return typed.$.state.get(ref)
+      },
+    },
+  })
+  await leave(noted)
+  expect([calls.at(-1), calls.includes('surfaces'), typed.submitted]).toEqual(['timer', true, []])
   await settle(typed.$)
   expect([typed.submitted, typed.consents, typed.appended]).toEqual([[alone], [undefined], []])
 
