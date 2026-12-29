@@ -200,18 +200,19 @@ case $2 in
     done
     ;;
   render)
-    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/page.html"
     expect 0 open "$folder" first
+    # Both pages stand in the session's own folder, since Claude Code would ask the person about a file elsewhere.
+    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/work/page.html"
     # Only the conversation whose session is open has a folder for pictures.
-    picture() { run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c; }
+    picture() { run "$folder" "/orchestra:do render view=\"$folder/work/page.html\" widths=[390,1280]" -c; }
     late='had not finished after 20 seconds'
     # On a computer that has just been set up the first picture can take longer, and `render` then says to call it again.
     if ! picture; then
       grep -qF "$late" "$folder/said.txt" || fail "render took no picture"
       expect 0 picture
     fi
-    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/endless.html"
-    expect 1 run "$folder" "/orchestra:do render view=\"$folder/endless.html\" widths=[390]" -c
+    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/work/endless.html"
+    expect 1 run "$folder" "/orchestra:do render view=\"$folder/work/endless.html\" widths=[390]" -c
     grep -qF "$late" "$folder/said.txt" || fail "render did not give up the page that never ends"
     left=$(find "$folder/cache" -name 'profile-*')
     [ -z "$left" ] || fail "render left $left"
