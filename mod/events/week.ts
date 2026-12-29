@@ -13,8 +13,8 @@ export function liftWeek(): Promise<void> {
   return Promise.resolve()
 }
 
-/** Run at the end of each turn: tells the person of the stop once, and sets the timer that goes on after the reset. */
-export function tellWeek($: EngineInterface, e: TurnCompleteInput): Promise<void>
-export function tellWeek(): Promise<void> {
+/** Run at the end of each turn: sets the timer that goes on after the reset. */
+export function waitForReset($: EngineInterface, e: TurnCompleteInput): Promise<void>
+export function waitForReset(): Promise<void> {
   return Promise.resolve()
 }
