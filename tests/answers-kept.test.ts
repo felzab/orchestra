@@ -1,15 +1,18 @@
 // The person's own words as the program writes them down: whoever checks a work reads them and nothing Claude says of them.
-import type { PromptSubmitInput, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { EngineInterface, PromptSubmitInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Said } from '../types/index.d.ts'
 import { noteWords, takeDialog } from '../mod/events/answers.ts'
+import { comeBack, type Press } from '../mod/ops/away.ts'
 import { end } from '../mod/ops/end.ts'
 import { open } from '../mod/ops/open.ts'
+import { status } from '../mod/ops/status.ts'
 import { findOpenQuestions } from '../mod/io/said.ts'
 import { answerTexts } from '../mod/text/answers.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, faultsIn, inProject, makeCaller, shownIn } from './caller.ts'
-import { standIn } from './engine.ts'
+import { type Calls, standIn } from './engine.ts'
 
 /** Made up and put together as the test runs, so that no scanner takes this file for a leak. */
 const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
@@ -36,6 +39,12 @@ const ask = {
   ],
 } as unknown as ToolCallInput
 const answered = (result: unknown): ToolCallResult => ({ result })
+
+/** Lets what a timer began come to its end. */
+async function settle($: EngineInterface): Promise<void> {
+  await $.clock.sleep(0)
+  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve()
+}
 
 test('what is typed from a start on stands in the work that is opened then, and a chat without a start keeps nothing', async () => {
   const { $, says, wordsIn, state, linesOf, replies } = sit()
@@ -133,8 +142,7 @@ test('each question of a dialog stands with what came of it', async () => {
     const { $, wordsIn, linesOf } = sit({ work: {} })
     expect([what, await takeDialog($, ask, () => Promise.resolve(result), 'engine')]).toEqual([what, result])
     // What the person closes is written down behind the handler, which Claude Code may cut short there.
-    await $.clock.sleep(0)
-    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+    await settle($)
     expect([what, wordsIn()]).toEqual([what, words])
     const open = await findOpenQuestions($, 'shop')
     expect([what, open.map(({ options }) => options)]).toEqual([what, offered.slice(0, count)])
@@ -147,6 +155,57 @@ test('a question that nobody saw is open until it is answered in the same words'
   await takeDialog($, ask, () => Promise.resolve(answered({ afkTimeoutMs: 1000 })), 'engine')
   await takeDialog($, ask, () => Promise.resolve(answered({ answers: { 'Which days?': 'Monday' }, afkTimeoutMs: undefined })), 'engine')
   expect(await findOpenQuestions($, 'shop')).toEqual([])
+})
+
+test('a question kept while they were away is settled once Claude has it to put again, and only then', async () => {
+  const away = '2026-01-02T03:04:05.000Z'
+  const button = (isWorking: boolean): Press => ({ label: awayTexts.button.back, isWorking })
+  const no = () => Promise.reject(new Error('planted'))
+  const dropped = { prompt: { submit: () => Promise.resolve({ drop: 'the session was stopped' }) } }
+  const cases: readonly (readonly [string, Press | undefined, Calls, number])[] = [
+    ['typed', undefined, {}, 0],
+    ['by the button', button(false), {}, 0],
+    ['by the button within a turn', button(true), {}, 0],
+    ['typed, and the prompt is dropped', undefined, dropped, 1],
+    ['by the button, and the prompt is dropped', button(false), dropped, 1],
+    ['typed, and the prompt breaks', undefined, { prompt: { submit: no } }, 1],
+    ['by the button within a turn, and the line breaks', button(true), { session: { append: no } }, 1],
+  ]
+  // Claude Code would mask what stands in the place of this password once more.
+  const redact = (text: string) => Promise.resolve(text.replace(/(password=)\S{8,}/, '$1[REDACTED]'))
+  const secret = { ...ask, questions: [{ question: 'Is password=hunter2hunter2 right?', options: [{ label: 'Yes' }] }] } as unknown as ToolCallInput
+  const page = { at: away, by: 'page', key: 'p', question: 'Which lamp?', words: null }
+  for (const endedAt of [null, away]) {
+    for (const [what, press, calls, count] of cases) {
+      const engine = sit({ work: { awaySince: away, endedAt } })
+      engine.files.set(`${data}/works/shop/answers.jsonl`, `${JSON.stringify(page)}\n`)
+      const $ = standIn(standIn(engine.$, { session: { redact } }), calls)
+      await takeDialog($, secret, no, 'engine')
+      await engine.says('Yes, it is', { origin: { kind: 'bridge' } })
+      await comeBack($, press)
+      await settle($)
+      const open = await findOpenQuestions($, 'shop')
+      expect([what, endedAt, open.map(({ by }) => by)]).toEqual([what, endedAt, ['page', ...Array.from({ length: count }, () => 'dialog')]])
+      expect([what, (await status($)).text.includes('Is password=')]).toEqual([what, count > 0 && endedAt === null])
+      if (endedAt === null) expect([what, (await end($, { endsWork: 'It ends' })).text.includes('Is password=')]).toEqual([what, count > 0])
+    }
+  }
+})
+
+test('a question that was put again opens anew where the dialog closes by itself, and not where they close it', async () => {
+  for (const [result, count] of [
+    [answered({ afkTimeoutMs: 1000 }), 2],
+    [{ isError: true, result: "The user doesn't want to answer" }, 0],
+  ] as const) {
+    const { $ } = sit({ work: { awaySince: '2026-01-02T03:04:05.000Z' } })
+    await takeDialog($, ask, () => Promise.reject(new Error('the dialog opened')), 'engine')
+    await comeBack($)
+    await settle($)
+    expect(await findOpenQuestions($, 'shop')).toEqual([])
+    await takeDialog($, ask, () => Promise.resolve(result), 'engine')
+    await settle($)
+    expect((await findOpenQuestions($, 'shop')).length).toBe(count)
+  }
 })
 
 test("a dialog of orchestra's own and one in a plain chat are written down nowhere, and an answer that cannot be kept still arrives", async () => {
