@@ -30,7 +30,8 @@ What orchestra builds on is chosen in this order:
 | A timer that fires after the machine slept (D74) | Nothing else begins a session at the weekly reset | The person | They type `/orchestra:start` |
 | The installed Edge, its folder and its flags (D25) | Pages are rendered on a machine without another browser | The daily run. That Edge signs a new profile in, or that a page reaches the network because a browser no longer knows a flag, nobody notices | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
-| `sendToClaude` on a page, and the frame the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
+| `sendToClaude` on a page, and the frame or the notice the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame or the notice | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
+| What the page tools answer a mod (D44) | Claude gets the link by one call, and nothing documents the answers' fields | The person: no link comes, with the tools' own words | The file on the computer is used |
 | The fence that reads a shell command's text | Windows has no sandbox | Nobody by itself. With Git, `git status` shows a stray write | The write is not stopped |
 | Giving the project's hooks back to a Git that a mod starts ([Git as a mod starts it](#git-as-a-mod-starts-it)) | The declarations say only that its hooks are off | Nobody by itself | The hooks stay off, and a commit passes them over |
 | `log.showsignature=false`, which such a Git gets ([the same](#git-as-a-mod-starts-it)) | Orchestra reads the time of a commit from `git log` with no switch of its own | Nobody by itself | With that setting of the person's, a line on the signature is read as the time |
@@ -88,6 +89,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `$.state` | [Keep state][interface] |
 | `$.fs`: `rename`, `copy` and `remove` | [the declarations][types], under `fs: {` |
 | `$.tool.call`, `$.tool.check` and `$.tool.list` | [the declarations][types], under `tool: {` |
+| `$.mcp.call` | [the declarations][types], under `mcp: {` |
 | `$.command.run`, `$.plugin.root`, `$.vcs.detect` and `$.state.get` of the plugin `engine` | [the declarations][types], under `command: {`, `plugin: {`, `vcs: {` and `state: {` |
 | `$.session`: `id`, `root`, `cwd`, `info`, `version`, `turns`, `surfaces`, `messages`, `append` and `redact` | [the declarations][types], under `session: {` |
 
@@ -103,7 +105,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `timedOutAfterMs` and `backgroundTaskId` in the `Bash` tool's result | [Bash][sdk-types] |
 | The `preview` of an option in the ask tool | [Option previews (TypeScript)][sdk-input] |
 | A page published on the person's account, and the question before it | [Create an artifact, When Claude Code asks before publishing][artifacts] |
-| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability | no page; the description the page tools give of themselves |
+| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability, and the page tools `publish_files`, `declare_capabilities`, `get_artifact` and `read_comments` | no page; the description the page tools give of themselves |
 | `Esc`, `/clear` and `/resume`, and Remote Control from the phone | [Keyboard shortcuts][interactive], [Manage context within a session, Resume a session][sessions], [Start a new session from your phone or browser][remote] |
 
 ## What orchestra must not do
@@ -714,31 +716,61 @@ person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension w
 
 The sign is the tool `mcp__claude-artifacts__publish_files` in `$.tool.list()`. A signed-in terminal and the desktop app
 have it, and a headless run has not. A tool named `Artifact` is no sign: with an API key its call is refused (2.1.352 on
-Windows, 2.1.346 in WSL; in the editor extension the tools are offered, and the list was not read). Used in:
-`mod/ops/config-setup.ts`.
+Windows, 2.1.346 in WSL; in the editor extension the tools are offered, and the list was not read). A deny rule takes the
+tool off the list too, and `$.tool.check` tells the two apart: it rejects where there is no such tool, as with
+`enableArtifact: false`, and answers `deny` with the rule where one keeps it away (2.1.358 in WSL). Used in:
+`mod/io/publish.ts`, `mod/ops/config-setup.ts`.
 
 ### D38: The answers a page sends
 
-- **As a message** (2.1.352 in bypass mode): a prompt of the origin `composer` that opens with
-  `[Artifact comment sent to Claude]` and holds the text word for word between a `BEGIN` and an `END` line with the same
-  token, each line behind `> `.
-- **As a notice** (2.1.358 in the mode `default`): a prompt of the origin `task-notification` that says that a comment
-  waits on the page, without its text, and that it is not to be taken as the person's own words.
+- **As a message** (2.1.352 and 2.1.358 in the desktop app): a prompt of the origin `composer` that opens with
+  `[Artifact comment sent to Claude]`, names the page's address and the comment's thread, and holds the text word for word
+  between a `BEGIN` and an `END` line with the same token, each line behind `> `.
+- **As a notice** (2.1.358 in a terminal in the modes `default` and `auto`, and in the desktop app in `default`): a prompt
+  of the origin `task-notification` with the type `artifact-auto-react`. It names the page's address and the thread and
+  not the text, orders the model to answer in that thread, and says that a comment from the page's code is not to be taken
+  as the user's own words.
 
-What decides between the two is not known. The page tools refuse a text above 4 KiB by their own description, so the
-page copies such a one. All of it in the desktop app. Used in: `pages/decide.html`, `mod/core/comment-frame.ts`,
-`mod/text/show-publish.ts`.
+One press can reach several conversations, once as a message and once as a notice: the one that is open beside the page in
+the app, and each terminal that published the page. The two name one page by different addresses,
+`https://claude.ai/code/artifact/<id>` and `https://claude.ai/artifact/<id>`, and the thread is the same.
+
+`read_comments` gives such a comment only with its thread. Without one it answers that `read_all_comments` shows the rest
+and asks the user first. The comment comes within a tag of its own, with its special characters as they were written, and
+`author_access` is `owner` where it came from the account the page belongs to. `source` is `page` for whatever the page's
+code sent, so nothing in it says that a person pressed the button.
+
+A press that comes while a turn runs waited in the desktop app until the turn had ended, for 115 seconds over some 15 tool
+calls, while a message typed there entered the turn within a second. That is what the Agent SDK documents for a message of
+the priority `later` ([SDKUserMessage][sdk-types]); the transcript does not name the priority. No hook of a mod hears of
+such a message before: neither `session.receive` nor `prompt.submit`. One of the priority `next` raises `prompt.submit`
+behind the tool call under way, with the turn's `turnId`, and the text a mod puts in its place reaches the model in that
+turn (2.1.358 on Windows, with a stand-in for the model).
+
+The page tools refuse a text above 4 KiB by their own description, so the page copies such a one. Used in:
+`pages/decide.html`, `mod/core/comment-frame.ts`, `mod/events/answers.ts`, `mod/io/publish.ts`.
 
 ### D44: Publishing a page
 
+- **A mod publishes.** `$.mcp.call('claude-artifacts', 'publish_files', …)` with a file's `path` uploads that file, as a
+  call of Claude's does, and so does `$.tool.call` by the tool's whole name. The answer's first text is JSON with `url`,
+  `slug`, `version`, `title` and `read`, which is `owner` for a page that nobody else can open. A new page is private.
+- **A later version** needs the `slug` and the live `version` as `base_version`; a wrong one is refused with 409. It keeps
+  the address and the declaration of `comments`, which is a call of its own and makes a version too.
 - **The folder.** The page tools take a file from a folder of the session's own alone. One outside was refused without a
   question, though reading it had just been allowed; one in the scratchpad folder was published (2.1.354 in the desktop
   app).
-- **The questions.** Manual and accept-edits mode ask before the first publish and again before the declaration of
-  `comments`, which is a call of its own. Auto and bypass mode asked nothing, with a yes to publishing saved by then
-  (2.1.352).
+- **The rules.** Where Claude calls, manual and accept-edits mode ask before the first publish and again before the
+  declaration of `comments`. Auto and bypass mode asked nothing, with a yes to publishing saved by then (2.1.352). A call
+  of a mod's asked nothing in the modes default, accept-edits, dontAsk and auto, and no deny rule stops it, neither one for the tool or the server nor
+  `--disallowedTools`. `$.tool.check` says what holds: `deny` or `ask` with its `rule` for a rule of the person's, and
+  `ask` without one for the mode's own question. With `enableArtifact: false` there is no tool, and the call is rejected.
+  Not tried: plan and bypass mode, and a setting of an organisation's.
+- **No network.** A cut connection is answered at once, and one that hangs after 60 seconds. The time within `$.mcp.call`
+  does not count against the 40 seconds of a hook.
 
-Used in: `mod/io/page-file.ts`, `mod/text/show-publish.ts`.
+Seen with 2.1.358 in a terminal in WSL where no other release is named. Used in: `mod/io/page-file.ts`,
+`mod/io/publish.ts`, `mod/ops/show-publish.ts`.
 
 ### D25: Pictures by a headless browser
 
