@@ -1,7 +1,7 @@
 // A made-up `$` for a test that calls a function of mod/io/ itself. The `$` a test is handed acts as Claude Code and is no
 // engine, so this one stands in for it: files in memory, a clock that moves only by `sleep`, the state, and a dialog whose
 // answers are given beforehand. A test that needs a call more, or another answer, makes it by `standIn`.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, SessionAppendArgs } from 'claude-code'
 
 /**
  * The time of a test that calls the `$` it is handed, or that goes through many works. The first such call loads the whole
@@ -64,6 +64,10 @@ export interface Engine {
   readonly steps: string[]
   /** The lines that were logged, each with where it went. */
   readonly logged: { readonly text: string; readonly to: string }[]
+  /** The lines that were added to a conversation for the model, each with the agent whose it is. */
+  readonly appended: { readonly text: string; readonly agentId?: string }[]
+  /** The prompts that were sent. */
+  readonly submitted: string[]
   /** The next `times` writes of a path and renames onto it fail with this code, as where another program holds the file. */
   readonly holdFile: (path: string, code: 'EPERM' | 'EBUSY' | 'EACCES', times: number) => void
 }
@@ -78,6 +82,8 @@ export function makeEngine(given: Given = {}): Engine {
   const asked: string[] = []
   const steps: string[] = []
   const logged: { text: string; to: string }[] = []
+  const appended: { text: string; agentId?: string }[] = []
+  const submitted: string[] = []
   const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
   const timers = new Set<{ at: number; run: () => void }>()
@@ -258,6 +264,22 @@ export function makeEngine(given: Given = {}): Engine {
       surfaces: () => answer(() => []),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
+      append: ({ message, agentId }: SessionAppendArgs) =>
+        answer(() => {
+          const { content = [] } = message as { readonly content?: readonly { readonly text?: string }[] }
+          const text = content.map((block) => block.text ?? '').join('')
+          appended.push(agentId === undefined ? { text } : { text, agentId })
+          return { message, uuid: `row-${String(appended.length)}` }
+        }),
+      // Nothing was said yet.
+      messages: () => answer(() => []),
+    },
+    prompt: {
+      submit: ({ text }: { readonly text: string }) =>
+        answer(() => {
+          submitted.push(text)
+          return { text }
+        }),
     },
     ui: {
       ask: (question: string) =>
@@ -284,6 +306,8 @@ export function makeEngine(given: Given = {}): Engine {
     asked,
     steps,
     logged,
+    appended,
+    submitted,
     holdFile: (path, code, times) => {
       held.set(path, { code, left: times })
     },

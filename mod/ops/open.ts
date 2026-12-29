@@ -126,7 +126,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       gateAt: null,
       gateSeconds: null,
       settings: {},
-      mayUseCredits: false,
+      mayUseCredits: null,
       told: [],
       weekAt: week.kind === 'read' ? week.percent : null,
     }

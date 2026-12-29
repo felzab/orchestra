@@ -222,7 +222,7 @@ export const register: Register = (on) => {
   })
 
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    return guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => takeDialog($, e, onward(next)))
+    return guard($, { event: 'tool.call', agentId: e.agentId }, next.signal, () => takeDialog($, e, onward(next), next.origin.plugin))
   }).catch(async ($, e, next) => {
     await afterFault($, { event: 'tool.call', agentId: e.agentId }, next.error)
   })
