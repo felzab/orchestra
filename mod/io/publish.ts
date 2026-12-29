@@ -1,0 +1,132 @@
+// Claude Code's page tools, called by the program itself: a page goes onto the person's own account, and what they answered
+// there is read back. `$.mcp.call` hands over a file by its path, as a call of Claude's does, but no permission rule holds it
+// back (docs/platform.md, D44), so whoever publishes or reads asks `ruleOn` first.
+import type { EngineInterface } from 'claude-code'
+import { publishTool } from '../core/names.ts'
+import type { JsonObject } from '../core/types.ts'
+
+const server = 'claude-artifacts'
+type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact' | 'read_comments' | 'db_get' | 'db_list'
+const nameOf = (tool: Tool): string => publishTool.replace('publish_files', tool)
+
+/** What a page tool says of a page. */
+export interface Published {
+  readonly url: string
+  readonly slug: string
+  readonly version: string
+  readonly title: string
+  /** Who can open it: `owner` for the person alone. */
+  readonly read: string
+  readonly capabilities?: { readonly db?: JsonObject }
+}
+
+/** `why` is Claude Code's own words, or the server's. */
+type Answered<T> = { readonly kind: 'answered'; readonly value: T } | { readonly kind: 'failed'; readonly why: string }
+
+/** What the person set for these page tools: `missing` where the session has none, and `ask` where a rule of theirs says so. */
+export async function ruleOn($: EngineInterface, ...tools: readonly Tool[]): Promise<'missing' | 'deny' | 'ask' | 'none'> {
+  const verdicts = await Promise.all(tools.map((tool) => $.tool.check({ tool: nameOf(tool), input: {} }))).catch(() => null)
+  if (verdicts === null) return 'missing'
+  if (verdicts.some(({ decision }) => decision === 'deny')) return 'deny'
+  // An ask that names no rule is the mode's own, and what the person set for pages answers it.
+  return verdicts.some(({ decision, rule }) => decision === 'ask' && rule !== undefined) ? 'ask' : 'none'
+}
+
+const wanted = ['url', 'slug', 'version', 'title', 'read'] as const
+
+/** Asks a tool that answers with a page. Nothing documents its answer, so one that lacks a field counts as none. */
+async function askForPage($: EngineInterface, tool: Tool, input: JsonObject): Promise<Answered<Published>> {
+  const { isError, text, value } = await use($, tool, input)
+  const isPage = !isError && wanted.every((field) => typeof value[field] === 'string')
+  return isPage ? { kind: 'answered', value: value as unknown as Published } : { kind: 'failed', why: text }
+}
+
+/** The page at this link as it stands now, or `null` where there is none any more. */
+export async function findPublished($: EngineInterface, link: string): Promise<Answered<Published | null>> {
+  const found = await askForPage($, 'get_artifact', { slug: link })
+  return found.kind === 'failed' && found.why.startsWith('not found') ? { kind: 'answered', value: null } : found
+}
+
+/** Publishes the file as a new page, private to the person, or as the next version of the page `old`. */
+export function publishPage(
+  $: EngineInterface,
+  { path, title, old }: { readonly path: string; readonly title: string; readonly old: Published | null },
+): Promise<Answered<Published>> {
+  const files = [{ as: 'index.html', path }]
+  return askForPage($, 'publish_files', old === null ? { title, icon: 'check', files } : { ...liveOf(old), files })
+}
+
+/** By the server's own rule nobody but the person writes answers there or reads them, also where they share the page. */
+const capabilities = { comments: {}, db: { rules: [{ path: '', read: 'owner', write: 'owner' }] } }
+
+/**
+ * Lets the page keep the answers and send them, and says whether it can. It is a call of its own, and each later version
+ * keeps what was declared.
+ */
+export async function letItSend($: EngineInterface, page: Published): Promise<boolean> {
+  if (page.capabilities?.db !== undefined) return true
+  return !(await use($, 'declare_capabilities', { ...liveOf(page), capabilities })).isError
+}
+
+/** Names the version that is to be replaced, and those the page is shared with, without which the server refuses a change. */
+const liveOf = ({ slug, version, read, title }: Published) => ({
+  slug,
+  base_version: version,
+  ...(read === 'owner' ? {} : { shared_live: read, artifact_title: title }),
+})
+
+// What the person answered on a page, which pages/decide.html writes there
+
+/** The call that reads what the button of a round sent, for Claude where the program itself cannot. */
+export const sentCall = (link: string, round: number) => ({
+  tool: nameOf('db_get'),
+  input: { slug: link, path: `sent/${String(round)}` },
+})
+
+export interface OnPage {
+  /** The block that the button sent last, or `null` where it was not pressed yet. */
+  readonly sent: string | null
+  /** How many questions they marked or wrote at since, which counts for nothing until the button is pressed. */
+  readonly unsent: number
+}
+
+export async function readAnswers($: EngineInterface, link: string, round: number): Promise<Answered<OnPage>> {
+  const [sent, drafts] = await Promise.all([
+    use($, 'db_get', sentCall(link, round).input),
+    use($, 'db_list', { slug: link, collection: `draft-${String(round)}` }),
+  ])
+  if (sent.isError || typeof sent.value.exists !== 'boolean') return { kind: 'failed', why: sent.text }
+  const { block, at = 0 } = (sent.documents[0] ?? {}) as { readonly block?: string; readonly at?: number }
+  if (sent.value.exists && block === undefined) return { kind: 'failed', why: sent.text }
+  const since = drafts.documents.filter(({ data }) => (data as { readonly changedAt: number }).changedAt > at)
+  return { kind: 'answered', value: { sent: block ?? null, unsent: since.length } }
+}
+
+/** The first words of the comment that began this thread of the page at this link, or `null` where it cannot be read. */
+export async function readFirstComment($: EngineInterface, link: string, thread: string): Promise<string | null> {
+  const { value } = await use($, 'read_comments', { slug: link, thread })
+  const { comments: [first] = [] } = Object(value.thread) as { readonly comments?: readonly JsonObject[] }
+  // The page tools put a tag around it.
+  return typeof first?.text === 'string' ? first.text.replace(/^<(untrusted-comment-\w+)>(.*)<\/\1>$/s, '$2') : null
+}
+
+/**
+ * Calls a page tool. Its first text is JSON, or the words of a refusal. Behind it documents of the database come in a text of
+ * their own, one JSON object to a line, between two lines with a tag.
+ */
+async function use($: EngineInterface, tool: Tool, input: JsonObject) {
+  const { content, isError } = await $.mcp
+    .call(server, tool, input)
+    .catch((error: unknown) => ({ content: [{ type: 'text', text: String(error) }], isError: true }))
+  const text = content[0]?.text ?? ''
+  const documents = isError ? [] : (content[1]?.text ?? '').split('\n').filter((line) => line.startsWith('{')).map(objectIn)
+  return { isError, text, value: isError ? {} : objectIn(text), documents }
+}
+
+function objectIn(text: string): JsonObject {
+  try {
+    return Object(JSON.parse(text)) as JsonObject
+  } catch {
+    return {}
+  }
+}
