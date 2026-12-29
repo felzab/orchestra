@@ -1,261 +1,85 @@
-# The configuration
+# The settings
 
-Every value you can set for orchestra, what it does, and how to change it. None has to be set: an
-entry without a value has its default.
-
-The last column says whose an entry is. `person`: it is yours and holds in every project on this
-computer. `project`: it is the same for everybody who works on the project, and stands in a file
-that is committed with it.
+You need to set nothing: each setting has a default. To change one, type `/orchestra:setup`.
 
 ## The settings
 
-### The week
+The last column says whose a setting is. `person`: it is yours and holds in every project on this computer. `project`: it
+holds for everybody who works on the project, and stands in a file of it.
 
-| Entry | What it decides | Values | Default | Whose |
+| Setting | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the weekly limit, in percent, at which no new agent starts, and at which Claude stops building and tells you so. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it, and asks again as each later session begins. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan, though the set-up offers 90 for Max, and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
-| `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. It does where the reset is at most 24 hours away, this computer is on and the conversation still open then. `false`: it waits for you | `true`, `false` | `false` | `person` |
+| `usageStopPercent` | The share of your weekly limit, in percent, at which orchestra begins nothing new. [More on it](#the-weekly-stop) | a whole number from 1 to 100 | `80`, and 95 on the plan Ultra | `person` |
+| `continueAfterReset` | Whether work that waits at the weekly stop goes on by itself once the new week begins. It can where that is at most 24 hours away, this computer stays on and the conversation open. `false`: it waits for a message of yours | `true`, `false` | `false` | `person` |
+| `faultReports` | What happens where orchestra itself has a fault. `show-first`: you are told in one line, with the command that writes a report. It becomes public on GitHub, under your name, only if you send it. `never`: you are only told of the fault | `show-first`, `never` | `show-first` | `person` |
+| `publishPages` | Whether a page with questions to you is put on your Claude account, where your phone can open it. [What is stored there](safety.md#what-leaves-your-computer). `ask`: you are asked each time. `never`: it stays a file on this computer | `always`, `ask`, `never` | `never` | `person` |
+| `thoroughness` | [How thoroughly work is checked](start.md#how-thoroughly-it-is-checked) where you say nothing else. `auto`: Claude chooses. `thorough`: even a change of a few words is checked | `auto`, `simple`, `thorough` | `auto` | `person` |
+| `agentModel` | The Claude model of the agents that check. Choose another than `opus` where your account may not use it | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
+| `gate` | [The project's own check](#the-projects-own-check), such as its tests, which has to pass before a work ends | a command | none | `project` |
 
-### What leaves this computer
+## Change a setting
 
-| Entry | What it decides | Values | Default | Whose |
-| --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are told in one line what broke, with the command that shows you the finished report, at most one in a conversation. The report becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
-| `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
+**By `/orchestra:setup`.** Alone it asks up to six questions, one for each setting of yours, and marks the answers in force.
+Behind it you can also say what you want, as in `/orchestra:setup stop at 90 percent`. Claude then names the old value and the
+new one.
 
-### How the work is done
+**By a word to Claude,** in a conversation in which orchestra works. The weekly stop and whether work goes on by itself after
+it can also be set for one work alone: say "for this work", and it comes before your setting.
 
-| Entry | What it decides | Values | Default | Whose |
-| --- | --- | --- | --- | --- |
-| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. `simple`: one agent that built none of it checks it. `thorough`: a second one tries to make the worst mistake happen, and a change of a few words is checked too, which otherwise nobody checks. In a work above about 5,000 lines one more agent joins at either level, and before all of them one reads how the work is made, which Claude corrects first; so it does in any work where you ask for the best code. | `auto`, `simple`, `thorough` | `auto` | `person` |
-| `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
-
-### What is kept
-
-| Entry | What it decides | Values | Default | Whose |
-| --- | --- | --- | --- | --- |
-| `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
-
-### This project
-
-These three are needed only where a project has commands of its own or its sessions start from another branch than its
-default one.
-
-| Entry | What it decides | Values | Default | Whose |
-| --- | --- | --- | --- | --- |
-| `base` | The branch sessions start from, but where your folder stands on one of your own with commits that this one lacks: Claude then says so and starts there. In a repository without a remote its default branch is not known, and the list that `/orchestra:setup` gives leaves this entry out | a branch's name | the repository's default branch | `project` |
-| `gate` | The project's own check, run on what the work has made | a command, or a list of commands with their paths | none | `project` |
-| `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
-
-## Changing a value of yours
-
-`/orchestra:setup` asks you up to six questions: when to stop for the week, whether work that was held goes on by itself
-after the weekly reset, how thoroughly work is checked, which model the agents run on, whether you are shown reports of
-faults, and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you
-close the first, nothing is changed and the second does not come. Your answers to the first are saved before the second
-opens.
-
-Your first `/orchestra:start` asks them once by itself, in one dialog, all but two: until you choose otherwise here, work
-that was held waits for you after the weekly reset, and the agents run on Opus. Type the command whenever you want to see
-them again, also while orchestra works: the answers in force are marked "(current setting)", and the reply lists every
-other value. A question is left out where it cannot apply: the first two where your account shows no weekly limit, and the
-one on pages where this conversation can publish no page. Behind the command you can also say what you want, as in
-`/orchestra:setup keep working files for 30 days`, and no dialog opens.
-
-Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
-
-```text
-/orchestra:do config set='{"keepWorkingFilesDays": 30}'
-```
-
-The reply gives the old value and the new one, and the new one counts from the next time it is read.
-A value you name stays until you change it; `null` gives the default back. `/orchestra:do config` alone
-prints every entry with the value in force and where it came from.
-
-The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
-`orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
-macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
-command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
-changes a value, the conversation shows you the line with the old value and the new one. Two ways show
-you nothing: a Claude that a script started changes a value, or somebody who may run commands on your
-computer, Claude among them, writes the file. `/orchestra:do config` always prints what is in force.
-
-## Changing a value of the project
-
-Edit `.claude/orchestra/config.json` in the project and commit it. `/orchestra:do config set=...`
-changes it too. It indents the file by two spaces, so a project that formats its JSON may reformat it after a change.
-The dot in the name `tree.setup` is a part of the name:
+**By hand.** Yours stand in `my-settings.json` in [orchestra's folder](state.md#where-the-files-are), and the project's in
+`.claude/orchestra/config.json` in the project. Name only what differs from the default:
 
 ```json
 {
-  "gate": "npm ci && npm test",
-  "tree.setup": "npm ci"
+  "usageStopPercent": 90,
+  "publishPages": "always"
 }
 ```
 
-Several checks, each for the files it is about, are a list in `gate`:
+A setting in the wrong one of the two files changes nothing, so a project you downloaded can change none of yours. A value that
+is not allowed does not count, and orchestra names it. An editor finds the allowed values in
+[the schema](../schema/config.schema.json), a description of both files.
+
+## The weekly stop
+
+Your Claude plan has a weekly limit. A little before it orchestra begins nothing new, so that nothing breaks off in the
+middle. [What happens then](start.md#when-your-week-runs-low)
+
+- Until you choose a figure, orchestra asks Claude Code which plan you have. Where no answer comes, 80 holds.
+- 100 means to the limit itself. Where usage credits, which you pay for on top, are switched on for your account, orchestra
+  asks before a work goes on with them.
+- Where your account shows no weekly limit, as with an API key, by which you pay for what you use, nothing stops by
+  itself.
+
+## The project's own check
+
+A project can have a command that says whether all is well, such as its tests. It stands in `.claude/orchestra/config.json`:
 
 ```json
 {
-  "gate": [
-    { "command": "npm test", "paths": ["src/**"] },
-    { "command": "npm run links", "paths": ["docs/**", "README.md"] }
-  ]
+  "gate": "npm ci && npm test"
 }
 ```
 
-A path pattern is read from the top of the repository. `*` stands for any characters within one folder or file name, `?`
-for one, and `**` for any folders, or none; at the end of a pattern, `**` stands for everything below. A pattern behind `!`
-takes paths out of what the others in its list match, as `!docs/**` does behind `**`. A list with none but such patterns
-matches nothing. A pattern that holds `{` or `[` is refused: write `src/**/*.ts` and `src/**/*.tsx` for `src/**/*.{ts,tsx}`,
-and `*` for a folder whose name holds such a character.
+- **It runs only after your yes** in a dialog that shows it as it stands. The yes counts for this folder and until the command
+  is changed; to take it back, tell Claude. After a no the work ends without it, and Claude tells you so.
+- **It runs with your rights** in your folder, on Windows through the Bash of Git for Windows, and in Claude Code's
+  [sandbox](https://code.claude.com/docs/en/sandboxing) where that is on. A permission rule of yours that forbids the command
+  counts here too. It has no time limit.
+- **It judges the last commit,** the newest state that Git keeps. While files of yours are in no commit it runs only if you
+  agree. A push of the work, which sends it to the project's Git server, waits until the check has passed.
 
-### How the project's commands run
+## Files that Claude may read
 
-None of these commands runs before you have said yes to it in a dialog, which shows it as it stands, together with every
-other one in the file that has no yes. One that Claude enters is shown at once while you are there, and any other before it
-first runs. What Claude enters is committed at once, that file alone, on the session's Git branch, whatever you answer.
-Where Git ignores the file it is written and not committed.
+Claude Code asks you before Claude reads a file outside your project. For what is orchestra's own, orchestra answers with
+yes: its pages and its code, your settings, and its notes on this project. A permission rule of yours that denies it or has
+Claude ask comes first.
 
-The yes counts for this folder and for a command as it stands, so one that was changed is shown to you again. A no counts
-for the conversation. Nothing that Claude writes in a call, and no script, says yes for you. To take a yes back, delete its
-file in [`policies/`](state.md#beside-the-works), or tell Claude.
+Each agent that checks works in a copy of the project. [`Read` and `Edit` rules](https://code.claude.com/docs/en/permissions#read-and-edit)
+by which you deny Claude a file hold in that copy too, for Claude's file tools and for `cat`. Another command can get round a
+rule that names the file in one certain folder, such as `Read(~/shop/.env)`. Write `Read(//**/.env)`, and it holds in every
+copy.
 
-A permission rule of yours goes before any yes where it denies `Bash` the command: orchestra does not run it either. A rule
-that has Claude Code ask about it is met by your yes in the dialog, and you are not asked again at each run.
-
-Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
-The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do
-the project's Git hooks, with all the rights you have.
-
-- `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
-  it fails the agent begins all the same, and Claude is told.
-- `gate` runs in your folder, with the changes in it that were in no Git commit before the work began. While other files
-  are in no commit it does not run, unless you agree. One command alone runs at each call. Of a list, each
-  runs where one of its patterns matches a file that changed since the session began, or since that command last ended
-  with 0.
-
-`gate` has no time limit. What `tree.setup` installs stands in the agent's copy alone. So an install that your check
-needs belongs in `gate` as well.
-
-An agent's copy holds what is in Git. A file that Git ignores, such as `.env`, is copied into it only where the file
-`.worktreeinclude` in the project's top folder names it, with patterns as in a `.gitignore`. [Claude Code's
-page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) has an example.
-
-[The schema](../schema/config.schema.json) describes both files for an editor.
-
-## What every agent is told
-
-What holds in a project, such as its goals and its conventions, belongs in its `CLAUDE.md`. Claude Code gives that file to
-Claude and to each agent orchestra sends out, so orchestra has no file of its own for it.
-
-## What Claude reads without asking you
-
-Claude Code asks you before Claude reads a file outside your project. For a `Read`, `Grep` or `Glob` of the conversation
-in what is orchestra's own, orchestra answers that question with yes, in every conversation:
-
-- the folder of the plugin, with its pages and its code;
-- `my-settings.json`;
-- what orchestra keeps for this project: the folder of each of its works, an ended one's too, with the pictures and the
-  files its agents made.
-
-What it keeps for another project, and every other file, is asked about as before. A permission rule of yours, such as
-`Read(~/.local/share/orchestra/**)`, on macOS `Read(~/Library/Application Support/orchestra/**)`, under `deny` or `ask`,
-comes before this. The pictures and the agents' files lie in the cache root, which needs a rule of its own:
-[the page on the files](state.md#where-the-files-are) names both folders for each system. Orchestra writes nothing into
-your settings for it.
-
-## Your permission rules in an agent's copy
-
-A `Read` or `Edit` rule of yours that denies a file, or asks about it, holds in an agent's own copy of the project too. A
-rule written relative, such as `Read(./.env)`, does, and so does one that names your folder, such as
-`Read(~/shop/.env)`: when an agent uses `Read`, `Edit`, `Write` or `NotebookEdit` on the copy, or `Grep` on that one
-file, orchestra asks Claude Code what your rules say of the file itself.
-
-Two ways stay open for a rule that names a file by one certain folder, such as `Read(~/shop/.env)`: an agent's shell can
-read the copy, and a `Grep` over the folder the copy lies in shows its lines. A rule written `//**/<name>`, such as
-`Read(//**/.env)`, holds in every copy, and closes both.
-
-A `Read` rule keeps an agent's `Edit` and `Write` from the file as well. It stops no
-shell command that changes the file. For a file that has to stay untouched, add an `Edit` rule for the same path.
-
-## Passing a refusal
-
-Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once,
-`/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once, and the pass
-is a line in the work's log. Claude can call it too, and the conversation then shows you the refusal and the reason. It
-passes none of an agent's.
-
-These refusals can be passed:
-
-- a call that names the order of a check and is not made as one;
-- a check of more than about 5,000 lines before an agent has read how they are made;
-- a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
-- a shell command that on Windows starts Python with nothing to run or `cat` with no file, that holds backticks in double
-  quotes, that prints every environment variable, or that throws away uncommitted changes or commits, as
-  `git reset --hard`, `git restore .`, `git checkout -f`, `git clean` and a forced push do, or that sets them aside with
-  `git stash`, whose one list your folder and every agent's copy of the project share;
-- a message to an agent that has checked before, where a new one costs less and sees the work with fresh eyes;
-- the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
-- a push of the work's Git branch while the project's own check has not passed on its newest commit;
-- a page for questions that could be asked in the dialog.
-
-`override` does not pass the refusal of a command, or of a script Claude writes, that has a browser compute on the
-graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
-computer. Where your project needs the card, as a game does, Claude asks you in a dialog, and your yes there holds for this
-work.
-
-Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, and of an
-agent that publishes.
-
-## Calling orchestra from a script
-
-`claude -p "/orchestra:do <operation> <field>=<value>"` runs one operation and ends with
-
-- 0 where the operation ran;
-- 1 where it was refused or did not finish, and the output says why;
-- 2 where the call was written wrongly, and nothing was changed.
-
-Where orchestra did not load, Claude reads the line as a prompt, and that can end with 0 too. The line
-`/orchestra:do no-such-operation` ends with 2 only where it did load.
-
-`/orchestra:do begin` ends with 0 also where no work waits, or where several do and none was taken. So a
-script names the work, as in `/orchestra:do begin work=shop`, which ends with 1 where that one is not there.
-
-A script makes all its calls in one conversation, since orchestra refuses a change from a second one while
-the first one's session is open. Give the first call `--session-id` with a new UUID and each later one
-`--resume` with the same.
-
-Windows PowerShell 5.1 takes the double quotes out of what it hands to a program, so write each as `\"`
-there, and each single quote inside single quotes twice:
-
-```powershell
-claude -p '/orchestra:do config set=''{\"gate\":\"npm test\"}'''
-```
-
-## Which value counts
-
-The first of these that holds one:
-
-1. what you said for this session alone, as `rulings.jsonl` of the work holds it;
-2. what you said for this work alone, from the same file;
-3. the project's file;
-4. your own file;
-5. the default, which for `usageStopPercent` depends on your plan. Orchestra asks Claude Code for it once while it
-   is loaded, and where no answer comes within 5 seconds 80 holds.
-
-The project's file counts for the project's entries alone, so a repository you cloned can change nothing you
-chose. An entry in the wrong file and a name orchestra does
-not know change nothing, and `/orchestra:status full` names them. Where a value is not allowed, it alone
-does not count and the next of these does; where a whole file cannot be read, none of its values counts.
-Orchestra names both in its next reply.
-
-## The virus scanner of Windows
-
-The virus scanner looks at files as they are written and opened, and at programs as they start. So several agents at
-once, each with its own copy of the project and its packages, make it work hard, and everything gets slower. Orchestra
-takes each copy away as the session ends, and it never changes a setting of the scanner. What helps is to keep
-your projects and the caches of your package managers on a **Dev Drive**: there Microsoft Defender scans a file only after
-it was opened, in its performance mode, which Microsoft calls a secure alternative to folder exclusions. A Dev Drive
-needs Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.
-[Microsoft's page](https://learn.microsoft.com/en-us/windows/dev-drive/) shows how to make one.
+The copy holds what Git keeps. If the check needs a file that Git ignores, name it in a file `.worktreeinclude` in the
+project's top folder. [Claude Code's page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees)
+has an example.
