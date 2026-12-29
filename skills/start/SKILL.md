@@ -117,10 +117,12 @@ the prompt where it stands. Each call below is the same one with one line behind
 Above 5,000 lines the first call too gets a line, "Two things kept here: " with two things the work stores.
 
 See each point for yourself. Correct in one go all that are true, each cause by the smallest change that mends it in
-all its places, and build nothing against their word or for a case that will hardly ever come. A text gets no longer
-by it. Commit, and send the first agent one message: all points to try again, and to look for what the correction
-broke. Correct what that brings; only where it was serious, have that looked at once more. Where no agent can be
-started, say in the first line of the closing message that nobody has checked it.
+all its places, and build nothing against their word or for a case that will hardly ever come. Where a result hangs on
+several states at once, write down each combination with what should happen, and try them all: most of what corrections
+break lies in the case beside. A text gets no longer by it. Commit, and send the first agent one message: all points
+to try again, and to look for what the correction broke. Correct what that brings; only where it was serious, have
+that looked at once more. Where no agent can be started, say in the first line of the closing message that nobody has
+checked it.
 
 ## 6. The end
 
