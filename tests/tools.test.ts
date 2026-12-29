@@ -39,7 +39,7 @@ test('a tool that breaks is told as a fault, and a tool of another server that b
   const list = () => Promise.reject(new Error('planted'))
   const answer = await answerTool(standIn(engine.$, { fs: { list } }), call('begin'), whole)
   expect(answer?.deny).toContain('"begin" did not finish')
-  expect(answer?.deny).toContain('your project is not the cause'.replace('y', 'Y'))
+  expect(answer?.deny).toContain('Your project is not the cause')
   expect([faultsIn(engine).length, shownIn(engine).length]).toEqual([1, 1])
   expect(await answerTool(engine.$, call('play'), whole)).toBe(null)
 })
