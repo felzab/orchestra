@@ -29,7 +29,7 @@ for (const [what, work, label] of [
   ['a person who is away', { awaySince: at }, button.back],
   ['a person who is away behind the end of the work', { awaySince: at, endedAt: at }, button.back],
   ['a work that has ended', { endedAt: at }, null],
-  ['the work of another conversation', { conversation: 'another' }, null],
+  ['the work of another conversation', { conversations: ['another'] }, null],
   ['a plain chat', undefined, null],
 ] as const satisfies readonly (readonly [string, Partial<Work> | undefined, string | null])[]) {
   test(`with ${what} the button reads ${String(label)}`, { timeoutMs: loadLimit }, async ($, on) => {

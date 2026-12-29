@@ -10,6 +10,8 @@ export interface Check {
   readonly errand: 'all' | 'harm' | 'made'
   /** The agent whose place this one took, whose next look is this one's first, or `null`. */
   readonly inPlaceOf: string | null
+  /** The conversation that sent it out. In another one nobody has seen a message reach it. */
+  readonly startedIn: string
   readonly looks: readonly Look[]
 }
 
@@ -21,6 +23,8 @@ export interface Look {
   readonly answeredAt: string | null
   /** How its last turn ended, or `null` before that. One that failed or was stopped has looked at nothing. */
   readonly status: 'completed' | 'failed' | 'stopped' | null
+  /** How many tokens its conversation held at its answer, or `null` before that and where Claude Code named none. */
+  readonly tokens: number | null
 }
 
 export type Level = 'simple' | 'thorough' | 'unchecked'
@@ -31,8 +35,8 @@ export interface Work {
   readonly folder: string
   /** `question` is a review or an answer, which changes nothing: it needs no Git, no `gate` and no check at its end. */
   readonly kind: 'build' | 'question'
-  /** The conversation that works on it. */
-  readonly conversation: string
+  /** The conversations that have worked on it, each once. The last one holds it: `holderOf`. */
+  readonly conversations: readonly string[]
   readonly title: string | null
   readonly level: Level
   readonly beganAt: string
@@ -68,12 +72,17 @@ export interface Work {
   readonly leftToDo: string | null
 }
 
+/** The conversation that holds a work. */
+export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
+
 // The files of a work. `folder` is what `workFolder` in mod/io/store.ts gives.
 
 export const answersFile = (folder: string): string => `${folder}/answers.jsonl`
 /** What an agent answered at its look of this number, counted from 1. */
 export const reportFile = (folder: string, agentId: string, look: number): string =>
   `${folder}/reports/${agentId}.${String(look)}.md`
+/** The last message to an agent that was too dear to wake, for whoever goes out in its place. */
+export const messageFile = (folder: string, agentId: string): string => `${folder}/reports/${agentId}.message.md`
 export const pageFile = (folder: string, page: string): string => `${folder}/pages/${page}.json`
 /** The permission prompts that were refused while the person was away, a line each. */
 export const refusedFile = (folder: string): string => `${folder}/refused.jsonl`
@@ -90,7 +99,8 @@ export function workIn(text: string): Work | string {
   }
   if (value === null || typeof value !== 'object') return storeTexts.noObject
   if (value.format !== 2) return storeTexts.otherFormat
-  const texts = [value.name, value.folder, value.conversation, value.beganAt, value.wishAt, value.workedAt]
-  if (texts.some((one) => typeof one !== 'string') || !Array.isArray(value.checks)) return storeTexts.damaged
+  const texts = [value.name, value.folder, value.beganAt, value.wishAt, value.workedAt]
+  const lists = [value.conversations, value.checks]
+  if (texts.some((one) => typeof one !== 'string') || !lists.every(Array.isArray)) return storeTexts.damaged
   return value as Work
 }

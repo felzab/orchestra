@@ -1,14 +1,21 @@
-// Ends a work: what keeps it open, the recorded end, the copies of its checks, and the facts for the closing message.
+// Ends a work: what keeps it open, the copies of its checks, the recorded end, and the facts for the closing message.
 import type { EngineInterface } from 'claude-code'
-import { dueOf } from '../core/check.ts'
+import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
+import type { Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
+import { findWaitingPages } from '../io/asked.ts'
+import { findOpenDialogs } from '../io/away.ts'
+import { sayEnding } from '../io/branches.ts'
+import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
+import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
 import { commitAt, looseFiles } from '../io/git.ts'
 import { settleLooks } from '../io/looks.ts'
 import { removeCopies } from '../io/remove-tree.ts'
-import { readTime } from '../io/scope.ts'
-import { changeWork, findOwnWork } from '../io/store.ts'
+import { findFolder, readTime } from '../io/scope.ts'
+import { changeWork, findOwnWork, readWork, workFolder } from '../io/store.ts'
+import { readWeek } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { checkTexts } from '../text/check.ts'
 import { endTexts } from '../text/end.ts'
@@ -20,59 +27,126 @@ export const endForm: ToolForm = {
   input: {
     type: 'object',
     properties: {
+      leftToDo: { type: 'string', minLength: 1, description: 'What the person still has to do, in one sentence.' },
+      nextStage: {
+        type: 'string',
+        minLength: 1,
+        description: 'What the next stage builds and what it waits for, in a sentence.',
+      },
       endsWork: {
         type: 'string',
         minLength: 1,
         description: "The person's words that the work ends here, though something of it is not done or not checked.",
       },
-      nextStage: { type: 'string', minLength: 1, description: 'What the next stage builds, in a sentence.' },
-      leftToDo: { type: 'string', minLength: 1, description: 'What the person still has to do, in a sentence.' },
+      work: {
+        type: 'string',
+        minLength: 1,
+        description: 'Only beside endsWork, for a next stage they no longer want: the name of the work that ended before it.',
+      },
     },
     additionalProperties: false,
   },
 }
 
 export interface EndInput {
-  readonly endsWork?: string
-  readonly nextStage?: string
   readonly leftToDo?: string
+  readonly nextStage?: string
+  readonly endsWork?: string
+  readonly work?: string
 }
 
 const refuse = (text: string): Answer => ({ isDone: false, text })
 
-export async function end($: EngineInterface, { endsWork, nextStage, leftToDo }: EndInput): Promise<Answer> {
+export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, work: ofStage }: EndInput): Promise<Answer> {
   const held = await findOwnWork($)
+  if (ofStage !== undefined && endsWork !== undefined && ofStage !== held?.name) return dropStage($, ofStage)
   if (held === null) return refuse(endTexts.noWork)
   const work = await settleLooks($, held)
   const isGivenUp = endsWork !== undefined
   const isChecking = (await $.agent.list()).some(({ type, status }) => type === checkType && !hasEnded(status))
   if (isChecking) return refuse(endTexts.stillChecking)
+  const unchecked = await readUnchecked($, work)
   if (!isGivenUp && work.kind === 'build') {
-    const due = dueOf(work)
-    const bar = due === null ? await whyUngated($, work, await commitAt($, work.folder, 'HEAD')) : checkTexts.due[due]
+    const bar =
+      unchecked.due === null
+        ? await whyUngated($, work, await commitAt($, work.folder, 'HEAD'))
+        : await sayDue($, work, unchecked.due, unchecked)
     if (bar !== null) return refuse(bar)
   }
 
-  const endedAt = await readTime($)
+  // Before the end is recorded: a call that was cut off here is made good by the next one, which finds the work open.
+  const loose = await looseFiles($, work.folder)
+  const copies = await removeCopies($, work)
   const kept = async (words: string | undefined): Promise<string | null> =>
     words === undefined ? null : (await maskWords($, words)).text
-  const fields = { endedAt, isGivenUp, nextStage: await kept(nextStage), leftToDo: await kept(leftToDo) }
+  const fields = {
+    endedAt: await readTime($),
+    isGivenUp,
+    nextStage: await kept(nextStage),
+    leftToDo: await kept(leftToDo),
+  }
   if ((await changeWork($, work.name, () => fields)) === null) return refuse(endTexts.takenOver)
 
-  const checks = work.checks.filter(
-    ({ errand, looks }) => errand !== 'made' && looks.some((look) => look.answeredAt !== null && look.askedAt >= work.wishAt),
-  )
-  const last = checks
-    .flatMap(({ looks }) => looks)
-    .filter(({ answeredAt }) => answeredAt !== null)
-    .at(-1)
-  const loose = await looseFiles($, work.folder)
+  const [pages, questions] = await Promise.all([findWaitingPages($, work.name), findOpenDialogs($, work)])
+  const waiting = [...pages.map(({ title, at }) => endTexts.page(title, at)), ...questions.flatMap(({ question }) => question ?? [])]
+
+  const week = await readWeek($)
   const said = [
     endTexts.ended(work.name),
-    checks.length === 0 ? endTexts.notChecked : endTexts.checked(checks.length, last?.commit ?? null),
+    ...(await sayChecked($, work, unchecked)),
+    waiting.length === 0 ? null : endTexts.waiting(waiting),
     loose.length === 0 ? null : endTexts.loose(loose),
-    ...(await removeCopies($, work)),
+    // Below the share it began with stands another week.
+    week.kind === 'read' && work.weekAt !== null && week.percent >= work.weekAt ? endTexts.ofWeek(week.percent - work.weekAt) : null,
+    ...copies,
+    work.kind === 'build' ? await sayEnding($, work, isGivenUp) : null,
     nextStage === undefined ? null : endTexts.stage(work.name),
   ]
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
+}
+
+/** Takes the next stage of a work that has ended away, which the person no longer wants. */
+async function dropStage($: EngineInterface, name: string): Promise<Answer> {
+  const read = await readWork($, name)
+  const waits = read.kind === 'found' && read.value.endedAt !== null && read.value.nextStage !== null
+  if (!waits || read.value.folder !== (await findFolder($))) return refuse(endTexts.noStage(name))
+  await changeWork($, name, () => ({ nextStage: null }))
+  return { isDone: true, text: endTexts.stageDropped(name) }
+}
+
+/** What is still to be checked, with the call or the message that has it checked. */
+async function sayDue($: EngineInterface, work: Work, due: Due, { since }: Unchecked): Promise<string> {
+  switch (due.kind) {
+    case 'all':
+      return checkTexts.notChecked(await callToCheck($, work, due.from))
+    case 'part':
+      return checkTexts.partNotChecked(await callToCheck($, work, due.from, [checkTexts.furtherPart]))
+    case 'beside':
+      return checkTexts.beside[due.harm](
+        await callToCheck($, work, spanOfCheck(work)?.from ?? work.from, due.harm === 'own' ? [] : [checkTexts.missingHarm]),
+      )
+    case 'wish':
+      return checkTexts.wishNotSeen(await sayLook($, work, due.agentId))
+    case 'correction': {
+      const checker = work.checks.find(({ agentId }) => agentId === due.agentId)
+      if (checker !== undefined && (await isToBeReplaced($, checker))) {
+        return checkTexts.correctionInPlace(await callInPlace($, work, checker, false))
+      }
+      return checkTexts.correctionNotSeen(due.agentId, since === null || since.hasUncounted ? null : since.lines)
+    }
+  }
+}
+
+/** Who checked the last wish, what they found, and what nobody has looked at since. */
+async function sayChecked($: EngineInterface, work: Work, { since }: Unchecked): Promise<readonly string[]> {
+  if (work.kind === 'question' && looksAtWish(work).length === 0) return []
+  const answered = work.checks.filter(({ errand, looks }) => errand !== 'made' && looks.some((look) => isAtWish(work, look)))
+  const count = answered.filter(({ errand }) => errand === 'all').length
+  const reports = reportsOf(await workFolder($, work.name), answered, (look) => isAtWish(work, look))
+  const said = [count === 0 ? endTexts.notChecked : endTexts.checked(count, answered.length - count)]
+  if (reports.length > 0) said.push(endTexts.reports(reports))
+  if (since === null) return said
+  if (since.files > 0) said.push(endTexts.since(since.hasUncounted ? null : since.lines, since.files, count > 0))
+  else if (count > 0) said.push(endTexts.nothingSince)
+  return said
 }

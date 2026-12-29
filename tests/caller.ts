@@ -2,7 +2,7 @@
 // test names one. Beside it what a test hands the whole mod, so that it runs as within Claude Code.
 import type { AgentStatus, On } from 'claude-code'
 import { mock } from 'claude-code/testing'
-import type { Work } from '../mod/core/work.ts'
+import type { Check, Look, Work } from '../mod/core/work.ts'
 import type { Fault } from '../mod/io/fault.ts'
 import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
@@ -18,7 +18,7 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   name: 'shop',
   folder: '/shop',
   kind: 'build',
-  conversation: me,
+  conversations: [me],
   title: null,
   level: 'simple',
   beganAt: at,
@@ -42,13 +42,34 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   ...change,
 })
 
+/** A look that was answered at once, with `change` in it. */
+export const lookRecord = (change: Partial<Look> = {}): Look => ({
+  askedAt: at,
+  commit: null,
+  answeredAt: at,
+  status: 'completed',
+  tokens: null,
+  ...change,
+})
+
+/** The agent `a1`, which this conversation sent to check all of the work, with `change` in it. */
+export const checkRecord = (change: Partial<Check> = {}): Check => ({
+  agentId: 'a1',
+  errand: 'all',
+  inPlaceOf: null,
+  startedIn: me,
+  looks: [lookRecord()],
+  ...change,
+})
+
 export const recordPath = `${data}/works/shop/work.json`
 
 /** An agent as Claude Code lists it. */
 interface Listed {
   readonly id: string
   readonly type: string
-  readonly status: AgentStatus
+  status: AgentStatus
+  readonly tokenCount?: number
 }
 
 /** The made-up engine. `work` changes the record of the work it holds, and is left out where it holds none. */
@@ -68,6 +89,12 @@ export function makeCaller({ work, ...given }: Given & { readonly work?: Partial
     tool: {
       // No rule of the person's on any file.
       check: () => Promise.resolve({ decision: 'allow' }),
+      // `TaskStop` alone, which finds an agent that runs.
+      call: ({ task_id: id }: { readonly task_id: string }) => {
+        const agent = agents.find((one) => one.id === id)
+        if (agent !== undefined) agent.status = 'killed'
+        return Promise.resolve(agent === undefined ? { isError: true, text: `No task found with ID: ${id}` } : {})
+      },
       register: (tool: { readonly name: string }) => {
         tools.push(tool)
         return Promise.resolve({ tool: `mcp__orchestra__${tool.name}`, dispose: () => Promise.resolve() })
