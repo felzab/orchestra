@@ -20,7 +20,6 @@ import { isolatePastFault } from './events/isolate-fault.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerMessage } from './events/messages.ts'
 import { answerToolOffer } from './events/offer.ts'
-import { noteOwnWindow } from './events/own-window.ts'
 import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
@@ -173,15 +172,6 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('session.compact', e.agentId), next.error)
-    return next(e)
-  })
-
-  on('command.run', { command: 'autocompact' }, async ($, e, next) => {
-    await guard($, placeAt('command.run'), next.signal, () => noteOwnWindow($, e.args))
-    return next(e)
-  }).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('command.run'), next.error)
     return next(e)
   })
 

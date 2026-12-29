@@ -58,5 +58,4 @@ export const endSteps = {
   endsWork: "end the work on the person's word",
   sweep: "delete the old working files and the session's merged Git branch",
   tell: 'tell the person who is away',
-  unsetWindow: 'unset the window',
 }
