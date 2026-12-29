@@ -11,6 +11,7 @@
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
 import { holdPrompt } from './events/away.ts'
+import { drawButton } from './events/away-button.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
@@ -313,6 +314,17 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('classic.PermissionRequest', e.agent_id), next.error)
+    return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const drawn = await guard($, placeAt('ui.render'), next.signal, (know) =>
+      drawButton($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return drawn ?? next(e)
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('ui.render'), next.error)
     return next(e)
   })
 

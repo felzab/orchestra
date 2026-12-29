@@ -472,7 +472,7 @@ test('whoever leaves while the week holds the work back reads what it waits for'
   for (const [what, given, says] of cases) {
     const folder = folderOf(given)
     folder.state.set('mode', 'default')
-    const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
+    const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person'), run)
     // What runs now needs the mode, whatever the week does with new agents.
     expect([what, text.split('\n\n')[0], text.includes('Switch to auto mode')]).toEqual([what, says, true])
   }
@@ -615,7 +615,7 @@ test('after the reset the session goes on by itself where the person lets it and
 test('a work that the person leaves at the stop goes on by itself after the reset, as the reply says', async () => {
   for (const [continueAfterReset, goesOn] of [[true, 1], [false, 0]] as const) {
     const folder = folderOf({ settings: { continueAfterReset } })
-    await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
+    await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person'), run)
     await noteTurnEnd(folder.$, ended, run)
     folder.claude.week = 1
     await folder.pass(24)

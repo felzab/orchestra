@@ -2,13 +2,13 @@
 import type { EngineInterface, PromptSubmitInput, TurnStartInput } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
 import type { Run, Scope } from '../core/types.ts'
-import { endAway } from '../io/away.ts'
+import { readAway } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { noteTurn } from '../io/holder.ts'
 import { makeScope } from '../io/scope.ts'
 import { tellModel } from '../io/tell-model.ts'
 import { takeNote } from '../io/tree-fallback.ts'
-import { awayTexts } from '../text/away.ts'
+import { awaySteps, awayTexts } from '../text/away.ts'
 import { takeBlock } from './answers.ts'
 import { stepBack, workToLose } from './holder.ts'
 
@@ -44,10 +44,10 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
  * What is said here the model reads with that prompt. The first request of a turn does not wait for `turn.start`. A plain
  * chat asks the state alone here, and neither the disk nor another program.
  *
- * What the person's own prompt does comes in this order: it lets new work go out again after the week's stop, then its
- * answers from a page are recorded, and being away ends last, so that a question just answered is not counted as waiting.
- * `/orchestra:away` alone does not end being away. Each part is asked by itself, so that a block that stands recorded is
- * replaced also where being away could not be ended. It gives what goes on changed, or `null`.
+ * The person's own prompt lets new work go out again after the week's stop, and its answers from a page are recorded. It
+ * ends no absence, whatever it says, so Claude is told that they still count as away. Each part is asked by itself, so that
+ * a block that stands recorded is replaced also where the absence could not be read. It gives what goes on changed, or
+ * `null`.
  */
 export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: Run): Promise<PromptChange | null> {
   const ask = { event: 'prompt.submit', signal: run.signal }
@@ -56,14 +56,12 @@ export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: 
   await $.state.set({ plugin: 'orchestra', key: 'waitsForPerson' }, null)
   const take = <T>(part: () => Promise<T>): Promise<T | null> => orFault($, ask, 'take the answers', part)
   const text = await take(() => takeBlock($, e, run, take))
-  // Without a work nobody counts as away. `begin` ends it where the page this prompt brings takes the folder.
-  const isLeaving = e.command?.name === 'orchestra:away'
-  const line =
-    scope === null || isLeaving ? null : await orFault($, ask, 'end being away', () => endAway($, scope))
-  if (text === null && line === null) return null
+  // Without a work nobody counts as away.
+  const away = scope === null ? null : await orFault($, ask, awaySteps.read, () => readAway($, scope))
+  if (text === null && away === null) return null
   return {
     ...(text === null ? {} : { text }),
-    ...(line === null ? {} : { context: [...(e.context ?? []), awayTexts.forClaude(line)] }),
+    ...(away === null ? {} : { context: [...(e.context ?? []), awayTexts.forClaude(away.since)] }),
   }
 }
 

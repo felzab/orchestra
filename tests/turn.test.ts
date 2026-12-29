@@ -1,7 +1,7 @@
 import type { PromptOrigin, PromptSubmitInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
-import { noteTurnEnd } from '../mod/events/turn-end.ts'
+import { noteTurnEnd, sendDue } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
@@ -51,7 +51,7 @@ test("the person's own prompt alone lets new work go out again, also where no wo
   }
 })
 
-test('one message answers a page and ends being away, and what it answered counts as waiting no more', { timeoutMs: loadLimit }, async ($, on) => {
+test('one message of a person who is away answers a page, and Claude reads that they still count as away', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller(worked(me))
   const { files } = engine
   const work = `${data}/shop/work.json`
@@ -68,8 +68,7 @@ test('one message answers a page and ends being away, and what it answered count
   on('prompt.submit', (_$, given) => (arrived.push(given), { text: given.text }))
   await $.session.start(started)
   await $.prompt.submit(e)
-  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, isCut: false }
-  expect(arrived[0]?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
+  expect(arrived[0]?.context).toEqual([awayTexts.forClaude(at)])
   expect(arrived[0]?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
 })
 
@@ -148,4 +147,18 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   await end('answer')
   expect(submitted).toEqual([text, text])
   expect(faultsIn({ files })).toEqual([])
+})
+
+test("what a press sends in names the press, without which Claude Code drops it behind the person's own stop of a turn", async () => {
+  for (const pressed of [awayTexts.button.away, undefined]) {
+    const engine = makeCaller(worked(me))
+    const work = `${data}/shop/work.json`
+    engine.files.set(work, JSON.stringify({ ...(JSON.parse(engine.files.get(work) ?? '') as object), away: { since: at } }))
+    engine.state.set('heldWork', 'shop')
+    const sent: unknown[] = []
+    const $ = standIn(engine.$, { prompt: { submit: (given: { text: string }) => (sent.push(given), Promise.resolve(given)) } })
+    await sendDue($, run, pressed)
+    await $.clock.sleep(1)
+    expect(sent).toEqual([{ text: `${opening} ${dueTexts.opening} ${dueTexts.alone}`, ...(pressed === undefined ? {} : { consent: pressed }) }])
+  }
 })

@@ -49,7 +49,7 @@ test('a page under way and the end of a conversation each reach the next request
 
 test('each page for a model brings the tools to the conversation and to no agent, until the conversation ends', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
-  for (const page of ['start', 'setup', 'away', 'issue']) {
+  for (const page of ['start', 'setup', 'issue']) {
     expect(await offers($)).toBe(false)
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
@@ -148,7 +148,7 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
 test('a measurement in which no window moved asks nothing either, where the tools are offered', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   const asked = listCalls(on)
-  await $.command.run(typed('away'))
+  await $.command.run(typed('issue'))
   await $.session.measure(measured(['context', 'cost']))
   expect(asked).toEqual([])
   await $.session.measure(measured(['context', 'rateLimits', 'cost']))

@@ -1,15 +1,16 @@
 // Being away: how a person leaves, what is held for them, and what they hear as they are back. A refused permission prompt
-// has its cases in tests/held-prompt.test.ts, and a typed command in tests/command.test.ts.
+// has its cases in tests/held-prompt.test.ts, a typed command in tests/command.test.ts, and the button in
+// tests/away-button.test.ts.
 import type { AgentInfo, EngineInterface, PromptOrigin, SessionRateLimit, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Away, LedgerEntry, Session, Work } from '../mod/core/records.ts'
 import { asLedgerLine, openEntries } from '../mod/core/records.ts'
 import { parseLines } from '../mod/core/segments.ts'
-import type { Caller, JsonObject } from '../mod/core/types.ts'
+import type { Caller } from '../mod/core/types.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { takePrompt } from '../mod/events/turn.ts'
-import { away } from '../mod/ops/away.ts'
+import { away, back } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
@@ -21,6 +22,7 @@ const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
 const log = `${shop}/log/0001.jsonl`
 const isAway: Away = { since: at }
+const isBack = 'You count as back, and questions and permission prompts open for you again.'
 
 interface Setting {
   readonly away?: Away | null
@@ -42,15 +44,23 @@ function shopWith(setting: Setting = {}) {
   engine.state.set('hearsClassic', true)
   const sent: unknown[] = []
   const submitted: string[] = []
+  const toModel: string[] = []
+  const redrawn: string[] = []
   const push = (given: { readonly message: string }) => (sent.push(given.message), Promise.resolve({ output: 'Sent.' }))
+  const append = ({ message }: { readonly message: { readonly content: readonly { readonly text: string }[] } }) => {
+    toModel.push(...message.content.map(({ text }) => text))
+    return Promise.resolve({})
+  }
   const $ = standIn(engine.$, {
     // As a turn's end looks at the context once nothing is due.
     session: {
+      append,
       turns: () => Promise.resolve(1),
       surfaces: () => Promise.resolve(surfaces),
       usage: () => Promise.resolve({ context: {}, rateLimits }),
     },
     agent: { list: () => Promise.resolve(agents) },
+    ui: { invalidate: (event: string) => redrawn.push(event) },
     tool: { call: push },
     prompt: { submit: ({ text }: { readonly text: string }) => (submitted.push(text), Promise.resolve({ text })) },
   })
@@ -59,13 +69,14 @@ function shopWith(setting: Setting = {}) {
     $,
     sent,
     submitted,
+    toModel,
+    redrawn,
     record: () => JSON.parse(engine.files.get(workPath) ?? '{}') as Work,
     open: (): readonly LedgerEntry[] =>
       openEntries(parseLines(ledger, engine.files.get(ledger) ?? '', asLedgerLine, Infinity).items),
-    call: (input: JsonObject, caller: Caller = 'coordinator', operation = away) =>
-      answerCall($, { operations: [operation($)] }, callOf(operation.name, caller, input), run),
-    type: (text: string, origin: PromptOrigin = { kind: 'composer' }, command?: { name: string; args: string }) =>
-      takePrompt($, { text, wait: false, origin, ...(command === undefined ? {} : { command }) }, run),
+    call: (operation: typeof away, caller: Caller = 'person') =>
+      answerCall($, { operations: [operation($)] }, callOf(operation.name, caller), run),
+    type: (text: string, origin: PromptOrigin = { kind: 'composer' }) => takePrompt($, { text, wait: false, origin }, run),
   }
 }
 
@@ -80,28 +91,24 @@ const inLog = (kind: string, fields: object, when = at) => ({
 
 // Going away
 
-test("only the person's words make them away, and orchestra keeps none of them", async () => {
-  const left = shopWith({ away: null })
-  expect((await left.call({ state: 'on', words: 'Off to the doctor' })).exitCode).toBe(0)
-  expect([left.record().away, logged(left)]).toEqual([{ since: expect.any(String) }, ['away']])
-  expect([...left.files.values()].join('\n')).not.toContain('doctor')
-  for (const input of [{ state: 'on' }, { state: 'on', words: ' ' }] as readonly JsonObject[]) {
-    const folder = shopWith({ away: null })
-    const before = new Map(folder.files)
-    const { exitCode, text } = await folder.call(input)
-    expect([exitCode, text]).toEqual([2, expect.stringContaining(awayTexts.noWords)])
-    expect(folder.files).toEqual(before)
-  }
+test('the person alone makes themselves away and back, and each time Claude is told and the button drawn anew', async () => {
+  const folder = shopWith({ away: null })
+  for (const operation of [away, back]) expect((await folder.call(operation, 'coordinator')).exitCode).toBe(1)
+  expect([folder.record().away, folder.toModel, folder.redrawn]).toEqual([undefined, [], []])
+  expect((await folder.call(away)).exitCode).toBe(0)
+  expect(folder.record().away).toEqual({ since: expect.any(String) })
+  expect(await folder.call(back)).toEqual({ exitCode: 0, text: isBack })
+  expect(folder.record()).not.toHaveProperty('away')
+  expect([folder.toModel, folder.redrawn]).toEqual([[awayTexts.hasLeft, awayTexts.isBack], ['ui.render', 'ui.render']])
+  expect(logged(folder)).toEqual(['away', 'away'])
 })
 
 test('the reply says what goes on and what is held, and more where it is the first or the mode asks', async () => {
   const folder = shopWith({ away: null, session: { branch: 'shop-1' } })
-  const plain = [awayTexts.tell, awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]
-  const words = { state: 'on', words: 'Good night' }
-  const reply = async (one = folder) => (await one.call(words)).text.split('\n\n')
-  expect(await reply()).toEqual([...plain, awayTexts.phone.either, awayTexts.stillHere])
-  await folder.type('How far are you?')
-  expect(await reply()).toEqual([...plain, awayTexts.stillHere])
+  const plain = [awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]
+  const reply = async (one = folder) => (await one.call(away)).text.split('\n\n')
+  expect(await reply()).toEqual([...plain, awayTexts.phone.either])
+  expect(await reply()).toEqual(plain)
   // In accept-edits mode an agent changes files, and each command without an allow rule still asks.
   for (const [mode, says] of [
     ['default', 'change no file until you are back'],
@@ -111,79 +118,61 @@ test('the reply says what goes on and what is held, and more where it is the fir
   ] as const) {
     folder.state.set('mode', mode)
     const more = says === null ? [] : [expect.stringMatching(new RegExp(`${says}.* Switch to auto mode`))]
-    expect([mode, await reply()]).toEqual([mode, [...plain, ...more, awayTexts.stillHere]])
+    expect([mode, await reply()]).toEqual([mode, [...plain, ...more]])
   }
-  // Where Claude Code brings no permission prompt here, such a prompt waits.
-  folder.state.delete('hearsClassic')
-  expect(await reply()).toContain(awayTexts.heldQuestions)
-  // A command that is typed raises no prompt, so before the first one it cannot tell, and after it it can.
-  const typed = shopWith({ away: null })
-  typed.state.delete('hearsClassic')
-  expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
-  await typed.type('How far are you?')
-  expect((await typed.call(words, 'person')).text).toContain(awayTexts.heldQuestions)
-  typed.state.set('hearsClassic', true)
-  expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
+  // Where Claude Code brings no permission prompt here, such a prompt waits. Neither the button nor a command raises a prompt
+  // of the person's, so before the first one it cannot tell, and after it it can.
+  const early = shopWith({ away: null })
+  early.state.delete('hearsClassic')
+  expect(await reply(early)).toContain(awayTexts.held)
+  await early.type('How far are you?')
+  expect(await reply(early)).toContain(awayTexts.heldQuestions)
+  early.state.set('hearsClassic', true)
+  expect(await reply(early)).toContain(awayTexts.held)
   // A session that only reads has no Git branch.
   expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
-  // "Stop everything, good night": nothing goes on then.
   const stopped = await reply(shopWith({ away: null, session: { stoppedAt: at } }))
   expect(stopped).toContain(awayTexts.goesOnStopped)
   expect(stopped).not.toContain(awayTexts.goesOn)
   const between = shopWith({ away: null, session: { end: at } })
   between.state.set('mode', 'default')
-  expect(await reply(between)).toEqual([
-    awayTexts.tell,
-    awayTexts.goesOnBetween,
-    awayTexts.held,
-    awayTexts.endsBy,
-    awayTexts.stillHere,
-  ])
+  expect(await reply(between)).toEqual([awayTexts.goesOnBetween, awayTexts.held, awayTexts.endsBy])
 })
 
 test('the first reply names the switch for the phone where the person can reach it', async () => {
-  const config = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
-  // A message of theirs ends being away, so this one says that they stay.
-  const ask = 'say to Claude: "Let Claude send messages to my phone. I stay away."'
+  const config = 'in a terminal, type /config and switch on "Push when Claude decides"'
+  const ask = 'say to Claude: "Let Claude send messages to my phone."'
   for (const [surfaces, isTerminal, isApp] of [
     [['desktop', 'mobile'], false, true],
     [['terminal'], true, false],
     [[], true, true],
   ] as const) {
-    const { text } = await shopWith({ away: null, surfaces }).call({ state: 'on', words: 'Bye' })
+    const { text } = await shopWith({ away: null, surfaces }).call(away)
     expect([surfaces, text.includes(config), text.includes(ask)]).toEqual([surfaces, isTerminal, isApp])
   }
 })
 
-test('being away is ended by hand, is not begun where nothing runs, and goes on from its beginning', async () => {
-  const folder = shopWith()
-  expect(await folder.call({ state: 'off' })).toEqual({
-    exitCode: 0,
-    text: `${awayTexts.tell}\n\nYou count as back.`,
-  })
-  expect(folder.record()).not.toHaveProperty('away')
-  expect(await folder.call({ state: 'off' })).toEqual({ exitCode: 0, text: awayTexts.notAway })
-
-  // A person who typed the call is answered themselves, and no turn of Claude's follows.
-  const typed = shopWith()
-  expect((await typed.call({ state: 'on', words: 'Bye' }, 'person')).text).not.toMatch(/For you, Claude:|Tell the person/)
-  expect((await typed.call({ state: 'off' }, 'person')).text).toMatch(/^You count as back, so .*\/orchestra:away\.$/)
-
+test('nobody leaves where no open work of this conversation is, and an absence goes on from its beginning', async () => {
   const none = shopWith({ away: null })
   none.files.delete(held)
-  const over = shopWith({ away: null, session: { end: at }, work: { end: { at, how: 'done' } as unknown as Work['end'] } })
-  for (const one of [none, over]) {
-    // "Yes, go ahead, good night": the work they leave is opened only behind this call.
-    expect(await one.call({ state: 'on', words: 'Bye' })).toEqual({
-      exitCode: 1,
-      text: `${awayTexts.noWork}\n\n${awayTexts.onceOpen}`,
-    })
-    expect(await one.call({ state: 'on', words: 'Bye' }, 'person')).toEqual({ exitCode: 1, text: awayTexts.noWork })
-    expect(await one.call({ state: 'off' })).toEqual({ exitCode: 0, text: awayTexts.notAway })
+  const ended: Partial<Work> = { end: { at, how: 'done' } as unknown as Work['end'] }
+  const over = shopWith({ away: null, session: { end: at }, work: ended })
+  const beside = shopWith({ away: null, holder: 'other' })
+  for (const [folder, text] of [
+    [none, awayTexts.noWork],
+    [over, awayTexts.noWork],
+    [beside, awayTexts.elsewhere('shop', 'shop-1')],
+  ] as const) {
+    const before = new Map(folder.files)
+    expect(await folder.call(away)).toEqual({ exitCode: 1, text })
+    expect([folder.files, folder.toModel]).toEqual([before, []])
   }
+  expect(await shopWith({ away: null }).call(back)).toEqual({ exitCode: 0, text: awayTexts.notAway })
+  // What follows the work's end may still ask, so an absence outlasts it.
+  expect(await shopWith({ session: { end: at }, work: ended }).call(back)).toEqual({ exitCode: 0, text: isBack })
 
   const told = shopWith({ away: { ...isAway, told: ['waits'] } })
-  await told.call({ state: 'on', words: 'Until tomorrow' })
+  await told.call(away)
   expect(told.record().away).toEqual({ since: at, told: ['waits'] })
 })
 
@@ -261,30 +250,23 @@ test('a dialog opens for who is there, for a chat beside the work, and where Cla
 
 // Coming back
 
-test('a message of the person ends being away and leaves their stop, and nobody else does', async () => {
-  const kinds: readonly (readonly [PromptOrigin['kind'], boolean])[] = [
+test('no message ends being away, and with each of the person\'s Claude reads that they still count as away', async () => {
+  for (const [kind, isTold] of [
     ['composer', true],
     ['bridge', true],
     ['sdk', false],
     ['task-notification', false],
     ['peer', false],
     ['plugin', false],
-  ]
-  for (const [kind, ends] of kinds) {
-    const folder = shopWith({ session: { stoppedAt: at } })
-    const changed = await folder.type('How far are you?', { kind } as PromptOrigin)
-    const { away: left, sessions } = folder.record()
-    expect([kind, changed, left, sessions[0]?.stoppedAt, logged(folder)]).toEqual([
-      kind,
-      ends ? { context: [awayTexts.forClaude('You count as back.')] } : null,
-      ends ? undefined : isAway,
-      at,
-      ends ? ['away'] : [],
-    ])
+  ] as const) {
+    const folder = shopWith()
+    const changed = await folder.type("I'm back", { kind } as PromptOrigin)
+    const told = isTold ? { context: [awayTexts.forClaude(at)] } : null
+    expect([kind, changed, folder.record().away, logged(folder)]).toEqual([kind, told, isAway, []])
+    // So the dialog that Claude opens next is held as before.
+    expect(await dialog(folder, asks('Which colour?'))).toContain(awayTexts.noDialog)
   }
-  const leaving = shopWith()
-  expect(await leaving.type('', { kind: 'composer' }, { name: 'orchestra:away', args: '' })).toBeNull()
-  expect(leaving.record().away).toEqual(isAway)
+  expect(await shopWith({ away: null }).type('How far are you?')).toBeNull()
 })
 
 const question = (id: string, holder: string) => ({
@@ -310,20 +292,16 @@ test('the person hears what waits, and what was refused while they were away', a
       ),
     },
   })
-  expect(await folder.type('How far are you?')).toEqual({
-    context: [
-      awayTexts.forClaude(
-        'You count as back. 2 questions wait for you. These needed your permission and were not run: Bash (git tag new). ' +
-          'Tell Claude which of them may run.',
-      ),
-    ],
-  })
+  expect((await folder.call(back)).text).toBe(
+    `${isBack} 2 questions wait for you; /orchestra:status names them. These needed your permission and were not run: ` +
+      'Bash (git tag new). Tell Claude which of them may run.',
+  )
 })
 
 test('of many refused prompts ten are named, each once with how often it came', async () => {
   const commands = [...Array.from({ length: 12 }, (_, index) => `git tag v${String(index)}`), 'git tag v11', 'git tag v11']
   const folder = shopWith({ files: { [log]: lines(...commands.map((one) => inLog('heldPrompt', prompt(one)))) } })
-  const [said = ''] = (await folder.type('Hello'))?.context ?? []
+  const said = (await folder.call(back)).text
   const names = commands.slice(0, 9).map((one) => `Bash (${one})`)
   expect(said).toEndWith(
     `were not run: Bash (git tag v11), 3 times; ${names.join('; ')}; and 2 others. Tell Claude which of them may run.`,
@@ -334,32 +312,26 @@ test('of two refused edits in one agent\'s copy each keeps the name of its file'
   const copy = 'C:/Users/ada/projects/shop/.claude/worktrees/agent-a0123456789abcdef/src'
   const paths = [`${copy}/payments/refund.ts`, `${copy}/payments/receipt.ts`]
   const folder = shopWith({ files: { [log]: lines(...paths.map((one) => inLog('heldPrompt', prompt(one)))) } })
-  const [said = ''] = (await folder.type('Hello'))?.context ?? []
+  const said = (await folder.call(back)).text
   for (const name of ['payments/refund.ts)', 'payments/receipt.ts)']) expect(said).toContain(name)
 })
 
 test('where what waited or the record cannot be read, the person hears of it', async () => {
-  const cut = awayTexts.forClaude(
-    'You count as back. Part of what waited could not be read; /orchestra:status full names the file.',
-  )
+  const cut = `${isBack} Part of what waited could not be read; /orchestra:status full names the file.`
   for (const file of [ledger, log]) {
     const folder = shopWith({ files: { [file]: '{\n' } })
-    expect([file, await folder.type('Hello')]).toEqual([file, { context: [cut] }])
+    expect([file, (await folder.call(back)).text]).toEqual([file, cut])
     expect(folder.record()).not.toHaveProperty('away')
   }
-  // Nobody knows then whether they were away, so it is a fault and no silence.
   const folder = shopWith()
-  const { read } = folder.$.fs
-  const shut = (path: string) => (path === workPath ? Promise.reject(new Error('EPERM: open: EPERM')) : read(path))
-  const $ = standIn(folder.$, { fs: { read: shut } })
-  expect(await takePrompt($, { text: 'Hello', wait: false, origin: { kind: 'composer' } }, run)).toBeNull()
-  expect([faultsIn(folder).length, folder.record().away]).toEqual([1, isAway])
+  folder.holdFile(workPath, 'EPERM', 1000)
+  expect([(await folder.call(back)).exitCode, folder.record().away]).toEqual([1, isAway])
 })
 
 test('a start the person types in a second conversation ends being away, and its answer opens with that', async () => {
   const folder = shopWith({ holder: 'other', session: { stoppedAt: at } })
   folder.state.delete('heldWork')
-  expect((await folder.call({}, 'person', begin)).text).toStartWith('You count as back.')
+  expect((await folder.call(begin)).text).toStartWith('You count as back')
   expect(folder.record()).not.toHaveProperty('away')
 })
 

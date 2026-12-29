@@ -1,5 +1,6 @@
 // What the person and Claude read while the person is away: as they leave, where something is held for them, on their
 // phone, and as they are back.
+import { inConversation } from './holder.ts'
 import { momentOf } from './week-stop.ts'
 
 const counted = (count: number, one: string, many: string): string =>
@@ -11,23 +12,28 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
-const toAuto = 'Switch to auto mode now, and then write "I\'m leaving": Claude then takes up what did not run meanwhile.'
+/** By the operation that the button calls, and in the words that stand on it. */
+const button = { away: "I'm leaving", back: "I'm back" } as const
+/** A clause for the middle of a sentence. The command is named too, since not every surface draws the button. */
+const howBack = `press "${button.back}" above the message box or type /orchestra:back`
+
+/** The button calls `back` by now, so it cannot say so once more. */
+const toAuto = 'Switch to auto mode now, and then type /orchestra:away once more: Claude then takes up what did not run meanwhile.'
 const asksForAll = `In this mode Claude can change no file until you are back, so hardly anything goes on. ${toAuto}`
 
-/** Typed a second time, that command ends the connection again. No built-in command ends being away. */
+/** Typed a second time, that command ends the connection again. */
 const toHear =
-  'To hear on your phone when nothing goes on without you takes two steps. First type `/remote-control`, unless this conversation is on your phone already.'
+  'To hear on your phone when nothing goes on without you takes two steps. First type /remote-control, unless this conversation is on your phone already.'
 /** Else they find out only once they are back that nothing went on. */
 const needs =
   'Keep this computer on and awake, and this conversation open: otherwise Claude and its agents stop, and nothing goes on until you are back.'
-const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
-/** This message ends being away, so it says itself that they stay. */
+const inTerminal = 'in a terminal, type /config and switch on "Push when Claude decides"'
 const byClaude =
-  'say to Claude: "Let Claude send messages to my phone. I stay away." Claude then sets `agentPushNotifEnabled` to `true` in your Claude Code settings.'
+  'say to Claude: "Let Claude send messages to my phone." Claude then sets agentPushNotifEnabled to true in your Claude Code settings.'
 
 /** Nothing says that it holds in the desktop app: https://code.claude.com/docs/en/interactive-mode, "Start a wait yourself" */
 const afterLimit =
-  'Outside the desktop app Claude Code does not go on by itself after your five-hour limit while `/remote-control` is on: a message of yours after the reset lets it go on.'
+  'Outside the desktop app Claude Code does not go on by itself after your five-hour limit while /remote-control is on: a message of yours after the reset lets it go on.'
 
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
@@ -43,14 +49,14 @@ const refused = (prompts: readonly RefusedPrompt[], more: number): string =>
   ].join('; ')
 
 export const awayTexts = {
-  // The call
-  state: 'on where the person said that they go or stay away. off where they are here after all.',
-  words: 'With on: the words by which the person said so, as they wrote them. "/orchestra:away" where they typed that alone.',
-  /** Clauses in lower case without a full stop. */
-  noWords: '"words" is missing: with "on" it holds the person\'s own words, since nothing else makes them away',
+  button,
+  /** Behind the answer to words typed after one of the two commands. */
+  howToType: (command: keyof typeof button): string =>
+    `Type /orchestra:${command} alone, and write what you want to say besides as a message.`,
 
-  // The reply to a call with `on`, written for the person but for the two sentences to Claude
   tell: 'Tell the person this in your reply:',
+
+  // The answer as they leave. The button shows each paragraph as a line, which shows the signs of Markdown as they are.
   goesOn: `You count as away now. The work goes on, and what is finished is kept in Git. ${needs}`,
   /** In a session without a Git branch, such as one that researches. */
   goesOnKept: `You count as away now. The work goes on, and what is finished is kept for you. ${needs}`,
@@ -68,7 +74,7 @@ export const awayTexts = {
   heldQuestions:
     "Every question to you is kept until you are back, and where it can be undone Claude builds on by what it recommends. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
   held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.',
-  endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
+  endsBy: `To come back, ${howBack}. A message of yours is answered and does not end this.`,
   /** By the permission mode, for each in which Claude Code asks about the work all the time. */
   modes: {
     default: asksForAll,
@@ -82,16 +88,26 @@ export const awayTexts = {
     /** Where Claude Code does not say which of the two it is. */
     either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude} ${afterLimit}`,
   },
-  stillHere:
-    'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
 
-  noWork: 'Orchestra works on nothing in this folder, so there is nothing to hold while you are away.',
-  /** Behind `noWork`: a yes to "Shall I build this?" can say good night too, and the work is opened only then. */
-  onceOpen:
-    'For you, Claude: where their words also begin a work or say yes to one, make the same call again right after open, and tell them what it answers then.',
-  notAway: 'Nobody counted as away, so nothing changed.',
+  // The answer where nothing changed
+  noWork: 'Orchestra works on nothing in this folder, so nothing changed.',
+  elsewhere: (work: string, title: string | null): string =>
+    `'${work}' is worked on in ${inConversation(title)}, so nothing changed here: type the command there, or first type /orchestra:start to go on here.`,
+  notAway: 'You did not count as away, so nothing changed.',
 
-  // While they are away, for Claude or an agent
+  // While they are away
+  /** Behind the answer to any other command they type. */
+  stillAway: (since: string): string => `You still count as away, since ${momentOf(since, ' at ')}. To be asked again, ${howBack}.`,
+  /** The same for Claude, beside each message of theirs. */
+  forClaude: (since: string): string =>
+    `The person counts as away since ${momentOf(since, ' at ')}, whatever this message says, so no dialog opens: ` +
+    'answer it, and where you have not told them so in this absence yet, say that they stay away until they ' +
+    `${howBack}.`,
+  /** For Claude, which is told of neither by a button or a command. */
+  hasLeft:
+    'The person has left and counts as away from now on, so no dialog opens. Keep what only they can decide ' +
+    'as an open question, and where it can be undone, go by what you recommend.',
+  isBack: 'The person is back, so dialogs open for them again.',
   noDialog: 'The person is away, so this dialog did not open.',
   /** A question Claude asked with the ask tool. `ids` names the entries. */
   kept: (ids: readonly string[]): string =>
@@ -118,38 +134,23 @@ export const awayTexts = {
     `${resetsAt === null ? 'after the reset' : `on ${momentOf(resetsAt, ' at ')}`}, a message of yours lets it go on.`,
 
   // As they are back
-  /** `asksLater` where no turn of Claude's follows, so that nobody waits for a dialog. */
   back: (found: {
     readonly questions: number
-    readonly asksLater: boolean
     readonly prompts: readonly RefusedPrompt[]
     readonly morePrompts: number
     /** Whether a file that may hold more of it could not be read. */
     readonly isCut: boolean
   }): string => {
-    const { questions, asksLater, prompts, morePrompts, isCut } = found
+    const { questions, prompts, morePrompts, isCut } = found
     return [
-      asksLater
-        ? 'You count as back, so questions and permission prompts wait for you again. If you are still away, type /orchestra:away.'
-        : 'You count as back.',
-      ...(questions === 0
-        ? []
-        : [
-            `${counted(questions, 'question waits', 'questions wait')} for you${asksLater ? '; Claude asks once you write to it' : ''}.`,
-          ]),
+      'You count as back, and questions and permission prompts open for you again.',
+      ...(questions === 0 ? [] : [`${counted(questions, 'question waits', 'questions wait')} for you; /orchestra:status names them.`]),
       ...(prompts.length === 0 ? [] : [
             `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
           ]),
       ...(isCut ? ['Part of what waited could not be read; /orchestra:status full names the file.'] : []),
     ].join(' ')
   },
-  /** The same in front of the person's message, for the model. */
-  forClaude: (back: string): string =>
-    'The person was away until this message, and counts as back now. Where the message shows that they stay away, call ' +
-    '`away` with `state` at `on` and their words before anything else, and tell them that they still count as away and ' +
-    'the rest of this. Otherwise open your reply by telling them the text below. Where the message does not say that they are ' +
-    'back, such as a question on how far the work is, say behind that text that questions and permission prompts wait for ' +
-    `them again, and that they can tell you that they stay away. The text: ${back}`,
 }
 
 /** The steps, as a fault names the one that broke. */
@@ -158,4 +159,7 @@ export const awaySteps = {
   write: 'write into work.json whether the person is away',
   endAway: 'count the person as back',
   keep: "keep the person's question in the ledger",
+  tellClaude: 'tell Claude whether the person is away',
+  read: 'read whether the person is away',
+  sendDue: 'let Claude go on',
 }
