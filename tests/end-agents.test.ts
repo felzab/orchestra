@@ -359,8 +359,7 @@ test('a typed end gives the outcome of a finished work in another conversation, 
   }
 })
 
-test("behind the recorded end the week's share is noted and the window unset, each past a step that breaks", async () => {
-  const window = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
+test("behind the recorded end the week's share is noted, also past a step that breaks", async () => {
   const week = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 12 }] })
   const planted = () => Promise.reject(new Error('planted'))
   const cases = [
@@ -370,17 +369,12 @@ test("behind the recorded end the week's share is noted and the window unset, ea
   ] as const
   for (const [name, usage, surfaces, shares] of cases) {
     const one = project()
-    const set: unknown[] = []
     const engine = standIn(one.$, {
-      env: {
-        get: (key: string) => (key === window ? Promise.resolve('500000') : one.$.env.get(key)),
-        set: (...given: unknown[]) => Promise.resolve(set.push(given)),
-      },
       session: { usage, surfaces },
       settings: { read: () => Promise.resolve({}) },
     })
     const { exitCode } = await one.end({}, { engine })
-    expect([name, exitCode, one.work().end?.how, set]).toEqual([name, 0, 'done', [[window, undefined]]])
+    expect([name, exitCode, one.work().end?.how]).toEqual([name, 0, 'done'])
     expect([name, logged(one).filter((kind) => kind === 'usage').length]).toEqual([name, shares])
   }
 })

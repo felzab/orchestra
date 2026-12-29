@@ -20,7 +20,6 @@ import { isolatePastFault } from './events/isolate-fault.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerMessage } from './events/messages.ts'
 import { answerToolOffer } from './events/offer.ts'
-import { noteOwnWindow } from './events/own-window.ts'
 import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
@@ -29,7 +28,7 @@ import { answerCompact } from './events/seam.ts'
 import { findHeldWork, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
-import { noteTitleEnd, titleOf } from './events/title.ts'
+import { titleOf } from './events/title.ts'
 import { answerTool } from './events/tool.ts'
 import { noteTurnEnd } from './events/turn-end.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
@@ -173,15 +172,6 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('session.compact', e.agentId), next.error)
-    return next(e)
-  })
-
-  on('command.run', { command: 'autocompact' }, async ($, e, next) => {
-    await guard($, placeAt('command.run'), next.signal, () => noteOwnWindow($, e.args))
-    return next(e)
-  }).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('command.run'), next.error)
     return next(e)
   })
 
@@ -395,7 +385,6 @@ export const register: Register = (on) => {
   on('session.end', async ($, e, next) => {
     await guard($, placeAt('session.end'), next.signal, () => {
       noteEnd(e.sessionId, e.reason)
-      noteTitleEnd(e.sessionId, e.reason)
       return setOffered($, false)
     })
     return next(e)

@@ -143,7 +143,7 @@ export interface Session {
 
 export interface Conversation {
   readonly id: string
-  /** The title orchestra last set there, `null` too once the person has given the conversation another. */
+  /** The title in force at its last prompt, and `null` until orchestra has set the one it sets there once. */
   readonly title: string | null
   readonly since: string
 }
