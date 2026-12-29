@@ -2,19 +2,20 @@
 import { expect, test } from 'claude-code/testing'
 import type { Check, Work } from '../mod/core/work.ts'
 import { open, type OpenInput } from '../mod/ops/open.ts'
-import { inProject, makeCaller, me, workRecord } from './caller.ts'
+import { checkTexts } from '../mod/text/check.ts'
+import { workTexts } from '../mod/text/work.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const later = new Date(now + 3_600_000).toISOString()
-const look = { askedAt: later, commit: 'c2', answeredAt: later, status: 'completed' } as const
-const looked: readonly Check[] = [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [look] }]
+const looked: readonly Check[] = [checkRecord({ looks: [lookRecord({ askedAt: later, commit: 'c2', answeredAt: later })] })]
 
 /** What the record holds after `open` was called so, two hours after the work began, and the commit the folder stands on. */
 async function reopen(work: Partial<Work>, input: Omit<OpenInput, 'work'> = {}) {
   const { $, made, record } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...work } }))
   const { isDone } = await open($, { work: 'shop', ...input })
-  const { wishAt, from, level, conversation, endedAt } = record()
-  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversation, endedAt, head: made.commitOf('main') }
+  const { wishAt, from, level, conversations, endedAt } = record()
+  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversations, endedAt, head: made.commitOf('main') }
 }
 
 test('a wish on the way moves the wish, and the state before stays until somebody has looked at all of it', async () => {
@@ -32,11 +33,97 @@ test('a wish lowers the level of nothing that nobody has looked at', async () =>
 })
 
 test('going on after a break changes no more than whose work it is', async () => {
-  const gone = await reopen({ conversation: 'another', level: 'thorough' })
-  expect(gone).toMatchObject({ isDone: true, isMoved: false, from: 'c1', level: 'thorough', conversation: me })
+  const gone = await reopen({ conversations: [me, 'another'], level: 'thorough' })
+  expect(gone).toMatchObject({ isDone: true, isMoved: false, from: 'c1', level: 'thorough', conversations: ['another', me] })
 })
 
 test('a wish or a stage after the end begins at the commit that stands then, at its own level', async () => {
   const again = await reopen({ endedAt: later, level: 'thorough', checks: looked })
   expect(again).toMatchObject({ isMoved: true, from: again.head, level: 'simple', endedAt: null })
+})
+
+test('a stage and a later wish begin anew what a person was told and asked, and a wish on the way keeps it', async () => {
+  const work = { told: ['done'], mayUseCredits: true, weekAt: 12, endedAt: later, nextStage: 'The letters.', leftToDo: 'Print.' }
+  const { $, record } = inProject(makeCaller({ work: { ...work, checks: looked } }))
+  await open($, { work: 'shop' })
+  const { told, mayUseCredits, weekAt, nextStage, leftToDo } = record()
+  expect([told, mayUseCredits, weekAt, nextStage, leftToDo]).toEqual([[], null, null, null, null])
+  const same = inProject(makeCaller({ work: { ...work, endedAt: null } }))
+  await open(same.$, { work: 'shop', wish: true })
+  expect(same.record()).toMatchObject({ told: ['done'], mayUseCredits: true, weekAt: 12 })
+})
+
+test('a work that builds goes on doing so, and one that only answered begins to be checked once it builds', async () => {
+  const { $, record } = inProject(makeCaller({ work: { from: 'c1' } }))
+  await open($, { work: 'shop', kind: 'question' })
+  expect(record().kind).toBe('build')
+  expect(await reopen({ kind: 'question' }, { kind: 'build' })).toMatchObject({ isMoved: true })
+  expect(await reopen({ kind: 'question' })).toMatchObject({ isMoved: false })
+})
+
+test("a name that somebody else's ended work has gets the next number, and one that is open or waits for its stage is meant", async () => {
+  const taken = async (work: Partial<Work>) => {
+    const { $, state } = inProject(makeCaller({ work }))
+    state.delete('heldWork')
+    const { text } = await open($, { work: 'shop' })
+    return [state.get('heldWork'), text.includes(workTexts.nameTaken('shop', 'shop2'))]
+  }
+  const theirs = { conversations: ['another'] }
+  expect(await taken({ ...theirs, endedAt: later })).toEqual(['shop2', true])
+  expect(await taken({ endedAt: later })).toEqual(['shop', false])
+  expect(await taken({ ...theirs, endedAt: later, nextStage: 'The letters.' })).toEqual(['shop', false])
+  expect(await taken(theirs)).toEqual(['shop', false])
+  expect(await taken({ ...theirs, folder: '/other' })).toEqual(['shop2', true])
+})
+
+test('a later wish goes by one message to the check that this conversation started, and in any other a new one goes out', async () => {
+  const wish = async (isStarted: boolean, work: Partial<Work> = {}) => {
+    const checks = looked.map((check) => ({ ...check, startedIn: isStarted ? me : 'another' }))
+    const { $ } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', endedAt: later, checks, ...work } }))
+    return (await open($, { work: 'shop' })).text
+  }
+  const message = checkTexts.sendWish('a1', `${data}/works/shop/answers.jsonl`)
+  expect(await wish(true)).toContain(message)
+  const call = await wish(false)
+  expect([call.includes(message), call.includes('This check takes the place of a1.')]).toEqual([false, true])
+  // A stage is far more than a wish: somebody fresh looks at all of it.
+  const stage = await wish(true, { nextStage: 'The letters.' })
+  expect([stage.includes(message), stage.includes('takes the place'), stage.includes('"orchestra:check"')]).toEqual([false, false, true])
+})
+
+test('a dear agent is woken within five minutes of its answer and no later', async () => {
+  const asked = async (minutes: number, tokens: number | null) => {
+    const checks = [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later, tokens })] })]
+    const { $ } = inProject(makeCaller({ now: Date.parse(later) + minutes * 60_000, work: { endedAt: later, checks } }))
+    return (await open($, { work: 'shop' })).text.includes('send a1')
+  }
+  expect([await asked(4, 200_000), await asked(6, 200_000), await asked(6, 90_000)]).toEqual([true, false, true])
+  // Without a figure it is asked, since it alone knows what it found.
+  expect(await asked(6, null)).toBe(true)
+})
+
+test('what they agreed to is written down, without a key in it', async () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  const { $, files } = inProject(makeCaller())
+  await open($, { work: 'shop', agreed: `First the till, with ${key}.` })
+  const line = JSON.parse(files.get(`${data}/works/shop/answers.jsonl`) ?? '') as unknown
+  expect(line).toMatchObject({ by: 'agreed', words: expect.stringContaining('First the till') })
+  expect(JSON.stringify(line).includes(key)).toBe(false)
+})
+
+test('a new work keeps the branch that the folder stood on, and a later wish on its own branch the first one', async () => {
+  const { $, made, record } = inProject(makeCaller())
+  made.run('/shop', ['switch', '-c', 'hers'])
+  await open($, { work: 'shop' })
+  expect(record()).toMatchObject({ stoodOn: 'hers', from: made.commitOf('hers'), checks: [], conversations: [me] })
+  const again = { endedAt: later, stoodOn: 'hers' }
+  for (const [branch, stoodOn] of [
+    ['shop', 'hers'],
+    ['main', 'main'],
+  ] as const) {
+    const engine = inProject(makeCaller({ work: again }))
+    if (branch !== 'main') engine.made.run('/shop', ['switch', '-c', branch])
+    await open(engine.$, { work: 'shop' })
+    expect([branch, engine.record().stoodOn]).toEqual([branch, stoodOn])
+  }
 })

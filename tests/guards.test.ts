@@ -190,7 +190,7 @@ let shops = 0
 function shop({ isOpen = true, denies = false, platform = 'linux' }: { isOpen?: boolean; denies?: boolean; platform?: 'linux' | 'windows' } = {}) {
   const conversation = `conversation-${String((shops += 1))}`
   const env = { HOME: '/home/ada', USERPROFILE: '/home/ada' }
-  const engine = inProject(makeCaller({ platform, env, conversation, ...(isOpen ? { work: { conversation } } : {}) }))
+  const engine = inProject(makeCaller({ platform, env, conversation, ...(isOpen ? { work: { conversations: [conversation] } } : {}) }))
   expect(engine.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', copy]).exitCode).toBe(0)
   let cwd = '/shop'
   const $ = standIn(engine.$, {

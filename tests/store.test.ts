@@ -70,6 +70,17 @@ test('a file that another program holds is changed once it is free, with what st
   expect([...engine.files]).toEqual([[file, 'theirs and mine']])
 })
 
+test('a change waits for a file that another program holds while it is read, too', async () => {
+  const { $, files } = makeEngine({ files: { [file]: 'old' } })
+  let tries = 0
+  const read = (path: string) => {
+    tries += 1
+    return tries < 3 ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)) : $.fs.read(path)
+  }
+  await changeText(standIn($, { fs: { read } }), file, (old) => `${old ?? ''} and new`)
+  expect([...files]).toEqual([[file, 'old and new']])
+})
+
 test('a file that is never freed is named after 10 seconds, and no later change carries the refused one', async () => {
   const engine = makeEngine({ files: { [file]: 'old' } })
   const $ = holdUntil(engine, now + 11_000)
@@ -126,7 +137,7 @@ test('a conversation finds the work it holds, also once that has ended, and none
   }
   expect(await names({})).toEqual(['shop', 'shop'])
   expect(await names({ endedAt: '2026-01-03T00:00:00.000Z' })).toEqual([undefined, 'shop'])
-  expect(await names({ conversation: 'another' })).toEqual([undefined, undefined])
+  expect(await names({ conversations: [me, 'another'] })).toEqual([undefined, undefined])
 })
 
 test('a plain chat is told that it holds no work without a look at any file', async () => {
@@ -136,12 +147,12 @@ test('a plain chat is told that it holds no work without a look at any file', as
 })
 
 test('a record that another conversation holds by now is not changed, and `takeWork` alone goes on with it', async () => {
-  const { $, record, state } = makeCaller({ work: { conversation: 'another' } })
+  const { $, record, state } = makeCaller({ work: { conversations: [me, 'another'] } })
   expect(await changeWork($, 'shop', () => ({ gateAt: 'c1' }))).toBe(null)
-  expect(record()).toEqual(workRecord({ conversation: 'another' }))
+  expect(record()).toEqual(workRecord({ conversations: [me, 'another'] }))
   state.delete('heldWork')
   const taken = await takeWork($, 'shop', (old) => ({ ...(old ?? workRecord()), gateAt: 'c1' }))
-  expect([taken, state.get('heldWork')]).toEqual([workRecord({ conversation: me, gateAt: 'c1' }), 'shop'])
+  expect([taken, state.get('heldWork')]).toEqual([workRecord({ conversations: ['another', me], gateAt: 'c1' }), 'shop'])
   expect(record()).toEqual(taken)
 })
 
@@ -156,4 +167,12 @@ test('a damaged record is named, never written over, and hides no other work', a
     const { works, unreadable } = await readWorks($)
     expect([works.map(({ name }) => name), unreadable.length, unreadable[0]?.includes(recordPath)]).toEqual([['till'], 1, true])
   }
+})
+
+test('a file that the Finder left among the works is no damaged work', async () => {
+  const { $ } = makeCaller({ work: {}, files: { [`${data}/works/.DS_Store`]: '' } })
+  const read = (path: string) =>
+    path.includes('.DS_Store/') ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: ENOTDIR`)) : $.fs.read(path)
+  const { works, unreadable } = await readWorks(standIn($, { fs: { read } }))
+  expect([works.map(({ name }) => name), unreadable]).toEqual([['shop'], []])
 })
