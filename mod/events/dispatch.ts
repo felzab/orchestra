@@ -717,8 +717,8 @@ async function hear($: EngineInterface, agentId: string, at: string, isFirstDue:
 /**
  * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at the first
  * request of a new agent that it runs, at the effort the request carries, which alone writes its record. No request goes
- * out before the agent's start is written down: an answer that came sooner would be filed in the round before. A loop that
- * is no agent's of orchestra's started in this process costs two looks in memory.
+ * out before the agent's start is written down: until then no fence knows a new agent, and an answer would be filed in the
+ * round before. A loop that is no agent's of orchestra's started in this process costs two looks in memory.
  */
 export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
   const { agentId } = e
