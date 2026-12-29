@@ -19,6 +19,11 @@ async function fileRules($: EngineInterface): Promise<readonly string[] | null> 
   return known.rules.flatMap(({ behavior, rule }) => (behavior !== 'allow' && isForFiles.test(rule) ? [rule] : []))
 }
 
+/** Whether any rule can say something of a file, which most people have none of. */
+export async function mayHoldRules($: EngineInterface): Promise<boolean> {
+  return (await fileRules($))?.length !== 0
+}
+
 /**
  * For a look over all files of a folder: whether a rule can mean the file at a path, so that Claude Code has to be asked. A
  * question takes it some 20 milliseconds, which for the files of a large folder is a quarter of an hour. The last name of a
