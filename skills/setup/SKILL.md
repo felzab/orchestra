@@ -15,23 +15,18 @@ $ARGUMENTS
 
 ## Nothing was typed
 
-1. Call `config` with `setup` at `questions`. Where it says to call it once more, do so at once.
-2. Put the questions it gives into one dialog of the ask tool, unchanged and alone: no question of yours
-   goes into the same dialog, since its answer would be recorded nowhere. In a chat held in another
-   language translate them. Where nobody has written here yet, go by the language of the files in this folder.
-3. Call `config` with `setup` at `done` and the answers right after the dialog, before anything else. An
-   answer in their own words counts where it says one of the values. Where it says none, such as "what does
-   that cost?", save the others, answer it in your reply, and ask for that value once more there, in one
-   sentence. Once they give it, call `config` with `set`.
-4. Where that call gives a second dialog, do steps 2 and 3 with it at once. You reply only after it.
-5. Give the reply that `config` wrote, with its list, in the language of the chat.
+Call `config` with `setup` at `questions`, and do at once what this answer and each further one says: it gives
+the questions, how to save what they choose, a second dialog where there is one, and what to say, also
+where they close a dialog. In a terminal closing one ends your turn, and what `config` gave for that belongs
+into your reply to whatever they write next.
 
-Where the person closes a dialog, the first or the second, call nothing more and put none again. Say what
-`config` last gave for this case in your next reply. In a terminal that is the reply to whatever they write
-next. What they answered in a first dialog is saved by then.
+- No question of yours goes into these dialogs, since its answer would be saved nowhere. Where nobody has
+  written here yet, put them in the language of the files in this folder.
+- An answer in their own words counts where it says one of the values. Where it says none, such as "what does
+  that cost?", save the others, answer it in your reply, and ask for that value once more there, in one
+  sentence. Once they give it, call `config` with `set`.
 
 ## Words were typed
 
 They are a wish, however they are put. Open no dialog. Call `config` with `set` and the setting they mean,
-and say what the value was and what it is now. Where no setting fits, say so and change nothing. The same
-holds for each such wish later in this conversation.
+and say what the value was and what it is now. Where no setting fits, say so and change nothing.

@@ -146,7 +146,7 @@ project's name belongs in a file or a commit message.
 | Files and folders | kebab-case in lower case. A name a tool looks up keeps the tool's case, such as `SKILL.md`, `README.md` or `plugin.json` | the linter for `.ts` files and their folders, the reviewer for every other |
 | TypeScript values and functions | camelCase, with no upper-case constants | the linter |
 | TypeScript types | PascalCase, with no `I` in front | the linter |
-| An operation, its tool and its name after `/orchestra:do` | one name for all three: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
+| An operation and its tool | one name for both: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
 | A key in a state or configuration file | camelCase, but for the dotted `tree.setup` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
@@ -193,17 +193,16 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 ## Evaluations
 
-A change to `skills/start/SKILL.md`, to `guide/waiting.md` or `guide/other-work.md`, or to how a work is checked can also
-need an evaluation, which runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it,
-say so in the pull request.
+A change to `skills/start/SKILL.md`, to `guide/waiting.md`, or to how a work is checked can also need an evaluation, which
+runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it, say so in the pull request.
 
 Claude works by the words of the pages in `guide/` and `skills/`, so a small change of wording can change what it does, and
 no check sees that. A change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore
 merged only after the two-reader test, which is no evaluation:
 
 1. The page's tasks stand in `evals/pages/<page>.md` under "Situations", those of a page in `skills/` under its folder's
-   name, such as `start.md`, and those of `guide/look.md` in `other-work.md`. The actions expected of the reader stand below
-   them in the same file. Where the change asks for another task, commit it before the readers start.
+   name, such as `start.md`. The actions expected of the reader stand below them in the same file. Where the change asks
+   for another task, commit it before the readers start.
 2. Two fresh agents each get a copy of the page and of its situations in a folder outside the repository, and no path into
    it, since the file of the tasks holds the answers too.
 3. The page passes when both give the expected action for every task. After a miss, change the page and test it again with

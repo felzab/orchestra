@@ -7,9 +7,9 @@ The tasks in `evals/pages/` are no evaluation. [`CONTRIBUTING.md`](../CONTRIBUTI
 
 ## What a start says
 
-A change to what a start says, on `skills/start/SKILL.md`, `guide/waiting.md` or `guide/other-work.md`, is
-evaluated by the four cases in `evals/start-shapes/`. Run them from the root of your tree, with the effort named,
-since the tool may choose a lower one by itself:
+A change to what a start says, on `skills/start/SKILL.md` or `guide/waiting.md`, is evaluated by the four cases in
+`evals/start-shapes/`. Run them from the root of your tree, with the effort named, since the tool may choose a lower one by
+itself:
 
 ```sh
 CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
