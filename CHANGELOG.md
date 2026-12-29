@@ -19,8 +19,8 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 - **Large works in parts and stages,** each stage checked and finished by itself.
 - **A page for questions** that need a look, such as two designs side by side, also for your phone.
 - **A stop for your week:** nothing new begins once a share of your weekly limit is used, which you set.
-- **Commands** to see how far the work is, to stop, to leave Claude alone, to change your settings, to report a
-  fault and to remove orchestra: [all of them](docs/commands.md).
+- **Commands** to see what waits for you, to ask when the work will be done, to stop, to leave Claude alone, to change
+  your settings, to report a fault and to remove orchestra: [all of them](docs/commands.md).
 - **Git set up for you:** orchestra offers to install it where it is missing.
 
 ### Known limits
@@ -33,12 +33,8 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 - Untried: a whole task on a Mac or in the extension for VS Code; plan mode; Claude Code's sandbox;
   PowerShell in place of Git Bash; installing and updating with the desktop app's buttons; letting orchestra
   install Git.
-- With `permissions.blockWritesOutsideWorkingDirectories` on and no Git in the folder, the agent that checks cannot
-  save drafts until you add [orchestra's cache folder](docs/state.md#where-the-files-are) with `/add-dir` in each
-  conversation.
 - Accept-edits mode may ask you more often than you expect.
-- In the desktop app several conversations may be called "Orchestra start", and after the stop button an
-  agent may go on. `/orchestra:stop` ends them all.
+- In the desktop app an agent may go on after the stop button. `/orchestra:stop` ends every agent.
 - Orchestra does not run in a cloud session, Cowork, a Projects thread or the app's WSL sessions, or over
   SSH to a computer without orchestra.
 
@@ -46,10 +42,10 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 
 - Orchestra does not see which account runs. Before you change it, type `/orchestra:stop finish`, which lets
   the running agents finish and gives you the two steps.
-- Untried: that change by `/login` in a terminal; a Team or Enterprise account; an organisation's settings.
+- Untried: that change by `/login` in a terminal; a Team or Enterprise account; an organisation's settings; usage
+  credits, which you pay for on top.
 - On Pro and Max the share of your week you are told may be far off.
 - With an API key, Amazon Bedrock, Google Cloud or Microsoft Foundry the weekly stop may be missing.
-- With extra usage switched on, agents may wait at 100 percent without asking you.
 
 **Leaving it alone overnight**
 
