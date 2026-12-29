@@ -7,6 +7,7 @@ import { commitAt, looseFiles } from '../io/git.ts'
 import { runProject } from '../io/project-command.ts'
 import { readSettings } from '../io/settings.ts'
 import { changeText, changeWork, findOwnWork, workFolder } from '../io/store.ts'
+import { maskWords } from '../io/words.ts'
 import { gateTexts } from '../text/gate.ts'
 
 export const gateForm: ToolForm = {
@@ -44,7 +45,9 @@ export async function gate($: EngineInterface): Promise<Answer> {
   if (approval.kind === 'unasked') return refuse(gateTexts.unasked(command, approval.why))
   if (approval.kind !== 'allowed') return refuse(gateTexts[approval.kind](command))
 
-  const { exitCode, seconds, printed } = await runProject($, folder, command)
+  const { exitCode, seconds, printed: whole } = await runProject($, folder, command)
+  // Before the cut, which can leave half of a key that no look knows any more.
+  const { text: printed } = await maskWords($, whole)
   const path = gateFile(await workFolder($, name))
   const lost = printed.length - mostKept
   await changeText($, path, () => (lost > 0 ? `${gateTexts.cut(lost)}\n${printed.slice(lost)}` : printed))
