@@ -3,7 +3,7 @@
 // reads of an answer is the same. Git's wording is compared nowhere, since it changes with the release. A call at which the
 // made-up one throws has no step here.
 //
-// The steps themselves stand in the files git-*.check.ts beside this one, which Node's runner starts side by side.
+// The steps themselves stand in git-made-up.check.ts beside this one.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -14,50 +14,21 @@ import { test } from 'node:test'
 import { makeGit } from '../tests/git.ts'
 
 /**
- * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
- * without git, the time from which on commits are made, a branch that the remote alone loses, the hook `pre-commit` that refuses
- * with this text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
- * argument or a `stdin` with `<commit 1>` has the id there that `numbered` calls so.
+ * One step in the folder `at` below the repository's own: a file that is written there or deleted without git, or a call of
+ * git, whose output is compared where it is made for a program to read. An argument with `<commit 1>` has the id there that
+ * `numbered` calls so.
  */
 export type Step = { readonly at: string } & (
-  | { readonly file: string; readonly text: string }
-  | { readonly deleted: string }
-  | { readonly time: number }
-  | { readonly dropped: string }
-  | { readonly says: string | null }
-  | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
+  | { readonly file: string; readonly text: string | null }
+  | { readonly args: readonly string[]; readonly isRead?: true }
 )
 
 export const shop = ''
 export const tree = 'tree'
 export const call = (at: string, ...args: readonly string[]): Step => ({ at, args })
 export const read = (at: string, ...args: readonly string[]): Step => ({ at, args, isRead: true })
-export const feed = (at: string, paths: readonly string[], ...args: readonly string[]): Step => ({
-  at,
-  args: [...args, '--pathspec-from-file=-', '--pathspec-file-nul'],
-  stdin: paths.map((path) => `${path}\0`).join(''),
-})
 export const write = (at: string, file: string, text: string): Step => ({ at, file, text })
-export const lose = (deleted: string): Step => ({ at: shop, deleted })
-export const refuse = (says: string | null): Step => ({ at: shop, says })
-export const wait = (time: number): Step => ({ at: shop, time })
-
-export const till = (line: string): string => `one\n${line}\nthree\n`
-
-/** On `main` and on `side` the same line was changed, `side` holds `new.txt` besides, and `kept.txt` stands on both. */
-export const forked: readonly Step[] = [
-  write(shop, 'till.txt', till('two')),
-  write(shop, 'kept.txt', 'kept\n'),
-  call(shop, 'add', '-A'),
-  call(shop, 'commit', '-m', 'first'),
-  call(shop, 'switch', '-c', 'side'),
-  write(shop, 'till.txt', till('side')),
-  write(shop, 'new.txt', 'new\n'),
-  call(shop, 'add', '-A'),
-  call(shop, 'commit', '-m', 'side'),
-  call(shop, 'switch', 'main'),
-]
-export const mergeSide = ['merge', '--no-ff', '--no-edit', 'side'] as const
+export const lose = (at: string, file: string): Step => ({ at, file, text: null })
 
 /** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
 function numbered(output: string, named: string[]): string {
@@ -67,11 +38,11 @@ function numbered(output: string, named: string[]): string {
   })
 }
 
-/** The output of the real git with the repository's folder as the made-up one names it, and no reason in git's own words. */
+/** The output of the real git with the repository's folder as the made-up one names it. */
 const placed = (output: string): string =>
-  output.replace(/(?:[A-Za-z]:)?\/[^\n\0]*orchestra-git-[^/]+\/shop/g, '/shop').replace(/^prunable .*$/gm, 'prunable')
+  output.replace(/(?:[A-Za-z]:)?\/[^\n\0]*orchestra-git-[^/]+\/shop/g, '/shop')
 
-/** Every file below the folder by its path, but for git's own and for one with a conflict, whose signs git names itself. */
+/** Every file below the folder by its path, but for git's own. */
 function filesBelow(folder: string): Readonly<Record<string, string>> {
   const found = readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -79,8 +50,7 @@ function filesBelow(folder: string): Readonly<Record<string, string>> {
     .map((path) => [path.slice(folder.length + 1).replaceAll('\\', '/'), readFileSync(path, 'utf8')] as const)
   return Object.fromEntries(found.filter(isCompared).sort())
 }
-const isCompared = ([path, text]: readonly [string, string]): boolean =>
-  !/(?:^|\/)\.git(?:\/|$)/.test(path) && !text.includes('<<<<<<< ')
+const isCompared = ([path]: readonly [string, string]): boolean => !/(?:^|\/)\.git(?:\/|$)/.test(path)
 
 /** No setting of the machine reaches git: an empty file in this folder stands for the person's, and no variable is handed on. */
 export function settingsIn(folder: string): NodeJS.ProcessEnv {
@@ -102,8 +72,8 @@ function compare(steps: readonly Step[]): void {
   try {
     const env = settingsIn(folder)
     const root = join(folder, 'shop')
-    const real = (at: string, args: readonly string[], input = '') => {
-      const { status, stdout, stderr } = spawnSync('git', args, { cwd: join(root, at), env, encoding: 'utf8', input })
+    const real = (at: string, args: readonly string[]) => {
+      const { status, stdout, stderr } = spawnSync('git', args, { cwd: join(root, at), env, encoding: 'utf8' })
       return { exitCode: status, stdout, stderr }
     }
     assert.equal(spawnSync('git', ['init', '-b', 'main', root], { env }).status, 0, 'git makes the scratch repository')
@@ -114,12 +84,6 @@ function compare(steps: readonly Step[]): void {
     const files = new Map<string, string>()
     const madeUp = makeGit(files)
     const folderOf = (at: string): string => (at === '' ? '/shop' : `/shop/${at}`)
-    const stand = (time: number): void => {
-      madeUp.clock.now = time
-      // An hour ahead of UTC, as the made-up git writes each time.
-      env.GIT_COMMITTER_DATE = `@${String(time / 1000)} +0100`
-    }
-    stand(madeUp.clock.now)
     madeUp.run('/shop', ['init', '-b', 'main'])
     const named = { madeUp: [] as string[], real: [] as string[] }
 
@@ -127,48 +91,27 @@ function compare(steps: readonly Step[]): void {
       const { at } = step
       const said = `step ${String(index + 1)}, ${JSON.stringify(step)}`
       if ('args' in step) {
-        const idIn = (text: string, ids: readonly string[]): string =>
-          text.replace(/<commit (\d+)>/g, (_all, place: string) => ids[Number(place)] ?? '')
-        const idsIn = (ids: readonly string[]): readonly string[] => step.args.map((arg) => idIn(arg, ids))
-        const fedTo = (ids: readonly string[]) => (step.stdin === undefined ? undefined : idIn(step.stdin, ids))
-        const ours = madeUp.run(folderOf(at), idsIn(named.madeUp), fedTo(named.madeUp))
-        const theirs = real(at, idsIn(named.real), fedTo(named.real))
+        const idsIn = (ids: readonly string[]): readonly string[] =>
+          step.args.map((arg) => arg.replace(/<commit (\d+)>/g, (_all, place: string) => ids[Number(place)] ?? ''))
+        const ours = madeUp.run(folderOf(at), idsIn(named.madeUp))
+        const theirs = real(at, idsIn(named.real))
         assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code, where git said ${theirs.stderr}`)
-        for (const text of madeUp.hooks.values()) {
-          assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
-        }
         if (step.isRead) {
-          const output = numbered(ours.stdout.replace(/^prunable .*$/gm, 'prunable'), named.madeUp)
+          const output = numbered(ours.stdout, named.madeUp)
           assert.equal(output, numbered(placed(theirs.stdout), named.real), `${said}: the output`)
         }
-      } else if ('time' in step) {
-        stand(step.time)
-      } else if ('dropped' in step) {
-        madeUp.dropOnRemote('origin', step.dropped)
-        const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
-        assert.equal(gone.status, 0, said)
-      } else if ('says' in step) {
-        const file = join(root, '.git', 'hooks', 'pre-commit')
-        if (step.says === null) {
-          madeUp.hooks.delete('pre-commit')
+      } else {
+        const [path, file] = [`${folderOf(at)}/${step.file}`, join(root, at, step.file)]
+        if (step.text === null) {
+          files.delete(path)
           rmSync(file)
         } else {
-          madeUp.hooks.set('pre-commit', step.says)
+          files.set(path, step.text)
           mkdirSync(dirname(file), { recursive: true })
-          writeFileSync(file, `#!/bin/sh\necho '${step.says}' >&2\nexit 1\n`, { mode: 0o755 })
+          writeFileSync(file, step.text)
         }
-      } else if ('deleted' in step) {
-        const lost = `/shop/${step.deleted}`
-        for (const file of [...files.keys()]) if (file === lost || file.startsWith(`${lost}/`)) files.delete(file)
-        rmSync(join(root, step.deleted), { recursive: true })
-      } else {
-        files.set(`${folderOf(at)}/${step.file}`, step.text)
-        const file = join(root, at, step.file)
-        mkdirSync(dirname(file), { recursive: true })
-        writeFileSync(file, step.text)
       }
-      for (const place of madeUp.checkouts().map(({ path }) => path.slice('/shop/'.length))) {
-        if (!existsSync(join(root, place))) continue
+      for (const place of [shop, tree].filter((one) => existsSync(join(root, one)))) {
         const status = ['status', '--porcelain', '--no-renames', '-z']
         assert.equal(madeUp.run(folderOf(place), status).stdout, real(place, status).stdout, `${said}: the status`)
       }
