@@ -1,6 +1,7 @@
 // Holds the header of each command page, docs/commands.md to what the headers say, the lines by which the program knows what
-// an agent was sent out for, and the forms for issues to the fields that orchestra's link fills in. Claude Code ignores a key it does not know and a header it cannot read, and its validation passes
-// both (docs/platform.md, D51), so a slip would put the page's description into every conversation in silence.
+// an agent was sent out for, and the forms for issues to the fields that orchestra's link fills in. Claude Code ignores a key
+// it does not know and a header it cannot read, and its validation passes both (docs/platform.md, D51), so a slip would put
+// the page's description into every conversation in silence.
 //
 // After a change of a command page's header: node --test --test-update-snapshots checks/pages.check.ts
 
