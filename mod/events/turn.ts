@@ -9,7 +9,7 @@ import { takeNote } from '../io/make-tree.ts'
 import { makeScope } from '../io/scope.ts'
 import { tellModel } from '../io/tell-model.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
-import { takeBlock } from './answers.ts'
+import { takeBlock, takeNotice } from './answers.ts'
 import { stepBack, workToLose } from './holder.ts'
 
 /** What of a prompt goes on changed. */
@@ -46,15 +46,18 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
  *
  * The person's own prompt lets new work go out again after the week's stop, and its answers from a page are recorded. It
  * ends no absence, whatever it says, so Claude is told that they still count as away. Each part is asked by itself, so that
- * a block that stands recorded is replaced also where the absence could not be read. It gives what goes on changed, or
- * `null`.
+ * a block that stands recorded is replaced also where the absence could not be read. Of all other prompts the notice that a
+ * page's button sent answers is replaced alone. It gives what goes on changed, or `null`.
  */
 export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: Run): Promise<PromptChange | null> {
   const ask = { event: 'prompt.submit', signal: run.signal }
   const scope = await orFault($, ask, 'step back', () => giveWay($, run))
-  if (!isFromPerson(e.origin.kind)) return null
-  await $.state.set({ plugin: 'orchestra', key: 'waitsForPerson' }, null)
   const take = <T>(part: () => Promise<T>): Promise<T | null> => orFault($, ask, 'take the answers', part)
+  if (!isFromPerson(e.origin.kind)) {
+    const text = await take(() => takeNotice($, e, run))
+    return text === null ? null : { text }
+  }
+  await $.state.set({ plugin: 'orchestra', key: 'waitsForPerson' }, null)
   const text = await take(() => takeBlock($, e, run, take))
   // Without a work nobody counts as away.
   const away = scope === null ? null : await orFault($, ask, awaySteps.read, () => readAway($, scope))

@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { type Block, findBlock } from '../mod/core/block.ts'
 import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
-import { takeNotice } from '../mod/events/answers.ts'
+import { takePrompt } from '../mod/events/turn.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { recordAnswers } from '../mod/ops/answers.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -359,8 +359,8 @@ A comment sent to you is waiting in thread ${thread} of artifact ${link}. Commen
 
 test('a notice of answers names the one call that asks for them, and any other notice goes on as it came', async () => {
   const one = await sentDesk([answersTexts.yes], '1 fits', owner, false)
-  const hear = (text: string, kind: 'task-notification' | 'peer' = 'task-notification') =>
-    takeNotice(one.$, { text, wait: false, origin: { kind } }, run)
+  const hear = async (text: string, kind: 'task-notification' | 'peer' = 'task-notification') =>
+    (await takePrompt(one.$, { text, wait: false, origin: { kind } }, run))?.text ?? null
   const notice = noticeOf(one.thread, one.link)
   for (const [heldWork, wanted] of [
     [null, answersTexts.elsewhere],
