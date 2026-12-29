@@ -6,7 +6,7 @@ import { looksAtWish, reportsOf, wholeLooks } from '../core/check.ts'
 import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
-import { sayBranch } from '../io/branches.ts'
+import { isBranch, placeWork } from '../io/branches.ts'
 import { callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
 import { excludeCopies } from '../io/exclude-line.ts'
@@ -95,7 +95,6 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
 
   const now = await readTime($)
   const own = await $.session.id()
-  const head = await commitAt($, folder, 'HEAD')
   const { values } = await readSettings($, folder, old)
   const set = values.thoroughness === 'thorough' ? 'thorough' : 'simple'
   const here = (await ask($, folder, ['branch', '--show-current']))?.trim() ?? ''
@@ -104,17 +103,23 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const awaySince = (await findLastWork($))?.awaySince ?? null
   if (old !== null) await settleLooks($, old)
   // The looks of a review say nothing of what is built behind it.
-  const isWish = isOpen && (input.wish === true || old.kind !== kind)
+  const isFirstBuilt = kind === 'build' && old?.kind !== 'build'
+  const isWish = isOpen && (input.wish === true || isFirstBuilt)
+  const isBegun = !isOpen || isFirstBuilt
+  // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
+  const stoodOn = old !== null && (!isBegun || here === name) ? old.stoodOn : here === '' ? null : here
+  const begins = isFirstBuilt ? 'new' : isBegun ? 'again' : 'no'
+  const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn }, begins) : null
+  const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn }
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
-    if (was?.endedAt === null) return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now, head) : {}) }
+    if (was?.endedAt === null)
+      return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now) : {}), ...(isBegun ? start : {}) }
     const begun = {
       ...taken,
+      ...start,
       level: levelOf(input, set),
       wishAt: now,
-      from: head,
-      // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
-      stoodOn: was !== null && here === name ? was.stoodOn : here === '' ? null : here,
       awaySince,
       told: [],
       mayUseCredits: null,
@@ -139,7 +144,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     isOpen ? (isWish ? workTexts.wishTaken(name, work.level) : workTexts.goesOn(name)) : workTexts.opened(name, work.level),
     name === input.work ? null : workTexts.nameTaken(input.work, name),
     workTexts.answers(path),
-    kind === 'build' ? await sayBranch($, work, old === null ? 'new' : isOpen ? 'no' : 'again') : workTexts.needsBuild,
+    place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
     // A stage is far larger than a wish that somebody who knows the work looks at.
     await sayCheck($, work, old !== null && old.nextStage !== null),
@@ -159,20 +164,21 @@ function levelOf({ way, unchecked }: OpenInput, set: Level): Level {
  * What a wish on the way changes. The state before stays until somebody has looked at all of it, and is then that look's commit.
  * What still has to be looked at keeps its level, also where the wish alone would need less.
  */
-function takeWish(work: Work, input: OpenInput, set: Level, now: string, head: string | null): Partial<Work> {
+function takeWish(work: Work, input: OpenInput, set: Level, now: string): Partial<Work> {
   const seen = looksAtWish(work).at(-1)
   const isGiven = input.way !== undefined || input.unchecked === true
   const level = isGiven || work.level === 'unchecked' ? levelOf(input, set) : higherOf(work.level, set)
   return {
     wishAt: now,
-    from: seen?.commit ?? work.from ?? head,
+    from: seen?.commit ?? work.from,
     level: seen === undefined ? higherOf(level, work.level) : level,
   }
 }
 
 /**
- * The work that a name means here, or the first free name for a new one. One that ended is meant where a stage of it waits or
- * this conversation had it: nobody else has seen it, and its checker would take last month's wishes for those of today.
+ * The work that a name means here, or the first name for a new one that no work and no branch has, since its branch gets the
+ * same. One that ended is meant where a stage of it waits or this conversation had it: nobody else has seen it, and its checker
+ * would take last month's wishes for those of today.
  */
 async function findMeant(
   $: EngineInterface,
@@ -184,7 +190,10 @@ async function findMeant(
     const name = numberedName(wanted, number)
     const read = await readWork($, name)
     if (read.kind === 'unreadable') throw new FileTrouble(read.why)
-    if (read.kind === 'missing') return { name, old: null }
+    if (read.kind === 'missing') {
+      if (await isBranch($, folder, name)) continue
+      return { name, old: null }
+    }
     const { folder: its, endedAt, nextStage, conversations } = read.value
     if (its === folder && (endedAt === null || nextStage !== null || conversations.includes(own))) return { name, old: read.value }
   }

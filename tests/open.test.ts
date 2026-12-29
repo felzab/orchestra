@@ -59,6 +59,36 @@ test('a work that builds goes on doing so, and one that only answered begins to 
   expect(record().kind).toBe('build')
   expect(await reopen({ kind: 'question' }, { kind: 'build' })).toMatchObject({ isMoved: true })
   expect(await reopen({ kind: 'question' })).toMatchObject({ isMoved: false })
+  // What was reviewed is no part of what is built, and the state before it is the one at which its branch begins.
+  const built = await reopen({ kind: 'question', checks: looked }, { kind: 'build' })
+  expect([built.from, built.level]).toEqual([built.head, 'simple'])
+  expect((await reopen({ kind: 'question', level: 'thorough' }, { kind: 'build' })).level).toBe('thorough')
+})
+
+test('a work is checked from where its branch begins, also where the folder stands on the branch of the last one', async () => {
+  const till = { [`${data}/works/till/work.json`]: JSON.stringify(workRecord({ name: 'till', endedAt: later, stoodOn: 'main' })) }
+  const { $, made, files, record } = inProject(makeCaller({ files: till }))
+  made.run('/shop', ['switch', '-c', 'till'])
+  files.set('/shop/till.ts', 'one')
+  made.run('/shop', ['add', 'till.ts'])
+  made.run('/shop', ['commit', '-m', 'till'])
+  const { text } = await open($, { work: 'shop' })
+  expect(record().from).toBe(made.commitOf('main'))
+  expect(text).toContain(`The state before: commit ${made.commitOf('main') ?? ''}.`)
+})
+
+test("a branch of the person's own keeps its name, and the work and its branch get the next one", async () => {
+  for (const calls of [
+    [['switch', '-c', 'shop'], ['switch', 'main']],
+    // One that only the server has.
+    [['remote', 'add', 'origin', 'x'], ['switch', '-c', 'shop'], ['push', 'origin', 'shop'], ['switch', 'main'], ['branch', '-D', 'shop']],
+  ]) {
+    const { $, made, state, record } = inProject(makeCaller())
+    for (const call of calls) expect([call, made.run('/shop', call).exitCode]).toEqual([call, 0])
+    const { text } = await open($, { work: 'shop' })
+    expect([state.get('heldWork'), record('shop2').name]).toEqual(['shop2', 'shop2'])
+    expect([text.includes(workTexts.nameTaken('shop', 'shop2')), text.includes('-c shop2 ')]).toEqual([true, true])
+  }
 })
 
 test("a name that somebody else's ended work has gets the next number, and one that is open or waits for its stage is meant", async () => {

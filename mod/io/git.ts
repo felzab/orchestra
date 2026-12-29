@@ -35,6 +35,12 @@ export async function git(
   }
 }
 
+/**
+ * What keeps a git that asks a server from asking anybody to sign in: in a terminal and by a window of its own
+ * (https://git-scm.com/docs/gitcredentials, "Requesting credentials"), by its credential manager, and by ssh.
+ */
+export const unasked = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GCM_INTERACTIVE: 'never', SSH_ASKPASS_REQUIRE: 'never' }
+
 /** What git prints, or `null` where it refuses or is missing. */
 export async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
   const answer = await git($, folder, args)

@@ -109,7 +109,7 @@ async function sayBeforeNew(
     ...(await Promise.all(others.map((work) => sayOther($, work, true)))),
     ...waiting.filter(isOpenHere).map(({ name }) => workTexts.isOpenHere(name)),
     others.length === 0 ? null : workTexts.goesOnWaiting(others.map(({ name }) => name)),
-    await sayStanding($, folder, last?.name ?? null),
+    await sayStanding($, folder, last ?? null),
     loose.length === 0 ? null : workTexts.loose(loose),
     values.thoroughness === 'auto' ? null : workTexts.levelSet(values.thoroughness),
     workTexts.figures(await readTier($)),

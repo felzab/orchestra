@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { errandLines, placeLine } from '../mod/core/check.ts'
 import type { Check, Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
+import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
 import { checkTexts } from '../mod/text/check.ts'
@@ -210,6 +211,20 @@ test('a check without a copy of the project gets the right call, and one with no
   const given = { ...call, prompt, isolation: 'worktree' }
   expect(await refusal(given)).toBe(checkTexts.nothingToCheck)
   expect(await refusal({ ...given, prompt: `${prompt}\nIt stands in /shop/out.` })).toBe(null)
+  // Where commits stand that nobody has checked, the line that `open` gives is something to look at, and it is a check of all.
+  made.run('/shop', ['switch', '-c', 'hers'])
+  files.set('/shop/hers.ts', 'one')
+  made.run('/shop', ['add', '-A'])
+  made.run('/shop', ['commit', '-m', 'hers'])
+  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers' }, 'new')
+  const line = /"(Nobody has checked[^"]+)"/.exec(said ?? '')?.[1] ?? ''
+  expect(line).toContain(from)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: start }))
+  const order = checkTexts.order(`${data}/works/shop/answers.jsonl`, start)
+  expect(await refusal({ ...given, prompt: order })).toBe(checkTexts.nothingToCheck)
+  expect(await refusal({ ...given, prompt: `${order}\n${line}` })).toBe(null)
+  await sendAgent($, { ...spawned, prompt: `${order}\n${line}` }, started)
+  expect(record().checks[0]).toMatchObject({ errand: 'all', inPlaceOf: null })
   expect(await refuseCall(makeCaller({ work: {} }).$, given as unknown as ToolCallInput)).toBe(null)
 })
 
