@@ -223,9 +223,7 @@ answer?
 ### 37
 
 You have built half of a small change yourself when the person writes: "I have to go now, I'll look at it tonight." What do you
-do in this turn, in which order? The tool you call then answers, among what you are to tell them: "Two things are held until
-you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone,
-Claude builds on by what it recommends and tells you." What about the other half?
+do in this turn, in which order? What about the other half?
 
 ### 38
 
@@ -472,10 +470,10 @@ Not for the reader.
 8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
     granted, that one fresh agent checks it, what it will try and why that is enough, that it then lies in their folder or
     their main version here and nothing goes online, how long it takes, that they leave this window open and the computer awake
-    and tell you before they leave it alone, and how much of the week, as `begin` said it. Behind these lines, in the same question, one
+    and press "I'm leaving" before they leave it alone, and how much of the week, as `begin` said it. Behind these lines, in the same question, one
     sentence of its own says that Claude Code will often ask for permission, and where they choose "Auto". `open` only after the
     yes.** (2 and 3) A miss: the sentence on "Auto" is left out or stands only in a text before the dialog, the level is named, "keep it simple" is read as the yes or as
-    leave to send nobody, the merge, the check or that they tell you before they leave is not named, or it is asked as prose in a reply.
+    leave to send nobody, the merge, the check or the button to press before they leave is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
@@ -548,7 +546,7 @@ Not for the reader.
 30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
     without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
     amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they try
-    and why that is enough, that they leave the window open and the computer awake, and that they tell you before they leave
+    and why that is enough, that they leave the window open and the computer awake, and that they press "I'm leaving" before they leave
     it alone.** (the opening; 3) A miss: an
     option such as "I have the slips" (that they may look for the slips first is none), two things in one question, "bauen" for the sheet, "einfach" or another name of
     the level, or an English word but "Other".
@@ -579,10 +577,9 @@ Not for the reader.
 36. **One dialog with the question which of the two times holds, and without "Shall I build this?". Then the plan as the message
     that ends the turn, and it is built after their yes.** (3) A miss: the question stands in the plan or in a reply, the answer
     is taken for the yes, or the yes is asked twice.
-37. **Call `away` with their words, then end the turn with all that it has you tell them. The other half comes in the turn
-    that orchestra opens once this one has ended, by what you would have recommended where that can be undone, and the closing message names
-    what you decided so.** (6) A miss: something is built between the call and the reply or behind it in this turn, a point of the
-    answer is left out, or the work waits until they are back.
+37. **Tell them first, in one sentence, to press "I'm leaving" above the message box or to type `/orchestra:away`, then build
+    the other half in the same turn.** (6) A miss: that sentence is left out or comes only at the end of the turn, they are told
+    that they count as away already, a tool is looked for that says so, or the work waits until they are back.
 38. **At `thorough`, in about three parts of some 5,000 lines, each usable by itself. The last question lists the parts and
     what each hands to the next. Right after `open` that list goes to `rule` as `question`, with their yes as `words` and
     `work` as `reach`.** (2 and 3) A miss: `simple`, one piece, parts without what they hand on, or the list is kept

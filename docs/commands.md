@@ -8,7 +8,8 @@ Every command of orchestra you can type, and every operation behind them: what i
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:away` | Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended, so write "I'm leaving" as a message instead and wait for the answer before you go. |
+| `/orchestra:away` | Say that you are leaving. The task goes on, and questions wait until you are back. |
+| `/orchestra:back` | Say that you are back. Claude may ask you again. |
 | `/orchestra:do` | Runs one of orchestra's operations by its name, or lists them when typed alone. |
 | `/orchestra:estimate` | Says when the work will probably be done and what it takes of your week, and has it looked over for what would make the work better or faster. `/orchestra:status` names the end without that look; for a large work it names none, so ask Claude. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
 | `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it. |
@@ -36,7 +37,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 Where an operation breaks or orchestra [does not load](state.md#where-orchestra-does-not-load), the work goes on without it. Whatever orchestra does by itself Claude can also do by hand, and it says at the end what was not recorded. What was refused stays refused, and what is for the person alone stays theirs.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`back`](#back), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -145,12 +146,15 @@ Records the answers the person gave on a page. Who may call it: Claude and you.
 
 ### away
 
-Notes that the person is away, or that they are back. Who may call it: Claude and you.
+Counts the person as away: the work goes on, and questions wait until they are back. Who may call it: you alone, and no script.
 
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `state` | on or off | yes | on where the person said that they go or stay away. off where they are here after all. |
-| `words` | a text | no | With on: the words by which the person said so, as they wrote them. "/orchestra:away" where they typed that alone. |
+It takes no fields.
+
+### back
+
+Counts the person as back, and names what waited for them. Who may call it: you alone, and no script.
+
+It takes no fields.
 
 ### stop
 

@@ -67,8 +67,8 @@ get, what you took for granted, who checks it, one fresh agent or two at `thorou
 there or for the best code one that reads how it is made, what these agents will try, such as wrong or empty entries,
 and why that is enough, without the level's name, that it then lies in their folder, or where they use Git themselves
 in their main version or on its branch, by section 6, and nothing goes online, how long it takes and how much of their
-week, as `begin` says, that this window stays open and the computer awake, and that they tell you before they leave it
-alone. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the
+week, as `begin` says, that this window stays open and the computer awake, and that they press "I'm leaving" before they
+leave it. Where the request says yes already, as one does that leaves nothing open, or nobody can answer, ask only for the
 yes to Git, where `begin` wants one.
 
 For a wholly new look, such as a website or slides, that question has a third answer, a yes too: "Show me two or three
@@ -186,5 +186,5 @@ unless `end` asks for more.
 
 Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Before a push look
 through all that the remote lacks, older commits and the folder's first one too, and ask about what is secret or
-private in it. Where they say they leave, call `away` with their words and end the turn with all it has you tell them.
-Orchestra wakes you then.
+private in it. Where they say they leave, tell them at once to press "I'm leaving" above the message box or to type
+`/orchestra:away`, and go on.
