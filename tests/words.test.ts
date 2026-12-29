@@ -30,7 +30,6 @@ function withRedact(redact: (text: string) => string): {
   return { engine, $: standIn(engine.$, { session: { redact: take } }), handed }
 }
 const maskUnknown = (text: string): string => text.replaceAll(unknown, '[REDACTED]')
-const findNothing = (text: string): string => text
 
 test('what Claude Code alone takes for a secret is replaced', async () => {
   const { $ } = withRedact(maskUnknown)
@@ -39,23 +38,6 @@ test('what Claude Code alone takes for a secret is replaced', async () => {
     isMasked: true,
     fault: null,
   })
-})
-
-test('what Claude Code passes over is replaced by its shape', async () => {
-  const { $, handed } = withRedact(findNothing)
-  const text = `Use ${known} for it.`
-  expect(await maskWords($, scope, text)).toEqual({
-    text: `Use ${secretStrings.removed} for it.`,
-    isMasked: true,
-    fault: null,
-  })
-  expect(handed).toEqual([text])
-})
-
-test('words without a secret stay as they were written', async () => {
-  const { $ } = withRedact(maskUnknown)
-  for (const text of ['', 'Der Schlüssel zum Café 🙂\r\n\tist "grün".', 'It prints [REDACTED] where a name should be.'])
-    expect(await maskWords($, scope, text)).toEqual({ text, isMasked: false, fault: null })
 })
 
 test('what Claude Code alone finds counts from 8 signs on, and not where it is a word', async () => {

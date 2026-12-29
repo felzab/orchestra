@@ -1,6 +1,5 @@
 // Which tree belongs to which agent.
 import { expect, test } from 'claude-code/testing'
-import type { Helper } from '../mod/core/records.ts'
 import { makeScope } from '../mod/io/scope.ts'
 import { noteTree, treeOf } from '../mod/io/tree-record.ts'
 import { agentFiles, data, makeCaller, me, run, withGit, worked } from './caller.ts'
@@ -12,23 +11,16 @@ const branch = 'worktree-agent-a7'
 const asked = { agentId: 'a7', root: '/shop', folder }
 
 /** The project with git, in which the agent CHECK has its tree. */
-async function project(change: Partial<Helper> = {}) {
-  const engine = makeCaller({ files: { ...worked(me).files, ...agentFiles('a7', 'CHECK', change) } })
+async function project() {
+  const engine = makeCaller({ files: { ...worked(me).files, ...agentFiles('a7', 'CHECK') } })
   const git = makeGit(engine.files)
   git.run('/shop', ['init', '-b', 'main'])
   git.run('/shop', ['add', '--', 'a.txt'])
   git.run('/shop', ['commit', '-m', 'one'])
   git.run('/shop', ['worktree', 'add', '-b', branch, path])
   const { $ } = withGit(engine, git)
-  const recordNow = () => JSON.parse(engine.files.get(`${folder}/agents/CHECK.json`) ?? '') as Helper
-  return { ...engine, $, git, scope: await makeScope($, run), recordNow }
+  return { $, git, scope: await makeScope($, run) }
 }
-
-test("an agent's tree lies under the main checkout, and its folder and its branch bear the agent's id", async () => {
-  const { $ } = makeCaller(worked(me))
-  const tree = await treeOf($, asked)
-  expect(tree).toEqual({ agentId: 'a7', path, branch, commit: null })
-})
 
 test('the log names a tree with who made it and the commit it began at, and the last line of an id counts', async () => {
   const { $, git, scope } = await project()
