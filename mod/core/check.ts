@@ -1,12 +1,167 @@
-// What of a work is still to be checked. Every bound stands here.
-import type { Work } from './work.ts'
+// What of a work is still to be checked. Every bound stands here, in changed lines.
+import type { Changes } from './changed-lines.ts'
+import { type Check, type Look, reportFile, type Work } from './work.ts'
 
-/** `all`: nobody has looked at all of it since the last wish. */
-export type Due = 'all'
+/** A wish of more lines is a work of its own size, and somebody fresh checks it. */
+export const linesOfOwnSize = 300
 
-/** What keeps a work open until somebody has looked, or `null`. */
-export function dueOf({ kind, level, wishAt, checks }: Work): Due | null {
-  if (kind === 'question' || level === 'unchecked') return null
-  const looks = checks.flatMap((check) => (check.errand === 'all' ? check.looks : []))
-  return looks.some(({ askedAt, answeredAt }) => answeredAt !== null && askedAt >= wishAt) ? null : 'all'
+/** Where more lines changed since, whoever checked looks at the correction too. */
+const linesToLookAt = 50
+
+/**
+ * From so many on what follows a check is a part of its own and no correction. In proportion to two large works that were
+ * measured, one of this size takes 18 to 45 minutes to build.
+ */
+const fewestInPart = 2500
+
+/** Above so many that one check looks at, one more agent goes out beside it: section 5 of the start page. */
+const linesOfLargeCheck = 5000
+
+/**
+ * Up to so many that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the first
+ * named 12 of 25 known faults and the second 5 and 3, and at 39,000 the second held. Nothing was measured between the two, so
+ * the bound is a judgement.
+ */
+const linesForOwnHarm = 20_000
+
+/** What keeps a work open until somebody has looked. */
+export type Due =
+  /** Nobody has looked at all of it since the last wish, and somebody fresh is to: all that came since the commit `from`. */
+  | { readonly kind: 'all'; readonly from: string | null }
+  /** Nobody has looked at a small wish, and this one knows the work. */
+  | { readonly kind: 'wish'; readonly agentId: string }
+  /** Beside the check one more is asked for, or two: for this work's own harm, for what is missing, or for both. */
+  | { readonly kind: 'beside'; readonly harm: 'own' | 'missing' | 'both' }
+  /** What was built since the look at the commit `from` is more than a correction. */
+  | { readonly kind: 'part'; readonly from: string }
+  /** This one has not looked at the correction of what the check found. */
+  | { readonly kind: 'correction'; readonly agentId: string }
+
+/** An answered look at all of the work. */
+interface Seen extends Look {
+  readonly agentId: string
+  /** Whether that agent, or the one whose place it took, had looked before. */
+  readonly isAgain: boolean
+}
+
+export const isAnswered = ({ answeredAt }: Look): boolean => answeredAt !== null
+/** Whether a look says something of the last wish. What was asked for before it does not. */
+export const isAtWish = ({ wishAt }: Pick<Work, 'wishAt'>, look: Look): boolean => isAnswered(look) && look.askedAt >= wishAt
+
+/** What the answered looks found, by the paths of their reports, of those alone that `isMeant` takes. */
+export const reportsOf = (folder: string, checks: readonly Check[], isMeant: (look: Look) => boolean = isAnswered): readonly string[] =>
+  checks.flatMap(({ agentId, looks }) =>
+    looks.flatMap((look, index) => (isMeant(look) ? [reportFile(folder, agentId, index + 1)] : [])),
+  )
+
+/** The agent that went out first in a line of agents of which each took the place of the one before. */
+function firstOf(agentId: string, checks: readonly Check[]): Check | undefined {
+  const check = checks.find((one) => one.agentId === agentId)
+  return check === undefined || check.inPlaceOf === null ? check : firstOf(check.inPlaceOf, checks)
+}
+
+/** The answered looks at all of the work, in the order they were asked for. */
+export const wholeLooks = ({ checks }: Pick<Work, 'checks'>): readonly Seen[] =>
+  checks
+    .filter(({ errand }) => errand === 'all')
+    .flatMap(({ agentId, inPlaceOf, looks }) =>
+      looks.map((look, index) => ({ ...look, agentId, isAgain: index > 0 || inPlaceOf !== null })),
+    )
+    .filter(isAnswered)
+    .toSorted((one, other) => one.askedAt.localeCompare(other.askedAt))
+
+/** Those that say something of the last wish. */
+export const looksAtWish = (work: Pick<Work, 'checks' | 'wishAt'>): readonly Seen[] =>
+  wholeLooks(work).filter((look) => isAtWish(work, look))
+
+/** The commit since which nobody has looked at all of it, or `null` without Git. */
+export const uncheckedFrom = (work: Work): string | null => {
+  const last = looksAtWish(work).at(-1)
+  return last === undefined ? work.from : last.commit
+}
+
+/** What the last fresh check had to look at. */
+interface Span {
+  /** The commit of the check before it, or the state before. */
+  readonly from: string
+  readonly to: string
+  /** When that check before it was asked for, or an empty text where there was none. */
+  readonly after: string
+}
+
+export function spanOfCheck(work: Work): Span | null {
+  const looks = looksAtWish(work)
+  const to = looks.findLast(({ isAgain }) => !isAgain)?.commit ?? null
+  // Several who go out at once look at the same commit and are one check.
+  const before = looks.slice(0, looks.findIndex(({ commit }) => commit === to)).at(-1)
+  const from = before?.commit ?? work.from
+  return to === null || from === null ? null : { from, to, after: before?.askedAt ?? '' }
+}
+
+/**
+ * What of a work is still to be checked, or `null` where nothing is. `since` is what changed since `uncheckedFrom`, and `checked`
+ * the lines within `spanOfCheck`; each is `null` where no commit tells it.
+ */
+export function dueOf(work: Work, since: Changes | null, checked: number | null): Due | null {
+  const { kind, level, wishAt, from, checks } = work
+  if (kind === 'question') return null
+  const size = since?.lines ?? 0
+  if (level === 'unchecked' && size <= linesOfOwnSize) return null
+
+  const sinceWish = ({ looks }: Check): boolean => looks.some((look) => isAtWish(work, look))
+  const looks = looksAtWish(work)
+  const last = looks.at(-1)
+  if (last === undefined) {
+    // Whoever read how it is made may have named nothing worth a change, and a check would have nothing to look at.
+    if (since?.files === 0 && checks.some((check) => check.errand === 'made' && sinceWish(check))) return null
+    const known = wholeLooks(work).at(-1)
+    return known === undefined || since === null || size > linesOfOwnSize
+      ? { kind: 'all', from }
+      : { kind: 'wish', agentId: known.agentId }
+  }
+
+  // Who takes somebody's place, or was asked about a wish by a message, brings nobody else along.
+  const isNew = checks.some(
+    ({ errand, inPlaceOf, looks: [first] }) =>
+      errand !== 'made' && inPlaceOf === null && first !== undefined && first.askedAt >= wishAt,
+  )
+  const isHarmful = level === 'thorough' && isNew
+  const harms = checks.filter((check) => check.errand === 'harm' && check.inPlaceOf === null && sinceWish(check))
+  if (checked !== null && checked > linesOfLargeCheck) {
+    const span = spanOfCheck(work)
+    const beside = harms.filter(
+      ({ looks: [first] }) => first !== undefined && first.askedAt > (span?.after ?? '') && first.commit !== span?.from,
+    )
+    if (beside.length < (isHarmful ? 2 : 1)) {
+      return { kind: 'beside', harm: isHarmful ? 'both' : checked > linesForOwnHarm ? 'missing' : 'own' }
+    }
+  }
+  if (isHarmful && harms.length === 0) return { kind: 'beside', harm: 'own' }
+
+  if (since === null || last.commit === null) return null
+  if (isNewPart(work, looks, size)) return { kind: 'part', from: last.commit }
+  // Each check, a look at a wish among them, gets one further look at its correction, by the first of those who went out at
+  // once. A question on what somebody found leaves the commit as it was, and is no such look.
+  const isFurther = ({ agentId, askedAt, commit }: Seen): boolean =>
+    looks.some(
+      (one) =>
+        one.askedAt < askedAt && one.commit !== commit && firstOf(one.agentId, checks) === firstOf(agentId, checks),
+    )
+  const checker = looks.find((look) => look.commit === last.commit && !isFurther(look))
+  if (checker === undefined || (!since.hasUncounted && size <= linesToLookAt)) return null
+  return { kind: 'correction', agentId: checker.agentId }
+}
+
+/**
+ * Whether more than a correction was built behind the last look, such as another part, so that somebody fresh checks it. After
+ * the first check a correction may be long. Behind a further look a shorter one counts already, but not what the check of such a
+ * part brings, or each long correction would send out the next one.
+ */
+function isNewPart({ checks, wishAt }: Work, looks: readonly Seen[], size: number): boolean {
+  if (size >= fewestInPart) return true
+  const last = looks.at(-1)
+  if (last?.isAgain !== true || size <= linesOfOwnSize) return false
+  const first = firstOf(last.agentId, checks)?.looks[0]
+  const isOfPart = first !== undefined && first.askedAt >= wishAt && first.commit !== looks[0]?.commit
+  return !isOfPart
 }

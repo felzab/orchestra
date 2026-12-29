@@ -66,7 +66,8 @@ test('an agent that failed, was stopped or handed over nothing has looked at not
     await report(text, { status })
     agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
     expect([looks()[0]?.status, filed()]).toEqual([kept, undefined])
-    expect(await end($, {})).toEqual({ isDone: false, text: checkTexts.due.all })
+    const { isDone, text: said } = await end($, {})
+    expect([isDone, said.startsWith(checkTexts.notChecked(''))]).toEqual([false, true])
   }
 })
 
