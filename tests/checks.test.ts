@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { errandLines, placeLine } from '../mod/core/check.ts'
 import type { Check, Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
+import { answerIsolate } from '../mod/events/isolate.ts'
 import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
@@ -180,6 +181,18 @@ test('an agent that reviewed without Git has no copy, so somebody fresh looks at
   // A review that goes on needs none.
   const review = checked({ kind: 'question', checks: [checkRecord()] })
   expect(await sendAgent(review.$, messaged, started)).toMatchObject({ agentId: 'a1' })
+})
+
+test('where Git refuses the copy of an agent, it does not start, and Claude Code makes none of its own', async () => {
+  const { $, made } = checked()
+  made.run('/shop', ['switch', '-c', 'worktree-agent-a1'])
+  let isPassedOn = false
+  const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
+  const { deny } = await answerIsolate($, isolated, () => {
+    isPassedOn = true
+    return Promise.resolve({ deny: 'It makes none.' })
+  })
+  expect([deny?.includes("'worktree-agent-a1' already exists"), isPassedOn]).toEqual([true, false])
 })
 
 /** A look that `agentId` was asked for at this minute, which has given its answer but is not told as ended yet. */

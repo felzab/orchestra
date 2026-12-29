@@ -1,9 +1,10 @@
 // The project's own check: when it runs, what is kept of it, and what waits for it.
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
+import { end } from '../mod/ops/end.ts'
 import { gate, whyUngated } from '../mod/ops/gate.ts'
 import { approvalTexts, gateTexts } from '../mod/text/gate.ts'
-import { data, inProject, makeCaller, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const config = '/shop/.claude/orchestra/config.json'
@@ -122,4 +123,14 @@ test("the check runs in the person's sandbox, and outside it only where Claude C
     else expect((await gate($)).isDone).toBe(true)
     expect(asked).toEqual([...runs])
   }
+})
+
+test('a checked work ends only once the check of the project has passed on its last commit', async () => {
+  const { $, head, files, record } = project()
+  const checks = [checkRecord({ looks: [lookRecord({ commit: head })] })]
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: head, checks }))
+  expect(await end($, {})).toEqual({ isDone: false, text: gateTexts.due('make check') })
+  expect(record().endedAt).toBe(null)
+  expect((await gate($)).isDone).toBe(true)
+  expect((await end($, {})).isDone).toBe(true)
 })
