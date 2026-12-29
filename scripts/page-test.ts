@@ -67,7 +67,7 @@ function show(folder: string, items: readonly PageItem[]): string {
   // Each fixed word is a planted one, so that a word written into the template is told from it.
   const words = Object.entries(englishWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
   const fields = `words='${JSON.stringify(Object.fromEntries(words))}' items='${JSON.stringify(items)}'`
-  const told = type(folder, `/orchestra:do show title="The new website" language=de ${fields}`, '-c')
+  const told = type(folder, `/orchestra:do show title="The new website" language=en-GB ${fields}`, '-c')
   const path = / is built: (.+\.html)$/m.exec(told)?.[1]
   if (path === undefined) throw new Error(`show named no page:\n${told}`)
   return readFileSync(path, 'utf8')
@@ -131,7 +131,7 @@ function planItems(folder: string): readonly PageItem[] {
       kind: 'choose',
       question: 'How do guests ask? <img src=x onerror=x()>',
       options: [
-        { name: 'Per Formular', meaning: 'With a form', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.' }] },
+        { name: 'Per Formular', meaning: 'With a form', language: 'de', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.', language: 'de-AT' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
         { name: 'By phone', line: 'In the hours named.' },
       ],
@@ -155,7 +155,7 @@ function planItems(folder: string): readonly PageItem[] {
     {
       kind: 'approve',
       question: 'And this answer to late guests?',
-      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', where: 'The answer' }],
+      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', language: 'de', where: 'The answer' }],
     },
   ]
 }
@@ -321,6 +321,10 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     const [one = '', other = ''] = [seen, wanted].map((value) => JSON.stringify(value))
     if (one !== other) findings.push({ name, seen: one, wanted: other })
   }
+
+  const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
+  const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
+  check("a screen reader gets an answer's letter and its name as two words", spoken.includes('A Per Formular'), true)
 
   const cards = "document.querySelectorAll('.item')"
   const pictures = `${cards}[0].querySelector('.pictures')`

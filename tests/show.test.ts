@@ -130,10 +130,10 @@ const whole: JsonObject = {
       problem: 'Nobody finds the search.\nSo they call.',
       example: 'A guest looks for the fee and gives up.',
       options: options(3).map((one, index): JsonObject =>
-        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.', language: 'en' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
-    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
+    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi', language: 'nl' }] },
   ],
 }
 
@@ -156,7 +156,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo' }] }),
+      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo', language: 'Dutch, please' }] }),
       2,
       [
         '"items[0].question" is missing',
@@ -165,6 +165,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
         '"items[1].options[0].name" is missing',
         '"items[1].options[0].line" takes',
         '"items[1].options[0].meaning" takes',
+        '"items[1].options[0].language" takes',
       ],
     ],
     [
@@ -209,14 +210,15 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     ],
     [
       page(
-        { ...choice, options: options(2).map((one) => ({ ...one, exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi' }] })) },
-        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top' }, { text: 'Hallo', meaning: 'Hi\n' }] },
+        { ...choice, options: options(2).map((one) => ({ ...one, meaning: 'A way', exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi', language: 'de' }] })) },
+        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top', language: 'de' }, { text: 'Hallo', meaning: 'Hi\n' }] },
       ),
       2,
       [
         '"items[0].options[0].exhibits[0].meaning" needs as many lines as its "text", 2 and not 1',
         '"items[0].options[1].exhibits[0].meaning" needs as many lines',
-        '"items[1].exhibits[0].meaning" does not fit',
+        ...['items[0].options[0]', 'items[0].options[1]', 'items[1].exhibits[1]'].map((place) => `"${place}" needs "language" beside "meaning"`),
+        ...['meaning', 'language'].map((field) => `"items[1].exhibits[0].${field}" does not fit`),
         '"items[1].exhibits[1].meaning" needs as many lines as its "text", 1 and not 2',
       ],
     ],

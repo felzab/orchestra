@@ -72,9 +72,11 @@ export const pageInputTexts = {
     `a page in "${language}" needs each of its fixed words in "words", and these are missing: ${missing.join(', ')}`,
   notFor: (field: string, kind: string): string => `"${field}" is no field of an item of the kind ${kind}`,
   notForExhibit: (field: string): string =>
-    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where" and "meaning" to a text without one`,
+    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where", "meaning" and "language" to a text without one`,
   meaning: (field: string, lines: number, wanted: number): string =>
     `"${field}" needs as many lines as its "text", ${String(wanted)} and not ${String(lines)}`,
+  language: (place: string): string =>
+    `"${place}" needs "language" beside "meaning": the tag of the language that is to be judged there`,
   options: (field: string): string => `"${field}" takes from 2 to 26 options`,
   nothingShown: (item: string): string => `"${item}" needs "line", "exhibits" or both, since it shows nothing to judge`,
   recommended: (field: string, answers: readonly string[]): string => `"${field}" takes ${answers.join(', ')}`,

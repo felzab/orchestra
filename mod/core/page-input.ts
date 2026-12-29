@@ -11,6 +11,8 @@ export interface Exhibit {
   readonly where?: string
   /** Line n of it says what line n of `text` means in the reader's language. */
   readonly meaning?: string
+  /** Of the text, where it is another than the page's. */
+  readonly language?: string
 }
 
 export interface PageItem {
@@ -26,6 +28,8 @@ export interface PageItem {
     readonly name: string
     readonly line?: string
     readonly meaning?: string
+    /** Of the name, where it is another than the page's. */
+    readonly language?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
   /** With `problem` and `example`, its background: the parts of its description, in this order. */
@@ -51,11 +55,12 @@ export const pageInputOf = (input: JsonObject): PageInput => input as unknown as
 
 const text: Schema = { type: 'string', minLength: 1 }
 const oneLine: Schema = { type: 'string', pattern: '^[^\\r\\n]+$' }
+const language: Schema = { type: 'string', pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
 
 const exhibits: Schema = {
   type: 'array',
   description:
-    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where and meaning.',
+    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language.',
   items: {
     type: 'object',
     properties: {
@@ -73,6 +78,7 @@ const exhibits: Schema = {
         description:
           "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed.",
       },
+      language: { ...language, description: "The language tag of a drafted text in another language than the page's, by which a screen reader speaks it." },
     },
     required: ['text'],
     additionalProperties: false,
@@ -83,11 +89,7 @@ export const pageSchema: InputSchema = {
   type: 'object',
   properties: {
     title: { ...text, description: "The page's title." },
-    language: {
-      type: 'string',
-      pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$',
-      description: 'A language tag such as de, for the language the page is written in. en where it is left out.',
-    },
+    language: { ...language, description: 'A language tag such as de, for the language the page is written in. en where it is left out.' },
     words: {
       type: 'object',
       properties: Object.fromEntries(Object.keys(englishWords).map((key) => [key, text])),
@@ -99,9 +101,9 @@ export const pageSchema: InputSchema = {
       minItems: 1,
       description:
         'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. ' +
+        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
-        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
+        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language).',
       items: {
         type: 'object',
         properties: {
@@ -146,6 +148,7 @@ export const pageSchema: InputSchema = {
                   description:
                     "What the name says in the reader's language, on one line, where it is itself a text to judge in another one.",
                 },
+                language: { ...language, description: 'The language tag of such a name.' },
                 exhibits,
               },
               required: ['name'],
@@ -248,14 +251,19 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     misfits.push(pageInputTexts.recommended(`${place}.recommended`, answers))
   }
   if ((recommended === undefined) !== (reason === undefined)) misfits.push(pageInputTexts.pair(place))
+  for (const [index, { meaning, language: its }] of options.entries()) {
+    if (meaning !== undefined && its === undefined) misfits.push(pageInputTexts.language(`${place}.options[${String(index)}]`))
+  }
   const shown = exhibitsOf(item, at)
   for (const { place: its, exhibit } of shown) {
-    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning'] as const)
+    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning', 'language'] as const)
     for (const field of strange) {
       if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
     }
     const { file, text: draft, meaning } = exhibit
-    if (file === undefined && meaning !== undefined && countLines(meaning) !== countLines(draft)) {
+    if (file !== undefined || meaning === undefined) continue
+    if (exhibit.language === undefined) misfits.push(pageInputTexts.language(its))
+    if (countLines(meaning) !== countLines(draft)) {
       misfits.push(pageInputTexts.meaning(`${its}.meaning`, countLines(meaning), countLines(draft)))
     }
   }

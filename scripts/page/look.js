@@ -18,7 +18,7 @@ function look(check, data) {
   check('the page fetches nothing', performance.getEntriesByType('resource').map((entry) => entry.name), [])
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
   const head = [document.compatMode, document.documentElement.lang, document.title]
-  check('it has a doctype, a language, and a title', head, ['CSS1Compat', data.language ?? 'en', data.title])
+  check('it has a doctype, a language, and a title', head, ['CSS1Compat', data.language, data.title])
   check('it does not scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
   const outline = [['H1', data.title]]
@@ -29,7 +29,7 @@ function look(check, data) {
   const headings = every('h1, h2, h3, h4, h5, h6').filter((element) => element.checkVisibility())
   check('all questions stand there at once, in order and at their level', headings.map((element) => [element.tagName, read(element)]), outline)
 
-  data.items.forEach((item, at) => lookAtItem(check, data.words, item, cards[at]))
+  data.items.forEach((item, at) => lookAtItem(check, data, item, cards[at]))
   check('no two items share a set of answers', new Set(every('input').map((input) => input.name)).size, data.items.length)
   check('nothing is chosen, and each question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map(() => [0, 'open']))
   for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) lookAtOptions(check, item, cards[at])
@@ -50,7 +50,10 @@ function textsOf({ exhibits = [] }) {
   return exhibits.filter((exhibit) => !hasFile(exhibit)).flatMap(tell)
 }
 
-function lookAtItem(check, words, item, card) {
+/** The language in which a screen reader speaks an element. */
+const spokenIn = (element) => element.closest('[lang]').lang
+
+function lookAtItem(check, { words, language }, item, card) {
   const about = `item ${item.number}: `
   const group = card.querySelector('[role=group]')
   const isInParts = item.problem !== undefined || item.example !== undefined
@@ -81,7 +84,11 @@ function lookAtItem(check, words, item, card) {
   const judged = every('.shown, .board .pictures', card)
   check(`${about}what is judged is shown whole`, tell(judged), pack([...pictures.map(({ caption }) => caption), ...textsOf(item)]))
   check(`${about}with its pictures`, every('img', card).map((img) => img.alt), pictures.map(({ text }) => text))
-  lookAtLines(check, about, item, card)
+  const drafts = [...(options ?? []), item].flatMap(({ exhibits = [] }) => exhibits.filter((exhibit) => !hasFile(exhibit)))
+  const named = [every('.name', card), every('.text', card).map((text) => text.querySelector('.box p'))]
+  const tags = [answers, drafts].map((list) => list.map((one) => one.language ?? language))
+  check(`${about}each name and each drafted text is marked with its language`, named.map((list) => list.map(spokenIn)), tags)
+  lookAtLines(check, about, item, card, language)
   const described = [['background', item.line], ['problem', item.problem], ['example', item.example]].filter(([, text]) => text)
   if (described.length === 0) return
   const lines = every('.about :is(p, a)', card)
@@ -94,7 +101,7 @@ function lookAtItem(check, words, item, card) {
 const areBelow = (boxes) => boxes.every(({ top, height }, at) => height > 0 && (at === 0 || top >= boxes[at - 1].bottom))
 
 /** A text with a meaning: each line right above what it means, a heading over those that follow, and no empty line. */
-function lookAtLines(check, about, item, card) {
+function lookAtLines(check, about, item, card, language) {
   const [text] = item.exhibits?.filter((exhibit) => exhibit.meaning) ?? []
   if (!text) return
   const meanings = inLines(text.meaning)
@@ -102,6 +109,8 @@ function lookAtLines(check, about, item, card) {
   const rows = every('.text .group, .text .box > *', card)
   const lines = rows.map((row) => (row.matches('.group') ? [row] : [...row.children]))
   check(`${about}each line stands with what it means`, lines.map((line) => line.map(read)), wanted)
+  const isMarked = lines.flat().every((line) => spokenIn(line) === (line.matches('.meaning') ? language : text.language))
+  check(`${about}and each in its language`, [isMarked, wordingOf(card).lang], [true, text.language])
   check(`${about}and below the one before`, areBelow(lines.flat().map(boxOf)), true)
 }
 

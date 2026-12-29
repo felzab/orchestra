@@ -130,7 +130,9 @@ figcaption { margin-bottom: 0.5rem; }
 .answer input { position: absolute; opacity: 0; pointer-events: none; }
 .answer > .tick { display: none; position: absolute; top: 1.125rem; right: 0.75rem; }
 .name, .letter { font-weight: 600; }
-.letter { margin-right: 0.5rem; color: var(--quiet); }
+.letter { color: var(--quiet); }
+/* A space and no margin, or a screen reader would say the letter and the name as one word. */
+.letter::after { content: " "; display: inline-block; width: 0.5rem; white-space: pre; }
 .meaning + .line { margin-top: 0.5rem; color: var(--ink); }
 .answer .text { margin-top: 0.5rem; }
 .answer .box { padding: 0; background: none; }
@@ -298,6 +300,9 @@ function make(tag, properties, ...children) {
 const { content: signs } = document.getElementById('signs')
 const sign = (name) => signs.querySelector(`.${name}`).cloneNode(true)
 
+/** The language of a drafted text or an option's name, by which a screen reader takes its voice. */
+const languageOf = ({ language = data.language }) => language
+
 const isPicture = (exhibit) => exhibit.file !== undefined
 const picturesOf = ({ exhibits = [] }) => exhibits.filter(isPicture)
 const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(exhibit))
@@ -353,10 +358,12 @@ const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
  * A drafted text. With `meaning`, which has as many lines, each line stands above what it means, an empty line ends a box,
  * and a line without a meaning is the heading of the next one.
  */
-function showText({ text, where, meaning }) {
+function showText(draft) {
+  const { text, where, meaning } = draft
+  const lang = languageOf(draft)
   const figure = make('figure', { className: 'text' }, where && make('figcaption', {}, where))
   if (meaning === undefined) {
-    figure.append(make('div', { className: 'box' }, make('p', {}, text)))
+    figure.append(make('div', { className: 'box' }, make('p', { lang }, text)))
     return figure
   }
   const meanings = meaning.split(/\r?\n/)
@@ -364,11 +371,11 @@ function showText({ text, where, meaning }) {
   for (const [at, line] of text.split(/\r?\n/).entries()) {
     if (line === '' || meanings[at] === '') {
       box = null
-      if (line !== '') figure.append(make('p', { className: 'group' }, line))
+      if (line !== '') figure.append(make('p', { className: 'group', lang }, line))
       continue
     }
     if (box === null) figure.append((box = make('div', { className: 'box' })))
-    box.append(make('div', {}, make('p', {}, line), make('p', { className: 'meaning' }, meanings[at])))
+    box.append(make('div', {}, make('p', { lang }, line), make('p', { className: 'meaning' }, meanings[at])))
   }
   return figure
 }
@@ -469,7 +476,7 @@ function showAnswer(question, { value, name, meaning, line, ...option }, reason)
     radio.click()
   }
   question.radios.push(radio)
-  const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name' }, name))
+  const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name', lang: languageOf(option) }, name))
   // Chrome focuses the button of a tapped label and scrolls to it, and here the button can lie far above the tap. So the tap
   // chooses and leaves the focus, as it does in Safari. A click that ends a selection of text is the browser's own.
   label.onclick = (event) => {
@@ -490,8 +497,8 @@ const isLongPage = data.items.length > 8
 
 /** What else there is beside the recommended answer, in one line that opens the others. */
 function showOthers({ card, options, recommended, radios }) {
-  const names = [...options.filter(({ value }) => value !== recommended).map(({ name }) => name), words.none]
-  const others = make('button', { className: 'others', ariaExpanded: 'false' }, ...names.map((name) => make('span', {}, name)), sign('down'))
+  const names = [...options.filter(({ value }) => value !== recommended), { name: words.none }]
+  const others = make('button', { className: 'others', ariaExpanded: 'false' }, ...names.map((option) => make('span', { lang: languageOf(option) }, option.name)), sign('down'))
   others.onclick = () => {
     card.classList.remove('folded')
     radios.find(({ value }) => value !== recommended).focus({ preventScroll: true })
@@ -552,7 +559,7 @@ function showQuestion(item, stored) {
   }
   const [draft] = item.kind === 'approve' ? textsOf(item) : []
   if (draft !== undefined) {
-    question.wording = make('textarea', { name: nameOf(item, 'text'), ariaLabel: draft.where ?? item.question })
+    question.wording = make('textarea', { name: nameOf(item, 'text'), lang: languageOf(draft), ariaLabel: draft.where ?? item.question })
     // As the field gives it back, so that a line end of Windows is no change of the person's.
     question.wording.defaultValue = draft.text.replace(/\r\n?/g, '\n')
   }
@@ -806,7 +813,7 @@ function layOut() {
   tellRead()
 }
 
-document.documentElement.lang = data.language ?? 'en'
+document.documentElement.lang = data.language
 document.title = data.title
 const main = document.querySelector('main')
 const full = make('dialog', { className: 'full' })
