@@ -17,9 +17,14 @@ export interface Ended {
 export const isAnswered = (command: string): boolean => /^orchestra:(?:status|stop|away|back)$/.test(command)
 
 /** The program's answer, or `null` for a page that goes on to Claude, which then finds orchestra's tools. */
-export async function answerCommand($: EngineInterface, { command, args }: CommandRunInput): Promise<Ended | null> {
+export async function answerCommand($: EngineInterface, { command, args, origin }: CommandRunInput): Promise<Ended | null> {
   if (!isAnswered(command)) {
     if (/^orchestra:(?:start|setup|issue)$/.test(command)) await setOffered($, true)
+    if (command === 'orchestra:start') {
+      await $.state.set({ plugin: 'orchestra', key: 'isScripted' }, origin.kind !== 'composer' && origin.kind !== 'bridge')
+      // `begin` says by itself which other conversation goes on with the work.
+      await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
+    }
     return null
   }
   const word = args.trim()

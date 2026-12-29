@@ -1,21 +1,35 @@
 // The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
+import { checkType } from '../core/names.ts'
+import { answersFile, holderOf } from '../core/work.ts'
+import { hasEnded, stopOne } from '../io/agents.ts'
 import { settleLooks } from '../io/looks.ts'
-import { findOwnWork } from '../io/store.ts'
+import { setOffered } from '../io/offered.ts'
+import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
+import { tellModel } from '../io/tell-model.ts'
+import { sessionTexts } from '../text/work.ts'
 
 /**
  * Run at each start of a process and wherever Claude Code gives back the work that a transcript held, `kept`: offers the tools
  * where this conversation still holds one.
  */
-export function takeUp($: EngineInterface, kept: string | null): Promise<void>
-export function takeUp(): Promise<void> {
-  return Promise.resolve()
+export async function takeUp($: EngineInterface, kept: string | null): Promise<void> {
+  if (kept === null) return
+  const read = await readWork($, kept)
+  if (read.kind === 'unreadable') throw new FileTrouble(read.why)
+  const isHeld = read.kind === 'found' && read.value.endedAt === null && holderOf(read.value) === (await $.session.id())
+  if (isHeld) await setOffered($, true)
 }
 
-/** Run once another state of the conversation was loaded: keeps the work, which a rewind behind its `open` empties. */
-export function keepWork($: EngineInterface, e: SessionLoadInput): Promise<void>
-export function keepWork(): Promise<void> {
-  return Promise.resolve()
+/**
+ * Run once another state of the conversation was loaded: keeps the work, which a rewind behind its `open` empties. A
+ * `$.state.get` still reads what stood there before (docs/platform.md, "What outlives a reload, a clear and a resume").
+ */
+export async function keepWork($: EngineInterface, { id, messages }: SessionLoadInput): Promise<void> {
+  const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (name === null || messages === undefined) return
+  if (id !== undefined) await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
+  else if (messages.length === 0) noteCleared(name)
 }
 
 /**
@@ -23,18 +37,40 @@ export function keepWork(): Promise<void> {
  * with the work it says so once, to the person and to Claude, and stops the agents of this one.
  */
 export async function beginTurn($: EngineInterface): Promise<void> {
-  const work = await findOwnWork($)
-  if (work !== null) await settleLooks($, work)
+  const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (name === null) return
+  const read = await readWork($, name)
+  if (read.kind !== 'found') return
+  const work = read.value
+  if (holderOf(work) === (await $.session.id())) {
+    if (work.endedAt === null) await settleLooks($, work)
+    return
+  }
+  if ((await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })).value === true) return
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
+  const running = (await $.agent.list()).filter(({ type, status }) => type === checkType && !hasEnded(status))
+  for (const { id } of running) await stopOne($, id)
+  const said = sessionTexts.wentOn(name, work.title, running.length)
+  $.ui.log(said, { to: 'transcript' })
+  await tellModel($, sessionTexts.wentOnForModel(said))
 }
+
+const minute = 60_000
 
 /** Run at each tool call: keeps `workedAt` of the work this conversation holds, at most once a minute. */
-export function noteWorking($: EngineInterface): Promise<void>
-export function noteWorking(): Promise<void> {
-  return Promise.resolve()
+export async function noteWorking($: EngineInterface): Promise<void> {
+  const work = await findOwnWork($)
+  if (work === null) return
+  const now = await $.clock.now()
+  if (now - Date.parse(work.workedAt) < minute) return
+  await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString() }))
 }
 
-/** Run behind a compaction: names the files of the work to Claude. */
-export function nameFiles($: EngineInterface, e: SessionCompactInput): Promise<void>
-export function nameFiles(): Promise<void> {
-  return Promise.resolve()
+/** Run behind a compaction: names the files of the work to Claude. One that is only prepared, or an agent's, changes nothing here. */
+export async function nameFiles($: EngineInterface, { trigger, agentId }: SessionCompactInput): Promise<void> {
+  if (trigger === 'precompute' || agentId !== undefined) return
+  const work = await findOwnWork($)
+  if (work === null) return
+  const page = `${$.plugin.root}/skills/start/SKILL.md`
+  await tellModel($, sessionTexts.compacted(work.name, page, answersFile(await workFolder($, work.name))))
 }
