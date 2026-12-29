@@ -13,7 +13,7 @@ Every command of orchestra you can type, and every operation behind them: what i
 | `/orchestra:do` | Runs one of orchestra's operations by its name, or lists them when typed alone. |
 | `/orchestra:estimate` | Says when the work will probably be done and what it takes of your week, and has it looked over for what would make the work better or faster. `/orchestra:status` names the end without that look; for a large work it names none, so ask Claude. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
 | `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it. |
-| `/orchestra:remove` | Deletes a work of orchestra, or everything it keeps on this computer, after it shows you the list and asks. |
+| `/orchestra:remove` | Deletes everything orchestra keeps on this computer, or only the work whose name you type behind it. Claude shows you what goes and asks first. |
 | `/orchestra:setup` | Asks up to six short questions on how orchestra is to work for you, or changes the setting you name. |
 | `/orchestra:start` | Begins a piece of work with orchestra in this folder, or goes on with the one that waits here. |
 | `/orchestra:status` | Shows where the work stands and what waits on you. Type full behind it for everything in detail. While Claude is working it answers only after that turn; to know sooner, just ask. |
@@ -37,7 +37,7 @@ The words below are those Claude works by. In them "the person" is you, "the coo
 
 Where an operation breaks or orchestra [does not load](state.md#where-orchestra-does-not-load), the work goes on without it. Whatever orchestra does by itself Claude can also do by hand, and it says at the end what was not recorded. What was refused stays refused, and what is for the person alone stays theirs.
 
-These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`doctor`](#doctor), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`back`](#back), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`remove`](#remove), [`render`](#render), [`issue`](#issue).
+These are the operations: [`begin`](#begin), [`open`](#open), [`status`](#status), [`config`](#config), [`override`](#override), [`estimate`](#estimate), [`settle`](#settle), [`rule`](#rule), [`show`](#show), [`answers`](#answers), [`away`](#away), [`back`](#back), [`stop`](#stop), [`gate`](#gate), [`end`](#end), [`render`](#render), [`issue`](#issue).
 
 ### begin
 
@@ -70,12 +70,6 @@ Prints where the work stands. Who may call it: Claude and you.
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
 | `full` | true or false | no | True for everything in detail. Only the person who types the command gets the short version without it. |
-
-### doctor
-
-Tests that orchestra can keep its files on this computer. Who may call it: Claude and you.
-
-It takes no fields.
 
 ### config
 
@@ -179,14 +173,6 @@ Ends the session, and with the last one the work, and says what came of it and w
 | --- | --- | --- | --- |
 | `endsWork` | a text that is not empty | no | The person's own words that the whole work ends here, though something of it is not done or not read. Once all of it is built, "good enough" says so too. Between two stages it takes the next one away. Only where they said so. |
 | `nextStage` | a text that is not empty | no | Of a work that goes in stages, what the next one builds, in a sentence or two and in the words of the list they agreed to. Only where one is still to be built. A start in a new conversation then names it, and `open` begins it under the same name. |
-
-### remove
-
-Deletes a work, or everything orchestra keeps on this computer, after a question. Who may call it: you alone, and no script.
-
-| Field | Takes | Needed | What it is for |
-| --- | --- | --- | --- |
-| `work` | a text that is not empty | no | The work to delete. Without it, everything orchestra keeps on this computer. |
 
 ### render
 
