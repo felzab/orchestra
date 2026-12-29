@@ -17,18 +17,21 @@ interface Asked {
   /** The id of the agent that asks, which is empty for the session itself. */
   readonly agentId: string
   /** The calls of its conversation that Claude Code has answered. */
-  readonly answered: readonly { readonly id: string; readonly isError: boolean }[]
+  readonly answered: readonly { readonly id: string; readonly isError: boolean; readonly said: string }[]
   /** Its whole conversation, as JSON. */
   readonly conversation: string
-  /** When the request arrived, by `performance.now()`. */
-  readonly cameAt: number
 }
 
 interface Block {
   readonly type: string
   readonly tool_use_id?: string
   readonly is_error?: boolean
+  readonly content?: string | readonly { readonly text?: string }[]
 }
+
+/** What a call's answer says. */
+const textOf = (content: Block['content'] = ''): string =>
+  typeof content === 'string' ? content : content.map(({ text = '' }) => text).join('\n')
 
 /**
  * Starts the server. `answer` gives the next call, or a text that ends the turn, and a call's id is the tool's name and how
@@ -37,7 +40,6 @@ interface Block {
  */
 export async function standIn(folder: string, answer: (asked: Asked) => Call | string) {
   const respond = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    const cameAt = performance.now()
     // Claude Code goes on without whatever else it asks for (https://code.claude.com/docs/en/llm-gateway-protocol).
     if (request.method !== 'POST' || request.url?.startsWith('/v1/messages?') !== true) {
       response.writeHead(404).end()
@@ -49,9 +51,11 @@ export async function standIn(folder: string, answer: (asked: Asked) => Call | s
     }
     const answered = messages
       .flatMap(({ content }) => (typeof content === 'string' ? [] : content))
-      .flatMap(({ type, tool_use_id: id = '', is_error: isError = false }) => (type === 'tool_result' ? [{ id, isError }] : []))
+      .flatMap(({ type, tool_use_id: id = '', is_error: isError = false, content }) =>
+        type === 'tool_result' ? [{ id, isError, said: textOf(content) }] : [],
+      )
     const agentId = String(request.headers['x-claude-code-agent-id'] ?? '')
-    const next = answer({ agentId, answered, conversation: JSON.stringify(messages), cameAt })
+    const next = answer({ agentId, answered, conversation: JSON.stringify(messages) })
 
     // The events of a streamed answer: https://platform.claude.com/docs/en/build-with-claude/streaming
     const [block, delta, reason] =
