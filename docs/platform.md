@@ -55,7 +55,6 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `disableAllHooks` and `allowManagedModsOnly`, which stop the mod, and the built-in guard (D2) | [Choose how much to allow, Know which hooks of a user's mod don't run][admin] |
 | `claude -p`, a bare run, and `--permission-prompts none` | [Start faster with bare mode, Turn off permission prompts in unattended runs][headless] |
 | The `exitCode` of a mod's command | [Set the exit code of a non-interactive run][api] |
-| `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN` | [Generate a long-lived token][auth] |
 | `claude auth status`, for the plan, and `claude -p /usage`, for usage credits | [Log in to Claude Code][auth], [Check your usage-credits spend][costs] |
 | `claude agents --json`, for the conversations that run | [List sessions as JSON][agent-view] |
 | `--safe-mode`, `--no-session-persistence` | [CLI flags][cli] |
@@ -164,9 +163,6 @@ for each hook that can refuse, with `hasCatch` (2.1.347 and 2.1.352, on Windows 
   model as a prompt, and the run can end with 0.
 - **`DISABLE_AUTOUPDATER=1`** belongs to a run with a data folder of its own: a terminal session without it installed a
   release into that folder and pointed the person's own `claude` there (WSL).
-- **With `--tools ""`** the plugin's tools are refused too, and the run ends with 0 (2.1.347 and 2.1.352 on Windows). A
-  tool of the mod that `--disallowedTools` names is not offered, and a call of it carries nothing out (2.1.358 on
-  Windows).
 - **Agents in the background** are stopped ten minutes after the last turn and their reports are lost, unless
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` is 0 (2.1.352 in WSL).
 - **The person's `CLAUDE.md`** is read by any run below the home folder, whatever `CLAUDE_CONFIG_DIR` says.
@@ -174,16 +170,6 @@ for each hook that can refuse, with `hasCatch` (2.1.347 and 2.1.352, on Windows 
 - **The folder under `projects/`** has the path as its name, with each sign but a letter or a digit made a hyphen.
 
 Used in: `scripts/candidate.sh`, `scripts/drive.sh`, `mod/core/issue-text.ts`.
-
-### D80: The gate before the token
-
-- **A changed workflow reads no token.** Each job that names the environment `drives` stood at "waiting" with no step
-  run until the maintainer approved it, and in a pull request's run it was refused.
-- **The deny rules** on `gh api *pending_deployments*` and `gh api *approveDeployments*` refused the call in both shell
-  tools. They match a command that begins with `gh api`, so the same call built another way passes: a reminder and no
-  boundary (2.1.352 on Windows).
-
-Used in: `.github/workflows/drives.yml`, `.claude/settings.json`.
 
 ## Permissions and what they protect
 

@@ -20,6 +20,8 @@ interface Asked {
   readonly answered: readonly { readonly id: string; readonly isError: boolean }[]
   /** Its whole conversation, as JSON. */
   readonly conversation: string
+  /** When the request arrived, by `performance.now()`. */
+  readonly cameAt: number
 }
 
 interface Block {
@@ -35,6 +37,7 @@ interface Block {
  */
 export async function standIn(folder: string, answer: (asked: Asked) => Call | string) {
   const respond = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const cameAt = performance.now()
     // Claude Code goes on without whatever else it asks for (https://code.claude.com/docs/en/llm-gateway-protocol).
     if (request.method !== 'POST' || request.url?.startsWith('/v1/messages?') !== true) {
       response.writeHead(404).end()
@@ -48,7 +51,7 @@ export async function standIn(folder: string, answer: (asked: Asked) => Call | s
       .flatMap(({ content }) => (typeof content === 'string' ? [] : content))
       .flatMap(({ type, tool_use_id: id = '', is_error: isError = false }) => (type === 'tool_result' ? [{ id, isError }] : []))
     const agentId = String(request.headers['x-claude-code-agent-id'] ?? '')
-    const next = answer({ agentId, answered, conversation: JSON.stringify(messages) })
+    const next = answer({ agentId, answered, conversation: JSON.stringify(messages), cameAt })
 
     // The events of a streamed answer: https://platform.claude.com/docs/en/build-with-claude/streaming
     const [block, delta, reason] =
