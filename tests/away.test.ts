@@ -8,7 +8,7 @@ import { comeBack, leave, type Press } from '../mod/ops/away.ts'
 import { open } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { opening, weekTexts } from '../mod/text/week.ts'
-import { data, inProject, makeCaller, recordPath, shownIn, workRecord } from './caller.ts'
+import { data, inProject, makeCaller, pageThatWaits, recordPath, shownIn, workRecord } from './caller.ts'
 import { now, standIn } from './engine.ts'
 
 const since = workRecord().beganAt
@@ -174,21 +174,22 @@ test('whoever leaves while the week holds the work reads what it waits for, and 
 })
 
 test('while they are away no dialog opens, and what Claude asks is put to them as they are back', async () => {
-  const engine = sit({ work: { awaySince: since } })
-  const { $, submitted, record } = engine
+  const { $, files, submitted, record } = sit({ work: { awaySince: since } })
+  for (const [path, page] of Object.entries(pageThatWaits)) files.set(path, page)
   expect(await takeDialog($, ask, neverOpens, 'engine')).toEqual({ deny: `${awayTexts.noDialog} ${awayTexts.kept}` })
   await takeDialog($, ask, neverOpens, 'engine')
   // Orchestra's own dialog is no question of Claude's.
   expect(await takeDialog($, ask, neverOpens, 'orchestra@inline')).toEqual({ deny: awayTexts.noDialog })
   const { text } = await comeBack($)
-  expect(text).toBe(`${awayTexts.back}\n\n${awayTexts.questions(1)}`)
+  const page = awayTexts.page('The shop', 1, 'https://claude.ai/artifact/k3f2')
+  expect(text).toBe([awayTexts.back, awayTexts.questions(1), page].join('\n\n'))
   await settle($)
   expect(submitted).toEqual([`${opening} ${awayTexts.asksAgain([{ question: 'Which colour?', options: ['Red: As the door', 'Blue'] }])}`])
   expect(record().awaySince).toBe(null)
   const opened = { result: { answers: { 'Which colour?': 'Red' } } } as unknown as Awaited<ReturnType<typeof takeDialog>>
   expect(await takeDialog($, ask, () => Promise.resolve(opened), 'engine')).toEqual(opened)
   await leave($)
-  expect((await comeBack($)).text).toBe(awayTexts.back)
+  expect((await comeBack($)).text).toBe(`${awayTexts.back}\n\n${page}`)
 })
 
 test('a dialog whose questions cannot be written down does not open either', async () => {

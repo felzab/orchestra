@@ -4,7 +4,7 @@ import type { Work } from '../mod/core/work.ts'
 import { wordWaiting } from '../mod/io/away.ts'
 import { status } from '../mod/ops/status.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
 
 const at = '2026-01-02T04:00:00.000Z'
 
@@ -87,7 +87,9 @@ test('what is wrong with orchestra stands last: a damaged record, a setting that
 test('what waits is named one by one, and somebody who is away reads what `/orchestra:back` would say, also behind the end', async () => {
   const asked = { at, by: 'dialog', key: 'k', question: 'Which colour?', words: null }
   const answers = { [`${data}/works/shop/answers.jsonl`]: `${JSON.stringify(asked)}\n` }
-  expect(await folder([{}], answers).say()).toContain(`1. ${statusTexts.question('Which colour?')}`)
+  const said = await folder([{}], { ...answers, ...pageThatWaits }).say()
+  expect(said).toContain(`1. ${statusTexts.page(1, 'https://claude.ai/artifact/k3f2')}`)
+  expect(said).toContain(`2. ${statusTexts.question('Which colour?')}`)
   for (const change of [{}, { endedAt: at }]) {
     const { $, state, say } = folder([{ ...change, awaySince: at }], answers)
     state.set('heldWork', 'shop')
