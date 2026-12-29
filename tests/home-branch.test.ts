@@ -11,7 +11,6 @@ const setUp: WrittenThing = {
   value: null,
   work: 'shop',
   at,
-  takenBack: null,
 }
 
 test('sessions work on the one branch where orchestra set this very folder up, with a remote too, and nowhere else', async () => {
@@ -21,7 +20,6 @@ test('sessions work on the one branch where orchestra set this very folder up, w
     ["the person's own git", null, null, false],
     ['another folder, as where this one is a copy of it', { ...setUp, target: '/old/shop/.git' }, null, false],
     ['a setting of git alone', { ...setUp, kind: 'gitConfig' }, null, false],
-    ['taken back', { ...setUp, takenBack: at }, null, false],
   ] as const) {
     const engine = makeCaller(worked(me))
     if (entry !== null) engine.files.set(`${data}/written/one.json`, JSON.stringify(entry))

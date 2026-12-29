@@ -38,7 +38,6 @@ export interface WrittenThing {
   /** `null` where it was written with no work in the folder, as a project's setting can be. */
   readonly work: string | null
   readonly at: string
-  readonly takenBack: string | null
 }
 
 /** An entry that was open when its work ended, as it last stood. */
@@ -459,7 +458,6 @@ const writtenThing = object<WrittenThing>({
   value: { default: null },
   work: textOrNull,
   at: time,
-  takenBack: timeOrNull,
 })
 
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }

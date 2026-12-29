@@ -61,7 +61,6 @@ const written: Required<WrittenThing> = {
   value: 'core.autocrlf=false',
   work: 'shop',
   at,
-  takenBack: at,
 }
 /** What an entry of the ledger can hold beside what it always has, but for `askedAt`. */
 const besideEntry = {
@@ -238,7 +237,7 @@ const cases: readonly Case[] = [
     file: 'written/<id>.json',
     form: asWrittenThing,
     value: written,
-    nullable: ['value', 'work', 'session', 'takenBack'],
+    nullable: ['value', 'work', 'session'],
   },
   {
     file: 'waiting/<workspace>/<work>-<id>.json',

@@ -12,5 +12,5 @@ import { readEntries } from './store.ts'
  */
 export async function isHomeBranch($: EngineInterface, { place }: Scope): Promise<boolean> {
   const { items } = await readEntries($, writtenFolder(place.roots), asWrittenThing)
-  return items.some(({ value }) => value.kind === 'git' && value.takenBack === null && value.target === `${place.workspace}/.git`)
+  return items.some(({ value }) => value.kind === 'git' && value.target === `${place.workspace}/.git`)
 }

@@ -637,19 +637,6 @@ test('a small wish within a session goes to whoever checked its newest part', as
   expect((await folder.call('end')).text).toContain('send `CHECK-2`, who knows the work')
 })
 
-test("whoever checks all of it holds the work against the project's goals, and whoever has one harm does not", async () => {
-  const path = '/shop/.claude/orchestra/goals.md'
-  for (const hasGoals of [true, false]) {
-    const folder = folderOf()
-    if (hasGoals) folder.files.set(path, 'No cookies.\n')
-    const { text } = await folder.call('open', { ...wish, way: 'thorough' })
-    folder.change('till.ts', lines(3))
-    const whole = await folder.send(text, '')
-    const harm = await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum.')
-    expect([hasGoals, whole.order.includes(checkOrderTexts.goals(path)), harm.order.includes(path)]).toEqual([hasGoals, hasGoals, false])
-  }
-})
-
 test('the order names the browser that stands here, so that nobody looks for one', async () => {
   const folder = folderOf()
   folder.files.set('/usr/bin/google-chrome', '')
@@ -1562,7 +1549,6 @@ test('a message goes to whoever read how the work is made, however dear they are
 test('whoever reads how the work is made gets an order of its own, also where nothing changed yet', async () => {
   for (const isBuilt of [true, false]) {
     const folder = folderOf()
-    folder.files.set('/shop/.claude/orchestra/goals.md', 'No second currency.\n')
     const { text } = await folder.call('open', { ...wish, way: 'simple' })
     await folder.call('rule', { question: 'With tax?', words: 'Yes.', reach: 'work' })
     const began = folder.git('rev-parse', 'HEAD')
@@ -1574,7 +1560,6 @@ test('whoever reads how the work is made gets an order of its own, also where no
       checkOrderTexts.opening(isBuilt ? checkOrderTexts.commit(folder.git('rev-parse', 'HEAD'), began) : checkOrderTexts.noCommit('/shop', false), null),
       checkOrderTexts.request(folder.files.get(`${shop}/request.md`) ?? ''),
       checkOrderTexts.answers([{ question: 'With tax?', answer: 'Yes.', note: null }]),
-      checkOrderTexts.goals('/shop/.claude/orchestra/goals.md'),
       checkOrderTexts.howMade,
       checkOrderTexts.closing(null),
     ]

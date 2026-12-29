@@ -181,7 +181,6 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     value: null,
     work: 'shop',
     at,
-    takenBack: null,
   }
   const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }
   const text = 'x'.repeat(2_300_000)

@@ -3,7 +3,7 @@
 Each evaluation runs a real model and counts against your own weekly limit. Run it on Linux or in WSL. Name the judge: the
 small model that judges by default failed four of twelve starts that were right.
 
-The tasks in `evals/pages/` are no evaluation. [`.claude/rules/pages.md`](../.claude/rules/pages.md) says how they are used.
+The tasks in `evals/pages/` are no evaluation. [`CONTRIBUTING.md`](../CONTRIBUTING.md#evaluations) says how they are used.
 
 ## What a start says
 

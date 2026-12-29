@@ -146,10 +146,8 @@ page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-workt
 
 ## What every agent is told
 
-A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
-`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project reads the whole of
-it, except one that looks for a single harm, and so does Claude where it builds by itself. Keep it to 5,400
-bytes at most, about 2,000 tokens.
+What holds in a project, such as its goals and its conventions, belongs in its `CLAUDE.md`. Claude Code gives that file to
+Claude and to each agent orchestra sends out, so orchestra has no file of its own for it.
 
 ## What Claude reads without asking you
 
