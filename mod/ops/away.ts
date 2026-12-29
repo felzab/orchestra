@@ -3,9 +3,9 @@
 import type { EngineInterface } from 'claude-code'
 import type { Answer } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
-import { areAgentsAtWork, findOpenDialogs, noteNews, wordWaiting } from '../io/away.ts'
+import { areAgentsAtWork, noteNews, wordWaiting } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
-import { closeQuestions } from '../io/said.ts'
+import { closeQuestions, findOpenQuestions } from '../io/said.ts'
 import { readTime } from '../io/scope.ts'
 import { changeWork, findLastWork, findOwnWork } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
@@ -62,7 +62,7 @@ export async function comeBack($: EngineInterface, press?: Press): Promise<Answe
   const { awaySince } = work
   if (awaySince === null) return { isDone: true, text: awayTexts.notAway }
   const waited = await wordWaiting($, { ...work, awaySince })
-  const questions = (await orFault($, { event: 'away' }, () => findOpenDialogs($, work))) ?? []
+  const questions = (await orFault($, { event: 'away' }, () => findOpenQuestions($, work.name))) ?? []
   await changeWork($, work.name, () => ({ awaySince: null }))
   $.ui.invalidate('ui.render')
   // A question that Claude never read stays open.

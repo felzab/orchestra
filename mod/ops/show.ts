@@ -17,7 +17,6 @@ import { orFault } from '../io/fault.ts'
 import { askInParts } from '../io/long-question.ts'
 import { buildPage, type Picture, readPicture, writePage } from '../io/page-file.ts'
 import { findPublished, letItSend, publishPage, ruleOn } from '../io/publish.ts'
-import { readTime } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
 import { findOwnWork } from '../io/store.ts'
 import { maskValue, maskWords } from '../io/words.ts'
@@ -71,10 +70,9 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
     pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),
   })
   await writePage($, await pagesFolder($, work.name), name, html)
-  const at = await readTime($)
   const asked: AskedPage = before ?? { page, link: null, rounds: [] }
   await changePage($, work.name, asked, ({ rounds }) => ({
-    rounds: [...rounds, { round, at, title: content.title, file, items, answers: null, isSettled: false }],
+    rounds: [...rounds, { round, title: content.title, file, items, answers: null, isSettled: false }],
   }))
   const said = [
     showTexts.built(page, round),
