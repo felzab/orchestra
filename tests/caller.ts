@@ -28,6 +28,7 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   stoodOn: null,
   checks: [],
   gateAt: null,
+  gateSeconds: null,
   settings: {},
   mayUseCredits: false,
   awaySince: null,

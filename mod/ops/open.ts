@@ -122,6 +122,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       stoodOn: stoodOn === '' ? null : stoodOn,
       checks: [],
       gateAt: null,
+      gateSeconds: null,
       settings: {},
       mayUseCredits: false,
       told: [],
