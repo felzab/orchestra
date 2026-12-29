@@ -18,7 +18,7 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   name: 'shop',
   folder: '/shop',
   kind: 'build',
-  conversation: me,
+  conversations: [me],
   title: null,
   level: 'simple',
   beganAt: at,

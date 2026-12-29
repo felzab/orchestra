@@ -3,7 +3,7 @@
 // in what stands there then. No file that cannot be read is written over.
 import type { EngineInterface } from 'claude-code'
 import type { Read } from '../core/types.ts'
-import { workIn, type Work } from '../core/work.ts'
+import { holderOf, workIn, type Work } from '../core/work.ts'
 import { storeTexts } from '../text/store.ts'
 
 // All in milliseconds.
@@ -175,7 +175,7 @@ export async function findLastWork($: EngineInterface): Promise<Work | null> {
   if (name === null) return null
   const read = await readWork($, name)
   if (read.kind === 'unreadable') throw new FileTrouble(read.why)
-  return read.kind === 'found' && read.value.conversation === (await $.session.id()) ? read.value : null
+  return read.kind === 'found' && holderOf(read.value) === (await $.session.id()) ? read.value : null
 }
 
 /** The work that is open in this conversation, or `null`. */
@@ -187,14 +187,17 @@ export async function findOwnWork($: EngineInterface): Promise<Work | null> {
 /** Writes the fields that `change` gives into the record, and gives it, or `null` where another conversation holds the work by now. */
 export async function changeWork($: EngineInterface, name: string, change: (work: Work) => Partial<Work>): Promise<Work | null> {
   const own = await $.session.id()
-  return changeRecord($, name, (old) => (old?.conversation === own ? { ...old, ...change(old) } : null))
+  return changeRecord($, name, (old) => (old !== null && holderOf(old) === own ? { ...old, ...change(old) } : null))
 }
 
 /** Makes the record of a work, or of one that stands takes it over: `make` gives all of it, `null` standing for none. */
 export async function takeWork($: EngineInterface, name: string, make: (old: Work | null) => Work): Promise<Work> {
-  const conversation = await $.session.id()
-  const work = await changeRecord($, name, (old) => ({ ...make(old), conversation }))
-  // It comes back with the transcript, also in a branch, which holds nothing: the record names one conversation.
+  const own = await $.session.id()
+  const work = await changeRecord($, name, (old) => {
+    const made = make(old)
+    return { ...made, conversations: [...made.conversations.filter((id) => id !== own), own] }
+  })
+  // It comes back with the transcript, also in a branch, which holds nothing: another conversation is the last in the record.
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
   return work
 }

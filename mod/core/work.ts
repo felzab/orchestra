@@ -31,8 +31,8 @@ export interface Work {
   readonly folder: string
   /** `question` is a review or an answer, which changes nothing: it needs no Git, no `gate` and no check at its end. */
   readonly kind: 'build' | 'question'
-  /** The conversation that works on it. */
-  readonly conversation: string
+  /** The conversations that have worked on it, each once. The last one holds it: `holderOf`. */
+  readonly conversations: readonly string[]
   readonly title: string | null
   readonly level: Level
   readonly beganAt: string
@@ -68,6 +68,9 @@ export interface Work {
   readonly leftToDo: string | null
 }
 
+/** The conversation that holds a work. */
+export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
+
 // The files of a work. `folder` is what `workFolder` in mod/io/store.ts gives.
 
 export const answersFile = (folder: string): string => `${folder}/answers.jsonl`
@@ -88,7 +91,8 @@ export function workIn(text: string): Work | string {
   }
   if (value === null || typeof value !== 'object') return storeTexts.noObject
   if (value.format !== 2) return storeTexts.otherFormat
-  const texts = [value.name, value.folder, value.conversation, value.beganAt, value.wishAt, value.workedAt]
-  if (texts.some((one) => typeof one !== 'string') || !Array.isArray(value.checks)) return storeTexts.damaged
+  const texts = [value.name, value.folder, value.beganAt, value.wishAt, value.workedAt]
+  const lists = [value.conversations, value.checks]
+  if (texts.some((one) => typeof one !== 'string') || !lists.every(Array.isArray)) return storeTexts.damaged
   return value as Work
 }

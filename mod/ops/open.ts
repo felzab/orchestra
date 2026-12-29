@@ -118,7 +118,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       format: 2,
       name,
       folder,
-      conversation: '',
+      conversations: [],
       title: null,
       beganAt: now,
       stoodOn: stoodOn === '' ? null : stoodOn,

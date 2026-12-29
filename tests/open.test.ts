@@ -13,8 +13,8 @@ const looked: readonly Check[] = [{ agentId: 'a1', errand: 'all', inPlaceOf: nul
 async function reopen(work: Partial<Work>, input: Omit<OpenInput, 'work'> = {}) {
   const { $, made, record } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...work } }))
   const { isDone } = await open($, { work: 'shop', ...input })
-  const { wishAt, from, level, conversation, endedAt } = record()
-  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversation, endedAt, head: made.commitOf('main') }
+  const { wishAt, from, level, conversations, endedAt } = record()
+  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversations, endedAt, head: made.commitOf('main') }
 }
 
 test('a wish on the way moves the wish, and the state before stays until somebody has looked at all of it', async () => {
@@ -32,8 +32,8 @@ test('a wish lowers the level of nothing that nobody has looked at', async () =>
 })
 
 test('going on after a break changes no more than whose work it is', async () => {
-  const gone = await reopen({ conversation: 'another', level: 'thorough' })
-  expect(gone).toMatchObject({ isDone: true, isMoved: false, from: 'c1', level: 'thorough', conversation: me })
+  const gone = await reopen({ conversations: [me, 'another'], level: 'thorough' })
+  expect(gone).toMatchObject({ isDone: true, isMoved: false, from: 'c1', level: 'thorough', conversations: ['another', me] })
 })
 
 test('a wish or a stage after the end begins at the commit that stands then, at its own level', async () => {
