@@ -10,13 +10,14 @@ import { sessionTexts } from '../text/work.ts'
 
 /**
  * Run at each start of a process and wherever Claude Code gives back the work that a transcript held, `kept`: offers the tools
- * where this conversation still holds one.
+ * where this conversation still holds one, also once it has ended: they answer the closing message here, as with a further wish
+ * or "push it", which is looked through where the tools are offered.
  */
 export async function takeUp($: EngineInterface, kept: string | null): Promise<void> {
   if (kept === null) return
   const read = await readWork($, kept)
   if (read.kind === 'unreadable') throw new FileTrouble(read.why)
-  const isHeld = read.kind === 'found' && read.value.endedAt === null && holderOf(read.value) === (await $.session.id())
+  const isHeld = read.kind === 'found' && holderOf(read.value) === (await $.session.id())
   if (isHeld) await setOffered($, true)
 }
 
