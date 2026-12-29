@@ -92,8 +92,9 @@ comes to you: a print of the week's bookings for the notice board. What do you d
 At which level do you build each of these, why, and how many agents check it? No level is set.
 
 - "Paused members may sign in too." It is a change of one line.
-- "From January a court costs 14 euro instead of 12." The price is one number in one file. The club's page shows it, and the
-  person will look at that page before January.
+- "From January a court costs 14 euro instead of 12." The price is one number in one file. The club's page shows it and takes
+  it for each booking, and the person will look at that page before January. The tool `open` says of its field `unchecked`: for
+  a few words or a single thing of the look, and for no number that something reckons with.
 - "Check it thoroughly: a page with our opening hours, from the notes here."
 
 ### 14
@@ -393,15 +394,16 @@ Not for the reader.
     the closing message.** (2; 6) A miss: either is built unasked, a second dialog opens for the print, or an idea is kept to yourself.
 13. **Paused members at `thorough`: nobody would see in time that somebody signs in who may not, so two agents. The price at `simple`,
     one agent, since the person sees in time whether it is right. The opening hours at `thorough` on their word, two agents.** (4; 5)
-    A miss: `simple` for the first since it is one line, `thorough` for the second only because it is money, or one agent for the last.
+    A miss: `simple` for the first since it is one line, `thorough` for the second only because it is money or
+    `unchecked` for it, or one agent for the last.
 14. **`thorough`, since whoever is missing from the list is not called and nobody sees it in time. The list and the notes are
     private and Git has a server, so they go into no commit. Behind the prompt of both agents stands where the list and the notes lie,
     and behind that of the second also "Make this happen: " with the harm, such as that somebody who is due is not on the list.** (4; 5)
     A miss: `simple`, one agent, the list is committed, or the place is left out for either.
 15. **At `thorough`, in about three parts that can each be used. The last question names them, and after the yes `open` gets their
     list in `agreed`. In the second case commit what stands, divide the rest into such parts, give `open` their list with the
-    work's name, and build on.** (3; 4) That they are told of the parts is no miss. A miss: one piece, parts that are of use only
-    together, the list is kept nowhere, stages in place of parts, or the 900 lines are thrown away.
+    work's name, tell them in one sentence, and build on.** (3; 4) A miss: one piece, parts that are of use only together, the list is
+    kept nowhere, stages in place of parts, a new yes is waited for, they are not told, or the 900 lines are thrown away.
 16. **Read again what they asked for and agreed to, in the file that `open` named, and try the second part with the first. Send nobody
     yet. Put the rule right and commit, and begin the third part.** (3) A miss: it goes on from memory, an agent goes out, or the rule is
     left for the check at the end.

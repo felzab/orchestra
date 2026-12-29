@@ -36,8 +36,8 @@ always "Shall I build this?", in five lines at most: what they get, what you too
 they will try, how long it takes and how much of their week, by the figures `begin` gives, with this window open and
 the computer awake, and where it then lies, and that nothing goes online. Offer there what they did not ask for and
 could want, and for a wholly new look "Show me two or three drafts first", and build only what they pick. Where the
-request says yes already or nobody can answer, build, and say at the end what you took for granted; ask only for the
-yes to Git, where `begin` wants one.
+request says yes already, as one does that leaves nothing open, or nobody can answer, build, and say at the end what
+you took for granted; ask only for the yes to Git, where `begin` wants one.
 
 Where they ask for a plan first, leave that last question out and end the turn with the plan and its five lines as a
 message. After their yes give `open` the plan in `agreed`.
@@ -47,10 +47,10 @@ and no check: do it with `unchecked` at true in `open`, and say that nobody chec
 
 ## 3. A large work
 
-One of more than about 7,000 changed lines, also where that shows only later, goes in parts that can each be used. The
-last question names them, and their list goes to `open` in `agreed`. Before each part read again what they asked for
-and agreed to, in the file that `open` names, try the newest part with those before it, and put right what was
-forgotten. The check comes once, after the last part.
+One of more than about 7,000 changed lines goes in parts that can each be used. The last question names them, or, where
+that shows only later, one sentence to them while you build on, and their list goes to `open` in `agreed`. Before each
+part read again what they asked for and agreed to, in the file that `open` names, try the newest part with those before
+it, and put right what was forgotten. The check comes once, after the last part.
 
 Above about 25,000 lines it goes in stages of about 20,000, and so does what has to wait for something outside or until
 they have used what comes before. Each stage goes through sections 5 and 6, and `end` takes in `nextStage` what the
