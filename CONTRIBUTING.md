@@ -98,9 +98,10 @@ printed comes whole when the others beside it have ended too, and all run to the
 work, [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says under "Checks" which of them your change needs. For a change in
 `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-It must also pass the proofs: orchestra installed from the marketplace's file, a command of its own in a real run of
-Claude Code, a whole work with the agent that checks it, and the page of questions in a browser. CI runs them, so run them yourself only
-after a change they could notice. They take one to two minutes and need Edge or Chrome, and on Windows Git Bash:
+It must also pass the proofs: orchestra installed from the marketplace's file, a command of its own in a real
+run of Claude Code, a whole work with the agent that checks it, and the page of questions in a browser. CI
+runs them, so run them yourself only after a change they could notice. They take one to two minutes and need
+Edge or Chrome, and on Windows Git Bash:
 
 ```sh
 scripts/drive.sh ../orchestra-proofs all
