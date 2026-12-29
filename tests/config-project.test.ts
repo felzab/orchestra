@@ -38,8 +38,14 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
   const { $ } = withGit(made, git)
   /** What breaks: a commit that is still running after ten minutes, the file of a yes with this text in it, and a list of all that changed, which is longer than Claude Code hands on. */
   const breaks = { isLate: false, yesTo: null as string | null, isLong: true }
+  /** The commands that a permission rule of the person's denies to `Bash`. */
+  const denied: string[] = []
   const engine = standIn($, {
     session: { redact },
+    tool: {
+      check: ({ tool, input }: { readonly tool: string; readonly input: { readonly command?: string } }) =>
+        Promise.resolve({ decision: tool === 'Bash' && denied.includes(input.command ?? '') ? 'deny' : 'ask' }),
+    },
     fs: {
       write: (path: string, text: string) =>
         breaks.yesTo !== null && path.includes('/policies/') && text.includes(breaks.yesTo)
@@ -61,6 +67,7 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
     git,
     ask,
     breaks,
+    denied,
     call: (input: JsonObject) => answerCall(engine, makeRegistry(engine), callOf('config', 'coordinator', input), run),
     gate: () => answerCall(engine, makeRegistry(engine), callOf('gate', 'coordinator', {}), run),
     /** The paths the branch changed, and its commits. */
@@ -113,6 +120,21 @@ test('one dialog asks about all commands of a call, which stand in one commit of
   // Made again, it finds nothing to do.
   expect([(await desk.call({ set: after })).text.split('\n').length, desk.branch(), desk.asked.length]).toEqual([2, oneCommit, 1])
   expect((await desk.call({ set: { keepWorkingFilesDays: 30 } })).text.split('\n')).toHaveLength(1)
+})
+
+test("a command that a permission rule of the person's denies is committed, and neither asked about nor run, also with a yes from before", async () => {
+  const desk = shop({}, 'shop-1', [yes, yes])
+  desk.denied.push('npm test')
+  const { text, exitCode } = await desk.call({ set: both })
+  expect([exitCode, text.split('\n').slice(2)]).toEqual([
+    0,
+    [texts.committed('shop-1'), texts.kept(['npm ci']), approvalTexts.barred(['npm test'])],
+  ])
+  expect(desk.asked).toEqual([questionOn('npm ci')])
+  desk.breaks.isLong = false
+  expect((await desk.gate()).text).toContain(gateTexts.notRun('npm test', 'barred'))
+  desk.denied.push('npm ci')
+  expect([await desk.may('npm ci'), desk.asked.length]).toEqual(['barred', 1])
 })
 
 test('a command that Claude sets is committed and asked about at once, and while the person is away nobody is asked', async () => {

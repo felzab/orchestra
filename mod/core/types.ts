@@ -208,10 +208,10 @@ export interface AskedTree {
 
 /**
  * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this
- * conversation, or there is no yes and no no: nobody could be asked, the call may not ask, the dialog was closed or answered
- * in other words, or the wait ran out.
+ * conversation, or a permission rule of theirs keeps Claude from running it, or there is none of these: nobody could be
+ * asked, the call may not ask, the dialog was closed or answered in other words, or the wait ran out.
  */
-export type Approval = 'allowed' | 'refused' | 'unasked'
+export type Approval = 'allowed' | 'refused' | 'barred' | 'unasked'
 
 // Lists, in which an entry's place is its place in the order
 

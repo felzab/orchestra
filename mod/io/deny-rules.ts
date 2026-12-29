@@ -83,6 +83,20 @@ async function namesOf($: EngineInterface, workspace: string, rule: string): Pro
 }
 
 /**
+ * What Claude Code would say to this call of Claude's own, by the person's rules, the mode and its own checks. A session
+ * that lacks the tool may not do by orchestra what the tool does, so there it is `deny` (docs/platform.md, D9).
+ */
+export function verdictOn(
+  $: EngineInterface,
+  call: Parameters<EngineInterface['tool']['check']>[0],
+): Promise<ToolCheckResult['decision']> {
+  return $.tool.check(call).then(
+    ({ decision }) => decision,
+    () => 'deny',
+  )
+}
+
+/**
  * What a rule of the person's says of reading or changing the file at this path of the session's checkout. It rejects where
  * the question fails, and each caller decides what then happens: an agent's call goes on, and a commit leaves the file out.
  */

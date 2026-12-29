@@ -121,6 +121,9 @@ The yes counts for this folder and for a command as it stands, so one that was c
 for the conversation. Nothing that Claude writes in a call, and no script, says yes for you. To take a yes back, delete its
 file in [`policies/`](state.md#beside-the-works), or tell Claude.
 
+A permission rule of yours goes before any yes where it denies `Bash` the command: orchestra does not run it either. A rule
+that has Claude Code ask about it is met by your yes in the dialog, and you are not asked again at each run.
+
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
 The commands orchestra runs for itself, such as those of Git, run outside the sandbox, and so do
 the project's Git hooks, with all the rights you have.

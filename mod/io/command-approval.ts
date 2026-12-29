@@ -6,6 +6,7 @@ import { digestOf, entryId, timeAt } from '../core/time.ts'
 import type { Approval, JsonValue, Noting, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings, type Settings } from './config.ts'
+import { verdictOn } from './deny-rules.ts'
 import { look } from './holder.ts'
 import { askInParts } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
@@ -130,8 +131,10 @@ async function answerTo($: EngineInterface, scope: Scope, command: string): Prom
 }
 
 /**
- * What the person said to each of these commands as it stands: in this conversation, or by a yes stored for this folder. An
- * entry that cannot be read counts as none.
+ * What the person said to each of these commands as it stands: by a permission rule of theirs, in this conversation, or by a
+ * yes stored for this folder. An entry that cannot be read counts as none. Of Claude Code's own verdict on the command in a
+ * shell `deny` alone counts, whatever was said before: what an `ask` would ask, the dialog here asks, and its yes says that
+ * the command runs whenever the work needs it.
  */
 async function answersTo(
   $: EngineInterface,
@@ -145,7 +148,8 @@ async function answersTo(
     const { value: isRefused } = await $.state.get({ plugin: 'orchestra', key: 'refusedCommands', id })
     // A command is shown, and so can be refused, only while no yes for it is stored: a stored one is the newer word.
     const isAllowed = stored.has(await digestOf(command)) || isRefused === false
-    answers.set(command, isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
+    const isBarred = (await verdictOn($, { tool: 'Bash', input: { command } })) === 'deny'
+    answers.set(command, isBarred ? 'barred' : isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
   }
   return answers
 }

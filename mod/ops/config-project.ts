@@ -58,7 +58,7 @@ export async function commitAndAsk($: EngineInterface, call: Call, commands: rea
 
 /** Asks about these commands in one dialog, and gives what is to be said of the answers. */
 async function askAbout($: EngineInterface, call: Call, commands: readonly string[]): Promise<readonly string[]> {
-  const by: Readonly<Record<Approval, string[]>> = { allowed: [], refused: [], unasked: [] }
+  const by: Readonly<Record<Approval, string[]>> = { allowed: [], refused: [], barred: [], unasked: [] }
   // The first call shows all of them, and a person who closed that dialog does not get it again at once.
   for (const one of commands) by[await mayRun($, call, one, by.unasked.length === 0)].push(one)
   const unstored = await withoutYes($, call, by.allowed)
@@ -67,6 +67,7 @@ async function askAbout($: EngineInterface, call: Call, commands: readonly strin
       [by.allowed.filter((one) => !unstored.includes(one)), texts.kept],
       [unstored, texts.keptHere],
       [by.refused, approvalTexts.refused],
+      [by.barred, approvalTexts.barred],
       [by.unasked, texts.withoutYes],
     ] as const
   ).flatMap(([some, tell]) => (some.length === 0 ? [] : [tell(some)]))

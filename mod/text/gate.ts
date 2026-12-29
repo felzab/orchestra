@@ -17,6 +17,8 @@ const listed = (paths: readonly string[]): string =>
 const whyNot: Readonly<Record<Exclude<Approval, 'allowed'>, string>> = {
   refused:
     'the person said no to it, so nothing here waits for it, and the closing message has to say that it did not run. The next conversation asks again, and so does this one once the command is changed.',
+  barred:
+    "a permission rule of the person's keeps Claude from running it. So nothing here waits for it, and the closing message has to say that it did not run.",
   unasked: 'the person has not said yes to it yet. The next call of "gate" asks them again.',
 }
 
@@ -47,7 +49,7 @@ export const gateTexts = {
     'Commit what belongs to this work, have Git ignore what no commit needs, and ask the person about a change of theirs',
   /** In the closing message, for the person. */
   saidNo: (commands: readonly string[]): string =>
-    `Not run, since you said no to it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
+    `Not run, since you said no to it or a permission rule of yours bars it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
   // Why `end` keeps the session open
   failed: (command: string, exitCode: number | null): string =>
     `The project's own check \`${command}\` ${exitCode === null ? 'was broken off' : `ended with ${String(exitCode)}`} on the ` +

@@ -32,6 +32,8 @@ export const approvalTexts = {
   refused: (commands: readonly string[]): string =>
     `The person said no to this, so it does not run in this conversation, though it stands in the project's file: ` +
     `${named(commands)}. The next conversation asks again, and so does this one once the command is changed.`,
+  barred: (commands: readonly string[]): string =>
+    `A permission rule of the person's keeps Claude from running this, so orchestra does not run it either, though it stands in the project's file: ${named(commands)}.`,
   /** `reason` is Claude Code's own words. */
   notAsked: (count: number, reason: string): string => {
     const isOne = count === 1
