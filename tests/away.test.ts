@@ -187,6 +187,7 @@ test('a permission prompt is refused while they are away alone, and named as the
   const { $, files } = sit({ work: { awaySince: since } })
   files.set(refusedPath, `${JSON.stringify({ at: '2025-01-01T00:00:00.000Z', tool: 'Bash', about: 'of an earlier absence' })}\n`)
   expect(await refusePermission($, push)).toBe(awayTexts.noPrompt(true))
+  await $.clock.sleep(1000)
   await refusePermission($, { ...push, agent_id: 'a1' })
   await refusePermission($, { tool_name: 'mcp__mail__send', tool_input: { to: 'Ada', text: `${key} ${'x'.repeat(9000)}` } })
   await refusePermission($, { tool_name: 'Edit', tool_input: { file_path: '/shop/a.txt', new_string: 'b' } })

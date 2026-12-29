@@ -12,7 +12,7 @@ const { button } = awayTexts
 async function sit($: Engine, on: On, work?: Partial<Work>) {
   const engine = makeCaller(work === undefined ? {} : { work })
   answerFrom(engine, on)
-  mock.session(on)
+  const { appended: rows } = mock.session(on)
   on('session.surfaces', () => ({ value: [] }))
   await $.session.start(started)
   const mount = (surface: RenderSurface = 'desktop', change: { readonly isWorking?: boolean; readonly hasSurvey?: boolean } = {}) => {
@@ -21,7 +21,7 @@ async function sit($: Engine, on: On, work?: Partial<Work>) {
     return $.ui.mount({ plugin: 'orchestra', surface, component: 'AbovePrompt', props })
   }
   const labels = async (...given: Parameters<typeof mount>) => (await (await mount(...given)).findAll({ type: 'Button' })).map(({ text }) => text)
-  return { ...engine, mount, labels }
+  return { ...engine, mount, labels, rows }
 }
 
 for (const [what, work, label] of [
@@ -48,5 +48,7 @@ test('a press while a turn runs leaves and comes back, and shows each paragraph 
   expect([folder.record().awaySince !== null, shownIn(folder).slice(0, 3)]).toEqual([true, [awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]])
   await (await folder.mount('desktop', { isWorking: true })).press({ key: 'back' })
   expect([folder.record().awaySince, shownIn(folder).at(-1)]).toEqual([null, awayTexts.back])
+  // Claude reads of each within the turn that runs. Where none runs a prompt would begin one.
+  expect(folder.rows().length).toBe(2)
   expect(faultsIn(folder)).toEqual([])
 })

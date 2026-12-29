@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { askCredits } from '../mod/io/credits.ts'
-import { liftHold } from '../mod/io/usage.ts'
+import { liftHold, readWeek } from '../mod/io/usage.ts'
 import { whyHeld } from '../mod/io/week-held.ts'
 import { creditTexts, momentOf, onToLimit, weekTexts } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
@@ -76,6 +76,14 @@ test('once the week has begun anew an agent waits for a message of the person, u
     await liftHold($)
     expect(await whyHeld($, record(), 'check')).toBe(null)
   }
+})
+
+test('an account without a week is told from one whose figure has not come yet', async () => {
+  const kindOf = async (usage: object): Promise<string> => {
+    const { $ } = makeCaller()
+    return (await readWeek(standIn($, { session: { usage: () => Promise.resolve({ rateLimits: [], ...usage }) } }))).kind
+  }
+  expect([await kindOf({}), await kindOf({ promptCache: {} })]).toEqual(['notReadYet', 'noWeeklyWindow'])
 })
 
 // The report is in the form Claude Code 2.1.354 gave it on Windows, with nothing of the account.

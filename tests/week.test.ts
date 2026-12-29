@@ -44,6 +44,11 @@ test('nothing is said below the stop, of a work that is stopped or over, and on 
     await noteWeek($, measured)
     expect(appended).toEqual([])
   }
+  // Once the week has begun anew the work waits for the person, and nothing is to be stopped.
+  const anew = sit(1)
+  anew.state.set('waitsForPerson', 81)
+  await noteWeek(anew.$, anew.measured)
+  expect(anew.appended).toEqual([])
   const { $, appended, measured, steps } = sit(81)
   await noteWeek($, { ...measured, rateLimits: [{ kind: 'five_hour', percentUsed: 99 }] })
   expect([appended, steps]).toEqual([[], []])
@@ -83,6 +88,7 @@ test('after the reset the work goes on by itself where the person lets it, and e
     await waitForReset($, { ...ended, agentId: 'a1' })
     meanwhile(engine)
     await $.clock.sleep(5 * hour)
+    await settled()
     expect([what, submitted]).toEqual([what, []])
     await $.clock.sleep(60_000 + 20 * hour)
     await settled()

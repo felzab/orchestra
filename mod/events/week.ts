@@ -28,7 +28,7 @@ const margin = 60_000
 /** The one timer. It ends with this copy of the program, and nothing then goes on by itself. */
 let timer: { readonly cancel: () => void } | null = null
 
-/** Run at the end of each turn: sets the timer that goes on after the reset, where the person lets the work go on by itself. */
+/** Run at the end of each turn: sets the timer for the reset. `goOn` asks whether the person lets the work go on by itself. */
 export async function waitForReset($: EngineInterface, { agentId }: TurnCompleteInput): Promise<void> {
   if (agentId !== undefined) return
   timer?.cancel()
@@ -36,7 +36,7 @@ export async function waitForReset($: EngineInterface, { agentId }: TurnComplete
   const work = await findOwnWork($)
   if (work === null || work.stoppedAt !== null) return
   const stand = await readStand($, work)
-  if (stand === null || !stand.isHeld || !stand.continueAfterReset || stand.untilReset === null) return
+  if (stand === null || !stand.isHeld || stand.untilReset === null) return
   const conversation = await $.session.id()
   timer = $.clock.after(stand.untilReset + margin, () => {
     timer = null
@@ -53,7 +53,7 @@ async function goOn($: EngineInterface, conversation: string): Promise<void> {
   if ((await $.session.id()) !== conversation) return
   const work = await findOwnWork($)
   if (work === null || work.stoppedAt !== null) return
-  // They may have changed it in another conversation since.
+  // Asked only now, since they may change it until then, also in another conversation.
   if (!(await readSettings($, work.folder, work)).values.continueAfterReset) return
   await $.prompt.submit({ text: weekTexts.begun })
 }
