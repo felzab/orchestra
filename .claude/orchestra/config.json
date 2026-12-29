@@ -1,5 +1,4 @@
 {
   "$schema": "../../schema/config.schema.json",
-  "gate": "pnpm --config.verify-deps-before-run=false -c exec \"pnpm install --frozen-lockfile && pnpm run gate\"",
-  "tree.setup": "pnpm install --frozen-lockfile"
+  "gate": "pnpm --config.verify-deps-before-run=false -c exec \"pnpm install --frozen-lockfile && pnpm run gate\""
 }
