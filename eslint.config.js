@@ -59,11 +59,6 @@ export default defineConfig(
     },
   })),
   {
-    // JSON allows no control character within a string, so the pattern for one names them.
-    files: ['mod/core/fields.ts'],
-    rules: { 'no-control-regex': 'off' },
-  },
-  {
     // Comparing an argument with every form Claude Code declares for `on` takes this rule more than 4 GB of memory. The
     // mod wires its events through `on` in this one file, and a test registers its stubs through the same `on`.
     files: ['mod/index.ts', 'tests/**/*.ts'],
