@@ -146,7 +146,7 @@ project's name belongs in a file or a commit message.
 | Files and folders | kebab-case in lower case. A name a tool looks up keeps the tool's case, such as `SKILL.md`, `README.md` or `plugin.json` | the linter for `.ts` files and their folders, the reviewer for every other |
 | TypeScript values and functions | camelCase, with no upper-case constants | the linter |
 | TypeScript types | PascalCase, with no `I` in front | the linter |
-| An operation, its tool and its name after `/orchestra:do` | one name for all three: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
+| An operation and its tool | one name for both: one or two lower-case words in kebab-case, such as `begin` or `status` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
 | A key in a state or configuration file | camelCase, but for the dotted `tree.setup` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |

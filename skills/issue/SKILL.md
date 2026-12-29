@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a session, since orchestra has no way for it.
+description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a work, since orchestra has no way for it.
 disable-model-invocation: true
 ---
 
@@ -13,18 +13,34 @@ way. What they typed after the command, or nothing:
 $ARGUMENTS
 </typed>
 
-**Where they typed `gaps`, or ask what Claude had to make up in a session,** read
+**Where they typed `gaps`, or ask what Claude had to make up in a work,** read
 `${CLAUDE_PLUGIN_ROOT}/skills/issue/gaps.md` and do what stands there. What follows here counts then only for
 an entry of that list they want to send on.
 
-Where nothing was typed, take what they told you of orchestra in this conversation. Where that is nothing
-either, ask in one sentence what it is about, and go on once they have said it. Where it is a fault
-orchestra told them of, take its twelve hex digits from the answer of the tool that broke. Where no answer
-here holds them, ask for them: they stand behind the word "fault" or "signature=" at the end of the line on
-it, behind "Signature:" in a whole report, and in what `/orchestra:status full` shows. Where the person has
-none, take what they say of it.
+**A problem of security,** such as a way in which orchestra could give somebody data, a key or a computer
+that are not theirs, never goes into an issue, since everybody can read one. Give them this address alone,
+where they write it themselves in private: https://github.com/felzab/orchestra/security/advisories/new
 
-## What goes into the text
+Where nothing was typed, take what they told you of orchestra in this conversation. Where that is nothing
+either, ask in one sentence what it is about, and go on once they have said it.
+
+## 1. Collect
+
+- **The versions:** what `claude --version` prints, orchestra's own from `claude plugin list`, and the system.
+  Where the shell finds no `claude`, the variable `CLAUDE_CODE_EXECPATH` names the program.
+- **Of a fault that orchestra told them of,** its line in `faults.jsonl`, by the twelve hex digits behind the
+  word "fault" where they have them. The file lies in `~/.local/share/orchestra`, on macOS in
+  `~/Library/Application Support/orchestra`, or in `orchestra` under the path in `XDG_DATA_HOME` where that is
+  set.
+- **Where orchestra's program did not load,** which is so where you have no tool `mcp__orchestra__config`, not
+  even by name alone: the error that `claude plugin list` shows beside orchestra, and the lines with
+  "orchestra" and "hooks module" in the newest file in `debug/` in Claude Code's configuration folder,
+  `~/.claude` or what `CLAUDE_CONFIG_DIR` names. Claude Code writes that file only where it was started with
+  `--debug`. In a terminal the person finds the errors in `/plugin` under **Errors**.
+
+Ask for nothing you can see yourself, and invent nothing: write "unknown" for what neither you nor they know.
+
+## 2. Write
 
 It becomes public under their name, so write into it:
 
@@ -32,56 +48,26 @@ It becomes public under their name, so write into it:
 - no path in their home folder: write `~` for it;
 - no name of a project, a work or a person.
 
-Say in place of each what it was, such as "a file of the project". Ask for nothing you can see yourself,
-and invent nothing: write "unknown" for what neither you nor they know.
+Say in place of each what it was, such as "a file of the project". Keep to this form:
 
-**A problem of security**, such as a way in which orchestra could give somebody data, a key or a computer
-that are not theirs, never goes into an issue, since everybody can read one.
+```text
+Title: <report, question or wish>: <what it is about, on one line>
+Versions: orchestra <version>, Claude Code <version>, <the system and its version>
+Where: <the command, page or part of orchestra it is about>
+What happened or what is asked: <what happened, with the errors and lines you found, or the question or the wish>
+Expected: <what they expected in its place, or what the answer is for>
+Signature: <the twelve hex digits of a fault, else leave this line out>
+```
 
-## With the tool
+## 3. Give it to them
 
-Where you have the tool `mcp__orchestra__issue`, also where it is only listed by name, call it once:
+Your reply holds, in their language but for the text itself:
 
-- **They named a fault by its twelve hex digits,** as in "fault 7c1e90ab42d6": `kind` is `fault`, with the
-  digits in `signature` and nothing else.
-- **A problem of security:** `kind` is `security`, and nothing else. It answers the address where they
-  write it in private.
-- **Anything else:** `kind` is `report`, `question` or `wish`, with `line`, `where`, `what` and `expected`.
-
-Then do what its answer says.
-
-## Without the tool
-
-Orchestra's program did not load. A problem of security they write themselves at
-https://github.com/felzab/orchestra/security/advisories/new, and you give them that address alone. For
-anything else:
-
-1. Collect what says why the program did not load, as far as the text is about that:
-   - the versions: what `claude --version` prints, and orchestra's own from `claude plugin list`. Where the
-     shell finds no `claude`, the variable `CLAUDE_CODE_EXECPATH` names the program;
-   - the errors of the plugin: what `claude plugin list` shows beside orchestra. `/plugin` shows them in a
-     terminal under **Errors**, which only the person can open;
-   - the lines of the program's own failure: those with "orchestra" and "hooks module" in the newest file
-     in `debug/` in Claude Code's configuration folder, which is `~/.claude` or what the variable
-     `CLAUDE_CONFIG_DIR` names. Claude Code writes such a file only where it was started with `--debug`. The
-     person may also have pasted such lines or named a file with them.
-2. Give the person the text in this form, whole and in one block they can copy. Keep the title's form, the
-   four names below it and their order:
-
-   ```text
-   Title: <report, question or wish>: <what it is about, on one line>
-   Versions: orchestra <version>, Claude Code <version>, <the system and its version>
-   Where: <the command, page or part of orchestra it is about>
-   What happened or what is asked: <what happened, with the errors and lines you found, or the question or the wish>
-   Expected: <what they expected in its place, or what the answer is for>
-   ```
-
-3. Give them the address of the form of that kind, and say that they put each part into the field of its
-   name, read it once more and send it there:
-   - `https://github.com/felzab/orchestra/issues/new?template=report.yml`
-   - `https://github.com/felzab/orchestra/issues/new?template=question.yml`
-   - `https://github.com/felzab/orchestra/issues/new?template=wish.yml`
-
-   Below it say that an update of orchestra may hold the repair already, or what they ask for: in a terminal
-   they run `claude plugin update orchestra@orchestra`, and in the desktop app they say "Update orchestra" to
-   you. It works from their next conversation on.
+1. The link that opens the form on GitHub, already filled in, with every character. Have a command encode each value:
+   `https://github.com/felzab/orchestra/issues/new?template=<report, question or wish>.yml&title=<…>&versions=<…>&where=<…>&what=<…>&expected=<…>`,
+   and for a fault `&signature=<…>`. Where it gets longer than 1,900 characters, leave out all behind `title`, and
+   tell them to paste each part into the field of its name.
+2. The text, whole and in one block.
+3. That it is published only if they send it there, and that they read it first. An update of orchestra may hold the
+   repair already, or what they ask for: in a terminal `claude plugin update orchestra@orchestra`, in the desktop app
+   the words "Update orchestra" to you. It works from their next conversation on.
