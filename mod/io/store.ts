@@ -39,23 +39,37 @@ export async function dataFolder($: EngineInterface): Promise<string> {
   return `${(platform === 'windows' ? above.replaceAll('\\', '/') : above).replace(/\/+$/, '')}/orchestra`
 }
 
-export async function readText($: EngineInterface, path: string): Promise<Read<string>> {
+/** What a file holds, or `null` where there is none. It rejects where the file cannot be read, with Claude Code's own error. */
+async function readNow($: EngineInterface, path: string): Promise<string | null> {
   const slow = Symbol()
-  try {
-    const value = await new Promise<string | typeof slow>((resolve, reject) => {
-      const timer = $.clock.after(readLimit, () => {
-        resolve(slow)
-      })
-      $.fs
-        .read(path)
-        .then(resolve, reject)
-        .finally(() => {
-          timer.cancel()
-        })
+  const value = await new Promise<string | typeof slow | null>((resolve, reject) => {
+    const timer = $.clock.after(readLimit, () => {
+      resolve(slow)
     })
-    return value === slow ? { kind: 'unreadable', why: `${path}: ${storeTexts.slow}` } : { kind: 'found', value }
+    $.fs
+      .read(path)
+      .catch((error: unknown) => {
+        if (codeOf(error) === 'ENOENT') return null
+        throw error
+      })
+      .then(resolve, reject)
+      .finally(() => {
+        timer.cancel()
+      })
+  })
+  if (value === slow) throw new FileTrouble(`${path}: ${storeTexts.slow}`)
+  return value
+}
+
+const troubleWith = (path: string, error: unknown): FileTrouble =>
+  error instanceof FileTrouble ? error : new FileTrouble(`${path}: ${String(error)}`)
+
+export async function readText($: EngineInterface, path: string): Promise<Read<string>> {
+  try {
+    const value = await readNow($, path)
+    return value === null ? { kind: 'missing' } : { kind: 'found', value }
   } catch (error) {
-    return codeOf(error) === 'ENOENT' ? { kind: 'missing' } : { kind: 'unreadable', why: `${path}: ${String(error)}` }
+    return { kind: 'unreadable', why: troubleWith(path, error).message }
   }
 }
 
@@ -90,9 +104,15 @@ async function changeInTurn<T>($: EngineInterface, path: string, change: (old: s
 async function tryChange<T>($: EngineInterface, path: string, change: (old: string | null) => Change<T>): Promise<T> {
   const until = (await $.clock.now()) + heldLimit
   for (;;) {
-    const old = await readText($, path)
-    if (old.kind === 'unreadable') throw new FileTrouble(old.why)
-    const { text, value } = change(old.kind === 'found' ? old.value : null)
+    let old: string | null
+    try {
+      old = await readNow($, path)
+    } catch (error) {
+      if (!isHeld(error) || (await $.clock.now()) >= until) throw troubleWith(path, error)
+      await $.clock.sleep(pause)
+      continue
+    }
+    const { text, value } = change(old)
     if (text === null) return value
     const beside = `${path}.tmp-${Math.random().toString(16).slice(2, 10)}`
     try {
@@ -159,7 +179,9 @@ export async function readWorks(
     if (codeOf(error) === 'ENOENT') return []
     throw error
   })
-  const all = await Promise.all(listed.map(({ name }) => readWork($, name)))
+  // The Finder of a Mac leaves a file of its own in a folder that was opened there.
+  const folders = listed.filter(({ kind, isLink }) => kind === 'dir' || isLink)
+  const all = await Promise.all(folders.map(({ name }) => readWork($, name)))
   return {
     works: all.flatMap((one) => (one.kind === 'found' ? [one.value] : [])),
     unreadable: all.flatMap((one) => (one.kind === 'unreadable' ? [one.why] : [])),
@@ -184,10 +206,16 @@ export async function findOwnWork($: EngineInterface): Promise<Work | null> {
   return work?.endedAt === null ? work : null
 }
 
-/** Writes the fields that `change` gives into the record, and gives it, or `null` where another conversation holds the work by now. */
+/**
+ * Writes the fields that `change` gives into the record, and gives it, or `null` where another conversation holds the work by
+ * now. Nobody works on one that has ended, so any conversation changes that, such as the first `begin` behind it.
+ */
 export async function changeWork($: EngineInterface, name: string, change: (work: Work) => Partial<Work>): Promise<Work | null> {
   const own = await $.session.id()
-  return changeRecord($, name, (old) => (old !== null && holderOf(old) === own ? { ...old, ...change(old) } : null))
+  return changeRecord($, name, (old) => {
+    const isOurs = old !== null && (old.endedAt !== null || holderOf(old) === own)
+    return isOurs ? { ...old, ...change(old) } : null
+  })
 }
 
 /** Makes the record of a work, or of one that stands takes it over: `make` gives all of it, `null` standing for none. */
@@ -199,6 +227,7 @@ export async function takeWork($: EngineInterface, name: string, make: (old: Wor
   })
   // It comes back with the transcript, also in a branch, which holds nothing: another conversation is the last in the record.
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
   return work
 }
 
@@ -215,3 +244,10 @@ async function changeRecord<T extends Work | null>(
     return { text: work === null ? null : toText(work), value: work }
   })
 }
+
+/** The work that this window held as it was cleared: the conversation before that one is no other that is at work. */
+let clearedWork: string | null = null
+export function noteCleared(name: string): void {
+  clearedWork = name
+}
+export const wasClearedHere = (name: string): boolean => clearedWork === name
