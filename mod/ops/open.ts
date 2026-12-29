@@ -2,9 +2,12 @@
 // this conversation. Only the first two set `wishAt`, `from` and the level anew.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
-import { checkType, numberedName, refuseName } from '../core/names.ts'
+import { looksAtWish, reportsOf, wholeLooks } from '../core/check.ts'
+import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
-import { answersFile, type Level, type Look, type Work } from '../core/work.ts'
+import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
+import { sayBranch } from '../io/branches.ts'
+import { callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
 import { excludeCopies } from '../io/exclude-line.ts'
 import { judgeFolder } from '../io/folder.ts'
@@ -29,7 +32,7 @@ export const openForm: ToolForm = {
       work: {
         type: 'string',
         minLength: 1,
-        description: 'One to three words in lower-case letters and digits, joined by hyphens.',
+        description: 'Its name: one to three words in lower-case letters and digits, joined by hyphens.',
       },
       kind: {
         enum: ['build', 'question'],
@@ -37,17 +40,19 @@ export const openForm: ToolForm = {
       },
       way: {
         enum: ['simple', 'thorough'],
-        description: 'The level it is checked at. Without it, the one the person set, or else simple.',
+        description: 'The level it is checked at. Without it, the one the person set, or else simple; a wish keeps that of its work.',
       },
       unchecked: {
         type: 'boolean',
-        description: 'True where only a few words or a single thing of the look change, so that nobody checks this wish.',
+        description:
+          'True where only a few words or a single thing of the look change, and no number that something reckons with, so that nobody checks this wish.',
       },
       wish: { type: 'boolean', description: 'True where they want something new in a work that is open.' },
       agreed: {
         type: 'string',
         minLength: 1,
-        description: 'What they said yes to and did not write themselves, such as a plan, whole.',
+        description:
+          'What they said yes to and did not write themselves, whole, such as a plan or the list of parts, also in a work that is open.',
       },
       notSynced: { type: 'boolean', description: 'True once they said that no service syncs this folder.' },
     },
@@ -73,7 +78,9 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   if (misnamed !== null) return refuse(misnamed)
   const folder = await findFolder($)
   const { name, old } = await findMeant($, input.work, folder)
-  const kind = input.kind ?? old?.kind ?? 'build'
+  const isOpen = old?.endedAt === null
+  // What was built stays to be checked, also where they ask something on the way.
+  const kind = isOpen && old.kind === 'build' ? 'build' : (input.kind ?? old?.kind ?? 'build')
   const said: (string | null)[] = []
   if (kind === 'build') {
     const stand = await judgeFolder($, folder, input.notSynced)
@@ -87,49 +94,39 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   await excludeCopies($, folder)
 
   const now = await readTime($)
+  const own = await $.session.id()
   const head = await commitAt($, folder, 'HEAD')
   const { values } = await readSettings($, folder, old)
-  const level: Level =
-    input.unchecked === true && input.way !== 'thorough' && values.thoroughness !== 'thorough'
-      ? 'unchecked'
-      : (input.way ?? (values.thoroughness === 'thorough' ? 'thorough' : 'simple'))
-  const stoodOn = (await ask($, folder, ['branch', '--show-current']))?.trim() ?? ''
+  const set = values.thoroughness === 'thorough' ? 'thorough' : 'simple'
+  const here = (await ask($, folder, ['branch', '--show-current']))?.trim() ?? ''
   const week = await readWeek($)
   // The end of a work ends no absence.
   const awaySince = (await findLastWork($))?.awaySince ?? null
   if (old !== null) await settleLooks($, old)
+  // The looks of a review say nothing of what is built behind it.
+  const isWish = isOpen && (input.wish === true || old.kind !== kind)
   const work = await takeWork($, name, (was) => {
-    const taken = { kind, workedAt: now, stoppedAt: null }
-    if (was?.endedAt === null) return { ...was, ...taken, ...(input.wish === true ? takeWish(was, level, now) : {}) }
-    const wish = {
+    const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
+    if (was?.endedAt === null) return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now, head) : {}) }
+    const begun = {
       ...taken,
-      level,
+      level: levelOf(input, set),
       wishAt: now,
       from: head,
+      // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
+      stoodOn: was !== null && here === name ? was.stoodOn : here === '' ? null : here,
       awaySince,
+      told: [],
+      mayUseCredits: null,
+      weekAt: week.kind === 'read' ? week.percent : null,
       endedAt: null,
       isGivenUp: false,
       nextStage: null,
       leftToDo: null,
     }
-    if (was !== null) return { ...was, ...wish }
-    return {
-      ...wish,
-      format: 2,
-      name,
-      folder,
-      conversations: [],
-      title: null,
-      beganAt: now,
-      stoodOn: stoodOn === '' ? null : stoodOn,
-      checks: [],
-      gateAt: null,
-      gateSeconds: null,
-      settings: {},
-      mayUseCredits: null,
-      told: [],
-      weekAt: week.kind === 'read' ? week.percent : null,
-    }
+    if (was !== null) return { ...was, ...begun }
+    const unlooked = { checks: [], gateAt: null, gateSeconds: null }
+    return { format: 2, name, folder, conversations: [], title: null, beganAt: now, settings: {}, ...unlooked, ...begun }
   })
   await writeSaidBefore($, name)
   const path = answersFile(await workFolder($, name))
@@ -137,61 +134,68 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     const line: Said = { at: now, by: 'agreed', key: null, question: null, words: (await maskWords($, input.agreed)).text }
     await addLines($, path, [line])
   }
-  const isNew = old?.endedAt !== null
+  if (old?.stoppedAt != null) $.ui.log(workTexts.goesOnShown, { to: 'transcript' })
   said.push(
-    isNew ? workTexts.opened(name, work.level) : input.wish === true ? workTexts.wishTaken(name) : workTexts.goesOn(name),
+    isOpen ? (isWish ? workTexts.wishTaken(name, work.level) : workTexts.goesOn(name)) : workTexts.opened(name, work.level),
+    name === input.work ? null : workTexts.nameTaken(input.work, name),
     workTexts.answers(path),
+    kind === 'build' ? await sayBranch($, work, old === null ? 'new' : isOpen ? 'no' : 'again') : workTexts.needsBuild,
     await askCredits($, work),
-    kind === 'question' || work.level !== 'unchecked'
-      ? checkTexts.makeCall(callOf(work, path, values.agentModel, head !== null))
-      : null,
+    // A stage is far larger than a wish that somebody who knows the work looks at.
+    await sayCheck($, work, old !== null && old.nextStage !== null),
   )
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
+}
+
+const levels: readonly Level[] = ['unchecked', 'simple', 'thorough']
+const higherOf = (one: Level, other: Level): Level => (levels.indexOf(one) < levels.indexOf(other) ? other : one)
+
+/** The level of a new work or a later wish. `set` is the person's own. */
+function levelOf({ way, unchecked }: OpenInput, set: Level): Level {
+  return unchecked === true && way !== 'thorough' && set !== 'thorough' ? 'unchecked' : (way ?? set)
 }
 
 /**
  * What a wish on the way changes. The state before stays until somebody has looked at all of it, and is then that look's commit.
  * What still has to be looked at keeps its level, also where the wish alone would need less.
  */
-function takeWish(work: Work, level: Level, now: string): Partial<Work> {
-  const seen = lastLook(work)
-  const isLower = levels.indexOf(level) < levels.indexOf(work.level)
-  return { wishAt: now, from: seen?.commit ?? work.from, level: seen === null && isLower ? work.level : level }
+function takeWish(work: Work, input: OpenInput, set: Level, now: string, head: string | null): Partial<Work> {
+  const seen = looksAtWish(work).at(-1)
+  const isGiven = input.way !== undefined || input.unchecked === true
+  const level = isGiven || work.level === 'unchecked' ? levelOf(input, set) : higherOf(work.level, set)
+  return {
+    wishAt: now,
+    from: seen?.commit ?? work.from ?? head,
+    level: seen === undefined ? higherOf(level, work.level) : level,
+  }
 }
 
-const levels: readonly Level[] = ['unchecked', 'simple', 'thorough']
-
-/** The last answered look at all of the work since its last wish, or `null`. */
-const lastLook = ({ checks, wishAt }: Work): Look | null =>
-  checks
-    .flatMap(({ errand, looks }) => (errand === 'all' ? looks : []))
-    .filter(({ askedAt, answeredAt }) => answeredAt !== null && askedAt >= wishAt)
-    .toSorted((one, other) => one.askedAt.localeCompare(other.askedAt))
-    .at(-1) ?? null
-
-/** The work that a name means here, or the first free name for a new one: another folder may have a work of the same name. */
+/**
+ * The work that a name means here, or the first free name for a new one. One that ended is meant where a stage of it waits or
+ * this conversation had it: nobody else has seen it, and its checker would take last month's wishes for those of today.
+ */
 async function findMeant(
   $: EngineInterface,
   wanted: string,
   folder: string,
 ): Promise<{ readonly name: string; readonly old: Work | null }> {
+  const own = await $.session.id()
   for (let number = 1; ; number += 1) {
     const name = numberedName(wanted, number)
     const read = await readWork($, name)
     if (read.kind === 'unreadable') throw new FileTrouble(read.why)
     if (read.kind === 'missing') return { name, old: null }
-    if (read.value.folder === folder) return { name, old: read.value }
+    const { folder: its, endedAt, nextStage, conversations } = read.value
+    if (its === folder && (endedAt === null || nextStage !== null || conversations.includes(own))) return { name, old: read.value }
   }
 }
 
-/** The `Agent` call that sends somebody to check. Its definition names the model and the effort, and the person's setting comes first. */
-function callOf({ from }: Work, answers: string, model: string, hasGit: boolean): string {
-  const call = {
-    subagent_type: checkType,
-    description: checkTexts.description,
-    prompt: checkTexts.prompt(answers, from),
-    ...(hasGit ? { isolation: 'worktree' } : {}),
-    ...(model === 'opus' ? {} : { model }),
-  }
-  return JSON.stringify(call, null, 2)
+/** Who checks what is built next: a new agent, or one who knows the work, by a message. */
+async function sayCheck($: EngineInterface, work: Work, isStage: boolean): Promise<string | null> {
+  if (work.level === 'unchecked') return null
+  const last = wholeLooks(work).at(-1)
+  if (last === undefined || isStage) return checkTexts.makeCall(await callToCheck($, work, work.from))
+  if (looksAtWish(work).length === 0) return sayLook($, work, last.agentId)
+  const folder = await workFolder($, work.name)
+  return workTexts.wasChecked(reportsOf(folder, work.checks))
 }

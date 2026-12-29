@@ -1,6 +1,5 @@
 // Whether a work can be built in a folder.
 import type { EngineInterface } from 'claude-code'
-import { workTexts } from '../text/work.ts'
 import { commitAt } from './git.ts'
 
 export type FolderStand =
@@ -25,5 +24,5 @@ export async function judgeFolder($: EngineInterface, folder: string): Promise<F
 /** The words with which `begin` has Claude ask for the yes to Git, where `judgeFolder` says `needsGit`. */
 export function wordGitSetUp($: EngineInterface, folder: string): Promise<string>
 export function wordGitSetUp(): Promise<string> {
-  return Promise.resolve(workTexts.needsGit)
+  return Promise.resolve('This folder has no Git history. Ask the person for their yes to it, and open then sets it up.')
 }
