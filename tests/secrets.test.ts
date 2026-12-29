@@ -220,9 +220,10 @@ test('two shapes that overlap give one replacement', () => {
     { start: 4, end: 6 },
     { start: 1, end: 3 },
     { start: 2, end: 4 },
+    { start: 7, end: 10 },
     { start: 8, end: 9 },
   ]
-  expect(takeOut('0123456789', spans, '#')).toBe('0#67#9')
+  expect(takeOut('0123456789', spans, '#')).toBe('0#6#')
 })
 
 test('a long text is cut into pieces that overlap and part no character', () => {

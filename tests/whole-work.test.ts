@@ -890,10 +890,11 @@ test('a later wish goes to whoever reported, and not to one that was cut off', a
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
   folder.change('till.ts', lines(3))
   await folder.send(text, '')
+  await folder.answer('CHECK', 'It adds up.')
+  await folder.wait()
   await folder.send(text.replaceAll('CHECK', 'CHECK-2'), '')
-  await folder.answer('CHECK-2', 'It adds up.')
   await folder.call('end', { endsWork: 'Good enough.' })
-  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK-2`, who knows the work')
+  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK`, who knows the work')
 })
 
 test('whoever checks a second work of the conversation bears a name that nobody had in it', async () => {
