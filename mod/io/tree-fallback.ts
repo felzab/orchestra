@@ -192,8 +192,9 @@ async function add(
 ): Promise<AgentTree | NoTree> {
   try {
     // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
-    const long = ['-c', 'core.longpaths=true']
-    const refusal = await tell($, scope.place.workspace, [...long, 'worktree', 'add', ...args], longest)
+    // A project of many files it writes with one worker for each core.
+    const set = ['-c', 'core.longpaths=true', '-c', 'checkout.workers=0']
+    const refusal = await tell($, scope.place.workspace, [...set, 'worktree', 'add', ...args], longest)
     return refusal === null ? tree : { refusal }
   } catch (error) {
     // It outlasted its time. What it left stands noted, and nothing is deleted here.
