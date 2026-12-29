@@ -115,7 +115,8 @@ export const pageSchema: ToolForm['input'] = {
           options: {
             type: 'array',
             description:
-              "For choose alone. Where things can stay as they are, today's state is one of them and named so, with its own picture where the others have one.",
+              "For choose alone. Where things can stay as they are, today's state is one of them and named so, with its own picture where the others have one. " +
+              'Options with several pictures give the same views in the same order, each view with one caption, such as "Phone": the page shows one view of all options at a time.',
             items: {
               type: 'object',
               properties: {

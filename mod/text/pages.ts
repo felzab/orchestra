@@ -20,6 +20,10 @@ export const fixedWords = {
   askOther: 'What instead?',
   fullSize: 'Full size',
   close: 'Close',
+  previous: 'Previous',
+  next: 'Next',
+  /** Which of how many pictures is in view. */
+  place: '{n} of {count}',
   sending: 'Sending',
   sent: 'Sent',
   gone: 'Your answers have gone to Claude, and you can close this page.',

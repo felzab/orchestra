@@ -137,7 +137,8 @@ function draw({ files }: Engine, width: number, height: number): string {
 
 function planItems(engine: Engine): readonly PageItem[] {
   // `show` refuses options with the same picture, so each has a height of its own.
-  const picture = (text: string, caption: string, height = 400) => ({ file: draw(engine, 720, height), text, caption, scale: 2 }) as const
+  const picture = (text: string, caption: string | null, height = 400, width = 600) =>
+    ({ file: draw(engine, width, height), text, ...(caption === null ? {} : { caption }), scale: 2 }) as const
   return [
     {
       kind: 'choose',
@@ -148,9 +149,9 @@ function planItems(engine: Engine): readonly PageItem[] {
       reason: 'It names the prices.',
       options: [
         { name: 'The view', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', 'Phone, further down', 403)] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', null, 403)] },
         { name: 'Nothing', line: 'The search leads to the rooms.' },
-        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone', 402)] },
+        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone, dark', 402)] },
       ],
     },
     {
@@ -159,7 +160,7 @@ function planItems(engine: Engine): readonly PageItem[] {
       options: [
         { name: 'Per Formular', meaning: 'With a form', language: 'de', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.', language: 'de-AT' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
-        { name: 'By phone', line: 'In the hours named.' },
+        { name: 'By phone in the hours that stand on the door and on the first page of the shop', line: 'In the hours named.' },
       ],
     },
     {
@@ -178,6 +179,11 @@ function planItems(engine: Engine): readonly PageItem[] {
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.`, problem: 'A guest who has booked stands in the cold.', example: 'A family books in October.\nhttps://example.org/heating' },
+    {
+      kind: 'choose',
+      question: 'Which way does the path go?',
+      options: ['Left', 'Right', 'Over', 'Under', 'Round'].map((name, at) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000 + at, 500)] })),
+    },
     { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
       kind: 'approve',
@@ -351,26 +357,40 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
 
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
-  check("a screen reader gets an answer's letter and its name as two words", spoken.includes('A Per Formular'), true)
+  check("a screen reader gets an answer's letter and its name once, as two words", [spoken.slice(0, 5), spoken.includes('A Per Formular')], [['A The view', 'B The rooms', 'C Nothing', 'D The dates', '~none~'], true])
 
   const cards = "document.querySelectorAll('.item')"
-  const pictures = `${cards}[0].querySelector('.pictures')`
-  const inView = () => evaluate(`Math.round(${pictures}.scrollLeft / ${pictures}.clientWidth)`)
-  await evaluate(`${cards}[0].querySelector('.tabs button').click(); ${pictures}.scrollIntoView({ block: 'center' })`)
+  const shown = `${cards}[0].querySelector('.pictures:not([hidden])')`
+  const figure = (at: number) => `${shown}.children[${String(at)}]`
+  // The pictures come to rest at the way from the card's edge to its text.
+  const inView = () => evaluate(`[...${shown}.children].findIndex((each) => Math.round(each.getBoundingClientRect().left - ${cards}[0].getBoundingClientRect().left) === 16)`)
+  await evaluate(`${shown}.scrollIntoView({ block: 'center' })`)
   await wait(100)
-  await touch(pictures, -50)
+  await touch(shown, -50)
   check('a light swipe ends at the next picture', await inView(), 1)
   const chosen = (card: string) => evaluate(`${card}.querySelector(':checked')?.value ?? null`)
   check('looking chooses nothing', await chosen(`${cards}[0]`), null)
 
-  // The option's name, where its button lies, has left the window above, and "Choose" stands at half its height.
-  const act = `[...${cards}[0].querySelectorAll('.act')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
-  await evaluate(`scrollBy(0, ${act}.closest('.answer').getBoundingClientRect().top + 80)`)
+  // The button that this chooses lies below the window.
+  await evaluate(`scrollBy(0, ${figure(1)}.getBoundingClientRect().top - 700)`)
   await wait(100)
   const placed = await evaluate('scrollY')
-  await touch(act)
-  check('a tap on "Choose" chooses, and the page stays where it is', [await chosen(`${cards}[0]`), (await evaluate('scrollY')) === placed], ['B', true])
-  await evaluate(`${cards}[0].querySelector(':checked').click()`)
+  await touch(`${figure(1)}.querySelector('.name')`)
+  check("a tap on the name above a picture chooses it, and the page stays where it is", [await chosen(`${cards}[0]`), (await evaluate('scrollY')) === placed], ['B', true])
+  await touch(`${figure(1)}.querySelector('.name')`)
+
+  await evaluate(`${shown}.scrollIntoView({ block: 'center' })`)
+  await touch(`${figure(1)}.querySelector('.picture')`)
+  const large = "document.querySelector('.slide:not([inert])')"
+  const seen = [await evaluate(`${large}.querySelector('img').alt`)]
+  await touch(large, -50)
+  seen.push(await evaluate(`${large}.querySelector('img').alt`))
+  check('a tap opens a picture large, and a light swipe leads to that of the next option', seen, ['A list of rooms', 'A calendar'])
+  await touch("document.querySelector('.choose')")
+  check('and its button chooses that one', await chosen(`${cards}[0]`), 'D')
+  await touch("document.querySelector('.choose')")
+  await touch("document.querySelector('.shut')")
+  check('closed, nothing of it is left', await evaluate("document.querySelector('dialog:modal')"), null)
 
   const last = `${cards}[${cards}.length - 1]`
   const first = `${last}.querySelector('.answer')`
@@ -439,8 +459,8 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false })
   const washes: unknown[] = []
-  for (const element of ['.add', '.zoom:not([hidden])']) {
-    const one = `[...document.querySelectorAll('.item ${element}')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+  for (const element of ['.add', '.zoom']) {
+    const one = `[...document.querySelectorAll('.item ${element}')].find((each) => each.checkVisibility())`
     await evaluate(`${one}.scrollIntoView({ block: 'center' })`)
     const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${one}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
@@ -449,10 +469,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   }
   check('under a mouse neither a picture nor "Add a note" is shaded', washes, [[true, 'none'], [true, 'none']])
 
-  // Narrower than the columns, where the name of the option in view lies free of its button.
-  await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 820, deviceScaleFactor: 1, mobile: false })
-  await wait(400)
-  const name = `${act}.closest('.answer').querySelector('.name')`
+  const name = `${figure(1)}.querySelector('.name')`
   const before = await chosen(`${cards}[0]`)
   await evaluate(`${name}.scrollIntoView({ block: 'center' })`)
   const [left = 0, right = 0, y = 0] = (await evaluate(`(() => { const { left, right, top, height } = ${name}.getBoundingClientRect(); return [left, right, top + height / 2] })()`)) as number[]
@@ -464,8 +481,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
 
   await turn(390, 844)
-  const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
-  check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
+  check('narrow again, the list is away', await evaluate(`${row('2')}.checkVisibility()`), false)
   console.log(`by touch, mouse and keys: ${String(count)} checks, ${String(findings.length)} missed`)
   return findings
 }

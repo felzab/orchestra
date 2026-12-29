@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
 <style>
-/* Tones make the structure, not lines: the ground, a question's card on it, and on the card `--fill` for what is read and
-   `--strong` for what decides. Green is for answers and recommendations alone. Type has three sizes: 18, 16 and 14 pixels.
+/* Tones make the structure: the ground, a question's card on it, and on the card `--fill` for what is read and `--strong` for
+   what decides. Green is for answers and recommendations alone. Type has three sizes: 18, 16 and 14 pixels.
    Parts of one text stand 2 pixels apart, parts of one block 8, and blocks 20. */
 :root {
   color-scheme: dark;
@@ -35,9 +35,10 @@ h1, .question { font-size: 1.125rem; line-height: 1.5rem; }
 .rest { margin-top: 0.5rem; }
 .heading { margin: 1.5rem 0 0.75rem; padding-inline: var(--side); }
 .heading:first-child { margin-top: 0; }
-.rest, .head, .about, .group, .meaning, .line, .reason, .told, .count, .part, figcaption, button, .act, .halves .answer, .ask > .none { font-size: 0.875rem; line-height: 1.25rem; }
+.rest, .head, .about, .group, .meaning, .line, .reason, .told, .count, .part, figcaption, .told-view, button { font-size: 0.875rem; line-height: 1.25rem; }
 .rest, .head .short, .state, .about, .group, .meaning, .line, .reason, .count, .add, .others, figcaption { color: var(--quiet); }
 .number, .place { font-variant-numeric: tabular-nums; }
+.place { white-space: nowrap; }
 :focus-visible, .answer:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--tint); color: var(--ink); }
 svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
@@ -85,35 +86,44 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 /* What takes the focus is scrolled to clear of the strip. */
 .body :is(a, button, input, textarea) { scroll-margin-top: calc(var(--strip) + 0.75rem); }
 .ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
-.ask > :is(.about, .none, .others, .add) { margin-top: 0.5rem; }
+.ask > :is(.about, .others, .add) { margin-top: 0.5rem; }
+/* The parts stand in the same order on every card, a line above each: what is asked, the pictures, what is recommended, and
+   the answers, which belong to the recommendation where there is one. */
+.ask > :is(.stage, .shown, .reason), .ask > :not(.reason) + .answers { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.ask > .reason + .answers { margin-top: 1rem; }
 .about a { display: block; padding: 0.75rem 0; color: var(--accent); }
 /* A description in parts is read and not glanced at, each part below its label. */
 .about.parts { margin-top: 1.25rem; color: var(--ink); font-size: 1rem; line-height: 1.5rem; }
 .parts > * + * { margin-top: 1.25rem; }
 .parts .group { margin-bottom: 0.125rem; }
 .parts .group + * ~ * { margin-top: 0.5rem; }
-/* Beside it an answer's line is read too. */
-.body:has(.parts) .line { color: var(--ink); font-size: 1rem; line-height: 1.5rem; }
 
-/* The pictures of all options in one row, one for each width of the card. The browser's own scrolling takes a swipe to
-   the next one. The letters above lead to an option. */
-.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); row-gap: 0.25rem; margin-bottom: 0.5rem; padding: 0.125rem; border-radius: 0.5rem; background: var(--fill); }
-.tabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.5rem; padding: 0; border-radius: 0.375rem; background: none; color: var(--quiet); }
-.tabs [aria-current] { background: var(--strong); color: var(--ink); }
-.tabs .tick, .tabs .chosen .dot { display: none; }
-.tabs .chosen .tick { display: block; }
-.pictures { display: grid; grid: auto auto / auto-flow 100%; margin-inline: calc(-1 * var(--side)); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.option { display: contents; }
-.exhibit { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-width: 0; padding-inline: var(--side); scroll-snap-align: start; scroll-snap-stop: always; }
-.exhibit > figcaption { display: flex; gap: 1rem; }
-figcaption { margin-bottom: 0.5rem; }
-.place { margin-left: auto; }
+/* The pictures of all options side by side, one view of them at a time, such as the phone or the computer. */
+.views { display: flex; flex-wrap: wrap; width: fit-content; margin-bottom: 1rem; padding: 0.125rem; border-radius: 0.5rem; background: var(--fill); }
+.views button { position: relative; min-height: 2.5rem; padding: 0 1rem; border-radius: 0.375rem; background: none; color: var(--quiet); }
+.views [aria-pressed="true"] { background: var(--strong); color: var(--ink); }
+.pictures { --widest: 17rem; display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, var(--widest))); gap: 1.5rem 1.25rem; }
+.pictures:has(> :only-child) { --widest: 24rem; }
+.pictures.wide { --widest: 32rem; }
+.pictures.wide:has(> :only-child) { --widest: 46rem; }
+/* The names above the pictures of one row share its height, so that the pictures begin at one line. */
+.exhibit { display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 0.5rem; min-width: 0; }
+.exhibit label { display: flex; gap: 0.5rem; color: var(--ink); cursor: pointer; }
+.exhibit .tick { display: none; margin: 0.3125rem 0 0 auto; }
+.exhibit.chosen .tick { display: block; }
+.exhibit.chosen .name { color: var(--accent); }
+.exhibit.chosen img { outline: 2px solid var(--accent); outline-offset: 2px; }
 .picture { position: relative; grid-row: 2; justify-self: start; align-self: start; }
 /* The faint line ends a dark picture on the dark card. */
 .picture img { display: block; max-width: 100%; border-radius: 0.5rem; outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); outline-offset: -1px; }
-/* A picture that is shown clearly smaller opens with a tap on it, and closes with one. */
-.zoom { position: absolute; inset: 0; width: 100%; background: none; }
+.zoom { position: absolute; inset: 0; width: 100%; background: none; cursor: zoom-in; }
 .corner { position: absolute; right: 0.5rem; bottom: 0.5rem; display: grid; place-content: center; width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; background: var(--strong); }
+/* On a phone the browser's own scrolling takes a swipe to the next one, which shows its edge. */
+@media (width < 64rem) {
+  .pictures { grid: auto auto / auto-flow 78%; margin-inline: calc(-1 * var(--side)); padding: 0 var(--side) 0.25rem; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--side); scrollbar-width: none; }
+  .pictures:has(> :only-child) { grid-auto-columns: 100%; }
+  .exhibit { scroll-snap-align: start; }
+}
 
 /* Texts to judge: a small heading for each group, and below it one box with the texts of that group. */
 .group { margin-bottom: 0.5rem; font-weight: 600; }
@@ -122,44 +132,25 @@ figcaption { margin-bottom: 0.5rem; }
 .box > * + * { border-top: 1px solid var(--line); }
 .box .meaning { margin-top: 0.125rem; }
 
-/* An answer is one box that is tapped as a whole. It turns green once the person chose it. */
+/* An answer is one box that is tapped as a whole. It turns green once the person chose it. All have one width and one form:
+   the letter, the name with what it means below it, and at the right the room for the tick. */
 .answers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-.halves { grid: auto / auto-flow minmax(0, 1fr); }
-.answer { position: relative; min-height: 2.75rem; padding: 0.75rem; border-radius: 0.5rem; background: var(--strong); }
+.answer { position: relative; min-height: 2.75rem; padding: 0.625rem 3rem 0.625rem 2.5rem; border-radius: 0.5rem; background: var(--strong); }
 .answer > label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 .answer input { position: absolute; opacity: 0; pointer-events: none; }
-.answer > .tick { display: none; position: absolute; top: 1.125rem; right: 0.75rem; }
+.answer > .tick { display: none; position: absolute; top: 1.0625rem; right: 1rem; }
 .name, .letter { font-weight: 600; }
 .letter { color: var(--quiet); }
-/* A space and no margin, or a screen reader would say the letter and the name as one word. */
-.letter::after { content: " "; display: inline-block; width: 0.5rem; white-space: pre; }
-.meaning + .line { margin-top: 0.5rem; color: var(--ink); }
-.answer .text { margin-top: 0.5rem; }
+.answer .letter { position: absolute; left: 0.875rem; }
+.answer .line { margin-top: 0.125rem; }
+.meaning + .line, .answer .text { margin-top: 0.5rem; }
 .answer .box { padding: 0; background: none; }
-.answer .reason { margin-top: 0.75rem; }
 .mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
-.halves .answer, .ask > .none { display: grid; place-content: center; text-align: center; }
 .none { background: var(--fill); }
-.none .name { color: var(--quiet); }
+.none:not(:has(:checked)) .name { color: var(--quiet); }
 .answer:has(:checked) { background: var(--tint); }
+.answer:has(:checked) :is(.letter, .meaning, .line) { color: color-mix(in srgb, var(--ink) 72%, var(--tint)); }
 .answer:has(:checked) > .tick { display: block; }
-.answers:not(.halves) > .answer:has(:checked) > label { display: block; padding-right: 1.5rem; }
-.act { display: none; }
-
-/* Below pictures only the option in view is told, then what is recommended, then comes the button that chooses the option.
-   All options share one place, the others unseen, so that nothing below moves from one to the next. */
-@media (width < 64rem) {
-  .panel { display: grid; grid-template: repeat(4, auto) / minmax(0, 1fr); margin-top: 1.25rem; }
-  .panel > .answer { grid-area: 1 / 1 / span 4; display: grid; grid-template: subgrid / minmax(0, 1fr); padding: 0; background: none; }
-  .panel > .answer:not(.current) { visibility: hidden; }
-  .panel > .reason { grid-area: 3 / 1; margin-top: 1.25rem; }
-  .panel > .answer > label::after { inset: auto 0 0; height: 2.75rem; }
-  .panel .letter, .panel > .answer > .tick { display: none; }
-  .act { grid-row: 4; display: grid; place-content: center; min-height: 2.75rem; margin-top: 1.25rem; border-radius: 0.5rem; background: var(--strong); font-weight: 600; }
-  .answer:has(:checked) > .act { background: var(--tint); color: var(--accent); }
-  .answer:has(:checked) > .act > .will, .act > .was { display: none; }
-  .answer:has(:checked) > .act > .was { display: flex; align-items: center; gap: 0.5rem; }
-}
 
 /* On a long page the recommended answer stands alone, and in one line what else there is. */
 .others { position: relative; width: 100%; padding-right: 2rem; overflow: hidden; font-weight: 400; text-align: start; white-space: nowrap; text-overflow: ellipsis; }
@@ -182,7 +173,7 @@ figcaption { margin-bottom: 0.5rem; }
 .next, .look { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
 .give .ready { background: var(--accent); color: var(--card); }
 /* Drawn 40 pixels high and tapped at 44. */
-.give button::after, .tabs button::after { content: ""; position: absolute; inset: -0.125rem 0; }
+.give button::after, .views button::after { content: ""; position: absolute; inset: -0.125rem 0; }
 /* What the page scrolls to stands clear of the bar. The bar itself lies in that room, so without the second line a focus in
    it would scroll the page. */
 @media (width < 64rem) {
@@ -200,10 +191,33 @@ figcaption { margin-bottom: 0.5rem; }
 @media (pointer: coarse) { textarea { max-height: 30vh; } }
 
 dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; color: inherit; overscroll-behavior: contain; }
+/* The pictures of one view at their true size, each on a screen of its own beside the next, and above them the bar that names
+   the one in view. */
 .full { background: var(--ground); }
-.full button { display: grid; place-content: center; width: max-content; min-width: 100%; min-height: 100%; padding: 0; border-radius: 0; background: none; cursor: zoom-out; }
-.full img { display: block; }
-.full .corner { position: fixed; right: 1.25rem; bottom: 1.25rem; }
+.full[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.guide { display: grid; grid-template: "back told on shut" auto "choose choose choose choose" auto / 2.75rem minmax(0, 1fr) 2.75rem 2.75rem; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; background: var(--card); }
+.guide > button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.guide > .back { grid-area: back; }
+.back > svg { rotate: 90deg; }
+.guide > .on { grid-area: on; }
+.on > svg { rotate: -90deg; }
+.guide > .shut { grid-area: shut; }
+.guide > .choose { grid-area: choose; background: var(--strong); }
+.guide > .choose.chosen { background: var(--tint); color: var(--accent); }
+/* As high as a long name on a phone, so that the pictures stay where they are from one to the next. */
+.told-view { grid-area: told; display: grid; align-content: center; min-height: 3.75rem; text-align: center; }
+.told-view .letter { margin-right: 0.25rem; }
+.told-view .view { color: var(--quiet); }
+.view > span + span::before { content: " · "; }
+@media (width >= 40rem) {
+  .guide { grid-template: ". back told on choose shut" auto / minmax(0, 1fr) 2.75rem minmax(0, 24rem) 2.75rem minmax(0, 1fr) 2.75rem; }
+  .guide > .choose { justify-self: end; min-width: 8rem; }
+  .told-view { min-height: 2.75rem; }
+}
+.slides { display: grid; grid: 100% / auto-flow 100%; overflow: auto hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slide { display: grid; overflow: auto; scroll-snap-align: start; scroll-snap-stop: always; cursor: zoom-out; }
+.slide:focus-visible { outline-offset: -2px; }
+.slide > img { margin: auto; }
 
 /* The overview slides over the page by the browser's own scrolling: above the sheet lies an empty screen, and a swipe down
    comes to rest there. */
@@ -224,10 +238,9 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
 
 /* Under a mouse what can be clicked takes a little of its own ink. */
 @media (hover: hover) {
-  /* Of an option in view on a phone's width its name and its button are clicked, and not the text between them. */
-  button:hover, .answer:not(.current):hover, label:hover ~ .act { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
-  :is(.add, .zoom, .full button):hover { background-image: none; }
-  .add:hover, .answer:not(.current):hover :is(.letter, .name, .meaning, .line, .reason, .group, figcaption) { color: var(--ink); }
+  button:hover, .answer:hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
+  :is(.add, .zoom):hover { background-image: none; }
+  .add:hover { color: var(--ink); }
   .zoom:hover { outline: 2px solid var(--quiet); }
 }
 
@@ -247,26 +260,12 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .item { scroll-margin-top: 1.5rem; }
   .item + .item { margin-top: 1.5rem; }
   .body { padding-block: 1.5rem; }
-  .ask > :not(.board) { max-width: 44rem; }
-  .ask > .halves { max-width: 18rem; }
+  :is(.question, .about, .reason > *, .answer > *) { max-width: 46rem; }
 
   /* What is judged stands beside the question. A short question stays in view while a long picture passes. */
   .body:has(> .shown) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 2rem; }
   .body:has(> .shown) > .ask:not(:has(.parts)) { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
-  .shown > .pictures { display: block; margin-inline: 0; overflow: visible; }
-  .exhibit { display: block; padding: 0; }
-  .exhibit + .exhibit { margin-top: 1.25rem; }
-  .picture { width: fit-content; }
-  .place, .tabs { display: none; }
-
-  /* Each option is a column: its answer, and its pictures right below. */
-  .board { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, auto)); gap: 0.5rem 1.5rem; justify-content: start; }
-  .board > :is(.pictures, .panel) { display: contents; }
-  .panel > .answer { grid-row: calc(2 * var(--row)); }
-  .board .option { display: block; grid-row: calc(2 * var(--row) + 1); }
-  /* It takes the width of the columns and does not widen them. */
-  .panel > .reason { grid-area: 1 / 1 / auto / -1; contain: inline-size; max-width: 44rem; margin-bottom: 0.75rem; }
-  .ask > .none { width: fit-content; margin-top: 1.25rem; }
+  .shown > .pictures { grid-template-columns: minmax(0, 1fr); }
 }
 [hidden] { display: none; }
 </style>
@@ -345,6 +344,7 @@ function tellChange(question) {
 }
 
 const pickOf = ({ radios }) => radios.find((radio) => radio.checked)?.value
+const radioOf = ({ radios }, wanted) => radios.find(({ value }) => value === wanted)
 
 /** Under these two the note is part of the answer, so its field stays open. */
 const asksNote = (pick) => pick === 'change' || pick === 'none'
@@ -398,62 +398,114 @@ function showText(draft) {
   return figure
 }
 
-/** One picture. `place` says which of how many of its option it is. */
-function showPicture({ file, text, caption, scale = 1 }, place) {
-  // The density gives the picture its true size: its pixels divided by `scale`.
-  const img = make('img', { alt: text, decoding: 'sync', srcset: `${data.pictures[file]} ${scale}x` })
-  const zoom = make('button', { className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(img) }, make('span', { className: 'corner' }, sign('larger')))
-  const told = [caption && make('span', {}, caption), place && make('span', { className: 'place', ariaHidden: 'true' }, place)].filter(Boolean)
-  return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, img, zoom))
-}
+/** The density gives a picture its true size: its pixels divided by `scale`. */
+const drawPicture = ({ file, text, scale = 1 }) => make('img', { alt: text, decoding: 'sync', srcset: `${data.pictures[file]} ${scale}x` })
 
-/** The pictures of each option. An option without one has an empty place among the others, since each is chosen in its place. */
-function showPictures(options) {
-  const showOption = (option) => {
-    const pictures = picturesOf(option)
-    const figures = pictures.map((exhibit, at) => showPicture(exhibit, pictures.length > 1 ? `${at + 1}/${pictures.length}` : null))
-    // An item to approve is shown as its own only option, without a letter.
-    const name = option.value && `${option.value} ${option.name}`
-    return make('div', { className: 'option', role: name ? 'group' : null, ariaLabel: name ?? null }, ...(figures.length > 0 ? figures : [make('figure', { className: 'exhibit' })]))
+/** The letter and the name of an option. The space keeps them two words for a screen reader. */
+const showName = (option) => [make('span', { className: 'letter' }, option.value), ' ', make('span', { className: 'name', lang: languageOf(option) }, option.name)]
+
+/**
+ * Pictures side by side, in one row to swipe on a phone. That of an option bears its letter and its name, which choose it as
+ * they do among the answers. `name` is the caption that is told of all of them.
+ */
+function showPictures(question, view, name) {
+  const figures = view.map(({ exhibit, option }, at) => {
+    const label = option && showLabel(radioOf(question, option.value), ...showName(option), sign('tick'))
+    const told = [label, exhibit.caption !== name && exhibit.caption && make('p', {}, exhibit.caption)].filter(Boolean)
+    const zoom = make('button', { className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(question, view, at) }, make('span', { className: 'corner' }, sign('larger')))
+    return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, drawPicture(exhibit), zoom))
+  })
+  const pictures = make('div', { className: 'pictures' }, ...figures)
+  const first = figures[0].querySelector('img')
+  first.onload = () => {
+    const isWide = first.naturalWidth > first.naturalHeight
+    pictures.classList.toggle('wide', isWide)
+    pictures.style.setProperty('--columns', Math.min(isWide ? 2 : 4, figures.length))
   }
-  return make('div', { className: 'pictures' }, ...options.map(showOption))
+  return pictures
 }
 
-/** The letters above the pictures of several options. Tells the option in view, and gives the way to one by its letter. */
-function showTabs(question, pictures) {
-  const { options, recommended, radios } = question
-  const slides = options.flatMap((option) => Array(Math.max(1, picturesOf(option).length)).fill(option.value))
-  question.tabs = options.map(({ value, name }) =>
-    make('button', { value, ariaLabel: `${value} ${name}`, onclick: () => question.showOption(value) }, value, value === recommended ? sign('dot') : null, sign('tick')),
-  )
+/**
+ * The pictures of the options. Those at the same place of each option are one view of it, such as the phone or the computer,
+ * named by its first caption, and one view is shown at a time.
+ */
+function showStage(question) {
+  const { options } = question
+  const count = Math.max(...options.map((option) => picturesOf(option).length))
+  const views = Array.from({ length: count }, (_, at) => options.map((option) => ({ option, exhibit: picturesOf(option)[at] })).filter(({ exhibit }) => exhibit))
+  const names = views.map((view) => view.find(({ exhibit }) => exhibit.caption)?.exhibit.caption)
+  const rows = views.map((view, at) => showPictures(question, view, names[at]))
+  if (count === 1) return make('div', { className: 'stage' }, names[0] && make('p', { className: 'group' }, names[0]), ...rows)
+  const buttons = names.map((name, at) => make('button', { onclick: () => showView(at) }, name ?? at + 1))
+  const showView = (at) => {
+    // The option in view on a phone stays in view.
+    const { scrollLeft } = rows.find((row) => !row.hidden)
+    rows.forEach((row, one) => (row.hidden = one !== at))
+    buttons.forEach((button, one) => (button.ariaPressed = String(one === at)))
+    rows[at].scrollLeft = scrollLeft
+  }
+  showView(0)
+  return make('div', { className: 'stage' }, make('div', { className: 'views' }, ...buttons), ...rows)
+}
+
+/**
+ * The pictures of one view at their true size. The browser's own scrolling takes a swipe to the next one, and once this closes
+ * the browser puts the focus back to where it was.
+ */
+function showFull(question, view, opened) {
+  const slides = view.map(({ exhibit }) => {
+    const img = drawPicture(exhibit)
+    const slide = make('div', { className: 'slide', tabIndex: 0, onclick: () => full.close() }, img)
+    // What a question is about seldom stands at the left edge.
+    img.onload = () => (slide.scrollLeft = (slide.scrollWidth - slide.clientWidth) / 2)
+    return slide
+  })
+  let shown
+  const row = make('div', { className: 'slides', onscroll: () => full.open && tellView() }, ...slides)
+  const told = make('div', { className: 'told-view', role: 'status' })
+  const choose = make('button', { className: 'choose' })
+  const tellChoice = ({ value }) => {
+    const isChosen = pickOf(question) === value
+    choose.classList.toggle('chosen', isChosen)
+    choose.replaceChildren(...(isChosen ? [sign('tick')] : []), say(isChosen ? 'chosen' : 'choose', value))
+    choose.onclick = () => {
+      radioOf(question, value).click()
+      tellChoice({ value })
+    }
+  }
   const tellView = () => {
-    const inView = slides[Math.round(pictures.scrollLeft / pictures.clientWidth)]
-    for (const tab of question.tabs) tab.ariaCurrent = tab.value === inView ? 'true' : null
-    for (const radio of radios) radio.closest('.answer').classList.toggle('current', radio.value === inView)
+    const at = Math.round(row.scrollLeft / row.clientWidth)
+    if (at === shown) return
+    shown = at
+    const { option, exhibit } = view[at]
+    const place = view.length > 1 ? make('span', { className: 'place' }, say('place', at + 1).replace('{count}', view.length)) : null
+    told.replaceChildren(...(option ? [make('p', {}, ...showName(option))] : []), make('p', { className: 'view' }, exhibit.caption && make('span', {}, exhibit.caption), place))
+    if (option) tellChoice(option)
+    // The keys and a screen reader meet the picture in view alone.
+    const hasFocus = row.contains(document.activeElement)
+    slides.forEach((slide, one) => (slide.inert = one !== at))
+    if (hasFocus) slides[at].focus({ preventScroll: true })
   }
-  pictures.addEventListener('scroll', tellView, { passive: true })
-  question.showOption = (value) => {
-    pictures.scrollLeft = slides.indexOf(value) * pictures.clientWidth
+  const bring = (at) => {
+    row.scrollLeft = at * row.clientWidth
     tellView()
   }
-  return make('div', { className: 'tabs' }, ...question.tabs)
-}
-
-/** Has each picture that is shown clearly smaller open with a tap. */
-function offerFullSize() {
-  for (const img of main.querySelectorAll('.picture > img')) {
-    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.7 * img.naturalWidth
+  const step = (by) => bring((shown + by + view.length) % view.length)
+  full.onkeydown = (event) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    if (by === undefined) return
+    // Over a picture wider than the window the keys go to its edge first.
+    const { scrollLeft, scrollWidth, clientWidth } = slides[shown]
+    if (event.target === slides[shown] && (by < 0 ? scrollLeft : scrollWidth - clientWidth - scrollLeft) >= 1) return
+    event.preventDefault()
+    step(by)
   }
-}
-
-/** The picture at its true size. The browser puts the focus on the button and, once it closes, back to where it was. */
-function showFull(img) {
-  const picture = img.cloneNode()
-  // What a question is about seldom stands at the left edge. Before it is loaded, a copy need not have its width.
-  picture.onload = () => (full.scrollLeft = (full.scrollWidth - full.clientWidth) / 2)
-  full.ariaLabel = img.alt
-  full.replaceChildren(make('button', { ariaLabel: words.close, onclick: () => full.close() }, picture, make('span', { className: 'corner' }, sign('cross'))))
+  const showStep = (className, ariaLabel, by) => (view.length > 1 ? make('button', { className, ariaLabel, onclick: () => step(by) }, sign('down')) : null)
+  const shut = make('button', { className: 'shut', ariaLabel: words.close, onclick: () => full.close() }, sign('cross'))
+  full.replaceChildren(make('div', { className: 'guide' }, showStep('back', words.previous, -1), told, showStep('on', words.next, 1), view[0].option ? choose : null, shut), row)
   full.showModal()
+  bring(opened)
+  slides[opened].focus({ preventScroll: true })
 }
 
 /** What stands below the question. With a problem or an example it is a description in parts, each with its label. */
@@ -467,21 +519,36 @@ function showAbout({ line, problem, example, number }) {
   return make('div', { className: 'about parts' }, ...parts.map(showPart))
 }
 
-/** Why an answer is recommended. `answer` names it where the reason stands apart from it. */
+/** Which answer is recommended, and why. */
 function showReason({ number, reason }, answer) {
-  const mark = make('p', { className: 'mark' }, sign('dot'), answer === undefined ? words.recommended : `${words.recommended}: ${answer}`)
+  const mark = make('p', { className: 'mark' }, sign('dot'), `${words.recommended}: ${answer}`)
   return make('div', { className: 'reason', id: `reason-${number}` }, mark, make('p', {}, reason))
 }
 
+/** A label of an answer, of which an option with a picture has one above that too. */
+function showLabel(radio, ...children) {
+  const label = make('label', { htmlFor: radio.id }, ...children)
+  // Chrome focuses the button of a tapped label and scrolls to it, and here the button can lie far from the tap. So the tap
+  // chooses and leaves the focus, as it does in Safari. A click that ends a selection of text is the browser's own.
+  label.onclick = (event) => {
+    if (!getSelection().isCollapsed) return
+    event.preventDefault()
+    radio.click()
+  }
+  return label
+}
+
 /** One answer of a question: "Fits", "Change", "None of these", or an option, which has a letter and tells more of itself. */
-function showAnswer(question, { value, name, meaning, line, ...option }, reason) {
+function showAnswer(question, option) {
   const { number, recommended } = question
-  const isOption = value.length === 1
-  const says = make('div', { id: `says-${number}-${value}` }, meaning && make('p', { className: 'meaning' }, meaning), line && make('p', { className: 'line' }, line), ...textsOf(option).map(showText), reason)
+  const { value, name, meaning, line } = option
+  const says = make('div', { id: `says-${number}-${value}` }, meaning && make('p', { className: 'meaning' }, meaning), line && make('p', { className: 'line' }, line), ...textsOf(option).map(showText))
   const isTold = says.childElementCount > 0
-  const described = [isTold ? says.id : null, value === recommended && !reason ? `reason-${number}` : null].filter(Boolean)
-  const radio = make('input', { type: 'radio', name: nameOf(question, 'answer'), value })
+  const described = [isTold ? says.id : null, value === recommended ? `reason-${number}` : null].filter(Boolean)
+  const radio = make('input', { type: 'radio', name: nameOf(question, 'answer'), value, id: `answer-${number}-${value}` })
   if (described.length > 0) radio.setAttribute('aria-describedby', described.join(' '))
+  // Of two labels a screen reader would say both.
+  radio.setAttribute('aria-labelledby', `name-${number}-${value}`)
   // A second tap takes the answer back.
   radio.onclick = () => {
     radio.checked = value !== question.told
@@ -494,21 +561,10 @@ function showAnswer(question, { value, name, meaning, line, ...option }, reason)
     radio.click()
   }
   question.radios.push(radio)
-  const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name', lang: languageOf(option) }, name))
-  // Chrome focuses the button of a tapped label and scrolls to it, and here the button can lie far above the tap. So the tap
-  // chooses and leaves the focus, as it does in Safari. A click that ends a selection of text is the browser's own.
-  label.onclick = (event) => {
-    if (event.target === radio || !getSelection().isCollapsed) return
-    event.preventDefault()
-    radio.click()
-  }
+  const label = showLabel(radio, ...(value.length === 1 ? showName(option) : [make('span', { className: 'name' }, name)]))
+  label.id = `name-${number}-${value}`
   const className = { [recommended]: 'answer recommended', none: 'answer none' }[value] ?? 'answer'
-  return make('div', { className }, label, sign('tick'), isTold ? says : null)
-}
-
-/** The button below pictures that chooses the option in view. The option's label covers it, so it is for the eye alone. */
-function showAct(value) {
-  return make('p', { className: 'act', ariaHidden: 'true' }, make('span', { className: 'will' }, say('choose', value)), make('span', { className: 'was' }, sign('tick'), say('chosen', value)))
+  return make('div', { className }, radio, label, sign('tick'), isTold ? says : null)
 }
 
 const isLongPage = data.items.length > 8
@@ -524,49 +580,31 @@ function showOthers({ card, options, recommended, radios }) {
   return others
 }
 
-/** The options with pictures: the letters, the pictures, and the panel that tells the option in view and chooses it. */
-function showBoard(question) {
-  const { options, recommended } = question
-  const pictures = showPictures(options)
-  const answers = options.map((option) => showAnswer(question, option))
-  // On a wide window up to three options stand beside each other, and four as two pairs.
-  const columns = options.length === 4 ? 2 : Math.min(3, options.length)
-  for (const [at, answer] of answers.entries()) {
-    answer.append(showAct(options[at].value))
-    for (const cell of [answer, pictures.children[at]]) cell.style.setProperty('--row', Math.floor(at / columns) + 1)
-  }
-  const reason = recommended === undefined ? null : showReason(question, recommended)
-  const board = make('div', { className: 'board' }, showTabs(question, pictures), pictures, make('div', { className: 'panel' }, reason, ...answers))
-  board.style.setProperty('--columns', columns)
-  return board
-}
-
 /** What is judged and how it is answered, in the order in which a phone shows it. */
 function showDecision(question) {
   const { kind, options, recommended, card } = question
   if (kind === 'approve') {
-    const judged = [...(picturesOf(question).length > 0 ? [showPictures([question])] : []), ...textsOf(question).map(showText)]
-    const answers = ['fits', 'change'].map((value) => showAnswer(question, { value, name: words[value] }))
+    const pictures = picturesOf(question).map((exhibit) => ({ exhibit }))
+    const judged = [...(pictures.length > 0 ? [showPictures(question, pictures)] : []), ...textsOf(question).map(showText)]
     return [
       judged.length > 0 ? make('div', { className: 'shown' }, ...judged) : null,
       recommended === undefined ? null : showReason(question, words[recommended]),
-      make('div', { className: 'answers halves' }, ...answers),
+      make('div', { className: 'answers' }, ...['fits', 'change'].map((value) => showAnswer(question, { value, name: words[value] }))),
     ]
   }
-  const none = { value: 'none', name: words.none }
-  if (options.some((option) => picturesOf(option).length > 0)) return [showBoard(question), showAnswer(question, none)]
-  const answers = options.map((option) => showAnswer(question, option, option.value === recommended ? showReason(question) : null))
-  const list = make('div', { className: 'answers' }, ...answers, showAnswer(question, none))
-  if (!isLongPage || recommended === undefined || options.some((option) => option.exhibits?.length > 0)) return [list]
+  const answers = make('div', { className: 'answers' }, ...[...options, { value: 'none', name: words.none }].map((option) => showAnswer(question, option)))
+  const stage = options.some((option) => picturesOf(option).length > 0) ? showStage(question) : null
+  const reason = recommended === undefined ? null : showReason(question, recommended)
+  if (!isLongPage || recommended === undefined || options.some((option) => option.exhibits?.length > 0)) return [stage, reason, answers]
   card.classList.add('folded')
-  return [list, showOthers(question)]
+  return [reason, answers, showOthers(question)]
 }
 
 /** Builds the card of an item, and gives the item with its card and the controls that hold its answer. */
 function showQuestion(item, stored) {
   const options = (item.options ?? []).map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
   const state = make('span', { className: 'state', role: 'img' })
-  const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], tabs: [], states: [state] }
+  const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], states: [state] }
 
   question.note = make('textarea', { name: nameOf(item, 'note') })
   question.add = make('button', { className: 'add' })
@@ -653,9 +691,9 @@ function fit(field) {
   field.style.height = `${field.scrollHeight}px`
 }
 
-/** Shows what a question's controls hold: its fields, its letters and its state in the strip and in the overview. */
+/** Shows what a question's controls hold: its fields, its pictures and its state in the strip and in the overview. */
 function tellAnswer(question) {
-  const { card, recommended, tabs, states, note, wording, add } = question
+  const { card, recommended, states, note, wording, add } = question
   const { pick } = answerOf(question)
   // What a second tap takes back.
   question.told = pick
@@ -669,7 +707,7 @@ function tellAnswer(question) {
   if (wording) wording.hidden = pick !== 'change'
   for (const field of [note, wording]) if (field && !field.hidden) fit(field)
   if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
-  for (const tab of tabs) tab.classList.toggle('chosen', tab.value === pick)
+  for (const label of card.querySelectorAll('.exhibit label')) label.closest('.exhibit').classList.toggle('chosen', label.control.checked)
   for (const state of states) {
     state.ariaLabel = isOpen(question) ? words.open : words.given
     state.replaceChildren(sign(isOpen(question) ? 'ring' : 'tick'))
@@ -766,7 +804,6 @@ function takeDraft(question, draft) {
   const isChangedHere = changedAt > savedAt && changedAt !== draft.changedAt
   fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: draft.changedAt })
   tellChange(question)
-  showPicked(question)
 }
 
 function join(question, draft) {
@@ -818,7 +855,7 @@ function goTo(question) {
   // The room for a field goes first, since the page would move once more when it goes.
   document.documentElement.classList.remove('writing')
   card.scrollIntoView()
-  const radio = radios.find((radio) => radio.checkVisibility({ visibilityProperty: true }))
+  const radio = radios.find((radio) => radio.checkVisibility())
   radio.focus({ preventScroll: true })
   reached = { question, scrolled: scrollY }
   tellRead()
@@ -923,21 +960,13 @@ function layOut() {
     if (isWide.matches) body.append(shown)
     else body.querySelector('.about, .question:not(:has(+ .about))').after(shown)
   }
-  questions.forEach(showPicked)
-  offerFullSize()
   tellRead()
-}
-
-/** Has the pictures stand at the person's choice, or at the recommended option. */
-function showPicked(question) {
-  const pick = pickOf(question)
-  question.showOption?.((pick === 'none' ? undefined : pick) ?? question.recommended ?? 'A')
 }
 
 document.documentElement.lang = data.language
 document.title = data.title
 const main = document.querySelector('main')
-const full = make('dialog', { className: 'full' })
+const full = make('dialog', { className: 'full', ariaLabel: words.fullSize })
 // It takes the focus where the overview opens, so that none of its rows is outlined.
 const sheet = make('div', { className: 'sheet', tabIndex: -1, autofocus: true })
 const overview = make('dialog', { className: 'overview', ariaLabel: words.overview }, make('div', { className: 'away', onclick: () => overview.close() }), sheet)
@@ -982,10 +1011,8 @@ askRuntime()
 document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? askRuntime() : writeDrafts()))
 // By then a browser that goes back to the page has filled in what stood there.
 addEventListener('pageshow', tellAll)
-addEventListener('resize', offerFullSize)
 addEventListener('scroll', () => isWide.matches && findRead().row.ariaCurrent === null && tellRead(), { passive: true })
 isWide.addEventListener('change', layOut)
-addEventListener('load', offerFullSize)
 
 const hasScreenKeyboard = matchMedia('(pointer: coarse)')
 let ending
