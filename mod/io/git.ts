@@ -15,6 +15,12 @@ const isStandIn = /^(?:xcode-select: |xcrun: error: invalid active developer pat
 
 const missing = { kind: 'missing', words: gitTexts.missing } as const
 
+/** Ten minutes, the most Claude Code gives a call: a large project takes minutes. */
+export const longest = { timeoutMs: 10 * 60 * 1000 }
+
+/** On Windows git takes no path of more than 260 signs unless it is set so, and an agent's copy lies deeper than the project. */
+export const longPaths = ['-c', 'core.longpaths=true']
+
 /** A call that ran out of its time, 30 seconds unless `init` says otherwise, rejects. So does one that printed more than 4 MiB. */
 export async function git(
   $: EngineInterface,
@@ -50,6 +56,29 @@ export async function ask($: EngineInterface, folder: string, args: readonly str
 /** The commit a name stands for, or `null` where there is none and without Git. */
 export async function commitAt($: EngineInterface, folder: string, name: string): Promise<string | null> {
   return (await ask($, folder, ['rev-parse', '--verify', '--quiet', `${name}^{commit}`]))?.trim() ?? null
+}
+
+/** Of the remotes that `git remote` prints, `origin` or the only other one, or `null`. */
+export function usualRemote(printed: string | null): string | null {
+  const remotes = (printed ?? '').split('\n').filter((name) => name !== '')
+  return remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] ?? null) : null
+}
+
+/** A checkout of the repository, the main one or a linked worktree. */
+interface Checkout {
+  readonly path: string
+  /** The branch checked out there, or `null` where none is. */
+  readonly branch: string | null
+  readonly isLocked: boolean
+}
+
+export async function listCheckouts($: EngineInterface, folder: string): Promise<readonly Checkout[]> {
+  const printed = (await ask($, folder, ['worktree', 'list', '--porcelain'])) ?? ''
+  return printed.split('\n\n').flatMap((entry) => {
+    const path = /^worktree (.+)$/m.exec(entry)?.[1]
+    if (path === undefined) return []
+    return [{ path, branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? null, isLocked: /^locked/m.test(entry) }]
+  })
 }
 
 /** The files that differ from the last commit, new ones among them, by their paths from the top of the checkout. */

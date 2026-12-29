@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { branchOf, copyOf } from '../core/agent-tree.ts'
 import { copyTexts } from '../text/folder.ts'
 import { orFault } from './fault.ts'
-import { commitAt, git } from './git.ts'
+import { commitAt, git, longest, longPaths } from './git.ts'
 import { mainCheckoutOf } from './scope.ts'
 
 export interface Copy {
@@ -19,11 +19,6 @@ export interface Copy {
 export interface NoCopy {
   readonly refusal: string
 }
-
-/** Ten minutes, the most Claude Code gives a call. */
-const longest = { timeoutMs: 10 * 60 * 1000 }
-/** On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project. */
-const longPaths = ['-c', 'core.longpaths=true']
 
 /** Makes the copy of a new agent at the folder's last commit, or gives the one that stands there already, as it is. */
 export async function makeCopy($: EngineInterface, folder: string, agentId: string): Promise<Copy | NoCopy> {

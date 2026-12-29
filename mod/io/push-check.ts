@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import * as log from '../core/push-log.ts'
 import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak } from '../core/push-log.ts'
 import { type Post, type Push, pushSettings, withSettings } from '../core/pushed.ts'
-import { git } from './git.ts'
+import { git, usualRemote } from './git.ts'
 
 /** Git, or a file that a command names, did not give a text that has to be read. It is no fault of orchestra's. */
 export class Unread extends Error {}
@@ -45,7 +45,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const own = push.settings.flatMap((setting) => ['-c', setting])
   const ask: Ask = (...args) => say($, folder, [...own, ...args])
   const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD')
-  const remote = push.remote === '' ? await usualRemote(ask, branch) : push.remote
+  const remote = push.remote === '' ? await remoteOf(ask, branch) : push.remote
   // Claude Code starts a mod's git with settings of its own, `submodule.recurse=false` among them, which would cover up the
   // person's. They have the scope `command`, as those have that the push itself gives, which `withSettings` adds.
   const settings = linesOf(await say($, folder, ['config', '--show-scope', '--get-regexp', pushSettings]))
@@ -87,12 +87,11 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
 }
 
 /** The remote a push goes to that names none: the branch's own, else `origin`, else the only one. */
-async function usualRemote(ask: Ask, branch: string | null): Promise<string | null> {
+async function remoteOf(ask: Ask, branch: string | null): Promise<string | null> {
   const ofBranch =
     branch === null ? null : await ask('for-each-ref', '--format=%(push:remotename)', `refs/heads/${branch}`)
   if (ofBranch !== null && ofBranch !== '') return ofBranch
-  const remotes = linesOf(await ask('remote'))
-  return remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] ?? null) : null
+  return usualRemote(await ask('remote'))
 }
 
 /** How long the place has to answer, in milliseconds. */

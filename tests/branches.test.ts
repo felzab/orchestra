@@ -54,6 +54,9 @@ test('a new work begins on a branch of its name at the newest state of the main 
   expect((await opening([])).commands).toEqual(['git switch --no-track -c shop main', 'git merge main'])
   const fetched = ['git switch --no-track -c shop origin/main', 'git fetch origin', 'git merge origin/main']
   expect((await opening(server)).commands).toEqual(fetched)
+  // The only remote counts by any other name too.
+  const upstream = server.map((call) => call.replace('origin', 'upstream'))
+  expect((await opening(upstream)).commands).toEqual(fetched.map((command) => command.replace('origin', 'upstream')))
   // Commits that nobody pushed are in it.
   expect((await opening([...server, '+till.ts'])).commands).toEqual(['git switch --no-track -c shop main', 'git merge main'])
   expect((await opening([...server, 'switch -c old'])).commands).toEqual(fetched)
@@ -169,15 +172,14 @@ test("on a branch of the person's own a work begins with what it holds, and goes
 test("the branch of an earlier work is none of the person's own", async () => {
   const files = other('till')
   const state = ['switch -c till', '+till.ts']
-  const { $ } = project(state, { files })
+  const { $, made } = project(state, { files })
   expect((await opening(state, 'new', { files, work: { stoodOn: 'till' } })).commands[0]).toBe('git switch --no-track -c shop main')
   expect(await sayStanding($, '/shop', null)).toBe(null)
-  expect(commandsIn(await sayStanding($, '/shop', workRecord({ name: 'till' })))).toEqual([
-    'git switch main',
-    'git merge till',
-    'git branch -d till',
-    'git switch --detach till',
-  ])
+  const merges = ['git switch main', 'git merge till', 'git branch -d till', 'git switch --detach till']
+  expect(commandsIn(await sayStanding($, '/shop', workRecord({ name: 'till' })))).toEqual(merges)
+  // A folder that stands on the main version is no other one that has it.
+  made.run('/shop', ['switch', 'main'])
+  expect(commandsIn(await sayStanding($, '/shop', workRecord({ name: 'till' })))).toEqual(merges)
 })
 
 test('a new work hears of its own branch that holds more than the main version, and of nothing where all is merged', async () => {
