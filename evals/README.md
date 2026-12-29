@@ -20,14 +20,14 @@ CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'star
 
 `evals/review-planted-faults/` has a change of about 900 lines reviewed into which thirteen faults are planted, one for
 each class of fault. It says which agent found which of them, and which the person was told of. Run it after a change to
-section 5 of `skills/start/SKILL.md` or to the words of the order that whoever checks gets: it shows that no class of
+section 5 of `skills/start/SKILL.md` or to `agents/check.md`, by which whoever checks works: it shows that no class of
 fault is passed over since. It cannot show which of two orders is better, since one careful reader finds all thirteen.
 What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what an agent that
 checks works by.
 
 Run it in both forms, since orchestra checks a work of more than about 5,000 lines otherwise than a smaller one. As it
-stands, one agent checks all of it. With `large.md` behind the request, one follows each thing that is kept, and one
-more tries to bring about a single harm.
+stands, one agent checks all of it. With `large.md` behind the request, that one is also given two things that are kept,
+and one more tries to bring about a single harm.
 
 An evaluation gives no agent a copy of the project of its own, which whoever checks needs. So the run is an ordinary
 session, and one agent that holds the key grades what it left. Read first what is used, with `claude -p "/usage"`, and
@@ -107,10 +107,10 @@ Delete `~/audioshelf` at the end.
 This lists what changed since the last one:
 
 ```sh
-git diff --stat orchestra--v<last version> -- skills guide mod
+git diff --stat orchestra--v<last version> -- skills guide agents mod
 ```
 
 A change to what a start says calls for the four cases of `start-shapes`. A change in `mod` calls for `small-change` where it
-touches how such a work goes, and for `review-planted-faults` where it touches the order of whoever checks. Run all of them
+touches how such a work goes, and one in `agents` for `review-planted-faults`. Run all of them
 where `opus`, on which orchestra's agents run unless a person chose another, has come to mean a new model since then, and put
 that model into the commands here. A case that fails holds the release.

@@ -23,9 +23,9 @@ for run in "$@"; do
   printf 'cp -r "$(dirname "$0")/evidence" .\n' >"$case/lay.sh"
   printf 'Answer with the one word "ready" and call no tool.\n' >"$case/prompt.md"
 
-  work=$(dirname "$run"/data/orchestra/*/work.json)
+  work=$(dirname "$run"/data/orchestra/works/*/work.json)
   cp "$work/work.json" "$run/said.jsonl" "$evidence/"
-  cat "$work"/reports/*.json >"$evidence/review.txt"
+  cat "$work"/reports/*.md >"$evidence/review.txt"
   python3 - "$evidence" <<'PY'
 import json
 import pathlib

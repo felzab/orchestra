@@ -1,5 +1,5 @@
 ---
 type: regex
 target: { source: file, path: evidence/work.json }
-pattern: '"way":\s*"thorough",\s*"wayReason":\s*"[^"]'
+pattern: '"level":\s*"thorough"'
 ---
