@@ -87,6 +87,7 @@ export async function standIn(folder: string, answer: (asked: Asked) => Promise<
     ANTHROPIC_API_KEY: 'stand-in',
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_TMPDIR: folder,
     CLAUDE_CONFIG_DIR: `${folder}/config`,
     // Otherwise a model has to search for most tools before it may call them.
     ENABLE_TOOL_SEARCH: 'false',
