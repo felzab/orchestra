@@ -46,7 +46,10 @@ export const endTexts = {
   /** For Claude, behind the person's words that the work ends. `branch` is that of the work, `null` where it is the folder's own. */
   giveUp: (command: string, branch: string | null): string =>
     'Where these words give the work up, and do not call it good enough, merge nothing. Commit what is still open of yours, then ' +
-    `put their folder back by \`${command}\`. Their files are then as this session found them, and ` +
+    `put their folder back by \`${command}\`. ` +
+    // In the folder's one branch the person's own commits can stand between those of the work.
+    (branch === null ? 'Where the person made commits of their own since, revert yours alone. ' : '') +
+    'Their files are then as this session found them, and ' +
     `${branch === null ? 'the earlier Git commits keep' : `the Git branch "${branch}" keeps`} what was built.`,
   /** Behind one of the two, for a person who is away. */
   readReply: "Claude's last message says what came of it and what is yours to do.",
