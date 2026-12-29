@@ -37,6 +37,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
   $.ui.invalidate('ui.render')
 
   const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  const { value: hearsPrompts = true } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const isStopped = left.stoppedAt !== null
   const held = await wordHeld($, left)
   const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && !(await areAgentsAtWork($))
@@ -45,7 +46,7 @@ export async function leave($: EngineInterface, press?: Press): Promise<Answer> 
   if (!isLeftAlone) await tell($, awayTexts.hasLeft)
   const said = [
     isStopped ? awayTexts.goesOnStopped : (held ?? awayTexts.goesOn),
-    (await hearsPrompts($)) ? awayTexts.held : awayTexts.heldQuestions,
+    hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
     isStopped ? null : (awayTexts.modes[mode] ?? null),
     isFirst ? awayTexts.phone[await findWay($)] : null,
@@ -115,16 +116,6 @@ async function wordHeld($: EngineInterface, work: Work): Promise<string | null> 
     return null
   }
   return awayTexts.goesOnHeld(stand.resetsAt, stand.continueAfterReset && stand.untilReset !== null)
-}
-
-/**
- * Whether Claude Code brings permission prompts to orchestra. A prompt of the person's sets both values, the first one also as
- * `null`, so before the first prompt nothing is known, and after it a missing `hearsClassic` says that it does not.
- */
-async function hearsPrompts($: EngineInterface): Promise<boolean> {
-  const { value: waits } = await $.state.get({ plugin: 'orchestra', key: 'waitsForPerson' })
-  const { value: hears = waits === undefined } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
-  return hears
 }
 
 async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {

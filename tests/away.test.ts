@@ -1,9 +1,11 @@
 // The person leaves and comes back, and what the program does by itself meanwhile.
-import type { ToolCallInput, TurnCompleteInput } from 'claude-code'
+import type { PromptSubmitInput, ToolCallInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { takeDialog } from '../mod/events/answers.ts'
 import { refusePermission, tellNothingRuns } from '../mod/events/away.ts'
+import { takePrompt } from '../mod/events/prompt.ts'
+import { titleOf } from '../mod/events/title.ts'
 import { comeBack, leave, type Press } from '../mod/ops/away.ts'
 import { open } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
@@ -103,10 +105,12 @@ test('the answer says what goes on and what is held, and the way to hear of it o
 })
 
 test('where Claude Code brings no permission prompt to orchestra the answer says that one still waits', async () => {
-  const { $, state } = sit({ work: {} })
-  state.set('waitsForPerson', null)
+  const { $ } = sit({ work: {} })
+  const typed: PromptSubmitInput = { text: 'Go on.', wait: false, origin: { kind: 'composer' } }
+  await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.heldQuestions)
-  state.set('hearsClassic', true)
+  await titleOf($, {})
+  await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.held)
 })
 

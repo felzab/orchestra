@@ -52,8 +52,9 @@ declare module 'claude-code' {
        */
       waitsForPerson: number | null
       /**
-       * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
-       * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).
+       * Whether Claude Code brings the prompts of this conversation to `classic.UserPromptSubmit`, missing before the first one.
+       * Where its built-in guard loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's
+       * (docs/platform.md, D2).
        */
       hearsClassic: boolean
     }
