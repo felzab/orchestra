@@ -1,5 +1,5 @@
 // What `show` is given: the fields of a page and of each item on it, and which items need a page at all.
-import { englishWords, germanWords, pageInputTexts } from '../text/page-input.ts'
+import { pageInputTexts } from '../text/page-input.ts'
 import type { InputSchema, JsonObject, Schema } from './types.ts'
 
 /** A picture where it has a `file`, and otherwise a drafted text. */
@@ -43,7 +43,6 @@ export interface PageContent {
   readonly page?: undefined
   readonly title: string
   readonly language?: string
-  readonly words?: Readonly<Record<string, string>>
   readonly items: readonly PageItem[]
 }
 
@@ -90,13 +89,7 @@ export const pageSchema: InputSchema = {
   type: 'object',
   properties: {
     title: { ...text, description: "The page's title." },
-    language: { ...language, description: 'A language tag such as de, for the language the page is written in. en where it is left out.' },
-    words: {
-      type: 'object',
-      properties: Object.fromEntries(Object.keys(englishWords).map((key) => [key, text])),
-      additionalProperties: false,
-      description: `The page's own fixed words, each under its key. A page in English or German has them, and one given here takes the place of its own; a page in any other language needs all of them. {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(englishWords)}.`,
-    },
+    language: { ...language, description: 'A language tag such as de, for the language the questions are written in. en where it is left out.' },
     items: {
       type: 'array',
       minItems: 1,
@@ -206,14 +199,6 @@ export function exhibitsOf(
   ]
 }
 
-const ownWords: Readonly<Record<string, Readonly<Record<string, string>>>> = { en: englishWords, de: germanWords }
-
-/** The fixed words of a page: orchestra's own where it has them in the page's language, and in their place those of the call. */
-export function wordsOf({ language = 'en', words }: Partial<PageContent>): Readonly<Record<string, string>> {
-  const [main = ''] = language.toLowerCase().split('-')
-  return { ...ownWords[main], ...words }
-}
-
 /** Everything that is wrong between the fields, as a clause, or `null`. The schema has let each field through by then. */
 export function findPageMisfit(input: JsonObject): string | null {
   const { page, link, ...content } = input
@@ -221,13 +206,9 @@ export function findPageMisfit(input: JsonObject): string | null {
     const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
     return isWhole ? null : pageInputTexts.pageAndLink
   }
-  const given = content as unknown as Partial<PageContent>
-  const { title, items, language } = given
-  const words = wordsOf(given)
-  const missing = Object.keys(englishWords).filter((key) => !(key in words))
+  const { title, items } = content as unknown as Partial<PageContent>
   const misfits = [
     ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
-    ...(language === undefined || missing.length === 0 ? [] : [pageInputTexts.words(language, missing)]),
     ...(items ?? []).flatMap(misfitsOf),
   ]
   return misfits.length === 0 ? null : misfits.join('; ')
