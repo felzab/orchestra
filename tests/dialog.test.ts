@@ -102,6 +102,8 @@ const recorded = {
     result: { result: { answers: { [colour]: 'Red' }, annotations: {}, afkTimeoutMs: 60_000 } },
   },
   response: { e: both, result: { result: { answers: {}, response: own } } },
+  // From the desktop app with Claude Code 2.1.358.
+  picks: { e: call([colour]), result: { result: { answers: { [colour]: ['Red, if it lasts', 'Blue'] } } } },
   closed: {
     e: call([colour]),
     result: { result: "Error: The user doesn't want to proceed with this tool use. The tool use was rejected", isError },
@@ -133,6 +135,7 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
   }[] = [
     { dialog: 'words', rulings: [[colour, own, null]] },
     { dialog: 'note', rulings: [[colour, 'Red', 'Only for the "small" sign — grün & 日']] },
+    { dialog: 'picks', rulings: [[colour, '"Red, if it lasts", Blue', null]] },
     { dialog: 'unanswered', rulings: [[colour, 'Red', null]], open: [[size]] },
     { dialog: 'unanswered-marked', rulings: [[colour, 'Red', null]], open: [[size]] },
     // As a client that sends no mark gives it.

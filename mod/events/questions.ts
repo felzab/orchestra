@@ -97,7 +97,8 @@ interface Dialog {
  * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion".
  */
 interface AskResult {
-  readonly answers?: Readonly<Record<string, string>>
+  /** Several picks are one string in a terminal, and in the desktop app a list. */
+  readonly answers?: Readonly<Record<string, string | readonly string[]>>
   readonly annotations?: Readonly<Record<string, { readonly notes?: string; readonly unanswered?: string }>>
   /** One reply to the whole dialog, in place of the answers. */
   readonly response?: string
@@ -107,6 +108,10 @@ interface AskResult {
 
 /** What a client that sends no mark writes in the place of an answer to a question that was skipped. */
 const skipped = '[No preference]'
+
+/** Several picks in one string, as a terminal gives them: a part that holds a comma stands in quotation marks. */
+const inOneString = (given: string | readonly string[]): string =>
+  typeof given === 'string' ? given : given.map((part) => (part.includes(',') ? `"${part}"` : part)).join(', ')
 
 /** Claude Code refused the call for its form, so no dialog came up. A terminal's refusal of a `preview` has the prefix. */
 const refusedForm = /^(?:Error: )?InputValidationError:/
@@ -127,7 +132,7 @@ function readDialog(e: ToolCallInput, { deny, isError, result }: ToolCallResult)
   for (const { meanings, ...asked } of readQuestions(e) ?? []) {
     const { question } = asked
     const { notes = null, unanswered } = annotations[question] ?? {}
-    const answer = afkTimeoutMs === undefined && unanswered === undefined ? (answers[question] ?? '') : ''
+    const answer = afkTimeoutMs === undefined && unanswered === undefined ? inOneString(answers[question] ?? '') : ''
     // The person wrote nothing where all is blank.
     if (answer.trim() === '' || answer === skipped) {
       const words = [notes, response].filter((one) => typeof one === 'string')

@@ -658,8 +658,8 @@ an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: 
 ### D11: What the ask tool gives back
 
 - **`answers`** in the result is keyed by each question's full text, and holds the label picked or the person's own
-  words. Several picks are one string, `Apple, Plum`, with quotation marks around a part that holds a comma. A note
-  stands in `annotations[question].notes`.
+  words. Several picks are one string, `Apple, Plum`, with quotation marks around a part that holds a comma, and in the
+  desktop app a list of strings (2.1.358 on Windows). A note stands in `annotations[question].notes`.
 - **Unanswered** is a question missing from `answers`, or one a host marks by `annotations[question].unanswered` or
   `[No preference]`.
 - **A closed dialog** has `isError: true`. In a terminal the turn ends there and the handler is cut short; a timer it
@@ -669,8 +669,8 @@ an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: 
   opens.
 - **Agents work on** while a dialog stands open, and a report that arrives meanwhile is read behind the answer.
 
-Seen with 2.1.354 on Windows and 2.1.352 in WSL, not in the desktop app. Used in: `mod/events/questions.ts`,
-`mod/io/questions.ts`.
+Seen with 2.1.354 on Windows and 2.1.352 in WSL, and in the desktop app only what is said of it. Used in:
+`mod/events/questions.ts`, `mod/io/questions.ts`.
 
 ### D78: The program's own dialog
 
