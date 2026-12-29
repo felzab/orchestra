@@ -1,0 +1,85 @@
+// What `/orchestra:status` says of a folder, in the order the person reads it.
+import { expect, test } from 'claude-code/testing'
+import type { Work } from '../mod/core/work.ts'
+import { status } from '../mod/ops/status.ts'
+import { statusTexts } from '../mod/text/status.ts'
+import { data, inProject, makeCaller, me, workRecord } from './caller.ts'
+
+const at = '2026-01-02T04:00:00.000Z'
+const look = { askedAt: at, commit: 'c1', answeredAt: at, status: 'completed' } as const
+
+function folder(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
+  const records = works.map((change) => {
+    const work = workRecord(change)
+    return [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const
+  })
+  const engine = inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
+  const say = async (): Promise<readonly string[]> => (await status(engine.$)).text.split('\n')
+  return { ...engine, say }
+}
+
+test('it says how the work stands, what the person has to do and what comes next, and changes no file', async () => {
+  const { say, steps } = folder([{}])
+  expect(await say()).toEqual([
+    statusTexts.isOpen('shop'),
+    statusTexts.nobodyYet,
+    '',
+    statusTexts.needs,
+    statusTexts.nothing,
+    '',
+    statusTexts.next,
+    statusTexts.goesOn,
+  ])
+  expect(steps).toEqual([])
+})
+
+test('a stop stands among what the person has to do, and an agent at work among what comes next', async () => {
+  const stopped = await folder([{ stoppedAt: at }]).say()
+  expect([stopped.includes(`1. ${statusTexts.isStopped}`), stopped.at(-1)]).toEqual([true, statusTexts.onceDone])
+  const open = { ...look, answeredAt: null, status: null } as const
+  const { agents, say } = folder([{ checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [open] }] }])
+  agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
+  expect((await say()).slice(-2)).toEqual([statusTexts.checking(1), statusTexts.onceChecked])
+})
+
+test('who checked the work is said with what changed since, and a check that found nobody as none', async () => {
+  const { made, files, say } = folder([])
+  const checked = (commit: string | null) =>
+    workRecord({ checks: [{ agentId: 'a1', errand: 'all', inPlaceOf: null, looks: [{ ...look, commit }] }] })
+  const path = `${data}/works/shop/work.json`
+  files.set(path, JSON.stringify(checked(made.commitOf('main'))))
+  expect(await say()).toContain(statusTexts.checked(1, at, 0, 0))
+  files.set('/shop/till.ts', 'one\n'.repeat(4))
+  made.run('/shop', ['add', '-A'])
+  made.run('/shop', ['commit', '-m', 'till'])
+  expect(await say()).toContain(statusTexts.checked(1, at, 4, 1))
+  files.set(path, JSON.stringify(checked('gone')))
+  expect(await say()).toContain(statusTexts.checked(1, at, null, null))
+  expect(await folder([{ level: 'unchecked' }]).say()).toContain(statusTexts.isUnchecked)
+  expect((await folder([{ kind: 'question' }]).say())[1]).toBe('')
+})
+
+test('a work of another conversation is told with where it goes on, and where none is open the last one that ended', async () => {
+  const theirs = await folder([{ conversations: [me, 'another'], title: 'the till' }]).say()
+  expect(theirs.at(-1)).toBe(statusTexts.elsewhere('the till'))
+  expect(await folder([]).say()).toEqual([statusTexts.noWork])
+  const ended = { endedAt: at, nextStage: 'The letters.' }
+  const lines = [statusTexts.ended('shop', at), statusTexts.nextStage('shop', 'The letters.')]
+  expect(await folder([ended]).say()).toEqual(lines)
+  expect(await folder([{}, { name: 'till', conversations: ['another'] }]).say()).toContain(statusTexts.others(['till']))
+})
+
+test('what is wrong with orchestra stands last: a damaged record, a setting that does not count and its faults', async () => {
+  const fault = { at, conversation: me, work: null, report: { signature: 'f00d' } }
+  const till = `${data}/works/till/work.json`
+  const said = await folder([{}], {
+    [till]: '{',
+    [`${data}/my-settings.json`]: '{"thoroughness":"much"}',
+    [`${data}/faults.jsonl`]: [fault, { ...fault, conversation: 'another' }].map((one) => `${JSON.stringify(one)}\n`).join(''),
+  }).say()
+  const wrong = said.slice(said.indexOf(statusTexts.wrong) + 1)
+  expect(wrong.length).toBe(3)
+  for (const part of [till, 'thoroughness', statusTexts.fault(1, at, 'f00d')]) {
+    expect(wrong.some((line) => line.includes(part))).toBe(true)
+  }
+})

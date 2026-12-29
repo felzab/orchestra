@@ -48,7 +48,8 @@ export const recordPath = `${data}/works/shop/work.json`
 interface Listed {
   readonly id: string
   readonly type: string
-  readonly status: AgentStatus
+  status: AgentStatus
+  readonly tokenCount?: number
 }
 
 /** The made-up engine. `work` changes the record of the work it holds, and is left out where it holds none. */
@@ -68,6 +69,12 @@ export function makeCaller({ work, ...given }: Given & { readonly work?: Partial
     tool: {
       // No rule of the person's on any file.
       check: () => Promise.resolve({ decision: 'allow' }),
+      // `TaskStop` alone, which finds an agent that runs.
+      call: ({ task_id: id }: { readonly task_id: string }) => {
+        const agent = agents.find((one) => one.id === id)
+        if (agent !== undefined) agent.status = 'killed'
+        return Promise.resolve(agent === undefined ? { isError: true, text: `No task found with ID: ${id}` } : {})
+      },
       register: (tool: { readonly name: string }) => {
         tools.push(tool)
         return Promise.resolve({ tool: `mcp__orchestra__${tool.name}`, dispose: () => Promise.resolve() })
