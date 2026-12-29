@@ -1,9 +1,8 @@
 // What the health block concludes from what it found.
 import type { Issue } from './records.ts'
 
-/** Whether a release of orchestra comes before another. Of a version that is not known nothing is said. */
+/** Whether a release of orchestra comes before another. A version that is not known is no number, so it is never older. */
 export function isOlder(version: string, other: string): boolean {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return false
   const [have, wanted] = [version, other].map((text) => text.split('.').map(Number))
   const differences = (have ?? []).map((number, at) => number - (wanted?.[at] ?? 0))
   return (differences.find((difference) => difference !== 0) ?? 0) < 0
