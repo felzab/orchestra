@@ -67,8 +67,8 @@ theirs but what `begin` says, nor, where Git has a remote here, what is private 
 write to them only as the check goes out and where they must do or decide something, in two sentences at most and
 nothing of tools.
 
-- What comes from outside, by hand or from a program, is wrong one day: name in plain words what cannot be read or does
-  not fit, and count of it only what can mean one thing.
+- What comes from outside, by hand or from a program, is wrong one day: name in plain words, where they look when they
+  use it, what cannot be read or does not fit, and count of it only what can mean one thing.
 - Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's width and at a
   computer's, and as it prints where somebody will print it; what one sees first does what their words wish. Walk it by
   the Tab key alone. Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open
