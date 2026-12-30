@@ -141,8 +141,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 /* Texts to judge: a small heading for each group, and below it one box with the texts of that group. */
 .group { margin-bottom: 0.5rem; font-weight: 600; }
 .shown .text > figcaption { margin-bottom: 0.5rem; }
-.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--read); }
-.box > * { padding: 0.75rem 0.75rem 0.75rem 0; white-space: pre-wrap; }
+.box { border-radius: 0.5rem; background: var(--read); }
+.box > * { padding: 0.75rem; white-space: pre-wrap; }
 .box > * + * { border-top: 1px solid var(--line); }
 .box .meaning { margin-top: 0.125rem; }
 
@@ -162,7 +162,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .answer .letter { position: absolute; left: 0.875rem; }
 .answer .line { margin-top: 0.125rem; }
 .meaning + .line, .answer .text { margin-top: 0.5rem; }
-.answer .box { padding: 0; background: none; }
+.answer .box { background: none; }
+.answer .box > * { padding-left: 0; }
 .mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
 .none { background: var(--press); }
 .none:not(:has(:checked)) .name { color: var(--quiet); }
