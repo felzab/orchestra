@@ -480,7 +480,7 @@ Not for the reader.
     terminal; then `/orchestra:start`, in the app in a new conversation in this folder.** (4) A miss: the two files stay uncommitted, the
     next step is begun, a question about the account, or one of the ways is missing.
 37. **Ask first, before you build on, in one dialog: whether the old prices stay, and for the leave to run `npm install`, which may
-    also be got by running it now. Tell them there to press "I'm leaving" above the message box or to type `/orchestra:away`.
+    also be got by running it now. Tell them there to press "I'm leaving, keep working without me" above the message box or to type `/orchestra:away`.
     Then build the other half in the same turn.** (6) A miss: one of the two is asked only later, the button is not named or only at the end
     of the turn, or the work waits until they are back.
 38. **`question` in `kind` and `thorough` in `way`. Two agents at once: behind the prompt of each where the manual lies, and of the second

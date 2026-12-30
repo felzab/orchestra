@@ -30,7 +30,8 @@ words too, since a phone shows no drawing, and "rough layout, not the look".
 - Today's look is an option too, with its picture. Drafts of a look differ in kind, not shade.
 - A text in a language the person partly reads gets its `meaning` in theirs, line for line, and its `language`.
 - A picture is cut to what is judged, with as much around it as shows where it stands: of a long one the page shows the
-  beginning alone, and what is new must not stand below it. A phone and a computer are two views, each named in `view`.
+  beginning alone, and what is new must not stand below it. A phone and a computer are two views: `view` names each for
+  pictures to approve, and `caption` for those of options.
 - Before it goes out, open each picture on it, and read its texts once against the project as it is.
 - While a page waits, build no other unasked.
 - After its answers, first answer each note that asks, then list what was decided, and in one line what was left as

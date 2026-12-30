@@ -307,6 +307,27 @@ test('what came goes with the result of a call of Bash, and not of one of an age
   expect(await $.tool.call({ tool: 'Bash', command: 'ls' })).toEqual({ result: 'done', context })
 })
 
+test('a command of the main conversation is run beside the page', { timeoutMs: loadLimit }, async ($, on) => {
+  const one = await desk()
+  one.press('1 B\n2 as recommended', 1, 5000)
+  const clock = answerFrom(one, on)
+  const command = held<string>()
+  on('tool.run', async () => ({ result: await command.promise }))
+  on('tool.check', () => ({ decision: 'allow' }))
+  on('mcp.call', async (_$, e) => ({ value: await one.$.mcp.call(e.server, e.tool, e.args) }))
+  on('turn.abort', (_$, e) => (one.aborted.push(e.turnId), { value: undefined }))
+  on('session.cwd', () => ({ value: '/shop' }))
+  await $.turn.start({ text: '', turnId: 't5' })
+  const call = $.tool.call({ tool: 'Bash', command: 'ls' })
+  // The call reaches its command by steps of its own, and the look goes on behind the clock.
+  await settle(one.$)
+  await clock.advance(5000)
+  await settle(one.$)
+  expect(one.aborted).toEqual(['t5'])
+  command.resolve('done')
+  await call
+})
+
 test('a draft counts for nothing, alone or behind what was sent, and Claude hears of it', async () => {
   const one = await desk()
   one.page.documents['draft-1/2'] = { pick: 'B', note: 'Not yet', changedAt: 2000 }

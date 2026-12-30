@@ -90,7 +90,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 /* A card. Its strip stays at the top edge while the card is read, so what takes the focus, and the line written in, are
    scrolled to clear of it. The card itself goes up to the edge. */
 html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
-.item { border-radius: 0.75rem; background: var(--card); scroll-margin-top: calc(-0.75rem - var(--strip)); }
+/* `--behind` is the ground on which a text or a picture lies. */
+.item { --behind: var(--card); border-radius: 0.75rem; background: var(--behind); scroll-margin-top: calc(-0.75rem - var(--strip)); }
 .item + .item { margin-top: 1rem; }
 .strip { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 .head { display: flex; align-items: center; gap: 0.75rem; height: var(--strip); padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
@@ -150,14 +151,19 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 /* Of a long picture or text the beginning stands there and fades out, with the button over it that opens the whole. */
 .text { position: relative; scroll-margin-top: 0.75rem; }
 .text > .more { display: none; align-items: center; gap: 0.5rem; margin: 0.75rem auto 0; background: var(--strong); }
-.text.long > .more { display: flex; }
-.more[aria-expanded="true"] > .down { rotate: 180deg; }
-.long:not(.whole) { max-height: 34rem; overflow: clip; }
-.text.long:not(.whole) { max-height: 21rem; }
-.long:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 7rem; background: linear-gradient(transparent, var(--card)); pointer-events: none; }
-.long:not(.whole) :is(.more, .corner) { position: absolute; z-index: 1; right: auto; bottom: 0.75rem; left: 50%; translate: -50%; white-space: nowrap; }
-.long .corner { display: flex; align-items: center; gap: 0.5rem; width: auto; height: 2.75rem; padding: 0 1rem; }
-.long .corner > span { display: inline; }
+/* On paper all of it stands there. */
+@media not print {
+  .text.long > .more { display: flex; }
+  .more[aria-expanded="true"] > .down { rotate: 180deg; }
+  .long:not(.whole) { max-height: 34rem; overflow: clip; }
+  .text.long:not(.whole) { max-height: 21rem; }
+  .long:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 7rem; background: linear-gradient(transparent, var(--behind)); pointer-events: none; }
+  .long:not(.whole) :is(.more, .corner) { position: absolute; z-index: 1; right: auto; bottom: 0.75rem; left: 50%; translate: -50%; white-space: nowrap; }
+  .long .corner { display: flex; align-items: center; gap: 0.5rem; width: auto; height: 2.75rem; padding: 0 1rem; }
+  .long .corner > span { display: inline; }
+  /* The cut takes away what lies outside the picture. */
+  .long > .zoom:is(:focus-visible, :hover) { outline-offset: -2px; }
+}
 
 /* A bright screen swallows the steps between light tones, so in the light a line goes around each box. */
 .item, .head { box-shadow: 0 0 0 1px var(--edge); }
@@ -166,8 +172,11 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 /* An answer is one box that is tapped as a whole. It turns green once the person chose it. All have one width and one form:
    the letter, the name with what it means below it, and at the right the room for the tick. */
 .answers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-.answer { position: relative; min-height: 2.75rem; padding: 0.625rem 3rem 0.625rem 2.5rem; border-radius: 0.5rem; background: var(--strong); }
+.answer { position: relative; min-height: 2.75rem; padding: 0.625rem 3rem 0.625rem 2.5rem; border-radius: 0.5rem; --behind: var(--strong); background: var(--behind); }
 .answer > label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
+/* A tap on a text in it chooses too, and one on the button of a long text does not. */
+.answer .text { pointer-events: none; }
+.answer .more { pointer-events: auto; }
 .answer input { position: absolute; opacity: 0; pointer-events: none; }
 .answer > .tick { display: none; position: absolute; top: 1.0625rem; right: 1rem; }
 .name, .letter { font-weight: 600; }
@@ -178,9 +187,9 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 .answer .box { background: none; }
 .answer .box > * { padding-left: 0; }
 .mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
-.none { background: var(--press); }
+.none { --behind: var(--press); }
 .none:not(:has(:checked)) .name { color: var(--quiet); }
-.answer:has(:checked) { background: var(--tint); }
+.answer:has(:checked) { --behind: var(--tint); }
 .answer:has(:checked) :is(.letter, .meaning, .line) { color: color-mix(in srgb, var(--ink) 72%, var(--tint)); }
 .answer:has(:checked) > .tick { display: block; }
 

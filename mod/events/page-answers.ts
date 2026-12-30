@@ -72,9 +72,9 @@ let stoppedFor = 0
 let stopped = ''
 
 /**
- * Runs a shell command that `countBound` counts, which can take long, and looks at the page meanwhile. Once something was sent, it stops the turn: Claude
- * Code then moves the command to the background, where it goes on and brings its result by itself, and the notice of the press,
- * which waited for the turn's end, begins the next one at once.
+ * Runs a shell command that `countBound` counts, which can take long, and looks at the page meanwhile. Once something was
+ * sent, it stops the turn: Claude Code then moves the command to the background, where it goes on and brings its result by
+ * itself, and the notice of the press, which waited for the turn's end, begins the next one at once.
  */
 export async function runBesidePage<T>($: EngineInterface, command: () => Promise<T>): Promise<T> {
   let isOver = false
@@ -82,7 +82,8 @@ export async function runBesidePage<T>($: EngineInterface, command: () => Promis
   const look = async (): Promise<void> => {
     const sentAt = await findSentAt($)
     if (sentAt === undefined) timer.cancel()
-    if (!sentAt || sentAt === stoppedFor || isOver || bound > 0) return
+    // A copy of the program that was loaded within this turn does not know which one it is.
+    if (!sentAt || sentAt === stoppedFor || isOver || bound > 0 || turnNow() === '') return
     timer.cancel()
     stoppedFor = sentAt
     stopped = turnNow()

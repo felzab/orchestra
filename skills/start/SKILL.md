@@ -150,7 +150,7 @@ on their word for that very step. Note first what stood in such a tool, since Gi
 through all that the remote lacks, older commits too, and ask about what is secret or private in it.
 
 Where they are about to go, ask at once in one dialog for all that the work will still need from them, and tell them
-to press "I'm leaving" above the message box or to type `/orchestra:away`. Then go on.
+to press "I'm leaving, keep working without me" above the message box or to type `/orchestra:away`. Then go on.
 
 What they typed, or nothing:
 

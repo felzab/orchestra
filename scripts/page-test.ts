@@ -419,6 +419,12 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await touch("document.querySelector('.shut')")
   check('closed, nothing of it is left', await evaluate("document.querySelector('dialog:modal')"), null)
 
+  const drafted = `${cards}[1].querySelector('.answer .text p')`
+  await evaluate(`${drafted}.scrollIntoView({ block: 'center' })`)
+  await touch(drafted)
+  check('a tap on the text of an option chooses it', await chosen(`${cards}[1]`), 'A')
+  await touch(drafted)
+
   // A long picture and a long text show their beginning, with the button for the rest at the end of what is to be seen.
   const rooms = `${cards}[${cards}.length - 2]`
   const isCut = (block: string, whole: string, opener: string) => evaluate(`(() => {

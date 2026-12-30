@@ -812,8 +812,8 @@ hosted Linux and macOS:
 - **`--disable-features=msImplicitSignin`:** without it Edge signs a new profile in to the person's Windows account by
   itself.
 - **`--disable-features=msWindowTabManagerPublic`:** Edge names each tab to Windows, which shows it in Alt-Tab, a headless
-  one too. One that is ended by force leaves its entry there until Explorer starts anew, with no window behind it: 4 of 4
-  without the switch and none of 4 with it. Edge documents neither switch.
+  one too. The entry stays there until Explorer starts anew, with no window behind it: 4 of 4 times where Edge was ended
+  by force, and also where Playwright closed it, and never with the switch. Edge documents neither switch.
 - **`--disable-gpu`:** a fault of the graphics card's driver can bring down the whole computer.
 - **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it
   by, and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has
@@ -822,7 +822,9 @@ hosted Linux and macOS:
   height.
 - **Firefox** puts "Nightly Private Browsing" into the Start menu within a second of its start, headless and from any
   folder: 2 of 2 without its preference `browser.privacySegmentation.createdShortcut` at true, and none of 2 with it
-  (Playwright's Firefox 1586 on Windows).
+  (Playwright's Firefox 1586 and 1589 on Windows).
+- **Chromium, its headless shell and WebKit** as Playwright 1.66.1 brings them left nothing among the windows, in Alt-Tab,
+  in the Start menu or on the desktop, closed or ended by force, without any switch (Windows).
 - **`EdgeCore`** holds a copy of Edge that works, where Edge itself was taken away.
 
 Used in: `scripts/page/browser.ts`, `scripts/page-test.ts`, `skills/start/SKILL.md`, `agents/check.md`.
