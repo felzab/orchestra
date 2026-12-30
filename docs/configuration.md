@@ -67,8 +67,9 @@ A project can have a command that says whether all is well, such as its tests. I
 - **It runs with your rights** in your folder, on Windows through the Bash of Git for Windows, and in Claude Code's
   [sandbox](https://code.claude.com/docs/en/sandboxing) where that is on. A permission rule of yours that forbids the command
   counts here too. It has no time limit.
-- **It judges the last commit,** the newest state that Git keeps. While files of yours are in no commit it runs only if you
-  agree. A push of the work, which sends it to the project's Git server, waits until the check has passed.
+- **It judges the last commit,** the newest state that Git keeps. Claude first commits what belongs to the work. Files of
+  yours that are in no commit stay as they are, and the check runs with them in the folder. A push of the work, which
+  sends it to the project's Git server, waits until the check has passed.
 
 ## Files that Claude may read
 
