@@ -226,6 +226,8 @@ export const copyTexts = {
   left: (path: string, words: string): string =>
     `The folder ${path} of an agent's copy of the project is still there, and Git no longer knows it. Have the person close the ` +
     `programs that use it, and then delete it. Git said: ${words}`,
+  /** Claude has seen them stand, and would tell the person that they still do. */
+  removed: 'The copies of the project that the agents of this work had are deleted now, but for any named here.',
   others: (paths: readonly string[]): string =>
     `These copies of the project belong to agents that did not check this work, so they stand as they are: ${paths.join(', ')}.`,
 }

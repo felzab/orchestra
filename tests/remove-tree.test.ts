@@ -34,7 +34,7 @@ test('every link is taken out before git removes a copy, since git empties the f
       },
     },
   })
-  expect(await removeCopies($, workOf('a1'))).toEqual([])
+  expect(await removeCopies($, workOf('a1'))).toEqual([copyTexts.removed])
   expect([linksThen, engine.stands('a1'), engine.made.commitOf('worktree-agent-a1')]).toEqual([[], false, null])
   expect(engine.files.get('/packages/one.js')).toBe('mine')
 })
@@ -76,7 +76,7 @@ test('a copy that cannot go is named with why, whole and with its links, and the
   for (const [why, plant] of cases) {
     const engine = await project('a1', 'b2')
     const said = await removeCopies(plant(engine), workOf('a1', 'b2'))
-    expect([why, said.length, said[0]?.includes(copyOf('a1')), said[0]?.includes(why)]).toEqual([why, 1, true, true])
+    expect([why, said.length, said[0]?.includes(copyOf('a1')), said[0]?.includes(why)]).toEqual([why, 2, true, true])
     expect([engine.stands('a1'), engine.links.has(`${copyOf('a1')}/node_modules`), engine.stands('b2')]).toEqual([true, true, false])
   }
 })

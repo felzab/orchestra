@@ -10,16 +10,21 @@ import { mainCheckoutOf } from './scope.ts'
 
 /**
  * Removes the copy and the branch of each check of this work, with all that either holds: a check builds nothing. It gives a
- * sentence for each that stays, and for each copy of another agent that stands. What is gone already is no fault.
+ * sentence for each that stays, one for those that went, and one for the copies of other agents that stand. What is gone
+ * already is no fault.
  */
 export async function removeCopies($: EngineInterface, { folder, checks }: Work): Promise<readonly string[]> {
   const root = await mainCheckoutOf($, folder)
   const said: string[] = []
+  let hasRemoved = false
   for (const { agentId } of checks) {
     const path = copyOf(root, agentId)
+    const stood = await $.fs.exists(path)
     const words = await removeCopy($, folder, path, agentId).catch((error: unknown) => copyTexts.stays(path, String(error)))
     if (words !== null) said.push(words)
+    else if (stood) hasRemoved = true
   }
+  if (hasRemoved) said.push(copyTexts.removed)
   const others = (await listCheckouts($, folder))
     .map(({ path }) => path)
     .filter((path) => path.startsWith(copyOf(root, '')) && !checks.some(({ agentId }) => path === copyOf(root, agentId)))
