@@ -155,10 +155,10 @@ test('43 answers with long notes arrive whole', async () => {
 test('where the person says that they sent it and no message came, one call takes it in without a dialog', async () => {
   // What the permission check says of the page tools in the modes default and acceptEdits, and in auto.
   for (const check of [{ decision: 'ask' }, { decision: 'allow' }]) {
-    const one = await desk()
+    const one = await desk({ rounds: [[choose('Which font?')], [choose('Which corner?'), choose('Which colour?')]] })
     one.page.check = check
-    one.press('1 B\n2 as recommended')
-    expect(await one.answer()).toContain(texts.opening('k3f2', 1, said, true))
+    one.press('1 B\n2 as recommended', 2)
+    expect(await one.answer()).toContain(texts.opening('k3f2', 2, said, true))
     expect([one.words(), one.asked, one.used]).toEqual([both, [], ['db_get', 'db_list']])
   }
 })
@@ -270,6 +270,14 @@ test("a paste is recorded with the person's own words behind it, and nobody else
   expect(await one.hear(other, 'task-notification')).toBe(other)
 })
 
+test("a rule of the person's on comments leaves a notice as it came", async () => {
+  const one = await desk()
+  one.press('1 B\n2 as recommended')
+  one.page.check = { decision: 'deny' }
+  expect(await one.hear(noticeOf(), 'task-notification')).toBe(noticeOf())
+  expect(one.used).toEqual([])
+})
+
 test('a later block adds what it changes alone, and what a paste lost takes nothing away', async () => {
   const one = await desk()
   await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B: darker')
@@ -295,8 +303,8 @@ test('a note alone is no answer, and Claude judges by it what was recommended, w
 
 test('a block that does not fit is refused whole, and each such line is named without its words', async () => {
   const one = await desk({ rounds: [[choose('Which corner?', open), choose('Which colour?')]] })
-  const text = await one.hear('orchestra answers k3f2 round 1\n1 as recommended\n2 fits\n7 A')
-  for (const fault of ['Item 1 has no recommended answer', 'Item 2 does not take "fits"', '"7" names nothing']) expect(text).toContain(fault)
+  const text = await one.hear('orchestra answers k3f2 round 1\n1 as recommended\nabout the same\n2 fits\n7 A')
+  for (const fault of ['Item 1 has no recommended answer', 'Item 2 does not take "fits"', '"7" names nothing', 'Line 2 below the first one has none']) expect(text).toContain(fault)
   expect([text.includes(texts.asSent('orchestra answers')), one.lines()]).toEqual([true, []])
 })
 

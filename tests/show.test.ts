@@ -53,8 +53,8 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
   })
   /** Each page of the account by its link. */
   const account: Record<string, Page> = {}
-  /** The answer of `$.tool.check` for the page tools, `null` where there are none, and why a tool refuses, by its name. */
-  const state: { check: JsonObject | null; refused: Record<string, string> } = { check: { decision: 'ask' }, refused: {} }
+  /** The answer of `$.tool.check` for the page tools, `null` where there are none, the one that a rule denies, and why a tool refuses, by its name. */
+  const state: { check: JsonObject | null; denied: string; refused: Record<string, string> } = { check: { decision: 'ask' }, denied: '', refused: {} }
   /** What lies in the page's database, by the path of each document. */
   const documents: Record<string, JsonObject> = {}
   /** What was done, in its order. */
@@ -84,6 +84,8 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
     if (old !== undefined && input.base_version !== `v${String(old.version)}`) throw new Error('base_version is not the live version')
     if (old !== undefined && input.shared_live !== (old.read === 'owner' ? undefined : old.read)) throw new Error('shared_live does not match')
     const path = input.files?.[0]?.path
+    // The real one takes no file from anywhere else (docs/platform.md, D44).
+    if (path !== undefined && !path.startsWith(`${scratchpad}/`)) throw new Error('outside the folders of the session')
     const link = old === undefined ? `https://claude.ai/artifact/${String(Object.keys(account).length + 1)}` : slug
     const capabilities = input.capabilities ?? old?.capabilities
     const page: Page = {
@@ -101,6 +103,7 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
       tool: {
         check: ({ tool }: { readonly tool: string }) => {
           if (!tool.startsWith('mcp__claude-artifacts__')) return Promise.resolve({ decision: 'allow' })
+          if (tool === `mcp__claude-artifacts__${state.denied}`) return Promise.resolve({ decision: 'deny' })
           return state.check === null ? Promise.reject(new Error(`no tool named "${tool}" in this session`)) : Promise.resolve(state.check)
         },
       },
@@ -357,6 +360,18 @@ test('a page stays a file with its path and the reason wherever a setting, a rul
     expect([isDone, text.includes(texts.file(file, why))]).toEqual([true, true])
     expect(Object.keys(one.account)).toEqual([])
   }
+})
+
+test('a rule on one page tool keeps the page here, and no second one goes out where the first cannot be looked up', async () => {
+  const ruled = desk()
+  ruled.state.denied = 'publish_files'
+  expect((await ruled.ask(approve)).text).toContain(texts.deny)
+  expect(ruled.done).toEqual([])
+  const cut = desk()
+  await cut.ask(approve)
+  cut.state.refused = { get_artifact: 'ECONNRESET' }
+  expect((await cut.ask(approve)).text).toContain(texts.noLink('ECONNRESET'))
+  expect(Object.keys(cut.account)).toHaveLength(1)
 })
 
 test('a rule of theirs that asks, or a page they shared, puts the question whatever is set', async () => {
